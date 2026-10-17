@@ -41,7 +41,15 @@ Glissez un fichier `.csv` sur Blue : il l'avale.
 </script>
 ```
 
-`Blue.monter` pose l'île une fois par page et rend son interface : `ouvrir()`, `fermer()`, `sortir()`, `dire(texte, gestes)`, `demander(texte)`, `nouvelle()`, `agir(quoi)` (le halo), `terminer(message)` (une tâche finie : il saute).
+`Blue.monter` pose l'île une fois par page et rend son interface : `ouvrir()`, `fermer()`, `sortir()`, `dire(texte, gestes)`, `demander(texte)`, `nouvelle()`, `agir(quoi)` (le halo), `terminer(message)` (une tâche finie : il saute), `detruire()` (Blue quitte la page sans rien laisser ; `Blue.monter` peut en reposer un neuf).
+
+Avec un empaqueteur (Vite, webpack, esbuild) :
+
+```js
+import Blue from 'blue-agent';
+import 'blue-agent/blue.css';
+const blue = Blue.monter({ assets: '/blue/assets/', /* … */ });
+```
 
 Le dossier `assets/` doit être servi ; `assets` dit où, relativement à la page.
 
@@ -69,6 +77,7 @@ Le dossier `assets/` doit être servi ; `assets` dit où, relativement à la pag
 | `modale` | Un sélecteur : quand une fenêtre de l'hôte est ouverte, Échap est à elle. |
 | `evenementFini`, `filtreFini(detail)` | Un événement de l'hôte qui signale une tâche finie. |
 | `eclairer(ids)` | Après une écriture et le rechargement : les éléments à éclairer. |
+| `rafraichir()` | Pour une application d'une seule page : après une écriture, l'hôte redessine sa vue (une promesse s'il le faut) au lieu que la page se recharge ; ce qui est noté s'écrit ensuite et ce qui a changé s'éclaire. Sans lui, la page se recharge. |
 | `pret()` | Une promesse résolue quand l'écran a fini de se dessiner. |
 
 ### Les outils : ce qui en fait un agent
@@ -118,7 +127,16 @@ Toutes ses couleurs, tailles, rayons et durées sont des variables `--blue-*` (`
 
 ### L'IA
 
-`serveur.js` relaie les questions vers Mistral (`/__blue/ia`) ; la clé reste sur le serveur, dans la variable `BLUE_IA_CLE` ou le fichier `~/.blue/ia.cle`, **jamais dans ce dépôt**. Côté page : `ia: Blue.relais('/__blue/ia')`.
+`serveur.js` relaie les questions vers Mistral (`/__blue/ia`) ; la clé reste sur le serveur, dans la variable `BLUE_IA_CLE` ou le fichier `~/.blue/ia.cle`, **jamais dans ce dépôt**. Côté page : `ia: Blue.relais('/__blue/ia')`, ou l'adresse complète du relais s'il tourne ailleurs que l'application.
+
+Posé à côté de n'importe quelle application, il se règle par l'environnement :
+
+| Variable | Ce qu'elle règle |
+|---|---|
+| `BLUE_HOTE` | L'adresse d'écoute (`127.0.0.1` par défaut : le poste seul). |
+| `BLUE_ORIGINES` | Les applications qui ont droit au relais, séparées par des virgules (`https://wazuh.exemple,https://outil.exemple`). Elles reçoivent les en-têtes CORS ; les autres sont refusées. |
+| `BLUE_IA_URL` | Le service, au format « chat completions » (Mistral par défaut ; tout service compatible, en https, ou en http sur le poste). |
+| `BLUE_IA_MODELES` | Les modèles à essayer dans l'ordre. Un modèle sans quota, saturé ou en panne laisse place au suivant. |
 
 Ce que le modèle reçoit : la question, la liste des destinations avec leurs descriptions, les extraits de l'aide qui y répondent et les derniers échanges **non privés**. Une question marquée privée ne part jamais, même si l'outil qui l'a marquée a échoué. Ce qu'il rend : un texte, dont toute phrase portant un nombre de trois chiffres ou plus est retirée, et un numéro de destination, que Blue vérifie dans sa liste. Il ne choisit ni n'écrit rien chez l'hôte.
 
@@ -133,6 +151,7 @@ demo/                 une application fictive pour l'essayer
 serveur.js            le serveur de démonstration et le relais d'IA, sans dépendance
 verif/verif.cjs       la vérification (Playwright, Chrome)
 verif/essai.html      une page nue dont les outils se conduisent mal exprès
+src/blue.mjs          le même Blue en module ES (pour un empaqueteur)
 ```
 
 ## Vérifier
@@ -142,11 +161,12 @@ npm install
 npm run verif
 ```
 
-29 contrôles. Sur la démo : l'arrivée, un chiffre, une définition, la carte avant d'écrire, l'écriture, le halo, les lignes éclairées, le retour après rechargement, la nouvelle discussion, et avec une IA simulée, rien de ce qu'un outil a lu ne part. Sur `verif/essai.html` : un outil qui échoue garde la question sur le poste, un outil ou un modèle trop lent rend la parole, « Arrêter » aussi, une réponse en cours ne revient pas dans une discussion neuve, un nombre à point n'est pas coupé. Puis un coucou interrompu, le clavier (un seul arrêt quand Blue est caché) et « réduire les animations ».
+29 contrôles. Sur la démo : l'arrivée, un chiffre, une définition, la carte avant d'écrire, l'écriture, le halo, les lignes éclairées, le retour après rechargement, la nouvelle discussion, et avec une IA simulée, rien de ce qu'un outil a lu ne part. Sur `verif/essai.html` : un outil qui échoue garde la question sur le poste, un outil ou un modèle trop lent rend la parole, « Arrêter » aussi, une réponse en cours ne revient pas dans une discussion neuve, un nombre à point n'est pas coupé. Puis un coucou interrompu, le clavier (un seul arrêt quand Blue est caché) et « réduire les animations ». Sur la démo en application d'une seule page (`/demo/?spa`) : l'écriture sans rechargement, le démontage et le remontage. Enfin le relais, face à un faux service d'IA : panne, CORS, refus, 413, interruption.
+
+Un autre navigateur : `BLUE_NAVIGATEUR=chromium|firefox|webkit|edge npm run verif` (après `npx playwright install <moteur>`). Le dépôt lance ces contrôles sur les trois moteurs à chaque envoi (`.github/workflows/verif.yml`).
 
 ## La suite
 
-- Se brancher partout : un relais d'IA déployable à côté de n'importe quel hôte (origines autorisées et fournisseur réglables), un démontage propre et un rafraîchissement sans rechargement pour les applications d'une seule page, un paquet npm et un module ES en plus du script, la vérification sur Chromium, Firefox et WebKit.
 - Plus sobre : une boucle d'animation qui s'endort quand Blue est caché, une enveloppe ondulée moins coûteuse.
 - Plus vivant : des expressions qui suivent l'issue réelle (réussite, échec, question), un regard qui suit l'attention (le champ, la réponse, la page).
 - Plus intelligent : les extraits de l'aide envoyés au modèle, un corpus de questions pour mesurer le routage, puis des outils décrits au modèle sur une question pseudonymisée (l'IA proposerait l'outil et ses arguments, Blue les vérifierait contre la liste fermée et montrerait la carte avant toute écriture).

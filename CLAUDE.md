@@ -14,21 +14,21 @@ UI text, comments and identifiers are in **French**, like the owner's other proj
 
 ```
 node serveur.js            # http://localhost:8094/demo/ ; zero dependency; relays /__blue/ia if a key exists
-npm install ; npm run verif   # Playwright + installed Chrome: 29 checks on the demo and on verif/essai.html
+npm install ; npm run verif   # Playwright + installed Chrome: 39 checks on the demo, verif/essai.html and the relay
 ```
 
-Without `npm install`, point Node at another Playwright: `NODE_PATH=<…>/node_modules node verif/verif.cjs`. The check starts its own server on 8095 and launches installed Google Chrome (`channel: 'chrome'`). Each new check must fail on the code before the fix (run it against the previous commit in a copy) and must end in a ✘, never hang: pages get `setDefaultTimeout`.
+Without `npm install`, point Node at another Playwright: `NODE_PATH=<…>/node_modules node verif/verif.cjs`. The check starts its own servers on 8095 and 8096 (the second one against a fake AI service) and launches installed Google Chrome; `BLUE_NAVIGATEUR=chromium|firefox|webkit|edge` picks another engine. CI (`.github/workflows/verif.yml`) runs it on Chromium, Firefox and WebKit. Each new check must fail on the code before the fix (run it against the previous commit in a copy) and must end in a ✘, never hang: pages get `setDefaultTimeout`.
 
 ## Layout
 
-- `src/blue.js`: everything, as one IIFE exposing `window.Blue = { monter, relais, version, textes }`. `Blue.monter(config)` mounts the island once per page and returns the instance API (`ouvrir`, `fermer`, `sortir`, `dire`, `demander`, `nouvelle`, `agir`, `terminer`, `ile`, `etats`).
+- `src/blue.js`: everything, as one IIFE exposing `window.Blue = { monter, relais, version, textes }`. `Blue.monter(config)` mounts the island once per page and returns the instance API (`ouvrir`, `fermer`, `sortir`, `dire`, `demander`, `nouvelle`, `agir`, `terminer`, `detruire`, `ile`, `etats`). Listeners on `document`/`window` and repeating timers go through `ecoute()`/`chaque()` so `detruire()` removes them; after it, `Blue.monter` can mount again. `src/blue.mjs` is the ES module entry (imports the script for its effect).
   - The character engine (springs, eyes, eyebrows, mouth, fins, physics, emotes), the island (sizes, state machine, views) and their timings are **Mochi's mechanics (Coucou, MIT)** ported with their own numbers; see `NOTICE.md`.
-  - Everything host-specific is configuration: destinations, help (`connaissances()`), tools (`outils`), file drop (`depot`), AI (`ia`), rights (`peut`), navigation, search, journal, announcements, dialogs (`confirmer`), what to light up after a write (`eclairer`), time limits (`delaiOutil`, `delaiIA`). See `README.md` for the table.
+  - Everything host-specific is configuration: destinations, help (`connaissances()`), tools (`outils`), file drop (`depot`), AI (`ia`), rights (`peut`), navigation, search, journal, announcements, dialogs (`confirmer`), what to light up after a write (`eclairer`), a host refresh instead of a reload for single-page hosts (`rafraichir`), time limits (`delaiOutil`, `delaiIA`). See `README.md` for the table.
 - `src/blue.css`: all styles, every colour/size/radius/duration a `--blue-*` variable declared under `:where(:root)` (zero specificity, so any host declaration wins). Defaults are Blue's own palette. `--blue-decalage` is the width of a fixed left sidebar (the island centres on the work area). Screen only; nothing prints.
 - `assets/`: the 14 images. `outils-image/`: the owner's `Blue.png` and the three tools that cut it (`decoupe-blue.py`, `visage-blue.py`, `yeux-blue.ps1`; outputs go to `../assets`). `yeux-blue.ps1` keeps its UTF-8 BOM: PowerShell 5.1 reads a BOM-less script as ANSI and an accented character breaks parsing.
 - `demo/`: a fictional equipment inventory (made-up data) showing a full integration: destinations, help, two tools (`chiffres`, `déplacer` with a card), a drop, the relay.
 - `verif/`: `verif.cjs` (the checks) and `essai.html` (a bare page whose tools misbehave on purpose: one throws after `prive()`, one hangs, one answers late).
-- `serveur.js`: static server plus `/__blue/etat` and `/__blue/ia` (Mistral). Guards: local origin only, 48 KB max, `system`/`user` messages only, models/temperature/length fixed server-side, a model whose quota is 0 is skipped. The key comes from `BLUE_IA_CLE` or `~/.blue/ia.cle`, **never from this folder**.
+- `serveur.js`: static server plus `/__blue/etat` and `/__blue/ia`. Set by environment: `BLUE_HOTE` (listen address, `127.0.0.1`), `BLUE_ORIGINES` (allowed host origins, which get CORS), `BLUE_IA_URL` (any chat-completions service, Mistral by default; https unless on the workstation), `BLUE_IA_MODELES`. A 5xx or zero-quota model falls through to the next; a page that leaves aborts the upstream call; >48 KB gets 413. Guards: allowed origins only (no Origin only from loopback), 48 KB max, `system`/`user` messages only, models/temperature/length fixed server-side, a model whose quota is 0 is skipped. The key comes from `BLUE_IA_CLE` or `~/.blue/ia.cle`, **never from this folder**.
 
 ## Rules that hold Blue (the owner's)
 
@@ -45,7 +45,7 @@ Without `npm install`, point Node at another Playwright: `NODE_PATH=<…>/node_m
 The audit of 17/10/2026 set the order:
 
 1. Done: the separation from the original host, then fail-closed privacy, time limits and *Arrêter*, the turn that drops stale replies, the interrupted greeting, keyboard (`inert`), the halo under reduced motion, `sansChiffres` on decimals.
-2. Plug in anywhere: a relay deployable next to any host (allowed origins and provider set by configuration, not `localhost` only), `detruire()` and a host `rafraichir` instead of `location.reload()` for single-page hosts, an npm package and an ES module, the checks on Chromium, Firefox and WebKit (Chrome channel configurable).
+2. Done: plug in anywhere. Deployable relay (origins, provider, models by environment; CORS; 5xx fallback; 413; abort), `detruire()`, `rafraichir`, the greeting no longer takes over an island already opened, `src/blue.mjs` and package `exports`, `BLUE_NAVIGATEUR` and CI on three engines (Firefox and WebKit not yet run by the author: CI is their first run).
 3. Lighter: the rAF loop sleeps when Blue is hidden and still; the halo and the dashed drop frame animate only when shown; the wavy envelope is composed from a pre-scaled layer (it is ~94 % of the drawing time). Measure before and after.
 4. More alive: expressions follow the real outcome (`proud`, `approval`, `error`, badges `!` and `?` exist but are unused; every answer currently ends with `happy`), gaze targets by state (the field while typing, the answer while writing), a thinking that changes over long waits.
 5. Smarter: help extracts actually sent to the model (today `guider` only runs when the help found nothing sure, so its extracts are always empty), a corpus of questions to measure routing, then tools described to the model on a pseudonymised question.

@@ -1,0 +1,20 @@
+# La vérification de Blue sur les trois moteurs (Chromium, Firefox, WebKit).
+name: verif
+on: [push, pull_request]
+jobs:
+  verif:
+    runs-on: ubuntu-latest
+    strategy:
+      fail-fast: false
+      matrix:
+        navigateur: [chromium, firefox, webkit]
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+      - run: npm install
+      - run: npx playwright install --with-deps ${{ matrix.navigateur }}
+      - run: npm run verif
+        env:
+          BLUE_NAVIGATEUR: ${{ matrix.navigateur }}

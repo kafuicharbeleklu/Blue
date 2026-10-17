@@ -4,6 +4,24 @@
   "private": true,
   "description": "Blue, l'agent compagnon : un personnage animé qui discute, répond avec ce que l'application sait d'elle-même et agit sur elle après confirmation.",
   "main": "src/blue.js",
+  "module": "src/blue.mjs",
+  "exports": {
+    ".": {
+      "import": "./src/blue.mjs",
+      "default": "./src/blue.js"
+    },
+    "./blue.css": "./src/blue.css",
+    "./blue.js": "./src/blue.js",
+    "./assets/*": "./assets/*",
+    "./package.json": "./package.json"
+  },
+  "files": [
+    "src/",
+    "assets/",
+    "NOTICE.md",
+    "README.md"
+  ],
+  "sideEffects": true,
   "scripts": {
     "demo": "node serveur.js",
     "verif": "node verif/verif.cjs"

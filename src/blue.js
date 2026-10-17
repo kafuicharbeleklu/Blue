@@ -51,6 +51,7 @@
     annule: 'Annulé : rien n\'a changé.',
     cocher: 'Cochez au moins une ligne, ou « Annuler ».',
     enregistrement: 'Enregistrement…',
+    enregistre: 'Enregistré.',
     echec: 'Ce n\'a pas été enregistré : ',
     deposer: 'Déposez-le ici.',
     deposerSous: 'Je le lis sur le poste ; rien ne part.',
@@ -113,6 +114,11 @@
     const cle = n => C.cle + '.' + n;
     const peut = d => !d || !C.peut || !!C.peut(d);
     const journal = (k, x) => { try { if (C.journal) C.journal(k, x); } catch (e) { } };
+    /* ce que Blue pose sur la page hors de son île (écouteurs du document et de
+       la fenêtre, minuteries répétées) est noté pour que `detruire()` l'enlève */
+    const NETTOYER = []; let DETRUIT = false;
+    const ecoute = (cible, type, fn, op) => { cible.addEventListener(type, fn, op); NETTOYER.push(() => cible.removeEventListener(type, fn, op)); };
+    const chaque = (fn, ms) => { const id = setInterval(fn, ms); NETTOYER.push(() => clearInterval(id)); };
     /* une attente bornée : la promesse, ou une erreur marquée `delai` au bout de `ms` (0 : sans limite) */
     const borne = (p, ms) => { if (!(ms > 0)) return Promise.resolve(p); let t; return Promise.race([Promise.resolve(p), new Promise((ok, ko) => { t = setTimeout(() => ko(Object.assign(new Error('délai dépassé'), { delai: true })), ms); })]).finally(() => clearTimeout(t)); };
 
@@ -638,6 +644,7 @@
     },
     last: performance.now(),
     frame(now) {
+      if (DETRUIT) return;
       const dt = Math.min(.05, (now - this.last) / 1000); this.last = now;
       [this.w, this.h, this.r, this.bx, this.by, this.bs].forEach(s => s.step(dt));
       ile.style.width = this.w.value + 'px'; ile.style.height = Math.max(0, this.h.value) + 'px'; ile.style.borderRadius = '0 0 ' + this.r.value + 'px ' + this.r.value + 'px';
@@ -683,8 +690,8 @@
   /* ---- la souris, la bande d'éveil, les clics, le clavier ---- */
   let dernier = Date.now();
   function activite() { dernier = Date.now(); const e = island.engine; if (e.state === 'sleeping') { e.state = 'idle'; e.emote('surprised'); island.render(); } }
-  document.addEventListener('mousemove', e => { island.onCursor(e.clientX, e.clientY); activite(); }, { passive: true });
-  document.documentElement.addEventListener('mouseleave', () => island.onCursor(-1e4, -1e4));
+  ecoute(document, 'mousemove', e => { island.onCursor(e.clientX, e.clientY); activite(); }, { passive: true });
+  ecoute(document.documentElement, 'mouseleave', () => island.onCursor(-1e4, -1e4));
   wake.addEventListener('mouseenter', () => { if (FSM.state === 'hidden') FSM.set('petit'); island.inside = true; FSM.cancel(); });
   /* replié au clavier, le focus revient au bouton d'ouverture */
   R.fermer.addEventListener('click', e => { island.collapse(); if (e.detail === 0) R.compactO.focus(); });
@@ -699,7 +706,7 @@
   });
   /* toutes les trente secondes environ, quelque chose cogne derrière le bord :
      la lèvre se gonfle d'un coup et retombe sur son ressort */
-  setInterval(() => {
+  chaque(() => {
     if (island.mode !== 'hidden' || island.inside || calme() || island.engine.state !== 'idle') return;
     island.cogne = true; island.h.springTo(LEVRE + 12, .2, .4);
     setTimeout(() => { island.h.springTo(LEVRE, .4, .5); island.cogne = false; }, 240);
@@ -715,7 +722,7 @@
   });
   /* Échap replie l'île ouverte et cache la repliée ; une fenêtre de l'hôte
      ouverte par-dessus (C.modale, un sélecteur CSS) garde la main */
-  document.addEventListener('keydown', e => {
+  ecoute(document, 'keydown', e => {
     activite();
     if (e.key !== 'Escape' || (C.modale && document.querySelector(C.modale))) return;
     if (island.mode === 'expanded') { if (!FSM.pinned) island.collapse(); }
@@ -730,7 +737,7 @@
     else if (b.dataset.act === 'importer') importer();
   });
   /* il s'endort après deux minutes sans geste, l'île repliée ou cachée */
-  setInterval(() => { const e = island.engine; if (e.state === 'idle' && island.mode !== 'expanded' && Date.now() - dernier > 120000) { e.state = 'sleeping'; island.render(); } }, 15000);
+  chaque(() => { const e = island.engine; if (e.state === 'idle' && island.mode !== 'expanded' && Date.now() - dernier > 120000) { e.state = 'sleeping'; island.render(); } }, 15000);
   /* une tâche finie (un fichier produit, un import fait) : il sort et saute ;
      l'hôte l'appelle (`blue.terminer(message)`), ou nomme un événement qu'il
      émet déjà (`evenementFini`, filtré par `filtreFini(detail)`) */
@@ -738,7 +745,7 @@
     if (island.view === 'uploading') return;
     R.finTitle.textContent = msg || ''; island.view = 'finished'; FSM.forceHome(); island.engine.emote('finished'); FSM.after(FSM.homeDelay, 'petit');
   }
-  if (C.evenementFini) document.addEventListener(C.evenementFini, e => { const d = e.detail || {}; if (C.filtreFini && !C.filtreFini(d)) return; terminer(d.msg || d.message || ''); });
+  if (C.evenementFini) ecoute(document, C.evenementFini, e => { const d = e.detail || {}; if (C.filtreFini && !C.filtreFini(d)) return; terminer(d.msg || d.message || ''); });
 
   /* ---- un fichier déposé sur lui ----
      `depot` : { accepte(fichier) → '' ou le refus en mots, libelle (le bouton),
@@ -752,10 +759,10 @@
   }
   let porte = 0;
   const avecFichier = e => !!(D && e.dataTransfer && [...(e.dataTransfer.types || [])].includes('Files'));
-  window.addEventListener('dragenter', e => { if (!avecFichier(e)) return; porte++; if (porte === 1) island.fileDragEnter(); });
-  window.addEventListener('dragover', e => { if (!avecFichier(e)) return; e.preventDefault(); e.dataTransfer.dropEffect = ile.contains(e.target) ? 'copy' : 'none'; island.onCursor(e.clientX, e.clientY); });
-  window.addEventListener('dragleave', e => { if (!D || (e.relatedTarget && document.documentElement.contains(e.relatedTarget))) return; porte = 0; island.fileDragLeave(); });
-  window.addEventListener('drop', e => {
+  ecoute(window, 'dragenter', e => { if (!avecFichier(e)) return; porte++; if (porte === 1) island.fileDragEnter(); });
+  ecoute(window, 'dragover', e => { if (!avecFichier(e)) return; e.preventDefault(); e.dataTransfer.dropEffect = ile.contains(e.target) ? 'copy' : 'none'; island.onCursor(e.clientX, e.clientY); });
+  ecoute(window, 'dragleave', e => { if (!D || (e.relatedTarget && document.documentElement.contains(e.relatedTarget))) return; porte = 0; island.fileDragLeave(); });
+  ecoute(window, 'drop', e => {
     if (!D) return;
     porte = 0; if (!ile.contains(e.target)) { island.fileDragLeave(); return; }
     e.preventDefault(); e.stopPropagation(); const f = e.dataTransfer.files[0]; if (!f) { island.fileDragLeave(); return; }
@@ -790,7 +797,7 @@
      que la session gardait pour l'écran suivant s'effacent */
   function nouvelle() {
     couper();
-    JOURNAL.length = 0; chatMsgs = []; R.log.innerHTML = ''; ATTENTE = null; CARTES.clear();
+    JOURNAL.length = 0; NOTES.length = 0; chatMsgs = []; R.log.innerHTML = ''; ATTENTE = null; CARTES.clear();
     majNeuf(); island.updateTargets(); sauver(); R.input.value = ''; R.input.focus();
   }
   /* un geste sous une réponse : [libellé, url] ouvre l'écran ; [libellé, null, question] cherche partout */
@@ -1025,6 +1032,8 @@
      éclaire les ids), definition() (le terme de l'aide trouvé dans la question),
      aller(url), journal(type, texte). */
   let ATTENTE = null, nCartes = 0;
+  /* les lignes notées par un outil, à écrire après un rafraîchissement sans rechargement */
+  const NOTES = [];
   const CARTES = new Map();
   function prive() { for (let i = JOURNAL.length - 1; i >= 0; i--) if (JOURNAL[i].k === 'u') { JOURNAL[i].p = 1; return; } }
   /* la dernière question est-elle marquée privée ? */
@@ -1046,8 +1055,19 @@
       choix: op => dit() ? choix(op) : true,
       carte: op => dit() ? carte(op) : true,
       agir: (q, s) => agit(q, s),
-      noter: (texte, gestes) => { JOURNAL.push({ k: 'a', t: texte, g: gestes || [], p: 1 }); sauver(); },
-      recharger: op => { dit(); op = op || {}; sauver(); try { if (op.annonce && C.annonce) C.annonce(op.annonce); } catch (e) { } agit(op.agit || T.agit, { ids: op.ids || [] }); location.reload(); },
+      noter: (texte, gestes) => { JOURNAL.push({ k: 'a', t: texte, g: gestes || [], p: 1 }); NOTES.push([texte, gestes || []]); sauver(); },
+      /* l'écran se relit : rechargé par défaut (l'île et ce qui est noté se
+         retrouvent après), ou rafraîchi par l'hôte (`rafraichir`, pour une
+         application d'une seule page) puis ce qui est noté s'écrit et ce qui a
+         changé s'éclaire, sans quitter la page */
+      recharger: op => {
+        dit(); op = op || {}; sauver(); try { if (op.annonce && C.annonce) C.annonce(op.annonce); } catch (e) { }
+        const ids = op.ids || [];
+        if (!C.rafraichir) { agit(op.agit || T.agit, { ids: ids }); location.reload(); return; }
+        agit(op.agit || T.agit);
+        const ensuite = () => { NOTES.splice(0).forEach(n => reponseDom(n[0], n[1])); R.log.scrollTop = R.log.scrollHeight; island.updateTargets(); eclairer(ids); };
+        Promise.resolve().then(() => C.rafraichir()).then(ensuite, err => { if (racine.console) console.warn('[Blue] rafraichir a échoué :', err); ensuite(); });
+      },
       definition: async () => (await trouver(t)).voc || null,
       aller: aller,
       journal: journal
@@ -1093,7 +1113,7 @@
     const ids = [...boite.querySelectorAll('input[type=checkbox]:checked')].map(x => op.items[+x.dataset.i].id);
     if (!ids.length) { repondre(T.cocher, null, null, 80, true); return; }
     CARTES.delete(k); fige(boite, T.enregistrement);
-    try { await op.appliquer(ids, contexte('', prendre())); } catch (err) { agit(''); repondre(T.echec + (err && err.message || err) + '.', null, null, 120, true); }
+    try { await op.appliquer(ids, contexte('', prendre())); const m = boite.querySelector('.blue-carte-m'); if (m && m.textContent === T.enregistrement) m.textContent = T.enregistre; } catch (err) { agit(''); repondre(T.echec + (err && err.message || err) + '.', null, null, 120, true); }
   });
 
   /* ---- Blue agit : le halo et le point ----
@@ -1112,19 +1132,21 @@
     if (quoi) agitT = setTimeout(() => agit(''), 8000);
     if (suite) try { sessionStorage.setItem(cle('agit'), JSON.stringify(Object.assign({ t: Date.now(), quoi: quoi }, suite))); } catch (e) { }
   }
+  /* ce qu'il a touché s'éclaire un instant, puis le halo s'éteint */
+  function eclairer(ids) {
+    let vus = []; try { vus = (C.eclairer && ids && ids.length ? C.eclairer(ids) : []) || []; } catch (e) { }
+    vus.forEach(el => el.classList.add('blue-touche'));
+    setTimeout(() => vus.forEach(el => el.classList.remove('blue-touche')), 2600);
+    setTimeout(() => agit(''), 1100);
+  }
   function reprendreAgit() {
     let a = null; try { a = JSON.parse(sessionStorage.getItem(cle('agit')) || 'null'); sessionStorage.removeItem(cle('agit')); } catch (e) { }
     if (!a || !a.t || Date.now() - a.t > 15000) return;
     agit(a.quoi);
-    const montrer = () => {
-      let vus = []; try { vus = (C.eclairer && a.ids && a.ids.length ? C.eclairer(a.ids) : []) || []; } catch (e) { }
-      vus.forEach(el => el.classList.add('blue-touche'));
-      setTimeout(() => vus.forEach(el => el.classList.remove('blue-touche')), 2600);
-      setTimeout(() => agit(''), 1100);
-    };
+    const montrer = () => eclairer(a.ids);
     if (C.pret) Promise.resolve(C.pret()).then(() => setTimeout(montrer, 120), () => setTimeout(montrer, 300));
     else if (document.readyState === 'complete') setTimeout(montrer, 300);
-    else racine.addEventListener('load', () => setTimeout(montrer, 300), { once: true });
+    else ecoute(racine, 'load', () => setTimeout(montrer, 300), { once: true });
   }
 
   /* ---- l'arrivée : un coucou par session, sinon rien jusqu'au curseur ----
@@ -1138,7 +1160,8 @@
   reprendreAgit();
   let coucou = false;
   try { coucou = C.coucou !== false && !retrouve && !sessionStorage.getItem(cle('coucou')); } catch (e) { }
-  if (coucou) setTimeout(() => { try { sessionStorage.setItem(cle('coucou'), '1'); } catch (e) { } if (calme()) FSM.reveal(); else FSM.launch(); }, 900);
+  /* une île déjà ouverte (par la personne ou par l'hôte) n'est pas reprise par le salut */
+  if (coucou) setTimeout(() => { if (DETRUIT || FSM.state !== 'hidden') return; try { sessionStorage.setItem(cle('coucou'), '1'); } catch (e) { } if (calme()) FSM.reveal(); else FSM.launch(); }, 900);
 
   INSTANCE = {
     version: VERSION,
@@ -1155,6 +1178,17 @@
     agir(quoi) { agit(quoi || ''); },
     /* une tâche finie : il sort et saute */
     terminer: terminer,
+    /* le démontage : l'île, la bande d'éveil et le halo quittent la page, les
+       écouteurs et minuteries de Blue s'arrêtent, et Blue.monter() peut
+       reposer une île neuve (une application d'une seule page qui change de
+       vue, un test) */
+    detruire() {
+      if (DETRUIT) return; DETRUIT = true;
+      couper(); FSM.cancel(); island.minuteries.forEach(clearTimeout); clearTimeout(agitT);
+      NETTOYER.splice(0).forEach(f => f());
+      ile.remove(); wake.remove(); halo.remove();
+      INSTANCE = null;
+    },
     ile: island, etats: FSM
   };
   return INSTANCE;

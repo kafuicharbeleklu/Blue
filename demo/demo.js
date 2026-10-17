@@ -32,7 +32,12 @@
   }
   addEventListener('hashchange', dessiner);
   dessiner();
-  try { const a = sessionStorage.getItem('atelier.annonce'); if (a) { sessionStorage.removeItem('atelier.annonce'); const d = document.createElement('div'); d.className = 'annonce'; d.textContent = a; document.body.appendChild(d); setTimeout(() => d.remove(), 3500); } } catch (e) { }
+  /* avec ?spa dans l'adresse, la démo se conduit en application d'une seule
+     page : après une écriture, elle redessine sa vue (rafraichir) au lieu de
+     se recharger, et ses messages s'affichent tout de suite */
+  const SPA = new URLSearchParams(location.search).has('spa');
+  const montrerAnnonce = a => { const d = document.createElement('div'); d.className = 'annonce'; d.textContent = a; document.body.appendChild(d); setTimeout(() => d.remove(), 3500); };
+  try { const a = sessionStorage.getItem('atelier.annonce'); if (a) { sessionStorage.removeItem('atelier.annonce'); montrerAnnonce(a); } } catch (e) { }
 
   /* ---- les outils de Blue ---- */
   const codesDans = t => { const l = lire(); return [...new Set((t.toUpperCase().match(/\b[A-Z]{2}-\d{2}\b/g) || []))].map(c => l.find(x => x.id === c)).filter(Boolean); };
@@ -105,7 +110,8 @@
     },
     ia: Blue.relais('/__blue/ia', '/__blue/etat', 'Mistral'),
     aller: url => { location.hash = url; },
-    annonce: m => sessionStorage.setItem('atelier.annonce', m),
+    annonce: m => SPA ? montrerAnnonce(m) : sessionStorage.setItem('atelier.annonce', m),
+    rafraichir: SPA ? dessiner : undefined,
     journal: (k, x) => noter(k + ' · ' + x),
     eclairer: ids => ids.map(id => document.querySelector('#tb tr[data-id="' + CSS.escape(id) + '"]')).filter(Boolean)
   });

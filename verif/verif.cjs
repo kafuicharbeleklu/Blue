@@ -1,6 +1,8 @@
 /* La vérification de Blue sur la démo.
 
    node verif/verif.cjs        (Playwright et Google Chrome installés)
+   BLUE_NAVIGATEUR=chromium|firefox|webkit|edge node verif/verif.cjs
+                               (un autre moteur : npx playwright install <moteur>)
 
    Démarre serveur.js sur un port de passage, ouvre la démo dans Chrome sans
    fenêtre et rejoue ce que Blue doit savoir faire : sortir, répondre avec un
@@ -13,14 +15,23 @@
    « Arrêter » rend la parole, une réponse en cours ne revient pas dans une
    discussion neuve, un nombre à point n'est pas coupé. Enfin, sur la démo : un
    coucou interrompu ne laisse rien, le clavier ne trouve qu'un arrêt quand
-   Blue est caché, et « réduire les animations » arrête tout le halo. */
+   Blue est caché, et « réduire les animations » arrête tout le halo. Sur la
+   démo en application d'une seule page (?spa) : l'écriture se fait sans
+   rechargement, Blue se démonte sans rien laisser et se remonte. Le relais,
+   enfin, face à un faux service d'IA : un modèle en panne laisse place au
+   suivant, les origines permises reçoivent CORS et les autres un refus, une
+   demande trop longue reçoit 413, une page qui part interrompt l'appel. */
 const path = require('path');
 const { spawn } = require('child_process');
 const http = require('http');
-let chromium;
-try { ({ chromium } = require('playwright')); } catch (e) {
-  try { ({ chromium } = require(process.env.BLUE_PLAYWRIGHT || 'playwright-core')); } catch (x) { console.error('Playwright est absent : npm install (ou BLUE_PLAYWRIGHT=<chemin de playwright>).'); process.exit(2); }
+let pw;
+try { pw = require('playwright'); } catch (e) {
+  try { pw = require(process.env.BLUE_PLAYWRIGHT || 'playwright-core'); } catch (x) { console.error('Playwright est absent : npm install (ou BLUE_PLAYWRIGHT=<chemin de playwright>).'); process.exit(2); }
 }
+/* le navigateur : Chrome installé par défaut, ou un moteur de Playwright */
+const NAV = String(process.env.BLUE_NAVIGATEUR || 'chrome').toLowerCase();
+const MOTEUR = { chrome: ['chromium', 'chrome'], edge: ['chromium', 'msedge'], chromium: ['chromium'], firefox: ['firefox'], webkit: ['webkit'] }[NAV];
+if (!MOTEUR) { console.error('BLUE_NAVIGATEUR inconnu : ' + NAV + ' (chrome, edge, chromium, firefox, webkit)'); process.exit(2); }
 const PORT = 8095, BASE = 'http://127.0.0.1:' + PORT + '/';
 const code = u => new Promise(r => http.get(BASE + u, res => { res.resume(); r(res.statusCode); }).on('error', () => r(0)));
 let ok = 0, ko = 0;
@@ -29,7 +40,8 @@ const chk = (c, lb, d) => { if (c) { ok++; console.log('  ✔ ' + lb); } else { 
 (async () => {
   const srv = spawn(process.execPath, ['serveur.js', String(PORT)], { cwd: path.join(__dirname, '..'), stdio: 'ignore' });
   for (let i = 0; i < 50 && await code('__blue/etat') !== 200; i++) await new Promise(r => setTimeout(r, 200));
-  const browser = await chromium.launch({ channel: 'chrome', headless: true });
+  const browser = await pw[MOTEUR[0]].launch(MOTEUR[1] ? { channel: MOTEUR[1], headless: true } : { headless: true });
+  console.log('navigateur : ' + NAV + ' ' + browser.version());
   const errs = [];
   try {
     const ctx = await browser.newContext({ viewport: { width: 1440, height: 900 } });
@@ -188,6 +200,76 @@ const chk = (c, lb, d) => { if (c) { ok++; console.log('  ✔ ' + lb); } else { 
     await calme.goto(BASE + 'demo/', { waitUntil: 'load' });
     const halo = await calme.evaluate(() => { const h = document.querySelector('.blue-halo'); return [getComputedStyle(h, '::before').animationName, getComputedStyle(h, '::after').animationName]; });
     chk(halo.every(a => a === 'none'), 'sous « réduire les animations », aucune couche du halo ne tourne', halo);
+
+    console.log('═══ UNE APPLICATION D\'UNE SEULE PAGE : ÉCRIRE SANS RECHARGER, DÉMONTER, REMONTER');
+    const spa = await (await browser.newContext({ viewport: { width: 1440, height: 900 } })).newPage();
+    spa.on('pageerror', e => errs.push(String(e.message).slice(0, 200)));
+    spa.setDefaultTimeout(8000);
+    /* les écouteurs posés sur le document et la fenêtre, pour voir ce que le démontage laisse */
+    await spa.addInitScript(() => {
+      const vifs = window.__ecouteurs = [], ajout = EventTarget.prototype.addEventListener, retrait = EventTarget.prototype.removeEventListener;
+      const nom = c => c === window ? 'window' : c === document ? 'document' : c === document.documentElement ? 'html' : null;
+      EventTarget.prototype.addEventListener = function (t, f, o) { if (nom(this) && /blue\.js/.test(new Error().stack)) vifs.push([nom(this), t, f]); return ajout.call(this, t, f, o); };
+      EventTarget.prototype.removeEventListener = function (t, f, o) { const i = vifs.findIndex(v => v[0] === nom(this) && v[1] === t && v[2] === f); if (i >= 0) vifs.splice(i, 1); return retrait.call(this, t, f, o); };
+    });
+    await spa.goto(BASE + 'demo/?spa#inventaire', { waitUntil: 'load' });
+    await spa.evaluate(() => { window.__memePage = true; window.blue.ouvrir(); });
+    await spa.waitForTimeout(600);
+    await spa.fill('#blueQ', 'Déplace PC-02 vers la réserve'); await spa.press('#blueQ', 'Enter');
+    await spa.waitForSelector('#blueIle .blue-carte [data-ok]').catch(() => {});
+    await spa.click('#blueIle .blue-carte [data-ok]').catch(() => {});
+    await spa.waitForTimeout(1600);
+    const ecrit = await spa.evaluate(() => ({ memePage: !!window.__memePage, lieu: (JSON.parse(localStorage.getItem('atelier.materiel') || '[]').find(x => x.id === 'PC-02') || {}).lieu, touche: [...document.querySelectorAll('.blue-touche')].map(x => x.dataset.id), fil: ([...document.querySelectorAll('#blueIle .blue-rep')].pop() || {}).textContent || '', carte: (document.querySelector('#blueIle .blue-carte-m') || {}).textContent, cellule: (document.querySelector('#tb tr[data-id="PC-02"] td:nth-child(3)') || {}).textContent }));
+    chk(ecrit.memePage && ecrit.lieu === 'Réserve' && ecrit.cellule === 'Réserve', 'avec rafraichir, l\'écriture se fait et la vue se redessine sans rechargement', ecrit);
+    chk(ecrit.touche.join() === 'PC-02' && /C'est fait/.test(ecrit.fil) && ecrit.carte === 'Enregistré.', 'puis la ligne touchée s\'éclaire, « C\'est fait » s\'écrit et la carte dit « Enregistré. »', ecrit);
+    const ouvertAvantSalut = await spa.evaluate(() => window.blue.etats.state);
+    chk(ouvertAvantSalut === 'home', 'une île ouverte avant le salut d\'arrivée n\'est pas reprise par lui', ouvertAvantSalut);
+    const demonte = await spa.evaluate(async () => {
+      const ancien = window.blue; if (typeof ancien.detruire !== 'function') return { absent: true };
+      const e = ancien.ile.engine; let images = 0; const u = e.update.bind(e); e.update = dt => { images++; u(dt); };
+      const avant = window.__ecouteurs.length;
+      ancien.detruire();
+      const i0 = images; await new Promise(r => setTimeout(r, 500));
+      return { avant, restent: window.__ecouteurs.map(v => v[0] + ':' + v[1]), dom: document.querySelectorAll('#blueIle, .blue-wake, .blue-halo').length, imagesApres: images - i0 };
+    });
+    chk(demonte.avant >= 7 && !demonte.restent.length && demonte.dom === 0 && demonte.imagesApres === 0, 'detruire() enlève l\'île, ses écouteurs et arrête sa boucle', demonte);
+    const remonte = demonte.absent ? { absent: true } : await spa.evaluate(async () => {
+      const b = Blue.monter({ assets: '../assets/', cle: 'remonte', coucou: false });
+      b.ouvrir(); await new Promise(r => setTimeout(r, 600));
+      return { neuf: b !== window.blue, iles: document.querySelectorAll('#blueIle').length, ouverte: b.etats.state };
+    });
+    chk(remonte.neuf && remonte.iles === 1 && remonte.ouverte === 'home', 'puis Blue.monter() pose une île neuve, une seule', remonte);
+
+    console.log('═══ LE RELAIS, FACE À UN FAUX SERVICE D\'IA');
+    const appels = []; let coupe = false;
+    const faux = http.createServer((rq, rs) => {
+      const b = []; rq.on('data', c => b.push(c));
+      rq.on('end', () => {
+        const d = JSON.parse(Buffer.concat(b).toString('utf8')); appels.push({ modele: d.model, cle: rq.headers.authorization, temperature: d.temperature });
+        if (d.model === 'panne') { rs.writeHead(503); return rs.end('{}'); }
+        if (/lent/.test(JSON.stringify(d.messages))) { rs.on('close', () => { if (!rs.writableEnded) coupe = true; }); return setTimeout(() => { if (!rs.destroyed) rs.end(JSON.stringify({ choices: [{ message: { content: 'trop tard' } }] })); }, 4000); }
+        rs.writeHead(200, { 'Content-Type': 'application/json' }); rs.end(JSON.stringify({ choices: [{ message: { content: 'Bonjour.' } }] }));
+      });
+    });
+    await new Promise(r => faux.listen(0, '127.0.0.1', r));
+    const PR = PORT + 1, env = Object.assign({}, process.env, { BLUE_IA_CLE: 'cle-essai', BLUE_IA_URL: 'http://127.0.0.1:' + faux.address().port + '/v1/chat/completions', BLUE_IA_MODELES: 'panne,bon', BLUE_ORIGINES: 'https://hote.exemple' });
+    const relais = spawn(process.execPath, ['serveur.js', String(PR)], { cwd: path.join(__dirname, '..'), stdio: 'ignore', env });
+    const demande = (methode, chemin, entetes, corps) => new Promise(r => { const q = http.request({ host: '127.0.0.1', port: PR, method: methode, path: chemin, headers: entetes }, s => { const b = []; s.on('data', c => b.push(c)); s.on('end', () => r({ code: s.statusCode, entetes: s.headers, corps: Buffer.concat(b).toString('utf8') })); }); q.on('error', e => r({ code: 0, erreur: e.message })); q.end(corps); });
+    for (let i = 0; i < 50 && (await demande('GET', '/__blue/etat', {})).code !== 200; i++) await new Promise(r => setTimeout(r, 200));
+    try {
+      const msg = JSON.stringify({ messages: [{ role: 'user', content: 'Bonjour' }], temperature: 2 });
+      let q = await demande('POST', '/__blue/ia', { 'Content-Type': 'application/json', Origin: 'https://hote.exemple' }, msg);
+      chk(q.code === 200 && JSON.parse(q.corps).modele === 'bon' && appels.map(a => a.modele).join() === 'panne,bon', 'un modèle en panne (503) laisse place au suivant', { code: q.code, corps: q.corps, appels });
+      chk(q.entetes['access-control-allow-origin'] === 'https://hote.exemple' && appels.every(a => a.cle === 'Bearer cle-essai' && a.temperature === 0.1), 'une origine permise reçoit CORS ; la clé et la température restent celles du serveur', { cors: q.entetes['access-control-allow-origin'], appels });
+      q = await demande('OPTIONS', '/__blue/ia', { Origin: 'https://hote.exemple', 'Access-Control-Request-Method': 'POST' });
+      const q2 = await demande('POST', '/__blue/ia', { 'Content-Type': 'application/json', Origin: 'https://intrus.exemple' }, msg);
+      chk(q.code === 204 && q.entetes['access-control-allow-origin'] === 'https://hote.exemple' && q2.code === 403, 'la demande préalable d\'une origine permise passe, une autre origine est refusée', { options: q.code, intrus: q2.code });
+      q = await demande('POST', '/__blue/ia', { 'Content-Type': 'application/json' }, JSON.stringify({ messages: [{ role: 'user', content: 'x'.repeat(60 * 1024) }] }));
+      chk(q.code === 413, 'une demande de plus de 48 Ko reçoit 413', q.code);
+      await new Promise(r => { const c = http.request({ host: '127.0.0.1', port: PR, method: 'POST', path: '/__blue/ia', headers: { 'Content-Type': 'application/json' } }); c.on('error', () => {}); c.end(JSON.stringify({ messages: [{ role: 'user', content: 'réponds lent' }] })); setTimeout(() => { c.destroy(); r(); }, 600); });
+      await new Promise(r => setTimeout(r, 800));
+      chk(coupe, 'une page qui part interrompt l\'appel au service', { coupe });
+    } finally { relais.kill(); faux.close(); }
     console.log('erreurs :', errs);
     chk(!errs.length, 'aucune erreur de script', errs);
   } finally { await browser.close(); srv.kill(); }
