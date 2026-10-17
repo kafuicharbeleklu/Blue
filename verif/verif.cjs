@@ -198,8 +198,24 @@ const chk = (c, lb, d) => { if (c) { ok++; console.log('  ✔ ' + lb); } else { 
     chk(depuis === 'compactO' && ouvert.etat === 'home' && ouvert.focus, 'Entrée sur ce bouton ouvre l\'île et pose le focus sur son premier geste', ouvert);
     const calme = await (await browser.newContext({ viewport: { width: 1440, height: 900 }, reducedMotion: 'reduce' })).newPage();
     await calme.goto(BASE + 'demo/', { waitUntil: 'load' });
-    const halo = await calme.evaluate(() => { const h = document.querySelector('.blue-halo'); return [getComputedStyle(h, '::before').animationName, getComputedStyle(h, '::after').animationName]; });
-    chk(halo.every(a => a === 'none'), 'sous « réduire les animations », aucune couche du halo ne tourne', halo);
+    const halo = await calme.evaluate(async () => { window.blue.agir('essai'); await new Promise(r => setTimeout(r, 100)); const h = document.querySelector('.blue-halo'); const a = [h.classList.contains('on'), getComputedStyle(h, '::before').animationName, getComputedStyle(h, '::after').animationName]; window.blue.agir(''); return a; });
+    chk(halo[0] === true && halo[1] === 'none' && halo[2] === 'none', 'sous « réduire les animations », aucune couche du halo allumé ne tourne', halo);
+
+    console.log('═══ LA SOBRIÉTÉ');
+    const sobre = await (await browser.newContext({ viewport: { width: 1440, height: 900 } })).newPage();
+    sobre.on('pageerror', e => errs.push(String(e.message).slice(0, 200)));
+    await sobre.addInitScript(() => sessionStorage.setItem('atelier.blue.coucou', '1'));
+    await sobre.goto(BASE + 'demo/', { waitUntil: 'load' }); await sobre.mouse.move(700, 600); await sobre.waitForTimeout(1500);
+    const compter = () => sobre.evaluate(async () => { const e = window.blue.ile.engine, u = e.update.bind(e); let n = 0; e.update = dt => { n++; u(dt); }; await new Promise(r => setTimeout(r, 1000)); e.update = u; return n; });
+    const auRepos = await sobre.evaluate(() => { const st = el => [getComputedStyle(el, '::before').animationName, getComputedStyle(el, '::after').animationName]; return { etat: window.blue.etats.state, halo: st(document.querySelector('.blue-halo')), cadre: getComputedStyle(document.querySelector('#blueIle .blue-frame rect')).animationName }; });
+    auRepos.images = await compter();
+    chk(auRepos.etat === 'hidden' && auRepos.images === 0, 'caché et immobile, Blue ne calcule plus aucune image', auRepos);
+    chk(auRepos.halo.every(a => a === 'none') && auRepos.cadre === 'none', 'le halo éteint et le cadre du dépôt caché ne s\'animent pas', auRepos);
+    const vw = await sobre.evaluate(() => innerWidth);
+    await sobre.mouse.move(vw / 2 + 110, 40, { steps: 4 });
+    const reveil = await compter();
+    await sobre.mouse.move(vw / 2 + 110, 4, { steps: 3 }); await sobre.waitForTimeout(400);
+    chk(reveil > 10 && await sobre.evaluate(() => window.blue.etats.state) === 'petit', 'le curseur qui approche le réveille, et la miniature sort', { reveil, etat: await sobre.evaluate(() => window.blue.etats.state) });
 
     console.log('═══ UNE APPLICATION D\'UNE SEULE PAGE : ÉCRIRE SANS RECHARGER, DÉMONTER, REMONTER');
     const spa = await (await browser.newContext({ viewport: { width: 1440, height: 900 } })).newPage();

@@ -14,7 +14,7 @@ UI text, comments and identifiers are in **French**, like the owner's other proj
 
 ```
 node serveur.js            # http://localhost:8094/demo/ ; zero dependency; relays /__blue/ia if a key exists
-npm install ; npm run verif   # Playwright + installed Chrome: 39 checks on the demo, verif/essai.html and the relay
+npm install ; npm run verif   # Playwright + installed Chrome: 42 checks on the demo, verif/essai.html and the relay; `node verif/mesures.cjs [dir]` measures the cost (hidden idle, drawing) and writes a frozen render to compare versions
 ```
 
 Without `npm install`, point Node at another Playwright: `NODE_PATH=<…>/node_modules node verif/verif.cjs`. The check starts its own servers on 8095 and 8096 (the second one against a fake AI service) and launches installed Google Chrome; `BLUE_NAVIGATEUR=chromium|firefox|webkit|edge` picks another engine. CI (`.github/workflows/verif.yml`) runs it on Chromium, Firefox and WebKit. Each new check must fail on the code before the fix (run it against the previous commit in a copy) and must end in a ✘, never hang: pages get `setDefaultTimeout`.
@@ -46,7 +46,7 @@ The audit of 17/10/2026 set the order:
 
 1. Done: the separation from the original host, then fail-closed privacy, time limits and *Arrêter*, the turn that drops stale replies, the interrupted greeting, keyboard (`inert`), the halo under reduced motion, `sansChiffres` on decimals.
 2. Done: plug in anywhere. Deployable relay (origins, provider, models by environment; CORS; 5xx fallback; 413; abort), `detruire()`, `rafraichir`, the greeting no longer takes over an island already opened, `src/blue.mjs` and package `exports`, `BLUE_NAVIGATEUR` and CI on three engines (Firefox and WebKit not yet run by the author: CI is their first run).
-3. Lighter: the rAF loop sleeps when Blue is hidden and still; the halo and the dashed drop frame animate only when shown; the wavy envelope is composed from a pre-scaled layer (it is ~94 % of the drawing time). Measure before and after.
+3. Done: lighter. The rAF loop sleeps when Blue is hidden and every spring is settled, and any spring set again (`Tracked.bouge`) wakes it (`island.reveiller`); the halo and the dashed drop frame animate only when shown (`.on`); body, envelope and petals are drawn from copies reduced once with high-quality smoothing at a power-of-two scale (`reduite`), and the wavy envelope is composed on that copy in whole-pixel strips. Measured (headless Chromium): hidden idle 396 → 1 ms of main thread per 5 s, style recalcs 300 → 0; drawing 3.5 → 0.8 ms per frame; the frozen render differs on 0.66 % of pixels, all on edges. Any change to drawing: compare `verif/mesures.cjs` renders before and after.
 4. More alive: expressions follow the real outcome (`proud`, `approval`, `error`, badges `!` and `?` exist but are unused; every answer currently ends with `happy`), gaze targets by state (the field while typing, the answer while writing), a thinking that changes over long waits.
 5. Smarter: help extracts actually sent to the model (today `guider` only runs when the help found nothing sure, so its extracts are always empty), a corpus of questions to measure routing, then tools described to the model on a pseudonymised question.
 6. The desktop: the same core in a transparent, always-on-top window.

@@ -109,7 +109,8 @@
     const T = Object.assign({}, TEXTES, o.textes || {});
     Object.keys(T).forEach(k => { if (typeof T[k] === 'string') T[k] = T[k].replace(/\{nom\}/g, C.nom); });
     if (C.assets && !/\/$/.test(C.assets)) C.assets += '/';
-    const calme = () => matchMedia('(prefers-reduced-motion: reduce)').matches;
+    /* « réduire les animations », lu une fois : la requête se met à jour seule */
+    const MOUVEMENT_REDUIT = matchMedia('(prefers-reduced-motion: reduce)'), calme = () => MOUVEMENT_REDUIT.matches;
     const E = s => String(s == null ? '' : s).replace(/[&<>"']/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', '\'': '&#39;' }[c]));
     const cle = n => C.cle + '.' + n;
     const peut = d => !d || !C.peut || !!C.peut(d);
@@ -161,7 +162,20 @@
      entières : des bandes à l'échelle de l'écran se recouvraient d'un pixel et
      rayaient le ruban translucide. */
   const MARGE_OFF = 90;
-  const OFF = document.createElement('canvas'); OFF.width = 780; OFF.height = 732 + 2 * MARGE_OFF; const OC = OFF.getContext('2d');
+  const OFF = document.createElement('canvas'), OC = OFF.getContext('2d');
+  /* Les grandes couches (corps, enveloppe, pétales) ne se peignent plus à
+     chaque image depuis l'image entière, réduite 6 à 12 fois (le plus gros du
+     temps de dessin, et des bords qui scintillent en mouvement) : chacune est
+     réduite une fois, avec le meilleur lissage, à l'échelle utile `q` (une
+     puissance de deux au-dessus de 1,5 fois la taille affichée), et refaite
+     seulement quand cette échelle change. */
+  const REDUITES = new Map();
+  function reduite(im, q) {
+    const r = REDUITES.get(im); if (r && r.q === q) return r.c;
+    const c = document.createElement('canvas'); c.width = Math.max(1, Math.round(CADRE.sw * q)); c.height = Math.max(1, Math.round(CADRE.sh * q));
+    const x = c.getContext('2d'); x.imageSmoothingQuality = 'high'; x.drawImage(im, CADRE.sx, CADRE.sy, CADRE.sw, CADRE.sh, 0, 0, c.width, c.height);
+    REDUITES.set(im, { q: q, c: c }); return c;
+  }
 
   /* ---- core/anim : les ressorts et courbes de Coucou ---- */
   const EASE = {
@@ -177,9 +191,9 @@
   const CURVE = bezier(.45, 0, .2, 1);
   class Tracked {
     constructor(v) { this.value = v; this.target = v; this.vel = 0; this.mode = 'spring'; this.w = 2 * Math.PI / .5; this.z = .72; this.from = v; this.t0 = 0; this.dur = 340; }
-    springTo(v, response, damping) { this.w = 2 * Math.PI / (response || .5); this.z = damping == null ? .72 : damping; this.target = v; this.mode = 'spring'; }
-    curveTowards(v, dur) { this.from = this.value; this.target = v; this.dur = dur || 340; this.t0 = performance.now(); this.vel = 0; this.mode = 'curve'; }
-    set(v) { this.value = this.target = v; this.vel = 0; }
+    springTo(v, response, damping) { this.w = 2 * Math.PI / (response || .5); this.z = damping == null ? .72 : damping; this.target = v; this.mode = 'spring'; Tracked.bouge(); }
+    curveTowards(v, dur) { this.from = this.value; this.target = v; this.dur = dur || 340; this.t0 = performance.now(); this.vel = 0; this.mode = 'curve'; Tracked.bouge(); }
+    set(v) { this.value = this.target = v; this.vel = 0; Tracked.bouge(); }
     step(dt) {
       if (this.mode === 'spring') {
         const n = Math.max(1, Math.ceil(dt * 240)), h = dt / n;
@@ -189,6 +203,8 @@
     }
     settled() { return this.mode === 'curve' ? performance.now() - this.t0 >= this.dur : this.value === this.target && this.vel === 0; }
   }
+  /* un ressort qu'on relance réveille la boucle d'animation endormie (posé plus bas, avec l'île) */
+  Tracked.bouge = () => {};
 
   /* ---- core/layout : les dimensions de l'île ---- */
   const L = { NOTCH_W: 184, NOTCH_H: 32, COMPACT_W: 288, EXPANDED_W: 640, ROUNDED: 14, EXPANDED_CORNER: 22, BOT_OVERHANG: 40, BOT_SIDE: 24, HIT: 14 };
@@ -379,29 +395,32 @@
        vague qui passe devant. Quand elle traîne, c'est le corps qui recouvre la
        base des nageoires, et aucun jour ne s'ouvre entre les couches. */
     corps(ctx, R, t) {
-      const k = R * 2.28 / 610, sx = CADRE.sx, sy = CADRE.sy, sw = CADRE.sw, sh = CADRE.sh, cxI = ANCRE.x - sx, cyI = ANCRE.y - sy, s = this.soft, fige = calme();
-      const couche = im => { if (prete(im)) ctx.drawImage(im, sx, sy, sw, sh, -cxI * k, -cyI * k, sw * k, sh * k); };
+      const k = R * 2.28 / 610, sx = CADRE.sx, sw = CADRE.sw, sh = CADRE.sh, cxI = ANCRE.x - sx, cyI = ANCRE.y - CADRE.sy, s = this.soft, fige = calme();
+      const q = Math.min(1, Math.pow(2, Math.ceil(Math.log2(Math.max(1e-3, k * (devicePixelRatio || 1) * 1.5)))));
+      const couche = im => { if (prete(im)) ctx.drawImage(reduite(im, q), -cxI * k, -cyI * k, sw * k, sh * k); };
       const ondule = !fige && prete(IMG_E);
+      /* l'enveloppe en 60 bandes verticales, composée une fois par image : une
+         onde court le long du ruban (8 px de l'image au plus), et chaque
+         nageoire pivote à sa base, là où elle sort de derrière le corps, par un
+         cisaillement des bandes au-delà (un angle fois la distance à la base) ;
+         c'est ce qui la fait saluer, se relever, retomber. Elle se compose sur
+         la copie réduite, en bandes d'un nombre entier de pixels (`w`) : des
+         bandes fractionnaires se recouvraient et rayaient le ruban translucide. */
+      const N = 60, w = Math.max(1, Math.round(13 * q)), qe = w / 13, M = Math.round(MARGE_OFF * qe);
       if (ondule) {
-        /* l'enveloppe en 60 bandes verticales de 13 px, composée une fois par
-           image : une onde court le long du ruban (8 px au plus), et chaque
-           nageoire pivote à sa base, là où elle sort de derrière le corps, par
-           un cisaillement des bandes au-delà (un angle fois la distance à la
-           base) ; c'est ce qui la fait saluer, se relever, retomber */
-        const na = this.nageoires, xD = DISQUE.x + DISQUE.r * .82, xG = DISQUE.x - DISQUE.r * .82, H = 732 + 2 * MARGE_OFF;
-        OC.clearRect(0, 0, 780, H); const N = 60, b = 13;
+        const env = reduite(IMG_E, qe), He = env.height, na = this.nageoires, xD = DISQUE.x + DISQUE.r * .82, xG = DISQUE.x - DISQUE.r * .82;
+        if (OFF.width !== N * w || OFF.height !== He + 2 * M) { OFF.width = N * w; OFF.height = He + 2 * M; } else OC.clearRect(0, 0, OFF.width, OFF.height);
         for (let i = 0; i < N; i++) {
-          const u = (i + .5) / N, xs = sx + i * b + b / 2;
+          const u = (i + .5) / N, xs = sx + (i + .5) * 13;
           let dy = Math.sin(t * 2 + u * Math.PI * 3 + s.x * .8) * 8 * (.4 + u * .6);
           if (xs > xD) dy -= na.d * (xs - xD); else if (xs < xG) dy -= na.g * (xG - xs);
-          dy = clamp(Math.round(dy), -MARGE_OFF, MARGE_OFF);
-          OC.drawImage(IMG_E, sx + i * b, sy, b, sh, i * b, MARGE_OFF + dy, b, sh);
+          OC.drawImage(env, i * w, 0, w, He, i * w, M + clamp(Math.round(dy * qe), -M, M), w, He);
         }
       }
       const enveloppe = () => {
         ctx.save();
         if (!fige) ctx.translate(s.x * .07 * R, s.y * .08 * R);
-        if (ondule) { const H = 732 + 2 * MARGE_OFF; ctx.drawImage(OFF, 0, 0, 780, H, -cxI * k, (-cyI - MARGE_OFF) * k, 780 * k, H * k); } else couche(IMG_E);
+        if (ondule) ctx.drawImage(OFF, -cxI * k, (-cyI - M / qe) * k, OFF.width / qe * k, OFF.height / qe * k); else couche(IMG_E);
         ctx.restore();
       };
       enveloppe();
@@ -652,11 +671,19 @@
       const size = Math.max(1, Math.round(this.bs.value)), hCss = size + L.BOT_OVERHANG, wCss = size + L.BOT_SIDE * 2;
       bot.style.width = wCss + 'px'; bot.style.height = hCss + 'px'; bot.style.left = (this.bx.value - wCss / 2) + 'px'; bot.style.top = (this.by.value - L.BOT_OVERHANG / 2 - hCss / 2) + 'px'; bot.style.opacity = this.mode === 'hidden' ? '0' : '1'; e.size = size;
       /* caché et immobile, il ne se dessine pas */
-      if (this.mode !== 'hidden' || !this.bs.settled()) { e.draw(); this.drawFx(); }
+      const immobile = this.mode === 'hidden' && [this.w, this.h, this.r, this.bx, this.by, this.bs].every(s => s.settled());
+      if (!immobile) { e.draw(); this.drawFx(); }
       this.updateCountdown();
+      /* caché, ressorts posés : la boucle s'endort, rien ne tourne plus à chaque
+         image ; un ressort relancé (le curseur qui approche, la lèvre qui cogne,
+         l'île qui s'ouvre) la réveille (`reveiller`) */
+      if (immobile) { this.endormie = true; return; }
       requestAnimationFrame(n => this.frame(n));
-    }
+    },
+    endormie: false,
+    reveiller() { if (!this.endormie || DETRUIT) return; this.endormie = false; this.last = performance.now(); requestAnimationFrame(n => this.frame(n)); }
   };
+  Tracked.bouge = () => island.reveiller();
   requestAnimationFrame(n => island.frame(n));
 
   /* ---- ce que l'île montre ----

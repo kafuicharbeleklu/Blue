@@ -131,8 +131,11 @@
   .blue-halo{position:fixed;inset:0;z-index:69;pointer-events:none;opacity:0;filter:blur(12px);transition:opacity var(--blue-d400) var(--blue-courbe-sortie)}
   .blue-halo.on{opacity:1}
   /* l'anneau vif au bord, et une nappe plus large et plus pâle qui entre dans la page */
-  .blue-halo::before,.blue-halo::after{content:"";position:absolute;inset:0;padding:14px;background:conic-gradient(from var(--blue-halo-a),var(--blue-accent),var(--blue-ciel),var(--blue-or),var(--blue-ciel),var(--blue-accent));-webkit-mask:linear-gradient(var(--blue-encre) 0 0) content-box,linear-gradient(var(--blue-encre) 0 0);-webkit-mask-composite:xor;mask-composite:exclude;animation:blueHaloTour 3.6s linear infinite,blueHaloSouffle 1.6s ease-in-out infinite alternate}
-  .blue-halo::after{padding:44px;opacity:.32;animation-direction:reverse,alternate}
+  .blue-halo::before,.blue-halo::after{content:"";position:absolute;inset:0;padding:14px;background:conic-gradient(from var(--blue-halo-a),var(--blue-accent),var(--blue-ciel),var(--blue-or),var(--blue-ciel),var(--blue-accent));-webkit-mask:linear-gradient(var(--blue-encre) 0 0) content-box,linear-gradient(var(--blue-encre) 0 0);-webkit-mask-composite:xor;mask-composite:exclude}
+  .blue-halo::after{padding:44px;opacity:.32}
+  /* il ne tourne que lorsqu'il se voit : éteint, une animation sans fin coûtait un recalcul de style à chaque image */
+  .blue-halo.on::before,.blue-halo.on::after{animation:blueHaloTour 3.6s linear infinite,blueHaloSouffle 1.6s ease-in-out infinite alternate}
+  .blue-halo.on::after{animation-direction:reverse,alternate}
   .blue-point{display:none;flex:none;width:10px;height:10px;margin:0 2px 0 6px;border-radius:var(--blue-rond);background:conic-gradient(from var(--blue-halo-a),var(--blue-ciel),var(--blue-accent),var(--blue-or),var(--blue-ciel));box-shadow:0 0 10px 2px color-mix(in srgb,var(--blue-ciel) 70%,transparent);animation:blueHaloTour 1.8s linear infinite,bluePoint 1.2s ease-in-out infinite}
   .blue-ile.agit .blue-point{display:inline-block}
   .blue-ile.agit .blue-etat{margin-left:0;margin-right:auto;color:var(--blue-texte-fort)}
@@ -143,7 +146,7 @@
   @keyframes bluePoint{0%,100%{transform:scale(.82);filter:blur(.3px)}50%{transform:scale(1.18);filter:blur(1.2px)}}
   @keyframes blueTouche{from{background:color-mix(in srgb,var(--blue-ciel) 30%,transparent);box-shadow:inset 3px 0 0 var(--blue-ciel)}to{background:transparent;box-shadow:inset 3px 0 0 transparent}}
   @media (prefers-reduced-motion:reduce){
-    .blue-halo::before,.blue-halo::after,.blue-point{animation:none}
+    .blue-halo.on::before,.blue-halo.on::after,.blue-point{animation:none}
     tr.blue-touche>td,.blue-touche:not(tr){animation:none;background:color-mix(in srgb,var(--blue-ciel) 22%,transparent)}
   }
   .blue-model-b{display:inline-flex;align-items:center;gap:6px;height:24px;padding:0 8px;border-radius:var(--blue-rayon);color:var(--blue-texte);font-size:var(--blue-t11);font-weight:500;line-height:1}
@@ -161,7 +164,8 @@
   .blue-drop{position:absolute;left:12px;right:12px;top:0;bottom:10px;display:flex;align-items:center;gap:14px;padding:0 18px 0 220px;border-radius:var(--blue-rayon-carte);background:var(--blue-survol);transition:background var(--blue-d200)}
   .blue-drop.over{background:color-mix(in srgb,var(--blue-accent) 24%,var(--blue-survol))}
   .blue-frame{position:absolute;inset:8px;width:calc(100% - 16px);height:calc(100% - 16px);pointer-events:none}
-  .blue-frame rect{fill:none;stroke:var(--blue-texte);stroke-width:1.5;stroke-dasharray:6 5;animation:blueIleDash 1.1s linear infinite}
+  .blue-frame rect{fill:none;stroke:var(--blue-texte);stroke-width:1.5;stroke-dasharray:6 5}
+  .blue-v.on .blue-frame rect{animation:blueIleDash 1.1s linear infinite}
   .blue-up{position:absolute;left:12px;right:12px;top:0;bottom:10px;padding:18px 24px;border-radius:var(--blue-rayon-carte);background:color-mix(in srgb,var(--blue-accent) 14%,var(--blue-fond))}
   .blue-up-l{display:flex;justify-content:space-between;margin-bottom:10px;font-size:var(--blue-t12);font-weight:500;line-height:1;color:var(--blue-texte-fort)}
   .blue-track{position:relative;width:526px;height:var(--blue-jauge);border-radius:var(--blue-rayon-fin);background:var(--blue-ligne)}

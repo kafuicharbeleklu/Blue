@@ -161,13 +161,14 @@ npm install
 npm run verif
 ```
 
-29 contrôles. Sur la démo : l'arrivée, un chiffre, une définition, la carte avant d'écrire, l'écriture, le halo, les lignes éclairées, le retour après rechargement, la nouvelle discussion, et avec une IA simulée, rien de ce qu'un outil a lu ne part. Sur `verif/essai.html` : un outil qui échoue garde la question sur le poste, un outil ou un modèle trop lent rend la parole, « Arrêter » aussi, une réponse en cours ne revient pas dans une discussion neuve, un nombre à point n'est pas coupé. Puis un coucou interrompu, le clavier (un seul arrêt quand Blue est caché) et « réduire les animations ». Sur la démo en application d'une seule page (`/demo/?spa`) : l'écriture sans rechargement, le démontage et le remontage. Enfin le relais, face à un faux service d'IA : panne, CORS, refus, 413, interruption.
+42 contrôles. Sur la démo : l'arrivée, un chiffre, une définition, la carte avant d'écrire, l'écriture, le halo, les lignes éclairées, le retour après rechargement, la nouvelle discussion, et avec une IA simulée, rien de ce qu'un outil a lu ne part. Sur `verif/essai.html` : un outil qui échoue garde la question sur le poste, un outil ou un modèle trop lent rend la parole, « Arrêter » aussi, une réponse en cours ne revient pas dans une discussion neuve, un nombre à point n'est pas coupé. Puis un coucou interrompu, le clavier (un seul arrêt quand Blue est caché) et « réduire les animations ». Sur la démo en application d'une seule page (`/demo/?spa`) : l'écriture sans rechargement, le démontage et le remontage. Enfin le relais, face à un faux service d'IA : panne, CORS, refus, 413, interruption ; et la sobriété : caché, Blue ne calcule plus rien, et se réveille quand le curseur approche.
+
+Ce que Blue coûte : `node verif/mesures.cjs [dossier]` mesure le temps pris au repos (caché) et le temps de dessin (ouvert), et écrit un rendu figé de Blue pour comparer deux versions.
 
 Un autre navigateur : `BLUE_NAVIGATEUR=chromium|firefox|webkit|edge npm run verif` (après `npx playwright install <moteur>`). Le dépôt lance ces contrôles sur les trois moteurs à chaque envoi (`.github/workflows/verif.yml`).
 
 ## La suite
 
-- Plus sobre : une boucle d'animation qui s'endort quand Blue est caché, une enveloppe ondulée moins coûteuse.
 - Plus vivant : des expressions qui suivent l'issue réelle (réussite, échec, question), un regard qui suit l'attention (le champ, la réponse, la page).
 - Plus intelligent : les extraits de l'aide envoyés au modèle, un corpus de questions pour mesurer le routage, puis des outils décrits au modèle sur une question pseudonymisée (l'IA proposerait l'outil et ses arguments, Blue les vérifierait contre la liste fermée et montrerait la carte avant toute écriture).
 - D'autres modèles que Mistral derrière le relais (Claude, par exemple), choisis par l'hôte ; des textes dans d'autres langues.
