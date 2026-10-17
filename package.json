@@ -1,0 +1,14 @@
+{
+  "name": "blue-agent",
+  "version": "0.1.0",
+  "private": true,
+  "description": "Blue, l'agent compagnon : un personnage animé qui discute, répond avec ce que l'application sait d'elle-même et agit sur elle après confirmation.",
+  "main": "src/blue.js",
+  "scripts": {
+    "demo": "node serveur.js",
+    "verif": "node verif/verif.cjs"
+  },
+  "devDependencies": {
+    "playwright": "^1.63.0"
+  }
+}

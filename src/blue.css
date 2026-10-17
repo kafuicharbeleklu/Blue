@@ -1,0 +1,169 @@
+/* Blue, l'agent compagnon : les styles.
+
+   Toutes les couleurs, tailles, rayons et durées passent par des variables
+   --blue-*, posées ici avec les valeurs de BIASA (où Blue est né : le sombre du
+   rail, son bleu actif, le bleu ciel et l'or de la marque). Une application les
+   redéfinit sur :root pour habiller Blue à ses couleurs ; elles sont déclarées
+   sous :where(:root), sans poids, et cèdent donc à toute autre déclaration.
+   --blue-decalage est la largeur d'un menu latéral fixe à gauche : l'île se
+   centre sur l'espace de travail à sa droite. À l'écran seulement ; sous
+   « réduire les animations », rien ne bouge. */
+:where(:root){
+  --blue-fond:#0A191D;--blue-survol:#16303A;--blue-ligne:#16303A;--blue-texte:#A9C0C4;--blue-texte-fort:#FFFFFF;
+  --blue-accent:#2A62C0;--blue-accent-survol:#0A4099;--blue-sur-accent:#FFFFFF;--blue-ciel:#36A6E8;--blue-or:#D4A200;--blue-erreur:#B3261E;--blue-encre:#1A1917;
+  --blue-police:"Inter",ui-sans-serif,system-ui,sans-serif;--blue-police-mono:"IBM Plex Mono",ui-monospace,SFMono-Regular,monospace;
+  --blue-t11:11px;--blue-t12:12px;--blue-t13:13px;--blue-t16:16px;
+  --blue-rayon:4px;--blue-rayon-fin:2px;--blue-rayon-carte:8px;--blue-rond:999px;
+  --blue-d50:50ms;--blue-d100:100ms;--blue-d150:150ms;--blue-d200:200ms;--blue-d300:300ms;--blue-d400:400ms;
+  --blue-courbe-sortie:cubic-bezier(0.05,0.7,0.1,1);--blue-courbe-accent:cubic-bezier(0.2,0,0,1);
+  --blue-desactive:.38;--blue-jauge:6px;--blue-decalage:0px;
+}
+.blue-ile{font-family:var(--blue-police)}
+@media print{.blue-ile,.blue-wake,.blue-halo{display:none!important}}
+/* l'angle qui fait tourner le halo et le point de Blue quand il agit : une
+   propriété déclarée s'anime, et elle ne se déclare qu'au premier niveau */
+@property --blue-halo-a{syntax:'<angle>';inherits:false;initial-value:0deg}
+@media screen{
+  .blue-wake{position:fixed;top:0;left:calc(var(--blue-decalage) + (100vw - var(--blue-decalage)) / 2);width:240px;height:6px;transform:translateX(-50%);z-index:69}
+  .blue-ile{position:fixed;top:0;left:calc(var(--blue-decalage) + (100vw - var(--blue-decalage)) / 2);transform:translateX(-50%);z-index:70;width:184px;height:0;overflow:visible;background:var(--blue-fond);color:var(--blue-texte-fort);font-family:var(--blue-police);font-size:var(--blue-t13);line-height:18px}
+  .blue-clip{position:absolute;inset:0;overflow:hidden;border-radius:inherit}
+  .blue-bot{position:absolute;z-index:3;pointer-events:none;opacity:0}
+  .blue-ile.sur-bot{cursor:pointer}
+  /* un canevas est un élément remplacé : sans largeur CSS, `inset:0` ne l'étire pas */
+  .blue-fx{position:absolute;left:0;top:0;width:100%;height:100%;pointer-events:none;z-index:2}
+  /* L'île cachée est un onglet « \_______/ » : il s'évase en courbe là où il
+     rejoint le bord haut, ses flancs descendent en biais et ses coins du bas
+     sont nettement arrondis (un masque SVG, étiré à la taille de l'île). La
+     miniature a le même dessin à son échelle. Le propriétaire (15/10/2026) :
+     les coins ronds de 14 px étaient trop arrondis, le trapèze trop pointu,
+     puis trop carré ; pas de flou ; la miniature doit avoir le même angle. Le
+     fond passe sur le cadre masqué ; le rayon posé en ligne par le script
+     s'efface. */
+  .blue-ile.cachee,.blue-ile.repliee{border-radius:0!important;background:transparent}
+  .blue-ile.cachee .blue-clip,.blue-ile.repliee .blue-clip{border-radius:0;background:var(--blue-fond);-webkit-mask:var(--blue-forme) center/100% 100% no-repeat;mask:var(--blue-forme) center/100% 100% no-repeat}
+  .blue-ile.cachee{--blue-forme:url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 140 18' preserveAspectRatio='none'%3E%3Cpath d='M0 0H140C135 0 133 2 131 6L127 12C125 16.5 122 18 117 18H23C18 18 15 16.5 13 12L9 6C7 2 5 0 0 0Z'/%3E%3C/svg%3E")}
+  .blue-ile.repliee{--blue-forme:url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 288 32' preserveAspectRatio='none'%3E%3Cpath d='M0 0H288C281 0 278 3 276 8L270 22C267 29 262 32 254 32H34C26 32 21 29 18 22L12 8C10 3 7 0 0 0Z'/%3E%3C/svg%3E")}
+  /* la lèvre de l'île cachée (140 × 18, posée par le script) porte le point ambre de la miniature en son centre */
+  .blue-levre{position:absolute;left:50%;bottom:6px;width:6px;height:6px;margin-left:-3px;border-radius:var(--blue-rond);background:var(--blue-or);opacity:0;transition:opacity var(--blue-d150)}
+  .blue-ile:not(.ouverte):not(.repliee) .blue-levre{opacity:1}
+  .blue-compact{position:absolute;inset:0;display:flex;align-items:center;gap:4px;padding:0 4px 0 0;opacity:0;transition:opacity var(--blue-d200)}
+  .blue-compact-o{flex:1 1 auto;min-width:0;height:100%;display:flex;align-items:center;gap:8px;padding:0 8px 0 62px;border:0;background:none;color:var(--blue-texte);font-family:inherit;font-size:var(--blue-t11);font-weight:500;line-height:1;white-space:nowrap;overflow:hidden;cursor:pointer}
+  .blue-compact-o i{width:7px;height:7px;border-radius:var(--blue-rond);background:var(--blue-or);flex:none}
+  .blue-compact-o span{overflow:hidden;text-overflow:ellipsis}
+  .blue-compact-o:focus-visible{outline:2px solid var(--blue-texte-fort);outline-offset:-3px}
+  /* replier, cacher, revenir : 24 px, sans fond au repos */
+  .blue-x{flex:none;width:24px;height:24px;display:grid;place-items:center;padding:0;border:0;border-radius:var(--blue-rayon);background:transparent;color:var(--blue-texte);cursor:pointer;transition:background var(--blue-d100),color var(--blue-d100)}
+  .blue-x:hover{background:color-mix(in srgb,var(--blue-texte-fort) 14%,transparent);color:var(--blue-texte-fort)}
+  .blue-x:focus-visible{outline:2px solid var(--blue-texte-fort);outline-offset:1px}
+  /* ce qui est invisible ne prend pas le clic : l'en-tête quand l'île est repliée, la miniature quand elle est ouverte */
+  .blue-ile:not(.ouverte) :is(.blue-head,.blue-content){pointer-events:none}
+  .blue-ile.ouverte .blue-compact{pointer-events:none}
+  .blue-head .blue-x{margin-left:4px}
+  .blue-head .blue-etat+.blue-x{margin-left:8px}
+  .blue-head{position:absolute;top:0;left:0;right:0;height:42px;display:flex;align-items:center;gap:8px;padding:0 18px;font-size:var(--blue-t12);font-weight:600;line-height:1;opacity:0;transition:opacity var(--blue-d200)}
+  .blue-etat{margin-left:auto;font-size:var(--blue-t11);font-weight:500;color:var(--blue-texte)}
+  .blue-count{position:absolute;left:50%;bottom:6px;transform:translateX(-50%);height:2px;width:0;border-radius:var(--blue-rayon-fin);background:var(--blue-texte);z-index:4}
+  .blue-content{position:absolute;top:42px;left:0;right:0;bottom:0;opacity:0;transition:opacity var(--blue-d200)}
+  .blue-v{position:absolute;inset:0;opacity:0;transform:translateY(4px);transition:opacity var(--blue-d150);pointer-events:none}
+  .blue-v.on{opacity:1;transform:none;transition:opacity var(--blue-d300) var(--blue-d150),transform var(--blue-d300) var(--blue-courbe-accent) var(--blue-d150);pointer-events:auto}
+  .blue-card{position:absolute;left:12px;right:12px;top:0;bottom:10px;display:flex;flex-direction:column;justify-content:center;gap:4px;padding:0 18px 0 118px;border-radius:var(--blue-rayon-carte);background:var(--blue-survol);overflow:hidden}
+  .blue-card-ov{right:244px}
+  .blue-vert::after,.blue-rose::after{content:'';position:absolute;inset:0;pointer-events:none;background:radial-gradient(280px 280px at 50% 130%,var(--blue-wash) 0%,transparent 70%)}
+  .blue-vert{--blue-wash:color-mix(in srgb,var(--blue-accent) 32%,transparent)}
+  .blue-rose{--blue-wash:color-mix(in srgb,var(--blue-erreur) 24%,transparent);padding-left:128px}
+  .blue-note{padding-left:98px}
+  .blue-hd{font-size:var(--blue-t11);font-weight:600;line-height:1;letter-spacing:.02em;color:var(--blue-texte)}
+  .blue-title{font-size:var(--blue-t16);font-weight:600;line-height:20px;color:var(--blue-texte-fort)}
+  .blue-title b{font-weight:600}
+  .blue-sub{font-size:var(--blue-t13);line-height:17px;color:var(--blue-texte)}
+  .blue-row{display:flex;gap:8px;margin-top:6px;flex-wrap:wrap}
+  .blue-btn{display:inline-flex;align-items:center;height:32px;padding:0 12px;border:0;border-radius:var(--blue-rayon);font-family:inherit;font-size:var(--blue-t13);font-weight:500;line-height:1;cursor:pointer;transition:transform var(--blue-d50),background var(--blue-d100)}
+  .blue-btn:active{transform:scale(.96)}
+  .blue-pri{background:var(--blue-accent);color:var(--blue-sur-accent)}
+  .blue-pri:hover{background:var(--blue-accent-survol)}
+  .blue-sec{background:var(--blue-ligne);color:var(--blue-texte-fort)}
+  .blue-sec:hover{background:color-mix(in srgb,var(--blue-texte-fort) 18%,var(--blue-fond))}
+  .blue-ile :is(.blue-btn,.blue-send,.blue-pill,.blue-go,.blue-input):focus-visible{outline:2px solid var(--blue-texte-fort);outline-offset:2px}
+  .blue-pills{position:absolute;right:12px;top:0;bottom:10px;width:220px;display:flex;flex-direction:column;justify-content:center;gap:4px;padding:8px 10px;border-radius:var(--blue-rayon-carte);background:var(--blue-survol)}
+  .blue-pill{display:flex;align-items:center;gap:8px;height:32px;padding:0 10px;border:1px solid var(--blue-ligne);border-radius:var(--blue-rayon);background:var(--blue-fond);color:var(--blue-texte-fort);font-family:inherit;font-size:var(--blue-t11);font-weight:500;line-height:1;text-align:left;cursor:pointer;transition:transform var(--blue-d200) var(--blue-courbe-accent),border-color var(--blue-d150)}
+  .blue-pill:hover{transform:scale(1.04);border-color:var(--blue-accent)}
+  .blue-pill i{width:7px;height:7px;border-radius:var(--blue-rond);background:var(--blue-accent);flex:none}
+  .blue-pill span{flex:1 1 auto;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+  /* la discussion */
+  .blue-chat{position:absolute;inset:0 12px 10px 12px;display:flex;flex-direction:column;padding-left:92px}
+  .blue-chips{padding:0 0 6px}
+  .blue-chips:empty{display:none}
+  .blue-log{flex:1 1 auto;min-height:0;overflow:auto;display:flex;flex-direction:column;gap:8px;padding:4px 4px 6px 0}
+  .blue-u{display:flex;justify-content:flex-end}
+  .blue-bulle{max-width:86%;padding:6px 10px;border-radius:var(--blue-rayon-carte);background:var(--blue-ligne);color:var(--blue-texte-fort);font-size:var(--blue-t13);line-height:17px}
+  .blue-rep{display:flex;flex-direction:column;gap:6px;padding-right:8px;color:var(--blue-texte);font-size:var(--blue-t13);line-height:18px}
+  .blue-go{align-self:flex-start;height:28px;padding:0 10px;border:0;border-radius:var(--blue-rayon);background:var(--blue-ligne);color:var(--blue-texte-fort);font-family:inherit;font-size:var(--blue-t12);font-weight:500;line-height:1;cursor:pointer}
+  .blue-go:hover{background:color-mix(in srgb,var(--blue-texte-fort) 18%,var(--blue-fond))}
+  .blue-typing{display:flex;gap:4px;padding:4px 2px}
+  .blue-typing i{width:5px;height:5px;border-radius:var(--blue-rond);background:var(--blue-texte);animation:blueIleTyping .9s ease-in-out infinite}
+  .blue-typing i:nth-child(2){animation-delay:.14s}
+  .blue-typing i:nth-child(3){animation-delay:.28s}
+  .blue-model{display:flex;justify-content:flex-end;align-items:center;gap:8px;padding:0 10px 4px}
+  /* Nouvelle discussion, et les amorces d'un fil vide (17/10/2026) */
+  .blue-neuf{margin-right:auto;height:24px;padding:0 8px;border:0;border-radius:var(--blue-rayon);background:transparent;color:var(--blue-texte-fort);font-family:inherit;font-size:var(--blue-t12);font-weight:500;line-height:1;cursor:pointer}
+  .blue-neuf:hover{background:var(--blue-ligne)}
+  .blue-ile .blue-neuf:focus-visible{outline:2px solid var(--blue-texte-fort);outline-offset:2px}
+  .blue-chips:not(:empty){display:flex;flex-wrap:wrap;gap:6px}
+  /* le registre dans la discussion : le choix d'un lieu, la carte à cocher */
+  .blue-choix{display:flex;flex-wrap:wrap;gap:6px}
+  .blue-choix .blue-go{max-width:100%;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+  .blue-choix .blue-go:disabled{cursor:default;opacity:var(--blue-desactive)}
+  .blue-choix .blue-go.pris{opacity:1;background:var(--blue-accent);color:var(--blue-sur-accent)}
+  .blue-carte{display:flex;flex-direction:column;gap:8px;padding:8px 10px;border-radius:var(--blue-rayon-carte);background:var(--blue-survol)}
+  .blue-carte-l{display:flex;flex-direction:column;gap:4px;max-height:132px;overflow:auto}
+  .blue-coche{display:flex;align-items:flex-start;gap:8px;min-height:24px;color:var(--blue-texte-fort);font-size:var(--blue-t12);line-height:16px;cursor:pointer}
+  .blue-coche input{flex:none;width:14px;height:14px;margin:1px 0 0;accent-color:var(--blue-accent)}
+  .blue-coche b{font-family:var(--blue-police-mono);font-weight:500}
+  .blue-coche em{display:block;font-style:normal;color:var(--blue-texte)}
+  .blue-coche:has(input:disabled){cursor:default;opacity:var(--blue-desactive)}
+  .blue-carte-m{color:var(--blue-texte);font-size:var(--blue-t12)}
+  /* Blue agit (17/10/2026) : un halo de couleur floutée tourne sur le bord de
+     tout l'écran, rail compris (le propriétaire : « bordure de tout l'écran »),
+     un point lumineux bat à côté de son nom ; les lignes qu'il a modifiées
+     s'éclairent à l'écran suivant. Le flou est porté par le parent : posé sur
+     l'anneau masqué, le masque l'aurait recoupé net. */
+  .blue-halo{position:fixed;inset:0;z-index:69;pointer-events:none;opacity:0;filter:blur(12px);transition:opacity var(--blue-d400) var(--blue-courbe-sortie)}
+  .blue-halo.on{opacity:1}
+  /* l'anneau vif au bord, et une nappe plus large et plus pâle qui entre dans la page */
+  .blue-halo::before,.blue-halo::after{content:"";position:absolute;inset:0;padding:14px;background:conic-gradient(from var(--blue-halo-a),var(--blue-accent),var(--blue-ciel),var(--blue-or),var(--blue-ciel),var(--blue-accent));-webkit-mask:linear-gradient(var(--blue-encre) 0 0) content-box,linear-gradient(var(--blue-encre) 0 0);-webkit-mask-composite:xor;mask-composite:exclude;animation:blueHaloTour 3.6s linear infinite,blueHaloSouffle 1.6s ease-in-out infinite alternate}
+  .blue-halo::after{padding:44px;opacity:.32;animation-direction:reverse,alternate}
+  .blue-point{display:none;flex:none;width:10px;height:10px;margin:0 2px 0 6px;border-radius:var(--blue-rond);background:conic-gradient(from var(--blue-halo-a),var(--blue-ciel),var(--blue-accent),var(--blue-or),var(--blue-ciel));box-shadow:0 0 10px 2px color-mix(in srgb,var(--blue-ciel) 70%,transparent);animation:blueHaloTour 1.8s linear infinite,bluePoint 1.2s ease-in-out infinite}
+  .blue-ile.agit .blue-point{display:inline-block}
+  .blue-ile.agit .blue-etat{margin-left:0;margin-right:auto;color:var(--blue-texte-fort)}
+  tr.blue-touche>td,.blue-touche:not(tr){animation:blueTouche 2.4s ease-out}
+  .blue-touche:not(tr){border-radius:var(--blue-rayon)}
+  @keyframes blueHaloTour{to{--blue-halo-a:360deg}}
+  @keyframes blueHaloSouffle{from{opacity:.6}to{opacity:1}}
+  @keyframes bluePoint{0%,100%{transform:scale(.82);filter:blur(.3px)}50%{transform:scale(1.18);filter:blur(1.2px)}}
+  @keyframes blueTouche{from{background:color-mix(in srgb,var(--blue-ciel) 30%,transparent);box-shadow:inset 3px 0 0 var(--blue-ciel)}to{background:transparent;box-shadow:inset 3px 0 0 transparent}}
+  @media (prefers-reduced-motion:reduce){
+    .blue-halo::before,.blue-point{animation:none}
+    tr.blue-touche>td,.blue-touche:not(tr){animation:none;background:color-mix(in srgb,var(--blue-ciel) 22%,transparent)}
+  }
+  .blue-model-b{display:inline-flex;align-items:center;gap:6px;height:24px;padding:0 8px;border-radius:var(--blue-rayon);color:var(--blue-texte);font-size:var(--blue-t11);font-weight:500;line-height:1}
+  .blue-model-b i{width:6px;height:6px;border-radius:var(--blue-rond);background:var(--blue-accent)}
+  .blue-bar{display:flex;align-items:center;gap:6px;padding:4px 4px 4px 12px;border-radius:var(--blue-rayon);background:var(--blue-ligne)}
+  .blue-input{flex:1 1 auto;min-width:0;height:32px;border:0;background:transparent;outline:none;color:var(--blue-texte-fort);font-family:inherit;font-size:var(--blue-t13)}
+  .blue-input::placeholder{color:var(--blue-texte)}
+  .blue-input:disabled{opacity:.6}
+  .blue-send{width:32px;height:32px;display:grid;place-items:center;flex:none;border:0;border-radius:var(--blue-rayon);background:var(--blue-accent);color:var(--blue-sur-accent);cursor:pointer}
+  .blue-send:disabled{opacity:var(--blue-desactive)}
+  /* le dépôt */
+  .blue-drop{position:absolute;left:12px;right:12px;top:0;bottom:10px;display:flex;align-items:center;gap:14px;padding:0 18px 0 220px;border-radius:var(--blue-rayon-carte);background:var(--blue-survol);transition:background var(--blue-d200)}
+  .blue-drop.over{background:color-mix(in srgb,var(--blue-accent) 24%,var(--blue-survol))}
+  .blue-frame{position:absolute;inset:8px;width:calc(100% - 16px);height:calc(100% - 16px);pointer-events:none}
+  .blue-frame rect{fill:none;stroke:var(--blue-texte);stroke-width:1.5;stroke-dasharray:6 5;animation:blueIleDash 1.1s linear infinite}
+  .blue-up{position:absolute;left:12px;right:12px;top:0;bottom:10px;padding:18px 24px;border-radius:var(--blue-rayon-carte);background:color-mix(in srgb,var(--blue-accent) 14%,var(--blue-fond))}
+  .blue-up-l{display:flex;justify-content:space-between;margin-bottom:10px;font-size:var(--blue-t12);font-weight:500;line-height:1;color:var(--blue-texte-fort)}
+  .blue-track{position:relative;width:526px;height:var(--blue-jauge);border-radius:var(--blue-rayon-fin);background:var(--blue-ligne)}
+  .blue-fill{height:100%;width:0;border-radius:var(--blue-rayon-fin);background:var(--blue-texte-fort)}
+  .blue-glow{position:absolute;top:-4px;width:14px;height:14px;border-radius:var(--blue-rond);background:var(--blue-texte-fort);filter:blur(5px);opacity:0}
+  @keyframes blueIleTyping{0%,100%{transform:scale(.6)}50%{transform:scale(1.2)}}
+  @keyframes blueIleDash{to{stroke-dashoffset:-11}}
+}
+@media screen and (prefers-reduced-motion:reduce){.blue-ile,.blue-ile *{transition:none!important;animation:none!important}}

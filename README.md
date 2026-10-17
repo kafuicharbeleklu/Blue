@@ -1,0 +1,156 @@
+# Blue, l'agent compagnon
+
+Blue est un personnage animé qui pend du bord haut de l'écran d'une application web, s'ouvre en île, discute avec la personne, répond avec ce que l'application sait d'elle-même, et **agit sur elle** par les outils qu'elle lui confie, toujours après une confirmation.
+
+Il est né dans **BIASA**, le registre des immobilisations de la Clinique BIASA (octobre 2026). Ce dépôt l'en sépare pour en faire un agent qu'on personnalise et qu'on branche sur n'importe quelle application : c'est ici qu'il continue d'être amélioré.
+
+- **Aucune dépendance, aucune compilation** : un fichier JavaScript, une feuille de styles et quatorze images.
+- **Ce qu'il sait vient d'abord de l'hôte, sur le poste** : son aide, ses écrans, ce que lisent ses outils. L'IA ne vient qu'en second, avec l'accord de la personne.
+- **Rien de ce qu'un outil a lu ne part vers l'IA.** Une question ou une réponse qui touche aux données de l'hôte est marquée privée et reste hors des échanges envoyés.
+- **Toute écriture passe par une carte à cocher** et un « Confirmer ». Pendant qu'il agit, un halo coloré tourne sur le bord de l'écran ; après, ce qu'il a touché s'éclaire.
+
+## Essayer
+
+```
+node serveur.js
+```
+
+Puis ouvrir http://localhost:8094/demo/. La démo est un petit inventaire de matériel inventé. Approchez le curseur du centre du bord haut, cliquez, puis demandez :
+
+- « quelle est la valeur totale ? » (un outil lit un chiffre chez l'hôte) ;
+- « c'est quoi la valeur ? » (l'aide de l'hôte) ;
+- « déplace PC-02 et PC-03 vers le bureau » (une carte à cocher, puis l'écriture) ;
+- « nouvelle discussion » (le fil s'efface).
+
+Glissez un fichier `.csv` sur Blue : il l'avale.
+
+## Brancher Blue sur une application
+
+```html
+<link rel="stylesheet" href="blue/src/blue.css">
+<script src="blue/src/blue.js"></script>
+<script>
+  const blue = Blue.monter({
+    nom: 'Blue',
+    assets: 'blue/assets/',
+    destinations: [
+      { libelle: 'Factures', url: '/factures', description: 'La liste des factures, filtrable par client.', mots: 'facture* client*' }
+    ],
+    outils: [ /* voir plus bas */ ]
+  });
+</script>
+```
+
+`Blue.monter` pose l'île une fois par page et rend son interface : `ouvrir()`, `fermer()`, `sortir()`, `dire(texte, gestes)`, `demander(texte)`, `nouvelle()`, `agir(quoi)` (le halo), `terminer(message)` (une tâche finie : il saute).
+
+Le dossier `assets/` doit être servi ; `assets` dit où, relativement à la page.
+
+### La configuration
+
+| Clé | Ce que c'est |
+|---|---|
+| `nom` | Le nom du personnage (« Blue »). |
+| `assets` | Le dossier de ses images. |
+| `cle` | Le préfixe de ses clés de session (deux applications sur une même origine ne se mêlent pas). |
+| `coucou` | Le salut d'arrivée, une fois par session (vrai par défaut). |
+| `application` | Le nom de l'application, pour l'IA. |
+| `textes` | Ses mots, à remplacer un par un (`Blue.textes` les liste ; `{nom}` devient son nom). |
+| `destinations` | Les écrans : `{ libelle, url, droit, description, mots }`. La description est sa réponse à « comment » et « où », et ce que l'IA reçoit pour ne rien inventer ; `mots` y mènent (`*` pour un préfixe). |
+| `raccourcis` | Les destinations offertes en pastilles à l'accueil (leurs indices). |
+| `suggestions` | Les amorces d'un fil vide : `[texte, 1]` s'envoie, `[texte, 0, préfixe]` se pose dans le champ. |
+| `accueil()` | L'accueil de l'île : `{ surtitre, titre, sousTitre, compact, actions: [{ libelle, url, droit }] }`. |
+| `connaissances()` | L'aide : `{ faq: [{ q, r, liens }], vocabulaire: [{ terme, nom, r, formes }] }`. |
+| `outils` | Ce qu'il sait faire chez l'hôte (ci-dessous). |
+| `depot` | Un fichier déposé sur lui : `{ accepte(f), libelle, sous, droit, recevoir(f), ouvrir(f) }`. |
+| `ia` | Le modèle : `{ nom, dispo(), appeler(messages, { json }), accord(), systeme }`, ou `Blue.relais(url)`. |
+| `peut(droit)` | Les droits de la personne : une action qu'elle n'a pas n'est pas offerte. |
+| `aller(url)`, `chercher(texte)`, `journal(type, texte)`, `annonce(message)`, `confirmer(o)` | Les gestes de l'hôte : naviguer, chercher partout, tracer, dire un message après un rechargement, ouvrir un dialogue. |
+| `modale` | Un sélecteur : quand une fenêtre de l'hôte est ouverte, Échap est à elle. |
+| `evenementFini`, `filtreFini(detail)` | Un événement de l'hôte qui signale une tâche finie. |
+| `eclairer(ids)` | Après une écriture et le rechargement : les éléments à éclairer. |
+| `pret()` | Une promesse résolue quand l'écran a fini de se dessiner. |
+
+### Les outils : ce qui en fait un agent
+
+Un outil est un objet `{ nom, essayer(texte, ctx) }`. Blue le consulte avant l'aide et l'IA ; `essayer` rend vrai s'il prend la question. Le contexte `ctx` lui donne :
+
+- `repondre(texte, { gestes, prive })` : répondre (des `gestes` sont des liens `[libellé, url]`) ;
+- `prive()` : la question touche aux données et ne partira jamais vers l'IA ;
+- `attendre(fn)` : le message suivant ira d'abord à `fn(texte, ctx)` (pour demander ce qui manque) ;
+- `choix({ texte, options, choisir })` : des boutons ;
+- `carte({ texte, items, appliquer })` : une liste à cocher, rien ne s'applique avant « Confirmer » ;
+- `agir(quoi)`, `noter(texte, gestes)`, `recharger({ annonce, ids })` : le halo, une ligne du fil, l'écran qui se relit et éclaire ce qui a changé ;
+- `aplatir(s)`, `motsPleins(s)`, `definition()`, `peut(droit)`, `aller(url)`, `journal(type, texte)`.
+
+```js
+const deplacer = {
+  nom: 'déplacer',
+  async essayer(texte, ctx) {
+    if (!/ deplace/.test(ctx.plat)) return false;
+    const items = trouverLesMateriels(texte);
+    ctx.prive();
+    return ctx.carte({
+      texte: 'Je déplace ces matériels vers le bureau ?',
+      items: items.map(x => ({ id: x.id, titre: x.id, detail: x.nom, note: x.lieu })),
+      appliquer: async (ids, c) => {
+        c.agir('déplace du matériel…');
+        await enregistrer(ids, 'Bureau');
+        c.noter('C\'est fait.');
+        c.recharger({ annonce: 'Lieu changé', ids });
+      }
+    });
+  }
+};
+```
+
+La démo (`demo/demo.js`) et l'adaptateur de BIASA (`adaptateurs/biasa.js`) sont deux exemples complets.
+
+### Son apparence
+
+Toutes ses couleurs, tailles, rayons et durées sont des variables `--blue-*` (`src/blue.css`), posées avec les valeurs de BIASA. Une application les redéfinit sur `:root` :
+
+```css
+:root { --blue-fond: #111827; --blue-accent: #7C3AED; --blue-decalage: 260px; }
+```
+
+`--blue-decalage` est la largeur d'un menu latéral fixe à gauche : l'île se centre à sa droite.
+
+### L'IA
+
+`serveur.js` relaie les questions vers Mistral (`/__blue/ia`) ; la clé reste sur le serveur, dans la variable `BLUE_IA_CLE` ou le fichier `~/.blue/ia.cle`, **jamais dans ce dépôt**. Côté page : `ia: Blue.relais('/__blue/ia')`.
+
+Ce que le modèle reçoit : la question, la liste des destinations avec leurs descriptions, les extraits de l'aide qui y répondent et les derniers échanges **non privés**. Ce qu'il rend : un texte, dont toute phrase portant un nombre de trois chiffres ou plus est retirée, et un numéro de destination, que Blue vérifie dans sa liste. Il ne choisit ni n'écrit rien chez l'hôte.
+
+## Le dépôt
+
+```
+src/blue.js           le personnage, l'île, la discussion, les outils, le halo
+src/blue.css          les styles (variables --blue-*)
+assets/               les images de Blue (corps, enveloppe, pétales, yeux, sourcils, bouche)
+outils-image/         l'image d'origine (Blue.png) et les outils qui en tirent assets/
+adaptateurs/biasa.js  Blue dans BIASA, l'exemple complet
+demo/                 une application fictive pour l'essayer
+serveur.js            le serveur de démonstration et le relais d'IA, sans dépendance
+verif/verif.cjs       la vérification (Playwright, Chrome)
+```
+
+## Vérifier
+
+```
+npm install
+npm run verif
+```
+
+18 contrôles sur la démo : l'arrivée, un chiffre, une définition, la carte avant d'écrire, l'écriture, le halo, les lignes éclairées, le retour après rechargement, la nouvelle discussion, et avec une IA simulée, rien de ce qu'un outil a lu ne part.
+
+## La suite
+
+- Des outils décrits pour le modèle (nom, paramètres, droit) : l'IA proposerait l'outil et ses arguments, Blue les vérifierait contre la liste fermée et montrerait la carte avant toute écriture.
+- D'autres modèles que Mistral derrière le relais (Claude, par exemple), choisis par l'hôte.
+- Un paquet npm et un module ES, en plus du script.
+- Des textes dans d'autres langues.
+- BIASA rebranché sur ce dépôt (`adaptateurs/biasa.js`) à la place de son `js/compagnon.js`.
+
+## D'où il vient
+
+Le personnage est **Blue**, une image de son propriétaire, découpée en couches et animée telle quelle. La mécanique (l'île, ses ressorts, sa machine à états) reprend celle de Mochi, le compagnon de **Coucou** (code sous licence MIT) : voir `NOTICE.md`. Le nom Coucou, le personnage Mochi, son icône et ses sons ne sont pas repris.

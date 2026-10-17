@@ -1,0 +1,14 @@
+# Dépendances et journaux
+node_modules/
+*.log
+
+# Jamais de clé dans le dépôt (elle se lit dans BLUE_IA_CLE ou ~/.blue/ia.cle)
+*.cle
+.env
+.env.*
+key.txt
+
+# Postes
+.DS_Store
+Thumbs.db
+.claude/settings.local.json

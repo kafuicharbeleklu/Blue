@@ -1,0 +1,65 @@
+<!doctype html>
+<html lang="fr">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Atelier · démonstration de Blue</title>
+<link rel="stylesheet" href="../src/blue.css">
+<style>
+  /* Une petite application fictive, pour voir Blue sans autre projet : un
+     menu à gauche (Blue se centre à sa droite : --blue-decalage), trois écrans,
+     un inventaire de matériel inventé. */
+  :root{--fond:#F4F2EE;--carte:#FFFFFF;--encre:#1A1917;--encre-2:#5B5853;--ligne:#E6E2DA;--menu:#0A191D;--menu-texte:#A9C0C4;--actif:#2A62C0;--blue-decalage:220px}
+  *{box-sizing:border-box}
+  body{margin:0;font:14px/1.45 system-ui,-apple-system,"Segoe UI",sans-serif;color:var(--encre);background:var(--fond)}
+  .app{display:grid;grid-template-columns:220px 1fr;min-height:100vh}
+  nav{background:var(--menu);color:var(--menu-texte);padding:20px 12px;display:flex;flex-direction:column;gap:4px}
+  nav b{color:#fff;font-size:16px;margin:0 8px 18px}
+  nav a{color:inherit;text-decoration:none;padding:9px 10px;border-radius:4px}
+  nav a.on{background:var(--actif);color:#fff}
+  main{padding:72px 40px 40px}
+  h1{font-size:24px;margin:0 0 16px}
+  .cartes{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:16px;margin-bottom:24px}
+  .carte{background:var(--carte);border-radius:8px;padding:16px 20px}
+  .carte small{color:var(--encre-2)} .carte div{font-size:26px;font-weight:600;margin-top:4px}
+  table{width:100%;border-collapse:collapse;background:var(--carte);border-radius:8px;overflow:hidden}
+  th,td{text-align:left;padding:12px 16px;border-bottom:1px solid var(--ligne)} th{font-size:12px;color:var(--encre-2);font-weight:600}
+  td.n{text-align:right;font-variant-numeric:tabular-nums} td code{font-size:12px}
+  .journal{margin-top:24px;background:var(--carte);border-radius:8px;padding:12px 20px;color:var(--encre-2);font-size:13px}
+  .vue{display:none}.vue.on{display:block}
+  dl div{background:var(--carte);border-radius:8px;padding:12px 16px;margin-bottom:8px} dt{font-weight:600}
+  .annonce{position:fixed;left:50%;bottom:24px;transform:translateX(-50%);background:var(--menu);color:#fff;padding:10px 16px;border-radius:8px;font-size:13px}
+</style>
+</head>
+<body>
+<div class="app">
+  <nav>
+    <b>Atelier</b>
+    <a href="#accueil" data-v="accueil">Tableau de bord</a>
+    <a href="#inventaire" data-v="inventaire">Inventaire</a>
+    <a href="#aide" data-v="aide">Aide</a>
+  </nav>
+  <main>
+    <section class="vue" id="accueil">
+      <h1>Tableau de bord</h1>
+      <div class="cartes"><div class="carte"><small>Matériels</small><div id="kN">0</div></div><div class="carte"><small>Valeur totale</small><div id="kV">0</div></div><div class="carte"><small>Lieux</small><div id="kL">0</div></div></div>
+      <p>Une application de démonstration : Blue pend du bord haut de l'écran. Approchez le curseur du centre du bord, cliquez, puis demandez-lui « quelle est la valeur totale ? », « combien de matériels à l'atelier ? », ou « déplace PC-02 et PC-03 vers le bureau ».</p>
+    </section>
+    <section class="vue" id="inventaire">
+      <h1>Inventaire</h1>
+      <table><thead><tr><th>Code</th><th>Désignation</th><th>Lieu</th><th class="n">Valeur</th></tr></thead><tbody id="tb"></tbody></table>
+      <div class="journal" id="journal"></div>
+    </section>
+    <section class="vue" id="aide">
+      <h1>Aide</h1>
+      <dl>
+        <div><dt>Valeur</dt><dd>Le prix d'achat d'un matériel, en euros.</dd></div>
+        <div><dt>Lieu</dt><dd>La pièce où se trouve le matériel : atelier, bureau, réserve ou salle de réunion.</dd></div>
+      </dl>
+    </section>
+  </main>
+</div>
+<script src="../src/blue.js"></script>
+<script src="demo.js"></script>
+</body>
+</html>

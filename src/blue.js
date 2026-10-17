@@ -1,0 +1,1094 @@
+/* Blue, l'agent compagnon.
+
+   Un personnage animé qui pend du bord haut de l'écran, s'ouvre en île, discute
+   avec la personne, répond avec ce que l'application hôte sait d'elle-même, et
+   agit sur elle par les outils qu'elle lui confie, toujours après une
+   confirmation. Né dans BIASA (registre des immobilisations de la Clinique
+   BIASA, octobre 2026), séparé pour se brancher sur n'importe quelle
+   application web.
+
+   const blue = Blue.monter({ ... }) pose l'île et rend son interface ; tout se
+   règle par la configuration (README.md). Sans rien, Blue salue, répond avec ce
+   qu'il sait et dit ce qu'il ne sait pas.
+
+   Ce qu'il sait d'abord, sur le poste : l'aide de l'hôte (questions fréquentes,
+   vocabulaire), ses écrans, et ce que ses outils lisent. L'IA ne vient qu'en
+   second, avec l'accord de la personne, et ne reçoit jamais ce qu'un outil a
+   lu : une question ou une réponse qui touche aux données est marquée privée.
+
+   La mécanique (l'île, ses ressorts, sa machine à états, le moteur du
+   personnage) reprend celle de Mochi, le compagnon de Coucou (code MIT, voir
+   NOTICE.md), avec ses propres réglages. Le nom Coucou, le personnage Mochi,
+   son icône et ses sons restent © Louis Raillé : rien d'eux n'est repris. Le
+   personnage est Blue, une image de son propriétaire, découpée en couches par
+   outils-image/ et animée telle quelle. */
+(function (racine) {
+  'use strict';
+  const VERSION = '0.1.0';
+
+  /* Les mots de Blue ; chacun se remplace par la configuration (`textes`).
+     {nom} devient le nom du personnage. */
+  const TEXTES = {
+    accueilTitre: 'Que voulez-vous faire ?',
+    accueilSous: 'Demandez-moi quelque chose.',
+    demander: 'Demander',
+    placeholder: 'Demandez-moi quelque chose…',
+    attente: 'Je réfléchis…',
+    reflechit: 'réfléchit…',
+    dort: 'dort',
+    agit: 'agit…',
+    ouvre: 'ouvre l\'écran…',
+    nouvelle: 'Nouvelle discussion',
+    modele: 'Aide',
+    salut: 'Bonjour ! Je suis {nom}. Demandez-moi ce que veut dire un terme, comment faire un geste ou où trouver une chose : je vous y emmène.',
+    merci: 'Avec plaisir. Autre chose ?',
+    pasTrouve: 'Je n\'ai pas trouvé cela. Voulez-vous que je cherche partout ?',
+    pasTrouveSeul: 'Je n\'ai pas trouvé cela dans ce que je sais.',
+    chercherPartout: 'Chercher partout',
+    renonce: 'D\'accord, je n\'y touche pas.',
+    confirmer: 'Confirmer',
+    annuler: 'Annuler',
+    annule: 'Annulé : rien n\'a changé.',
+    cocher: 'Cochez au moins une ligne, ou « Annuler ».',
+    enregistrement: 'Enregistrement…',
+    echec: 'Ce n\'a pas été enregistré : ',
+    deposer: 'Déposez-le ici.',
+    deposerSous: 'Je le lis sur le poste ; rien ne part.',
+    pret: 'est prêt.',
+    depotEchec: 'Le fichier n\'a pas pu être gardé.',
+    termine: 'Terminé',
+    ok: 'OK',
+    tropDeCoups: 'Trop de coups d\'un coup.',
+    reviens: 'Une seconde, je reviens.',
+    replier: 'Replier {nom}',
+    revenir: 'Revenir à l\'accueil de {nom}',
+    ouvrirNom: 'Ouvrir {nom}',
+    envoyer: 'Envoyer',
+    message: 'Votre message',
+    emmene: 'Je vous emmène : {x}.',
+    roleRefuse: 'Votre rôle ne permet pas : {x}. Je cherche autrement.',
+    iaMuette: 'Le service d\'IA ne répond pas. ',
+    accordSurtitre: 'Intelligence artificielle',
+    accordTitre: 'Envoyer votre question à un service d\'IA ?',
+    accordCorps: 'Votre question, les derniers échanges de la discussion et la description des écrans partent chez un service d\'IA, hors du poste. Aucune donnée lue par {nom} ne part. Le modèle répond et propose où vous emmener ; c\'est l\'application qui ouvre l\'écran.',
+    accordOk: 'Accepter',
+    accordNon: 'Chercher sans IA'
+  };
+
+  const DEFAUTS = {
+    nom: 'Blue',
+    /* le dossier des images de Blue (assets/), relatif à la page */
+    assets: 'assets/',
+    /* le préfixe des clés de session : deux applications sur la même origine ne se mêlent pas */
+    cle: 'blue',
+    /* un coucou par session, à l'arrivée */
+    coucou: true,
+    application: 'cette application',
+    destinations: [],
+    raccourcis: [],
+    suggestions: [],
+    outils: []
+  };
+
+  let INSTANCE = null;
+
+  function monter(options) {
+    if (INSTANCE) return INSTANCE;
+    const document = racine.document;
+    const o = options || {};
+    const C = Object.assign({}, DEFAUTS, o);
+    const T = Object.assign({}, TEXTES, o.textes || {});
+    Object.keys(T).forEach(k => { if (typeof T[k] === 'string') T[k] = T[k].replace(/\{nom\}/g, C.nom); });
+    if (C.assets && !/\/$/.test(C.assets)) C.assets += '/';
+    const calme = () => matchMedia('(prefers-reduced-motion: reduce)').matches;
+    const E = s => String(s == null ? '' : s).replace(/[&<>"']/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', '\'': '&#39;' }[c]));
+    const cle = n => C.cle + '.' + n;
+    const peut = d => !d || !C.peut || !!C.peut(d);
+    const journal = (k, x) => { try { if (C.journal) C.journal(k, x); } catch (e) { } };
+
+  const clamp = (v, a, b) => Math.max(a, Math.min(b, v));
+  /* Les couleurs de l'interface viennent des jetons ; celles du personnage sont
+     celles de son image. */
+  const TOK = {};
+  const tok = n => TOK[n] || (TOK[n] = (getComputedStyle(document.documentElement).getPropertyValue(n) || '').trim() || '#fff');
+  const TEINTES = { peau: '#1C3EA8', bouche: '#0A1947', langue: '#E0566C', joue: '#F07AA0' };
+
+  /* ---- les images de Blue ---- */
+  const img = n => { const i = new Image(); i.src = C.assets + n + '.png'; return i; };
+  const IMG = img('corps'), IMG_E = img('enveloppe'), IMG_P = img('petales');
+  const IMG_Y = { g: { S: img('oeil-g-S'), I: img('oeil-g-I'), L: img('oeil-g-L') }, d: { S: img('oeil-d-S'), I: img('oeil-d-I'), L: img('oeil-d-L') } };
+  const prete = i => i.complete && i.naturalWidth > 0;
+  /* Mesures dans l'image (1254 × 1254) : le cadre du corps au-dessus de son
+     ombre, l'ancre du dessin, le disque du corps ajusté par decoupe-blue.py, et
+     les deux yeux mesurés par yeux-blue.ps1 (boîte, centre et rayons de
+     l'anneau, centre et rayons de l'iris). */
+  const CADRE = { sx: 274, sy: 228, sw: 780, sh: 732 }, ANCRE = { x: 640, y: 620 }, DISQUE = { x: 646.3, y: 605.3, r: 308.7 };
+  const YEUX = [
+    { nom: 'g', x0: 488, y0: 528, w: 183, h: 185, cx: 579, cy: 620, rx: 65.5, ry: 66.5, icx: 586.5, icy: 615.5, irx: 55, iry: 59 },
+    { nom: 'd', x0: 739, y0: 459, w: 179, h: 191, cx: 828, cy: 554, rx: 63.5, ry: 69.5, icx: 813.5, icy: 561.5, irx: 49, iry: 62 }
+  ];
+  /* Les sourcils et la bouche, découpés par docs/compagnon/visage-blue.py : chaque
+     sourcil avec son ombre et la peau reconstituée sous lui, la peau sous la
+     bouche, et le profil du sourire blanc (son haut et son bas tous les 2 px,
+     depuis son centre), que le module redessine à l'identique au repos et
+     déforme pour le courber, l'élargir, l'ouvrir. Le propriétaire (15/10/2026) :
+     les yeux ouverts étaient les vrais pixels, les sourcils ne bougeaient pas et
+     la bouche n'était qu'un aplat posé par-dessus. */
+  const SOURCILS = [{ nom: 'g', x0: 497, y0: 463, w: 90, h: 68, cx: 541.5, cy: 496.5 }, { nom: 'd', x0: 753, y0: 370, w: 137, h: 63, cx: 821, cy: 401 }];
+  const IMG_S = { g: img('sourcil-g'), gL: img('sourcil-g-L'), d: img('sourcil-d'), dL: img('sourcil-d-L') };
+  const BOUCHE = { cx: 720, cy: 673, L: { x0: 665, y0: 639, w: 111, h: 69 },
+    x: [-43, -41, -39, -37, -35, -33, -31, -29, -27, -25, -23, -21, -19, -17, -15, -13, -11, -9, -7, -5, -3, -1, 1, 3, 5, 7, 9, 11, 13, 15, 17, 19, 21, 23, 25, 27, 29, 31, 33, 35, 37, 39, 41, 43],
+    haut: [0.5, -1.5, -1.5, -1.5, -1.5, -1.5, -1.5, -1.5, -1.5, -1.5, -1.5, -1.5, -1.5, -1.5, -1.5, -1.5, -1.5, -1.5, -2.5, -2.5, -2.5, -3.5, -3.5, -4.5, -4.5, -5.5, -6.5, -6.5, -7.5, -8.5, -9.5, -10.5, -10.5, -12.5, -13.5, -14.5, -15.5, -16.5, -17.5, -19.5, -20.5, -21.5, -22.5, -21.5],
+    bas: [5.5, 8.5, 10.5, 11.5, 13.5, 14.5, 16.5, 17.5, 18.5, 18.5, 19.5, 20.5, 20.5, 21.5, 21.5, 21.5, 22.5, 22.5, 22.5, 22.5, 22.5, 21.5, 21.5, 21.5, 20.5, 20.5, 19.5, 18.5, 18.5, 17.5, 16.5, 15.5, 13.5, 12.5, 10.5, 8.5, 7.5, 4.5, 2.5, -0.5, -3.5, -7.5, -11.5, -19.5] };
+  const IMG_BL = img('bouche-L');
+  /* L'enveloppe ondulée se compose hors écran à l'échelle de l'image, en bandes
+     entières : des bandes à l'échelle de l'écran se recouvraient d'un pixel et
+     rayaient le ruban translucide. */
+  const MARGE_OFF = 90;
+  const OFF = document.createElement('canvas'); OFF.width = 780; OFF.height = 732 + 2 * MARGE_OFF; const OC = OFF.getContext('2d');
+
+  /* ---- core/anim : les ressorts et courbes de Coucou ---- */
+  const EASE = {
+    out: t => 1 - Math.pow(1 - t, 3),
+    inOut: t => t < .5 ? 4 * t * t * t : 1 - Math.pow(-2 * t + 2, 3) / 2,
+    back: t => { const c1 = 1.7, c3 = 2.7; return 1 + c3 * Math.pow(t - 1, 3) + c1 * Math.pow(t - 1, 2); }
+  };
+  function bezier(x1, y1, x2, y2) {
+    const cx = 3 * x1, bx = 3 * (x2 - x1) - cx, ax = 1 - cx - bx, cy = 3 * y1, by = 3 * (y2 - y1) - cy, ay = 1 - cy - by;
+    const sx = t => ((ax * t + bx) * t + cx) * t, sy = t => ((ay * t + by) * t + cy) * t, dx = t => (3 * ax * t + 2 * bx) * t + cx;
+    return x => { let t = x; for (let i = 0; i < 8; i++) { const d = dx(t); if (Math.abs(d) < 1e-6) break; t -= (sx(t) - x) / d; } return sy(clamp(t, 0, 1)); };
+  }
+  const CURVE = bezier(.45, 0, .2, 1);
+  class Tracked {
+    constructor(v) { this.value = v; this.target = v; this.vel = 0; this.mode = 'spring'; this.w = 2 * Math.PI / .5; this.z = .72; this.from = v; this.t0 = 0; this.dur = 340; }
+    springTo(v, response, damping) { this.w = 2 * Math.PI / (response || .5); this.z = damping == null ? .72 : damping; this.target = v; this.mode = 'spring'; }
+    curveTowards(v, dur) { this.from = this.value; this.target = v; this.dur = dur || 340; this.t0 = performance.now(); this.vel = 0; this.mode = 'curve'; }
+    set(v) { this.value = this.target = v; this.vel = 0; }
+    step(dt) {
+      if (this.mode === 'spring') {
+        const n = Math.max(1, Math.ceil(dt * 240)), h = dt / n;
+        for (let i = 0; i < n; i++) { const a = this.w * this.w * (this.target - this.value) - 2 * this.z * this.w * this.vel; this.vel += a * h; this.value += this.vel * h; }
+        if (Math.abs(this.target - this.value) < .01 && Math.abs(this.vel) < .05) { this.value = this.target; this.vel = 0; }
+      } else { const p = clamp((performance.now() - this.t0) / this.dur, 0, 1); this.value = this.from + (this.target - this.from) * CURVE(p); }
+    }
+    settled() { return this.mode === 'curve' ? performance.now() - this.t0 >= this.dur : this.value === this.target && this.vel === 0; }
+  }
+
+  /* ---- core/layout : les dimensions de l'île ---- */
+  const L = { NOTCH_W: 184, NOTCH_H: 32, COMPACT_W: 288, EXPANDED_W: 640, ROUNDED: 14, EXPANDED_CORNER: 22, BOT_OVERHANG: 40, BOT_SIDE: 24, HIT: 14 };
+  const VIEWS = { overview: { h: 160, cx: 68, d: 58 }, prompt: { h: 160, cx: 52, d: 44 }, upload: { h: 176, cx: 140, cy: 104, d: 62 }, uploading: { h: 176, cx: 46, cy: 103, d: 20 }, choose: { h: 176, cx: 60, cy: 101, d: 52 }, finished: { h: 160, cx: 62, d: 58 }, confused: { h: 160, cx: 76, d: 66 }, note: { h: 160, cx: 60, d: 50 }, greeting: { h: 150, cx: 320, cy: 90, d: 0 } };
+  const chatH = n => Math.min(300, 240 + n * 40);
+  let chatMsgs = [];
+  const chatCount = () => chatMsgs.length;
+  /* la discussion, pour la retrouver sur l'écran suivant */
+  const JOURNAL = [];
+  /* cachée, l'île garde une lèvre de 10 px au bord haut : elle dit où Blue sort
+     (le propriétaire, 15/10/2026 : « un truc simple mais original pour attirer
+     l'attention », puis « trop petit ou trop plat » à 4 px). Elle gonfle à 16
+     quand le curseur approche, à 26 quand il cogne : toujours dans la bande de
+     32 px au-dessus du titre. Chez Mochi, une île cachée a 0 px de haut. */
+  const LEVRE = 18, LEVRE_W = 140;
+  function islandSize(mode, view, n) { if (mode === 'hidden') return { w: LEVRE_W, h: LEVRE }; if (mode === 'compact') return { w: L.COMPACT_W, h: L.NOTCH_H }; return { w: L.EXPANDED_W, h: view === 'prompt' ? chatH(n) : VIEWS[view].h }; }
+  function botPlace(mode, view, progress) {
+    if (mode === 'hidden') return { cx: LEVRE_W / 2, cy: 16, d: 6, o: 0 };
+    if (mode === 'compact') return { cx: 40, cy: 16, d: 20, o: 1 };
+    const v = VIEWS[view], h = islandSize('expanded', view, chatCount()).h;
+    if (view === 'uploading') return { cx: 36 + progress * 526, cy: 103, d: 20, o: 1 };
+    return { cx: v.cx, cy: v.cy != null ? v.cy : 42 + (h - 42 - 84) / 2 + 42, d: v.d, o: 1 };
+  }
+
+
+  /* ---- l'île ---- */
+  const ile = document.createElement('div');
+  ile.id = 'blueIle'; ile.className = 'blue-ile'; ile.setAttribute('data-blue', ''); ile.setAttribute('role', 'complementary'); ile.setAttribute('aria-label', C.nom + ', le compagnon');
+  const FLECHE = '<svg width="11" height="11" viewBox="0 0 12 12" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M6 10V2M2.5 5.5 6 2l3.5 3.5"/></svg>';
+  /* replier ou cacher (×), revenir à l'accueil (‹) : Mochi ne se ferme qu'au
+     curseur qui s'éloigne ou à Échap, et son chat n'a pas de retour */
+  const CROIX = '<svg width="12" height="12" viewBox="0 0 12 12" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" aria-hidden="true"><path d="M2.5 2.5l7 7M9.5 2.5l-7 7"/></svg>';
+  const CHEVRON = '<svg width="12" height="12" viewBox="0 0 12 12" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M7.5 2.5 4 6l3.5 3.5"/></svg>';
+  const D = C.depot || null;
+  ile.innerHTML = '<div class="blue-clip">'
+    + '<canvas class="blue-fx" aria-hidden="true"></canvas><i class="blue-levre" aria-hidden="true"></i>'
+    + '<div class="blue-compact" data-r="compact"><button type="button" class="blue-compact-o" data-r="compactO" aria-label="' + E(T.ouvrirNom) + '"><i aria-hidden="true"></i><span data-r="compactTxt">' + E(C.nom) + '</span></button></div>'
+    + '<div class="blue-head" data-r="head"><b>' + E(C.nom) + '</b><i class="blue-point" aria-hidden="true"></i><span class="blue-etat" data-r="etat"></span><button type="button" class="blue-x" data-r="retour" aria-label="' + E(T.revenir) + '" hidden>' + CHEVRON + '</button><button type="button" class="blue-x" data-r="fermer" aria-label="' + E(T.replier) + '">' + CROIX + '</button></div>'
+    + '<div class="blue-content" data-r="content">'
+    + '<div class="blue-v" data-v="overview"><div class="blue-card blue-card-ov"><div class="blue-hd" data-r="ovHd"></div><div class="blue-title" data-r="ovTitle"></div><div class="blue-sub" data-r="ovSub"></div><div class="blue-row" data-r="ovRow"><button type="button" class="blue-btn blue-pri" data-go="prompt">' + E(T.demander) + '</button></div></div><div class="blue-pills" data-r="pills"></div></div>'
+    + '<div class="blue-v" data-v="prompt"><div class="blue-chat"><div class="blue-chips" data-r="chips"></div><div class="blue-log" data-r="log" aria-live="polite"></div><div class="blue-model"><button type="button" class="blue-neuf" data-r="neuf" hidden>' + E(T.nouvelle) + '</button><span class="blue-model-b" data-r="model"><i aria-hidden="true"></i><span data-r="modelTxt">' + E(T.modele) + '</span></span></div>'
+    + '<form class="blue-bar" data-r="form"><input class="blue-input" id="blueQ" autocomplete="off" spellcheck="false" placeholder="' + E(T.placeholder) + '" aria-label="' + E(T.message) + '"><button type="submit" class="blue-send" data-r="send" aria-label="' + E(T.envoyer) + '">' + FLECHE + '</button></form></div></div>'
+    + '<div class="blue-v" data-v="upload"><div class="blue-drop" data-r="drop"><svg class="blue-frame" aria-hidden="true"><rect x="1" y="1" width="calc(100% - 2px)" height="calc(100% - 2px)" rx="8"/></svg><div><div class="blue-title">' + E(T.deposer) + '</div><div class="blue-sub">' + E(T.deposerSous) + '</div></div></div></div>'
+    + '<div class="blue-v" data-v="uploading"><div class="blue-up"><div class="blue-up-l"><span data-r="upName"></span><span data-r="upPct"></span></div><div class="blue-track"><div class="blue-fill" data-r="upFill"></div><div class="blue-glow" data-r="upGlow"></div></div></div></div>'
+    + '<div class="blue-v" data-v="choose"><div class="blue-card blue-vert"><div class="blue-title"><b data-r="chName"></b> ' + E(T.pret) + '</div><div class="blue-sub">' + E((D && D.sous) || '') + '</div><div class="blue-row"><button type="button" class="blue-btn blue-pri" data-act="importer" data-r="chOk">' + E((D && D.libelle) || T.confirmer) + '</button><button type="button" class="blue-btn blue-sec" data-act="annulerDepot">' + E(T.annuler) + '</button></div></div></div>'
+    + '<div class="blue-v" data-v="finished"><div class="blue-card blue-vert"><div class="blue-hd">' + E(T.termine) + '</div><div class="blue-title" data-r="finTitle"></div><div class="blue-row"><button type="button" class="blue-btn blue-sec" data-act="ok">' + E(T.ok) + '</button></div></div></div>'
+    + '<div class="blue-v" data-v="confused"><div class="blue-card blue-rose"><div class="blue-title">' + E(T.tropDeCoups) + '</div><div class="blue-sub">' + E(T.reviens) + '</div></div></div>'
+    + '<div class="blue-v" data-v="note"><div class="blue-card blue-note"><div class="blue-title" data-r="noteTxt"></div></div></div>'
+    + '</div><div class="blue-count" data-r="count"></div></div>'
+    + '<canvas class="blue-bot" data-r="bot" aria-hidden="true"></canvas>';
+  const wake = document.createElement('div');
+  wake.className = 'blue-wake'; wake.setAttribute('data-blue', ''); wake.setAttribute('aria-hidden', 'true');
+  document.body.appendChild(wake); document.body.appendChild(ile);
+  const R = {}; ile.querySelectorAll('[data-r]').forEach(el => { R[el.dataset.r] = el; });
+  R.input = ile.querySelector('#blueQ'); R.fx = ile.querySelector('.blue-fx');
+
+
+  /* ---- le moteur du personnage (mochi/engine.ts, avec Blue) ---- */
+  class Blue {
+    constructor(canvas) {
+      this.c = canvas; this.ctx = canvas.getContext('2d'); this.t0 = performance.now() / 1000 - Math.random() * 5; this.lookX = 0; this.lookY = 0; this.state = 'idle';
+      this.yaw = 0; this.pitch = 0; this.tilt = 0; this.ox = 0; this.oy = 0; this.sx = 1; this.sy = 1; this.es = 1; this.open = 1; this.morph = 0; this.slot = 0; this.slotV = 0; this.slotT = 0; this.blush = 0; this.hands = 0; this.tint = 0; this.tintT = 0;
+      this.physVx = 0; this.physVy = 0; this.badge = null; this.tw = {}; this.particles = []; this.nextBlink = this.now() + 2.2 + Math.random() * 3.2; this.wave = null; this.lastZ = 0; this.size = 60;
+      /* les parties molles (enveloppe, pétales) : le ressort de Mochi, raideur 60, amortissement 9 */
+      this.soft = { x: 0, y: 0, vx: 0, vy: 0 }; this.pYaw = 0; this.pOy = 0;
+      /* la bouche (o ouverture, c courbure, l largeur, e épaisseur des lèvres) et
+         les sourcils (y monte ou s'abaisse, r pivote), lissés vers une cible par état */
+      this.bouche = { o: 0, c: 0, l: 1, e: 1 }; this.sourcil = { y: 0, r: 0 }; this.parle = false;
+      /* les nageoires (d droite, g gauche : angle en radians, positif vers le haut, et leur vitesse), le flottement et la respiration */
+      this.nageoires = { d: -.26, g: -.14, vd: 0, vg: 0 }; this.flotte = 0; this.respire = 0;
+    }
+    now() { return performance.now() / 1000 - this.t0; }
+    tween(prop, chain, done) { this.tw[prop] = { chain: chain.map(k => ({ to: k[0], dur: k[1], ease: EASE[k[2] || 'out'] })), i: 0, from: this[prop], t0: performance.now(), done: done }; }
+    emote(name) {
+      const t = this.now();
+      switch (name) {
+        /* la tape : un écrasement, un petit saut qui ne s'additionne pas d'un
+           coup à l'autre (il sortait du cadre et redescendait en flottant), une
+           chute lourde et un rebond amorti ; le corps reste dans son cadre */
+        case 'slap': this.tween('sy', [[.74, 70, 'out'], [1.12, 130, 'out'], [1, 170, 'inOut']]); this.tween('sx', [[1.2, 70, 'out'], [.94, 130, 'out'], [1, 170, 'inOut']]);
+          if ((this.physY || 0) > -.02) this.physVy = -1.7; this.physVx = (Math.random() < .5 ? -.6 : .6); this.lineUntil = t + .8; break;
+        /* pas de rotation sur lui-même (une image plate qui pivote est laide) : il tangue, de moins en moins */
+        case 'dizzy': this.tween('tilt', [[.2, 90, 'out'], [-.2, 150, 'inOut'], [.15, 150, 'inOut'], [-.11, 150, 'inOut'], [.07, 150, 'inOut'], [-.03, 150, 'inOut'], [0, 200, 'out']]); this.dizzyUntil = t + 2.2; break;
+        case 'happy': this.tween('blush', [[.6, 200, 'out'], [0, 600, 'inOut']]); this.happyUntil = t + 1.2; break;
+        case 'surprised': this.tween('oy', [[-.3, 140, 'out'], [0, 380, 'back']]); this.tween('es', [[1.25, 120, 'out'], [1, 500, 'inOut']]); this.dotUntil = t + .9; break;
+        /* le saut joyeux de Mochi, à la place de sa roulade */
+        case 'finished': this.tween('oy', [[-.3, 120, 'out'], [.03, 200, 'inOut'], [0, 160, 'back']]); this.tween('sy', [[.82, 80, 'out'], [1.18, 130, 'out'], [.88, 160, 'out'], [1, 200, 'back']]); this.tween('sx', [[1.15, 80, 'out'], [.88, 130, 'out'], [1.06, 160, 'out'], [1, 200, 'back']]); setTimeout(() => this.sparks(5), 300); this.happyUntil = t + 2.2; break;
+        case 'proud': this.sparks(5); this.tween('tilt', [[-.14, 200, 'out'], [-.14, 900, 'out'], [0, 300, 'inOut']]); this.tween('blush', [[.7, 200, 'out'], [.7, 900, 'out'], [0, 300, 'inOut']]); this.happyUntil = t + 1.6; break;
+        case 'yawn': this.tween('sy', [[1.12, 500, 'inOut'], [1, 500, 'inOut']]); this.tween('sx', [[.94, 500, 'inOut'], [1, 500, 'inOut']]); setTimeout(() => { this.closedUntil = this.now() + 1.2; this.zz(); this.zz(); }, 700); break;
+        case 'approval': this.tween('oy', [[-.2, 150, 'out'], [0, 300, 'back']]); break;
+        case 'error': this.tween('ox', [[.08, 50, 'out'], [-.08, 70, 'inOut'], [.05, 70, 'inOut'], [0, 90, 'out']]); this.flatUntil = t + 1; break;
+        case 'gulp': this.slotT = .42; setTimeout(() => { this.slotT = 0; }, 460); this.chewUntil = t + .8; this.tween('sy', [[.78, 80, 'out'], [1.18, 130, 'out'], [1, 220, 'back']]); this.tween('sx', [[1.28, 80, 'out'], [.92, 130, 'out'], [1, 220, 'back']]); this.blink(); break;
+        case 'greet': this.greet(); break;
+      }
+    }
+    setMorph(v) { this.tween('morph', [[v, v > .5 ? 550 : 650, 'inOut']]); }
+    blink() { this.tween('open', [[.06, 70, 'inOut'], [1, 130, 'out']]); }
+    greet() {
+      const t = this.now(); this.tween('oy', [[-.06, 220, 'out'], [0, 220, 'back']]); this.happyUntil = t + 2; this.waveT0 = t + .45; this.waveT1 = t + 1.55;
+      setTimeout(() => { this.tween('sy', [[.95, 100, 'out'], [1, 260, 'back']]); this.tween('sx', [[1.04, 100, 'out'], [1, 260, 'back']]); }, 250);
+      setTimeout(() => this.blink(), 550); setTimeout(() => this.blink(), 1500);
+    }
+    sparks(n) { for (let i = 0; i < n; i++) { const a = -Math.PI / 2 + (i - (n - 1) / 2) * .55; this.particles.push({ k: 'spark', x: Math.cos(a) * .3, y: Math.sin(a) * .3 - .3, vx: Math.cos(a) * .9, vy: Math.sin(a) * .9 - .2, age: -i * .14, life: 1.3 + Math.random() * .5, s: .15 + Math.random() * .08 }); } }
+    zz() { this.particles.push({ k: 'z', x: .75, y: -.9, vy: -.5, vx: .25, age: 0, life: 1.6, s: .2 }); }
+    update(dt) {
+      const t = this.now(), now = performance.now();
+      for (const p in this.tw) { const w = this.tw[p], k = w.chain[w.i], q = clamp((now - w.t0) / k.dur, 0, 1); this[p] = w.from + (k.to - w.from) * k.ease(q); if (q >= 1) { w.i++; if (w.i >= w.chain.length) { delete this.tw[p]; if (w.done) w.done(); } else { w.from = this[p]; w.t0 = now; } } }
+      /* le regard */
+      let ty = this.lookX * .62, tp = this.lookY * .5; const dizzy = this.dizzyUntil > t, sleeping = this.state === 'sleeping';
+      if (this.state === 'thinking') { ty = ty * .35 + .55; tp = tp * .3 + .55; } else if (sleeping) { ty = 0; tp = -.14; } else if (dizzy) ty = Math.sin(9 * t) * .25;
+      const k1 = 1 - Math.pow(.0025, dt); this.yaw += (ty - this.yaw) * k1; this.pitch += (tp - this.pitch) * k1;
+      /* le salut : une inclinaison balancée */
+      if (this.waveT0 != null && t >= this.waveT0 && t <= this.waveT1) { const wt = t - this.waveT0; this.tiltW = -.06 + Math.sin(2 * Math.PI * 1.2 * wt) * .07; this.wave = { wt: wt }; }
+      else { this.tiltW = 0; this.wave = null; if (this.waveT1 != null && t > this.waveT1) this.waveT0 = null; }
+      /* la physique de la tape : gravité 11 (du poids), sol à 0, plafond à
+         −0,9 R (le cadre), rebond à 30 % qui écrase le corps à l'arrivée selon
+         la vitesse de chute */
+      if (this.physVy !== 0 || this.physVx !== 0 || this.physY > 0 || this.physY < 0) {
+        this.physY = (this.physY || 0) + this.physVy * dt; this.physX = (this.physX || 0) + this.physVx * dt; this.physVy += 11 * dt; this.physVx *= Math.pow(.02, dt);
+        if (this.physY < -.9) { this.physY = -.9; if (this.physVy < 0) this.physVy = 0; }
+        if (this.physY > 0) {
+          const v = this.physVy; this.physY = 0; this.physVy = -v * .3; if (Math.abs(this.physVy) < .25) this.physVy = 0;
+          if (v > .9 && !this.tw.sy) { const q = Math.min(1, v / 2.4); this.tween('sy', [[1 - .22 * q, 60, 'out'], [1 + .08 * q, 120, 'out'], [1, 160, 'inOut']]); this.tween('sx', [[1 + .18 * q, 60, 'out'], [1 - .05 * q, 120, 'out'], [1, 160, 'inOut']]); }
+        }
+        this.physX = clamp(this.physX * Math.pow(.05, dt), -.35, .35); if (Math.abs(this.physX) < .002) this.physX = 0;
+      }
+      /* la respiration, en dormant seulement */
+      if (sleeping && !this.tw.sy) { this.sy = 1 + Math.sin(1.8 * t) * .035; this.sx = 1 - Math.sin(1.8 * t) * .035 * .57; if (t - this.lastZ > 1.3) { this.lastZ = t; this.zz(); } }
+      /* le clignement */
+      if (t >= this.nextBlink) { this.nextBlink = t + 2.2 + Math.random() * 3.2; if (!sleeping && !dizzy && !(this.closedUntil > t)) { this.blink(); if (Math.random() < .22) setTimeout(() => this.blink(), 230); } }
+      /* la bouche qui avale : ressort ω = 2π/0,25, ζ = 0,6 */
+      const w = 2 * Math.PI / .25, a = w * w * (this.slotT - this.slot) - 2 * .6 * w * this.slotV; this.slotV += a * dt; this.slot = Math.max(0, this.slot + this.slotV * dt);
+      /* la teinte d'état */
+      const k2 = 1 - Math.pow(.002, dt); this.tint += (this.tintT - this.tint) * k2;
+      /* les parties molles suivent le corps avec retard (vitesse du regard, inclinaison, montée et descente) */
+      { const oyT = this.oy + (this.physY || 0), yawVel = (this.yaw - this.pYaw) / Math.max(dt, 1e-3), oyVel = (oyT - this.pOy) / Math.max(dt, 1e-3); this.pYaw = this.yaw; this.pOy = oyT;
+        const tDx = clamp(-yawVel * .35 - this.tilt * 2, -1, 1), tDy = clamp(oyVel * .5, -1, 1), s = this.soft;
+        s.vx += (60 * (tDx - s.x) - 9 * s.vx) * dt; s.x += s.vx * dt; s.vy += (60 * (tDy - s.y) - 9 * s.vy) * dt; s.y += s.vy * dt; }
+      /* le corps vit : il flotte, respire, et se penche vers ce qu'il regarde
+         (le propriétaire : « le corps est figé dans une position ») */
+      const vif = !calme() && !sleeping;
+      this.flotte = vif ? Math.sin(t * 1.1) * .03 + Math.sin(t * .37) * .012 : 0;
+      this.respire = vif ? Math.sin(t * 1.9) * .013 : 0;
+      /* les nageoires sont ses membres : un angle par nageoire (positif vers le
+         haut), une cible par humeur, un ressort un peu rebondissant ; au repos
+         elles pendent et se balancent, loin de la pose de l'image (le
+         propriétaire : « le voile figé donne l'impression que Blue lève la main ») */
+      const na = this.nageoires; let cd = -.26 + Math.sin(t * .9) * .06, cg = -.14 + Math.sin(t * 1.15 + 1) * .05;
+      if (this.wave) { const wt = this.wave.wt; cd = .3 + Math.sin(2 * Math.PI * 2.6 * wt) * .32; cg = -.1; }
+      else if (this.state === 'thinking') { cd = -.08 + Math.sin(t * 2.4) * .14; }
+      else if (sleeping) { cd = -.4 + Math.sin(t * .6) * .03; cg = -.3 + Math.sin(t * .6 + 1) * .03; }
+      if (dizzy) { cd = Math.sin(9 * t) * .3; cg = -Math.sin(9 * t) * .25; }
+      if (this.flatUntil > t || this.lineUntil > t) { cd = -.5; cg = -.4; }
+      if (this.happyUntil > t || this.state === 'finished') { cd = .22 + Math.sin(t * 9) * .08; cg = .15 + Math.sin(t * 9 + 1) * .07; }
+      if (this.dotUntil > t) { cd = .45; cg = .35; }
+      if (this.morph > .01) { cd = Math.max(cd, .3 * this.morph); cg = Math.max(cg, .25 * this.morph); }
+      if (this.chewUntil > t || this.slot > .01) { cd = .12 + Math.sin(14 * t) * .1; cg = .1 - Math.sin(14 * t) * .1; }
+      if (!vif && !sleeping) { cd = -.26; cg = -.14; }
+      const wn = 2 * Math.PI / .55, zn = .5;
+      na.vd += (wn * wn * (cd - na.d) - 2 * zn * wn * na.vd) * dt; na.d += na.vd * dt;
+      na.vg += (wn * wn * (cg - na.g) - 2 * zn * wn * na.vg) * dt; na.g += na.vg * dt;
+      /* la bouche et les sourcils : une cible par état, de la plus discrète à la
+         plus forte, puis un lissage ; ils suivent aussi le regard et le clignement */
+      const cb = { o: 0, c: 0, l: 1, e: 1 }, cs = { y: -this.pitch * 3, r: 0 };
+      if (this.state === 'thinking') { cb.c = -.12; cb.l = .9; cs.y -= 2; cs.r = .06; }
+      else if (sleeping) { cb.c = .1; cb.l = .85; cb.o = .08; cs.y += 3; }
+      if (dizzy) { cb.c = Math.sin(9 * t) * .4; cb.l = .9; cs.r = Math.sin(7 * t) * .12; }
+      if (this.flatUntil > t) { cb.c = -.5; cs.y += 2; }
+      if (this.lineUntil > t) { cb.c = -.35; cb.e = .5; cb.l = .95; cs.y += 4; cs.r = -.14; }
+      if (this.happyUntil > t || this.state === 'finished') { cb.c = Math.max(cb.c, .5); cb.l = Math.max(cb.l, 1.12); cs.y -= 3; }
+      if (this.dotUntil > t) { cb.o = .75; cb.l = .6; cb.c = 0; cs.y -= 8; }
+      if (this.morph > .01) { cb.o = Math.max(cb.o, this.morph * .9); cb.l = Math.min(cb.l, 1 - this.morph * .25); cs.y -= 6 * this.morph; }
+      if (this.slot > .01) cb.o = Math.max(cb.o, Math.min(1, this.slot * 1.8));
+      if (this.chewUntil > t) { cb.o = .25 + .2 * Math.sin(14 * t); cb.l = 1 + .08 * Math.sin(14 * t); }
+      if (this.closedUntil > t && !sleeping) { cb.o = Math.max(cb.o, .9); cb.l = .8; }
+      if (this.parle) cb.o = Math.max(cb.o, .12 + .22 * Math.abs(Math.sin(11 * t)) * (.6 + .4 * Math.sin(3.1 * t)));
+      cs.y += (1 - this.open) * 3;
+      const k3 = 1 - Math.pow(.0005, dt), k4 = 1 - Math.pow(.002, dt);
+      for (const p in cb) this.bouche[p] += (cb[p] - this.bouche[p]) * k3;
+      this.sourcil.y += (cs.y - this.sourcil.y) * k4; this.sourcil.r += (cs.r - this.sourcil.r) * k4;
+      /* les particules */
+      this.particles = this.particles.filter(p => { p.age += dt; if (p.age < 0) return true; p.x += p.vx * dt; p.y += p.vy * dt; p.vx *= Math.pow(.3, dt); return p.age < p.life; });
+    }
+    eyesKind(t) { if (this.dizzyUntil > t) return 'spiral'; if (this.state === 'sleeping' || this.closedUntil > t) return 'closed'; if (this.lineUntil > t) return 'line'; if (this.flatUntil > t) return 'flat'; if (this.dotUntil > t) return 'dot'; if (this.happyUntil > t || this.state === 'finished') return 'happy'; return 'pill'; }
+    /* Le corps : l'enveloppe est posée deux fois, derrière le corps pour les
+       nageoires qui en sortent, puis devant lui, limitée à son disque, pour la
+       vague qui passe devant. Quand elle traîne, c'est le corps qui recouvre la
+       base des nageoires, et aucun jour ne s'ouvre entre les couches. */
+    corps(ctx, R, t) {
+      const k = R * 2.28 / 610, sx = CADRE.sx, sy = CADRE.sy, sw = CADRE.sw, sh = CADRE.sh, cxI = ANCRE.x - sx, cyI = ANCRE.y - sy, s = this.soft, fige = calme();
+      const couche = im => { if (prete(im)) ctx.drawImage(im, sx, sy, sw, sh, -cxI * k, -cyI * k, sw * k, sh * k); };
+      const ondule = !fige && prete(IMG_E);
+      if (ondule) {
+        /* l'enveloppe en 60 bandes verticales de 13 px, composée une fois par
+           image : une onde court le long du ruban (8 px au plus), et chaque
+           nageoire pivote à sa base, là où elle sort de derrière le corps, par
+           un cisaillement des bandes au-delà (un angle fois la distance à la
+           base) ; c'est ce qui la fait saluer, se relever, retomber */
+        const na = this.nageoires, xD = DISQUE.x + DISQUE.r * .82, xG = DISQUE.x - DISQUE.r * .82, H = 732 + 2 * MARGE_OFF;
+        OC.clearRect(0, 0, 780, H); const N = 60, b = 13;
+        for (let i = 0; i < N; i++) {
+          const u = (i + .5) / N, xs = sx + i * b + b / 2;
+          let dy = Math.sin(t * 2 + u * Math.PI * 3 + s.x * .8) * 8 * (.4 + u * .6);
+          if (xs > xD) dy -= na.d * (xs - xD); else if (xs < xG) dy -= na.g * (xG - xs);
+          dy = clamp(Math.round(dy), -MARGE_OFF, MARGE_OFF);
+          OC.drawImage(IMG_E, sx + i * b, sy, b, sh, i * b, MARGE_OFF + dy, b, sh);
+        }
+      }
+      const enveloppe = () => {
+        ctx.save();
+        if (!fige) ctx.translate(s.x * .07 * R, s.y * .08 * R);
+        if (ondule) { const H = 732 + 2 * MARGE_OFF; ctx.drawImage(OFF, 0, 0, 780, H, -cxI * k, (-cyI - MARGE_OFF) * k, 780 * k, H * k); } else couche(IMG_E);
+        ctx.restore();
+      };
+      enveloppe();
+      couche(IMG);
+      this.visage(ctx, R, t);
+      ctx.save(); ctx.beginPath(); ctx.arc((DISQUE.x - ANCRE.x) * k, (DISQUE.y - ANCRE.y) * k, DISQUE.r * k, 0, Math.PI * 2); ctx.clip(); enveloppe(); ctx.restore();
+      /* les pétales pivotent à leur base avec le mouvement, et frémissent */
+      ctx.save(); const px = -.635 * R, py = -.822 * R; ctx.translate(px, py);
+      if (!fige) ctx.rotate(-s.x * .3 + s.y * .18 + Math.sin(t * 2.1) * .03 + Math.sin(t * .7) * .04);
+      ctx.translate(-px, -py); couche(IMG_P); ctx.restore();
+      if (this.tint > .001) { ctx.globalAlpha = .35 * this.tint; ctx.fillStyle = tok('--blue-accent'); ctx.beginPath(); ctx.arc(0, 0, 1.16 * R, 0, Math.PI * 2); ctx.fill(); ctx.globalAlpha = 1; }
+    }
+    /* Les yeux sont ceux de l'image : l'iris (I) glisse sous l'anneau blanc (S)
+       avec le regard ; cligner ferme l'ellipse de l'œil sur la paupière (L) ;
+       un œil fermé est une paupière baissée, un arc blanc bombé vers le haut,
+       très bombé quand il est content, doux quand il dort, presque plat quand il
+       est agacé. */
+    visage(ctx, R, t) {
+      const kind = this.eyesKind(t), yaw = this.yaw, pitch = this.pitch, open = this.open, es = this.es, k = R * 2.28 / 610;
+      YEUX.forEach((e, i) => {
+        const im = IMG_Y[e.nom]; if (!(prete(im.S) && prete(im.I) && prete(im.L))) return;
+        const X = (e.cx - ANCRE.x) * k, Y = (e.cy - ANCRE.y) * k, rx = e.rx * k, ry = e.ry * k, dx = (e.x0 - ANCRE.x) * k, dy = (e.y0 - ANCRE.y) * k, w = e.w * k, h = e.h * k;
+        const pose = (m, ox, oy) => ctx.drawImage(m, dx + (ox || 0), dy + (oy || 0), w, h);
+        ctx.save();
+        if (kind === 'pill' || kind === 'dot') {
+          const o = Math.max(open, .06) * es;
+          if (o < .995) pose(im.L);
+          ctx.beginPath(); ctx.ellipse(X, Y, rx * 1.02, ry * o, 0, 0, Math.PI * 2); ctx.clip();
+          pose(im.S);
+          const ix = (e.icx - ANCRE.x) * k, iy = (e.icy - ANCRE.y) * k, irx = e.irx * k, iry = e.iry * k;
+          ctx.beginPath(); ctx.ellipse(ix, iy, irx * 1.01, iry * 1.01, 0, 0, Math.PI * 2); ctx.clip();
+          const px = yaw * irx * .45, py = -pitch * iry * .4;
+          if (kind === 'dot') { ctx.translate(ix + px, iy + py); ctx.scale(.62, .62); ctx.translate(-ix - px, -iy - py); }
+          pose(im.I, px, py);
+        } else {
+          pose(im.L); ctx.translate(X, Y); ctx.strokeStyle = '#fff'; ctx.lineCap = 'round'; const W2 = rx * 2;
+          const arc = (hh, lw) => { ctx.lineWidth = rx * lw; ctx.beginPath(); ctx.moveTo(-W2 * .4, ry * .12); ctx.quadraticCurveTo(0, ry * .12 - ry * hh, W2 * .4, ry * .12); ctx.stroke(); };
+          if (kind === 'happy') arc(.9, .3);
+          else if (kind === 'closed') arc(.5, .28);
+          else if (kind === 'line' || kind === 'flat') arc(.25, .28);
+          else if (kind === 'spiral') { ctx.lineWidth = rx * .2; ctx.rotate(9 * t * (i ? 1 : -1)); ctx.beginPath(); for (let a = 0; a < Math.PI * 4.5; a += .25) { const r = a / (Math.PI * 4.5) * ry * .7; ctx.lineTo(Math.cos(a) * r, Math.sin(a) * r); } ctx.stroke(); }
+        }
+        ctx.restore();
+      });
+      /* les sourcils : la peau reconstituée dessous, puis chacun, monté ou
+         abaissé et pivoté autour de son centre ; le droit pivote en miroir */
+      SOURCILS.forEach(s => {
+        const im = IMG_S[s.nom], imL = IMG_S[s.nom + 'L']; if (!(prete(im) && prete(imL))) return;
+        const dx = (s.x0 - ANCRE.x) * k, dy = (s.y0 - ANCRE.y) * k, w = s.w * k, h = s.h * k, cx = (s.cx - ANCRE.x) * k, cy = (s.cy - ANCRE.y) * k;
+        ctx.drawImage(imL, dx, dy, w, h);
+        ctx.save(); ctx.translate(cx, cy + this.sourcil.y * k); ctx.rotate(this.sourcil.r * (s.nom === 'g' ? 1 : -1)); ctx.translate(-cx, -cy); ctx.drawImage(im, dx, dy, w, h); ctx.restore();
+      });
+      /* la bouche : la peau dessous, puis le sourire redessiné depuis son profil
+         mesuré, identique au repos ; courbé (c), élargi (l), aminci (e), ouvert
+         (o) entre ses deux lèvres sur l'intérieur sombre et la langue */
+      if (prete(IMG_BL)) {
+        const b = this.bouche, L0 = BOUCHE.L;
+        ctx.drawImage(IMG_BL, (L0.x0 - ANCRE.x) * k, (L0.y0 - ANCRE.y) * k, L0.w * k, L0.h * k);
+        ctx.save(); ctx.translate((BOUCHE.cx - ANCRE.x) * k, (BOUCHE.cy - ANCRE.y) * k); ctx.scale(k, k);
+        const X = BOUCHE.x, HT = BOUCHE.haut, BS = BOUCHE.bas, n = X.length, demi = 43, haut = [], bas = [], ht = [], bt = [];
+        for (let i = 0; i < n; i++) {
+          const u = X[i] / demi, cour = -b.c * 16 * u * u, ouv = b.o * 22 * Math.max(0, 1 - u * u), th = (BS[i] - HT[i]) * b.e, mid = (HT[i] + BS[i]) / 2;
+          const x = X[i] * b.l, yh = mid - th / 2 + cour - ouv * .35, yb = mid + th / 2 + cour + ouv * .65;
+          haut.push([x, yh]); bas.push([x, yb]); ht.push([x, yh + th * .5]); bt.push([x, yb - th * .5]);
+        }
+        const trace = (a, z) => { ctx.beginPath(); a.forEach((p, j) => j ? ctx.lineTo(p[0], p[1]) : ctx.moveTo(p[0], p[1])); for (let j = z.length - 1; j >= 0; j--) ctx.lineTo(z[j][0], z[j][1]); ctx.closePath(); };
+        trace(haut, bas); ctx.fillStyle = '#fff'; ctx.fill();
+        if (b.o > .02) {
+          trace(ht, bt); ctx.fillStyle = TEINTES.bouche; ctx.fill();
+          ctx.save(); trace(ht, bt); ctx.clip(); ctx.fillStyle = TEINTES.langue; ctx.beginPath(); ctx.ellipse(2, 14 + b.o * 16, 16 * b.l, 9 + b.o * 6, 0, 0, Math.PI * 2); ctx.fill(); ctx.restore();
+        }
+        ctx.restore();
+      }
+      if (this.blush > .01) { ctx.globalAlpha = this.blush * .7; ctx.fillStyle = TEINTES.joue; [[-.52, .3], [.92, .06]].forEach(p => { ctx.beginPath(); ctx.ellipse(p[0] * R, p[1] * R, .16 * R, .1 * R, 0, 0, Math.PI * 2); ctx.fill(); }); ctx.globalAlpha = 1; }
+    }
+    draw() {
+      const c = this.c, ctx = this.ctx, dpr = devicePixelRatio || 1, W = c.clientWidth, H = c.clientHeight; if (!W || !H) return;
+      if (c.width !== Math.round(W * dpr) || c.height !== Math.round(H * dpr)) { c.width = Math.round(W * dpr); c.height = Math.round(H * dpr); }
+      ctx.setTransform(dpr, 0, 0, dpr, 0, 0); ctx.clearRect(0, 0, W, H);
+      /* le canevas garde 40 px de marge au-dessus du corps (BOT_OVERHANG) */
+      const t = this.now(), R = this.size * .3, rx = R * 1.02, ry = R * 1.02, cx = W / 2, cy = H / 2 + L.BOT_OVERHANG / 2;
+      if (R < 1 || !prete(IMG)) return;
+      /* le corps flotte (flotte), respire (respire), et se penche vers ce qu'il
+         regarde : il tourne un peu avec le regard (yaw) et se déporte du même
+         côté ; il s'étire quand il regarde en haut, se tasse quand il regarde en bas */
+      ctx.save(); ctx.translate(cx + (this.ox + (this.physX || 0) + this.yaw * .05) * R, cy + (this.oy + (this.physY || 0) + this.flotte) * R); ctx.rotate(this.tilt + (this.tiltW || 0) + this.yaw * .11); ctx.scale(this.sx * (1 - this.respire * .6 - this.pitch * .02), this.sy * (1 + this.respire + this.pitch * .035));
+      this.corps(ctx, R, t);
+      /* le badge d'état : trois points quand il réfléchit, « ! », « ? » */
+      if (this.badge) {
+        ctx.save(); ctx.translate(rx * .8, -ry * .78); ctx.fillStyle = '#fff'; ctx.beginPath(); ctx.roundRect(-R * .42, -R * .22, R * .84, R * .44, R * .22); ctx.fill();
+        if (this.badge === 'dots') { ctx.fillStyle = tok('--blue-accent'); [-1, 0, 1].forEach(i => { const ph = t * 2.4 - i * .22 * Math.PI * 2, s = 1 + .35 * Math.sin(ph); ctx.beginPath(); ctx.arc(i * R * .22, 0, R * .065 * s, 0, Math.PI * 2); ctx.fill(); }); }
+        else { ctx.fillStyle = this.badge === 'bang' ? tok('--blue-erreur') : tok('--blue-accent'); ctx.font = 'bold ' + (R * .36) + 'px Inter, sans-serif'; ctx.textAlign = 'center'; ctx.textBaseline = 'middle'; ctx.fillText(this.badge === 'bang' ? '!' : '?', 0, R * .02); }
+        ctx.restore();
+      }
+      ctx.restore();
+      /* les particules, dans le repère du canevas */
+      this.particles.forEach(p => {
+        if (p.age < 0) return; const a = p.age / p.life, al = a < .2 ? a / .2 : 1 - (a - .2) / .8; ctx.save(); ctx.globalAlpha = Math.max(0, al); ctx.translate(cx + p.x * R * 1.3, cy + p.y * R * 1.3); const s = p.s * R * 1.3;
+        if (p.k === 'spark') { ctx.fillStyle = tok('--blue-or'); ctx.beginPath(); for (let i = 0; i < 8; i++) { const r = i % 2 ? s * .35 : s, an = i / 8 * Math.PI * 2; ctx.lineTo(Math.cos(an) * r, Math.sin(an) * r); } ctx.closePath(); ctx.fill(); }
+        else { ctx.fillStyle = tok('--blue-texte'); ctx.font = 'bold ' + (s * 1.6) + 'px Inter, sans-serif'; ctx.fillText('z', 0, 0); }
+        ctx.restore();
+      });
+    }
+  }
+
+  /* ---- island/fsm.ts : les états et leurs durées ---- */
+  const FSM = {
+    state: 'hidden', hover: false, pinned: false, timer: null, due: 0,
+    /* repliée, l'île redevient l'onglet 1,5 s après que le curseur l'a quittée
+       (Mochi attend 60 s ; le propriétaire : « que la miniature retrouve sa
+       taille quand le curseur quitte la zone ») */
+    petitToHidden: 1.5, homeDelay: 15, hoverClose: .6, greetAuto: .6, greetHover: 10,
+    set(s) { clearTimeout(this.timer); this.due = 0; this.state = s; island.applyState(); },
+    after(sec, s) { clearTimeout(this.timer); this.due = performance.now() + sec * 1000; this.timer = setTimeout(() => { if (!this.pinned) this.set(s); }, sec * 1000); },
+    cancel() { clearTimeout(this.timer); this.due = 0; },
+    launch() { this.cancel(); this.set('coucou'); },
+    mouseEntered() { if (this.state === 'hidden') this.set('petit'); else if (this.state === 'petit' || this.state === 'home') this.cancel(); else if (this.state === 'coucou') this.after(this.greetHover, 'petit'); },
+    mouseLeft() { if (this.state === 'petit') this.after(this.petitToHidden, 'hidden'); else if (this.state === 'home') this.after(this.hover ? this.hoverClose : this.homeDelay, 'petit'); else if (this.state === 'coucou') { this.cancel(); this.set('petit'); } },
+    click() { this.hover = false; if (this.state === 'petit') this.set('home'); },
+    greetComplete() { if (this.state === 'coucou' && !this.due) this.after(this.greetAuto, 'petit'); },
+    reveal() { if (this.state === 'hidden') { this.set('petit'); this.after(this.petitToHidden, 'hidden'); } },
+    userInteracted() { this.hover = false; if (this.state === 'home' && this.due) this.after(this.homeDelay, 'petit'); },
+    forceHome() { this.set('home'); }, forcePetit() { this.set('petit'); }, forceHidden() { this.set('hidden'); }
+  };
+
+
+  /* ---- island/island.ts : l'île, son personnage, ses vues ---- */
+  const bot = R.bot;
+  const island = {
+    w: new Tracked(184), h: new Tracked(0), r: new Tracked(14), bx: new Tracked(46), by: new Tracked(16), bs: new Tracked(10),
+    mode: 'hidden', view: 'overview', prevView: 'overview', progress: 0, mouse: { x: -1e4, y: -1e4 }, inside: false, engine: new Blue(bot), greeting: null, file: null, fileOver: false, slaps: [],
+    rect() { const r = ile.getBoundingClientRect(); return { x: r.left, y: r.top, w: r.width, h: r.height }; },
+    applyState() {
+      const st = FSM.state;
+      if (st === 'hidden') this.mode = 'hidden';
+      else if (st === 'petit') { this.mode = 'compact'; this.engine.setMorph(0); }
+      else if (st === 'home') { this.mode = 'expanded'; if (this.view === 'greeting') this.view = 'overview'; }
+      else if (st === 'coucou') { this.mode = 'expanded'; this.view = 'greeting'; this.startGreeting(); }
+      if (st !== 'coucou' && this.greeting) { this.greeting = null; this.engine.tintT = 0; }
+      this.updateTargets(); this.render();
+    },
+    expand(v) { this.view = v; FSM.forceHome(); this.updateTargets(); this.render(); },
+    collapse() { FSM.forcePetit(); },
+    updateTargets() {
+      const s = islandSize(this.mode, this.view, chatCount()), grow = s.w > this.w.target || s.h > this.h.target;
+      if (grow) { this.w.springTo(s.w); this.h.springTo(s.h); } else { this.w.curveTowards(s.w); this.h.curveTowards(s.h); }
+      this.r.springTo(this.mode === 'expanded' ? L.EXPANDED_CORNER : L.ROUNDED);
+      const p = botPlace(this.mode, this.view, this.progress); this.bx.springTo(p.cx); this.by.springTo(p.cy); this.bs.springTo(p.d / .6);
+    },
+    render() {
+      const ouvert = this.mode === 'expanded' && this.view !== 'greeting';
+      R.head.style.opacity = ouvert ? '1' : '0'; R.content.style.opacity = ouvert ? '1' : '0'; R.compact.style.opacity = this.mode === 'compact' ? '1' : '0';
+      R.compactO.tabIndex = this.mode === 'compact' ? 0 : -1; R.compact.setAttribute('aria-hidden', this.mode === 'compact' ? 'false' : 'true');
+      R.retour.hidden = !(ouvert && this.view !== 'overview'); R.retour.tabIndex = R.fermer.tabIndex = ouvert ? 0 : -1;
+      ile.classList.toggle('ouverte', ouvert); ile.classList.toggle('repliee', this.mode === 'compact'); ile.classList.toggle('cachee', this.mode === 'hidden');
+      R.content.querySelectorAll('.blue-v').forEach(v => v.classList.toggle('on', ouvert && v.dataset.v === this.view));
+      R.etat.textContent = agitTxt || (this.engine.state === 'thinking' ? T.reflechit : this.engine.state === 'sleeping' ? T.dort : '');
+      R.drop.classList.toggle('over', !!this.fileOver);
+      if (this.view === 'overview') remplir();
+      sauver();
+    },
+    lookX() { return Math.tanh((this.mouse.x - (this.rect().x + this.bx.value)) / 260); },
+    lookY() { return -Math.tanh((this.mouse.y - (this.rect().y + this.by.value)) / 200); },
+    onCursor(x, y) {
+      this.mouse = { x: x, y: y }; const r = this.rect();
+      const inside = x >= r.x - L.HIT && x <= r.x + r.w + L.HIT && y >= r.y - L.HIT && y <= r.y + r.h + L.HIT;
+      if (inside && !this.inside) { this.inside = true; FSM.mouseEntered(); } else if (!inside && this.inside) { this.inside = false; FSM.mouseLeft(); }
+      /* la lèvre s'épaissit un peu quand le curseur s'en approche, comme attirée */
+      if (this.mode === 'hidden' && !this.cogne) { const pres = Math.abs(x - (r.x + r.w / 2)) < 220 && y < 80, cible = pres ? LEVRE + 6 : LEVRE; if (this.h.target !== cible) this.h.springTo(cible, .4, .7); }
+      ile.classList.toggle('sur-bot', this.mode === 'expanded' && this.isBotHit(x, y));
+    },
+    isBotHit(x, y) { const r = this.rect(), d = this.bs.value * .6; return Math.hypot(x - (r.x + this.bx.value), y - (r.y + this.by.value)) < d * .6; },
+    slap() {
+      const t = performance.now(); this.slaps = this.slaps.filter(s => t - s < 1700); this.slaps.push(t); this.engine.emote('slap');
+      if (this.slaps.length >= 3) { this.slaps = []; this.engine.emote('dizzy'); const prev = this.view; this.view = 'confused'; this.updateTargets(); this.render(); setTimeout(() => { if (this.view === 'confused') { this.view = prev; this.updateTargets(); this.render(); } }, 3300); }
+    },
+    /* le dépôt d'un classeur */
+    fileDragEnter() { this.fileOver = true; this.engine.setMorph(1); if (this.mode !== 'expanded' || this.view !== 'upload') this.expand('upload'); this.render(); },
+    fileDragLeave() { this.fileOver = false; this.engine.setMorph(0); if (this.view === 'upload') { this.view = 'overview'; this.updateTargets(); } this.render(); },
+    swallow(f) {
+      this.fileOver = false; this.file = f; R.upName.textContent = f.name; R.chName.textContent = f.name; this.engine.emote('gulp');
+      setTimeout(() => { this.engine.setMorph(0); this.engine.emote('happy'); this.progress = 0; this.view = 'uploading'; this.updateTargets(); this.render(); this.garder(f); }, 900);
+    },
+    /* il le garde sur le poste pendant que la barre avance ; l'import le lit */
+    garder(f) {
+      const t0 = performance.now(), dur = calme() ? 200 : 1100; let fini = false, ok = true;
+      Promise.resolve(D && D.recevoir ? D.recevoir(f) : null).then(() => { fini = true; }, () => { fini = true; ok = false; });
+      const tick = () => {
+        const p = Math.min(clamp((performance.now() - t0) / dur, 0, 1), fini ? 1 : .92); this.progress = p;
+        R.upFill.style.width = (p * 526) + 'px'; R.upGlow.style.left = Math.max(0, p * 526 - 14) + 'px'; R.upGlow.style.opacity = p > .01 && p < .999 ? '1' : '0'; R.upPct.textContent = p >= .999 ? '' : Math.round(p * 100) + ' %';
+        if (p >= .999) R.upName.textContent = '✓ ' + f.name; this.updateTargets();
+        if (p < 1) requestAnimationFrame(tick);
+        else setTimeout(() => { if (ok) { this.view = 'choose'; this.updateTargets(); this.render(); } else { this.file = null; note(T.depotEchec); } }, 600);
+      };
+      tick();
+    },
+    discardDrop() { this.file = null; this.view = 'overview'; this.updateTargets(); this.render(); },
+    /* l'accueil : le coucou de 4,6 s */
+    startGreeting() {
+      const e = this.engine; this.greeting = { t0: performance.now(), streaks: Array.from({ length: 70 }, () => ({ x: Math.random(), y: Math.random(), l: .08 + Math.random() * .2, v: 1.2 + Math.random() * 1.4 })) };
+      e.state = 'idle'; e.badge = null; e.tintT = 0; e.oy = -1.2; e.sy = 1; e.sx = 1; e.es = 1; this.bs.set(10); this.bx.set(320); this.by.set(80);
+      setTimeout(() => { this.bs.springTo(60 / .6, .5, .62); }, 200);
+      setTimeout(() => e.tween('oy', [[0, 480, 'back']]), 250);
+      setTimeout(() => { e.tween('sy', [[.82, 80, 'out'], [1, 200, 'back']]); e.tween('sx', [[1.15, 80, 'out'], [1, 200, 'back']]); e.happyUntil = e.now() + .3; }, 520);
+      setTimeout(() => e.emote('greet'), 1100);
+      setTimeout(() => { e.closedUntil = 0; e.happyUntil = e.now() + .4; }, 2400);
+      setTimeout(() => { e.badge = 'dots'; }, 2720);
+      setTimeout(() => e.tween('oy', [[.12, 450, 'inOut'], [0, 600, 'inOut']]), 2400);
+      setTimeout(() => e.blink(), 3050); setTimeout(() => e.blink(), 3700);
+      setTimeout(() => { e.tintT = .72; }, 3850);
+      setTimeout(() => { if (FSM.state === 'coucou') { e.badge = null; e.tintT = 0; FSM.greetComplete(); } }, 4600);
+    },
+    drawFx() {
+      const fx = R.fx, ctx = fx.getContext('2d'), dpr = devicePixelRatio || 1, W = fx.clientWidth, H = fx.clientHeight; if (!W || !H) return;
+      if (fx.width !== Math.round(W * dpr) || fx.height !== Math.round(H * dpr)) { fx.width = Math.round(W * dpr); fx.height = Math.round(H * dpr); }
+      ctx.setTransform(dpr, 0, 0, dpr, 0, 0); ctx.clearRect(0, 0, W, H); const g = this.greeting; if (!g || calme()) return; const t = (performance.now() - g.t0) / 1000;
+      if (t < .55) { ctx.strokeStyle = 'rgba(255,255,255,.55)'; ctx.lineWidth = 1; g.streaks.forEach(s => { const y = (s.y + t * s.v) % 1.2; ctx.beginPath(); ctx.moveTo(s.x * W, y * H); ctx.lineTo(s.x * W, (y + s.l) * H); ctx.stroke(); }); }
+      if (t > .45 && t < 1.8) { const q = (t - .45) / 1.35; ctx.strokeStyle = 'rgba(255,255,255,' + (1 - q) * .6 + ')'; ctx.lineWidth = 2; ctx.beginPath(); ctx.arc(this.bx.value, this.by.value, 20 + q * 260, 0, Math.PI * 2); ctx.stroke(); }
+    },
+    updateCountdown() {
+      const show = this.mode === 'expanded' && !FSM.pinned && FSM.due > 0 && FSM.state === 'home';
+      if (!show) { R.count.style.width = '0px'; return; }
+      const windowS = Math.min(10, FSM.homeDelay * .6), remaining = (FSM.due - performance.now()) / 1000;
+      R.count.style.width = remaining < windowS ? Math.max(0, clamp(remaining / windowS, 0, 1) * 160) + 'px' : '0px';
+    },
+    last: performance.now(),
+    frame(now) {
+      const dt = Math.min(.05, (now - this.last) / 1000); this.last = now;
+      [this.w, this.h, this.r, this.bx, this.by, this.bs].forEach(s => s.step(dt));
+      ile.style.width = this.w.value + 'px'; ile.style.height = Math.max(0, this.h.value) + 'px'; ile.style.borderRadius = '0 0 ' + this.r.value + 'px ' + this.r.value + 'px';
+      const e = this.engine; e.lookX = this.lookX(); e.lookY = this.lookY(); e.update(dt);
+      const size = Math.max(1, Math.round(this.bs.value)), hCss = size + L.BOT_OVERHANG, wCss = size + L.BOT_SIDE * 2;
+      bot.style.width = wCss + 'px'; bot.style.height = hCss + 'px'; bot.style.left = (this.bx.value - wCss / 2) + 'px'; bot.style.top = (this.by.value - L.BOT_OVERHANG / 2 - hCss / 2) + 'px'; bot.style.opacity = this.mode === 'hidden' ? '0' : '1'; e.size = size;
+      /* caché et immobile, il ne se dessine pas */
+      if (this.mode !== 'hidden' || !this.bs.settled()) { e.draw(); this.drawFx(); }
+      this.updateCountdown();
+      requestAnimationFrame(n => this.frame(n));
+    }
+  };
+  requestAnimationFrame(n => island.frame(n));
+
+  /* ---- ce que l'île montre ----
+     Les destinations : les écrans de l'hôte, chacune avec le droit qu'il faut
+     pour qu'elle soit offerte (une action que le rôle n'a pas est cachée), une
+     phrase qui dit ce qu'on y fait (la réponse de Blue à « comment » et « où »,
+     et la description qui part avec une question quand l'IA répond, pour
+     qu'elle n'invente aucun écran), et les mots qui y mènent (`*` pour un
+     préfixe). Forme : { libelle, url, droit, description, mots }. */
+  const DEST = (C.destinations || []).map(d => Array.isArray(d) ? { libelle: d[0], url: d[1], droit: d[2], description: d[3], mots: d[4] } : d);
+  const permis = d => peut(d && d.droit);
+  const aller = url => { if (C.aller) C.aller(url); else location.href = url; };
+  let rempli = false;
+  /* L'accueil de l'île : un surtitre, un titre, un sous-titre et deux actions
+     au plus, que l'hôte calcule à chaque ouverture (`accueil()`), puis les
+     raccourcis vers ses destinations. */
+  function remplir() {
+    let a = {}; try { a = (C.accueil && C.accueil()) || {}; } catch (e) { }
+    R.ovHd.hidden = !a.surtitre; R.ovHd.textContent = a.surtitre || '';
+    R.ovTitle.textContent = a.titre || T.accueilTitre;
+    R.ovSub.textContent = a.sousTitre || T.accueilSous;
+    R.compactTxt.textContent = a.compact || C.nom;
+    R.ovRow.querySelectorAll('[data-href]').forEach(x => x.remove());
+    (a.actions || []).filter(x => x && x.url && peut(x.droit)).slice(0, 2).forEach(x => R.ovRow.insertAdjacentHTML('beforeend', '<button type="button" class="blue-btn blue-sec" data-href="' + E(x.url) + '">' + E(x.libelle) + '</button>'));
+    if (rempli) return; rempli = true;
+    R.pills.innerHTML = (C.raccourcis || []).map(i => typeof i === 'number' ? DEST[i] : i).filter(d => d && d.url && permis(d)).map(d => '<button type="button" class="blue-pill" data-href="' + E(d.url) + '"><i aria-hidden="true"></i><span>' + E(d.libelle) + '</span></button>').join('');
+    R.pills.hidden = !R.pills.children.length;
+  }
+  function note(t) { island.prevView = island.view === 'note' ? island.prevView : island.view; R.noteTxt.textContent = t; island.view = 'note'; FSM.forceHome(); island.updateTargets(); island.render(); setTimeout(() => { if (island.view === 'note') { island.view = island.prevView; island.updateTargets(); island.render(); } }, 3200); }
+
+  /* ---- la souris, la bande d'éveil, les clics, le clavier ---- */
+  let dernier = Date.now();
+  function activite() { dernier = Date.now(); const e = island.engine; if (e.state === 'sleeping') { e.state = 'idle'; e.emote('surprised'); island.render(); } }
+  document.addEventListener('mousemove', e => { island.onCursor(e.clientX, e.clientY); activite(); }, { passive: true });
+  document.documentElement.addEventListener('mouseleave', () => island.onCursor(-1e4, -1e4));
+  wake.addEventListener('mouseenter', () => { if (FSM.state === 'hidden') FSM.set('petit'); island.inside = true; FSM.cancel(); });
+  R.fermer.addEventListener('click', () => island.collapse());
+  R.retour.addEventListener('click', () => { if (island.view === 'uploading') return; if (island.view === 'choose') island.file = null; island.expand('overview'); });
+  /* la miniature n'a pas de « × » : elle redevient l'onglet seule, 1,5 s après le départ du curseur */
+  ile.addEventListener('mousedown', e => {
+    FSM.userInteracted();
+    if (e.target.closest('.blue-x')) return;
+    if (island.mode === 'hidden') { FSM.set('petit'); FSM.click(); return; }
+    if (island.mode === 'compact') { FSM.click(); return; }
+    if (island.mode === 'expanded' && island.isBotHit(e.clientX, e.clientY) && island.view !== 'greeting' && island.view !== 'uploading') island.slap();
+  });
+  /* toutes les trente secondes environ, quelque chose cogne derrière le bord :
+     la lèvre se gonfle d'un coup et retombe sur son ressort */
+  setInterval(() => {
+    if (island.mode !== 'hidden' || island.inside || calme() || island.engine.state !== 'idle') return;
+    island.cogne = true; island.h.springTo(LEVRE + 12, .2, .4);
+    setTimeout(() => { island.h.springTo(LEVRE, .4, .5); island.cogne = false; }, 240);
+  }, 31000);
+  R.compactO.addEventListener('keydown', e => { if ((e.key === 'Enter' || e.key === ' ') && island.mode === 'compact') { e.preventDefault(); FSM.click(); setTimeout(() => R.input.focus(), 300); } });
+  /* Échap replie l'île ouverte et cache la repliée ; une fenêtre de l'hôte
+     ouverte par-dessus (C.modale, un sélecteur CSS) garde la main */
+  document.addEventListener('keydown', e => {
+    activite();
+    if (e.key !== 'Escape' || (C.modale && document.querySelector(C.modale))) return;
+    if (island.mode === 'expanded') { if (!FSM.pinned) island.collapse(); }
+    else if (island.mode === 'compact') FSM.forceHidden();
+  }, true);
+  R.content.addEventListener('click', e => {
+    const b = e.target.closest('[data-go],[data-act],[data-href]'); if (!b) return; FSM.userInteracted();
+    if (b.dataset.go) { island.expand(b.dataset.go); if (b.dataset.go === 'prompt') setTimeout(() => R.input.focus(), 300); }
+    else if (b.dataset.href) aller(b.dataset.href);
+    else if (b.dataset.act === 'ok') island.collapse();
+    else if (b.dataset.act === 'annulerDepot') island.discardDrop();
+    else if (b.dataset.act === 'importer') importer();
+  });
+  /* il s'endort après deux minutes sans geste, l'île repliée ou cachée */
+  setInterval(() => { const e = island.engine; if (e.state === 'idle' && island.mode !== 'expanded' && Date.now() - dernier > 120000) { e.state = 'sleeping'; island.render(); } }, 15000);
+  /* une tâche finie (un fichier produit, un import fait) : il sort et saute ;
+     l'hôte l'appelle (`blue.terminer(message)`), ou nomme un événement qu'il
+     émet déjà (`evenementFini`, filtré par `filtreFini(detail)`) */
+  function terminer(msg) {
+    if (island.view === 'uploading') return;
+    R.finTitle.textContent = msg || ''; island.view = 'finished'; FSM.forceHome(); island.engine.emote('finished'); FSM.after(FSM.homeDelay, 'petit');
+  }
+  if (C.evenementFini) document.addEventListener(C.evenementFini, e => { const d = e.detail || {}; if (C.filtreFini && !C.filtreFini(d)) return; terminer(d.msg || d.message || ''); });
+
+  /* ---- un fichier déposé sur lui ----
+     `depot` : { accepte(fichier) → '' ou le refus en mots, libelle (le bouton),
+     sous (la phrase sous « … est prêt. »), droit, recevoir(fichier) (le garder,
+     pendant que la barre avance), ouvrir(fichier) → 'aller' s'il change d'écran }.
+     Sans `depot`, un fichier tiré sur la page ne le réveille pas. */
+  function importer() {
+    const f = island.file; if (!f || !D) return;
+    island.file = null; agit(T.ouvre, {});
+    Promise.resolve(D.ouvrir ? D.ouvrir(f) : null).then(r => { if (r !== 'aller') { agit(''); island.collapse(); } }, () => { agit(''); note(T.depotEchec); });
+  }
+  let porte = 0;
+  const avecFichier = e => !!(D && e.dataTransfer && [...(e.dataTransfer.types || [])].includes('Files'));
+  window.addEventListener('dragenter', e => { if (!avecFichier(e)) return; porte++; if (porte === 1) island.fileDragEnter(); });
+  window.addEventListener('dragover', e => { if (!avecFichier(e)) return; e.preventDefault(); e.dataTransfer.dropEffect = ile.contains(e.target) ? 'copy' : 'none'; island.onCursor(e.clientX, e.clientY); });
+  window.addEventListener('dragleave', e => { if (!D || (e.relatedTarget && document.documentElement.contains(e.relatedTarget))) return; porte = 0; island.fileDragLeave(); });
+  window.addEventListener('drop', e => {
+    if (!D) return;
+    porte = 0; if (!ile.contains(e.target)) { island.fileDragLeave(); return; }
+    e.preventDefault(); e.stopPropagation(); const f = e.dataTransfer.files[0]; if (!f) { island.fileDragLeave(); return; }
+    let refus = ''; try { refus = D.accepte ? (D.accepte(f) || '') : ''; } catch (x) { refus = String(x.message || x); }
+    if (!refus && D.droit && !peut(D.droit)) refus = D.refusDroit || 'Votre rôle ne permet pas d\'importer ce fichier.';
+    if (refus) { island.fileOver = false; island.engine.setMorph(0); island.engine.emote('error'); note(refus); return; }
+    island.swallow(f);
+  });
+
+  /* ---- la discussion (views/chat.ts) ---- */
+  let iaOk = null;
+  function bulle(t, muet) { const row = document.createElement('div'); row.className = 'blue-u'; const b = document.createElement('div'); b.className = 'blue-bulle'; b.textContent = t; row.appendChild(b); R.log.appendChild(row); chatMsgs.push('u'); R.log.scrollTop = R.log.scrollHeight; if (!muet) { JOURNAL.push({ k: 'u', t: t }); island.updateTargets(); } majNeuf(); }
+  /* les amorces d'un fil vide : [texte, envoyé tel quel (1) ou posé dans le champ (0), texte posé] */
+  const SUGGESTIONS = (C.suggestions || []).map(s => typeof s === 'string' ? [s, 1] : s);
+  function majNeuf() {
+    const vide = !JOURNAL.length && !R.log.children.length;
+    R.neuf.hidden = vide;
+    R.chips.innerHTML = vide ? SUGGESTIONS.map((s, i) => '<button type="button" class="blue-go" data-sug="' + i + '">' + E(s[0]) + '</button>').join('') : '';
+  }
+  /* une discussion se recommence : le fil, ce qui attendait une réponse et ce
+     que la session gardait pour l'écran suivant s'effacent */
+  function nouvelle() {
+    JOURNAL.length = 0; chatMsgs = []; R.log.innerHTML = ''; ATTENTE = null; CARTES.clear();
+    majNeuf(); island.updateTargets(); sauver(); R.input.value = ''; R.input.focus();
+  }
+  /* un geste sous une réponse : [libellé, url] ouvre l'écran ; [libellé, null, question] cherche partout */
+  function poserGestes(r, gestes) { (gestes || []).forEach(g => { const b = document.createElement('button'); b.type = 'button'; b.className = 'blue-go'; b.textContent = g[0] + ' ›'; if (g[1]) b.dataset.href = g[1]; if (g[2]) b.dataset.q = g[2]; r.appendChild(b); }); }
+  function reponseDom(text, gestes) { const r = document.createElement('div'); r.className = 'blue-rep'; r.textContent = text; poserGestes(r, gestes); R.log.appendChild(r); chatMsgs.push('a'); majNeuf(); return r; }
+  /* L'île se retrouve telle quelle sur l'écran suivant : son état, sa vue et
+     la discussion sont gardés dix minutes dans la session ; à l'arrivée, les
+     ressorts sont posés sur leur cible, sans animation. */
+  function sauver() { try { sessionStorage.setItem(cle('ile'), JSON.stringify({ etat: FSM.state === 'coucou' ? 'petit' : FSM.state, vue: island.view, log: JOURNAL.slice(-12), t: Date.now() })); } catch (e) { } }
+  function restaurer() {
+    let m = null; try { m = JSON.parse(sessionStorage.getItem(cle('ile')) || 'null'); } catch (e) { }
+    if (!m || !m.t || Date.now() - m.t > 600000 || !/^(petit|home)$/.test(m.etat)) return false;
+    (m.log || []).forEach(e => { if (e.k === 'u') bulle(e.t, true); else reponseDom(e.t, e.g); JOURNAL.push(e); });
+    R.log.scrollTop = R.log.scrollHeight;
+    island.view = /^(overview|prompt|finished)$/.test(m.vue) ? m.vue : 'overview';
+    FSM.state = m.etat; island.applyState();
+    [island.w, island.h, island.r, island.bx, island.by, island.bs].forEach(s => s.set(s.target));
+    if (m.etat === 'home') FSM.after(FSM.homeDelay, 'petit'); else FSM.after(FSM.petitToHidden, 'hidden');
+    return true;
+  }
+  function penser(oui) {
+    const e = island.engine; e.state = oui ? 'thinking' : 'idle'; e.badge = oui ? 'dots' : null; e.tintT = oui ? .72 : 0;
+    R.input.disabled = oui; R.send.disabled = oui; R.input.placeholder = oui ? T.attente : T.placeholder;
+    if (oui) FSM.cancel(); else if (!island.inside && FSM.state === 'home') FSM.after(FSM.homeDelay, 'petit');
+    island.render();
+  }
+  /* la réponse s'écrit mot à mot ; pendant l'attente, une seule animation, celle
+     de Blue ; `gestes` sont des liens ; `apres(r)` s'exécute une fois tout écrit,
+     sur l'élément de la réponse ; `attente`, le temps qu'il réfléchit avant
+     d'écrire ; `prive`, une réponse qui touche aux données de l'hôte : elle ne
+     partira pas avec les échanges envoyés à l'IA */
+  function repondre(text, gestes, apres, attente, prive) {
+    penser(true);
+    const start = calme() ? 20 : (attente || 160);
+    setTimeout(() => {
+      const r = document.createElement('div'); r.className = 'blue-rep'; R.log.appendChild(r); const mots = text.split(' '); let i = 0;
+      island.engine.parle = true; island.engine.state = 'idle'; island.engine.badge = null;
+      const suite = () => {
+        i = Math.min(mots.length, i + 1 + Math.floor(Math.random() * 2)); r.textContent = mots.slice(0, i).join(' '); R.log.scrollTop = R.log.scrollHeight;
+        if (i < mots.length) { setTimeout(suite, calme() ? 5 : 28 + Math.random() * 40); return; }
+        island.engine.parle = false;
+        poserGestes(r, gestes);
+        chatMsgs.push('a'); JOURNAL.push(prive ? { k: 'a', t: text, g: gestes || [], p: 1 } : { k: 'a', t: text, g: gestes || [] }); penser(false); island.updateTargets(); island.engine.emote('happy'); majNeuf();
+        if (apres) setTimeout(() => apres(r), calme() ? 0 : 500);
+      };
+      suite();
+    }, start);
+  }
+  R.log.addEventListener('click', e => { const b = e.target.closest('.blue-go'); if (!b || b.dataset.choix) return; if (b.dataset.href) aller(b.dataset.href); else if (b.dataset.q) chercher(b.dataset.q); });
+  R.neuf.addEventListener('click', () => { FSM.userInteracted(); nouvelle(); });
+  R.chips.addEventListener('click', e => {
+    const b = e.target.closest('[data-sug]'); if (!b) return; const s = SUGGESTIONS[+b.dataset.sug]; FSM.userInteracted();
+    if (s[1]) { R.input.value = s[0]; R.form.requestSubmit(); } else { R.input.value = s[2] || s[0]; R.input.focus(); }
+  });
+  /* Échap dans le champ : replier et rendre le focus à la page */
+  R.input.addEventListener('keydown', e => { FSM.userInteracted(); if (e.key === 'Escape') { e.preventDefault(); if (island.mode === 'expanded') island.collapse(); R.input.blur(); } e.stopPropagation(); });
+  R.form.addEventListener('submit', async e => {
+    e.preventDefault(); const t = R.input.value.trim(); if (!t) return; R.input.value = '';
+    if (EFFACER.test(t)) { nouvelle(); return; }
+    bulle(t); FSM.userInteracted();
+    penser(true);
+    /* D'abord les outils de l'hôte, sur le poste : une réponse attendue (un
+       outil qui a posé une question), puis chaque outil dans l'ordre ; le
+       premier qui répond garde la main. Un outil qui échoue laisse la main aux
+       suivants et à l'aide. */
+    const ctx = contexte(t);
+    try {
+      if (ATTENTE) {
+        const f = ATTENTE; ATTENTE = null;
+        if (RENONCE.test(plat(t).trim())) { prive(); repondre(T.renonce, null, null, 200, true); return; }
+        if (await f(t, ctx)) return;
+      }
+      for (const outil of C.outils || []) { if (outil && outil.essayer && await outil.essayer(t, ctx)) return; }
+    } catch (err) { if (racine.console) console.warn('[Blue] un outil a échoué :', err); }
+    /* Puis ce que l'hôte sait de lui-même : exact, immédiat, et rien ne quitte
+       le poste. L'IA ne reçoit que ce que l'aide ne couvre pas, avec l'accord. */
+    const l = await local(t);
+    if (l.sur) { repondre(l.texte, l.gestes, null, 520); return; }
+    if (iaOk === null) { try { iaOk = !!(C.ia && (C.ia.dispo ? await C.ia.dispo() : C.ia.appeler)); } catch (err) { iaOk = false; } R.modelTxt.textContent = iaOk ? T.modele + (C.ia.nom ? ' · ' + C.ia.nom : '') : T.modele; }
+    if (iaOk) { if (await accord()) { await guider(t); return; } penser(false); if (C.chercher) { chercher(t); return; } }
+    repondre(l.texte, l.gestes, null, 520);
+  });
+
+  /* ---- ce que Blue sait sans IA : l'aide de l'hôte et ses écrans ----
+     `connaissances()` rend { faq: [{ q, r, liens: [[texte, url]] }],
+     vocabulaire: [{ terme, nom, r, formes: [variantes] }] }, lu une fois. Une
+     question se ramène à ses mots pleins, sans accents ni pluriel ; un geste
+     (« comment », « où ») va d'abord à la destination qui le fait, un terme à sa
+     définition, le reste à la question fréquente la plus proche. */
+  const plat = s => ' ' + String(s || '').toLowerCase().normalize('NFD').replace(/\p{M}/gu, '').replace(/[^a-z0-9]+/g, ' ').trim().split(' ').map(m => m.length > 3 ? m.replace(/s$/, '') : m).join(' ') + ' ';
+  /* les mots vides passent par la même normalisation que les questions (« vous » y devient « vou ») */
+  const VIDES = new Set(plat('le la les un une des du de au aux et ou en est sont ce cet cette ces que qui quoi quel quelle quels quelles comment pourquoi quand je me mon ma mes tu te ton ta tes vous nous votre vos il elle on se sur dans par pour avec sans pas ne plus faire fais fait peut peux puis dois doit veux voudrais faut moi mais donc car bien très sert servir ça cela alors suis avez avoir être ' + C.nom).trim().split(' '));
+  const jetons = s => plat(s).trim().split(' ').filter(m => m.length > 1 && !VIDES.has(m));
+  const SALUT = /^(bonjour|salut|coucou|hello|bonsoir|hey)$/, MERCI = /^(merci|super|parfait|ok|daccord|top|genial|cool|bravo)$/;
+  const RENONCE = /^(non|annule\w*|laisse\w*|stop|rien|tant pi)\b/;
+  const EFFACER = /^(nouvelle discussion|nouveau|efface\w*( tout| la discussion| le fil)?|recommence\w*|clear|reset)\s*[.!]?$/i;
+  const CLES = DEST.map(d => String(d.mots || '').split(/\s+/).filter(Boolean).map(m => plat(m.replace(/\*$/, '')).trim() + (/\*$/.test(m) ? '*' : '')));
+  let SAVOIR = null;
+  async function savoir() {
+    if (SAVOIR) return SAVOIR;
+    SAVOIR = { faq: [], voc: [] };
+    try {
+      const k = C.connaissances ? (await C.connaissances()) || {} : {};
+      SAVOIR.faq = (k.faq || []).map(f => ({ q: f.q, r: f.r, liens: f.liens || [] }));
+      SAVOIR.voc = (k.vocabulaire || []).map(v => ({ terme: v.terme, nom: v.nom || v.terme, r: v.r || v.definition || '', formes: [v.terme].concat(v.formes || []).filter(Boolean).map(plat) }));
+    } catch (e) { }
+    return SAVOIR;
+  }
+  /* un lien d'une réponse de l'aide prend le libellé de la destination, et suit son droit */
+  const lienDe = (h, txt) => { const f = h.split('?')[0], a = DEST.find(x => x.url === h) || DEST.find(x => String(x.url).split('?')[0] === f); if (a && !permis(a)) return null; return [a ? a.libelle : txt, h]; };
+  async function trouver(t) {
+    const S = await savoir(), P = plat(t), U = jetons(t).filter(m => !SALUT.test(m) && !MERCI.test(m));
+    let dest = -1, dScore = 0;
+    CLES.forEach((cles, i) => { const s = U.filter(u => cles.some(c => c.endsWith('*') ? u.startsWith(c.slice(0, -1)) : u === c)).length; if (s > dScore) { dScore = s; dest = i; } });
+    const voc = S.voc.find(v => v.formes.some(f => f.trim() && P.includes(f)));
+    let faq = null, fScore = 0;
+    S.faq.forEach(f => { const Q = new Set(jetons(f.q)), A = new Set(jetons(f.r)); const s = U.reduce((n, u) => n + (Q.has(u) ? 2 : A.has(u) ? 1 : 0), 0); if (s > fScore) { fScore = s; faq = f; } });
+    if (!(U.length && fScore >= 3 && fScore / (2 * U.length) >= .4)) faq = null;
+    return { U: U, pratique: /^ ?(comment|ou est|ou sont|ou se|ou trouver|ou voir|ou lire|ou puis|ou faire|ou changer|ou )/.test(P) || / comment /.test(P), dest: dScore ? dest : -1, dScore: dScore, voc: voc, faq: faq };
+  }
+  async function local(t) {
+    const m = await trouver(t), toutes = jetons(t);
+    const d = m.dest >= 0 ? DEST[m.dest] : null, lienD = d && permis(d) ? [[d.libelle, d.url]] : null;
+    /* `sur` : la réponse vient de l'hôte lui-même et suffit ; sinon, avec l'IA
+       et l'accord, la question part */
+    if (toutes.length && !m.U.length) return toutes.some(x => SALUT.test(x)) ? { texte: T.salut, sur: true } : { texte: T.merci, sur: true };
+    if (m.pratique && d && d.description) return { texte: d.description, gestes: lienD, sur: true };
+    if (m.voc) return { texte: m.voc.nom + ' : ' + m.voc.r + (d && d.description && m.dScore >= 2 ? ' ' + d.description : ''), gestes: lienD, sur: true };
+    if (m.faq) { const l = m.faq.liens.map(x => lienDe(x[1], x[0])).filter(Boolean).slice(0, 1); return { texte: m.faq.r, gestes: l.length ? l : lienD, sur: true }; }
+    if (d && d.description) return { texte: d.description, gestes: lienD, sur: false };
+    return C.chercher ? { texte: T.pasTrouve, gestes: [[T.chercherPartout, null, t]], sur: false } : { texte: T.pasTrouveSeul, sur: false };
+  }
+  /* sans IA : la recherche de l'hôte, ouverte sur la question */
+  async function chercher(t) { island.collapse(); if (C.chercher) await C.chercher(t); }
+  /* l'accord se demande une fois par poste, en disant ce qui part ; l'hôte peut
+     le tenir lui-même (`ia.accord()`, avec son journal) */
+  function confirmer(o) {
+    if (C.confirmer) return Promise.resolve(C.confirmer(o));
+    return Promise.resolve(racine.confirm(o.titre + '\n\n' + String(o.corps || '').replace(/<[^>]+>/g, '')));
+  }
+  async function accord() {
+    if (C.ia && C.ia.accord) return !!(await C.ia.accord());
+    try { if (localStorage.getItem(cle('ia.accord')) === '1') return true; } catch (e) { }
+    const ok = !!(await confirmer({ surtitre: T.accordSurtitre, titre: T.accordTitre, corps: T.accordCorps, ok: T.accordOk, annuler: T.accordNon }));
+    if (ok) { try { localStorage.setItem(cle('ia.accord'), '1'); } catch (e) { } journal('ia', 'accord donné pour ' + C.nom); }
+    return ok;
+  }
+  /* Avec l'IA, Blue discute : le modèle répond en texte, dans son rôle, sans
+     jamais citer un montant ni un numéro, et nomme la destination de la liste
+     fermée la plus utile, que l'île propose en lien. De la réponse, Blue ne
+     prend que le texte (borné, sans tiret cadratin) et un numéro de sa liste. */
+  const SYSTEME = 'Tu es {nom}, le compagnon de {application}. Tu aides la personne à se servir de l\'application : où trouver une chose, comment faire un geste, ce que veut dire un terme. Tu t\'appuies uniquement sur la description des écrans et les extraits de l\'aide qu\'on te donne ; n\'invente aucun écran, menu, bouton ni règle. Si la réponse n\'y est pas, dis simplement que tu ne sais pas et propose l\'écran le plus proche. Nomme un écran par son nom, jamais par son numéro dans la liste. Tu n\'as accès à aucune donnée de l\'application : ne cite jamais un montant, un nombre ni un numéro ; si on te le demande, dis où le lire. Tu vouvoies, en français, chaleureux et bref (deux ou trois phrases), sans mise en forme (ni astérisques, ni listes, ni titres) et sans tiret cadratin. Tu réponds uniquement en JSON : {"reponse": "ta réponse", "choix": n}, n étant le numéro de l\'écran le plus utile pour la demande, ou 0 si aucun ne l\'est.';
+  const CADRATIN = String.fromCharCode(0x2014);
+  /* aucun montant ni numéro ne vient du modèle : une phrase qui porte un nombre
+     de trois chiffres ou plus est retirée de sa réponse avant affichage */
+  function sansChiffres(s) { return (s.replace(/\s*\((l')?(écran|destination)s? ?n?°? ?\d+\)/gi, '').match(/[^.!?]+[.!?]*/g) || []).filter(p => !/\d[\d\s.,]*\d[\d\s.,]*\d/.test(p)).join(' ').replace(/\s+/g, ' ').trim(); }
+  async function guider(t) {
+    penser(true);
+    const liste = DEST.map((a, i) => (i + 1) + '. ' + a.libelle + ' : ' + (a.description || '')).join('\n');
+    const m = await trouver(t);
+    const extraits = [m.voc ? m.voc.nom + ' : ' + m.voc.r : '', m.faq ? m.faq.q + ' ' + m.faq.r : ''].filter(Boolean).join('\n');
+    /* rien de ce qui touche aux données (`p`) ne part avec les échanges */
+    const avant = JOURNAL.filter(e => !e.p).slice(-6).map(e => (e.k === 'u' ? 'Utilisateur : ' : C.nom + ' : ') + e.t).join('\n');
+    const systeme = ((C.ia && C.ia.systeme) || SYSTEME).replace(/\{nom\}/g, C.nom).replace(/\{application\}/g, C.application);
+    let r = null, erreur = null;
+    try {
+      r = await C.ia.appeler([
+        { role: 'system', content: systeme },
+        { role: 'user', content: 'Destinations (les écrans) :\n' + liste + (extraits ? '\n\nExtraits de l\'aide :\n' + extraits : '') + (avant ? '\n\nÉchanges précédents :\n' + avant : '') + '\n\nDemande : ' + t.slice(0, 400) }
+      ], { json: true, quoi: C.nom + ' · discussion' });
+    } catch (err) { erreur = err; }
+    const n = r && Number.isInteger(r.choix) ? r.choix : 0;
+    const a = (!erreur && n >= 1 && n <= DEST.length) ? DEST[n - 1] : null;
+    const texte = r && typeof r.reponse === 'string' ? sansChiffres(r.reponse.split(CADRATIN).map(x => x.trim()).join(', ').replace(/\*+/g, '')).slice(0, 700) : '';
+    if (texte) { repondre(texte, a && permis(a) ? [[a.libelle, a.url]] : null, null); return; }
+    if (a) {
+      if (!permis(a)) { repondre(T.roleRefuse.replace('{x}', a.libelle), null, () => chercher(t)); return; }
+      repondre(T.emmene.replace('{x}', a.libelle), [[a.libelle, a.url]], () => { agit(T.ouvre, {}); aller(a.url); }); return;
+    }
+    const l = await local(t);
+    repondre((erreur ? T.iaMuette : '') + l.texte, l.gestes, null);
+  }
+
+  /* ---- les outils de l'hôte ----
+     Un outil : { nom, essayer(texte, ctx) } ; `essayer` rend vrai s'il a pris
+     la question (et répondu par ctx), faux pour laisser la main. C'est ainsi que
+     Blue lit les données de l'hôte (un chiffre, une fiche) et agit sur elles :
+     toute écriture passe par une carte que la personne coche et confirme.
+
+     ctx : texte, plat, mots, aplatir(s), motsPleins(s), vides,
+     repondre(texte, { gestes, apres, attente, prive }),
+     prive() (la question ne partira pas vers l'IA), peut(droit),
+     attendre(fn) (le message suivant va d'abord à fn(texte, ctx)),
+     choix({ texte, options, choisir(option, i) }),
+     carte({ texte, items: [{ id, titre, detail, note, coche, desactive }],
+     ok, annuler, appliquer(ids, ctx) }), agir(quoi, suite), noter(texte, gestes)
+     (une ligne du fil sans l'écrire, avant un rechargement),
+     recharger({ annonce, ids }) (l'écran se relit, le halo reprend et
+     éclaire les ids), definition() (le terme de l'aide trouvé dans la question),
+     aller(url), journal(type, texte). */
+  let ATTENTE = null, nCartes = 0;
+  const CARTES = new Map();
+  function prive() { for (let i = JOURNAL.length - 1; i >= 0; i--) if (JOURNAL[i].k === 'u') { JOURNAL[i].p = 1; return; } }
+  function contexte(t) {
+    const ctx = {
+      texte: t, plat: plat(t), mots: jetons(t), nom: C.nom, textes: T,
+      /* la normalisation de Blue, pour qu'un outil lise une phrase comme lui :
+         minuscules, sans accents, sans pluriel ; et ses mots pleins */
+      aplatir: plat, motsPleins: jetons, vides: VIDES,
+      repondre: (texte, op) => { op = op || {}; repondre(texte, op.gestes, op.apres, op.attente == null ? 300 : op.attente, !!op.prive); return true; },
+      prive: prive,
+      peut: peut,
+      attendre: fn => { ATTENTE = fn; },
+      choix: op => choix(op),
+      carte: op => carte(op),
+      agir: (q, s) => agit(q, s),
+      noter: (texte, gestes) => { JOURNAL.push({ k: 'a', t: texte, g: gestes || [], p: 1 }); sauver(); },
+      recharger: op => { op = op || {}; sauver(); try { if (op.annonce && C.annonce) C.annonce(op.annonce); } catch (e) { } agit(op.agit || T.agit, { ids: op.ids || [] }); location.reload(); },
+      definition: async () => (await trouver(t)).voc || null,
+      aller: aller,
+      journal: journal
+    };
+    return ctx;
+  }
+  /* un choix entre quelques options, en boutons sous la réponse */
+  function choix(op) {
+    const k = 'c' + (++nCartes); CARTES.set(k, op);
+    repondre(op.texte, null, r => {
+      const d = document.createElement('div'); d.className = 'blue-choix';
+      d.innerHTML = (op.options || []).map((x, i) => '<button type="button" class="blue-go" data-choix="' + k + ':' + i + '">' + E(x) + '</button>').join('');
+      r.appendChild(d); R.log.scrollTop = R.log.scrollHeight;
+    }, op.attente || 260, op.prive !== false);
+    return true;
+  }
+  /* la carte : des lignes à cocher, chacune avec ce qu'elle porte ; rien ne
+     s'applique avant « Confirmer » */
+  function carte(op) {
+    const k = 'c' + (++nCartes); CARTES.set(k, op);
+    repondre(op.texte, null, r => {
+      const d = document.createElement('div'); d.className = 'blue-carte'; d.dataset.carte = k;
+      d.innerHTML = '<div class="blue-carte-l">' + (op.items || []).map((x, i) => '<label class="blue-coche"><input type="checkbox" data-i="' + i + '"' + (x.desactive ? ' disabled' : x.coche === false ? '' : ' checked') + '><span><b>' + E(x.titre) + '</b> ' + E(x.detail || '') + (x.note ? '<em>' + E(x.note) + '</em>' : '') + '</span></label>').join('') + '</div>'
+        + '<div class="blue-row"><button type="button" class="blue-btn blue-pri" data-ok="' + k + '">' + E(op.ok || T.confirmer) + '</button><button type="button" class="blue-btn blue-sec" data-non="' + k + '">' + E(op.annuler || T.annuler) + '</button></div>';
+      r.appendChild(d); R.log.scrollTop = R.log.scrollHeight;
+    }, op.attente || 300, op.prive !== false);
+    return true;
+  }
+  function fige(boite, txt) { boite.querySelectorAll('input,button').forEach(x => { x.disabled = true; }); const row = boite.querySelector('.blue-row'); if (row) { const m = document.createElement('div'); m.className = 'blue-carte-m'; m.textContent = txt; row.replaceWith(m); } }
+  R.log.addEventListener('click', async e => {
+    const c = e.target.closest('[data-choix]');
+    if (c) {
+      const [k, i] = c.dataset.choix.split(':'), op = CARTES.get(k); if (!op) return; FSM.userInteracted();
+      CARTES.delete(k); c.parentElement.querySelectorAll('button').forEach(x => { x.disabled = true; }); c.classList.add('pris');
+      const val = op.options[+i]; bulle(val); prive();
+      try { await op.choisir(val, +i, contexte(val)); } catch (err) { repondre(T.echec + (err && err.message || err), null, null, 120, true); }
+      return;
+    }
+    const b = e.target.closest('[data-ok],[data-non]'); if (!b) return; FSM.userInteracted();
+    const k = b.dataset.ok || b.dataset.non, op = CARTES.get(k), boite = b.closest('.blue-carte'); if (!op || !boite) return;
+    if (b.dataset.non) { CARTES.delete(k); fige(boite, T.annule); JOURNAL.push({ k: 'a', t: T.annule, g: [], p: 1 }); sauver(); return; }
+    const ids = [...boite.querySelectorAll('input[type=checkbox]:checked')].map(x => op.items[+x.dataset.i].id);
+    if (!ids.length) { repondre(T.cocher, null, null, 80, true); return; }
+    CARTES.delete(k); fige(boite, T.enregistrement);
+    try { await op.appliquer(ids, contexte('')); } catch (err) { agit(''); repondre(T.echec + (err && err.message || err) + '.', null, null, 120, true); }
+  });
+
+  /* ---- Blue agit : le halo et le point ----
+     Tant qu'il écrit chez l'hôte ou ouvre un écran de lui-même, un halo de
+     couleur floutée tourne sur le bord de tout l'écran, et un point lumineux
+     bat à côté de son nom, avec ce qu'il fait. L'écran qui suit le reprend un
+     instant, et les éléments qu'il a touchés s'y éclairent (`eclairer(ids)`
+     rend ces éléments). Rien de ceci ne s'imprime. */
+  const halo = document.createElement('div');
+  halo.className = 'blue-halo'; halo.setAttribute('data-blue', ''); halo.setAttribute('aria-hidden', 'true');
+  document.body.appendChild(halo);
+  let agitTxt = '', agitT = 0;
+  function agit(quoi, suite) {
+    agitTxt = quoi || ''; clearTimeout(agitT);
+    halo.classList.toggle('on', !!quoi); ile.classList.toggle('agit', !!quoi); island.render();
+    if (quoi) agitT = setTimeout(() => agit(''), 8000);
+    if (suite) try { sessionStorage.setItem(cle('agit'), JSON.stringify(Object.assign({ t: Date.now(), quoi: quoi }, suite))); } catch (e) { }
+  }
+  function reprendreAgit() {
+    let a = null; try { a = JSON.parse(sessionStorage.getItem(cle('agit')) || 'null'); sessionStorage.removeItem(cle('agit')); } catch (e) { }
+    if (!a || !a.t || Date.now() - a.t > 15000) return;
+    agit(a.quoi);
+    const montrer = () => {
+      let vus = []; try { vus = (C.eclairer && a.ids && a.ids.length ? C.eclairer(a.ids) : []) || []; } catch (e) { }
+      vus.forEach(el => el.classList.add('blue-touche'));
+      setTimeout(() => vus.forEach(el => el.classList.remove('blue-touche')), 2600);
+      setTimeout(() => agit(''), 1100);
+    };
+    if (C.pret) Promise.resolve(C.pret()).then(() => setTimeout(montrer, 120), () => setTimeout(montrer, 300));
+    else if (document.readyState === 'complete') setTimeout(montrer, 300);
+    else racine.addEventListener('load', () => setTimeout(montrer, 300), { once: true });
+  }
+
+  /* ---- l'arrivée : un coucou par session, sinon rien jusqu'au curseur ----
+     Le drapeau se pose quand l'accueil démarre, pas au chargement : un écran
+     qui se recharge aussitôt consommait le coucou dans un document que
+     personne n'a vu. Retrouver d'abord : poser l'état initial avant aurait
+     écrit « caché » par-dessus ce que l'écran précédent avait gardé. */
+  const retrouve = restaurer();
+  if (!retrouve) island.applyState();
+  majNeuf();
+  reprendreAgit();
+  let coucou = false;
+  try { coucou = C.coucou !== false && !retrouve && !sessionStorage.getItem(cle('coucou')); } catch (e) { }
+  if (coucou) setTimeout(() => { try { sessionStorage.setItem(cle('coucou'), '1'); } catch (e) { } if (calme()) FSM.reveal(); else FSM.launch(); }, 900);
+
+  INSTANCE = {
+    version: VERSION,
+    /* ouvrir la discussion, replier l'île, la faire sortir repliée */
+    ouvrir() { island.expand('prompt'); setTimeout(() => R.input.focus(), 300); },
+    fermer() { island.collapse(); },
+    sortir() { FSM.reveal(); },
+    /* écrire dans le fil, comme une réponse de Blue */
+    dire(texte, gestes) { island.expand('prompt'); repondre(String(texte || ''), gestes || null, null, 200); },
+    /* poser une question comme si la personne l'avait tapée */
+    demander(texte) { island.expand('prompt'); R.input.value = String(texte || ''); R.form.requestSubmit(); },
+    nouvelle: nouvelle,
+    /* le halo et le point : agir('modifie…'), agir('') pour arrêter */
+    agir(quoi) { agit(quoi || ''); },
+    /* une tâche finie : il sort et saute */
+    terminer: terminer,
+    ile: island, etats: FSM
+  };
+  return INSTANCE;
+  }
+
+  /* Un relais d'IA sur le serveur de l'hôte (serveur.js de ce projet, ou
+     celui de BIASA) : la clé reste sur le serveur, jamais dans la page.
+     Blue.relais('/__blue/ia', '/__blue/etat') rend la configuration `ia`. */
+  function relais(url, etat, nom) {
+    return {
+      nom: nom || 'IA',
+      dispo: async () => { try { const r = await fetch(etat || url.replace(/\/ia$/, '/etat'), { cache: 'no-store' }); return r.ok && !!(await r.json()).ia; } catch (e) { return false; } },
+      appeler: async (messages, op) => {
+        const r = await fetch(url, { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ messages: messages, json: !!(op && op.json) }) });
+        const o = await r.json().catch(() => ({}));
+        if (!r.ok || !o.ok) throw new Error(o.erreur || ('relais ' + r.status));
+        if (!(op && op.json)) return o.texte;
+        try { return JSON.parse(o.texte); } catch (e) { const m = /\{[\s\S]*\}/.exec(o.texte || ''); return m ? JSON.parse(m[0]) : null; }
+      }
+    };
+  }
+
+  racine.Blue = { monter: monter, relais: relais, version: VERSION, textes: TEXTES };
+})(window);

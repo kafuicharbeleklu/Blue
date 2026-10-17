@@ -1,0 +1,113 @@
+/* L'hôte de démonstration : un inventaire de matériel inventé, gardé dans le
+   navigateur, et Blue branché dessus. C'est le modèle d'un branchement : des
+   destinations, une aide, deux outils (un chiffre, un geste avec carte), un
+   dépôt de fichier, le relais d'IA du serveur s'il a une clé. */
+(function () {
+  'use strict';
+  const CLE = 'atelier.materiel', JOURNAL = 'atelier.journal';
+  const DEPART = [
+    ['PC-01', 'Ordinateur portable', 'Bureau', 1200], ['PC-02', 'Ordinateur portable', 'Atelier', 1150], ['PC-03', 'Ordinateur fixe', 'Atelier', 900],
+    ['IM-01', 'Imprimante laser', 'Bureau', 450], ['IM-02', 'Imprimante 3D', 'Atelier', 2300], ['EC-01', 'Écran 27 pouces', 'Bureau', 320],
+    ['EC-02', 'Écran 24 pouces', 'Réserve', 210], ['PR-01', 'Vidéoprojecteur', 'Salle de réunion', 780], ['TB-01', 'Tableau blanc', 'Salle de réunion', 150],
+    ['OS-01', 'Oscilloscope', 'Atelier', 1600], ['PE-01', 'Perceuse à colonne', 'Atelier', 540], ['CH-01', 'Chariot d\'outillage', 'Réserve', 260]
+  ].map(x => ({ id: x[0], nom: x[1], lieu: x[2], valeur: x[3] }));
+  const LIEUX = ['Atelier', 'Bureau', 'Réserve', 'Salle de réunion'];
+  const lire = () => { try { return JSON.parse(localStorage.getItem(CLE)) || DEPART; } catch (e) { return DEPART; } };
+  const ecrire = l => localStorage.setItem(CLE, JSON.stringify(l));
+  const journal = () => { try { return JSON.parse(localStorage.getItem(JOURNAL)) || []; } catch (e) { return []; } };
+  const noter = t => localStorage.setItem(JOURNAL, JSON.stringify([new Date().toLocaleString('fr-FR') + ' · ' + t].concat(journal()).slice(0, 20)));
+  const euros = n => n.toLocaleString('fr-FR') + ' €';
+  const E = s => String(s).replace(/[&<>"]/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;' }[c]));
+
+  /* ---- l'application ---- */
+  function dessiner() {
+    const l = lire(), v = (location.hash || '#accueil').slice(1);
+    document.querySelectorAll('.vue').forEach(s => s.classList.toggle('on', s.id === v));
+    document.querySelectorAll('nav a').forEach(a => a.classList.toggle('on', a.dataset.v === v));
+    document.getElementById('kN').textContent = l.length;
+    document.getElementById('kV').textContent = euros(l.reduce((s, x) => s + x.valeur, 0));
+    document.getElementById('kL').textContent = new Set(l.map(x => x.lieu)).size;
+    document.getElementById('tb').innerHTML = l.map(x => '<tr data-id="' + E(x.id) + '"><td><code>' + E(x.id) + '</code></td><td>' + E(x.nom) + '</td><td>' + E(x.lieu) + '</td><td class="n">' + euros(x.valeur) + '</td></tr>').join('');
+    document.getElementById('journal').innerHTML = '<b>Journal</b><br>' + (journal().map(E).join('<br>') || 'aucun geste');
+  }
+  addEventListener('hashchange', dessiner);
+  dessiner();
+  try { const a = sessionStorage.getItem('atelier.annonce'); if (a) { sessionStorage.removeItem('atelier.annonce'); const d = document.createElement('div'); d.className = 'annonce'; d.textContent = a; document.body.appendChild(d); setTimeout(() => d.remove(), 3500); } } catch (e) { }
+
+  /* ---- les outils de Blue ---- */
+  const codesDans = t => { const l = lire(); return [...new Set((t.toUpperCase().match(/\b[A-Z]{2}-\d{2}\b/g) || []))].map(c => l.find(x => x.id === c)).filter(Boolean); };
+  const lieuDans = (ctx, t) => { const P = ctx.aplatir(t); return LIEUX.find(l => P.includes(ctx.aplatir(l))); };
+
+  /* un chiffre : la valeur, le nombre de matériels, du parc ou d'un lieu */
+  const chiffres = {
+    nom: 'chiffres',
+    async essayer(t, ctx) {
+      const P = ctx.plat;
+      if (!/ (valeur|combien|nombre|total)/.test(P) || / (c est quoi|que veut dire|definition)/.test(P)) return false;
+      const lieu = lieuDans(ctx, t), l = lire().filter(x => !lieu || x.lieu === lieu), v = l.reduce((s, x) => s + x.valeur, 0);
+      ctx.prive();
+      return ctx.repondre((lieu ? 'À l\'endroit « ' + lieu + ' », ' : 'Dans tout l\'inventaire, ') + l.length + ' matériel' + (l.length > 1 ? 's' : '') + ', pour ' + euros(v) + '.', { gestes: [['Ouvrir l\'inventaire', '#inventaire']], prive: true });
+    }
+  };
+  /* un geste : déplacer des matériels, après une carte à cocher */
+  const deplacer = {
+    nom: 'déplacer',
+    async essayer(t, ctx) {
+      const P = ctx.plat;
+      if (!/ (deplace|met|mets|range|transfere|change)/.test(P)) return false;
+      const items = codesDans(t), lieu = lieuDans(ctx, t.replace(/.*\b(vers|dans|au|à|en)\b/i, ''));
+      ctx.prive();
+      if (!items.length) return ctx.repondre('Quels matériels ? Donnez leurs codes, par exemple PC-02, IM-01.', { prive: true });
+      if (!lieu) return ctx.choix({ texte: 'Vers quel lieu ?', options: LIEUX, choisir: (l, i, c2) => carte(c2, items, l) });
+      return carte(ctx, items, lieu);
+    }
+  };
+  function carte(ctx, items, lieu) {
+    return ctx.carte({
+      texte: 'Je déplace ' + (items.length > 1 ? 'ces ' + items.length + ' matériels' : 'ce matériel') + ' vers « ' + lieu + ' » ? Rien ne change avant « Confirmer ».',
+      items: items.map(x => ({ id: x.id, titre: x.id, detail: x.nom, note: x.lieu === lieu ? 'déjà là' : x.lieu, desactive: x.lieu === lieu })),
+      appliquer: async (ids, c2) => {
+        c2.agir('déplace du matériel…');
+        await new Promise(r => setTimeout(r, 700));
+        ecrire(lire().map(x => ids.includes(x.id) ? Object.assign({}, x, { lieu: lieu }) : x));
+        noter(ids.join(', ') + ' → ' + lieu + ' (demandé à Blue)');
+        c2.noter('C\'est fait : ' + ids.length + ' matériel' + (ids.length > 1 ? 's ont' : ' a') + ' changé de lieu.', [['Ouvrir l\'inventaire', '#inventaire']]);
+        c2.recharger({ annonce: 'Lieu changé sur ' + ids.length + ' matériel' + (ids.length > 1 ? 's' : ''), ids: ids, agit: 'déplace du matériel…' });
+      }
+    });
+  }
+
+  /* ---- Blue ---- */
+  const blue = Blue.monter({
+    nom: 'Blue',
+    assets: '../assets/',
+    cle: 'atelier.blue',
+    application: 'Atelier, une application de démonstration d\'inventaire de matériel',
+    destinations: [
+      { libelle: 'Tableau de bord', url: '#accueil', description: 'Le tableau de bord donne le nombre de matériels, leur valeur totale et le nombre de lieux.', mots: 'tableau bord accueil resume' },
+      { libelle: 'Inventaire', url: '#inventaire', description: 'L\'inventaire liste chaque matériel avec son code, son lieu et sa valeur. Demandez-moi de déplacer des matériels : je vous montre la liste avant de rien changer.', mots: 'inventaire liste materiel* equipement*' },
+      { libelle: 'Aide', url: '#aide', description: 'L\'aide explique les mots de l\'application.', mots: 'aide vocabulaire definition*' }
+    ],
+    raccourcis: [1, 2],
+    suggestions: [['Quelle est la valeur totale ?', 1], ['Combien de matériels à l\'atelier ?', 1], ['Déplacer des matériels', 0, 'Déplace PC-02 vers ']],
+    textes: { modele: 'Aide de l\'Atelier', salut: 'Bonjour ! Je suis Blue. Demandez-moi la valeur de l\'inventaire, ce que veut dire un mot, ou de déplacer des matériels : « déplace PC-02 vers le bureau ».' },
+    accueil: () => ({ titre: lire().length + ' matériels', sousTitre: 'Demandez-moi un chiffre ou un déplacement.', actions: [{ libelle: 'Ouvrir l\'inventaire', url: '#inventaire' }] }),
+    connaissances: async () => ({
+      faq: [{ q: 'Comment déplacer un matériel ?', r: 'Demandez-le à Blue en donnant les codes et le lieu, par exemple « déplace PC-02 vers le bureau ». Il montre la liste avant de rien changer.', liens: [['Inventaire', '#inventaire']] }],
+      vocabulaire: [{ terme: 'Valeur', r: 'le prix d\'achat d\'un matériel, en euros.', formes: ['prix'] }, { terme: 'Lieu', r: 'la pièce où se trouve le matériel.', formes: ['emplacement', 'localisation'] }]
+    }),
+    outils: [deplacer, chiffres],
+    depot: {
+      accepte: f => /\.(csv|xlsx)$/i.test(f.name) ? '' : 'Seul un fichier .csv ou .xlsx se dépose ici.',
+      libelle: 'L\'ouvrir', sous: 'Dans une vraie application, l\'import le lirait ici.',
+      recevoir: () => new Promise(r => setTimeout(r, 400)),
+      ouvrir: f => { noter('fichier déposé : ' + f.name); blue.terminer('Fichier reçu : ' + f.name); return 'ici'; }
+    },
+    ia: Blue.relais('/__blue/ia', '/__blue/etat', 'Mistral'),
+    aller: url => { location.hash = url; },
+    annonce: m => sessionStorage.setItem('atelier.annonce', m),
+    journal: (k, x) => noter(k + ' · ' + x),
+    eclairer: ids => ids.map(id => document.querySelector('#tb tr[data-id="' + CSS.escape(id) + '"]')).filter(Boolean)
+  });
+  window.blue = blue;
+})();
