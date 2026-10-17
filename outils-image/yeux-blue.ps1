@@ -4,9 +4,9 @@
 # dessus l'oeil, pour cligner et pour les expressions). Les yeux restent ceux de
 # l'image ; seul l'iris bouge.
 Add-Type -AssemblyName System.Drawing
-# Lancer depuis PowerShell : & docs\compagnon\yeux-blue.ps1 ; lit Blue.png a cote,
-# ecrit les six vignettes dans assets\compagnon\ et imprime les mesures a reporter
-# dans la constante YEUX de js\compagnon.js. (Pas de lettre accentuee hors des
+# Lancer depuis PowerShell : & outils-image\yeux-blue.ps1 ; lit Blue.png a cote,
+# ecrit les six vignettes dans assets\ et imprime les mesures a reporter
+# dans la constante YEUX de src\blue.js. (Pas de lettre accentuee hors des
 # commentaires : PowerShell 5.1 lit ce fichier en ANSI.)
 $src = Join-Path $PSScriptRoot 'Blue.png'
 $out = [IO.Path]::GetFullPath((Join-Path $PSScriptRoot '..\assets'))
@@ -128,4 +128,4 @@ foreach ($e in $yeux) {
   }
   $json += ('{{nom:"{0}",x0:{1},y0:{2},w:{3},h:{4},cx:{5},cy:{6},rx:{7},ry:{8},icx:{9},icy:{10},irx:{11},iry:{12}}}' -f $nom, $bx0, $by0, $BW, $BH, $cx, $cy, $rx, $ry, $icx, $icy, $irx, $iry)
 }
-'YEUX (a reporter dans js\compagnon.js) : [' + ($json -join ',') + ']'
+'YEUX (a reporter dans src\blue.js) : [' + ($json -join ',') + ']'

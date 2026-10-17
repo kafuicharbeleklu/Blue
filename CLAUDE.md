@@ -4,7 +4,9 @@ Guidance for Claude Code when working in this repository.
 
 ## What this is
 
-**Blue** is an animated companion agent for web applications: a character that hangs from the top edge of the screen, opens into an "island", chats, answers from what the host application knows about itself, and **acts on the host through tools it is given, always after a confirmation**. It was born inside **BIASA** (the fixed-asset register of Clinique BIASA, `C:\Users\eklu\Downloads\111\01\BIASA`, October 2026) and was extracted here on 17/10/2026 so that it can be customised and plugged into any project. **Its improvement continues in this repository.** The owner's goal: a customisable agent that brings agentic AI to any application.
+**Blue** is an animated companion agent and a product of its own, in the spirit of Mochi in Coucou: a character that hangs from the top edge of the screen, opens into an "island", chats, answers from what the host application knows about itself, and **acts on the host through tools it is given, always after a confirmation**. It is meant to be plugged into any application (a security console such as Wazuh, a register, an internal tool) and, later, onto the desktop. The owner's goal: a customisable agent that brings agentic AI to any application.
+
+**Nothing host-specific lives in this repository.** An integration (destinations, help, tools, rights, navigation) is one configuration object kept in the host's own repository; `demo/` is the reference integration, on made-up data. Blue started inside another of the owner's projects and was split out on 17/10/2026; the owner wants nothing of that project here.
 
 UI text, comments and identifiers are in **French**, like the owner's other projects. No em dash in any text the user reads (the owner: *ça donne trop IA*).
 
@@ -12,23 +14,23 @@ UI text, comments and identifiers are in **French**, like the owner's other proj
 
 ```
 node serveur.js            # http://localhost:8094/demo/ ; zero dependency; relays /__blue/ia if a key exists
-npm install ; npm run verif   # Playwright + installed Chrome: 18 checks on the demo
+npm install ; npm run verif   # Playwright + installed Chrome: the checks on the demo
 ```
 
-Without `npm install`, point Node at another Playwright: `NODE_PATH=<…>/node_modules node verif/verif.cjs` (BIASA's `.ui-audit/node_modules` works). The check starts its own server on 8095.
+Without `npm install`, point Node at another Playwright: `NODE_PATH=<…>/node_modules node verif/verif.cjs`. The check starts its own server on 8095 and launches installed Google Chrome (`channel: 'chrome'`).
 
 ## Layout
 
 - `src/blue.js`: everything, as one IIFE exposing `window.Blue = { monter, relais, version, textes }`. `Blue.monter(config)` mounts the island once per page and returns the instance API (`ouvrir`, `fermer`, `sortir`, `dire`, `demander`, `nouvelle`, `agir`, `terminer`, `ile`, `etats`).
-  - The character engine (springs, eyes, eyebrows, mouth, fins, physics, emotes), the island (sizes, state machine, views) and their timings are **Mochi's mechanics (Coucou, MIT)** ported with their own numbers; see `NOTICE.md`. They came verbatim from BIASA's `js/compagnon.js` (classes renamed `bs-ile-*` → `blue-*`, colours read from `--blue-*`).
+  - The character engine (springs, eyes, eyebrows, mouth, fins, physics, emotes), the island (sizes, state machine, views) and their timings are **Mochi's mechanics (Coucou, MIT)** ported with their own numbers; see `NOTICE.md`.
   - Everything host-specific is configuration: destinations, help (`connaissances()`), tools (`outils`), file drop (`depot`), AI (`ia`), rights (`peut`), navigation, search, journal, announcements, dialogs (`confirmer`), what to light up after a write (`eclairer`). See `README.md` for the table.
-- `src/blue.css`: all styles, every colour/size/radius/duration a `--blue-*` variable declared under `:where(:root)` (zero specificity, so any host declaration wins). Defaults are BIASA's measured token values. `--blue-decalage` is the width of a fixed left sidebar (the island centres on the work area). Screen only; nothing prints.
+- `src/blue.css`: all styles, every colour/size/radius/duration a `--blue-*` variable declared under `:where(:root)` (zero specificity, so any host declaration wins). Defaults are Blue's own palette. `--blue-decalage` is the width of a fixed left sidebar (the island centres on the work area). Screen only; nothing prints.
 - `assets/`: the 14 images. `outils-image/`: the owner's `Blue.png` and the three tools that cut it (`decoupe-blue.py`, `visage-blue.py`, `yeux-blue.ps1`; outputs go to `../assets`). `yeux-blue.ps1` keeps its UTF-8 BOM: PowerShell 5.1 reads a BOM-less script as ANSI and an accented character breaks parsing.
-- `adaptateurs/biasa.js`: `BlueBiasa.config()`, the complete BIASA integration (its 13 destinations and keywords, help read from `Aide.html`, the *chiffres* tool, the *lieu ou responsable* tool with its confirmation card and reversible write, the `.xlsx` drop, BIASA's Mistral relay and consent, rights, palette search, journal). **BIASA itself still runs its own `js/compagnon.js`**; re-integration = copy `src/blue.css`, `src/blue.js`, `adaptateurs/biasa.js` into BIASA and change `chargerCompagnon()` in its `app.js` to load them and call `Blue.monter(BlueBiasa.config())`. That swap was proved on a copy of BIASA on 17/10/2026: the 14-step journey of BIASA's own Blue probe passed 14/14 (ask for the fiches then the place, the card, the write, `immo.lot`, the journal line, *C'est fait* after reload, undo, both ways of restarting, instructions, a reader refused), and the figure answers were word for word those of BIASA's Blue.
-- `demo/`: a fictional equipment inventory (made-up data, nothing from the clinic) showing a full integration: destinations, help, two tools (`chiffres`, `déplacer` with a card), a drop, the relay.
-- `serveur.js`: static server plus `/__blue/etat` and `/__blue/ia` (Mistral). Same guards as BIASA's relay: local origin only, 48 KB max, `system`/`user` messages only, models/temperature/length fixed server-side, a model whose quota is 0 is skipped. The key comes from `BLUE_IA_CLE` or `~/.blue/ia.cle`, **never from this folder**.
+- `demo/`: a fictional equipment inventory (made-up data) showing a full integration: destinations, help, two tools (`chiffres`, `déplacer` with a card), a drop, the relay.
+- `verif/verif.cjs`: the checks.
+- `serveur.js`: static server plus `/__blue/etat` and `/__blue/ia` (Mistral). Guards: local origin only, 48 KB max, `system`/`user` messages only, models/temperature/length fixed server-side, a model whose quota is 0 is skipped. The key comes from `BLUE_IA_CLE` or `~/.blue/ia.cle`, **never from this folder**.
 
-## Rules that hold Blue (the owner's, from BIASA)
+## Rules that hold Blue (the owner's)
 
 - **Nothing a tool reads leaves the workstation.** A tool calls `ctx.prive()`; private exchanges (`p` in `JOURNAL`) are filtered out of what `guider()` sends (`JOURNAL.filter(e => !e.p)`). The model only gets the question, the destinations list with descriptions, matching help extracts and non-private exchanges. From its answer Blue keeps a text (sentences with a 3+ digit number removed by `sansChiffres`) and a destination number checked against its closed list. `verif.cjs` proves it with a mocked relay.
 - **Every write goes through a card** (`ctx.carte`): items to tick, nothing applied before *Confirmer*. Rights: the host's `peut(droit)`; an action the role lacks is not offered.
@@ -38,6 +40,13 @@ Without `npm install`, point Node at another Playwright: `NODE_PATH=<…>/node_m
 
 ## Known limits and next steps
 
-- Tool selection is rule-based inside each tool (`essayer` returns true or false). Next: tools described to the model (name, parameters, right) so the AI proposes a tool and arguments that Blue validates against the closed list before showing the card; more providers behind the relay; an npm package and an ES module build; other languages.
-- `NOTICE.md`: the exact Coucou copyright line must be copied from Coucou's repository before any public release.
-- Not a git history of BIASA's Blue: that lives in BIASA (`CLAUDE.md`, sections "Evening of 15/10/2026", "Blue, installed", "17/10/2026 · Blue reads the register").
+The audit of 17/10/2026 set the order:
+
+1. Done: the separation from the original host. Next, the musts: fail-closed privacy (a tool that marks a question private then throws lets it reach the model), time limits and a stop button (a tool that never answers freezes the chat), a turn that drops stale replies (*Nouvelle discussion* during an answer brings it back), the interrupted greeting (its timers leave the thinking dots), keyboard (hidden controls are tab stops), the halo under reduced motion, `sansChiffres` on decimals (« 1.500 » becomes « 1. »).
+2. Plug in anywhere: a relay deployable next to any host (allowed origins and provider set by configuration, not `localhost` only), `detruire()` and a host `rafraichir` instead of `location.reload()` for single-page hosts, an npm package and an ES module, the checks on Chromium, Firefox and WebKit (Chrome channel configurable).
+3. Lighter: the rAF loop sleeps when Blue is hidden and still; the halo and the dashed drop frame animate only when shown; the wavy envelope is composed from a pre-scaled layer (it is ~94 % of the drawing time). Measure before and after.
+4. More alive: expressions follow the real outcome (`proud`, `approval`, `error`, badges `!` and `?` exist but are unused; every answer currently ends with `happy`), gaze targets by state (the field while typing, the answer while writing), a thinking that changes over long waits.
+5. Smarter: help extracts actually sent to the model (today `guider` only runs when the help found nothing sure, so its extracts are always empty), a corpus of questions to measure routing, then tools described to the model on a pseudonymised question.
+6. The desktop: the same core in a transparent, always-on-top window.
+
+`NOTICE.md`: the exact Coucou copyright line must be copied from Coucou's repository before any public release.

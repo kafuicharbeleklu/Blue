@@ -4,7 +4,7 @@
 # dans assets/ : sourcil-g.png et sourcil-d.png (chaque sourcil avec
 # son ombre, détouré), sourcil-g-L.png, sourcil-d-L.png et bouche-L.png (la peau
 # reconstituée sous eux, en membrane tendue sur le bord), et imprime les
-# constantes SOURCILS et BOUCHE à reporter dans js/compagnon.js : les boîtes des
+# constantes SOURCILS et BOUCHE à reporter dans src/blue.js : les boîtes des
 # sourcils, et le profil de la bouche (le haut et le bas du sourire blanc,
 # colonne par colonne), que le module redessine en vecteur, à l'identique au
 # repos, et déforme pour l'ouvrir, la courber, l'élargir.

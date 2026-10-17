@@ -1,8 +1,8 @@
 /* Blue, l'agent compagnon : les styles.
 
    Toutes les couleurs, tailles, rayons et durées passent par des variables
-   --blue-*, posées ici avec les valeurs de BIASA (où Blue est né : le sombre du
-   rail, son bleu actif, le bleu ciel et l'or de la marque). Une application les
+   --blue-*, posées ici avec la palette de Blue (un fond sombre, un bleu actif,
+   un bleu ciel et un or). Une application les
    redéfinit sur :root pour habiller Blue à ses couleurs ; elles sont déclarées
    sous :where(:root), sans poids, et cèdent donc à toute autre déclaration.
    --blue-decalage est la largeur d'un menu latéral fixe à gauche : l'île se
@@ -109,7 +109,7 @@
   .blue-neuf:hover{background:var(--blue-ligne)}
   .blue-ile .blue-neuf:focus-visible{outline:2px solid var(--blue-texte-fort);outline-offset:2px}
   .blue-chips:not(:empty){display:flex;flex-wrap:wrap;gap:6px}
-  /* le registre dans la discussion : le choix d'un lieu, la carte à cocher */
+  /* les gestes dans la discussion : un choix en boutons, la carte à cocher */
   .blue-choix{display:flex;flex-wrap:wrap;gap:6px}
   .blue-choix .blue-go{max-width:100%;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
   .blue-choix .blue-go:disabled{cursor:default;opacity:var(--blue-desactive)}
@@ -123,7 +123,7 @@
   .blue-coche:has(input:disabled){cursor:default;opacity:var(--blue-desactive)}
   .blue-carte-m{color:var(--blue-texte);font-size:var(--blue-t12)}
   /* Blue agit (17/10/2026) : un halo de couleur floutée tourne sur le bord de
-     tout l'écran, rail compris (le propriétaire : « bordure de tout l'écran »),
+     tout l'écran, menu de l'hôte compris (le propriétaire : « bordure de tout l'écran »),
      un point lumineux bat à côté de son nom ; les lignes qu'il a modifiées
      s'éclairent à l'écran suivant. Le flou est porté par le parent : posé sur
      l'anneau masqué, le masque l'aurait recoupé net. */

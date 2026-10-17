@@ -3,9 +3,9 @@
    Un personnage animé qui pend du bord haut de l'écran, s'ouvre en île, discute
    avec la personne, répond avec ce que l'application hôte sait d'elle-même, et
    agit sur elle par les outils qu'elle lui confie, toujours après une
-   confirmation. Né dans BIASA (registre des immobilisations de la Clinique
-   BIASA, octobre 2026), séparé pour se brancher sur n'importe quelle
-   application web.
+   confirmation. Un produit à part entière, dans l'esprit de Mochi (Coucou) :
+   il se branche sur n'importe quelle application web, et tout ce qui est
+   propre à l'hôte passe par sa configuration.
 
    const blue = Blue.monter({ ... }) pose l'île et rend son interface ; tout se
    règle par la configuration (README.md). Sans rien, Blue salue, répond avec ce
@@ -127,7 +127,7 @@
     { nom: 'g', x0: 488, y0: 528, w: 183, h: 185, cx: 579, cy: 620, rx: 65.5, ry: 66.5, icx: 586.5, icy: 615.5, irx: 55, iry: 59 },
     { nom: 'd', x0: 739, y0: 459, w: 179, h: 191, cx: 828, cy: 554, rx: 63.5, ry: 69.5, icx: 813.5, icy: 561.5, irx: 49, iry: 62 }
   ];
-  /* Les sourcils et la bouche, découpés par docs/compagnon/visage-blue.py : chaque
+  /* Les sourcils et la bouche, découpés par outils-image/visage-blue.py : chaque
      sourcil avec son ombre et la peau reconstituée sous lui, la peau sous la
      bouche, et le profil du sourire blanc (son haut et son bas tous les 2 px,
      depuis son centre), que le module redessine à l'identique au repos et
@@ -561,7 +561,7 @@
       const t = performance.now(); this.slaps = this.slaps.filter(s => t - s < 1700); this.slaps.push(t); this.engine.emote('slap');
       if (this.slaps.length >= 3) { this.slaps = []; this.engine.emote('dizzy'); const prev = this.view; this.view = 'confused'; this.updateTargets(); this.render(); setTimeout(() => { if (this.view === 'confused') { this.view = prev; this.updateTargets(); this.render(); } }, 3300); }
     },
-    /* le dépôt d'un classeur */
+    /* le dépôt d'un fichier */
     fileDragEnter() { this.fileOver = true; this.engine.setMorph(1); if (this.mode !== 'expanded' || this.view !== 'upload') this.expand('upload'); this.render(); },
     fileDragLeave() { this.fileOver = false; this.engine.setMorph(0); if (this.view === 'upload') { this.view = 'overview'; this.updateTargets(); } this.render(); },
     swallow(f) {
@@ -1073,8 +1073,8 @@
   return INSTANCE;
   }
 
-  /* Un relais d'IA sur le serveur de l'hôte (serveur.js de ce projet, ou
-     celui de BIASA) : la clé reste sur le serveur, jamais dans la page.
+  /* Un relais d'IA sur un serveur (serveur.js de ce projet, ou celui de
+     l'hôte) : la clé reste sur le serveur, jamais dans la page.
      Blue.relais('/__blue/ia', '/__blue/etat') rend la configuration `ia`. */
   function relais(url, etat, nom) {
     return {

@@ -8,10 +8,10 @@
    ~/.blue/ia.cle (hors du dépôt : ne jamais mettre une clé dans ce dossier).
    Sans clé, /__blue/etat dit « ia: false » et Blue répond sans IA.
 
-   Les protections sont celles du relais de BIASA, où Blue est né : origine
-   locale seulement, 48 Ko au plus, messages « system » et « user » seulement,
-   modèles, température et longueur fixés ici et non par la page ; un modèle
-   que la clé n'ouvre pas (quota à 0) est écarté et le suivant essayé. */
+   Les protections : origine locale seulement, 48 Ko au plus, messages
+   « system » et « user » seulement, modèles, température et longueur fixés
+   ici et non par la page ; un modèle que la clé n'ouvre pas (quota à 0) est
+   écarté et le suivant essayé. */
 const http = require('http');
 const https = require('https');
 const fs = require('fs');

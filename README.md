@@ -2,7 +2,7 @@
 
 Blue est un personnage animé qui pend du bord haut de l'écran d'une application web, s'ouvre en île, discute avec la personne, répond avec ce que l'application sait d'elle-même, et **agit sur elle** par les outils qu'elle lui confie, toujours après une confirmation.
 
-Il est né dans **BIASA**, le registre des immobilisations de la Clinique BIASA (octobre 2026). Ce dépôt l'en sépare pour en faire un agent qu'on personnalise et qu'on branche sur n'importe quelle application : c'est ici qu'il continue d'être amélioré.
+C'est un produit à part entière, dans l'esprit de Mochi, le compagnon de Coucou : un agent qu'on personnalise et qu'on branche sur n'importe quelle application web (une console de supervision, un registre, un outil interne), et demain sur le bureau. Rien de propre à un hôte ne vit dans ce dépôt : un branchement est un objet de configuration, gardé chez l'hôte.
 
 - **Aucune dépendance, aucune compilation** : un fichier JavaScript, une feuille de styles et quatorze images.
 - **Ce qu'il sait vient d'abord de l'hôte, sur le poste** : son aide, ses écrans, ce que lisent ses outils. L'IA ne vient qu'en second, avec l'accord de la personne.
@@ -103,11 +103,11 @@ const deplacer = {
 };
 ```
 
-La démo (`demo/demo.js`) et l'adaptateur de BIASA (`adaptateurs/biasa.js`) sont deux exemples complets.
+La démo (`demo/demo.js`) est l'exemple complet d'un branchement.
 
 ### Son apparence
 
-Toutes ses couleurs, tailles, rayons et durées sont des variables `--blue-*` (`src/blue.css`), posées avec les valeurs de BIASA. Une application les redéfinit sur `:root` :
+Toutes ses couleurs, tailles, rayons et durées sont des variables `--blue-*` (`src/blue.css`), posées avec la palette de Blue. Une application les redéfinit sur `:root` :
 
 ```css
 :root { --blue-fond: #111827; --blue-accent: #7C3AED; --blue-decalage: 260px; }
@@ -128,7 +128,6 @@ src/blue.js           le personnage, l'île, la discussion, les outils, le halo
 src/blue.css          les styles (variables --blue-*)
 assets/               les images de Blue (corps, enveloppe, pétales, yeux, sourcils, bouche)
 outils-image/         l'image d'origine (Blue.png) et les outils qui en tirent assets/
-adaptateurs/biasa.js  Blue dans BIASA, l'exemple complet
 demo/                 une application fictive pour l'essayer
 serveur.js            le serveur de démonstration et le relais d'IA, sans dépendance
 verif/verif.cjs       la vérification (Playwright, Chrome)
@@ -145,11 +144,12 @@ npm run verif
 
 ## La suite
 
-- Des outils décrits pour le modèle (nom, paramètres, droit) : l'IA proposerait l'outil et ses arguments, Blue les vérifierait contre la liste fermée et montrerait la carte avant toute écriture.
-- D'autres modèles que Mistral derrière le relais (Claude, par exemple), choisis par l'hôte.
-- Un paquet npm et un module ES, en plus du script.
-- Des textes dans d'autres langues.
-- BIASA rebranché sur ce dépôt (`adaptateurs/biasa.js`) à la place de son `js/compagnon.js`.
+- Se brancher partout : un relais d'IA déployable à côté de n'importe quel hôte (origines autorisées et fournisseur réglables), un démontage propre et un rafraîchissement sans rechargement pour les applications d'une seule page, un paquet npm et un module ES en plus du script, la vérification sur Chromium, Firefox et WebKit.
+- Plus sobre : une boucle d'animation qui s'endort quand Blue est caché, une enveloppe ondulée moins coûteuse.
+- Plus vivant : des expressions qui suivent l'issue réelle (réussite, échec, question), un regard qui suit l'attention (le champ, la réponse, la page).
+- Plus intelligent : les extraits de l'aide envoyés au modèle, un corpus de questions pour mesurer le routage, puis des outils décrits au modèle sur une question pseudonymisée (l'IA proposerait l'outil et ses arguments, Blue les vérifierait contre la liste fermée et montrerait la carte avant toute écriture).
+- D'autres modèles que Mistral derrière le relais (Claude, par exemple), choisis par l'hôte ; des textes dans d'autres langues.
+- Le bureau : le même cœur dans une fenêtre transparente, toujours au premier plan.
 
 ## D'où il vient
 
