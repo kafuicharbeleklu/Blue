@@ -84,7 +84,7 @@ Le dossier `assets/` doit être servi ; `assets` dit où, relativement à la pag
 
 Un outil est un objet `{ nom, essayer(texte, ctx) }`. Blue le consulte avant l'aide et l'IA ; `essayer` rend vrai s'il prend la question. S'il lève une erreur ou dépasse `delaiOutil`, la question reste sur le poste : elle ne part jamais vers l'IA, et Blue dit qu'il n'a pas pu. Pendant qu'il attend, le bouton d'envoi devient « Arrêter » ; ce qu'un outil dirait après « Arrêter » ou « Nouvelle discussion » ne s'écrit pas, ce qu'il a fait (`agir`, `noter`, `recharger`) se dit toujours. Le contexte `ctx` lui donne :
 
-- `repondre(texte, { gestes, prive })` : répondre (des `gestes` sont des liens `[libellé, url]`) ;
+- `repondre(texte, { gestes, prive, ton })` : répondre (des `gestes` sont des liens `[libellé, url]` ; `ton` : `ok`, `fait`, `question`, `echec` ou `neutre`, l'expression de Blue après la réponse ; une réponse qui finit par « ? » est une question d'office) ;
 - `prive()` : la question touche aux données et ne partira jamais vers l'IA ;
 - `attendre(fn)` : le message suivant ira d'abord à `fn(texte, ctx)` (pour demander ce qui manque) ;
 - `choix({ texte, options, choisir })` : des boutons ;
@@ -161,7 +161,7 @@ npm install
 npm run verif
 ```
 
-42 contrôles. Sur la démo : l'arrivée, un chiffre, une définition, la carte avant d'écrire, l'écriture, le halo, les lignes éclairées, le retour après rechargement, la nouvelle discussion, et avec une IA simulée, rien de ce qu'un outil a lu ne part. Sur `verif/essai.html` : un outil qui échoue garde la question sur le poste, un outil ou un modèle trop lent rend la parole, « Arrêter » aussi, une réponse en cours ne revient pas dans une discussion neuve, un nombre à point n'est pas coupé. Puis un coucou interrompu, le clavier (un seul arrêt quand Blue est caché) et « réduire les animations ». Sur la démo en application d'une seule page (`/demo/?spa`) : l'écriture sans rechargement, le démontage et le remontage. Enfin le relais, face à un faux service d'IA : panne, CORS, refus, 413, interruption ; et la sobriété : caché, Blue ne calcule plus rien, et se réveille quand le curseur approche.
+48 contrôles. Sur la démo : l'arrivée, un chiffre, une définition, la carte avant d'écrire, l'écriture, le halo, les lignes éclairées, le retour après rechargement, la nouvelle discussion, et avec une IA simulée, rien de ce qu'un outil a lu ne part. Sur `verif/essai.html` : un outil qui échoue garde la question sur le poste, un outil ou un modèle trop lent rend la parole, « Arrêter » aussi, une réponse en cours ne revient pas dans une discussion neuve, un nombre à point n'est pas coupé. Puis un coucou interrompu, le clavier (un seul arrêt quand Blue est caché) et « réduire les animations ». Sur la démo en application d'une seule page (`/demo/?spa`) : l'écriture sans rechargement, le démontage et le remontage. Enfin le relais, face à un faux service d'IA : panne, CORS, refus, 413, interruption ; la sobriété : caché, Blue ne calcule plus rien, et se réveille quand le curseur approche ; et la vie : son expression suit l'issue (échec, réussite, question), son regard suit le champ quand on tape et ne fixe plus un coin quand le curseur sort, et chaque réponse est annoncée une fois aux lecteurs d'écran.
 
 Ce que Blue coûte : `node verif/mesures.cjs [dossier]` mesure le temps pris au repos (caché) et le temps de dessin (ouvert), et écrit un rendu figé de Blue pour comparer deux versions.
 
@@ -169,7 +169,6 @@ Un autre navigateur : `BLUE_NAVIGATEUR=chromium|firefox|webkit|edge npm run veri
 
 ## La suite
 
-- Plus vivant : des expressions qui suivent l'issue réelle (réussite, échec, question), un regard qui suit l'attention (le champ, la réponse, la page).
 - Plus intelligent : les extraits de l'aide envoyés au modèle, un corpus de questions pour mesurer le routage, puis des outils décrits au modèle sur une question pseudonymisée (l'IA proposerait l'outil et ses arguments, Blue les vérifierait contre la liste fermée et montrerait la carte avant toute écriture).
 - D'autres modèles que Mistral derrière le relais (Claude, par exemple), choisis par l'hôte ; des textes dans d'autres langues.
 - Le bureau : le même cœur dans une fenêtre transparente, toujours au premier plan.

@@ -35,6 +35,7 @@
     placeholder: 'Demandez-moi quelque chose…',
     attente: 'Je réfléchis…',
     reflechit: 'réfléchit…',
+    patience: 'encore un instant…',
     dort: 'dort',
     agit: 'agit…',
     ouvre: 'ouvre l\'écran…',
@@ -246,7 +247,7 @@
     + '<div class="blue-head" data-r="head"><b>' + E(C.nom) + '</b><i class="blue-point" aria-hidden="true"></i><span class="blue-etat" data-r="etat"></span><button type="button" class="blue-x" data-r="retour" aria-label="' + E(T.revenir) + '" hidden>' + CHEVRON + '</button><button type="button" class="blue-x" data-r="fermer" aria-label="' + E(T.replier) + '">' + CROIX + '</button></div>'
     + '<div class="blue-content" data-r="content">'
     + '<div class="blue-v" data-v="overview"><div class="blue-card blue-card-ov"><div class="blue-hd" data-r="ovHd"></div><div class="blue-title" data-r="ovTitle"></div><div class="blue-sub" data-r="ovSub"></div><div class="blue-row" data-r="ovRow"><button type="button" class="blue-btn blue-pri" data-go="prompt">' + E(T.demander) + '</button></div></div><div class="blue-pills" data-r="pills"></div></div>'
-    + '<div class="blue-v" data-v="prompt"><div class="blue-chat"><div class="blue-chips" data-r="chips"></div><div class="blue-log" data-r="log" aria-live="polite"></div><div class="blue-model"><button type="button" class="blue-neuf" data-r="neuf" hidden>' + E(T.nouvelle) + '</button><span class="blue-model-b" data-r="model"><i aria-hidden="true"></i><span data-r="modelTxt">' + E(T.modele) + '</span></span></div>'
+    + '<div class="blue-v" data-v="prompt"><div class="blue-chat"><div class="blue-chips" data-r="chips"></div><div class="blue-log" data-r="log"></div><div class="blue-model"><button type="button" class="blue-neuf" data-r="neuf" hidden>' + E(T.nouvelle) + '</button><span class="blue-model-b" data-r="model"><i aria-hidden="true"></i><span data-r="modelTxt">' + E(T.modele) + '</span></span></div>'
     + '<form class="blue-bar" data-r="form"><input class="blue-input" id="blueQ" autocomplete="off" spellcheck="false" placeholder="' + E(T.placeholder) + '" aria-label="' + E(T.message) + '"><button type="submit" class="blue-send" data-r="send" aria-label="' + E(T.envoyer) + '">' + FLECHE + '</button></form></div></div>'
     + '<div class="blue-v" data-v="upload"><div class="blue-drop" data-r="drop"><svg class="blue-frame" aria-hidden="true"><rect x="1" y="1" width="calc(100% - 2px)" height="calc(100% - 2px)" rx="8"/></svg><div><div class="blue-title">' + E(T.deposer) + '</div><div class="blue-sub">' + E(T.deposerSous) + '</div></div></div></div>'
     + '<div class="blue-v" data-v="uploading"><div class="blue-up"><div class="blue-up-l"><span data-r="upName"></span><span data-r="upPct"></span></div><div class="blue-track"><div class="blue-fill" data-r="upFill"></div><div class="blue-glow" data-r="upGlow"></div></div></div></div>'
@@ -255,7 +256,9 @@
     + '<div class="blue-v" data-v="confused"><div class="blue-card blue-rose"><div class="blue-title">' + E(T.tropDeCoups) + '</div><div class="blue-sub">' + E(T.reviens) + '</div></div></div>'
     + '<div class="blue-v" data-v="note"><div class="blue-card blue-note"><div class="blue-title" data-r="noteTxt"></div></div></div>'
     + '</div><div class="blue-count" data-r="count"></div></div>'
-    + '<canvas class="blue-bot" data-r="bot" aria-hidden="true"></canvas>';
+    + '<canvas class="blue-bot" data-r="bot" aria-hidden="true"></canvas>'
+    /* ce que Blue dit, annoncé une fois, entier, aux lecteurs d'écran : le fil, lui, s'écrit mot à mot */
+    + '<div class="blue-sr" data-r="dire" aria-live="polite"></div>';
   const wake = document.createElement('div');
   wake.className = 'blue-wake'; wake.setAttribute('data-blue', ''); wake.setAttribute('aria-hidden', 'true');
   document.body.appendChild(wake); document.body.appendChild(ile);
@@ -315,7 +318,9 @@
       for (const p in this.tw) { const w = this.tw[p], k = w.chain[w.i], q = clamp((now - w.t0) / k.dur, 0, 1); this[p] = w.from + (k.to - w.from) * k.ease(q); if (q >= 1) { w.i++; if (w.i >= w.chain.length) { delete this.tw[p]; if (w.done) w.done(); } else { w.from = this[p]; w.t0 = now; } } }
       /* le regard */
       let ty = this.lookX * .62, tp = this.lookY * .5; const dizzy = this.dizzyUntil > t, sleeping = this.state === 'sleeping';
-      if (this.state === 'thinking') { ty = ty * .35 + .55; tp = tp * .3 + .55; } else if (sleeping) { ty = 0; tp = -.14; } else if (dizzy) ty = Math.sin(9 * t) * .25;
+      /* il réfléchit en regardant en haut à droite ; au-delà de 3 s, il revient
+         de temps en temps vers la personne, comme pour dire « je suis là » */
+      if (this.state === 'thinking') { const d = t - (this.penseDepuis || t); if (d > 3 && d % 4 < 1.1) { ty *= .5; tp *= .5; } else { ty = ty * .35 + .55; tp = tp * .3 + .55; } } else if (sleeping) { ty = 0; tp = -.14; } else if (dizzy) ty = Math.sin(9 * t) * .25;
       const k1 = 1 - Math.pow(.0025, dt); this.yaw += (ty - this.yaw) * k1; this.pitch += (tp - this.pitch) * k1;
       /* le salut : une inclinaison balancée */
       if (this.waveT0 != null && t >= this.waveT0 && t <= this.waveT1) { const wt = t - this.waveT0; this.tiltW = -.06 + Math.sin(2 * Math.PI * 1.2 * wt) * .07; this.wave = { wt: wt }; }
@@ -381,7 +386,8 @@
       if (this.slot > .01) cb.o = Math.max(cb.o, Math.min(1, this.slot * 1.8));
       if (this.chewUntil > t) { cb.o = .25 + .2 * Math.sin(14 * t); cb.l = 1 + .08 * Math.sin(14 * t); }
       if (this.closedUntil > t && !sleeping) { cb.o = Math.max(cb.o, .9); cb.l = .8; }
-      if (this.parle) cb.o = Math.max(cb.o, .12 + .22 * Math.abs(Math.sin(11 * t)) * (.6 + .4 * Math.sin(3.1 * t)));
+      /* elle s'ouvre à chaque groupe de mots qui s'écrit, et se referme entre eux */
+      if (this.parle) cb.o = Math.max(cb.o, .08 + .34 * Math.exp(-(t - (this.syllabe || 0)) * 25));
       cs.y += (1 - this.open) * 3;
       const k3 = 1 - Math.pow(.0005, dt), k4 = 1 - Math.pow(.002, dt);
       for (const p in cb) this.bouche[p] += (cb[p] - this.bouche[p]) * k3;
@@ -551,13 +557,13 @@
   const bot = R.bot;
   const island = {
     w: new Tracked(184), h: new Tracked(0), r: new Tracked(14), bx: new Tracked(46), by: new Tracked(16), bs: new Tracked(10),
-    mode: 'hidden', view: 'overview', prevView: 'overview', progress: 0, mouse: { x: -1e4, y: -1e4 }, inside: false, engine: new Blue(bot), greeting: null, file: null, fileOver: false, slaps: [],
+    mode: 'hidden', view: 'overview', cogneD: 30000, prevView: 'overview', progress: 0, mouse: { x: -1e4, y: -1e4 }, inside: false, engine: new Blue(bot), greeting: null, file: null, fileOver: false, slaps: [],
     rect() { const r = ile.getBoundingClientRect(); return { x: r.left, y: r.top, w: r.width, h: r.height }; },
     applyState() {
       const st = FSM.state;
       if (st === 'hidden') this.mode = 'hidden';
       else if (st === 'petit') { this.mode = 'compact'; this.engine.setMorph(0); }
-      else if (st === 'home') { this.mode = 'expanded'; if (this.view === 'greeting') this.view = 'overview'; }
+      else if (st === 'home') { this.mode = 'expanded'; this.cogneD = 30000; if (this.view === 'greeting') this.view = 'overview'; }
       else if (st === 'coucou') { this.mode = 'expanded'; this.view = 'greeting'; this.startGreeting(); }
       if (st !== 'coucou' && this.greeting) this.finCoucou();
       this.updateTargets(); this.render();
@@ -581,14 +587,34 @@
       R.retour.hidden = !(ouvert && this.view !== 'overview'); R.retour.tabIndex = R.fermer.tabIndex = ouvert ? 0 : -1;
       ile.classList.toggle('ouverte', ouvert); ile.classList.toggle('repliee', this.mode === 'compact'); ile.classList.toggle('cachee', this.mode === 'hidden');
       R.content.querySelectorAll('.blue-v').forEach(v => { const on = ouvert && v.dataset.v === this.view; v.classList.toggle('on', on); v.inert = !on; });
-      R.etat.textContent = agitTxt || (this.engine.state === 'thinking' ? T.reflechit : this.engine.state === 'sleeping' ? T.dort : '');
+      R.etat.textContent = agitTxt || (this.engine.state === 'thinking' ? (this.patience ? T.patience : T.reflechit) : this.engine.state === 'sleeping' ? T.dort : '');
       R.drop.classList.toggle('over', !!this.fileOver);
       if (this.view === 'overview') remplir();
       sauver();
     },
-    lookX() { return Math.tanh((this.mouse.x - (this.rect().x + this.bx.value)) / 260); },
-    lookY() { return -Math.tanh((this.mouse.y - (this.rect().y + this.by.value)) / 200); },
+    lookX(p) { return Math.tanh((p.x - (this.rect().x + this.bx.value)) / 260); },
+    lookY(p) { return -Math.tanh((p.y - (this.rect().y + this.by.value)) / 200); },
+    /* Ce qu'il regarde : le champ quand on y tape, sa réponse pendant qu'il
+       l'écrit, le curseur quand il bouge ; sinon (curseur immobile depuis 4 s,
+       ou sorti de la fenêtre) il regarde devant lui, avec de petits coups d'œil
+       à intervalles irréguliers, au lieu de fixer un point. */
+    frappe: 0, bougeT: 0, saccade: { x: 0, y: 0, t: 0 },
+    attention() {
+      const t = performance.now();
+      if (document.activeElement === R.input && t - this.frappe < 1500) { const r = R.input.getBoundingClientRect(); return { x: r.left + Math.min(r.width - 8, 6.5 * R.input.value.length), y: r.top + r.height / 2 }; }
+      if (this.engine.parle) { const d = R.log.lastElementChild; if (d) { const r = d.getBoundingClientRect(); return { x: r.left + Math.min(r.width, 160), y: r.bottom - 8 }; } }
+      if (this.mouse.x < -1000 || t - this.bougeT > 4000) return null;
+      return this.mouse;
+    },
+    regarder() {
+      const e = this.engine, p = this.attention(), t = performance.now();
+      if (p) { e.lookX = this.lookX(p); e.lookY = this.lookY(p); return; }
+      const s = this.saccade;
+      if (t >= s.t) { const versCurseur = this.mouse.x > -1000 && Math.random() < .3; s.x = versCurseur ? this.lookX(this.mouse) * .6 : (Math.random() - .5) * .5; s.y = versCurseur ? this.lookY(this.mouse) * .6 : (Math.random() - .35) * .3; s.t = t + 1500 + Math.random() * 2500; }
+      e.lookX = s.x; e.lookY = s.y;
+    },
     onCursor(x, y) {
+      if (x !== this.mouse.x || y !== this.mouse.y) this.bougeT = performance.now();
       this.mouse = { x: x, y: y }; const r = this.rect();
       const inside = x >= r.x - L.HIT && x <= r.x + r.w + L.HIT && y >= r.y - L.HIT && y <= r.y + r.h + L.HIT;
       if (inside && !this.inside) { this.inside = true; FSM.mouseEntered(); } else if (!inside && this.inside) { this.inside = false; FSM.mouseLeft(); }
@@ -667,7 +693,7 @@
       const dt = Math.min(.05, (now - this.last) / 1000); this.last = now;
       [this.w, this.h, this.r, this.bx, this.by, this.bs].forEach(s => s.step(dt));
       ile.style.width = this.w.value + 'px'; ile.style.height = Math.max(0, this.h.value) + 'px'; ile.style.borderRadius = '0 0 ' + this.r.value + 'px ' + this.r.value + 'px';
-      const e = this.engine; e.lookX = this.lookX(); e.lookY = this.lookY(); e.update(dt);
+      const e = this.engine; this.regarder(); e.update(dt);
       const size = Math.max(1, Math.round(this.bs.value)), hCss = size + L.BOT_OVERHANG, wCss = size + L.BOT_SIDE * 2;
       bot.style.width = wCss + 'px'; bot.style.height = hCss + 'px'; bot.style.left = (this.bx.value - wCss / 2) + 'px'; bot.style.top = (this.by.value - L.BOT_OVERHANG / 2 - hCss / 2) + 'px'; bot.style.opacity = this.mode === 'hidden' ? '0' : '1'; e.size = size;
       /* caché et immobile, il ne se dessine pas */
@@ -733,11 +759,21 @@
   });
   /* toutes les trente secondes environ, quelque chose cogne derrière le bord :
      la lèvre se gonfle d'un coup et retombe sur son ressort */
-  chaque(() => {
-    if (island.mode !== 'hidden' || island.inside || calme() || island.engine.state !== 'idle') return;
-    island.cogne = true; island.h.springTo(LEVRE + 12, .2, .4);
-    setTimeout(() => { island.h.springTo(LEVRE, .4, .5); island.cogne = false; }, 240);
-  }, 31000);
+  /* De temps en temps, quelque chose cogne derrière le bord : la lèvre se
+     gonfle d'un coup et retombe sur son ressort. D'abord vers 30 s, à
+     intervalle irrégulier, puis de plus en plus espacé (jusqu'à 10 min) tant
+     que la personne n'ouvre pas Blue ; l'ouvrir remet le compte à zéro. */
+  let cogneT = 0;
+  const prochainCoup = () => { clearTimeout(cogneT); cogneT = setTimeout(cogner, island.cogneD * (.75 + Math.random() * .75)); };
+  function cogner() {
+    if (!(island.mode !== 'hidden' || island.inside || calme() || island.engine.state !== 'idle')) {
+      island.cogne = true; island.h.springTo(LEVRE + 12, .2, .4);
+      setTimeout(() => { island.h.springTo(LEVRE, .4, .5); island.cogne = false; }, 240);
+      island.cogneD = Math.min(600000, island.cogneD * 1.6);
+    }
+    prochainCoup();
+  }
+  NETTOYER.push(() => clearTimeout(cogneT)); prochainCoup();
   /* au clavier : atteint par la tabulation, le bouton d'ouverture fait sortir
      la miniature tant qu'il a le focus ; Entrée ouvre l'île sur son premier geste */
   R.compactO.addEventListener('focus', () => { if (FSM.state === 'hidden') FSM.set('petit'); if (FSM.state === 'petit') FSM.cancel(); });
@@ -764,7 +800,7 @@
     else if (b.dataset.act === 'importer') importer();
   });
   /* il s'endort après deux minutes sans geste, l'île repliée ou cachée */
-  chaque(() => { const e = island.engine; if (e.state === 'idle' && island.mode !== 'expanded' && Date.now() - dernier > 120000) { e.state = 'sleeping'; island.render(); } }, 15000);
+  chaque(() => { const e = island.engine; if (e.state === 'idle' && island.mode !== 'expanded' && Date.now() - dernier > 120000) { if (island.mode !== 'hidden') e.emote('yawn'); e.state = 'sleeping'; island.render(); } }, 15000);
   /* une tâche finie (un fichier produit, un import fait) : il sort et saute ;
      l'hôte l'appelle (`blue.terminer(message)`), ou nomme un événement qu'il
      émet déjà (`evenementFini`, filtré par `filtreFini(detail)`) */
@@ -810,7 +846,7 @@
   const prendre = () => ++TOUR;
   function couper() { TOUR++; if (ENVOI) { ENVOI.abort(); ENVOI = null; } island.engine.parle = false; penser(false); }
   /* une ligne de Blue posée sans être écrite mot à mot, gardée hors des échanges envoyés */
-  function ligne(t) { reponseDom(t); JOURNAL.push({ k: 'a', t: t, g: [], p: 1 }); R.log.scrollTop = R.log.scrollHeight; island.updateTargets(); sauver(); }
+  function ligne(t) { reponseDom(t); R.dire.textContent = t; JOURNAL.push({ k: 'a', t: t, g: [], p: 1 }); R.log.scrollTop = R.log.scrollHeight; island.updateTargets(); sauver(); }
   function arreter() { couper(); ligne(T.arrete); }
   function bulle(t, muet) { const row = document.createElement('div'); row.className = 'blue-u'; const b = document.createElement('div'); b.className = 'blue-bulle'; b.textContent = t; row.appendChild(b); R.log.appendChild(row); chatMsgs.push('u'); R.log.scrollTop = R.log.scrollHeight; if (!muet) { JOURNAL.push({ k: 'u', t: t }); island.updateTargets(); } majNeuf(); }
   /* les amorces d'un fil vide : [texte, envoyé tel quel (1) ou posé dans le champ (0), texte posé] */
@@ -845,8 +881,13 @@
     if (m.etat === 'home') FSM.after(FSM.homeDelay, 'petit'); else FSM.after(FSM.petitToHidden, 'hidden');
     return true;
   }
+  let patienceT = 0;
   function penser(oui) {
-    const e = island.engine; e.state = oui ? 'thinking' : 'idle'; e.badge = oui ? 'dots' : null; e.tintT = oui ? .72 : 0;
+    const e = island.engine, deja = e.state === 'thinking';
+    /* au-delà de 8 s d'attente, l'en-tête le dit (« encore un instant… ») */
+    if (oui && !deja) { e.penseDepuis = e.now(); clearTimeout(patienceT); patienceT = setTimeout(() => { if (e.state === 'thinking') { island.patience = true; island.render(); } }, 8000); }
+    if (!oui) { clearTimeout(patienceT); island.patience = false; }
+    e.state = oui ? 'thinking' : 'idle'; e.badge = oui ? 'dots' : null; e.tintT = oui ? .72 : 0;
     R.input.disabled = oui; R.send.disabled = oui; R.input.placeholder = oui ? T.attente : T.placeholder;
     arretable(oui);
     if (oui) FSM.cancel(); else if (!island.inside && FSM.state === 'home') FSM.after(FSM.homeDelay, 'petit');
@@ -866,7 +907,19 @@
      d'écrire ; `prive`, une réponse qui touche aux données de l'hôte : elle ne
      partira pas avec les échanges envoyés à l'IA. Elle appartient au tour en
      cours : si le tour change, elle s'arrête là. */
-  function repondre(text, gestes, apres, attente, prive) {
+  /* L'expression qui suit une réponse dit son issue réelle : `ok` (content),
+     `fait` (fier, après une écriture), `question` (le « ? », les yeux ronds :
+     une réponse qui finit par « ? » l'est d'office), `echec` (il secoue la
+     tête, le « ! »), `neutre` (rien). Avant, il souriait même après une erreur. */
+  function exprimer(ton) {
+    const e = island.engine, badge = b => { e.badge = b; setTimeout(() => { if (e.badge === b) e.badge = null; }, 1800); };
+    if (ton === 'echec') { e.emote('error'); badge('bang'); }
+    else if (ton === 'question') { e.emote('surprised'); badge('q'); }
+    else if (ton === 'fait') e.emote('proud');
+    else if (ton !== 'neutre') e.emote('happy');
+  }
+  function repondre(text, gestes, apres, attente, prive, ton) {
+    ton = ton || (/\?\s*$/.test(text) ? 'question' : 'ok');
     const tour = TOUR, vivant = () => tour === TOUR;
     penser(true);
     const start = calme() ? 20 : (attente || 160);
@@ -877,11 +930,11 @@
       island.engine.parle = true; island.engine.state = 'idle'; island.engine.badge = null;
       const suite = () => {
         if (!vivant()) { r.remove(); return; }
-        i = Math.min(mots.length, i + 1 + Math.floor(Math.random() * 2)); r.textContent = mots.slice(0, i).join(' '); R.log.scrollTop = R.log.scrollHeight;
+        i = Math.min(mots.length, i + 1 + Math.floor(Math.random() * 2)); r.textContent = mots.slice(0, i).join(' '); R.log.scrollTop = R.log.scrollHeight; island.engine.syllabe = island.engine.now();
         if (i < mots.length) { setTimeout(suite, calme() ? 5 : 28 + Math.random() * 40); return; }
         island.engine.parle = false;
         poserGestes(r, gestes);
-        chatMsgs.push('a'); JOURNAL.push(prive ? { k: 'a', t: text, g: gestes || [], p: 1 } : { k: 'a', t: text, g: gestes || [] }); penser(false); island.updateTargets(); island.engine.emote('happy'); majNeuf();
+        chatMsgs.push('a'); JOURNAL.push(prive ? { k: 'a', t: text, g: gestes || [], p: 1 } : { k: 'a', t: text, g: gestes || [] }); penser(false); island.updateTargets(); exprimer(ton); R.dire.textContent = text; majNeuf();
         if (apres) setTimeout(() => { if (vivant()) apres(r); }, calme() ? 0 : 500);
       };
       suite();
@@ -894,7 +947,7 @@
     if (s[1]) { R.input.value = s[0]; R.form.requestSubmit(); } else { R.input.value = s[2] || s[0]; R.input.focus(); }
   });
   /* Échap dans le champ : replier et rendre le focus à la page */
-  R.input.addEventListener('keydown', e => { FSM.userInteracted(); if (e.key === 'Escape') { e.preventDefault(); if (island.mode === 'expanded') island.collapse(); R.input.blur(); } e.stopPropagation(); });
+  R.input.addEventListener('keydown', e => { FSM.userInteracted(); island.frappe = performance.now(); if (e.key === 'Escape') { e.preventDefault(); if (island.mode === 'expanded') island.collapse(); R.input.blur(); } e.stopPropagation(); });
   R.form.addEventListener('submit', async e => {
     e.preventDefault(); const t = R.input.value.trim(); if (!t) return; R.input.value = '';
     if (EFFACER.test(t)) { nouvelle(); return; }
@@ -913,21 +966,21 @@
     try {
       if (ATTENTE) {
         const f = ATTENTE; ATTENTE = null;
-        if (RENONCE.test(plat(t).trim())) { prive(); repondre(T.renonce, null, null, 200, true); return; }
+        if (RENONCE.test(plat(t).trim())) { prive(); repondre(T.renonce, null, null, 200, true, 'neutre'); return; }
         if (await borne(f(t, ctx), C.delaiOutil)) return libere();
       }
       for (const outil of C.outils || []) { if (!vivant()) return; if (outil && outil.essayer && await borne(outil.essayer(t, ctx), C.delaiOutil)) return libere(); }
     } catch (err) { echec = err; if (racine.console) console.warn('[Blue] un outil a échoué :', err); }
     if (!vivant()) return;
-    if (echec) { prive(); couper(); repondre(echec.delai ? T.tropLong : T.outilEchec, null, null, 200, true); return; }
+    if (echec) { prive(); couper(); repondre(echec.delai ? T.tropLong : T.outilEchec, null, null, 200, true, 'echec'); return; }
     /* Puis ce que l'hôte sait de lui-même : exact, immédiat, et rien ne quitte
        le poste. L'IA ne reçoit que ce que l'aide ne couvre pas, avec l'accord,
        et jamais une question marquée privée. */
     const l = await local(t); if (!vivant()) return;
-    if (l.sur) { repondre(l.texte, l.gestes, null, 520); return; }
+    if (l.sur) { repondre(l.texte, l.gestes, null, 520, false, l.ton); return; }
     if (iaOk === null) { try { iaOk = !!(C.ia && (C.ia.dispo ? await borne(C.ia.dispo(), C.delaiOutil) : C.ia.appeler)); } catch (err) { iaOk = false; } R.modelTxt.textContent = iaOk ? T.modele + (C.ia.nom ? ' · ' + C.ia.nom : '') : T.modele; if (!vivant()) return; }
     if (iaOk && !privee()) { if (await accord()) { if (vivant()) await guider(t, tour); return; } if (!vivant()) return; penser(false); if (C.chercher) { chercher(t); return; } }
-    repondre(l.texte, l.gestes, null, 520);
+    repondre(l.texte, l.gestes, null, 520, false, l.ton);
   });
 
   /* ---- ce que Blue sait sans IA : l'aide de l'hôte et ses écrans ----
@@ -979,7 +1032,7 @@
     if (m.voc) return { texte: m.voc.nom + ' : ' + m.voc.r + (d && d.description && m.dScore >= 2 ? ' ' + d.description : ''), gestes: lienD, sur: true };
     if (m.faq) { const l = m.faq.liens.map(x => lienDe(x[1], x[0])).filter(Boolean).slice(0, 1); return { texte: m.faq.r, gestes: l.length ? l : lienD, sur: true }; }
     if (d && d.description) return { texte: d.description, gestes: lienD, sur: false };
-    return C.chercher ? { texte: T.pasTrouve, gestes: [[T.chercherPartout, null, t]], sur: false } : { texte: T.pasTrouveSeul, sur: false };
+    return C.chercher ? { texte: T.pasTrouve, gestes: [[T.chercherPartout, null, t]], sur: false } : { texte: T.pasTrouveSeul, sur: false, ton: 'neutre' };
   }
   /* sans IA : la recherche de l'hôte, ouverte sur la question */
   async function chercher(t) { island.collapse(); if (C.chercher) await C.chercher(t); }
@@ -1032,11 +1085,11 @@
     const texte = r && typeof r.reponse === 'string' ? sansChiffres(r.reponse.split(CADRATIN).map(x => x.trim()).join(', ').replace(/\*+/g, '')).slice(0, 700) : '';
     if (texte) { repondre(texte, a && permis(a) ? [[a.libelle, a.url]] : null, null); return; }
     if (a) {
-      if (!permis(a)) { repondre(T.roleRefuse.replace('{x}', a.libelle), null, () => chercher(t)); return; }
+      if (!permis(a)) { repondre(T.roleRefuse.replace('{x}', a.libelle), null, () => chercher(t), null, false, 'echec'); return; }
       repondre(T.emmene.replace('{x}', a.libelle), [[a.libelle, a.url]], () => { agit(T.ouvre, {}); aller(a.url); }); return;
     }
     const l = await local(t); if (!vivant()) return;
-    repondre((erreur ? (erreur.delai ? T.iaLente : T.iaMuette) : '') + l.texte, l.gestes, null);
+    repondre((erreur ? (erreur.delai ? T.iaLente : T.iaMuette) : '') + l.texte, l.gestes, null, null, false, erreur ? 'echec' : l.ton);
   }
 
   /* ---- les outils de l'hôte ----
@@ -1075,7 +1128,7 @@
       /* la normalisation de Blue, pour qu'un outil lise une phrase comme lui :
          minuscules, sans accents, sans pluriel ; et ses mots pleins */
       aplatir: plat, motsPleins: jetons, vides: VIDES,
-      repondre: (texte, op) => { if (!dit()) return true; op = op || {}; repondre(texte, op.gestes, op.apres, op.attente == null ? 300 : op.attente, !!op.prive); return true; },
+      repondre: (texte, op) => { if (!dit()) return true; op = op || {}; repondre(texte, op.gestes, op.apres, op.attente == null ? 300 : op.attente, !!op.prive, op.ton); return true; },
       prive: prive,
       peut: peut,
       attendre: fn => { if (vivant()) ATTENTE = fn; },
@@ -1092,7 +1145,7 @@
         const ids = op.ids || [];
         if (!C.rafraichir) { agit(op.agit || T.agit, { ids: ids }); location.reload(); return; }
         agit(op.agit || T.agit);
-        const ensuite = () => { NOTES.splice(0).forEach(n => reponseDom(n[0], n[1])); R.log.scrollTop = R.log.scrollHeight; island.updateTargets(); eclairer(ids); };
+        const ensuite = () => { const n = NOTES.splice(0); n.forEach(x => reponseDom(x[0], x[1])); if (n.length) R.dire.textContent = n[n.length - 1][0]; R.log.scrollTop = R.log.scrollHeight; island.updateTargets(); eclairer(ids); exprimer('fait'); };
         Promise.resolve().then(() => C.rafraichir()).then(ensuite, err => { if (racine.console) console.warn('[Blue] rafraichir a échoué :', err); ensuite(); });
       },
       definition: async () => (await trouver(t)).voc || null,
@@ -1108,7 +1161,7 @@
       const d = document.createElement('div'); d.className = 'blue-choix';
       d.innerHTML = (op.options || []).map((x, i) => '<button type="button" class="blue-go" data-choix="' + k + ':' + i + '">' + E(x) + '</button>').join('');
       r.appendChild(d); R.log.scrollTop = R.log.scrollHeight;
-    }, op.attente || 260, op.prive !== false);
+    }, op.attente || 260, op.prive !== false, 'question');
     return true;
   }
   /* la carte : des lignes à cocher, chacune avec ce qu'elle porte ; rien ne
@@ -1120,7 +1173,7 @@
       d.innerHTML = '<div class="blue-carte-l">' + (op.items || []).map((x, i) => '<label class="blue-coche"><input type="checkbox" data-i="' + i + '"' + (x.desactive ? ' disabled' : x.coche === false ? '' : ' checked') + '><span><b>' + E(x.titre) + '</b> ' + E(x.detail || '') + (x.note ? '<em>' + E(x.note) + '</em>' : '') + '</span></label>').join('') + '</div>'
         + '<div class="blue-row"><button type="button" class="blue-btn blue-pri" data-ok="' + k + '">' + E(op.ok || T.confirmer) + '</button><button type="button" class="blue-btn blue-sec" data-non="' + k + '">' + E(op.annuler || T.annuler) + '</button></div>';
       r.appendChild(d); R.log.scrollTop = R.log.scrollHeight;
-    }, op.attente || 300, op.prive !== false);
+    }, op.attente || 300, op.prive !== false, 'question');
     return true;
   }
   function fige(boite, txt) { boite.querySelectorAll('input,button').forEach(x => { x.disabled = true; }); const row = boite.querySelector('.blue-row'); if (row) { const m = document.createElement('div'); m.className = 'blue-carte-m'; m.textContent = txt; row.replaceWith(m); } }
@@ -1131,16 +1184,17 @@
       CARTES.delete(k); c.parentElement.querySelectorAll('button').forEach(x => { x.disabled = true; }); c.classList.add('pris');
       const val = op.options[+i]; bulle(val); prive();
       const tour = prendre();
-      try { await op.choisir(val, +i, contexte(val, tour)); } catch (err) { if (tour === TOUR) repondre(T.echec + (err && err.message || err), null, null, 120, true); }
+      try { await op.choisir(val, +i, contexte(val, tour)); } catch (err) { if (tour === TOUR) repondre(T.echec + (err && err.message || err), null, null, 120, true, 'echec'); }
       return;
     }
     const b = e.target.closest('[data-ok],[data-non]'); if (!b) return; FSM.userInteracted();
     const k = b.dataset.ok || b.dataset.non, op = CARTES.get(k), boite = b.closest('.blue-carte'); if (!op || !boite) return;
     if (b.dataset.non) { CARTES.delete(k); fige(boite, T.annule); JOURNAL.push({ k: 'a', t: T.annule, g: [], p: 1 }); sauver(); return; }
     const ids = [...boite.querySelectorAll('input[type=checkbox]:checked')].map(x => op.items[+x.dataset.i].id);
-    if (!ids.length) { repondre(T.cocher, null, null, 80, true); return; }
-    CARTES.delete(k); fige(boite, T.enregistrement);
-    try { await op.appliquer(ids, contexte('', prendre())); const m = boite.querySelector('.blue-carte-m'); if (m && m.textContent === T.enregistrement) m.textContent = T.enregistre; } catch (err) { agit(''); repondre(T.echec + (err && err.message || err) + '.', null, null, 120, true); }
+    if (!ids.length) { repondre(T.cocher, null, null, 80, true, 'neutre'); return; }
+    /* « Confirmer » : il approuve d'un signe de tête */
+    CARTES.delete(k); fige(boite, T.enregistrement); island.engine.emote('approval');
+    try { await op.appliquer(ids, contexte('', prendre())); const m = boite.querySelector('.blue-carte-m'); if (m && m.textContent === T.enregistrement) m.textContent = T.enregistre; } catch (err) { agit(''); repondre(T.echec + (err && err.message || err) + '.', null, null, 120, true, 'echec'); }
   });
 
   /* ---- Blue agit : le halo et le point ----
@@ -1170,7 +1224,7 @@
     let a = null; try { a = JSON.parse(sessionStorage.getItem(cle('agit')) || 'null'); sessionStorage.removeItem(cle('agit')); } catch (e) { }
     if (!a || !a.t || Date.now() - a.t > 15000) return;
     agit(a.quoi);
-    const montrer = () => eclairer(a.ids);
+    const montrer = () => { eclairer(a.ids); if (a.ids && a.ids.length) island.engine.emote('proud'); };
     if (C.pret) Promise.resolve(C.pret()).then(() => setTimeout(montrer, 120), () => setTimeout(montrer, 300));
     else if (document.readyState === 'complete') setTimeout(montrer, 300);
     else ecoute(racine, 'load', () => setTimeout(montrer, 300), { once: true });

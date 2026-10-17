@@ -217,6 +217,36 @@ const chk = (c, lb, d) => { if (c) { ok++; console.log('  ✔ ' + lb); } else { 
     await sobre.mouse.move(vw / 2 + 110, 4, { steps: 3 }); await sobre.waitForTimeout(400);
     chk(reveil > 10 && await sobre.evaluate(() => window.blue.etats.state) === 'petit', 'le curseur qui approche le réveille, et la miniature sort', { reveil, etat: await sobre.evaluate(() => window.blue.etats.state) });
 
+    console.log('═══ PLUS VIVANT : L\'EXPRESSION SUIT L\'ISSUE, LE REGARD SUIT L\'ATTENTION');
+    const vif = await (await browser.newContext({ viewport: { width: 1440, height: 900 } })).newPage();
+    vif.on('pageerror', e => errs.push(String(e.message).slice(0, 200)));
+    vif.setDefaultTimeout(8000);
+    await vif.addInitScript(() => sessionStorage.setItem('atelier.blue.coucou', '1'));
+    const expression = async (pg, q, motif) => {
+      await pg.fill('#blueQ', q); await pg.press('#blueQ', 'Enter');
+      await pg.waitForFunction(m => new RegExp(m).test(([...document.querySelectorAll('#blueIle .blue-rep')].pop() || {}).textContent || '') && !document.getElementById('blueQ').disabled, motif).catch(() => {});
+      return pg.evaluate(() => { const e = window.blue.ile.engine, t = e.now(); return { badge: e.badge, secoue: e.flatUntil > t, content: e.happyUntil > t, etonne: e.dotUntil > t, annonce: (document.querySelector('#blueIle [data-r="dire"]') || {}).textContent || '' }; });
+    };
+    await vif.goto(BASE + 'verif/essai.html', { waitUntil: 'load' }); await vif.evaluate(() => window.blue.ouvrir()); await vif.waitForTimeout(500);
+    let ex = await expression(vif, 'Quel est le salaire de Madame KOFFI ?', 'rien n\'est parti');
+    chk(ex.badge === 'bang' && ex.secoue && !ex.content, 'après un échec, il secoue la tête et montre « ! », sans sourire', ex);
+    await vif.goto(BASE + 'demo/', { waitUntil: 'load' }); await vif.evaluate(() => window.blue.ouvrir()); await vif.waitForTimeout(500);
+    await vif.evaluate(() => { window.__annonces = 0; const z = document.querySelector('#blueIle [data-r="dire"]'); if (z) new MutationObserver(m => { window.__annonces += m.length; }).observe(z, { childList: true, characterData: true, subtree: true }); });
+    ex = await expression(vif, 'Quelle est la valeur totale ?', 'matériels, pour');
+    const annonces = await vif.evaluate(() => ({ n: window.__annonces, fil: document.querySelector('#blueIle [data-r="log"]').getAttribute('aria-live') }));
+    chk(ex.content && !ex.badge, 'après une réponse réussie, il est content', ex);
+    chk(annonces.n === 1 && /matériels, pour/.test(ex.annonce) && annonces.fil === null, 'la réponse est annoncée une fois, entière, aux lecteurs d\'écran ; le fil qui s\'écrit ne l\'est pas', { annonces, annonce: ex.annonce });
+    ex = await expression(vif, 'Déplace PC-02', 'Vers quel lieu');
+    chk(ex.badge === 'q' && ex.etonne, 'quand il pose une question, il montre « ? »', ex);
+    /* le curseur en haut à gauche : s'il le suivait, il regarderait en haut à gauche */
+    await vif.click('#blueQ').catch(() => {}); await vif.mouse.move(40, 20, { steps: 3 });
+    await vif.keyboard.type('quelle est la valeur', { delay: 60 });
+    const tape = await vif.evaluate(() => ({ x: +window.blue.ile.engine.lookX.toFixed(2), y: +window.blue.ile.engine.lookY.toFixed(2) }));
+    chk(tape.x > .2 && tape.y < -.15, 'pendant qu\'on tape, il regarde le champ (en bas à droite), pas le curseur', tape);
+    await vif.evaluate(() => document.documentElement.dispatchEvent(new MouseEvent('mouseleave'))); await vif.waitForTimeout(2000);
+    const dehors = await vif.evaluate(() => ({ yaw: +window.blue.ile.engine.yaw.toFixed(2), pitch: +window.blue.ile.engine.pitch.toFixed(2) }));
+    chk(Math.abs(dehors.yaw) < .3 && Math.abs(dehors.pitch) < .3, 'le curseur sorti de la fenêtre, il regarde devant lui au lieu de fixer un coin', dehors);
+
     console.log('═══ UNE APPLICATION D\'UNE SEULE PAGE : ÉCRIRE SANS RECHARGER, DÉMONTER, REMONTER');
     const spa = await (await browser.newContext({ viewport: { width: 1440, height: 900 } })).newPage();
     spa.on('pageerror', e => errs.push(String(e.message).slice(0, 200)));

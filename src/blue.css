@@ -28,6 +28,8 @@
   .blue-ile{position:fixed;top:0;left:calc(var(--blue-decalage) + (100vw - var(--blue-decalage)) / 2);transform:translateX(-50%);z-index:70;width:184px;height:0;overflow:visible;background:var(--blue-fond);color:var(--blue-texte-fort);font-family:var(--blue-police);font-size:var(--blue-t13);line-height:18px}
   .blue-clip{position:absolute;inset:0;overflow:hidden;border-radius:inherit}
   .blue-bot{position:absolute;z-index:3;pointer-events:none;opacity:0}
+  /* lu par les lecteurs d'écran, invisible à l'œil */
+  .blue-sr{position:absolute;width:1px;height:1px;margin:-1px;padding:0;overflow:hidden;clip:rect(0 0 0 0);white-space:nowrap;border:0}
   .blue-ile.sur-bot{cursor:pointer}
   /* un canevas est un élément remplacé : sans largeur CSS, `inset:0` ne l'étire pas */
   .blue-fx{position:absolute;left:0;top:0;width:100%;height:100%;pointer-events:none;z-index:2}
