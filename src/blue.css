@@ -83,7 +83,8 @@
   .blue-pri:hover{background:var(--blue-accent-survol)}
   .blue-sec{background:var(--blue-ligne);color:var(--blue-texte-fort)}
   .blue-sec:hover{background:color-mix(in srgb,var(--blue-texte-fort) 18%,var(--blue-fond))}
-  .blue-ile :is(.blue-btn,.blue-send,.blue-pill,.blue-go,.blue-input):focus-visible{outline:2px solid var(--blue-texte-fort);outline-offset:2px}
+  /* la zone de saisie n'a pas de cadre de focus (le propriétaire, 17/10/2026) : le curseur qui clignote suffit */
+  .blue-ile :is(.blue-btn,.blue-send,.blue-pill,.blue-go):focus-visible{outline:2px solid var(--blue-texte-fort);outline-offset:2px}
   .blue-pills{position:absolute;right:12px;top:0;bottom:10px;width:220px;display:flex;flex-direction:column;justify-content:center;gap:4px;padding:8px 10px;border-radius:var(--blue-rayon-carte);background:var(--blue-survol)}
   .blue-pill{display:flex;align-items:center;gap:8px;height:32px;padding:0 10px;border:1px solid var(--blue-ligne);border-radius:var(--blue-rayon);background:var(--blue-fond);color:var(--blue-texte-fort);font-family:inherit;font-size:var(--blue-t11);font-weight:500;line-height:1;text-align:left;cursor:pointer;transition:transform var(--blue-d200) var(--blue-courbe-accent),border-color var(--blue-d150)}
   .blue-pill:hover{transform:scale(1.04);border-color:var(--blue-accent)}
