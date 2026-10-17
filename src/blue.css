@@ -142,7 +142,7 @@
   @keyframes bluePoint{0%,100%{transform:scale(.82);filter:blur(.3px)}50%{transform:scale(1.18);filter:blur(1.2px)}}
   @keyframes blueTouche{from{background:color-mix(in srgb,var(--blue-ciel) 30%,transparent);box-shadow:inset 3px 0 0 var(--blue-ciel)}to{background:transparent;box-shadow:inset 3px 0 0 transparent}}
   @media (prefers-reduced-motion:reduce){
-    .blue-halo::before,.blue-point{animation:none}
+    .blue-halo::before,.blue-halo::after,.blue-point{animation:none}
     tr.blue-touche>td,.blue-touche:not(tr){animation:none;background:color-mix(in srgb,var(--blue-ciel) 22%,transparent)}
   }
   .blue-model-b{display:inline-flex;align-items:center;gap:6px;height:24px;padding:0 8px;border-radius:var(--blue-rayon);color:var(--blue-texte);font-size:var(--blue-t11);font-weight:500;line-height:1}
@@ -153,6 +153,9 @@
   .blue-input:disabled{opacity:.6}
   .blue-send{width:32px;height:32px;display:grid;place-items:center;flex:none;border:0;border-radius:var(--blue-rayon);background:var(--blue-accent);color:var(--blue-sur-accent);cursor:pointer}
   .blue-send:disabled{opacity:var(--blue-desactive)}
+  /* pendant qu'il attend, l'envoi devient « Arrêter » */
+  .blue-send.arret{background:color-mix(in srgb,var(--blue-texte-fort) 14%,var(--blue-ligne));color:var(--blue-texte-fort)}
+  .blue-send.arret:hover{background:color-mix(in srgb,var(--blue-texte-fort) 24%,var(--blue-ligne))}
   /* le dépôt */
   .blue-drop{position:absolute;left:12px;right:12px;top:0;bottom:10px;display:flex;align-items:center;gap:14px;padding:0 18px 0 220px;border-radius:var(--blue-rayon-carte);background:var(--blue-survol);transition:background var(--blue-d200)}
   .blue-drop.over{background:color-mix(in srgb,var(--blue-accent) 24%,var(--blue-survol))}

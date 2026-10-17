@@ -7,7 +7,13 @@
    outil (un chiffre) et avec l'aide (une définition), proposer une carte avant
    d'écrire, écrire, se voir agir (le halo, les lignes éclairées), se
    retrouver après un rechargement, recommencer une discussion. Avec une IA
-   simulée : rien de ce qu'un outil a lu ne part avec la question suivante. */
+   simulée : rien de ce qu'un outil a lu ne part avec la question suivante.
+   Puis, sur verif/essai.html (des outils qui se conduisent mal exprès) : un
+   outil qui échoue garde la question sur le poste, rien n'attend sans fin,
+   « Arrêter » rend la parole, une réponse en cours ne revient pas dans une
+   discussion neuve, un nombre à point n'est pas coupé. Enfin, sur la démo : un
+   coucou interrompu ne laisse rien, le clavier ne trouve qu'un arrêt quand
+   Blue est caché, et « réduire les animations » arrête tout le halo. */
 const path = require('path');
 const { spawn } = require('child_process');
 const http = require('http');
@@ -98,6 +104,90 @@ const chk = (c, lb, d) => { if (c) { ok++; console.log('  ✔ ' + lb); } else { 
     chk(partis.length === 1 && /Destinations/.test(parti) && parti.includes('organiser'), 'une question ouverte part, avec la liste des destinations', parti.slice(0, 120));
     chk(chiffre && !parti.includes(chiffre.trim()) && !/atelier \?/i.test(parti), 'ni le chiffre ni la question qui l\'a demandé ne partent avec elle', { chiffre });
     chk(/organiser cela/.test(r), 'la réponse du modèle s\'affiche', r);
+
+    console.log('═══ UN OUTIL QUI ÉCHOUE NE FAIT RIEN PARTIR, RIEN N\'ATTEND SANS FIN');
+    const essai = await (await browser.newContext({ viewport: { width: 1440, height: 900 } })).newPage();
+    essai.on('pageerror', e => errs.push(String(e.message).slice(0, 200)));
+    essai.on('dialog', d => d.accept());
+    /* un défaut doit donner un ✘, pas une vérification qui attend sans fin */
+    essai.setDefaultTimeout(8000);
+    const envois = []; let retard = 0, reponseIA = 'Je ne sais pas.';
+    await essai.route('**/__blue/etat', r => r.fulfill({ status: 200, contentType: 'application/json', body: '{"app":"Blue","ia":true}' }));
+    await essai.route('**/__blue/ia', async r => {
+      envois.push(r.request().postData() || '');
+      if (retard) await new Promise(x => setTimeout(x, retard));
+      try { await r.fulfill({ status: 200, contentType: 'application/json', body: JSON.stringify({ ok: true, texte: JSON.stringify({ reponse: reponseIA, choix: 0 }) }) }); } catch (e) { /* la page a interrompu l'appel */ }
+    });
+    await essai.goto(BASE + 'verif/essai.html', { waitUntil: 'load' });
+    await essai.evaluate(() => window.blue.ouvrir()); await essai.waitForTimeout(500);
+    const poser = async q => {
+      const n = await essai.evaluate(() => document.querySelectorAll('#blueIle .blue-rep').length);
+      try { await essai.fill('#blueQ', q); await essai.press('#blueQ', 'Enter'); } catch (e) { return { rep: '(champ bloqué)', libre: false }; }
+      await essai.waitForFunction(n => document.querySelectorAll('#blueIle .blue-rep').length > n && !document.getElementById('blueQ').disabled, n, { timeout: 12000 }).catch(() => {});
+      await essai.waitForTimeout(400);
+      return essai.evaluate(() => ({ rep: ([...document.querySelectorAll('#blueIle .blue-rep')].pop() || {}).textContent || '', libre: !document.getElementById('blueQ').disabled }));
+    };
+    let x = await poser('Quel est le salaire de Madame KOFFI ?');
+    chk(envois.length === 0 && /rien n'est parti/.test(x.rep) && x.libre, 'un outil qui marque la question privée puis échoue : elle ne part pas, Blue le dit', { envois: envois.length, x });
+    x = await poser('Un secret à garder');
+    chk(envois.length === 0 && x.libre, 'une question marquée privée par un outil qui laisse la main ne part pas', { envois: envois.length, x });
+    x = await poser('Ceci bloque tout');
+    chk(envois.length === 0 && /trop de temps/.test(x.rep) && x.libre, 'un outil qui ne répond jamais : passé son délai, Blue rend la parole', x);
+    retard = 3000;
+    x = await poser('Aidez-moi à organiser la semaine');
+    retard = 0;
+    chk(envois.length === 1 && /tarde trop/.test(x.rep) && x.libre, 'un modèle trop lent : passé son délai, Blue rend la parole', { envois: envois.length, x });
+    await essai.fill('#blueQ', 'Réponds lent').then(() => essai.press('#blueQ', 'Enter')).catch(() => {});
+    await essai.waitForSelector('#blueIle .blue-send.arret', { timeout: 3000 }).catch(() => {});
+    await essai.click('#blueIle .blue-send.arret').catch(() => {});
+    await essai.waitForTimeout(2000);
+    x = await essai.evaluate(() => ({ fil: [...document.querySelectorAll('#blueIle .blue-rep')].map(r => r.textContent), libre: !document.getElementById('blueQ').disabled, bouton: document.querySelector('#blueIle .blue-send').getAttribute('aria-label') }));
+    chk(/j'arrête/.test(x.fil[x.fil.length - 1] || '') && !x.fil.some(t => /trop tard/.test(t)) && x.libre && x.bouton === 'Envoyer', '« Arrêter » rend la parole, et la réponse tardive de l\'outil ne s\'écrit pas', x);
+
+    reponseIA = Array.from({ length: 40 }, () => 'une réponse longue').join(' ') + '.';
+    await essai.fill('#blueQ', 'Expliquez-moi encore autre chose').then(() => essai.press('#blueQ', 'Enter')).catch(() => {});
+    await essai.waitForFunction(() => /réponse longue/.test(([...document.querySelectorAll('#blueIle .blue-rep')].pop() || {}).textContent || ''), null, { timeout: 8000 }).catch(() => {});
+    await essai.click('#blueIle [data-r="neuf"]').catch(() => {});
+    await essai.waitForTimeout(2500);
+    const neuve = await essai.evaluate(() => ({ fil: document.querySelectorAll('#blueIle .blue-log > *').length, garde: (JSON.parse(sessionStorage.getItem('essai.blue.ile') || '{}').log || []).length, libre: !document.getElementById('blueQ').disabled }));
+    await essai.reload({ waitUntil: 'load' }); await essai.waitForTimeout(800);
+    neuve.apresRechargement = await essai.evaluate(() => document.querySelectorAll('#blueIle .blue-log > *').length);
+    chk(neuve.fil === 0 && neuve.garde === 0 && neuve.apresRechargement === 0 && neuve.libre, '« Nouvelle discussion » pendant une réponse : elle ne revient pas, même après rechargement', neuve);
+    await essai.evaluate(() => window.blue.ouvrir()); await essai.waitForTimeout(500);
+    reponseIA = 'Le parc vaut environ 1.500 euros. Ouvrez l\'aide pour le détail.';
+    x = await poser('Que vaut le parc ?');
+    chk(x.rep === 'Ouvrez l\'aide pour le détail.', 'un nombre à point (« 1.500 ») retire toute sa phrase, sans en laisser un morceau', x.rep);
+
+    console.log('═══ LE COUCOU, LE CLAVIER, LE MOUVEMENT RÉDUIT');
+    const coucou = await (await browser.newContext({ viewport: { width: 1440, height: 900 } })).newPage();
+    coucou.on('pageerror', e => errs.push(String(e.message).slice(0, 200)));
+    coucou.setDefaultTimeout(8000);
+    await coucou.goto(BASE + 'demo/', { waitUntil: 'load' });
+    await coucou.waitForTimeout(900 + 3000);
+    const pendantCoucou = await coucou.evaluate(() => window.blue.etats.state);
+    await coucou.keyboard.press('Escape'); await coucou.waitForTimeout(4000);
+    const apresCoucou = await coucou.evaluate(() => { const e = window.blue.ile.engine; return { etat: window.blue.etats.state, badge: e.badge, teinte: e.tintT, oy: +e.oy.toFixed(3) }; });
+    chk(pendantCoucou === 'coucou' && apresCoucou.badge === null && apresCoucou.teinte === 0 && Math.abs(apresCoucou.oy) < .05, 'un coucou interrompu ne laisse ni les trois points, ni la teinte, ni Blue décalé', { pendantCoucou, apresCoucou });
+    await coucou.evaluate(() => sessionStorage.clear()); await coucou.evaluate(() => sessionStorage.setItem('atelier.blue.coucou', '1'));
+    await coucou.reload({ waitUntil: 'load' }); await coucou.waitForTimeout(1200);
+    const arrets = new Set(); let surBouton = null;
+    for (let i = 0; i < 12; i++) {
+      await coucou.keyboard.press('Tab');
+      const a = await coucou.evaluate(() => { const a = document.activeElement; return a && a.closest('#blueIle') ? (a.dataset.r || a.id || a.className) : null; });
+      if (a) arrets.add(a);
+      if (a === 'compactO' && !surBouton) surBouton = await coucou.evaluate(() => window.blue.etats.state);
+    }
+    chk(arrets.size === 1 && arrets.has('compactO') && surBouton === 'petit', 'caché, Blue n\'est qu\'un arrêt de tabulation, qui fait sortir la miniature', { arrets: [...arrets], surBouton });
+    for (let i = 0; i < 8 && await coucou.evaluate(() => document.activeElement.dataset.r !== 'compactO'); i++) await coucou.keyboard.press('Tab');
+    const depuis = await coucou.evaluate(() => document.activeElement.dataset.r || null);
+    await coucou.keyboard.press('Enter'); await coucou.waitForTimeout(600);
+    const ouvert = await coucou.evaluate(() => ({ etat: window.blue.etats.state, focus: !!document.activeElement.closest('#blueIle .blue-v.on') }));
+    ouvert.depuis = depuis;
+    chk(depuis === 'compactO' && ouvert.etat === 'home' && ouvert.focus, 'Entrée sur ce bouton ouvre l\'île et pose le focus sur son premier geste', ouvert);
+    const calme = await (await browser.newContext({ viewport: { width: 1440, height: 900 }, reducedMotion: 'reduce' })).newPage();
+    await calme.goto(BASE + 'demo/', { waitUntil: 'load' });
+    const halo = await calme.evaluate(() => { const h = document.querySelector('.blue-halo'); return [getComputedStyle(h, '::before').animationName, getComputedStyle(h, '::after').animationName]; });
+    chk(halo.every(a => a === 'none'), 'sous « réduire les animations », aucune couche du halo ne tourne', halo);
     console.log('erreurs :', errs);
     chk(!errs.length, 'aucune erreur de script', errs);
   } finally { await browser.close(); srv.kill(); }

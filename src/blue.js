@@ -64,10 +64,15 @@
     revenir: 'Revenir à l\'accueil de {nom}',
     ouvrirNom: 'Ouvrir {nom}',
     envoyer: 'Envoyer',
+    arreter: 'Arrêter',
+    arrete: 'D\'accord, j\'arrête.',
     message: 'Votre message',
     emmene: 'Je vous emmène : {x}.',
     roleRefuse: 'Votre rôle ne permet pas : {x}. Je cherche autrement.',
+    outilEchec: 'Je n\'ai pas pu lire cela sur le poste, et rien n\'est parti. Réessayez, ou demandez autrement.',
+    tropLong: 'Cela prend trop de temps : j\'arrête là, et rien n\'est parti. Réessayez dans un instant.',
     iaMuette: 'Le service d\'IA ne répond pas. ',
+    iaLente: 'Le service d\'IA tarde trop : j\'ai arrêté. ',
     accordSurtitre: 'Intelligence artificielle',
     accordTitre: 'Envoyer votre question à un service d\'IA ?',
     accordCorps: 'Votre question, les derniers échanges de la discussion et la description des écrans partent chez un service d\'IA, hors du poste. Aucune donnée lue par {nom} ne part. Le modèle répond et propose où vous emmener ; c\'est l\'application qui ouvre l\'écran.',
@@ -84,6 +89,9 @@
     /* un coucou par session, à l'arrivée */
     coucou: true,
     application: 'cette application',
+    /* le temps laissé à un outil (et à l'aide de l'hôte), puis au modèle, avant d'arrêter (ms ; 0 : sans limite) */
+    delaiOutil: 15000,
+    delaiIA: 25000,
     destinations: [],
     raccourcis: [],
     suggestions: [],
@@ -105,6 +113,8 @@
     const cle = n => C.cle + '.' + n;
     const peut = d => !d || !C.peut || !!C.peut(d);
     const journal = (k, x) => { try { if (C.journal) C.journal(k, x); } catch (e) { } };
+    /* une attente bornée : la promesse, ou une erreur marquée `delai` au bout de `ms` (0 : sans limite) */
+    const borne = (p, ms) => { if (!(ms > 0)) return Promise.resolve(p); let t; return Promise.race([Promise.resolve(p), new Promise((ok, ko) => { t = setTimeout(() => ko(Object.assign(new Error('délai dépassé'), { delai: true })), ms); })]).finally(() => clearTimeout(t)); };
 
   const clamp = (v, a, b) => Math.max(a, Math.min(b, v));
   /* Les couleurs de l'interface viennent des jetons ; celles du personnage sont
@@ -202,6 +212,7 @@
   const ile = document.createElement('div');
   ile.id = 'blueIle'; ile.className = 'blue-ile'; ile.setAttribute('data-blue', ''); ile.setAttribute('role', 'complementary'); ile.setAttribute('aria-label', C.nom + ', le compagnon');
   const FLECHE = '<svg width="11" height="11" viewBox="0 0 12 12" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M6 10V2M2.5 5.5 6 2l3.5 3.5"/></svg>';
+  const CARRE = '<svg width="10" height="10" viewBox="0 0 10 10" aria-hidden="true"><rect x="1.5" y="1.5" width="7" height="7" rx="1.5" fill="currentColor"/></svg>';
   /* replier ou cacher (×), revenir à l'accueil (‹) : Mochi ne se ferme qu'au
      curseur qui s'éloigne ou à Échap, et son chat n'a pas de retour */
   const CROIX = '<svg width="12" height="12" viewBox="0 0 12 12" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" aria-hidden="true"><path d="M2.5 2.5l7 7M9.5 2.5l-7 7"/></svg>';
@@ -523,7 +534,7 @@
       else if (st === 'petit') { this.mode = 'compact'; this.engine.setMorph(0); }
       else if (st === 'home') { this.mode = 'expanded'; if (this.view === 'greeting') this.view = 'overview'; }
       else if (st === 'coucou') { this.mode = 'expanded'; this.view = 'greeting'; this.startGreeting(); }
-      if (st !== 'coucou' && this.greeting) { this.greeting = null; this.engine.tintT = 0; }
+      if (st !== 'coucou' && this.greeting) this.finCoucou();
       this.updateTargets(); this.render();
     },
     expand(v) { this.view = v; FSM.forceHome(); this.updateTargets(); this.render(); },
@@ -537,10 +548,14 @@
     render() {
       const ouvert = this.mode === 'expanded' && this.view !== 'greeting';
       R.head.style.opacity = ouvert ? '1' : '0'; R.content.style.opacity = ouvert ? '1' : '0'; R.compact.style.opacity = this.mode === 'compact' ? '1' : '0';
-      R.compactO.tabIndex = this.mode === 'compact' ? 0 : -1; R.compact.setAttribute('aria-hidden', this.mode === 'compact' ? 'false' : 'true');
+      /* au clavier, ce qui ne se voit pas est inerte : caché ou replié, Blue est
+         un seul arrêt de tabulation, le bouton qui l'ouvre */
+      const entree = this.mode !== 'expanded';
+      R.compactO.tabIndex = entree ? 0 : -1; R.compact.setAttribute('aria-hidden', entree ? 'false' : 'true'); R.compact.inert = !entree;
+      R.head.inert = R.content.inert = !ouvert;
       R.retour.hidden = !(ouvert && this.view !== 'overview'); R.retour.tabIndex = R.fermer.tabIndex = ouvert ? 0 : -1;
       ile.classList.toggle('ouverte', ouvert); ile.classList.toggle('repliee', this.mode === 'compact'); ile.classList.toggle('cachee', this.mode === 'hidden');
-      R.content.querySelectorAll('.blue-v').forEach(v => v.classList.toggle('on', ouvert && v.dataset.v === this.view));
+      R.content.querySelectorAll('.blue-v').forEach(v => { const on = ouvert && v.dataset.v === this.view; v.classList.toggle('on', on); v.inert = !on; });
       R.etat.textContent = agitTxt || (this.engine.state === 'thinking' ? T.reflechit : this.engine.state === 'sleeping' ? T.dort : '');
       R.drop.classList.toggle('over', !!this.fileOver);
       if (this.view === 'overview') remplir();
@@ -584,18 +599,29 @@
     discardDrop() { this.file = null; this.view = 'overview'; this.updateTargets(); this.render(); },
     /* l'accueil : le coucou de 4,6 s */
     startGreeting() {
+      this.minuteries.forEach(clearTimeout); this.minuteries = [];
       const e = this.engine; this.greeting = { t0: performance.now(), streaks: Array.from({ length: 70 }, () => ({ x: Math.random(), y: Math.random(), l: .08 + Math.random() * .2, v: 1.2 + Math.random() * 1.4 })) };
       e.state = 'idle'; e.badge = null; e.tintT = 0; e.oy = -1.2; e.sy = 1; e.sx = 1; e.es = 1; this.bs.set(10); this.bx.set(320); this.by.set(80);
-      setTimeout(() => { this.bs.springTo(60 / .6, .5, .62); }, 200);
-      setTimeout(() => e.tween('oy', [[0, 480, 'back']]), 250);
-      setTimeout(() => { e.tween('sy', [[.82, 80, 'out'], [1, 200, 'back']]); e.tween('sx', [[1.15, 80, 'out'], [1, 200, 'back']]); e.happyUntil = e.now() + .3; }, 520);
-      setTimeout(() => e.emote('greet'), 1100);
-      setTimeout(() => { e.closedUntil = 0; e.happyUntil = e.now() + .4; }, 2400);
-      setTimeout(() => { e.badge = 'dots'; }, 2720);
-      setTimeout(() => e.tween('oy', [[.12, 450, 'inOut'], [0, 600, 'inOut']]), 2400);
-      setTimeout(() => e.blink(), 3050); setTimeout(() => e.blink(), 3700);
-      setTimeout(() => { e.tintT = .72; }, 3850);
-      setTimeout(() => { if (FSM.state === 'coucou') { e.badge = null; e.tintT = 0; FSM.greetComplete(); } }, 4600);
+      this.plus(() => { this.bs.springTo(60 / .6, .5, .62); }, 200);
+      this.plus(() => e.tween('oy', [[0, 480, 'back']]), 250);
+      this.plus(() => { e.tween('sy', [[.82, 80, 'out'], [1, 200, 'back']]); e.tween('sx', [[1.15, 80, 'out'], [1, 200, 'back']]); e.happyUntil = e.now() + .3; }, 520);
+      this.plus(() => e.emote('greet'), 1100);
+      this.plus(() => { e.closedUntil = 0; e.happyUntil = e.now() + .4; }, 2400);
+      this.plus(() => { e.badge = 'dots'; }, 2720);
+      this.plus(() => e.tween('oy', [[.12, 450, 'inOut'], [0, 600, 'inOut']]), 2400);
+      this.plus(() => e.blink(), 3050); this.plus(() => e.blink(), 3700);
+      this.plus(() => { e.tintT = .72; }, 3850);
+      this.plus(() => { if (FSM.state === 'coucou') { e.badge = null; e.tintT = 0; FSM.greetComplete(); } }, 4600);
+    },
+    /* le coucou est une suite de minuteries : interrompu (Échap, le curseur qui
+       entre puis sort), elles s'annulent, et il ne laisse ni les trois points ni
+       la teinte de réflexion, ni Blue suspendu au-dessus de sa place */
+    minuteries: [],
+    plus(fn, ms) { this.minuteries.push(setTimeout(fn, ms)); },
+    finCoucou() {
+      const e = this.engine; this.minuteries.forEach(clearTimeout); this.minuteries = []; this.greeting = null;
+      if (e.state !== 'thinking') { e.badge = null; e.tintT = 0; }
+      if (e.oy !== 0 && !e.tw.oy) e.tween('oy', [[0, 240, 'out']]);
     },
     drawFx() {
       const fx = R.fx, ctx = fx.getContext('2d'), dpr = devicePixelRatio || 1, W = fx.clientWidth, H = fx.clientHeight; if (!W || !H) return;
@@ -660,7 +686,8 @@
   document.addEventListener('mousemove', e => { island.onCursor(e.clientX, e.clientY); activite(); }, { passive: true });
   document.documentElement.addEventListener('mouseleave', () => island.onCursor(-1e4, -1e4));
   wake.addEventListener('mouseenter', () => { if (FSM.state === 'hidden') FSM.set('petit'); island.inside = true; FSM.cancel(); });
-  R.fermer.addEventListener('click', () => island.collapse());
+  /* replié au clavier, le focus revient au bouton d'ouverture */
+  R.fermer.addEventListener('click', e => { island.collapse(); if (e.detail === 0) R.compactO.focus(); });
   R.retour.addEventListener('click', () => { if (island.view === 'uploading') return; if (island.view === 'choose') island.file = null; island.expand('overview'); });
   /* la miniature n'a pas de « × » : elle redevient l'onglet seule, 1,5 s après le départ du curseur */
   ile.addEventListener('mousedown', e => {
@@ -677,7 +704,15 @@
     island.cogne = true; island.h.springTo(LEVRE + 12, .2, .4);
     setTimeout(() => { island.h.springTo(LEVRE, .4, .5); island.cogne = false; }, 240);
   }, 31000);
-  R.compactO.addEventListener('keydown', e => { if ((e.key === 'Enter' || e.key === ' ') && island.mode === 'compact') { e.preventDefault(); FSM.click(); setTimeout(() => R.input.focus(), 300); } });
+  /* au clavier : atteint par la tabulation, le bouton d'ouverture fait sortir
+     la miniature tant qu'il a le focus ; Entrée ouvre l'île sur son premier geste */
+  R.compactO.addEventListener('focus', () => { if (FSM.state === 'hidden') FSM.set('petit'); if (FSM.state === 'petit') FSM.cancel(); });
+  R.compactO.addEventListener('blur', () => { if (FSM.state === 'petit' && !island.inside) FSM.after(FSM.petitToHidden, 'hidden'); });
+  R.compactO.addEventListener('keydown', e => {
+    if ((e.key !== 'Enter' && e.key !== ' ') || island.mode !== 'compact') return;
+    e.preventDefault(); FSM.click();
+    setTimeout(() => { const x = R.content.querySelector('.blue-v.on :is(button, input):not([disabled])'); if (x) x.focus(); }, 300);
+  });
   /* Échap replie l'île ouverte et cache la repliée ; une fenêtre de l'hôte
      ouverte par-dessus (C.modale, un sélecteur CSS) garde la main */
   document.addEventListener('keydown', e => {
@@ -732,6 +767,17 @@
 
   /* ---- la discussion (views/chat.ts) ---- */
   let iaOk = null;
+  /* Le tour de parole : chaque question le prend (`prendre`) ; « Nouvelle
+     discussion », « Arrêter » ou un délai dépassé le reprennent (`couper`).
+     Ce qu'un outil ou le modèle dirait ensuite pour un tour passé ne s'écrit
+     pas ; ce qu'un outil a fait (agir, noter, recharger) se dit toujours.
+     ENVOI : l'appel au modèle en cours, qu'on peut interrompre. */
+  let TOUR = 0, ENVOI = null;
+  const prendre = () => ++TOUR;
+  function couper() { TOUR++; if (ENVOI) { ENVOI.abort(); ENVOI = null; } island.engine.parle = false; penser(false); }
+  /* une ligne de Blue posée sans être écrite mot à mot, gardée hors des échanges envoyés */
+  function ligne(t) { reponseDom(t); JOURNAL.push({ k: 'a', t: t, g: [], p: 1 }); R.log.scrollTop = R.log.scrollHeight; island.updateTargets(); sauver(); }
+  function arreter() { couper(); ligne(T.arrete); }
   function bulle(t, muet) { const row = document.createElement('div'); row.className = 'blue-u'; const b = document.createElement('div'); b.className = 'blue-bulle'; b.textContent = t; row.appendChild(b); R.log.appendChild(row); chatMsgs.push('u'); R.log.scrollTop = R.log.scrollHeight; if (!muet) { JOURNAL.push({ k: 'u', t: t }); island.updateTargets(); } majNeuf(); }
   /* les amorces d'un fil vide : [texte, envoyé tel quel (1) ou posé dans le champ (0), texte posé] */
   const SUGGESTIONS = (C.suggestions || []).map(s => typeof s === 'string' ? [s, 1] : s);
@@ -743,6 +789,7 @@
   /* une discussion se recommence : le fil, ce qui attendait une réponse et ce
      que la session gardait pour l'écran suivant s'effacent */
   function nouvelle() {
+    couper();
     JOURNAL.length = 0; chatMsgs = []; R.log.innerHTML = ''; ATTENTE = null; CARTES.clear();
     majNeuf(); island.updateTargets(); sauver(); R.input.value = ''; R.input.focus();
   }
@@ -767,27 +814,41 @@
   function penser(oui) {
     const e = island.engine; e.state = oui ? 'thinking' : 'idle'; e.badge = oui ? 'dots' : null; e.tintT = oui ? .72 : 0;
     R.input.disabled = oui; R.send.disabled = oui; R.input.placeholder = oui ? T.attente : T.placeholder;
+    arretable(oui);
     if (oui) FSM.cancel(); else if (!island.inside && FSM.state === 'home') FSM.after(FSM.homeDelay, 'petit');
     island.render();
   }
+  /* pendant qu'il attend (un outil, l'aide de l'hôte, le modèle), le bouton
+     d'envoi devient « Arrêter » ; dès qu'il écrit, il redevient l'envoi */
+  function arretable(oui) {
+    R.send.disabled = R.input.disabled && !oui;
+    if (R.send.classList.contains('arret') === oui) return;
+    R.send.classList.toggle('arret', oui); R.send.innerHTML = oui ? CARRE : FLECHE; R.send.setAttribute('aria-label', oui ? T.arreter : T.envoyer);
+  }
+  R.send.addEventListener('click', e => { if (!R.send.classList.contains('arret')) return; e.preventDefault(); FSM.userInteracted(); arreter(); });
   /* la réponse s'écrit mot à mot ; pendant l'attente, une seule animation, celle
      de Blue ; `gestes` sont des liens ; `apres(r)` s'exécute une fois tout écrit,
      sur l'élément de la réponse ; `attente`, le temps qu'il réfléchit avant
      d'écrire ; `prive`, une réponse qui touche aux données de l'hôte : elle ne
-     partira pas avec les échanges envoyés à l'IA */
+     partira pas avec les échanges envoyés à l'IA. Elle appartient au tour en
+     cours : si le tour change, elle s'arrête là. */
   function repondre(text, gestes, apres, attente, prive) {
+    const tour = TOUR, vivant = () => tour === TOUR;
     penser(true);
     const start = calme() ? 20 : (attente || 160);
     setTimeout(() => {
+      if (!vivant()) return;
+      arretable(false);
       const r = document.createElement('div'); r.className = 'blue-rep'; R.log.appendChild(r); const mots = text.split(' '); let i = 0;
       island.engine.parle = true; island.engine.state = 'idle'; island.engine.badge = null;
       const suite = () => {
+        if (!vivant()) { r.remove(); return; }
         i = Math.min(mots.length, i + 1 + Math.floor(Math.random() * 2)); r.textContent = mots.slice(0, i).join(' '); R.log.scrollTop = R.log.scrollHeight;
         if (i < mots.length) { setTimeout(suite, calme() ? 5 : 28 + Math.random() * 40); return; }
         island.engine.parle = false;
         poserGestes(r, gestes);
         chatMsgs.push('a'); JOURNAL.push(prive ? { k: 'a', t: text, g: gestes || [], p: 1 } : { k: 'a', t: text, g: gestes || [] }); penser(false); island.updateTargets(); island.engine.emote('happy'); majNeuf();
-        if (apres) setTimeout(() => apres(r), calme() ? 0 : 500);
+        if (apres) setTimeout(() => { if (vivant()) apres(r); }, calme() ? 0 : 500);
       };
       suite();
     }, start);
@@ -804,26 +865,34 @@
     e.preventDefault(); const t = R.input.value.trim(); if (!t) return; R.input.value = '';
     if (EFFACER.test(t)) { nouvelle(); return; }
     bulle(t); FSM.userInteracted();
+    const tour = prendre(), vivant = () => tour === TOUR, suivi = {};
+    /* un outil qui a pris la question sans rien dire (il a seulement ouvert un
+       écran) rend la parole */
+    const libere = () => { if (vivant() && !suivi.repondu) penser(false); };
     penser(true);
     /* D'abord les outils de l'hôte, sur le poste : une réponse attendue (un
        outil qui a posé une question), puis chaque outil dans l'ordre ; le
-       premier qui répond garde la main. Un outil qui échoue laisse la main aux
-       suivants et à l'aide. */
-    const ctx = contexte(t);
+       premier qui répond garde la main. Un outil qui échoue ou dépasse son
+       délai garde la question sur le poste : elle ne part pas vers l'IA. */
+    const ctx = contexte(t, tour, suivi);
+    let echec = null;
     try {
       if (ATTENTE) {
         const f = ATTENTE; ATTENTE = null;
         if (RENONCE.test(plat(t).trim())) { prive(); repondre(T.renonce, null, null, 200, true); return; }
-        if (await f(t, ctx)) return;
+        if (await borne(f(t, ctx), C.delaiOutil)) return libere();
       }
-      for (const outil of C.outils || []) { if (outil && outil.essayer && await outil.essayer(t, ctx)) return; }
-    } catch (err) { if (racine.console) console.warn('[Blue] un outil a échoué :', err); }
+      for (const outil of C.outils || []) { if (!vivant()) return; if (outil && outil.essayer && await borne(outil.essayer(t, ctx), C.delaiOutil)) return libere(); }
+    } catch (err) { echec = err; if (racine.console) console.warn('[Blue] un outil a échoué :', err); }
+    if (!vivant()) return;
+    if (echec) { prive(); couper(); repondre(echec.delai ? T.tropLong : T.outilEchec, null, null, 200, true); return; }
     /* Puis ce que l'hôte sait de lui-même : exact, immédiat, et rien ne quitte
-       le poste. L'IA ne reçoit que ce que l'aide ne couvre pas, avec l'accord. */
-    const l = await local(t);
+       le poste. L'IA ne reçoit que ce que l'aide ne couvre pas, avec l'accord,
+       et jamais une question marquée privée. */
+    const l = await local(t); if (!vivant()) return;
     if (l.sur) { repondre(l.texte, l.gestes, null, 520); return; }
-    if (iaOk === null) { try { iaOk = !!(C.ia && (C.ia.dispo ? await C.ia.dispo() : C.ia.appeler)); } catch (err) { iaOk = false; } R.modelTxt.textContent = iaOk ? T.modele + (C.ia.nom ? ' · ' + C.ia.nom : '') : T.modele; }
-    if (iaOk) { if (await accord()) { await guider(t); return; } penser(false); if (C.chercher) { chercher(t); return; } }
+    if (iaOk === null) { try { iaOk = !!(C.ia && (C.ia.dispo ? await borne(C.ia.dispo(), C.delaiOutil) : C.ia.appeler)); } catch (err) { iaOk = false; } R.modelTxt.textContent = iaOk ? T.modele + (C.ia.nom ? ' · ' + C.ia.nom : '') : T.modele; if (!vivant()) return; }
+    if (iaOk && !privee()) { if (await accord()) { if (vivant()) await guider(t, tour); return; } if (!vivant()) return; penser(false); if (C.chercher) { chercher(t); return; } }
     repondre(l.texte, l.gestes, null, 520);
   });
 
@@ -841,15 +910,17 @@
   const RENONCE = /^(non|annule\w*|laisse\w*|stop|rien|tant pi)\b/;
   const EFFACER = /^(nouvelle discussion|nouveau|efface\w*( tout| la discussion| le fil)?|recommence\w*|clear|reset)\s*[.!]?$/i;
   const CLES = DEST.map(d => String(d.mots || '').split(/\s+/).filter(Boolean).map(m => plat(m.replace(/\*$/, '')).trim() + (/\*$/.test(m) ? '*' : '')));
+  /* lue une fois, dans le délai des outils ; une aide qui n'a pas pu se lire se
+     relit à la question suivante */
   let SAVOIR = null;
-  async function savoir() {
-    if (SAVOIR) return SAVOIR;
-    SAVOIR = { faq: [], voc: [] };
-    try {
-      const k = C.connaissances ? (await C.connaissances()) || {} : {};
-      SAVOIR.faq = (k.faq || []).map(f => ({ q: f.q, r: f.r, liens: f.liens || [] }));
-      SAVOIR.voc = (k.vocabulaire || []).map(v => ({ terme: v.terme, nom: v.nom || v.terme, r: v.r || v.definition || '', formes: [v.terme].concat(v.formes || []).filter(Boolean).map(plat) }));
-    } catch (e) { }
+  function savoir() {
+    if (!SAVOIR) SAVOIR = (async () => {
+      const k = C.connaissances ? (await borne(C.connaissances(), C.delaiOutil)) || {} : {};
+      return {
+        faq: (k.faq || []).map(f => ({ q: f.q, r: f.r, liens: f.liens || [] })),
+        voc: (k.vocabulaire || []).map(v => ({ terme: v.terme, nom: v.nom || v.terme, r: v.r || v.definition || '', formes: [v.terme].concat(v.formes || []).filter(Boolean).map(plat) }))
+      };
+    })().catch(() => { SAVOIR = null; return { faq: [], voc: [] }; });
     return SAVOIR;
   }
   /* un lien d'une réponse de l'aide prend le libellé de la destination, et suit son droit */
@@ -898,9 +969,13 @@
   const SYSTEME = 'Tu es {nom}, le compagnon de {application}. Tu aides la personne à se servir de l\'application : où trouver une chose, comment faire un geste, ce que veut dire un terme. Tu t\'appuies uniquement sur la description des écrans et les extraits de l\'aide qu\'on te donne ; n\'invente aucun écran, menu, bouton ni règle. Si la réponse n\'y est pas, dis simplement que tu ne sais pas et propose l\'écran le plus proche. Nomme un écran par son nom, jamais par son numéro dans la liste. Tu n\'as accès à aucune donnée de l\'application : ne cite jamais un montant, un nombre ni un numéro ; si on te le demande, dis où le lire. Tu vouvoies, en français, chaleureux et bref (deux ou trois phrases), sans mise en forme (ni astérisques, ni listes, ni titres) et sans tiret cadratin. Tu réponds uniquement en JSON : {"reponse": "ta réponse", "choix": n}, n étant le numéro de l\'écran le plus utile pour la demande, ou 0 si aucun ne l\'est.';
   const CADRATIN = String.fromCharCode(0x2014);
   /* aucun montant ni numéro ne vient du modèle : une phrase qui porte un nombre
-     de trois chiffres ou plus est retirée de sa réponse avant affichage */
-  function sansChiffres(s) { return (s.replace(/\s*\((l')?(écran|destination)s? ?n?°? ?\d+\)/gi, '').match(/[^.!?]+[.!?]*/g) || []).filter(p => !/\d[\d\s.,]*\d[\d\s.,]*\d/.test(p)).join(' ').replace(/\s+/g, ' ').trim(); }
-  async function guider(t) {
+     de trois chiffres ou plus est retirée de sa réponse avant affichage ; un
+     point ou une virgule entre deux chiffres (« 1.500 ») ne coupe pas la phrase */
+  function sansChiffres(s) { return (s.replace(/\s*\((l')?(écran|destination)s? ?n?°? ?\d+\)/gi, '').match(/(?:\d[.,]\d|[^.!?])+[.!?]*/g) || []).filter(p => !/\d[\d\s.,]*\d[\d\s.,]*\d/.test(p)).join(' ').replace(/\s+/g, ' ').trim(); }
+  async function guider(t, tour) {
+    const vivant = () => tour === TOUR;
+    /* la seule porte vers le modèle : une question marquée privée ne la passe pas */
+    if (privee()) { const l = await local(t); if (vivant()) repondre(l.texte, l.gestes, null, 300, true); return; }
     penser(true);
     const liste = DEST.map((a, i) => (i + 1) + '. ' + a.libelle + ' : ' + (a.description || '')).join('\n');
     const m = await trouver(t);
@@ -909,12 +984,15 @@
     const avant = JOURNAL.filter(e => !e.p).slice(-6).map(e => (e.k === 'u' ? 'Utilisateur : ' : C.nom + ' : ') + e.t).join('\n');
     const systeme = ((C.ia && C.ia.systeme) || SYSTEME).replace(/\{nom\}/g, C.nom).replace(/\{application\}/g, C.application);
     let r = null, erreur = null;
+    const envoi = ENVOI = new AbortController();
     try {
-      r = await C.ia.appeler([
+      r = await borne(C.ia.appeler([
         { role: 'system', content: systeme },
         { role: 'user', content: 'Destinations (les écrans) :\n' + liste + (extraits ? '\n\nExtraits de l\'aide :\n' + extraits : '') + (avant ? '\n\nÉchanges précédents :\n' + avant : '') + '\n\nDemande : ' + t.slice(0, 400) }
-      ], { json: true, quoi: C.nom + ' · discussion' });
-    } catch (err) { erreur = err; }
+      ], { json: true, quoi: C.nom + ' · discussion', signal: envoi.signal }), C.delaiIA);
+    } catch (err) { erreur = err; envoi.abort(); }
+    if (ENVOI === envoi) ENVOI = null;
+    if (!vivant()) return;
     const n = r && Number.isInteger(r.choix) ? r.choix : 0;
     const a = (!erreur && n >= 1 && n <= DEST.length) ? DEST[n - 1] : null;
     const texte = r && typeof r.reponse === 'string' ? sansChiffres(r.reponse.split(CADRATIN).map(x => x.trim()).join(', ').replace(/\*+/g, '')).slice(0, 700) : '';
@@ -923,8 +1001,8 @@
       if (!permis(a)) { repondre(T.roleRefuse.replace('{x}', a.libelle), null, () => chercher(t)); return; }
       repondre(T.emmene.replace('{x}', a.libelle), [[a.libelle, a.url]], () => { agit(T.ouvre, {}); aller(a.url); }); return;
     }
-    const l = await local(t);
-    repondre((erreur ? T.iaMuette : '') + l.texte, l.gestes, null);
+    const l = await local(t); if (!vivant()) return;
+    repondre((erreur ? (erreur.delai ? T.iaLente : T.iaMuette) : '') + l.texte, l.gestes, null);
   }
 
   /* ---- les outils de l'hôte ----
@@ -932,6 +1010,8 @@
      la question (et répondu par ctx), faux pour laisser la main. C'est ainsi que
      Blue lit les données de l'hôte (un chiffre, une fiche) et agit sur elles :
      toute écriture passe par une carte que la personne coche et confirme.
+     `essayer` a `delaiOutil` pour se décider ; passé ce délai, ou s'il lève
+     une erreur, la question reste sur le poste et Blue le dit.
 
      ctx : texte, plat, mots, aplatir(s), motsPleins(s), vides,
      repondre(texte, { gestes, apres, attente, prive }),
@@ -947,21 +1027,27 @@
   let ATTENTE = null, nCartes = 0;
   const CARTES = new Map();
   function prive() { for (let i = JOURNAL.length - 1; i >= 0; i--) if (JOURNAL[i].k === 'u') { JOURNAL[i].p = 1; return; } }
-  function contexte(t) {
+  /* la dernière question est-elle marquée privée ? */
+  function privee() { for (let i = JOURNAL.length - 1; i >= 0; i--) if (JOURNAL[i].k === 'u') return !!JOURNAL[i].p; return false; }
+  /* le contexte d'un outil appartient au tour de sa question : passé ce tour,
+     ce que l'outil dirait (repondre, choix, carte, attendre) est ignoré ;
+     `suivi.repondu` dit qu'il a répondu */
+  function contexte(t, tour, suivi) {
+    const vivant = () => tour === TOUR, dit = () => { if (suivi) suivi.repondu = true; return vivant(); };
     const ctx = {
       texte: t, plat: plat(t), mots: jetons(t), nom: C.nom, textes: T,
       /* la normalisation de Blue, pour qu'un outil lise une phrase comme lui :
          minuscules, sans accents, sans pluriel ; et ses mots pleins */
       aplatir: plat, motsPleins: jetons, vides: VIDES,
-      repondre: (texte, op) => { op = op || {}; repondre(texte, op.gestes, op.apres, op.attente == null ? 300 : op.attente, !!op.prive); return true; },
+      repondre: (texte, op) => { if (!dit()) return true; op = op || {}; repondre(texte, op.gestes, op.apres, op.attente == null ? 300 : op.attente, !!op.prive); return true; },
       prive: prive,
       peut: peut,
-      attendre: fn => { ATTENTE = fn; },
-      choix: op => choix(op),
-      carte: op => carte(op),
+      attendre: fn => { if (vivant()) ATTENTE = fn; },
+      choix: op => dit() ? choix(op) : true,
+      carte: op => dit() ? carte(op) : true,
       agir: (q, s) => agit(q, s),
       noter: (texte, gestes) => { JOURNAL.push({ k: 'a', t: texte, g: gestes || [], p: 1 }); sauver(); },
-      recharger: op => { op = op || {}; sauver(); try { if (op.annonce && C.annonce) C.annonce(op.annonce); } catch (e) { } agit(op.agit || T.agit, { ids: op.ids || [] }); location.reload(); },
+      recharger: op => { dit(); op = op || {}; sauver(); try { if (op.annonce && C.annonce) C.annonce(op.annonce); } catch (e) { } agit(op.agit || T.agit, { ids: op.ids || [] }); location.reload(); },
       definition: async () => (await trouver(t)).voc || null,
       aller: aller,
       journal: journal
@@ -997,7 +1083,8 @@
       const [k, i] = c.dataset.choix.split(':'), op = CARTES.get(k); if (!op) return; FSM.userInteracted();
       CARTES.delete(k); c.parentElement.querySelectorAll('button').forEach(x => { x.disabled = true; }); c.classList.add('pris');
       const val = op.options[+i]; bulle(val); prive();
-      try { await op.choisir(val, +i, contexte(val)); } catch (err) { repondre(T.echec + (err && err.message || err), null, null, 120, true); }
+      const tour = prendre();
+      try { await op.choisir(val, +i, contexte(val, tour)); } catch (err) { if (tour === TOUR) repondre(T.echec + (err && err.message || err), null, null, 120, true); }
       return;
     }
     const b = e.target.closest('[data-ok],[data-non]'); if (!b) return; FSM.userInteracted();
@@ -1006,7 +1093,7 @@
     const ids = [...boite.querySelectorAll('input[type=checkbox]:checked')].map(x => op.items[+x.dataset.i].id);
     if (!ids.length) { repondre(T.cocher, null, null, 80, true); return; }
     CARTES.delete(k); fige(boite, T.enregistrement);
-    try { await op.appliquer(ids, contexte('')); } catch (err) { agit(''); repondre(T.echec + (err && err.message || err) + '.', null, null, 120, true); }
+    try { await op.appliquer(ids, contexte('', prendre())); } catch (err) { agit(''); repondre(T.echec + (err && err.message || err) + '.', null, null, 120, true); }
   });
 
   /* ---- Blue agit : le halo et le point ----
@@ -1081,7 +1168,7 @@
       nom: nom || 'IA',
       dispo: async () => { try { const r = await fetch(etat || url.replace(/\/ia$/, '/etat'), { cache: 'no-store' }); return r.ok && !!(await r.json()).ia; } catch (e) { return false; } },
       appeler: async (messages, op) => {
-        const r = await fetch(url, { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ messages: messages, json: !!(op && op.json) }) });
+        const r = await fetch(url, { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ messages: messages, json: !!(op && op.json) }), signal: op && op.signal });
         const o = await r.json().catch(() => ({}));
         if (!r.ok || !o.ok) throw new Error(o.erreur || ('relais ' + r.status));
         if (!(op && op.json)) return o.texte;

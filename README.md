@@ -15,7 +15,7 @@ C'est un produit à part entière, dans l'esprit de Mochi, le compagnon de Couco
 node serveur.js
 ```
 
-Puis ouvrir http://localhost:8094/demo/. La démo est un petit inventaire de matériel inventé. Approchez le curseur du centre du bord haut, cliquez, puis demandez :
+Puis ouvrir http://localhost:8094/demo/. La démo est un petit inventaire de matériel inventé. Approchez le curseur du centre du bord haut, cliquez (au clavier : Tab jusqu'à « Ouvrir Blue », puis Entrée), puis demandez :
 
 - « quelle est la valeur totale ? » (un outil lit un chiffre chez l'hôte) ;
 - « c'est quoi la valeur ? » (l'aide de l'hôte) ;
@@ -62,7 +62,8 @@ Le dossier `assets/` doit être servi ; `assets` dit où, relativement à la pag
 | `connaissances()` | L'aide : `{ faq: [{ q, r, liens }], vocabulaire: [{ terme, nom, r, formes }] }`. |
 | `outils` | Ce qu'il sait faire chez l'hôte (ci-dessous). |
 | `depot` | Un fichier déposé sur lui : `{ accepte(f), libelle, sous, droit, recevoir(f), ouvrir(f) }`. |
-| `ia` | Le modèle : `{ nom, dispo(), appeler(messages, { json }), accord(), systeme }`, ou `Blue.relais(url)`. |
+| `ia` | Le modèle : `{ nom, dispo(), appeler(messages, { json, signal }), accord(), systeme }`, ou `Blue.relais(url)`. `signal` interrompt l'appel (« Arrêter », « Nouvelle discussion »). |
+| `delaiOutil`, `delaiIA` | Le temps laissé à un outil (et à l'aide), puis au modèle, en millisecondes (15 000 et 25 000 ; 0 : sans limite). Passé ce temps, Blue rend la parole et le dit. |
 | `peut(droit)` | Les droits de la personne : une action qu'elle n'a pas n'est pas offerte. |
 | `aller(url)`, `chercher(texte)`, `journal(type, texte)`, `annonce(message)`, `confirmer(o)` | Les gestes de l'hôte : naviguer, chercher partout, tracer, dire un message après un rechargement, ouvrir un dialogue. |
 | `modale` | Un sélecteur : quand une fenêtre de l'hôte est ouverte, Échap est à elle. |
@@ -72,7 +73,7 @@ Le dossier `assets/` doit être servi ; `assets` dit où, relativement à la pag
 
 ### Les outils : ce qui en fait un agent
 
-Un outil est un objet `{ nom, essayer(texte, ctx) }`. Blue le consulte avant l'aide et l'IA ; `essayer` rend vrai s'il prend la question. Le contexte `ctx` lui donne :
+Un outil est un objet `{ nom, essayer(texte, ctx) }`. Blue le consulte avant l'aide et l'IA ; `essayer` rend vrai s'il prend la question. S'il lève une erreur ou dépasse `delaiOutil`, la question reste sur le poste : elle ne part jamais vers l'IA, et Blue dit qu'il n'a pas pu. Pendant qu'il attend, le bouton d'envoi devient « Arrêter » ; ce qu'un outil dirait après « Arrêter » ou « Nouvelle discussion » ne s'écrit pas, ce qu'il a fait (`agir`, `noter`, `recharger`) se dit toujours. Le contexte `ctx` lui donne :
 
 - `repondre(texte, { gestes, prive })` : répondre (des `gestes` sont des liens `[libellé, url]`) ;
 - `prive()` : la question touche aux données et ne partira jamais vers l'IA ;
@@ -119,7 +120,7 @@ Toutes ses couleurs, tailles, rayons et durées sont des variables `--blue-*` (`
 
 `serveur.js` relaie les questions vers Mistral (`/__blue/ia`) ; la clé reste sur le serveur, dans la variable `BLUE_IA_CLE` ou le fichier `~/.blue/ia.cle`, **jamais dans ce dépôt**. Côté page : `ia: Blue.relais('/__blue/ia')`.
 
-Ce que le modèle reçoit : la question, la liste des destinations avec leurs descriptions, les extraits de l'aide qui y répondent et les derniers échanges **non privés**. Ce qu'il rend : un texte, dont toute phrase portant un nombre de trois chiffres ou plus est retirée, et un numéro de destination, que Blue vérifie dans sa liste. Il ne choisit ni n'écrit rien chez l'hôte.
+Ce que le modèle reçoit : la question, la liste des destinations avec leurs descriptions, les extraits de l'aide qui y répondent et les derniers échanges **non privés**. Une question marquée privée ne part jamais, même si l'outil qui l'a marquée a échoué. Ce qu'il rend : un texte, dont toute phrase portant un nombre de trois chiffres ou plus est retirée, et un numéro de destination, que Blue vérifie dans sa liste. Il ne choisit ni n'écrit rien chez l'hôte.
 
 ## Le dépôt
 
@@ -131,6 +132,7 @@ outils-image/         l'image d'origine (Blue.png) et les outils qui en tirent a
 demo/                 une application fictive pour l'essayer
 serveur.js            le serveur de démonstration et le relais d'IA, sans dépendance
 verif/verif.cjs       la vérification (Playwright, Chrome)
+verif/essai.html      une page nue dont les outils se conduisent mal exprès
 ```
 
 ## Vérifier
@@ -140,7 +142,7 @@ npm install
 npm run verif
 ```
 
-18 contrôles sur la démo : l'arrivée, un chiffre, une définition, la carte avant d'écrire, l'écriture, le halo, les lignes éclairées, le retour après rechargement, la nouvelle discussion, et avec une IA simulée, rien de ce qu'un outil a lu ne part.
+29 contrôles. Sur la démo : l'arrivée, un chiffre, une définition, la carte avant d'écrire, l'écriture, le halo, les lignes éclairées, le retour après rechargement, la nouvelle discussion, et avec une IA simulée, rien de ce qu'un outil a lu ne part. Sur `verif/essai.html` : un outil qui échoue garde la question sur le poste, un outil ou un modèle trop lent rend la parole, « Arrêter » aussi, une réponse en cours ne revient pas dans une discussion neuve, un nombre à point n'est pas coupé. Puis un coucou interrompu, le clavier (un seul arrêt quand Blue est caché) et « réduire les animations ».
 
 ## La suite
 

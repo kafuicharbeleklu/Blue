@@ -1,0 +1,35 @@
+<!doctype html>
+<html lang="fr">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Blue · page d'essai</title>
+<link rel="stylesheet" href="../src/blue.css">
+</head>
+<body>
+<!-- Une page nue pour verif.cjs, avec des outils qui se conduisent mal exprès :
+     « salaire » : l'outil marque la question privée, puis échoue ;
+     « secret » : il la marque privée, puis laisse la main ;
+     « bloque » : il ne répond jamais ;
+     « lent » : il répond après 1,5 s (pour « Arrêter »).
+     Les délais sont courts pour que la vérification n'attende pas. -->
+<script src="../src/blue.js"></script>
+<script>
+  window.blue = Blue.monter({
+    assets: '../assets/',
+    cle: 'essai.blue',
+    coucou: false,
+    application: 'une page d\'essai',
+    delaiOutil: 2500,
+    delaiIA: 1500,
+    ia: Blue.relais('/__blue/ia', '/__blue/etat', 'Essai'),
+    outils: [
+      { nom: 'échoue', essayer(t, ctx) { if (!/ salaire /.test(ctx.plat)) return false; ctx.prive(); throw new Error('lecture impossible'); } },
+      { nom: 'privé', essayer(t, ctx) { if (!/ secret /.test(ctx.plat)) return false; ctx.prive(); return false; } },
+      { nom: 'bloque', essayer(t, ctx) { return / bloque /.test(ctx.plat) ? new Promise(() => {}) : false; } },
+      { nom: 'lent', essayer(t, ctx) { return / lent /.test(ctx.plat) ? new Promise(ok => setTimeout(() => ok(ctx.repondre('trop tard')), 1500)) : false; } }
+    ]
+  });
+</script>
+</body>
+</html>
