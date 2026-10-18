@@ -133,8 +133,10 @@
 
   /* ---- les images de Blue ---- */
   const img = n => { const i = new Image(); i.src = C.assets + n + '.png'; return i; };
-  const IMG = img('corps'), IMG_E = img('enveloppe'), IMG_P = img('petales');
-  const IMG_Y = { g: { S: img('oeil-g-S'), I: img('oeil-g-I'), L: img('oeil-g-L') }, d: { S: img('oeil-d-S'), I: img('oeil-d-I'), L: img('oeil-d-L') } };
+  /* le corps sans son visage (outils-image/vierge-blue.py) : ses vrais yeux,
+     sourcils et bouche y sont reposés de face, et suivent la tête qui tourne */
+  const IMG = img('corps-vierge'), IMG_E = img('enveloppe'), IMG_P = img('petales');
+  const IMG_Y = { g: { S: img('oeil-g-S'), I: img('oeil-g-I') }, d: { S: img('oeil-d-S'), I: img('oeil-d-I') } };
   const prete = i => i.complete && i.naturalWidth > 0;
   /* Mesures dans l'image (1254 × 1254) : le cadre du corps au-dessus de son
      ombre, l'ancre du dessin, le disque du corps ajusté par decoupe-blue.py, et
@@ -153,12 +155,19 @@
      les yeux ouverts étaient les vrais pixels, les sourcils ne bougeaient pas et
      la bouche n'était qu'un aplat posé par-dessus. */
   const SOURCILS = [{ nom: 'g', x0: 497, y0: 463, w: 90, h: 68, cx: 541.5, cy: 496.5 }, { nom: 'd', x0: 753, y0: 370, w: 137, h: 63, cx: 821, cy: 401 }];
-  const IMG_S = { g: img('sourcil-g'), gL: img('sourcil-g-L'), d: img('sourcil-d'), dL: img('sourcil-d-L') };
+  const IMG_S = { g: img('sourcil-g'), d: img('sourcil-d') };
   const BOUCHE = { cx: 720, cy: 673, L: { x0: 665, y0: 639, w: 111, h: 69 },
     x: [-43, -41, -39, -37, -35, -33, -31, -29, -27, -25, -23, -21, -19, -17, -15, -13, -11, -9, -7, -5, -3, -1, 1, 3, 5, 7, 9, 11, 13, 15, 17, 19, 21, 23, 25, 27, 29, 31, 33, 35, 37, 39, 41, 43],
     haut: [0.5, -1.5, -1.5, -1.5, -1.5, -1.5, -1.5, -1.5, -1.5, -1.5, -1.5, -1.5, -1.5, -1.5, -1.5, -1.5, -1.5, -1.5, -2.5, -2.5, -2.5, -3.5, -3.5, -4.5, -4.5, -5.5, -6.5, -6.5, -7.5, -8.5, -9.5, -10.5, -10.5, -12.5, -13.5, -14.5, -15.5, -16.5, -17.5, -19.5, -20.5, -21.5, -22.5, -21.5],
     bas: [5.5, 8.5, 10.5, 11.5, 13.5, 14.5, 16.5, 17.5, 18.5, 18.5, 19.5, 20.5, 20.5, 21.5, 21.5, 21.5, 22.5, 22.5, 22.5, 22.5, 22.5, 21.5, 21.5, 21.5, 20.5, 20.5, 19.5, 18.5, 18.5, 17.5, 16.5, 15.5, 13.5, 12.5, 10.5, 8.5, 7.5, 4.5, 2.5, -0.5, -3.5, -7.5, -11.5, -19.5] };
-  const IMG_BL = img('bouche-L');
+  /* Le visage de face : dans l'image, Blue est de trois quarts, le visage
+     décalé vers sa gauche et penché de 14,85° (la pente de la ligne des yeux,
+     de (579, 620) à (828, 554)). Ses traits, pris autour de leur centre
+     (FACE), sont redressés (FACE.angle) et posés au centre de la sphère
+     (FACE.cible) ; la tête qui tourne les déplace sur la sphère et les
+     resserre un peu de côté. Le propriétaire (18/10/2026) : « il ne bouge pas
+     la tête, et n'est pas face à l'utilisateur mais regarde sur le côté ». */
+  const FACE = { x: 703.5, y: 587, angle: Math.atan2(620 - 554, 828 - 579), cible: { x: 646, y: 572 }, tourne: 100, hoche: 60 };
   /* L'enveloppe ondulée se compose hors écran à l'échelle de l'image, en bandes
      entières : des bandes à l'échelle de l'écran se recouvraient d'un pixel et
      rayaient le ruban translucide. */
@@ -392,6 +401,11 @@
       if (this.morph > .01) { cd = Math.max(cd, .3 * this.morph); cg = Math.max(cg, .25 * this.morph); }
       if (this.chewUntil > t || this.slot > .01) { cd = .12 + Math.sin(14 * t) * .1; cg = .1 - Math.sin(14 * t) * .1; }
       if (!vif && !sleeping) { cd = -.26; cg = -.14; }
+      /* il mange : pendant qu'il garde un fichier qu'on lui a donné, il mâche,
+         la bouche qui s'ouvre et se ferme, les nageoires qui frétillent ; le
+         propriétaire (18/10/2026) : « pendant le glisser-déposer, c'est le fait
+         de manger avec la bouche que je cherche » */
+      if (this.mange && vif) { cd = .12 + Math.sin(t * 7) * .12; cg = .08 - Math.sin(t * 7) * .12; }
       const wn = 2 * Math.PI / .55, zn = .5;
       na.vd += (wn * wn * (cd - na.d) - 2 * zn * wn * na.vd) * dt; na.d += na.vd * dt;
       na.vg += (wn * wn * (cg - na.g) - 2 * zn * wn * na.vg) * dt; na.g += na.vg * dt;
@@ -413,12 +427,13 @@
       if (this.grinUntil > t) { cb.o = 1; cb.c = .85; cb.l = 1.4; cb.d = 1; cs.y -= 5; }
       if (this.happyUntil > t || this.state === 'finished') { cb.c = Math.max(cb.c, .5); cb.l = Math.max(cb.l, 1.12); cs.y -= 3; }
       if (this.dotUntil > t) { cb.o = .75; cb.l = .6; cb.c = 0; cs.y -= 8; }
-      if (this.morph > .01) { cb.o = Math.max(cb.o, this.morph * .9); cb.l = Math.min(cb.l, 1 - this.morph * .25); cs.y -= 6 * this.morph; }
+      /* un fichier qu'on approche : il ouvre grand la bouche, gourmand */
+      if (this.morph > .01) { cb.o = Math.max(cb.o, this.morph * 1.9); cb.l = Math.max(cb.l, 1 + this.morph * .1); cs.y -= 8 * this.morph; }
+      if (this.mange) { const m = Math.abs(Math.sin(t * 5.5)); cb.o = Math.max(cb.o, .05 + 1.35 * m * m); cb.l = 1 + .1 * m; cb.c = Math.max(cb.c, .25); cb.d = .9; cs.y -= 2; }
       if (this.slot > .01) cb.o = Math.max(cb.o, Math.min(1, this.slot * 1.8));
       if (this.chewUntil > t) { cb.o = .25 + .2 * Math.sin(14 * t); cb.l = 1 + .08 * Math.sin(14 * t); }
       if (this.closedUntil > t && !sleeping) { cb.o = Math.max(cb.o, .9); cb.l = .8; }
       /* elle s'ouvre à chaque groupe de mots qui s'écrit, et se referme entre eux */
-      if (this.parle) cb.o = Math.max(cb.o, .08 + .34 * Math.exp(-(t - (this.syllabe || 0)) * 25));
       cs.y += (1 - this.open) * 3;
       const k3 = 1 - Math.pow(.0005, dt), k4 = 1 - Math.pow(.002, dt);
       for (const p in cb) this.bouche[p] += (cb[p] - this.bouche[p]) * k3;
@@ -477,15 +492,20 @@
        est agacé. */
     visage(ctx, R, t) {
       const kindTous = this.eyesKind(t), yaw = this.yaw, pitch = this.pitch, open = this.open, es = this.es, k = R * 2.28 / 610;
+      /* la tête : les traits restent sur la sphère, redressés, déplacés et un peu resserrés par le regard */
+      ctx.save();
+      ctx.beginPath(); ctx.arc((DISQUE.x - ANCRE.x) * k, (DISQUE.y - ANCRE.y) * k, DISQUE.r * k * .97, 0, Math.PI * 2); ctx.clip();
+      ctx.translate((FACE.cible.x - ANCRE.x + yaw * FACE.tourne) * k, (FACE.cible.y - ANCRE.y - pitch * FACE.hoche) * k);
+      ctx.rotate(FACE.angle + yaw * .04); ctx.scale(1 - Math.abs(yaw) * .14, 1 - Math.abs(pitch) * .1);
+      ctx.translate(-(FACE.x - ANCRE.x) * k, -(FACE.y - ANCRE.y) * k);
       YEUX.forEach((e, i) => {
-        const im = IMG_Y[e.nom]; if (!(prete(im.S) && prete(im.I) && prete(im.L))) return;
+        const im = IMG_Y[e.nom]; if (!(prete(im.S) && prete(im.I))) return;
         const kind = this.clinUntil > t && i === this.clinOeil && (kindTous === 'pill' || kindTous === 'dot') ? 'clin' : kindTous;
         const X = (e.cx - ANCRE.x) * k, Y = (e.cy - ANCRE.y) * k, rx = e.rx * k, ry = e.ry * k, dx = (e.x0 - ANCRE.x) * k, dy = (e.y0 - ANCRE.y) * k, w = e.w * k, h = e.h * k;
         const pose = (m, ox, oy) => ctx.drawImage(m, dx + (ox || 0), dy + (oy || 0), w, h);
         ctx.save();
         if (kind === 'pill' || kind === 'dot') {
           const o = Math.max(open, .06) * es * this.paupiere;
-          if (o < .995) pose(im.L);
           ctx.beginPath(); ctx.ellipse(X, Y, rx * 1.02, ry * o, 0, 0, Math.PI * 2); ctx.clip();
           pose(im.S);
           const ix = (e.icx - ANCRE.x) * k, iy = (e.icy - ANCRE.y) * k, irx = e.irx * k, iry = e.iry * k;
@@ -494,10 +514,11 @@
           if (kind === 'dot') { ctx.translate(ix + px, iy + py); ctx.scale(.62, .62); ctx.translate(-ix - px, -iy - py); }
           pose(im.I, px, py);
         } else {
-          pose(im.L); ctx.translate(X, Y); ctx.strokeStyle = '#fff'; ctx.lineCap = 'round'; const W2 = rx * 2;
+          ctx.translate(X, Y); ctx.strokeStyle = '#fff'; ctx.lineCap = 'round'; const W2 = rx * 2;
           const arc = (hh, lw) => { ctx.lineWidth = rx * lw; ctx.beginPath(); ctx.moveTo(-W2 * .4, ry * .12); ctx.quadraticCurveTo(0, ry * .12 - ry * hh, W2 * .4, ry * .12); ctx.stroke(); };
           if (kind === 'happy' || kind === 'clin') arc(.9, .3);
-          else if (kind === 'closed') arc(.5, .28);
+          /* endormi ou les yeux fermés : un arc détendu, qui tombe (comme sur les planches), jamais un trait plat */
+          else if (kind === 'closed') arc(-.42, .24);
           else if (kind === 'line' || kind === 'flat') arc(.25, .28);
           else if (kind === 'spiral') { ctx.lineWidth = rx * .2; ctx.rotate(9 * t * (i ? 1 : -1)); ctx.beginPath(); for (let a = 0; a < Math.PI * 4.5; a += .25) { const r = a / (Math.PI * 4.5) * ry * .7; ctx.lineTo(Math.cos(a) * r, Math.sin(a) * r); } ctx.stroke(); }
         }
@@ -506,18 +527,18 @@
       /* les sourcils : la peau reconstituée dessous, puis chacun, monté ou
          abaissé et pivoté autour de son centre ; le droit pivote en miroir */
       SOURCILS.forEach(s => {
-        const im = IMG_S[s.nom], imL = IMG_S[s.nom + 'L']; if (!(prete(im) && prete(imL))) return;
+        const im = IMG_S[s.nom]; if (!prete(im)) return;
         const dx = (s.x0 - ANCRE.x) * k, dy = (s.y0 - ANCRE.y) * k, w = s.w * k, h = s.h * k, cx = (s.cx - ANCRE.x) * k, cy = (s.cy - ANCRE.y) * k;
-        ctx.drawImage(imL, dx, dy, w, h);
         ctx.save(); ctx.translate(cx, cy + (this.sourcil.y - (s.nom === 'd' ? this.sourcil.a : 0)) * k); ctx.rotate(this.sourcil.r * (s.nom === 'g' ? 1 : -1)); ctx.translate(-cx, -cy); ctx.drawImage(im, dx, dy, w, h); ctx.restore();
       });
       /* la bouche : la peau dessous, puis le sourire redessiné depuis son profil
          mesuré, identique au repos ; courbé (c), élargi (l), aminci (e), ouvert
          (o) entre ses deux lèvres sur l'intérieur sombre et la langue */
-      if (prete(IMG_BL)) {
-        const b = this.bouche, L0 = BOUCHE.L;
-        ctx.drawImage(IMG_BL, (L0.x0 - ANCRE.x) * k, (L0.y0 - ANCRE.y) * k, L0.w * k, L0.h * k);
-        ctx.save(); ctx.translate((BOUCHE.cx - ANCRE.x) * k, (BOUCHE.cy - ANCRE.y) * k); ctx.scale(k, k);
+      {
+        const b = this.bouche;
+        /* grande ouverte (un fichier qui approche, qu'il mâche, un grand sourire), elle grandit : la bouche de l'image est petite, et sinon on ne la voyait pas s'ouvrir */
+        const z = 1 + Math.min(.7, Math.max(0, b.o - .3) * .45);
+        ctx.save(); ctx.translate((BOUCHE.cx - ANCRE.x) * k, (BOUCHE.cy - ANCRE.y) * k); ctx.scale(k * z, k * z);
         const X = BOUCHE.x, HT = BOUCHE.haut, BS = BOUCHE.bas, n = X.length, demi = 43, haut = [], bas = [], ht = [], bt = [];
         for (let i = 0; i < n; i++) {
           const u = X[i] / demi, cour = -b.c * 16 * u * u, ouv = b.o * 22 * Math.max(0, 1 - u * u), th = (BS[i] - HT[i]) * b.e, mid = (HT[i] + BS[i]) / 2;
@@ -525,20 +546,26 @@
           haut.push([x, yh]); bas.push([x, yb]); ht.push([x, yh + th * .5]); bt.push([x, yb - th * .5]);
         }
         const trace = (a, z) => { ctx.beginPath(); a.forEach((p, j) => j ? ctx.lineTo(p[0], p[1]) : ctx.moveTo(p[0], p[1])); for (let j = z.length - 1; j >= 0; j--) ctx.lineTo(z[j][0], z[j][1]); ctx.closePath(); };
-        trace(haut, bas); ctx.fillStyle = '#fff'; ctx.fill();
-        if (b.o > .02) {
-          trace(ht, bt); ctx.fillStyle = TEINTES.bouche; ctx.fill();
-          ctx.save(); trace(ht, bt); ctx.clip();
-          /* à pleines dents (d) : une rangée en haut, une plus courte en bas, la langue cachée derrière ;
-             sinon la langue */
+        /* Fermée, la bouche est le sourire blanc de l'image ; ouverte, on ne voit
+           que son intérieur, sans liseré blanc autour (le propriétaire,
+           18/10/2026 : « évite les contours blancs autour de sa bouche ») : le
+           blanc s'efface à mesure qu'elle s'ouvre. */
+        const blanc = Math.max(0, 1 - b.o * 2.2), sombre = clamp((b.o - .08) * 3.5, 0, 1);
+        if (blanc > .01) { ctx.globalAlpha = blanc; trace(haut, bas); ctx.fillStyle = '#fff'; ctx.fill(); ctx.globalAlpha = 1; }
+        if (sombre > .01) {
+          ctx.globalAlpha = sombre; trace(haut, bas); ctx.fillStyle = TEINTES.bouche; ctx.fill();
+          ctx.save(); trace(haut, bas); ctx.clip();
+          /* à pleines dents (d) : une rangée en haut, au centre, détachée des
+             coins (le long du bord, elle refaisait un liseré blanc) ; sinon la langue */
           if (b.d > .05) {
             const ouv = b.o * 22, rang = (a, dy) => { ctx.beginPath(); a.forEach((p, j) => j ? ctx.lineTo(p[0], p[1]) : ctx.moveTo(p[0], p[1])); for (let j = a.length - 1; j >= 0; j--) ctx.lineTo(a[j][0], a[j][1] + dy); ctx.closePath(); ctx.fill(); };
-            ctx.globalAlpha = Math.min(1, b.d); ctx.fillStyle = TEINTES.dents; rang(ht, ouv * .3); rang(bt, -ouv * .18); ctx.globalAlpha = 1;
+            ctx.globalAlpha *= Math.min(1, b.d); ctx.fillStyle = TEINTES.dents; ctx.beginPath(); ctx.rect(-27 * b.l, -40, 54 * b.l, 80); ctx.clip(); rang(haut, ouv * .34);
           } else { ctx.fillStyle = TEINTES.langue; ctx.beginPath(); ctx.ellipse(2, 14 + b.o * 16, 16 * b.l, 9 + b.o * 6, 0, 0, Math.PI * 2); ctx.fill(); }
-          ctx.restore();
+          ctx.restore(); ctx.globalAlpha = 1;
         }
         ctx.restore();
       }
+      ctx.restore();
     }
     draw() {
       const c = this.c, ctx = this.ctx, dpr = devicePixelRatio || 1, W = c.clientWidth, H = c.clientHeight; if (!W || !H) return;
@@ -550,7 +577,7 @@
       /* le corps flotte (flotte), respire (respire), et se penche vers ce qu'il
          regarde : il tourne un peu avec le regard (yaw) et se déporte du même
          côté ; il s'étire quand il regarde en haut, se tasse quand il regarde en bas */
-      ctx.save(); ctx.translate(cx + (this.ox + (this.physX || 0) + this.yaw * .05) * R, cy + (this.oy + (this.physY || 0) + this.flotte) * R); ctx.rotate(this.tilt + (this.tiltW || 0) + this.yaw * .11); ctx.scale(this.sx * (1 - this.respire * .6 - this.pitch * .02), this.sy * (1 + this.respire + this.pitch * .035));
+      ctx.save(); ctx.translate(cx + (this.ox + (this.physX || 0) + this.yaw * .05) * R, cy + (this.oy + (this.physY || 0) + this.flotte) * R); ctx.rotate(this.tilt + (this.tiltW || 0) + this.yaw * .05); ctx.scale(this.sx * (1 - this.respire * .6 - this.pitch * .02), this.sy * (1 + this.respire + this.pitch * .035));
       this.corps(ctx, R, t);
       /* le badge d'état : trois points quand il réfléchit, « ! », « ? » */
       if (this.badge) {
@@ -669,7 +696,14 @@
     /* le dépôt d'un fichier */
     fileDragEnter() { this.fileOver = true; this.engine.setMorph(1); if (this.mode !== 'expanded' || this.view !== 'upload') this.expand('upload'); this.render(); },
     fileDragLeave() { this.fileOver = false; this.engine.setMorph(0); if (this.view === 'upload') { this.view = 'overview'; this.updateTargets(); } this.render(); },
-    swallow(f) {
+    /* la bouche à l'écran (le visage de face, posé au centre de la sphère) */
+    bouche() { const b = bot.getBoundingClientRect(), R0 = this.engine.size * .3, k = R0 * 2.28 / 610; return { x: b.left + b.width / 2, y: b.top + b.height / 2 + L.BOT_OVERHANG / 2 + (FACE.cible.y + 87 - ANCRE.y) * k }; },
+    swallow(f, x, y) {
+      /* le fichier, une petite page, vole de là où on l'a lâché jusque dans sa bouche */
+      if (x != null && !calme() && typeof document.body.animate === 'function') {
+        const m = this.bouche(), d = document.createElement('div'); d.className = 'blue-miette'; d.setAttribute('aria-hidden', 'true'); d.setAttribute('data-blue', ''); d.style.left = (x - 9) + 'px'; d.style.top = (y - 11) + 'px'; document.body.appendChild(d);
+        d.animate([{ transform: 'translate(0,0) scale(1) rotate(0)', opacity: 1 }, { transform: 'translate(' + (m.x - x) * .5 + 'px,' + ((m.y - y) * .5 - 40) + 'px) scale(.8) rotate(-12deg)', opacity: 1, offset: .55 }, { transform: 'translate(' + (m.x - x) + 'px,' + (m.y - y) + 'px) scale(.15) rotate(-20deg)', opacity: .2 }], { duration: 480, easing: 'cubic-bezier(.5,0,.6,1)' }).onfinish = () => d.remove();
+      }
       this.fileOver = false; this.file = f; R.upName.textContent = f.name; R.chName.textContent = f.name; this.engine.emote('gulp');
       setTimeout(() => { this.engine.setMorph(0); this.engine.emote('happy'); this.progress = 0; this.view = 'uploading'; this.updateTargets(); this.render(); this.garder(f); }, 900);
     },
@@ -732,18 +766,47 @@
       const dt = Math.min(.05, (now - this.last) / 1000); this.last = now;
       [this.w, this.h, this.r, this.bx, this.by, this.bs].forEach(s => s.step(dt));
       ile.style.width = this.w.value + 'px'; ile.style.height = Math.max(0, this.h.value) + 'px'; ile.style.borderRadius = '0 0 ' + this.r.value + 'px ' + this.r.value + 'px';
-      const e = this.engine; this.regarder(); e.update(dt);
+      const e = this.engine; this.regarder();
+      e.mange = this.view === 'uploading' && this.progress < .999;
+      if (this.vol) { e.lookX = Math.sign(this.vol.x1 - this.vol.x0) * .9; e.lookY = this.vol.y1 < this.vol.y0 ? .5 : -.3; }
+      e.update(dt);
       const size = Math.max(1, Math.round(this.bs.value)), hCss = size + L.BOT_OVERHANG, wCss = size + L.BOT_SIDE * 2;
       bot.style.width = wCss + 'px'; bot.style.height = hCss + 'px'; bot.style.left = (this.bx.value - wCss / 2) + 'px'; bot.style.top = (this.by.value - L.BOT_OVERHANG / 2 - hCss / 2) + 'px'; bot.style.opacity = this.mode === 'hidden' ? '0' : '1'; e.size = size;
       /* caché et immobile, il ne se dessine pas */
-      const immobile = this.mode === 'hidden' && [this.w, this.h, this.r, this.bx, this.by, this.bs].every(s => s.settled());
-      if (!immobile) { e.draw(); this.drawFx(); }
+      const immobile = !this.vol && this.mode === 'hidden' && [this.w, this.h, this.r, this.bx, this.by, this.bs].every(s => s.settled());
+      if (this.vol) this.voler(now);
+      else if (!immobile) { e.draw(); this.drawFx(); }
       this.updateCountdown();
       /* caché, ressorts posés : la boucle s'endort, rien ne tourne plus à chaque
          image ; un ressort relancé (le curseur qui approche, la lèvre qui cogne,
          l'île qui s'ouvre) la réveille (`reveiller`) */
       if (immobile) { this.endormie = true; return; }
       requestAnimationFrame(n => this.frame(n));
+    },
+    /* Blue va lui-même au bouton : quand il emmène la personne vers un écran
+       dont le lien est sur la page (un menu, un bouton), il quitte l'île,
+       vole jusqu'au lien en le regardant, appuie dessus, et la page change ;
+       le propriétaire (18/10/2026) : « il peut se transformer en curseur ;
+       sublimer la navigation ». */
+    vol: null,
+    partir(cible, fini) {
+      const r = cible.getBoundingClientRect(), b = bot.getBoundingClientRect(), c = document.createElement('canvas');
+      c.className = 'blue-vol'; c.setAttribute('aria-hidden', 'true'); c.setAttribute('data-blue', ''); document.body.appendChild(c);
+      this.vol = { c: c, cible: cible, fini: fini, t0: performance.now(), x0: b.left + b.width / 2, y0: b.top + b.height / 2 + L.BOT_OVERHANG / 2, x1: r.left + Math.min(r.width / 2, 48), y1: r.top + r.height / 2, s0: this.bs.value };
+      Tracked.bouge(); this.reveiller();
+    },
+    voler(now) {
+      const v = this.vol, e = this.engine, q = Math.min(1, (now - v.t0) / 700), u = EASE.inOut(q);
+      const mx = (v.x0 + v.x1) / 2, my = Math.min(v.y0, v.y1) - 90;
+      const x = (1 - u) * (1 - u) * v.x0 + 2 * (1 - u) * u * mx + u * u * v.x1, y = (1 - u) * (1 - u) * v.y0 + 2 * (1 - u) * u * my + u * u * v.y1;
+      const size = Math.round(v.s0 + (46 - v.s0) * u), W = size + L.BOT_SIDE * 2, H = size + L.BOT_OVERHANG;
+      v.c.style.left = (x - W / 2) + 'px'; v.c.style.top = (y - H / 2 - L.BOT_OVERHANG / 2) + 'px'; v.c.style.width = W + 'px'; v.c.style.height = H + 'px';
+      bot.style.opacity = '0'; e.size = size;
+      const c0 = e.c, x0 = e.ctx; e.c = v.c; e.ctx = v.ctx || (v.ctx = v.c.getContext('2d')); e.draw(); e.c = c0; e.ctx = x0;
+      if (q >= 1 && !v.arrive) {
+        v.arrive = true; e.emote('approval'); v.cible.classList.add('blue-touche');
+        setTimeout(() => { v.cible.classList.remove('blue-touche'); v.c.remove(); this.vol = null; try { v.fini(); } catch (x) { } }, 420);
+      }
     },
     endormie: false,
     reveiller() { if (!this.endormie || DETRUIT) return; this.endormie = false; this.last = performance.now(); requestAnimationFrame(n => this.frame(n)); }
@@ -760,7 +823,15 @@
      préfixe). Forme : { libelle, url, droit, description, mots }. */
   const DEST = (C.destinations || []).map(d => Array.isArray(d) ? { libelle: d[0], url: d[1], droit: d[2], description: d[3], mots: d[4] } : d);
   const permis = d => peut(d && d.droit);
-  const aller = url => { if (C.aller) C.aller(url); else location.href = url; };
+  const allerVraiment = url => { if (C.aller) C.aller(url); else location.href = url; };
+  /* le lien de la page qui mène à `url` (hors de l'île), visible : l'hôte peut le dire (`element(url)`) */
+  function lienVers(url) {
+    let el = null; try { el = C.element ? C.element(url) : null; } catch (e) { }
+    if (!el) { const u = String(url), abs = (() => { try { return new URL(u, location.href).href; } catch (e) { return ''; } })(); el = [...document.querySelectorAll('a[href],[data-href]')].filter(a => !ile.contains(a)).find(a => a.getAttribute('href') === u || a.getAttribute('data-href') === u || (a.href && a.href === abs)); }
+    if (!el) return null; const r = el.getBoundingClientRect();
+    return r.width && r.height && r.bottom > 0 && r.top < innerHeight && r.right > 0 && r.left < innerWidth ? el : null;
+  }
+  const aller = url => { if (island.vol) return; const el = !calme() && !DETRUIT && island.mode !== 'hidden' && lienVers(url); if (!el) return allerVraiment(url); island.partir(el, () => allerVraiment(url)); };
   let rempli = false;
   /* L'accueil de l'île : un surtitre, un titre, un sous-titre et deux actions
      au plus, que l'hôte calcule à chaque ouverture (`accueil()`), puis les
@@ -871,7 +942,7 @@
     let refus = ''; try { refus = D.accepte ? (D.accepte(f) || '') : ''; } catch (x) { refus = String(x.message || x); }
     if (!refus && D.droit && !peut(D.droit)) refus = D.refusDroit || 'Votre rôle ne permet pas d\'importer ce fichier.';
     if (refus) { island.fileOver = false; island.engine.setMorph(0); island.engine.emote('error'); note(refus); return; }
-    island.swallow(f);
+    island.swallow(f, e.clientX, e.clientY);
   });
 
   /* ---- la discussion (views/chat.ts) ---- */
@@ -1395,7 +1466,7 @@
       if (DETRUIT) return; DETRUIT = true;
       couper(); FSM.cancel(); island.minuteries.forEach(clearTimeout); clearTimeout(agitT);
       NETTOYER.splice(0).forEach(f => f());
-      ile.remove(); wake.remove(); halo.remove();
+      ile.remove(); wake.remove(); halo.remove(); if (island.vol) island.vol.c.remove();
       INSTANCE = null;
     },
     ile: island, etats: FSM

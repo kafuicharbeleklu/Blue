@@ -281,6 +281,26 @@ const chk = (c, lb, d) => { if (c) { ok++; console.log('  ✔ ' + lb); } else { 
     ex = await expression(vif, 'Bonjour', 'Je suis Blue');
     const clin = await vif.waitForFunction(() => window.blue.ile.engine.clinUntil > window.blue.ile.engine.now(), null, { timeout: 1500 }).then(() => true, () => false);
     chk(ex.content && !clin, 'un bonjour : il sourit, sans clin d\'œil', { ex, clin });
+    /* la bouche ne bouge pas pendant qu'il écrit (le propriétaire, 18/10/2026) */
+    await vif.evaluate(() => window.blue.dire('Une réponse assez longue pour que je regarde sa bouche pendant qu\'elle s\'écrit mot à mot.'));
+    const bouche = await vif.evaluate(async () => { let m = 0; for (let i = 0; i < 20; i++) { await new Promise(r => setTimeout(r, 60)); m = Math.max(m, window.blue.ile.engine.bouche.o); } return +m.toFixed(3); });
+    chk(bouche < .02, 'pendant qu\'il écrit sa réponse, sa bouche ne bouge pas', bouche);
+    await vif.waitForTimeout(1500);
+    /* il va lui-même au lien de la page, puis la page change */
+    await vif.evaluate(() => window.blue.dire('Je vous emmène à l\'aide.', [['Aide', '#aide']])); await vif.waitForTimeout(2200);
+    await vif.click('#blueIle .blue-rep:last-child .blue-go').catch(() => {}); await vif.waitForTimeout(350);
+    const enVol = await vif.evaluate(() => ({ vol: document.querySelectorAll('.blue-vol').length, hash: location.hash }));
+    await vif.waitForTimeout(1200);
+    const arrive = await vif.evaluate(() => ({ vol: document.querySelectorAll('.blue-vol').length, hash: location.hash }));
+    chk(enVol.vol === 1 && enVol.hash !== '#aide' && arrive.vol === 0 && arrive.hash === '#aide', 'il vole jusqu\'au lien de la page, appuie, et la page change', { enVol, arrive });
+    /* un fichier déposé : il le mange, et mâche pendant qu'il le garde */
+    await vif.evaluate(() => window.blue.ile.swallow(new File(['a;b'], 'essai.csv'), 700, 500)); await vif.waitForTimeout(150);
+    const miette = await vif.evaluate(() => document.querySelectorAll('.blue-miette').length);
+    await vif.waitForTimeout(1050);
+    const mange = await vif.evaluate(async () => { const e = window.blue.ile.engine; const o = []; for (let i = 0; i < 12; i++) { await new Promise(r => setTimeout(r, 40)); o.push(e.bouche.o); } return { mange: e.mange, min: +Math.min(...o).toFixed(2), max: +Math.max(...o).toFixed(2) }; });
+    chk(miette === 1 && mange.mange && mange.max - mange.min > .2, 'un fichier déposé vole jusque dans sa bouche, puis il mâche', { miette, mange });
+    await vif.waitForTimeout(2500);
+    await vif.evaluate(() => { window.blue.ile.discardDrop(); window.blue.ouvrir(); }); await vif.waitForTimeout(600);
     /* le curseur en haut à gauche : s'il le suivait, il regarderait en haut à gauche */
     await vif.click('#blueQ').catch(() => {}); await vif.mouse.move(40, 20, { steps: 3 });
     await vif.keyboard.type('quelle est la valeur', { delay: 60 });
