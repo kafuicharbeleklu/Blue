@@ -276,7 +276,7 @@
       this.soft = { x: 0, y: 0, vx: 0, vy: 0 }; this.pYaw = 0; this.pOy = 0;
       /* la bouche (o ouverture, c courbure, l largeur, e épaisseur des lèvres) et
          les sourcils (y monte ou s'abaisse, r pivote), lissés vers une cible par état */
-      this.bouche = { o: 0, c: 0, l: 1, e: 1 }; this.sourcil = { y: 0, r: 0 }; this.parle = false;
+      this.bouche = { o: 0, c: 0, l: 1, e: 1 }; this.sourcil = { y: 0, r: 0, a: 0 }; this.paupiere = 1; this.parle = false;
       /* les nageoires (d droite, g gauche : angle en radians, positif vers le haut, et leur vitesse), le flottement et la respiration */
       this.nageoires = { d: -.26, g: -.14, vd: 0, vg: 0 }; this.flotte = 0; this.respire = 0;
     }
@@ -299,7 +299,21 @@
         case 'proud': this.sparks(5); this.tween('tilt', [[-.14, 200, 'out'], [-.14, 900, 'out'], [0, 300, 'inOut']]); this.tween('blush', [[.7, 200, 'out'], [.7, 900, 'out'], [0, 300, 'inOut']]); this.happyUntil = t + 1.6; break;
         case 'yawn': this.tween('sy', [[1.12, 500, 'inOut'], [1, 500, 'inOut']]); this.tween('sx', [[.94, 500, 'inOut'], [1, 500, 'inOut']]); setTimeout(() => { this.closedUntil = this.now() + 1.2; this.zz(); this.zz(); }, 700); break;
         case 'approval': this.tween('oy', [[-.2, 150, 'out'], [0, 300, 'back']]); break;
-        case 'error': this.tween('ox', [[.08, 50, 'out'], [-.08, 70, 'inOut'], [.05, 70, 'inOut'], [0, 90, 'out']]); this.flatUntil = t + 1; break;
+        /* les expressions des planches du propriétaire (17/10/2026), faites avec
+           ses propres yeux, sourcils et bouche, sans rien redessiner ; pas
+           d'yeux en cœur (retirés à sa demande) */
+        /* l'échec : il secoue la tête, puis il est triste (sourcils relevés au
+           centre, bouche qui tombe, regard vers le bas) */
+        case 'error': this.tween('ox', [[.08, 50, 'out'], [-.08, 70, 'inOut'], [.05, 70, 'inOut'], [0, 90, 'out']]); this.tristeUntil = t + 2.2; break;
+        case 'triste': this.tristeUntil = t + 2.4; this.tween('oy', [[.05, 300, 'out'], [0, 700, 'inOut']]); break;
+        /* curieux : la tête penchée, un sourcil levé, les yeux un peu plus grands */
+        case 'curieux': this.curieuxUntil = t + 2.2; this.tween('tilt', [[.12, 240, 'out'], [.12, 1500, 'out'], [0, 420, 'inOut']]); this.tween('es', [[1.08, 200, 'out'], [1.08, 1500, 'out'], [1, 400, 'inOut']]); break;
+        /* fâché : sourcils froncés, paupières plissées, un petit tremblement */
+        case 'fache': this.facheUntil = t + 1.8; this.tween('ox', [[.03, 40, 'out'], [-.03, 50, 'inOut'], [.02, 50, 'inOut'], [0, 60, 'out']]); break;
+        /* le rire : les yeux en arcs, la bouche grande ouverte, deux petits sauts */
+        case 'rire': this.rireUntil = t + 1.4; this.tween('oy', [[-.08, 120, 'out'], [0, 160, 'inOut'], [-.06, 120, 'out'], [0, 220, 'back']]); this.tween('blush', [[.55, 200, 'out'], [0, 900, 'inOut']]); break;
+        /* le clin d'œil : l'œil droit seul se ferme en arc */
+        case 'clin': this.clinUntil = t + .5; this.clinOeil = 1; break;
         case 'gulp': this.slotT = .42; setTimeout(() => { this.slotT = 0; }, 460); this.chewUntil = t + .8; this.tween('sy', [[.78, 80, 'out'], [1.18, 130, 'out'], [1, 220, 'back']]); this.tween('sx', [[1.28, 80, 'out'], [.92, 130, 'out'], [1, 220, 'back']]); this.blink(); break;
         case 'greet': this.greet(); break;
       }
@@ -320,6 +334,7 @@
       let ty = this.lookX * .62, tp = this.lookY * .5; const dizzy = this.dizzyUntil > t, sleeping = this.state === 'sleeping';
       /* il réfléchit en regardant en haut à droite ; au-delà de 3 s, il revient
          de temps en temps vers la personne, comme pour dire « je suis là » */
+      if (this.tristeUntil > t) { ty *= .3; tp = -.45; }
       if (this.state === 'thinking') { const d = t - (this.penseDepuis || t); if (d > 3 && d % 4 < 1.1) { ty *= .5; tp *= .5; } else { ty = ty * .35 + .55; tp = tp * .3 + .55; } } else if (sleeping) { ty = 0; tp = -.14; } else if (dizzy) ty = Math.sin(9 * t) * .25;
       const k1 = 1 - Math.pow(.0025, dt); this.yaw += (ty - this.yaw) * k1; this.pitch += (tp - this.pitch) * k1;
       /* le salut : une inclinaison balancée */
@@ -366,6 +381,9 @@
       if (this.flatUntil > t || this.lineUntil > t) { cd = -.5; cg = -.4; }
       if (this.happyUntil > t || this.state === 'finished') { cd = .22 + Math.sin(t * 9) * .08; cg = .15 + Math.sin(t * 9 + 1) * .07; }
       if (this.dotUntil > t) { cd = .45; cg = .35; }
+      if (this.tristeUntil > t) { cd = -.55 + Math.sin(t * .8) * .02; cg = -.45; }
+      if (this.curieuxUntil > t) { cd = .2 + Math.sin(t * 2) * .04; }
+      if (this.facheUntil > t) { cd = -.05; cg = -.02; }
       if (this.morph > .01) { cd = Math.max(cd, .3 * this.morph); cg = Math.max(cg, .25 * this.morph); }
       if (this.chewUntil > t || this.slot > .01) { cd = .12 + Math.sin(14 * t) * .1; cg = .1 - Math.sin(14 * t) * .1; }
       if (!vif && !sleeping) { cd = -.26; cg = -.14; }
@@ -374,11 +392,16 @@
       na.vg += (wn * wn * (cg - na.g) - 2 * zn * wn * na.vg) * dt; na.g += na.vg * dt;
       /* la bouche et les sourcils : une cible par état, de la plus discrète à la
          plus forte, puis un lissage ; ils suivent aussi le regard et le clignement */
-      const cb = { o: 0, c: 0, l: 1, e: 1 }, cs = { y: -this.pitch * 3, r: 0 };
-      if (this.state === 'thinking') { cb.c = -.12; cb.l = .9; cs.y -= 2; cs.r = .06; }
+      const cb = { o: 0, c: 0, l: 1, e: 1 }, cs = { y: -this.pitch * 3, r: 0, a: 0 }; let paup = 1;
+      /* pensif : un sourcil plus haut que l'autre, la bouche petite */
+      if (this.state === 'thinking') { cb.c = -.08; cb.l = .8; cs.y -= 2; cs.r = .04; cs.a = 4; }
       else if (sleeping) { cb.c = .1; cb.l = .85; cb.o = .08; cs.y += 3; }
       if (dizzy) { cb.c = Math.sin(9 * t) * .4; cb.l = .9; cs.r = Math.sin(7 * t) * .12; }
       if (this.flatUntil > t) { cb.c = -.5; cs.y += 2; }
+      if (this.tristeUntil > t) { cb.c = -.95; cb.l = .78; cb.e = .9; cs.y -= 3; cs.r = -.34; paup = .94; }
+      if (this.curieuxUntil > t) { cb.c = .12; cb.o = .08; cb.l = .88; cs.y -= 2; cs.a = 11; }
+      if (this.facheUntil > t) { cb.c = -.5; cb.l = .72; cs.y += 7; cs.r = .4; paup = .74; }
+      if (this.rireUntil > t) { cb.o = .62; cb.c = .65; cb.l = 1.16; cs.y -= 4; }
       if (this.lineUntil > t) { cb.c = -.35; cb.e = .5; cb.l = .95; cs.y += 4; cs.r = -.14; }
       if (this.happyUntil > t || this.state === 'finished') { cb.c = Math.max(cb.c, .5); cb.l = Math.max(cb.l, 1.12); cs.y -= 3; }
       if (this.dotUntil > t) { cb.o = .75; cb.l = .6; cb.c = 0; cs.y -= 8; }
@@ -391,11 +414,11 @@
       cs.y += (1 - this.open) * 3;
       const k3 = 1 - Math.pow(.0005, dt), k4 = 1 - Math.pow(.002, dt);
       for (const p in cb) this.bouche[p] += (cb[p] - this.bouche[p]) * k3;
-      this.sourcil.y += (cs.y - this.sourcil.y) * k4; this.sourcil.r += (cs.r - this.sourcil.r) * k4;
+      this.sourcil.y += (cs.y - this.sourcil.y) * k4; this.sourcil.r += (cs.r - this.sourcil.r) * k4; this.sourcil.a += (cs.a - this.sourcil.a) * k4; this.paupiere += (paup - this.paupiere) * k4;
       /* les particules */
       this.particles = this.particles.filter(p => { p.age += dt; if (p.age < 0) return true; p.x += p.vx * dt; p.y += p.vy * dt; p.vx *= Math.pow(.3, dt); return p.age < p.life; });
     }
-    eyesKind(t) { if (this.dizzyUntil > t) return 'spiral'; if (this.state === 'sleeping' || this.closedUntil > t) return 'closed'; if (this.lineUntil > t) return 'line'; if (this.flatUntil > t) return 'flat'; if (this.dotUntil > t) return 'dot'; if (this.happyUntil > t || this.state === 'finished') return 'happy'; return 'pill'; }
+    eyesKind(t) { if (this.dizzyUntil > t) return 'spiral'; if (this.state === 'sleeping' || this.closedUntil > t) return 'closed'; if (this.lineUntil > t) return 'line'; if (this.flatUntil > t) return 'flat'; if (this.dotUntil > t) return 'dot'; if (this.happyUntil > t || this.rireUntil > t || this.state === 'finished') return 'happy'; return 'pill'; }
     /* Le corps : l'enveloppe est posée deux fois, derrière le corps pour les
        nageoires qui en sortent, puis devant lui, limitée à son disque, pour la
        vague qui passe devant. Quand elle traîne, c'est le corps qui recouvre la
@@ -445,14 +468,15 @@
        très bombé quand il est content, doux quand il dort, presque plat quand il
        est agacé. */
     visage(ctx, R, t) {
-      const kind = this.eyesKind(t), yaw = this.yaw, pitch = this.pitch, open = this.open, es = this.es, k = R * 2.28 / 610;
+      const kindTous = this.eyesKind(t), yaw = this.yaw, pitch = this.pitch, open = this.open, es = this.es, k = R * 2.28 / 610;
       YEUX.forEach((e, i) => {
         const im = IMG_Y[e.nom]; if (!(prete(im.S) && prete(im.I) && prete(im.L))) return;
+        const kind = this.clinUntil > t && i === this.clinOeil && (kindTous === 'pill' || kindTous === 'dot') ? 'clin' : kindTous;
         const X = (e.cx - ANCRE.x) * k, Y = (e.cy - ANCRE.y) * k, rx = e.rx * k, ry = e.ry * k, dx = (e.x0 - ANCRE.x) * k, dy = (e.y0 - ANCRE.y) * k, w = e.w * k, h = e.h * k;
         const pose = (m, ox, oy) => ctx.drawImage(m, dx + (ox || 0), dy + (oy || 0), w, h);
         ctx.save();
         if (kind === 'pill' || kind === 'dot') {
-          const o = Math.max(open, .06) * es;
+          const o = Math.max(open, .06) * es * this.paupiere;
           if (o < .995) pose(im.L);
           ctx.beginPath(); ctx.ellipse(X, Y, rx * 1.02, ry * o, 0, 0, Math.PI * 2); ctx.clip();
           pose(im.S);
@@ -464,7 +488,7 @@
         } else {
           pose(im.L); ctx.translate(X, Y); ctx.strokeStyle = '#fff'; ctx.lineCap = 'round'; const W2 = rx * 2;
           const arc = (hh, lw) => { ctx.lineWidth = rx * lw; ctx.beginPath(); ctx.moveTo(-W2 * .4, ry * .12); ctx.quadraticCurveTo(0, ry * .12 - ry * hh, W2 * .4, ry * .12); ctx.stroke(); };
-          if (kind === 'happy') arc(.9, .3);
+          if (kind === 'happy' || kind === 'clin') arc(.9, .3);
           else if (kind === 'closed') arc(.5, .28);
           else if (kind === 'line' || kind === 'flat') arc(.25, .28);
           else if (kind === 'spiral') { ctx.lineWidth = rx * .2; ctx.rotate(9 * t * (i ? 1 : -1)); ctx.beginPath(); for (let a = 0; a < Math.PI * 4.5; a += .25) { const r = a / (Math.PI * 4.5) * ry * .7; ctx.lineTo(Math.cos(a) * r, Math.sin(a) * r); } ctx.stroke(); }
@@ -477,7 +501,7 @@
         const im = IMG_S[s.nom], imL = IMG_S[s.nom + 'L']; if (!(prete(im) && prete(imL))) return;
         const dx = (s.x0 - ANCRE.x) * k, dy = (s.y0 - ANCRE.y) * k, w = s.w * k, h = s.h * k, cx = (s.cx - ANCRE.x) * k, cy = (s.cy - ANCRE.y) * k;
         ctx.drawImage(imL, dx, dy, w, h);
-        ctx.save(); ctx.translate(cx, cy + this.sourcil.y * k); ctx.rotate(this.sourcil.r * (s.nom === 'g' ? 1 : -1)); ctx.translate(-cx, -cy); ctx.drawImage(im, dx, dy, w, h); ctx.restore();
+        ctx.save(); ctx.translate(cx, cy + (this.sourcil.y - (s.nom === 'd' ? this.sourcil.a : 0)) * k); ctx.rotate(this.sourcil.r * (s.nom === 'g' ? 1 : -1)); ctx.translate(-cx, -cy); ctx.drawImage(im, dx, dy, w, h); ctx.restore();
       });
       /* la bouche : la peau dessous, puis le sourire redessiné depuis son profil
          mesuré, identique au repos ; courbé (c), élargi (l), aminci (e), ouvert
@@ -624,7 +648,8 @@
     },
     isBotHit(x, y) { const r = this.rect(), d = this.bs.value * .6; return Math.hypot(x - (r.x + this.bx.value), y - (r.y + this.by.value)) < d * .6; },
     slap() {
-      const t = performance.now(); this.slaps = this.slaps.filter(s => t - s < 1700); this.slaps.push(t); this.engine.emote('slap');
+      const t = performance.now(), e = this.engine; if (e.dizzyUntil > e.now()) { e.emote('fache'); return; }
+      this.slaps = this.slaps.filter(s => t - s < 1700); this.slaps.push(t); this.engine.emote('slap');
       if (this.slaps.length >= 3) { this.slaps = []; this.engine.emote('dizzy'); const prev = this.view; this.view = 'confused'; this.updateTargets(); this.render(); setTimeout(() => { if (this.view === 'confused') { this.view = prev; this.updateTargets(); this.render(); } }, 3300); }
     },
     /* le dépôt d'un fichier */
@@ -806,7 +831,7 @@
      émet déjà (`evenementFini`, filtré par `filtreFini(detail)`) */
   function terminer(msg) {
     if (island.view === 'uploading') return;
-    R.finTitle.textContent = msg || ''; island.view = 'finished'; FSM.forceHome(); island.engine.emote('finished'); FSM.after(FSM.homeDelay, 'petit');
+    R.finTitle.textContent = msg || ''; island.view = 'finished'; FSM.forceHome(); island.engine.emote('finished'); setTimeout(() => island.engine.emote('clin'), 1300); FSM.after(FSM.homeDelay, 'petit');
   }
   if (C.evenementFini) ecoute(document, C.evenementFini, e => { const d = e.detail || {}; if (C.filtreFini && !C.filtreFini(d)) return; terminer(d.msg || d.message || ''); });
 
@@ -908,14 +933,17 @@
      partira pas avec les échanges envoyés à l'IA. Elle appartient au tour en
      cours : si le tour change, elle s'arrête là. */
   /* L'expression qui suit une réponse dit son issue réelle : `ok` (content),
-     `fait` (fier, après une écriture), `question` (le « ? », les yeux ronds :
-     une réponse qui finit par « ? » l'est d'office), `echec` (il secoue la
-     tête, le « ! »), `neutre` (rien). Avant, il souriait même après une erreur. */
+     `fait` (fier, puis un clin d'œil, après une écriture), `question` (curieux,
+     tête penchée, le « ? » : une réponse qui finit par « ? » l'est d'office),
+     `echec` (il secoue la tête, triste, le « ! »), `rire` (un merci), `salut`
+     (content, puis un clin d'œil), `neutre` (rien). */
   function exprimer(ton) {
     const e = island.engine, badge = b => { e.badge = b; setTimeout(() => { if (e.badge === b) e.badge = null; }, 1800); };
     if (ton === 'echec') { e.emote('error'); badge('bang'); }
-    else if (ton === 'question') { e.emote('surprised'); badge('q'); }
-    else if (ton === 'fait') e.emote('proud');
+    else if (ton === 'question') { e.emote('curieux'); badge('q'); }
+    else if (ton === 'fait') { e.emote('proud'); setTimeout(() => e.emote('clin'), 900); }
+    else if (ton === 'rire') e.emote('rire');
+    else if (ton === 'salut') { e.emote('happy'); setTimeout(() => e.emote('clin'), 600); }
     else if (ton !== 'neutre') e.emote('happy');
   }
   function repondre(text, gestes, apres, attente, prive, ton) {
@@ -1031,7 +1059,7 @@
     const d = m.dest >= 0 ? DEST[m.dest] : null, lienD = d && permis(d) ? [[d.libelle, d.url]] : null;
     /* `sur` : la réponse vient de l'hôte lui-même et suffit ; sinon, avec l'IA
        et l'accord, la question part */
-    if (toutes.length && !m.U.length) return toutes.some(x => SALUT.test(x)) ? { texte: T.salut, sur: true } : { texte: T.merci, sur: true };
+    if (toutes.length && !m.U.length) return toutes.some(x => SALUT.test(x)) ? { texte: T.salut, sur: true, ton: 'salut' } : { texte: T.merci, sur: true, ton: 'rire' };
     if (m.pratique && d && d.description) return { texte: d.description, gestes: lienD, sur: true };
     if (m.voc) return { texte: m.voc.nom + ' : ' + m.voc.r + (d && d.description && m.dScore >= 2 ? ' ' + d.description : ''), gestes: lienD, sur: true };
     if (m.faq) { const l = m.faq.liens.map(x => lienDe(x[1], x[0])).filter(Boolean).slice(0, 1); return { texte: m.faq.r, gestes: l.length ? l : lienD, sur: true }; }

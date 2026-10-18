@@ -1,8 +1,10 @@
 /* Blue, l'agent compagnon : les styles.
 
    Toutes les couleurs, tailles, rayons et durées passent par des variables
-   --blue-*, posées ici avec la palette de Blue (un fond sombre, un bleu actif,
-   un bleu ciel et un or). Une application les
+   --blue-*, posées ici avec la palette de Blue, celle de ses planches de
+   personnage (17/10/2026) : bleu profond #1742C4 (son corps, l'accent), bleu
+   électrique #238BFF, cyan #65DFFF (sa membrane), violet pastel #B9A1FF, jaune
+   #FFD32F (ses pétales), sur un fond sombre. Une application les
    redéfinit sur :root pour habiller Blue à ses couleurs ; elles sont déclarées
    sous :where(:root), sans poids, et cèdent donc à toute autre déclaration.
    --blue-decalage est la largeur d'un menu latéral fixe à gauche : l'île se
@@ -10,7 +12,7 @@
    « réduire les animations », rien ne bouge. */
 :where(:root){
   --blue-fond:#0A191D;--blue-survol:#16303A;--blue-ligne:#16303A;--blue-texte:#A9C0C4;--blue-texte-fort:#FFFFFF;
-  --blue-accent:#2A62C0;--blue-accent-survol:#0A4099;--blue-sur-accent:#FFFFFF;--blue-ciel:#36A6E8;--blue-or:#D4A200;--blue-erreur:#B3261E;--blue-encre:#1A1917;
+  --blue-accent:#1742C4;--blue-accent-survol:#12379E;--blue-sur-accent:#FFFFFF;--blue-electrique:#238BFF;--blue-ciel:#65DFFF;--blue-violet:#B9A1FF;--blue-or:#FFD32F;--blue-erreur:#B3261E;--blue-encre:#1A1917;
   --blue-police:"Inter",ui-sans-serif,system-ui,sans-serif;--blue-police-mono:"IBM Plex Mono",ui-monospace,SFMono-Regular,monospace;
   --blue-t11:11px;--blue-t12:12px;--blue-t13:13px;--blue-t16:16px;
   --blue-rayon:4px;--blue-rayon-fin:2px;--blue-rayon-carte:8px;--blue-rond:999px;
@@ -133,7 +135,7 @@
   .blue-halo{position:fixed;inset:0;z-index:69;pointer-events:none;opacity:0;filter:blur(12px);transition:opacity var(--blue-d400) var(--blue-courbe-sortie)}
   .blue-halo.on{opacity:1}
   /* l'anneau vif au bord, et une nappe plus large et plus pâle qui entre dans la page */
-  .blue-halo::before,.blue-halo::after{content:"";position:absolute;inset:0;padding:14px;background:conic-gradient(from var(--blue-halo-a),var(--blue-accent),var(--blue-ciel),var(--blue-or),var(--blue-ciel),var(--blue-accent));-webkit-mask:linear-gradient(var(--blue-encre) 0 0) content-box,linear-gradient(var(--blue-encre) 0 0);-webkit-mask-composite:xor;mask-composite:exclude}
+  .blue-halo::before,.blue-halo::after{content:"";position:absolute;inset:0;padding:14px;background:conic-gradient(from var(--blue-halo-a),var(--blue-accent),var(--blue-electrique),var(--blue-ciel),var(--blue-violet),var(--blue-or),var(--blue-ciel),var(--blue-accent));-webkit-mask:linear-gradient(var(--blue-encre) 0 0) content-box,linear-gradient(var(--blue-encre) 0 0);-webkit-mask-composite:xor;mask-composite:exclude}
   .blue-halo::after{padding:44px;opacity:.32}
   /* il ne tourne que lorsqu'il se voit : éteint, une animation sans fin coûtait un recalcul de style à chaque image */
   .blue-halo.on::before,.blue-halo.on::after{animation:blueHaloTour 3.6s linear infinite,blueHaloSouffle 1.6s ease-in-out infinite alternate}
