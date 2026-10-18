@@ -21,7 +21,7 @@
   --blue-desactive:.38;--blue-jauge:6px;--blue-decalage:0px;
 }
 .blue-ile{font-family:var(--blue-police)}
-@media print{.blue-ile,.blue-wake,.blue-halo,.blue-vol,.blue-miette{display:none!important}}
+@media print{.blue-ile,.blue-wake,.blue-halo,.blue-miette{display:none!important}}
 /* l'angle qui fait tourner le halo et le point de Blue quand il agit : une
    propriété déclarée s'anime, et elle ne se déclare qu'au premier niveau */
 @property --blue-halo-a{syntax:'<angle>';inherits:false;initial-value:0deg}
@@ -30,8 +30,6 @@
   .blue-ile{position:fixed;top:0;left:calc(var(--blue-decalage) + (100vw - var(--blue-decalage)) / 2);transform:translateX(-50%);z-index:70;width:184px;height:0;overflow:visible;background:var(--blue-fond);color:var(--blue-texte-fort);font-family:var(--blue-police);font-size:var(--blue-t13);line-height:18px}
   .blue-clip{position:absolute;inset:0;overflow:hidden;border-radius:inherit}
   .blue-bot{position:absolute;z-index:3;pointer-events:none;opacity:0}
-  /* Blue qui vole jusqu'au lien de la page qu'il ouvre */
-  .blue-vol{position:fixed;z-index:71;pointer-events:none}
   /* le fichier déposé, une petite page qui vole jusque dans sa bouche */
   .blue-miette{position:fixed;z-index:72;width:18px;height:22px;border-radius:2px 7px 2px 2px;background:linear-gradient(225deg,color-mix(in srgb,var(--blue-texte-fort) 70%,var(--blue-ciel)) 0 6px,var(--blue-texte-fort) 6px);box-shadow:0 2px 6px rgba(0,0,0,.25);pointer-events:none}
   /* lu par les lecteurs d'écran, invisible à l'œil */

@@ -286,13 +286,16 @@ const chk = (c, lb, d) => { if (c) { ok++; console.log('  ✔ ' + lb); } else { 
     const bouche = await vif.evaluate(async () => { let m = 0; for (let i = 0; i < 20; i++) { await new Promise(r => setTimeout(r, 60)); m = Math.max(m, window.blue.ile.engine.bouche.o); } return +m.toFixed(3); });
     chk(bouche < .02, 'pendant qu\'il écrit sa réponse, sa bouche ne bouge pas', bouche);
     await vif.waitForTimeout(1500);
-    /* il va lui-même au lien de la page, puis la page change */
+    /* il emmène la personne avec le halo de traitement, sans quitter l'île (le propriétaire, 18/10/2026) */
     await vif.evaluate(() => window.blue.dire('Je vous emmène à l\'aide.', [['Aide', '#aide']])); await vif.waitForTimeout(2200);
-    await vif.click('#blueIle .blue-rep:last-child .blue-go').catch(() => {}); await vif.waitForTimeout(350);
-    const enVol = await vif.evaluate(() => ({ vol: document.querySelectorAll('.blue-vol').length, hash: location.hash }));
-    await vif.waitForTimeout(1200);
-    const arrive = await vif.evaluate(() => ({ vol: document.querySelectorAll('.blue-vol').length, hash: location.hash }));
-    chk(enVol.vol === 1 && enVol.hash !== '#aide' && arrive.vol === 0 && arrive.hash === '#aide', 'il vole jusqu\'au lien de la page, appuie, et la page change', { enVol, arrive });
+    await vif.click('#blueIle .blue-rep:last-child .blue-go').catch(() => {}); await vif.waitForTimeout(150);
+    const nav = await vif.evaluate(() => ({ hash: location.hash, halo: document.querySelector('.blue-halo').classList.contains('on'), vol: document.querySelectorAll('.blue-vol').length, visible: document.querySelector('#blueIle canvas') && getComputedStyle(document.querySelector('#blueIle canvas')).opacity }));
+    chk(nav.hash === '#aide' && nav.halo && nav.vol === 0 && nav.visible === '1', 'il emmène vers un écran avec le halo de traitement, sans sortir de l\'île', nav);
+    await vif.waitForTimeout(1300);
+    /* au clic, ni plus grand ni déformé, même à coups répétés */
+    const clic = await vif.evaluate(async () => { const e = window.blue.ile.engine, i = window.blue.ile; let d = 0, t = 0; const b0 = i.bs.target; for (let n = 0; n < 4; n++) { i.slap(); for (let k = 0; k < 6; k++) { await new Promise(r => setTimeout(r, 40)); d = Math.max(d, Math.abs(e.sx - 1), Math.abs(e.sy - 1)); t = Math.max(t, Math.abs(i.bs.value - b0)); } } return { deforme: +d.toFixed(3), taille: +t.toFixed(2), sourit: e.grinUntil > e.now() }; });
+    chk(clic.deforme < .02 && clic.taille < .5, 'une tape, puis quatre : il sourit, sans grandir ni se déformer', clic);
+    await vif.waitForTimeout(3600);
     /* un fichier déposé : il le mange, et mâche pendant qu'il le garde */
     await vif.evaluate(() => window.blue.ile.swallow(new File(['a;b'], 'essai.csv'), 700, 500)); await vif.waitForTimeout(150);
     const miette = await vif.evaluate(() => document.querySelectorAll('.blue-miette').length);

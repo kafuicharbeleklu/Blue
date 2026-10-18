@@ -287,18 +287,18 @@
          les sourcils (y monte ou s'abaisse, r pivote), lissés vers une cible par état */
       this.bouche = { o: 0, c: 0, l: 1, e: 1, d: 0 }; this.sourcil = { y: 0, r: 0, a: 0 }; this.paupiere = 1; this.parle = false;
       /* les nageoires (d droite, g gauche : angle en radians, positif vers le haut, et leur vitesse), le flottement et la respiration */
-      this.nageoires = { d: -.26, g: -.14, vd: 0, vg: 0 }; this.flotte = 0; this.respire = 0;
+      this.nageoires = { d: -.26, g: -.14, vd: 0, vg: 0 }; this.flotte = 0; this.respire = 0; this.entrain = 1; this.phaseV = 0;
     }
     now() { return performance.now() / 1000 - this.t0; }
     tween(prop, chain, done) { this.tw[prop] = { chain: chain.map(k => ({ to: k[0], dur: k[1], ease: EASE[k[2] || 'out'] })), i: 0, from: this[prop], t0: performance.now(), done: done }; }
     emote(name) {
       const t = this.now();
       switch (name) {
-        /* la tape : un écrasement, un petit saut qui ne s'additionne pas d'un
-           coup à l'autre (il sortait du cadre et redescendait en flottant), une
-           chute lourde et un rebond amorti ; le corps reste dans son cadre */
-        case 'slap': this.tween('sy', [[.74, 70, 'out'], [1.12, 130, 'out'], [1, 170, 'inOut']]); this.tween('sx', [[1.2, 70, 'out'], [.94, 130, 'out'], [1, 170, 'inOut']]);
-          if ((this.physY || 0) > -.02) this.physVy = -1.7; this.physVx = (Math.random() < .5 ? -.6 : .6); this.grinUntil = t + 1; break;
+        /* la tape : un petit sursaut et un grand sourire, sans écrasement ni
+           étirement, et rien qui s'additionne d'un clic à l'autre (le
+           propriétaire, 18/10/2026 : « éviter qu'il augmente de taille au clic
+           et qu'il se déforme au clic multiple ») ; sa taille ne change pas */
+        case 'slap': if (!this.tw.oy) this.tween('oy', [[-.06, 90, 'out'], [0, 260, 'back']]); this.grinUntil = t + 1; break;
         /* pas de rotation sur lui-même (une image plate qui pivote est laide) : il tangue, de moins en moins */
         case 'dizzy': this.tween('tilt', [[.2, 90, 'out'], [-.2, 150, 'inOut'], [.15, 150, 'inOut'], [-.11, 150, 'inOut'], [.07, 150, 'inOut'], [-.03, 150, 'inOut'], [0, 200, 'out']]); this.dizzyUntil = t + 2.2; break;
         /* content : les yeux restent ouverts, le sourire s'élargit, un petit
@@ -386,7 +386,7 @@
          haut), une cible par humeur, un ressort un peu rebondissant ; au repos
          elles pendent et se balancent, loin de la pose de l'image (le
          propriétaire : « le voile figé donne l'impression que Blue lève la main ») */
-      const na = this.nageoires; let cd = -.26 + Math.sin(t * .9) * .06, cg = -.14 + Math.sin(t * 1.15 + 1) * .05;
+      const na = this.nageoires; let cd = -.26 + Math.sin(t * .9) * .11 + Math.sin(t * .31) * .04, cg = -.14 + Math.sin(t * 1.15 + 1) * .09 + Math.sin(t * .43 + 2) * .03;
       if (this.wave) { const wt = this.wave.wt; cd = .3 + Math.sin(2 * Math.PI * 2.6 * wt) * .32; cg = -.1; }
       else if (this.state === 'thinking') { cd = -.08 + Math.sin(t * 2.4) * .14; }
       else if (sleeping) { cd = -.4 + Math.sin(t * .6) * .03; cg = -.3 + Math.sin(t * .6 + 1) * .03; }
@@ -406,6 +406,11 @@
          propriétaire (18/10/2026) : « pendant le glisser-déposer, c'est le fait
          de manger avec la bouche que je cherche » */
       if (this.mange && vif) { cd = .12 + Math.sin(t * 7) * .12; cg = .08 - Math.sin(t * 7) * .12; }
+      /* l'entrain du voile et des pétales : l'onde va plus vite et plus haut
+         quand il est content, mange ou réfléchit, s'apaise quand il dort (le
+         propriétaire, 18/10/2026 : « plus d'animation au voile et aux pétales ») */
+      const enT = !vif ? 0 : (this.happyUntil > t || this.grinUntil > t || this.state === 'finished' || this.mange || this.chewUntil > t || this.wave) ? 1.9 : this.state === 'thinking' ? 1.45 : 1;
+      this.entrain += ((sleeping ? .45 : enT) - this.entrain) * (1 - Math.pow(.05, dt)); this.phaseV += dt * (.6 + this.entrain * .55);
       const wn = 2 * Math.PI / .55, zn = .5;
       na.vd += (wn * wn * (cd - na.d) - 2 * zn * wn * na.vd) * dt; na.d += na.vd * dt;
       na.vg += (wn * wn * (cg - na.g) - 2 * zn * wn * na.vg) * dt; na.g += na.vg * dt;
@@ -464,14 +469,15 @@
         if (OFF.width !== N * w || OFF.height !== He + 2 * M) { OFF.width = N * w; OFF.height = He + 2 * M; } else OC.clearRect(0, 0, OFF.width, OFF.height);
         for (let i = 0; i < N; i++) {
           const u = (i + .5) / N, xs = sx + (i + .5) * 13;
-          let dy = Math.sin(t * 2 + u * Math.PI * 3 + s.x * .8) * 8 * (.4 + u * .6);
+          const pv = this.phaseV * 2, a = 7 + this.entrain * 4;
+          let dy = (Math.sin(pv + u * Math.PI * 3 + s.x * .8) * a + Math.sin(pv * 1.7 - u * Math.PI * 5) * a * .3) * (.4 + u * .6) + this.yaw * (u - .5) * 14;
           if (xs > xD) dy -= na.d * (xs - xD); else if (xs < xG) dy -= na.g * (xG - xs);
           OC.drawImage(env, i * w, 0, w, He, i * w, M + clamp(Math.round(dy * qe), -M, M), w, He);
         }
       }
       const enveloppe = () => {
         ctx.save();
-        if (!fige) ctx.translate(s.x * .07 * R, s.y * .08 * R);
+        if (!fige) ctx.translate((s.x * .07 - this.yaw * .025) * R, (s.y * .08 + Math.sin(this.phaseV * .8) * .012) * R);
         if (ondule) ctx.drawImage(OFF, -cxI * k, (-cyI - M / qe) * k, OFF.width / qe * k, OFF.height / qe * k); else couche(IMG_E);
         ctx.restore();
       };
@@ -481,7 +487,8 @@
       ctx.save(); ctx.beginPath(); ctx.arc((DISQUE.x - ANCRE.x) * k, (DISQUE.y - ANCRE.y) * k, DISQUE.r * k, 0, Math.PI * 2); ctx.clip(); enveloppe(); ctx.restore();
       /* les pétales pivotent à leur base avec le mouvement, et frémissent */
       ctx.save(); const px = -.635 * R, py = -.822 * R; ctx.translate(px, py);
-      if (!fige) ctx.rotate(-s.x * .3 + s.y * .18 + Math.sin(t * 2.1) * .03 + Math.sin(t * .7) * .04);
+      /* elles suivent la tête qui tourne, se balancent, et frétillent avec l'entrain */
+      if (!fige) { const pv = this.phaseV, en = this.entrain; ctx.rotate(-s.x * .3 + s.y * .18 + this.yaw * .1 + Math.sin(pv * 2.4) * .045 + Math.sin(pv * .8) * .06 + Math.sin(t * 11) * .012 * Math.max(0, en - 1)); }
       ctx.translate(-px, -py); couche(IMG_P); ctx.restore();
       if (this.tint > .001) { ctx.globalAlpha = .35 * this.tint; ctx.fillStyle = tok('--blue-accent'); ctx.beginPath(); ctx.arc(0, 0, 1.16 * R, 0, Math.PI * 2); ctx.fill(); ctx.globalAlpha = 1; }
     }
@@ -639,7 +646,7 @@
       const s = islandSize(this.mode, this.view, chatCount()), grow = s.w > this.w.target || s.h > this.h.target;
       if (grow) { this.w.springTo(s.w); this.h.springTo(s.h); } else { this.w.curveTowards(s.w); this.h.curveTowards(s.h); }
       this.r.springTo(this.mode === 'expanded' ? L.EXPANDED_CORNER : L.ROUNDED);
-      const p = botPlace(this.mode, this.view, this.progress); this.bx.springTo(p.cx); this.by.springTo(p.cy); this.bs.springTo(p.d / .6);
+      const p = this.view === 'confused' ? { cx: this.bx.target, cy: this.by.target, d: this.bs.target * .6 } : botPlace(this.mode, this.view, this.progress); this.bx.springTo(p.cx); this.by.springTo(p.cy); this.bs.springTo(p.d / .6);
     },
     render() {
       const ouvert = this.mode === 'expanded' && this.view !== 'greeting';
@@ -691,7 +698,9 @@
     slap() {
       const t = performance.now(), e = this.engine; if (e.dizzyUntil > e.now()) { e.emote('fache'); return; }
       this.slaps = this.slaps.filter(s => t - s < 1700); this.slaps.push(t); this.engine.emote('slap');
-      if (this.slaps.length >= 3) { this.slaps = []; this.engine.emote('dizzy'); const prev = this.view; this.view = 'confused'; this.updateTargets(); this.render(); setTimeout(() => { if (this.view === 'confused') { this.view = prev; this.updateTargets(); this.render(); } }, 3300); }
+      /* trois tapes : il a le tournis ; la carte « trop de coups » ne prend la
+         place que de l'accueil, et Blue garde sa place et sa taille */
+      if (this.slaps.length >= 3) { this.slaps = []; this.engine.emote('dizzy'); if (this.view !== 'overview') return; const prev = this.view; this.view = 'confused'; this.updateTargets(); this.render(); setTimeout(() => { if (this.view === 'confused') { this.view = prev; this.updateTargets(); this.render(); } }, 3300); }
     },
     /* le dépôt d'un fichier */
     fileDragEnter() { this.fileOver = true; this.engine.setMorph(1); if (this.mode !== 'expanded' || this.view !== 'upload') this.expand('upload'); this.render(); },
@@ -768,45 +777,18 @@
       ile.style.width = this.w.value + 'px'; ile.style.height = Math.max(0, this.h.value) + 'px'; ile.style.borderRadius = '0 0 ' + this.r.value + 'px ' + this.r.value + 'px';
       const e = this.engine; this.regarder();
       e.mange = this.view === 'uploading' && this.progress < .999;
-      if (this.vol) { e.lookX = Math.sign(this.vol.x1 - this.vol.x0) * .9; e.lookY = this.vol.y1 < this.vol.y0 ? .5 : -.3; }
       e.update(dt);
       const size = Math.max(1, Math.round(this.bs.value)), hCss = size + L.BOT_OVERHANG, wCss = size + L.BOT_SIDE * 2;
       bot.style.width = wCss + 'px'; bot.style.height = hCss + 'px'; bot.style.left = (this.bx.value - wCss / 2) + 'px'; bot.style.top = (this.by.value - L.BOT_OVERHANG / 2 - hCss / 2) + 'px'; bot.style.opacity = this.mode === 'hidden' ? '0' : '1'; e.size = size;
       /* caché et immobile, il ne se dessine pas */
-      const immobile = !this.vol && this.mode === 'hidden' && [this.w, this.h, this.r, this.bx, this.by, this.bs].every(s => s.settled());
-      if (this.vol) this.voler(now);
-      else if (!immobile) { e.draw(); this.drawFx(); }
+      const immobile = this.mode === 'hidden' && [this.w, this.h, this.r, this.bx, this.by, this.bs].every(s => s.settled());
+      if (!immobile) { e.draw(); this.drawFx(); }
       this.updateCountdown();
       /* caché, ressorts posés : la boucle s'endort, rien ne tourne plus à chaque
          image ; un ressort relancé (le curseur qui approche, la lèvre qui cogne,
          l'île qui s'ouvre) la réveille (`reveiller`) */
       if (immobile) { this.endormie = true; return; }
       requestAnimationFrame(n => this.frame(n));
-    },
-    /* Blue va lui-même au bouton : quand il emmène la personne vers un écran
-       dont le lien est sur la page (un menu, un bouton), il quitte l'île,
-       vole jusqu'au lien en le regardant, appuie dessus, et la page change ;
-       le propriétaire (18/10/2026) : « il peut se transformer en curseur ;
-       sublimer la navigation ». */
-    vol: null,
-    partir(cible, fini) {
-      const r = cible.getBoundingClientRect(), b = bot.getBoundingClientRect(), c = document.createElement('canvas');
-      c.className = 'blue-vol'; c.setAttribute('aria-hidden', 'true'); c.setAttribute('data-blue', ''); document.body.appendChild(c);
-      this.vol = { c: c, cible: cible, fini: fini, t0: performance.now(), x0: b.left + b.width / 2, y0: b.top + b.height / 2 + L.BOT_OVERHANG / 2, x1: r.left + Math.min(r.width / 2, 48), y1: r.top + r.height / 2, s0: this.bs.value };
-      Tracked.bouge(); this.reveiller();
-    },
-    voler(now) {
-      const v = this.vol, e = this.engine, q = Math.min(1, (now - v.t0) / 700), u = EASE.inOut(q);
-      const mx = (v.x0 + v.x1) / 2, my = Math.min(v.y0, v.y1) - 90;
-      const x = (1 - u) * (1 - u) * v.x0 + 2 * (1 - u) * u * mx + u * u * v.x1, y = (1 - u) * (1 - u) * v.y0 + 2 * (1 - u) * u * my + u * u * v.y1;
-      const size = Math.round(v.s0 + (46 - v.s0) * u), W = size + L.BOT_SIDE * 2, H = size + L.BOT_OVERHANG;
-      v.c.style.left = (x - W / 2) + 'px'; v.c.style.top = (y - H / 2 - L.BOT_OVERHANG / 2) + 'px'; v.c.style.width = W + 'px'; v.c.style.height = H + 'px';
-      bot.style.opacity = '0'; e.size = size;
-      const c0 = e.c, x0 = e.ctx; e.c = v.c; e.ctx = v.ctx || (v.ctx = v.c.getContext('2d')); e.draw(); e.c = c0; e.ctx = x0;
-      if (q >= 1 && !v.arrive) {
-        v.arrive = true; e.emote('approval'); v.cible.classList.add('blue-touche');
-        setTimeout(() => { v.cible.classList.remove('blue-touche'); v.c.remove(); this.vol = null; try { v.fini(); } catch (x) { } }, 420);
-      }
     },
     endormie: false,
     reveiller() { if (!this.endormie || DETRUIT) return; this.endormie = false; this.last = performance.now(); requestAnimationFrame(n => this.frame(n)); }
@@ -823,15 +805,10 @@
      préfixe). Forme : { libelle, url, droit, description, mots }. */
   const DEST = (C.destinations || []).map(d => Array.isArray(d) ? { libelle: d[0], url: d[1], droit: d[2], description: d[3], mots: d[4] } : d);
   const permis = d => peut(d && d.droit);
-  const allerVraiment = url => { if (C.aller) C.aller(url); else location.href = url; };
-  /* le lien de la page qui mène à `url` (hors de l'île), visible : l'hôte peut le dire (`element(url)`) */
-  function lienVers(url) {
-    let el = null; try { el = C.element ? C.element(url) : null; } catch (e) { }
-    if (!el) { const u = String(url), abs = (() => { try { return new URL(u, location.href).href; } catch (e) { return ''; } })(); el = [...document.querySelectorAll('a[href],[data-href]')].filter(a => !ile.contains(a)).find(a => a.getAttribute('href') === u || a.getAttribute('data-href') === u || (a.href && a.href === abs)); }
-    if (!el) return null; const r = el.getBoundingClientRect();
-    return r.width && r.height && r.bottom > 0 && r.top < innerHeight && r.right > 0 && r.left < innerWidth ? el : null;
-  }
-  const aller = url => { if (island.vol) return; const el = !calme() && !DETRUIT && island.mode !== 'hidden' && lienVers(url); if (!el) return allerVraiment(url); island.partir(el, () => allerVraiment(url)); };
+  /* il emmène la personne : le halo de traitement (`agit`), puis la page
+     change ; il ne sort plus de l'île vers le lien (le propriétaire,
+     18/10/2026 : « garder le même effet que pour les traitements ») */
+  const aller = url => { agit(T.ouvre, {}); if (C.aller) C.aller(url); else location.href = url; setTimeout(() => { if (agitTxt === T.ouvre) agit(''); }, 1200); };
   let rempli = false;
   /* L'accueil de l'île : un surtitre, un titre, un sous-titre et deux actions
      au plus, que l'hôte calcule à chaque ouverture (`accueil()`), puis les
@@ -1282,7 +1259,7 @@
     if (texte) { repondre(texte, a && permis(a) ? [[a.libelle, a.url]] : null, null); return; }
     if (a) {
       if (!permis(a)) { repondre(T.roleRefuse.replace('{x}', a.libelle), null, () => chercher(t), null, false, 'echec'); return; }
-      repondre(T.emmene.replace('{x}', a.libelle), [[a.libelle, a.url]], () => { agit(T.ouvre, {}); aller(a.url); }); return;
+      repondre(T.emmene.replace('{x}', a.libelle), [[a.libelle, a.url]], () => aller(a.url)); return;
     }
     const l = await local(t); if (!vivant()) return;
     repondre((erreur ? (erreur.delai ? T.iaLente : T.iaMuette) : '') + l.texte, l.gestes, null, null, false, erreur ? 'echec' : l.ton);
@@ -1466,7 +1443,7 @@
       if (DETRUIT) return; DETRUIT = true;
       couper(); FSM.cancel(); island.minuteries.forEach(clearTimeout); clearTimeout(agitT);
       NETTOYER.splice(0).forEach(f => f());
-      ile.remove(); wake.remove(); halo.remove(); if (island.vol) island.vol.c.remove();
+      ile.remove(); wake.remove(); halo.remove();
       INSTANCE = null;
     },
     ile: island, etats: FSM
