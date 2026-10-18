@@ -168,6 +168,13 @@
      resserre un peu de côté. Le propriétaire (18/10/2026) : « il ne bouge pas
      la tête, et n'est pas face à l'utilisateur mais regarde sur le côté ». */
   const FACE = { x: 703.5, y: 587, angle: Math.atan2(620 - 554, 828 - 579), cible: { x: 646, y: 572 }, tourne: 100, hoche: 60 };
+  /* le voile et les pétales de face (le propriétaire, 18/10/2026 : « corrige le
+     voile et les pétales ») : le voile, penché comme le visage, est redressé du
+     même angle autour du centre de la sphère ; les pétales, posés en haut à
+     gauche de trois quarts, vont au sommet de la tête (`base` : leur pied dans
+     l'image, `cible` : où il va) et suivent un peu la tête qui tourne. Le bord
+     qu'ils couvraient est refait dans corps-vierge.png (vierge-blue.py). */
+  const PETALES = { base: { x: 470, y: 400 }, cible: { x: 640, y: 330 } };
   /* L'enveloppe ondulée se compose hors écran à l'échelle de l'image, en bandes
      entières : des bandes à l'échelle de l'écran se recouvraient d'un pixel et
      rayaient le ruban translucide. */
@@ -478,6 +485,7 @@
       const enveloppe = () => {
         ctx.save();
         if (!fige) ctx.translate((s.x * .07 - this.yaw * .025) * R, (s.y * .08 + Math.sin(this.phaseV * .8) * .012) * R);
+        const dX = (DISQUE.x - ANCRE.x) * k, dY = (DISQUE.y - ANCRE.y) * k; ctx.translate(dX, dY); ctx.rotate(FACE.angle); ctx.translate(-dX, -dY);
         if (ondule) ctx.drawImage(OFF, -cxI * k, (-cyI - M / qe) * k, OFF.width / qe * k, OFF.height / qe * k); else couche(IMG_E);
         ctx.restore();
       };
@@ -486,10 +494,11 @@
       this.visage(ctx, R, t);
       ctx.save(); ctx.beginPath(); ctx.arc((DISQUE.x - ANCRE.x) * k, (DISQUE.y - ANCRE.y) * k, DISQUE.r * k, 0, Math.PI * 2); ctx.clip(); enveloppe(); ctx.restore();
       /* les pétales pivotent à leur base avec le mouvement, et frémissent */
-      ctx.save(); const px = -.635 * R, py = -.822 * R; ctx.translate(px, py);
+      const pdx = (PETALES.cible.x - PETALES.base.x + this.yaw * FACE.tourne * .45) * k, pdy = (PETALES.cible.y - PETALES.base.y - this.pitch * FACE.hoche * .3) * k;
+      ctx.save(); const px = (PETALES.base.x - ANCRE.x) * k + pdx, py = (PETALES.base.y - ANCRE.y) * k + pdy; ctx.translate(px, py);
       /* elles suivent la tête qui tourne, se balancent, et frétillent avec l'entrain */
       if (!fige) { const pv = this.phaseV, en = this.entrain; ctx.rotate(-s.x * .3 + s.y * .18 + this.yaw * .1 + Math.sin(pv * 2.4) * .045 + Math.sin(pv * .8) * .06 + Math.sin(t * 11) * .012 * Math.max(0, en - 1)); }
-      ctx.translate(-px, -py); couche(IMG_P); ctx.restore();
+      ctx.translate(-px + pdx, -py + pdy); couche(IMG_P); ctx.restore();
       if (this.tint > .001) { ctx.globalAlpha = .35 * this.tint; ctx.fillStyle = tok('--blue-accent'); ctx.beginPath(); ctx.arc(0, 0, 1.16 * R, 0, Math.PI * 2); ctx.fill(); ctx.globalAlpha = 1; }
     }
     /* Les yeux sont ceux de l'image : l'iris (I) glisse sous l'anneau blanc (S)

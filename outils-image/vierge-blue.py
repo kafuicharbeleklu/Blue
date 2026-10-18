@@ -109,5 +109,30 @@ for nom, cx, cy, rx, ry in ZONES:
         o0 = ((by0 + y) * W + bx0) * 4
         PX[o0:o0 + bw * 4] = peau[y * bw * 4:(y + 1) * bw * 4]
     print(nom, ': peau reconstituée')
+
+# le pied des pétales : de trois quarts, les pétales couvraient le haut gauche
+# du bord, où l'image n'a qu'une bosse et des traînées ; de face ils sont posés
+# au sommet, et ce bout de bord est refait avec le bord de la sphère pris
+# 35° plus loin (tourné autour du centre), fondu sur 16° de chaque côté et vers l'intérieur.
+DX, DY, DR = 646.3, 605.3, 308.7
+A0, A1, DEC, FONDU = math.radians(-162), math.radians(-112), math.radians(55), math.radians(16)
+SRC_PX = bytes(PX)
+def echantillon(x, y):
+    x0 = int(math.floor(x)); y0 = int(math.floor(y)); fx = x - x0; fy = y - y0; r = [0.0] * 4
+    for (xx, yy, wgt) in ((x0, y0, (1 - fx) * (1 - fy)), (x0 + 1, y0, fx * (1 - fy)), (x0, y0 + 1, (1 - fx) * fy), (x0 + 1, y0 + 1, fx * fy)):
+        o = (yy * W + xx) * 4; a = SRC_PX[o + 3] / 255.0
+        for i in range(3): r[i] += SRC_PX[o + i] * a * wgt
+        r[3] += a * wgt
+    return [r[i] / r[3] if r[3] > 1e-6 else 0 for i in range(3)] + [r[3] * 255]
+for Y in range(int(DY - DR - 30), int(DY)):
+    for X in range(int(DX - DR - 30), int(DX)):
+        dx = X - DX; dy = Y - DY; rr = math.hypot(dx, dy); a = math.atan2(dy, dx)
+        if rr < 235 or rr > DR + 25 or a < A0 - FONDU or a > A1 + FONDU: continue
+        m = 1.0 if A0 <= a <= A1 else 1 - min(abs(a - A0), abs(a - A1)) / FONDU
+        m *= 1.0 if rr > 285 else ((rr - 235) / 50) ** 2
+        b = a + DEC; q = echantillon(DX + rr * math.cos(b), DY + rr * math.sin(b))
+        o = (Y * W + X) * 4
+        for i in range(4): PX[o + i] = int(round(PX[o + i] * (1 - m) + q[i] * m))
+print('pied des pétales : bord refait')
 ecrire_png(OUT, W, H, PX)
 print('écrit', OUT)
