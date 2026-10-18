@@ -280,7 +280,7 @@ const chk = (c, lb, d) => { if (c) { ok++; console.log('  ✔ ' + lb); } else { 
     chk(ex.rit, 'un merci le fait rire', ex);
     ex = await expression(vif, 'Bonjour', 'Je suis Blue');
     const clin = await vif.waitForFunction(() => window.blue.ile.engine.clinUntil > window.blue.ile.engine.now(), null, { timeout: 1500 }).then(() => true, () => false);
-    chk(ex.content && clin, 'un bonjour : il sourit, puis cligne de l\'œil', { ex, clin });
+    chk(ex.content && !clin, 'un bonjour : il sourit, sans clin d\'œil', { ex, clin });
     /* le curseur en haut à gauche : s'il le suivait, il regarderait en haut à gauche */
     await vif.click('#blueQ').catch(() => {}); await vif.mouse.move(40, 20, { steps: 3 });
     await vif.keyboard.type('quelle est la valeur', { delay: 60 });

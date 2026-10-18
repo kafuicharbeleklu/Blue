@@ -298,8 +298,9 @@
         case 'happy': this.tween('oy', [[-.05, 120, 'out'], [0, 260, 'back']]); this.happyUntil = t + 1.2; break;
         case 'surprised': this.tween('oy', [[-.3, 140, 'out'], [0, 380, 'back']]); this.tween('es', [[1.25, 120, 'out'], [1, 500, 'inOut']]); this.dotUntil = t + .9; break;
         /* le saut joyeux de Mochi, à la place de sa roulade */
-        case 'finished': this.tween('oy', [[-.3, 120, 'out'], [.03, 200, 'inOut'], [0, 160, 'back']]); this.tween('sy', [[.82, 80, 'out'], [1.18, 130, 'out'], [.88, 160, 'out'], [1, 200, 'back']]); this.tween('sx', [[1.15, 80, 'out'], [.88, 130, 'out'], [1.06, 160, 'out'], [1, 200, 'back']]); setTimeout(() => this.sparks(5), 300); this.happyUntil = t + 2.2; break;
-        case 'proud': this.sparks(5); this.tween('tilt', [[-.14, 200, 'out'], [-.14, 900, 'out'], [0, 300, 'inOut']]); this.happyUntil = t + 1.6; break;
+        case 'finished': this.tween('oy', [[-.3, 120, 'out'], [.03, 200, 'inOut'], [0, 160, 'back']]); this.tween('sy', [[.82, 80, 'out'], [1.18, 130, 'out'], [.88, 160, 'out'], [1, 200, 'back']]); this.tween('sx', [[1.15, 80, 'out'], [.88, 130, 'out'], [1.06, 160, 'out'], [1, 200, 'back']]); setTimeout(() => this.sparks(3), 300); this.happyUntil = t + 2.2; break;
+        /* fier : il se redresse un instant, sans étincelles (le propriétaire, 18/10/2026 : « trop d'étoiles après un déplacement ») */
+        case 'proud': this.tween('tilt', [[-.14, 200, 'out'], [-.14, 900, 'out'], [0, 300, 'inOut']]); this.happyUntil = t + 1.6; break;
         case 'yawn': this.tween('sy', [[1.12, 500, 'inOut'], [1, 500, 'inOut']]); this.tween('sx', [[.94, 500, 'inOut'], [1, 500, 'inOut']]); setTimeout(() => { this.closedUntil = this.now() + 1.2; this.zz(); this.zz(); }, 700); break;
         case 'approval': this.tween('oy', [[-.2, 150, 'out'], [0, 300, 'back']]); break;
         /* les expressions des planches du propriétaire (17/10/2026), faites avec
@@ -844,7 +845,7 @@
      émet déjà (`evenementFini`, filtré par `filtreFini(detail)`) */
   function terminer(msg) {
     if (island.view === 'uploading') return;
-    R.finTitle.textContent = msg || ''; island.view = 'finished'; FSM.forceHome(); island.engine.emote('finished'); setTimeout(() => island.engine.emote('clin'), 1300); FSM.after(FSM.homeDelay, 'petit');
+    R.finTitle.textContent = msg || ''; island.view = 'finished'; FSM.forceHome(); island.engine.emote('finished'); FSM.after(FSM.homeDelay, 'petit');
   }
   if (C.evenementFini) ecoute(document, C.evenementFini, e => { const d = e.detail || {}; if (C.filtreFini && !C.filtreFini(d)) return; terminer(d.msg || d.message || ''); });
 
@@ -946,17 +947,18 @@
      partira pas avec les échanges envoyés à l'IA. Elle appartient au tour en
      cours : si le tour change, elle s'arrête là. */
   /* L'expression qui suit une réponse dit son issue réelle : `ok` (content),
-     `fait` (fier, puis un clin d'œil, après une écriture), `question` (curieux,
-     tête penchée, le « ? » : une réponse qui finit par « ? » l'est d'office),
-     `echec` (il secoue la tête, triste, le « ! »), `rire` (un merci), `salut`
-     (content, puis un clin d'œil), `neutre` (rien). */
+     `fait` (fier, après une écriture), `question` (curieux, tête penchée, le
+     « ? » : une réponse qui finit par « ? » l'est d'office), `echec` (il
+     secoue la tête, triste, le « ! »), `rire` (un merci), `salut` (content),
+     `neutre` (rien). Pas de clin d'œil après une réponse (le propriétaire,
+     18/10/2026). */
   function exprimer(ton) {
     const e = island.engine, badge = b => { e.badge = b; setTimeout(() => { if (e.badge === b) e.badge = null; }, 1800); };
     if (ton === 'echec') { e.emote('error'); badge('bang'); }
     else if (ton === 'question') { e.emote('curieux'); badge('q'); }
-    else if (ton === 'fait') { e.emote('proud'); setTimeout(() => e.emote('clin'), 900); }
+    else if (ton === 'fait') e.emote('proud');
     else if (ton === 'rire') e.emote('rire');
-    else if (ton === 'salut') { e.emote('happy'); setTimeout(() => e.emote('clin'), 600); }
+    else if (ton === 'salut') e.emote('happy');
     else if (ton !== 'neutre') e.emote('happy');
   }
   function repondre(text, gestes, apres, attente, prive, ton) {
