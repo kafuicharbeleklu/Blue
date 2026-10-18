@@ -300,8 +300,8 @@ const chk = (c, lb, d) => { if (c) { ok++; console.log('  ✔ ' + lb); } else { 
     await vif.evaluate(() => window.blue.ile.swallow(new File(['a;b'], 'essai.csv'), 700, 500)); await vif.waitForTimeout(150);
     const miette = await vif.evaluate(() => document.querySelectorAll('.blue-miette').length);
     await vif.waitForTimeout(1050);
-    const mange = await vif.evaluate(async () => { const e = window.blue.ile.engine; const o = []; for (let i = 0; i < 12; i++) { await new Promise(r => setTimeout(r, 40)); o.push(e.bouche.o); } return { mange: e.mange, min: +Math.min(...o).toFixed(2), max: +Math.max(...o).toFixed(2) }; });
-    chk(miette === 1 && mange.mange && mange.max - mange.min > .2, 'un fichier déposé vole jusque dans sa bouche, puis il mâche', { miette, mange });
+    const mange = await vif.evaluate(async () => { const e = window.blue.ile.engine, i = window.blue.ile; let o = 0, j = 0; for (let n = 0; n < 12; n++) { await new Promise(r => setTimeout(r, 40)); o = Math.max(o, e.bouche.o); j = Math.max(j, e.joues.g, e.joues.d); } return { mange: e.mange, bouche: +o.toFixed(2), joues: +j.toFixed(2), taille: Math.round(i.bs.value) }; });
+    chk(miette === 1 && mange.mange && mange.bouche < .15 && mange.joues > .4 && mange.taille >= 80, 'un fichier déposé vole jusque dans sa bouche, puis il mâche la bouche pleine, les joues gonflées, à sa taille', { miette, mange });
     await vif.waitForTimeout(2500);
     await vif.evaluate(() => { window.blue.ile.discardDrop(); window.blue.ouvrir(); }); await vif.waitForTimeout(600);
     /* le curseur en haut à gauche : s'il le suivait, il regarderait en haut à gauche */

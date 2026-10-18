@@ -242,7 +242,8 @@
     if (mode === 'hidden') return { cx: LEVRE_W / 2, cy: 16, d: 6, o: 0 };
     if (mode === 'compact') return { cx: 40, cy: 16, d: 20, o: 1 };
     const v = VIEWS[view], h = islandSize('expanded', view, chatCount()).h;
-    if (view === 'uploading') return { cx: 36 + progress * 526, cy: 103, d: 20, o: 1 };
+    /* il garde un fichier : à sa taille, à gauche de la barre, pour qu'on le voie mâcher */
+    if (view === 'uploading') return { cx: 68, cy: 104, d: 58, o: 1 };
     return { cx: v.cx, cy: v.cy != null ? v.cy : 42 + (h - 42 - 84) / 2 + 42, d: v.d, o: 1 };
   }
 
@@ -293,6 +294,8 @@
       /* la bouche (o ouverture, c courbure, l largeur, e épaisseur des lèvres) et
          les sourcils (y monte ou s'abaisse, r pivote), lissés vers une cible par état */
       this.bouche = { o: 0, c: 0, l: 1, e: 1, d: 0 }; this.sourcil = { y: 0, r: 0, a: 0 }; this.paupiere = 1; this.parle = false;
+      /* les joues gonflées quand il mâche la bouche pleine (g gauche, d droite, de 0 à 1) et la bouche qui va de l'une à l'autre */
+      this.joues = { g: 0, d: 0 }; this.boucheX = 0;
       /* les nageoires (d droite, g gauche : angle en radians, positif vers le haut, et leur vitesse), le flottement et la respiration */
       this.nageoires = { d: -.26, g: -.14, vd: 0, vg: 0 }; this.flotte = 0; this.respire = 0; this.entrain = 1; this.phaseV = 0;
     }
@@ -334,7 +337,7 @@
         case 'rire': this.rireUntil = t + 1.4; this.tween('oy', [[-.08, 120, 'out'], [0, 160, 'inOut'], [-.06, 120, 'out'], [0, 220, 'back']]); break;
         /* le clin d'œil : l'œil droit seul se ferme en arc */
         case 'clin': this.clinUntil = t + .5; this.clinOeil = 1; break;
-        case 'gulp': this.slotT = .42; setTimeout(() => { this.slotT = 0; }, 460); this.chewUntil = t + .8; this.tween('sy', [[.78, 80, 'out'], [1.18, 130, 'out'], [1, 220, 'back']]); this.tween('sx', [[1.28, 80, 'out'], [.92, 130, 'out'], [1, 220, 'back']]); this.blink(); break;
+        case 'gulp': this.slotT = .42; setTimeout(() => { this.slotT = 0; }, 460); this.chewUntil = t + .8; if (!this.tw.oy) this.tween('oy', [[.05, 90, 'out'], [0, 260, 'back']]); this.blink(); break;
         case 'greet': this.greet(); break;
       }
     }
@@ -441,19 +444,35 @@
       if (this.dotUntil > t) { cb.o = .75; cb.l = .6; cb.c = 0; cs.y -= 8; }
       /* un fichier qu'on approche : il ouvre grand la bouche, gourmand */
       if (this.morph > .01) { cb.o = Math.max(cb.o, this.morph * 1.9); cb.l = Math.max(cb.l, 1 + this.morph * .1); cs.y -= 8 * this.morph; }
-      if (this.mange) { const m = Math.abs(Math.sin(t * 5.5)); cb.o = Math.max(cb.o, .05 + 1.35 * m * m); cb.l = 1 + .1 * m; cb.c = Math.max(cb.c, .25); cb.d = .9; cs.y -= 2; }
+      /* il mâche la bouche pleine (le propriétaire, 18/10/2026 : « quand on
+         mange la bouche pleine, la joue bouge ») : les lèvres closes et
+         serrées, la mâchoire qui monte et descend un peu plus de deux fois par
+         seconde, la bouchée qui passe d'une joue à l'autre, la bouche qui suit */
+      let jg = 0, jd = 0, bxT = 0;
+      /* et quand c'est bon, il ferme les yeux en mâchant, détendu (le
+         propriétaire : « quand le repas est très bon, on ferme les yeux en
+         mâchant la bouche pleine ») : un moment sur trois secondes, et il
+         mâche encore un peu après avoir fini */
+      if (this.mange && !this.mangeait) this.mangeT0 = t; else if (!this.mange && this.mangeait) this.chewUntil = Math.max(this.chewUntil || 0, t + 1.6);
+      this.mangeait = this.mange;
+      this.savoure = vif && (this.mange || this.chewUntil > t) && this.mangeT0 != null && (t - this.mangeT0) % 3 > .5 && (t - this.mangeT0) % 3 < 1.9;
+      if (this.mange || this.chewUntil > t) {
+        const ph = t * Math.PI * 2 * 2.2, mach = .5 + .5 * Math.sin(ph), cote = Math.sin(t * Math.PI * 2 * .45);
+        jg = (.55 + .45 * cote) * (.75 + .25 * mach); jd = (.55 - .45 * cote) * (.75 + .25 * mach); bxT = (jd - jg) * 10;
+        cb.o = .03 * mach; cb.c = (jd - jg) * .9 + .15 * mach; cb.l = .62 + .1 * mach; cb.e = 1.35; cb.d = 0; cs.y -= 1 + mach * 2; paup = .92;
+      }
       if (this.slot > .01) cb.o = Math.max(cb.o, Math.min(1, this.slot * 1.8));
-      if (this.chewUntil > t) { cb.o = .25 + .2 * Math.sin(14 * t); cb.l = 1 + .08 * Math.sin(14 * t); }
       if (this.closedUntil > t && !sleeping) { cb.o = Math.max(cb.o, .9); cb.l = .8; }
       /* elle s'ouvre à chaque groupe de mots qui s'écrit, et se referme entre eux */
       cs.y += (1 - this.open) * 3;
       const k3 = 1 - Math.pow(.0005, dt), k4 = 1 - Math.pow(.002, dt);
       for (const p in cb) this.bouche[p] += (cb[p] - this.bouche[p]) * k3;
+      const k5 = 1 - Math.pow(.0002, dt); this.joues.g += (jg - this.joues.g) * k5; this.joues.d += (jd - this.joues.d) * k5; this.boucheX += (bxT - this.boucheX) * k5;
       this.sourcil.y += (cs.y - this.sourcil.y) * k4; this.sourcil.r += (cs.r - this.sourcil.r) * k4; this.sourcil.a += (cs.a - this.sourcil.a) * k4; this.paupiere += (paup - this.paupiere) * k4;
       /* les particules */
       this.particles = this.particles.filter(p => { p.age += dt; if (p.age < 0) return true; p.x += p.vx * dt; p.y += p.vy * dt; p.vx *= Math.pow(.3, dt); return p.age < p.life; });
     }
-    eyesKind(t) { if (this.dizzyUntil > t) return 'spiral'; if (this.state === 'sleeping' || this.closedUntil > t) return 'closed'; if (this.flatUntil > t) return 'flat'; if (this.dotUntil > t) return 'dot'; return 'pill'; }
+    eyesKind(t) { if (this.dizzyUntil > t) return 'spiral'; if (this.state === 'sleeping' || this.closedUntil > t || this.savoure) return 'closed'; if (this.flatUntil > t) return 'flat'; if (this.dotUntil > t) return 'dot'; return 'pill'; }
     /* Le corps : l'enveloppe est posée deux fois, derrière le corps pour les
        nageoires qui en sortent, puis devant lui, limitée à son disque, pour la
        vague qui passe devant. Quand elle traîne, c'est le corps qui recouvre la
@@ -554,7 +573,26 @@
         const b = this.bouche;
         /* grande ouverte (un fichier qui approche, qu'il mâche, un grand sourire), elle grandit : la bouche de l'image est petite, et sinon on ne la voyait pas s'ouvrir */
         const z = 1 + Math.min(.7, Math.max(0, b.o - .3) * .45);
-        ctx.save(); ctx.translate((BOUCHE.cx - ANCRE.x) * k, (BOUCHE.cy - ANCRE.y) * k); ctx.scale(k * z, k * z);
+        /* les joues gonflées : un relief d'ombre et de lumière sur sa propre
+           peau, de part et d'autre de la bouche, le long de son axe penché */
+        const jo = this.joues;
+        if (jo.g > .02 || jo.d > .02) {
+          const ux = Math.cos(FACE.angle), uy = -Math.sin(FACE.angle), vx = -uy, vy = ux;
+          [['g', -1], ['d', 1]].forEach(([n, sg]) => {
+            const p = jo[n]; if (p < .02) return;
+            const r = (50 + 22 * p) * k, cx = (BOUCHE.cx + sg * 112 * ux + 22 * vx - ANCRE.x) * k, cy = (BOUCHE.cy + sg * 112 * uy + 22 * vy - ANCRE.y) * k;
+            /* le pli d'ombre qui cerne la joue par en dessous et vers la bouche */
+            const om = ctx.createRadialGradient(cx, cy - r * .12, r * .55, cx, cy - r * .12, r * 1.12);
+            om.addColorStop(0, 'rgba(4,10,60,0)'); om.addColorStop(.6, 'rgba(4,10,60,' + (.34 * p) + ')'); om.addColorStop(1, 'rgba(4,10,60,0)');
+            ctx.save(); ctx.beginPath(); ctx.ellipse(cx, cy + r * .25, r * 1.2, r * .95, 0, 0, Math.PI * 2); ctx.clip();
+            ctx.fillStyle = om; ctx.fillRect(cx - r * 1.3, cy - r * 1.3, r * 2.6, r * 2.6); ctx.restore();
+            /* la joue qui se gonfle : sa peau éclairée par le haut */
+            const lu = ctx.createRadialGradient(cx + sg * r * .1, cy - r * .35, 0, cx, cy - r * .1, r * .95);
+            lu.addColorStop(0, 'rgba(170,215,255,' + (.7 * p) + ')'); lu.addColorStop(.6, 'rgba(110,160,255,' + (.25 * p) + ')'); lu.addColorStop(1, 'rgba(110,160,255,0)');
+            ctx.fillStyle = lu; ctx.beginPath(); ctx.arc(cx, cy - r * .1, r * .95, 0, Math.PI * 2); ctx.fill();
+          });
+        }
+        ctx.save(); ctx.translate((BOUCHE.cx + this.boucheX * Math.cos(FACE.angle) - ANCRE.x) * k, (BOUCHE.cy - this.boucheX * Math.sin(FACE.angle) - ANCRE.y) * k); ctx.scale(k * z, k * z);
         const X = BOUCHE.x, HT = BOUCHE.haut, BS = BOUCHE.bas, n = X.length, demi = 43, haut = [], bas = [], ht = [], bt = [];
         for (let i = 0; i < n; i++) {
           const u = X[i] / demi, cour = -b.c * 16 * u * u, ouv = b.o * 22 * Math.max(0, 1 - u * u), th = (BS[i] - HT[i]) * b.e, mid = (HT[i] + BS[i]) / 2;
@@ -731,7 +769,7 @@
       Promise.resolve(D && D.recevoir ? D.recevoir(f) : null).then(() => { fini = true; }, () => { fini = true; ok = false; });
       const tick = () => {
         const p = Math.min(clamp((performance.now() - t0) / dur, 0, 1), fini ? 1 : .92); this.progress = p;
-        R.upFill.style.width = (p * 526) + 'px'; R.upGlow.style.left = Math.max(0, p * 526 - 14) + 'px'; R.upGlow.style.opacity = p > .01 && p < .999 ? '1' : '0'; R.upPct.textContent = p >= .999 ? '' : Math.round(p * 100) + ' %';
+        R.upFill.style.width = (p * 100) + '%'; R.upGlow.style.left = 'max(0px, calc(' + (p * 100) + '% - 14px))'; R.upGlow.style.opacity = p > .01 && p < .999 ? '1' : '0'; R.upPct.textContent = p >= .999 ? '' : Math.round(p * 100) + ' %';
         if (p >= .999) R.upName.textContent = '✓ ' + f.name; this.updateTargets();
         if (p < 1) requestAnimationFrame(tick);
         else setTimeout(() => { if (ok) { this.view = 'choose'; this.updateTargets(); this.render(); } else { this.file = null; note(T.depotEchec); } }, 600);
