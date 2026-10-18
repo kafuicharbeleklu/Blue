@@ -59,8 +59,16 @@
     nom: 'déplacer',
     async essayer(t, ctx) {
       const P = ctx.plat;
-      if (!/ (deplace|met|mets|range|transfere|change)/.test(P)) return false;
-      const items = codesDans(t), lieu = lieuDans(ctx, t.replace(/.*\b(vers|dans|au|à|en)\b/i, ''));
+      /* il prend la demande quand elle nomme des matériels avec un verbe ou un
+         lieu (« PC-02 doit aller en réserve »), ou quand elle commence par un
+         verbe de déplacement (« déplace des matériels ») ; pas une question sur
+         la façon de faire (« comment mettre à jour le lieu ? » va à l'aide), ni
+         une phrase où le verbe parle d'autre chose (« la meilleure façon de
+         ranger un atelier ») */
+      const VERBE = '(deplace\\w*|met|mets|mettre|range|ranger|transfere\\w*|change|changer|bouge\\w*|envoie\\w*|envoyer|aller|va|passe\\w*)';
+      const items = codesDans(t), lieu = lieuDans(ctx, t.replace(/.*\b(vers|dans|au|à|en)\b/i, '')), verbe = new RegExp(' ' + VERBE + ' ').test(P);
+      if (/^ (comment|ou|pourquoi|quand|est ce|c est quoi|que veut dire) /.test(P)) return false;
+      if (!(items.length && (verbe || lieu) || new RegExp('^ (je voudrai\\w* |peu\\w* tu |pourrai\\w* tu )?' + VERBE + ' ').test(P))) return false;
       ctx.prive();
       if (!items.length) return ctx.repondre('Quels matériels ? Donnez leurs codes, par exemple PC-02, IM-01.', { prive: true });
       if (!lieu) return ctx.choix({ texte: 'Vers quel lieu ?', options: LIEUX, choisir: (l, i, c2) => carte(c2, items, l) });

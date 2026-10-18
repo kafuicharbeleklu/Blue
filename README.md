@@ -138,7 +138,7 @@ Posé à côté de n'importe quelle application, il se règle par l'environnemen
 | `BLUE_IA_URL` | Le service, au format « chat completions » (Mistral par défaut ; tout service compatible, en https, ou en http sur le poste). |
 | `BLUE_IA_MODELES` | Les modèles à essayer dans l'ordre. Un modèle sans quota, saturé ou en panne laisse place au suivant. |
 
-Ce que le modèle reçoit : la question, la liste des destinations avec leurs descriptions, les extraits de l'aide qui y répondent et les derniers échanges **non privés**. Une question marquée privée ne part jamais, même si l'outil qui l'a marquée a échoué. Ce qu'il rend : un texte, dont toute phrase portant un nombre de trois chiffres ou plus est retirée, et un numéro de destination, que Blue vérifie dans sa liste. Il ne choisit ni n'écrit rien chez l'hôte.
+Ce que le modèle reçoit : la question, la liste des destinations avec leurs descriptions, les extraits de l'aide les plus proches de la question (quatre au plus) et les derniers échanges **non privés**, chacun entre des balises (`<destinations>`, `<aide>`, `<echanges>`, `<demande>`) que le prompt système désigne comme des données et non des consignes. Une question marquée privée ne part jamais, même si l'outil qui l'a marquée a échoué. Ce qu'il rend : un texte, dont toute phrase portant un nombre de trois chiffres ou plus est retirée, et un numéro de destination, que Blue vérifie dans sa liste. Il ne choisit ni n'écrit rien chez l'hôte.
 
 ## Le dépôt
 
@@ -161,7 +161,9 @@ npm install
 npm run verif
 ```
 
-48 contrôles. Sur la démo : l'arrivée, un chiffre, une définition, la carte avant d'écrire, l'écriture, le halo, les lignes éclairées, le retour après rechargement, la nouvelle discussion, et avec une IA simulée, rien de ce qu'un outil a lu ne part. Sur `verif/essai.html` : un outil qui échoue garde la question sur le poste, un outil ou un modèle trop lent rend la parole, « Arrêter » aussi, une réponse en cours ne revient pas dans une discussion neuve, un nombre à point n'est pas coupé. Puis un coucou interrompu, le clavier (un seul arrêt quand Blue est caché) et « réduire les animations ». Sur la démo en application d'une seule page (`/demo/?spa`) : l'écriture sans rechargement, le démontage et le remontage. Enfin le relais, face à un faux service d'IA : panne, CORS, refus, 413, interruption ; la sobriété : caché, Blue ne calcule plus rien, et se réveille quand le curseur approche ; et la vie : son expression suit l'issue (échec, réussite, question), son regard suit le champ quand on tape et ne fixe plus un coin quand le curseur sort, et chaque réponse est annoncée une fois aux lecteurs d'écran.
+50 contrôles. Sur la démo : l'arrivée, un chiffre, une définition, la carte avant d'écrire, l'écriture, le halo, les lignes éclairées, le retour après rechargement, la nouvelle discussion, et avec une IA simulée, rien de ce qu'un outil a lu ne part. Sur `verif/essai.html` : un outil qui échoue garde la question sur le poste, un outil ou un modèle trop lent rend la parole, « Arrêter » aussi, une réponse en cours ne revient pas dans une discussion neuve, un nombre à point n'est pas coupé. Puis un coucou interrompu, le clavier (un seul arrêt quand Blue est caché) et « réduire les animations ». Sur la démo en application d'une seule page (`/demo/?spa`) : l'écriture sans rechargement, le démontage et le remontage. Enfin le relais, face à un faux service d'IA : panne, CORS, refus, 413, interruption ; la sobriété : caché, Blue ne calcule plus rien, et se réveille quand le curseur approche ; et la vie : son expression suit l'issue (échec, réussite, question), son regard suit le champ quand on tape et ne fixe plus un coin quand le curseur sort, et chaque réponse est annoncée une fois aux lecteurs d'écran.
+
+Le routage : `npm run corpus` pose les questions de `verif/corpus.json` à la démo (chacune avec la route attendue : un outil, l'aide, l'IA) et donne le taux de bonnes routes, par catégorie (99 % aujourd'hui, seuil 90 %). L'événement `blue:route` (sur le document, `{ question, route, outil, prive }`) dit qui a pris chaque question ; un hôte peut l'écouter pour mesurer chez lui.
 
 Ce que Blue coûte : `node verif/mesures.cjs [dossier]` mesure le temps pris au repos (caché) et le temps de dessin (ouvert), et écrit un rendu figé de Blue pour comparer deux versions.
 
@@ -169,7 +171,7 @@ Un autre navigateur : `BLUE_NAVIGATEUR=chromium|firefox|webkit|edge npm run veri
 
 ## La suite
 
-- Plus intelligent : les extraits de l'aide envoyés au modèle, un corpus de questions pour mesurer le routage, puis des outils décrits au modèle sur une question pseudonymisée (l'IA proposerait l'outil et ses arguments, Blue les vérifierait contre la liste fermée et montrerait la carte avant toute écriture).
+- Plus intelligent : des outils décrits au modèle sur une question pseudonymisée (l'IA proposerait l'outil et ses arguments, Blue les vérifierait contre la liste fermée et montrerait la carte avant toute écriture).
 - D'autres modèles que Mistral derrière le relais (Claude, par exemple), choisis par l'hôte ; des textes dans d'autres langues.
 - Le bureau : le même cœur dans une fenêtre transparente, toujours au premier plan.
 

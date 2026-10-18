@@ -24,7 +24,9 @@
   "sideEffects": true,
   "scripts": {
     "demo": "node serveur.js",
-    "verif": "node verif/verif.cjs"
+    "verif": "node verif/verif.cjs",
+    "corpus": "node verif/corpus.cjs",
+    "mesures": "node verif/mesures.cjs"
   },
   "devDependencies": {
     "playwright": "^1.63.0"

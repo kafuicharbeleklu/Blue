@@ -116,6 +116,10 @@ const chk = (c, lb, d) => { if (c) { ok++; console.log('  ✔ ' + lb); } else { 
     chk(partis.length === 1 && /Destinations/.test(parti) && parti.includes('organiser'), 'une question ouverte part, avec la liste des destinations', parti.slice(0, 120));
     chk(chiffre && !parti.includes(chiffre.trim()) && !/atelier \?/i.test(parti), 'ni le chiffre ni la question qui l\'a demandé ne partent avec elle', { chiffre });
     chk(/organiser cela/.test(r), 'la réponse du modèle s\'affiche', r);
+    r = await dire('Dans quel cas Blue montre la liste avant d\'agir, et est-ce que je peux l\'éviter pour gagner du temps sur mes journées chargées ?');
+    const avecAide = (() => { try { return JSON.parse(partis[partis.length - 1]).messages[1].content; } catch (e) { return ''; } })();
+    chk(partis.length === 2 && /<aide>[\s\S]*Comment déplacer un matériel/.test(avecAide) && /<demande>[\s\S]*<\/demande>/.test(avecAide), 'le modèle reçoit les extraits de l\'aide qui ressemblent à la question, balisés', avecAide.slice(0, 300));
+    chk((avecAide.match(/gagner du temps/g) || []).length === 1, 'la question en cours ne part qu\'une fois (pas aussi dans les échanges)', (avecAide.match(/gagner du temps/g) || []).length);
 
     console.log('═══ UN OUTIL QUI ÉCHOUE NE FAIT RIEN PARTIR, RIEN N\'ATTEND SANS FIN');
     const essai = await (await browser.newContext({ viewport: { width: 1440, height: 900 } })).newPage();
