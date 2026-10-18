@@ -221,6 +221,40 @@ const chk = (c, lb, d) => { if (c) { ok++; console.log('  ✔ ' + lb); } else { 
     await sobre.mouse.move(vw / 2 + 110, 4, { steps: 3 }); await sobre.waitForTimeout(400);
     chk(reveil > 10 && await sobre.evaluate(() => window.blue.etats.state) === 'petit', 'le curseur qui approche le réveille, et la miniature sort', { reveil, etat: await sobre.evaluate(() => window.blue.etats.state) });
 
+    console.log('═══ L\'IA PROPOSE UN OUTIL, SUR UNE DEMANDE MASQUÉE');
+    const prop = await (await browser.newContext({ viewport: { width: 1440, height: 900 } })).newPage();
+    prop.on('pageerror', e => errs.push(String(e.message).slice(0, 200)));
+    prop.setDefaultTimeout(8000);
+    await prop.addInitScript(() => { sessionStorage.setItem('atelier.blue.coucou', '1'); localStorage.setItem('atelier.blue.ia.accord', '1'); });
+    const envoisP = []; let reponseP = {};
+    await prop.route('**/__blue/etat', r => r.fulfill({ status: 200, contentType: 'application/json', body: '{"app":"Blue","ia":true}' }));
+    await prop.route('**/__blue/ia', r => { envoisP.push(r.request().postData() || ''); r.fulfill({ status: 200, contentType: 'application/json', body: JSON.stringify({ ok: true, texte: JSON.stringify(reponseP) }) }); });
+    await prop.goto(BASE + 'demo/', { waitUntil: 'load' });
+    await prop.evaluate(() => { window.blue.etats.pinned = true; window.blue.ouvrir(); document.addEventListener('blue:route', e => { window.__routes = (window.__routes || []).concat(e.detail.route); }); });
+    await prop.waitForTimeout(500);
+    const proposer = async (q, rep) => {
+      reponseP = rep; await prop.evaluate(() => { window.blue.nouvelle(); window.__routes = []; });
+      await prop.fill('#blueQ', q); await prop.press('#blueQ', 'Enter');
+      await prop.waitForFunction(() => !document.getElementById('blueQ').disabled && document.querySelectorAll('#blueIle .blue-rep').length > 0).catch(() => {});
+      await prop.waitForTimeout(900);
+      return prop.evaluate(() => ({ carte: [...document.querySelectorAll('#blueIle .blue-carte .blue-coche b')].map(x => x.textContent), texte: ([...document.querySelectorAll('#blueIle .blue-rep')].pop() || {}).textContent || '', routes: window.__routes }));
+    };
+    const Q = 'Que faire de PC-02 qui encombre l\'atelier ?', bon = { reponse: 'Je propose de le ranger à la réserve.', choix: 0, outil: { nom: 'deplacer', arguments: { materiels: ['MATERIEL_1'], lieu: 'Réserve' } } };
+    let p1 = await proposer(Q, bon);
+    const envoye = envoisP[envoisP.length - 1] || '';
+    /* l'aide de l'hôte (sa documentation) peut citer un code en exemple ; la demande et les échanges, jamais */
+    const partie = (s, b) => ((() => { try { return JSON.parse(s).messages[1].content; } catch (e) { return ''; } })().match(new RegExp('<' + b + '>([\\s\\S]*?)</' + b + '>')) || ['', ''])[1];
+    chk(envoisP.length === 1 && /MATERIEL_1/.test(partie(envoye, 'demande')) && !/pc-02/i.test(partie(envoye, 'demande') + partie(envoye, 'echanges')) && /<outils>/.test(envoye), 'la demande part masquée (MATERIEL_1, jamais « PC-02 »), avec la liste des outils', { n: envoisP.length, demande: partie(envoye, 'demande') });
+    const ecritAvant = await prop.evaluate(() => (JSON.parse(localStorage.getItem('atelier.materiel') || '[]').find(x => x.id === 'PC-02') || {}).lieu || 'Atelier');
+    chk(p1.carte.join() === 'PC-02' && /Réserve/.test(p1.texte) && p1.routes.includes('ia-outil') && ecritAvant === 'Atelier', 'une proposition valide ouvre la carte de l\'outil, avec le vrai code, et rien n\'est écrit', { p1, ecritAvant });
+    const refus = [];
+    for (const [lb, o] of [['un lieu hors de la liste', { nom: 'deplacer', arguments: { materiels: ['MATERIEL_1'], lieu: 'Grenier' } }], ['une étiquette absente de la demande', { nom: 'deplacer', arguments: { materiels: ['MATERIEL_9'], lieu: 'Bureau' } }], ['un outil inconnu', { nom: 'supprimer', arguments: { materiels: ['MATERIEL_1'] } }], ['un code en clair', { nom: 'deplacer', arguments: { materiels: ['PC-03'], lieu: 'Bureau' } }]]) {
+      const x = await proposer(Q, { reponse: 'Voici ce que je propose pour MATERIEL_1.', choix: 0, outil: o });
+      refus.push([lb, x.carte.length === 0 && !x.routes.includes('ia-outil'), x.texte]);
+    }
+    chk(refus.every(x => x[1]), 'une proposition hors de la liste fermée est refusée : lieu, étiquette, outil, code en clair', refus);
+    chk(refus.some(x => /PC-02/.test(x[2])), 'dans le texte du modèle, l\'étiquette redevient le vrai code, sur le poste', refus.map(x => x[2]));
+
     console.log('═══ PLUS VIVANT : L\'EXPRESSION SUIT L\'ISSUE, LE REGARD SUIT L\'ATTENTION');
     const vif = await (await browser.newContext({ viewport: { width: 1440, height: 900 } })).newPage();
     vif.on('pageerror', e => errs.push(String(e.message).slice(0, 200)));

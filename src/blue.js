@@ -997,7 +997,7 @@
     /* qui a pris la question : un événement `blue:route` sur le document
        ({ question, route : attente, outil, echec, aide, ia, cherche, local ; outil : son nom }),
        pour qu'un hôte mesure, ou qu'un jeu de questions vérifie le routage */
-    const route = (r, outil) => { try { document.dispatchEvent(new CustomEvent('blue:route', { detail: { question: t, route: r, outil: outil || null, prive: privee() } })); } catch (e) { } };
+    const route = (r, outil) => signalerRoute(t, r, outil);
     /* un outil qui a pris la question sans rien dire (il a seulement ouvert un
        écran) rend la parole */
     const libere = () => { if (vivant() && !suivi.repondu) penser(false); };
@@ -1117,6 +1117,58 @@
     const notes = S.faq.map(f => [note(f.q, f.r), f.q + ' ' + f.r]).concat(S.voc.map(v => [note(v.nom + ' ' + v.formes.join(' '), v.r), v.nom + ' : ' + v.r]));
     return notes.filter(x => x[0] > 0).sort((a, b) => b[0] - a[0]).slice(0, 4).map(x => borneTexte(x[1], 600));
   }
+  function signalerRoute(t, r, outil) { try { document.dispatchEvent(new CustomEvent('blue:route', { detail: { question: t, route: r, outil: outil || null, prive: privee() } })); } catch (e) { } }
+
+  /* ---- les outils décrits au modèle ----
+     Un outil peut porter `modele` : { description, parametres, droit,
+     executer(arguments, ctx) }. Le modèle reçoit la liste de ces outils (ceux
+     que le rôle permet) et peut en proposer un, avec ses arguments ; Blue les
+     vérifie contre cette liste fermée avant d'appeler `executer`, qui montre
+     la carte à cocher : rien ne s'écrit avant « Confirmer ». Les paramètres :
+     { type: 'codes' } (des éléments nommés dans la demande, qui partent
+     masqués), { type: 'liste', valeurs } (une valeur de la liste),
+     { type: 'texte' } (court) ; `facultatif` s'il peut manquer.
+
+     Ce qui part est masqué : `pseudonymes(texte)` (de l'hôte) rend les codes,
+     lieux ou noms reconnus dans un texte, [{ valeur (tel qu'écrit), vrai (la
+     valeur de l'hôte), type }] ; Blue les remplace par des étiquettes
+     (MATERIEL_1) dans la demande et les échanges, et garde la table sur le
+     poste. Le modèle ne propose donc que des étiquettes, que Blue reconnaît. */
+  const DECRITS = (C.outils || []).filter(o => o && o.modele && typeof o.modele.executer === 'function');
+  function masqueur() {
+    const table = new Map(), compte = {};
+    const masquer = async s => {
+      let trouves = []; try { trouves = (C.pseudonymes ? await C.pseudonymes(s) : []) || []; } catch (e) { }
+      trouves.filter(x => x && x.valeur).sort((a, b) => String(b.valeur).length - String(a.valeur).length).forEach(x => {
+        const v = String(x.valeur), vrai = x.vrai == null ? v : x.vrai;
+        let tok = [...table].find(([, d]) => d.vrai === vrai); tok = tok && tok[0];
+        if (!tok) { const ty = String(x.type || 'donnee').toUpperCase().normalize('NFD').replace(/[^A-Z]/g, '') || 'DONNEE'; compte[ty] = (compte[ty] || 0) + 1; tok = ty + '_' + compte[ty]; table.set(tok, { vrai: vrai, texte: v }); }
+        s = s.split(v).join(tok);
+      });
+      return s;
+    };
+    masquer.table = table;
+    masquer.demasquer = s => [...table].reduce((x, [tok, d]) => x.split(tok).join(d.texte), s);
+    return masquer;
+  }
+  /* la proposition du modèle, vérifiée : un outil de la liste, permis, et des
+     arguments pris dans ce qui est permis ; sinon rien */
+  function valider(prop, decrits, table) {
+    if (!prop || typeof prop !== 'object') return null;
+    const o = decrits.find(x => plat(x.nom).trim() === plat(String(prop.nom || '')).trim()); if (!o) return null;
+    const P = o.modele.parametres || {}, A = prop.arguments && typeof prop.arguments === 'object' ? prop.arguments : {}, args = {};
+    for (const k of Object.keys(P)) {
+      const d = P[k] || {}, v = A[k];
+      if (v == null || v === '' || (Array.isArray(v) && !v.length)) { if (d.facultatif) continue; return null; }
+      if (d.type === 'codes') { const l = (Array.isArray(v) ? v : [v]).map(x => table.get(String(x).trim())); if (l.some(x => !x)) return null; args[k] = [...new Set(l.map(x => x.vrai))]; }
+      else if (d.type === 'liste') { const x = (d.valeurs || []).find(w => plat(w).trim() === plat(String(v)).trim()); if (x == null) return null; args[k] = x; }
+      else { if (typeof v !== 'string' || v.length > 200) return null; args[k] = v; }
+    }
+    return { o: o, args: args };
+  }
+  const descriptionOutil = (o, i) => (i + 1) + '. ' + o.nom + ' : ' + (o.modele.description || '') + '. Paramètres : ' + (Object.keys(o.modele.parametres || {}).map(k => { const d = o.modele.parametres[k] || {}; return k + (d.type === 'codes' ? ' (une liste d\'étiquettes prises dans la demande)' : d.type === 'liste' ? ' (une valeur parmi : ' + (d.valeurs || []).join(', ') + ')' : ' (un texte court)') + (d.description ? ', ' + d.description : '') + (d.facultatif ? ', facultatif' : ''); }).join(' ; ') || 'aucun') + '.';
+  const CONSIGNE_OUTILS = ' Si la demande est une action qu\'un des outils de <outils> fait, ajoute à ton JSON "outil": {"nom": "le nom de l\'outil", "arguments": {...}} : la personne verra ce que l\'outil propose et confirmera elle-même. Les éléments masqués de la demande sont des étiquettes comme MATERIEL_1 : utilise-les telles quelles, n\'invente aucune étiquette ni aucune valeur hors des listes.';
+
   async function guider(t, tour) {
     const vivant = () => tour === TOUR;
     /* la seule porte vers le modèle : une question marquée privée ne la passe pas */
@@ -1127,21 +1179,33 @@
     /* rien de ce qui touche aux données (`p`) ne part avec les échanges, ni la
        question en cours, qui part une seule fois, dans <demande> */
     const hist = JOURNAL.filter(e => !e.p); if (hist.length && hist[hist.length - 1].k === 'u' && hist[hist.length - 1].t === t) hist.pop();
-    const avant = hist.slice(-6).map(e => (e.k === 'u' ? 'Utilisateur : ' : C.nom + ' : ') + e.t).join('\n');
-    const systeme = ((C.ia && C.ia.systeme) || SYSTEME).replace(/\{nom\}/g, C.nom).replace(/\{application\}/g, C.application);
+    /* la demande et les échanges partent masqués */
+    const masque = masqueur(), demande = await masque(t.slice(0, 400));
+    const avant = (await Promise.all(hist.slice(-6).map(async e => (e.k === 'u' ? 'Utilisateur : ' : C.nom + ' : ') + await masque(e.t)))).join('\n');
+    const decrits = DECRITS.filter(o => peut(o.modele.droit || o.droit));
+    const systeme = ((C.ia && C.ia.systeme) || SYSTEME).replace(/\{nom\}/g, C.nom).replace(/\{application\}/g, C.application) + (decrits.length ? CONSIGNE_OUTILS : '');
+    if (!vivant()) return;
     let r = null, erreur = null;
     const envoi = ENVOI = new AbortController();
     try {
       r = await borne(C.ia.appeler([
         { role: 'system', content: systeme },
-        { role: 'user', content: 'Destinations (les écrans), numérotées :\n<destinations>\n' + liste + '\n</destinations>' + (extraits.length ? '\n\nExtraits de l\'aide :\n<aide>\n' + extraits.join('\n') + '\n</aide>' : '') + (avant ? '\n\nÉchanges précédents :\n<echanges>\n' + avant + '\n</echanges>' : '') + '\n\nDemande :\n<demande>' + t.slice(0, 400) + '</demande>' }
+        { role: 'user', content: 'Destinations (les écrans), numérotées :\n<destinations>\n' + liste + '\n</destinations>' + (extraits.length ? '\n\nExtraits de l\'aide :\n<aide>\n' + extraits.join('\n') + '\n</aide>' : '') + (decrits.length ? '\n\nOutils (Blue les exécute après la confirmation de la personne ; tu ne fais que les proposer) :\n<outils>\n' + decrits.map(descriptionOutil).join('\n') + '\n</outils>' : '') + (avant ? '\n\nÉchanges précédents :\n<echanges>\n' + avant + '\n</echanges>' : '') + '\n\nDemande :\n<demande>' + demande + '</demande>' }
       ], { json: true, quoi: C.nom + ' · discussion', signal: envoi.signal }), C.delaiIA);
     } catch (err) { erreur = err; envoi.abort(); }
     if (ENVOI === envoi) ENVOI = null;
     if (!vivant()) return;
+    /* un outil proposé, vérifié : il montre sa carte ; rien ne s'écrit avant « Confirmer » */
+    const prop = !erreur && r ? valider(r.outil, decrits, masque.table) : null;
+    if (prop) {
+      signalerRoute(t, 'ia-outil', prop.o.nom); const suivi = {};
+      try { const pris = await borne(prop.o.modele.executer(prop.args, contexte(t, tour, suivi)), C.delaiOutil); if (pris !== false) { if (vivant() && !suivi.repondu) penser(false); return; } }
+      catch (err) { if (racine.console) console.warn('[Blue] un outil proposé a échoué :', err); if (vivant()) { prive(); couper(); repondre(err && err.delai ? T.tropLong : T.outilEchec, null, null, 200, true, 'echec'); } return; }
+      if (!vivant()) return;
+    }
     const n = r ? (parseInt(r.choix, 10) || 0) : 0;
     const a = (!erreur && n >= 1 && n <= DEST.length) ? DEST[n - 1] : null;
-    const texte = r && typeof r.reponse === 'string' ? borneTexte(sansChiffres(r.reponse.split(CADRATIN).map(x => x.trim()).join(', ').replace(/\*+/g, '')), 700) : '';
+    const texte = r && typeof r.reponse === 'string' ? borneTexte(masque.demasquer(sansChiffres(r.reponse.split(CADRATIN).map(x => x.trim()).join(', ').replace(/\*+/g, ''))), 700) : '';
     if (texte) { repondre(texte, a && permis(a) ? [[a.libelle, a.url]] : null, null); return; }
     if (a) {
       if (!permis(a)) { repondre(T.roleRefuse.replace('{x}', a.libelle), null, () => chercher(t), null, false, 'echec'); return; }

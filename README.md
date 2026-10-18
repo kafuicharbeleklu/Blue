@@ -70,6 +70,7 @@ Le dossier `assets/` doit être servi ; `assets` dit où, relativement à la pag
 | `connaissances()` | L'aide : `{ faq: [{ q, r, liens }], vocabulaire: [{ terme, nom, r, formes }] }`. |
 | `outils` | Ce qu'il sait faire chez l'hôte (ci-dessous). |
 | `depot` | Un fichier déposé sur lui : `{ accepte(f), libelle, sous, droit, recevoir(f), ouvrir(f) }`. |
+| `pseudonymes(texte)` | Ce qui doit partir masqué vers l'IA : les codes, lieux ou noms reconnus dans un texte, `[{ valeur, vrai, type }]` ; Blue les remplace par des étiquettes (`MATERIEL_1`) et garde la table sur le poste. |
 | `ia` | Le modèle : `{ nom, dispo(), appeler(messages, { json, signal }), accord(), systeme }`, ou `Blue.relais(url)`. `signal` interrompt l'appel (« Arrêter », « Nouvelle discussion »). |
 | `delaiOutil`, `delaiIA` | Le temps laissé à un outil (et à l'aide), puis au modèle, en millisecondes (15 000 et 25 000 ; 0 : sans limite). Passé ce temps, Blue rend la parole et le dit. |
 | `peut(droit)` | Les droits de la personne : une action qu'elle n'a pas n'est pas offerte. |
@@ -114,6 +115,21 @@ const deplacer = {
 ```
 
 La démo (`demo/demo.js`) est l'exemple complet d'un branchement.
+
+### Des outils que l'IA peut proposer
+
+Un outil peut aussi se décrire au modèle (`modele`). Quand ses règles n'ont pas reconnu la demande (« que faire de PC-02 qui encombre l'atelier ? »), le modèle peut le proposer avec ses arguments ; Blue vérifie la proposition contre la liste fermée (un outil décrit et permis, une valeur de la liste, une étiquette présente dans la demande) et appelle `executer`, qui montre la carte : rien ne s'écrit avant « Confirmer ». Le modèle ne voit jamais les vraies valeurs : la demande et les échanges partent masqués par `pseudonymes`.
+
+```js
+modele: {
+  description: 'déplacer des matériels vers un autre lieu',
+  parametres: { materiels: { type: 'codes' }, lieu: { type: 'liste', valeurs: ['Atelier', 'Bureau', 'Réserve'] } },
+  droit: 'fiche',
+  executer: (args, ctx) => ctx.carte({ /* … args.materiels sont les vrais codes, args.lieu une valeur de la liste */ })
+}
+```
+
+Types de paramètres : `codes` (des éléments nommés dans la demande, qui partent masqués), `liste` (`valeurs`), `texte` (court) ; `facultatif` s'il peut manquer.
 
 ### Son apparence
 
@@ -161,7 +177,7 @@ npm install
 npm run verif
 ```
 
-52 contrôles. Sur la démo : l'arrivée, un chiffre, une définition, la carte avant d'écrire, l'écriture, le halo, les lignes éclairées, le retour après rechargement, la nouvelle discussion, et avec une IA simulée, rien de ce qu'un outil a lu ne part. Sur `verif/essai.html` : un outil qui échoue garde la question sur le poste, un outil ou un modèle trop lent rend la parole, « Arrêter » aussi, une réponse en cours ne revient pas dans une discussion neuve, un nombre à point n'est pas coupé. Puis un coucou interrompu, le clavier (un seul arrêt quand Blue est caché) et « réduire les animations ». Sur la démo en application d'une seule page (`/demo/?spa`) : l'écriture sans rechargement, le démontage et le remontage. Enfin le relais, face à un faux service d'IA : panne, CORS, refus, 413, interruption ; la sobriété : caché, Blue ne calcule plus rien, et se réveille quand le curseur approche ; et la vie : son expression suit l'issue (échec, réussite, question, merci, bonjour), son regard suit le champ quand on tape et ne fixe plus un coin quand le curseur sort, et chaque réponse est annoncée une fois aux lecteurs d'écran.
+56 contrôles. Sur la démo : l'arrivée, un chiffre, une définition, la carte avant d'écrire, l'écriture, le halo, les lignes éclairées, le retour après rechargement, la nouvelle discussion, et avec une IA simulée, rien de ce qu'un outil a lu ne part. Sur `verif/essai.html` : un outil qui échoue garde la question sur le poste, un outil ou un modèle trop lent rend la parole, « Arrêter » aussi, une réponse en cours ne revient pas dans une discussion neuve, un nombre à point n'est pas coupé. Puis un coucou interrompu, le clavier (un seul arrêt quand Blue est caché) et « réduire les animations ». Sur la démo en application d'une seule page (`/demo/?spa`) : l'écriture sans rechargement, le démontage et le remontage. Enfin le relais, face à un faux service d'IA : panne, CORS, refus, 413, interruption ; la sobriété : caché, Blue ne calcule plus rien, et se réveille quand le curseur approche ; et la vie : son expression suit l'issue (échec, réussite, question, merci, bonjour), son regard suit le champ quand on tape et ne fixe plus un coin quand le curseur sort, et chaque réponse est annoncée une fois aux lecteurs d'écran.
 
 Le routage : `npm run corpus` pose les questions de `verif/corpus.json` à la démo (chacune avec la route attendue : un outil, l'aide, l'IA) et donne le taux de bonnes routes, par catégorie (99 % aujourd'hui, seuil 90 %). L'événement `blue:route` (sur le document, `{ question, route, outil, prive }`) dit qui a pris chaque question ; un hôte peut l'écouter pour mesurer chez lui.
 
@@ -171,7 +187,6 @@ Un autre navigateur : `BLUE_NAVIGATEUR=chromium|firefox|webkit|edge npm run veri
 
 ## La suite
 
-- Plus intelligent : des outils décrits au modèle sur une question pseudonymisée (l'IA proposerait l'outil et ses arguments, Blue les vérifierait contre la liste fermée et montrerait la carte avant toute écriture).
 - D'autres modèles que Mistral derrière le relais (Claude, par exemple), choisis par l'hôte ; des textes dans d'autres langues.
 - Le bureau : le même cœur dans une fenêtre transparente, toujours au premier plan.
 
