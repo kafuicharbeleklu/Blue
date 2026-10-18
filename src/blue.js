@@ -129,7 +129,7 @@
      celles de son image. */
   const TOK = {};
   const tok = n => TOK[n] || (TOK[n] = (getComputedStyle(document.documentElement).getPropertyValue(n) || '').trim() || '#fff');
-  const TEINTES = { peau: '#1C3EA8', bouche: '#0A1947', langue: '#E0566C', joue: '#F07AA0' };
+  const TEINTES = { peau: '#1C3EA8', bouche: '#0A1947', langue: '#E0566C', dents: '#F8FBFF', joue: '#F07AA0' };
 
   /* ---- les images de Blue ---- */
   const img = n => { const i = new Image(); i.src = C.assets + n + '.png'; return i; };
@@ -276,7 +276,7 @@
       this.soft = { x: 0, y: 0, vx: 0, vy: 0 }; this.pYaw = 0; this.pOy = 0;
       /* la bouche (o ouverture, c courbure, l largeur, e épaisseur des lèvres) et
          les sourcils (y monte ou s'abaisse, r pivote), lissés vers une cible par état */
-      this.bouche = { o: 0, c: 0, l: 1, e: 1 }; this.sourcil = { y: 0, r: 0, a: 0 }; this.paupiere = 1; this.parle = false;
+      this.bouche = { o: 0, c: 0, l: 1, e: 1, d: 0 }; this.sourcil = { y: 0, r: 0, a: 0 }; this.paupiere = 1; this.parle = false;
       /* les nageoires (d droite, g gauche : angle en radians, positif vers le haut, et leur vitesse), le flottement et la respiration */
       this.nageoires = { d: -.26, g: -.14, vd: 0, vg: 0 }; this.flotte = 0; this.respire = 0;
     }
@@ -289,7 +289,7 @@
            coup à l'autre (il sortait du cadre et redescendait en flottant), une
            chute lourde et un rebond amorti ; le corps reste dans son cadre */
         case 'slap': this.tween('sy', [[.74, 70, 'out'], [1.12, 130, 'out'], [1, 170, 'inOut']]); this.tween('sx', [[1.2, 70, 'out'], [.94, 130, 'out'], [1, 170, 'inOut']]);
-          if ((this.physY || 0) > -.02) this.physVy = -1.7; this.physVx = (Math.random() < .5 ? -.6 : .6); this.lineUntil = t + .8; break;
+          if ((this.physY || 0) > -.02) this.physVy = -1.7; this.physVx = (Math.random() < .5 ? -.6 : .6); this.grinUntil = t + 1; break;
         /* pas de rotation sur lui-même (une image plate qui pivote est laide) : il tangue, de moins en moins */
         case 'dizzy': this.tween('tilt', [[.2, 90, 'out'], [-.2, 150, 'inOut'], [.15, 150, 'inOut'], [-.11, 150, 'inOut'], [.07, 150, 'inOut'], [-.03, 150, 'inOut'], [0, 200, 'out']]); this.dizzyUntil = t + 2.2; break;
         /* content : les yeux restent ouverts, le sourire s'élargit, un petit
@@ -381,7 +381,8 @@
       else if (this.state === 'thinking') { cd = -.08 + Math.sin(t * 2.4) * .14; }
       else if (sleeping) { cd = -.4 + Math.sin(t * .6) * .03; cg = -.3 + Math.sin(t * .6 + 1) * .03; }
       if (dizzy) { cd = Math.sin(9 * t) * .3; cg = -Math.sin(9 * t) * .25; }
-      if (this.flatUntil > t || this.lineUntil > t) { cd = -.5; cg = -.4; }
+      if (this.flatUntil > t) { cd = -.5; cg = -.4; }
+      if (this.grinUntil > t) { cd = .25; cg = .18; }
       if (this.happyUntil > t || this.state === 'finished') { cd = .22 + Math.sin(t * 9) * .08; cg = .15 + Math.sin(t * 9 + 1) * .07; }
       if (this.dotUntil > t) { cd = .45; cg = .35; }
       if (this.tristeUntil > t) { cd = -.55 + Math.sin(t * .8) * .02; cg = -.45; }
@@ -395,7 +396,7 @@
       na.vg += (wn * wn * (cg - na.g) - 2 * zn * wn * na.vg) * dt; na.g += na.vg * dt;
       /* la bouche et les sourcils : une cible par état, de la plus discrète à la
          plus forte, puis un lissage ; ils suivent aussi le regard et le clignement */
-      const cb = { o: 0, c: 0, l: 1, e: 1 }, cs = { y: -this.pitch * 3, r: 0, a: 0 }; let paup = 1;
+      const cb = { o: 0, c: 0, l: 1, e: 1, d: 0 }, cs = { y: -this.pitch * 3, r: 0, a: 0 }; let paup = 1;
       /* pensif : un sourcil plus haut que l'autre, la bouche petite */
       if (this.state === 'thinking') { cb.c = -.08; cb.l = .8; cs.y -= 2; cs.r = .04; cs.a = 4; }
       else if (sleeping) { cb.c = .1; cb.l = .85; cb.o = .08; cs.y += 3; }
@@ -404,8 +405,11 @@
       if (this.tristeUntil > t) { cb.c = -.95; cb.l = .78; cb.e = .9; cs.y -= 3; cs.r = -.34; paup = .94; }
       if (this.curieuxUntil > t) { cb.c = .12; cb.o = .08; cb.l = .88; cs.y -= 2; cs.a = 11; }
       if (this.facheUntil > t) { cb.c = -.5; cb.l = .72; cs.y += 7; cs.r = .4; paup = .74; }
-      if (this.rireUntil > t) { cb.o = .62; cb.c = .65; cb.l = 1.16; cs.y -= 4; paup = .9; }
-      if (this.lineUntil > t) { cb.c = -.35; cb.e = .5; cb.l = .95; cs.y += 4; cs.r = -.14; }
+      if (this.rireUntil > t) { cb.o = 1; cb.c = .8; cb.l = 1.35; cb.d = 1; cs.y -= 4; paup = .9; }
+      /* cliqué (la tape), il sourit à pleines dents, les yeux ouverts ; avant,
+         il plissait les deux yeux en arcs (le propriétaire, 18/10/2026 : « il
+         sourit avec les yeux fermés comme une fille ») */
+      if (this.grinUntil > t) { cb.o = 1; cb.c = .85; cb.l = 1.4; cb.d = 1; cs.y -= 5; }
       if (this.happyUntil > t || this.state === 'finished') { cb.c = Math.max(cb.c, .5); cb.l = Math.max(cb.l, 1.12); cs.y -= 3; }
       if (this.dotUntil > t) { cb.o = .75; cb.l = .6; cb.c = 0; cs.y -= 8; }
       if (this.morph > .01) { cb.o = Math.max(cb.o, this.morph * .9); cb.l = Math.min(cb.l, 1 - this.morph * .25); cs.y -= 6 * this.morph; }
@@ -421,7 +425,7 @@
       /* les particules */
       this.particles = this.particles.filter(p => { p.age += dt; if (p.age < 0) return true; p.x += p.vx * dt; p.y += p.vy * dt; p.vx *= Math.pow(.3, dt); return p.age < p.life; });
     }
-    eyesKind(t) { if (this.dizzyUntil > t) return 'spiral'; if (this.state === 'sleeping' || this.closedUntil > t) return 'closed'; if (this.lineUntil > t) return 'line'; if (this.flatUntil > t) return 'flat'; if (this.dotUntil > t) return 'dot'; return 'pill'; }
+    eyesKind(t) { if (this.dizzyUntil > t) return 'spiral'; if (this.state === 'sleeping' || this.closedUntil > t) return 'closed'; if (this.flatUntil > t) return 'flat'; if (this.dotUntil > t) return 'dot'; return 'pill'; }
     /* Le corps : l'enveloppe est posée deux fois, derrière le corps pour les
        nageoires qui en sortent, puis devant lui, limitée à son disque, pour la
        vague qui passe devant. Quand elle traîne, c'est le corps qui recouvre la
@@ -523,7 +527,14 @@
         trace(haut, bas); ctx.fillStyle = '#fff'; ctx.fill();
         if (b.o > .02) {
           trace(ht, bt); ctx.fillStyle = TEINTES.bouche; ctx.fill();
-          ctx.save(); trace(ht, bt); ctx.clip(); ctx.fillStyle = TEINTES.langue; ctx.beginPath(); ctx.ellipse(2, 14 + b.o * 16, 16 * b.l, 9 + b.o * 6, 0, 0, Math.PI * 2); ctx.fill(); ctx.restore();
+          ctx.save(); trace(ht, bt); ctx.clip();
+          /* à pleines dents (d) : une rangée en haut, une plus courte en bas, la langue cachée derrière ;
+             sinon la langue */
+          if (b.d > .05) {
+            const ouv = b.o * 22, rang = (a, dy) => { ctx.beginPath(); a.forEach((p, j) => j ? ctx.lineTo(p[0], p[1]) : ctx.moveTo(p[0], p[1])); for (let j = a.length - 1; j >= 0; j--) ctx.lineTo(a[j][0], a[j][1] + dy); ctx.closePath(); ctx.fill(); };
+            ctx.globalAlpha = Math.min(1, b.d); ctx.fillStyle = TEINTES.dents; rang(ht, ouv * .3); rang(bt, -ouv * .18); ctx.globalAlpha = 1;
+          } else { ctx.fillStyle = TEINTES.langue; ctx.beginPath(); ctx.ellipse(2, 14 + b.o * 16, 16 * b.l, 9 + b.o * 6, 0, 0, Math.PI * 2); ctx.fill(); }
+          ctx.restore();
         }
         ctx.restore();
       }
