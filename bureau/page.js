@@ -1,0 +1,213 @@
+/* Blue sur le bureau : sa configuration et ses outils.
+
+   Le même Blue que dans une application web (../src/blue.js) ; ici, l'hôte
+   est l'ordinateur. Ce qu'il sait faire, par window.bureau (preload.cjs) :
+   - ouvrir une application ou un site de la configuration (« ouvre Wazuh ») ;
+   - les fichiers des dossiers permis : les lister, en lire un, en créer un,
+     y ajouter une ligne, y remplacer un mot, l'ouvrir, le mettre à la
+     corbeille ; toute écriture passe par une carte à cocher, et ce qu'il lit
+     reste sur le poste (privé) ;
+   - les rappels : « rappelle-moi dans 10 minutes de… », « à 15h30 »,
+     « demain à 9h » ; une notification du système à l'heure, puis Blue le dit ;
+   - un fichier déposé sur lui s'ouvre avec son application ;
+   - discuter, avec l'IA si une clé est posée (le relais du processus
+     principal) ; les noms de fichiers partent masqués. */
+(async function () {
+  'use strict';
+  const B = window.bureau;
+  if (!B) return;
+  const cfg = await B.config();
+  const R0 = 0;
+  const propre = e => String(e && e.message || e).replace(/^Error invoking remote method '[^']+': (Error: )?/, '');
+  const plat = s => ' ' + String(s || '').toLowerCase().normalize('NFD').replace(/\p{M}/gu, '').replace(/[^a-z0-9]+/g, ' ').trim() + ' ';
+  const dossier = cfg.racines[R0] ? cfg.racines[R0].nom : 'vos documents';
+  const lien = id => 'fichier:' + JSON.stringify(id);
+
+  /* ---- les noms de fichiers dans une phrase : entre guillemets, ou un mot avec son extension ---- */
+  const NOM = /«\s*([^»]+?)\s*»|"([^"]+)"|\b([\p{L}\p{N}_\-]+\.[A-Za-z0-9]{1,6})\b/u;
+  const nomDans = t => { const m = NOM.exec(t); return m ? (m[1] || m[2] || m[3]).trim() : ''; };
+  /* le fichier nommé : un seul, sinon un choix, sinon la phrase qui le dit */
+  async function fichier(ctx, nom, suite) {
+    const l = await B.fichiers.chercher(nom);
+    if (!l.length) return ctx.repondre('Je ne trouve pas « ' + nom + ' » dans ' + cfg.racines.map(r => r.nom).join(', ') + '.', { prive: true, ton: 'neutre' });
+    if (l.length === 1) return suite(l[0], ctx);
+    return ctx.choix({ texte: 'Plusieurs fichiers répondent à « ' + nom + ' ». Lequel ?', options: l.slice(0, 6).map(f => f.dossier + '/' + f.nom), choisir: (x, i, c2) => suite(l[i], c2) });
+  }
+  const ecrit = (c, texte, f) => { c.agir(''); c.repondre(texte, { prive: true, ton: 'fait', gestes: f ? [['Ouvrir', lien(f.id)]] : null }); };
+  const echec = (c, e) => { c.agir(''); c.repondre('Ce n\'a pas été fait : ' + propre(e) + '.', { prive: true, ton: 'echec' }); };
+
+  /* ---- les fichiers ---- */
+  const fichiers = {
+    nom: 'fichiers',
+    async essayer(t, ctx) {
+      const P = ctx.plat, nom = nomDans(t);
+      if (!nom) {
+        if (!/ (fichier|fichiers|documents) /.test(P) || !/^ (liste|montre|affiche|quels|quelles|quel|mes|qu est ce)/.test(P)) return false;
+        ctx.prive();
+        const l = await B.fichiers.lister();
+        if (!l.length) return ctx.repondre('Je ne vois aucun fichier dans ' + dossier + '.', { prive: true, ton: 'neutre' });
+        return ctx.repondre('Les plus récents dans ' + cfg.racines.map(r => r.nom).join(', ') + ' : ' + l.slice(0, 12).map(f => f.nom).join(', ') + (l.length > 12 ? ', et ' + (l.length - 12) + ' autres.' : '.'), { prive: true });
+      }
+      /* une question sur la façon de faire reste à l'aide */
+      if (/^ (comment|pourquoi|est ce que tu peux|peux tu m expliquer) /.test(P)) return false;
+      ctx.prive();
+      if (/^ (supprime|efface|jette|detrui|retire|mets a la corbeille)/.test(P)) return fichier(ctx, nom, (f, c) => c.carte({
+        texte: 'Je mets ce fichier à la corbeille ? Vous pourrez l\'en ressortir.', items: [{ id: 'f', titre: f.nom, detail: f.dossier }],
+        appliquer: async (ids, c2) => { c2.agir('met à la corbeille…'); try { await B.fichiers.supprimer(f.id); ecrit(c2, 'C\'est fait : « ' + f.nom + ' » est à la corbeille.'); } catch (e) { echec(c2, e); } }
+      }));
+      if (/^ (cree|creer|nouveau fichier|fais un fichier|ecris un fichier|ecris un nouveau)/.test(P)) {
+        const apres = t.slice(t.indexOf(nom) + nom.length), m = /^[\s»"]*(?:avec|contenant|qui contient|:)\s*([\s\S]*)$/i.exec(apres), contenu = m ? m[1].trim().replace(/^[«"]\s*|\s*[»"]$/g, '') : '';
+        return ctx.carte({
+          texte: 'Je crée ce fichier dans ' + dossier + ' ? Rien ne s\'écrit avant « Confirmer ».', items: [{ id: 'f', titre: nom, detail: contenu ? '« ' + contenu.slice(0, 120) + (contenu.length > 120 ? '…' : '') + ' »' : '(vide)' }],
+          appliquer: async (ids, c2) => { c2.agir('crée le fichier…'); try { const f = await B.fichiers.creer(R0, nom, contenu ? contenu + '\n' : ''); ecrit(c2, 'C\'est fait : « ' + nom + ' » est créé dans ' + dossier + '.', f); } catch (e) { echec(c2, e); } }
+        });
+      }
+      let m = /^\s*(?:ajoute|ajouter|écris|ecris|note)\s+(?:la ligne\s+)?([\s\S]+?)\s+(?:à la fin de|a la fin de|dans|à|a|au)\s+(?:le fichier\s+)?[«"]?\s*\S/i.exec(t);
+      if (m && /^ (ajoute|ajouter|ecris|note) /.test(P)) {
+        const ligne = m[1].trim().replace(/^[«"]\s*|\s*[»"]$/g, '');
+        return fichier(ctx, nom, (f, c) => c.carte({
+          texte: 'J\'ajoute cette ligne à la fin du fichier ? L\'ancienne version est gardée.', items: [{ id: 'f', titre: f.nom, detail: '+ « ' + ligne.slice(0, 160) + ' »' }],
+          appliquer: async (ids, c2) => { c2.agir('modifie le fichier…'); try { const avant = await B.fichiers.lire(f.id); await B.fichiers.ecrire(f.id, avant + (avant && !avant.endsWith('\n') ? '\n' : '') + ligne + '\n'); ecrit(c2, 'C\'est fait : la ligne est ajoutée à « ' + f.nom + ' ».', f); } catch (e) { echec(c2, e); } }
+        }));
+      }
+      m = /remplace\w*\s+[«"]?([\s\S]+?)[»"]?\s+par\s+[«"]?([\s\S]*?)[»"]?\s+dans\s+(?:le fichier\s+)?/i.exec(t);
+      if (m && /^ (remplace|corrige|change)/.test(P)) {
+        const de = m[1].trim(), par = m[2].trim();
+        return fichier(ctx, nom, async (f, c) => {
+          let texte = ''; try { texte = await B.fichiers.lire(f.id); } catch (e) { return echec(c, e); }
+          const n = texte.split(de).length - 1;
+          if (!n) return c.repondre('Je ne trouve pas « ' + de + ' » dans « ' + f.nom + ' ».', { prive: true, ton: 'neutre' });
+          return c.carte({
+            texte: 'Je remplace « ' + de + ' » par « ' + par + ' » (' + n + ' fois) ? L\'ancienne version est gardée.', items: [{ id: 'f', titre: f.nom, detail: n + ' remplacement' + (n > 1 ? 's' : '') }],
+            appliquer: async (ids, c2) => { c2.agir('modifie le fichier…'); try { await B.fichiers.ecrire(f.id, texte.split(de).join(par)); ecrit(c2, 'C\'est fait : ' + n + ' remplacement' + (n > 1 ? 's' : '') + ' dans « ' + f.nom + ' ».', f); } catch (e) { echec(c2, e); } }
+          });
+        });
+      }
+      if (/^ (ouvre|ouvrir|lance)/.test(P)) return fichier(ctx, nom, async (f, c) => { c.agir('ouvre le fichier…'); try { await B.fichiers.ouvrir(f.id); c.repondre('J\'ouvre « ' + f.nom + ' ».', { prive: true }); } catch (e) { echec(c, e); } setTimeout(() => c.agir(''), 1200); return true; });
+      if (/^ (lis|lire|affiche|montre|que dit|que contient|qu y a t il dans|resume)/.test(P)) return fichier(ctx, nom, async (f, c) => {
+        let texte = ''; try { texte = await B.fichiers.lire(f.id); } catch (e) { return echec(c, e); }
+        const court = texte.trim().replace(/\s*\n\s*/g, ' / ');
+        return c.repondre(court ? '« ' + f.nom + ' » : ' + court.slice(0, 600) + (court.length > 600 ? '…' : '') : '« ' + f.nom + ' » est vide.', { prive: true, gestes: [['Ouvrir', lien(f.id)]] });
+      });
+      return false;
+    }
+  };
+
+  /* ---- les rappels ---- */
+  const DANS = /\s*dans\s+(\d+)\s*(secondes?|sec|minutes?|min|heures?|h)\b/i, A = /\s*(demain|après-demain|apres-demain)?\s*(?:à|a|vers)\s+(\d{1,2})\s*h\s*(\d{2})?/i;
+  function quand(t) {
+    let m = DANS.exec(t);
+    if (m) { const n = +m[1], u = m[2].toLowerCase(); return Date.now() + n * (/^s/.test(u) ? 1e3 : /^m/.test(u) ? 6e4 : 36e5); }
+    m = A.exec(t);
+    if (m) { const d = new Date(), j = m[1] ? (/apr/i.test(m[1]) ? 2 : 1) : 0; d.setDate(d.getDate() + j); d.setHours(+m[2], +(m[3] || 0), 0, 0); if (!j && d.getTime() <= Date.now()) d.setDate(d.getDate() + 1); return +m[2] < 24 && +(m[3] || 0) < 60 ? d.getTime() : null; }
+    return null;
+  }
+  const lisible = ms => new Date(ms).toLocaleString('fr-FR', { weekday: 'long', hour: '2-digit', minute: '2-digit' });
+  function carteRappel(ctx, q, texte) {
+    return ctx.carte({
+      texte: 'Je programme ce rappel ? Une notification vous préviendra, même si je suis caché.', items: [{ id: 'r', titre: lisible(q), detail: texte }],
+      appliquer: async (ids, c2) => { try { await B.rappels.programmer({ quand: q, texte: texte }); c2.repondre('C\'est noté : je vous le rappelle ' + lisible(q) + '.', { prive: true, ton: 'fait' }); } catch (e) { echec(c2, e); } }
+    });
+  }
+  const rappel = {
+    nom: 'rappel',
+    async essayer(t, ctx) {
+      const P = ctx.plat;
+      if (/ (mes rappels|les rappels|quels rappels|liste des rappels) /.test(P) && !/ annule/.test(P)) {
+        ctx.prive(); const l = await B.rappels.lister();
+        return ctx.repondre(l.length ? 'Vos rappels : ' + l.map(r => lisible(r.quand) + ', ' + r.texte).join(' ; ') + '.' : 'Vous n\'avez aucun rappel programmé.', { prive: true, ton: 'neutre' });
+      }
+      if (/ annule\w* (le |les |mes |mon |un )?rappels? /.test(P)) {
+        ctx.prive(); const l = await B.rappels.lister();
+        if (!l.length) return ctx.repondre('Vous n\'avez aucun rappel à annuler.', { prive: true, ton: 'neutre' });
+        return ctx.carte({ texte: 'Lesquels j\'annule ?', items: l.map(r => ({ id: r.id, titre: lisible(r.quand), detail: r.texte, coche: l.length === 1 })),
+          appliquer: async (ids, c2) => { for (const id of ids) await B.rappels.annuler(id); c2.repondre('C\'est fait : ' + ids.length + ' rappel' + (ids.length > 1 ? 's annulés' : ' annulé') + '.', { prive: true, ton: 'fait' }); } });
+      }
+      if (!/^ (rappelle moi|rappelle nous|rappel|pense a me rappeler|n oublie pas de me rappeler|previens moi)/.test(P)) return false;
+      ctx.prive();
+      const q = quand(t);
+      const texte = t.replace(DANS, ' ').replace(A, ' ').replace(/^\s*(rappelle[- ]?moi|rappelle[- ]?nous|rappel|pense à me rappeler|pense a me rappeler|n'oublie pas de me rappeler|préviens[- ]moi|previens[- ]moi)\s*(de |d'|d’|que |qu'|qu’|:)?\s*/i, '').replace(/^\s*(de |d'|d’)\s*/i, '').replace(/[\s.!]+$/, '').trim();
+      if (!q) return ctx.repondre('Quand ? Dites par exemple « dans 10 minutes », « à 15h30 » ou « demain à 9h ».', { prive: true });
+      if (!texte) return ctx.repondre('De quoi dois-je vous rappeler ?', { prive: true });
+      return carteRappel(ctx, q, texte);
+    },
+    modele: {
+      description: 'programmer un rappel, que le système notifie à l\'heure',
+      parametres: { texte: { type: 'texte', description: 'ce qu\'il faut rappeler' }, quand: { type: 'texte', description: '« dans 10 minutes », « à 15h30 » ou « demain à 9h »' } },
+      executer: (a, ctx) => { const q = quand(' ' + a.quand); if (!q) return false; ctx.prive(); return carteRappel(ctx, q, a.texte); }
+    }
+  };
+
+  /* ---- ouvrir une application ou un site de la configuration ---- */
+  const DEST = cfg.destinations;
+  const destDans = P => DEST.find(d => P.includes(plat(d.libelle)) || String(d.mots || '').split(/\s+/).filter(Boolean).some(m => P.includes(' ' + plat(m).trim() + ' ')));
+  async function ouvrirDest(ctx, d) {
+    ctx.agir('ouvre ' + d.libelle + '…');
+    try { await B.ouvrir(d.cible); ctx.repondre('J\'ouvre ' + d.libelle + '.'); } catch (e) { echec(ctx, e); }
+    setTimeout(() => ctx.agir(''), 1200); return true;
+  }
+  const ouvrir = {
+    nom: 'ouvrir',
+    async essayer(t, ctx) {
+      const P = ctx.plat; if (!/^ (ouvre|ouvrir|lance|lancer|demarre|va sur|affiche|montre moi) /.test(P)) return false;
+      const d = destDans(P); if (!d) return false;
+      return ouvrirDest(ctx, d);
+    },
+    modele: DEST.length ? {
+      description: 'ouvrir une application ou un site de la personne',
+      parametres: { cible: { type: 'liste', valeurs: DEST.map(d => d.libelle) } },
+      executer: (a, ctx) => { const d = DEST.find(x => x.libelle === a.cible); return d ? ouvrirDest(ctx, d) : false; }
+    } : undefined
+  };
+
+  const blue = Blue.monter({
+    nom: 'Blue',
+    assets: '../assets/',
+    cle: 'blue.bureau',
+    application: 'l\'ordinateur de la personne : ses applications, ses sites, ses fichiers (dans ' + cfg.racines.map(r => r.nom).join(', ') + ') et ses rappels',
+    destinations: DEST.map(d => ({ libelle: d.libelle, url: d.cible, description: d.description || 'J\'ouvre ' + d.libelle + '.', mots: d.mots || plat(d.libelle).trim() })),
+    raccourcis: DEST.slice(0, 3).map((d, i) => i),
+    suggestions: [['Mes fichiers', 1], ['Me rappeler quelque chose', 0, 'Rappelle-moi dans 10 minutes de '], ['Créer un fichier', 0, 'Crée un fichier notes.txt avec ']],
+    textes: {
+      modele: 'Blue · bureau',
+      salut: 'Bonjour ! Je suis Blue. J\'ouvre vos applications et vos sites, je lis, crée et modifie vos fichiers de ' + dossier + ' (toujours après votre accord), et je vous rappelle ce que vous voulez : « rappelle-moi à 15h d\'appeler Paul ».',
+      deposerSous: 'Je l\'ouvre avec son application habituelle.'
+    },
+    accueil: () => ({ titre: 'Que voulez-vous faire ?', sousTitre: 'Un fichier, un rappel, une application : demandez-moi.' }),
+    connaissances: async () => ({
+      faq: [
+        { q: 'Que sais-tu faire sur le bureau ?', r: 'J\'ouvre vos applications et vos sites (« ouvre Wazuh »), je liste, lis, crée et modifie vos fichiers (« crée un fichier notes.txt avec du pain », « ajoute du lait à notes.txt », « remplace pain par riz dans notes.txt », « supprime notes.txt »), et je programme des rappels (« rappelle-moi dans 10 minutes de faire une pause »). Toute écriture attend votre « Confirmer ».' },
+        { q: 'Où sont les fichiers que tu touches ?', r: 'Seulement dans ' + cfg.racines.map(r => r.chemin).join(', ') + '. Une suppression va à la corbeille ; une modification garde l\'ancienne version.' },
+        { q: 'Comment ajouter une application ou un site ?', r: 'Dans les réglages (le menu de mon icône, « Réglages… ») : une destination a un libellé et une cible, une adresse ou le chemin d\'une application.' }
+      ],
+      vocabulaire: []
+    }),
+    outils: [fichiers, rappel, ouvrir],
+    pseudonymes: t => { const l = []; let m; const re = new RegExp(NOM.source, 'gu'); while ((m = re.exec(t))) l.push({ valeur: m[1] || m[2] || m[3], type: 'fichier' }); return l; },
+    depot: { accepte: () => '', libelle: 'L\'ouvrir', sous: 'Avec son application habituelle.', recevoir: () => null, ouvrir: f => B.deposer(f).then(() => 'ici') },
+    ia: {
+      nom: 'IA',
+      dispo: async () => !!(await B.ia.etat()).ia,
+      appeler: async (messages, op) => {
+        const r = await B.ia.appeler(messages, !!(op && op.json));
+        if (!r || !r.ok) throw new Error((r && r.erreur) || 'relais');
+        if (!(op && op.json)) return r.texte;
+        try { return JSON.parse(r.texte); } catch (e) { const x = /\{[\s\S]*\}/.exec(r.texte || ''); return x ? JSON.parse(x[0]) : null; }
+      }
+    },
+    aller: url => { if (String(url).startsWith('fichier:')) B.fichiers.ouvrir(JSON.parse(url.slice(8))).catch(() => {}); else B.ouvrir(url).catch(() => {}); }
+  });
+  window.blue = blue;
+
+  /* le curseur, donné par le processus principal : les clics traversent la
+     fenêtre, sauf quand il est sur Blue (ou sur la bande d'éveil, en haut) */
+  let surBlue = false;
+  B.sur('curseur', p => {
+    blue.curseur(p.x, p.y);
+    const dedans = blue.ile.inside || (p.y >= 0 && p.y < 10 && Math.abs(p.x - innerWidth / 2) < 130);
+    if (dedans !== surBlue) { surBlue = dedans; B.traverser(!dedans); }
+  });
+  B.sur('raccourci', () => blue.ouvrir());
+  B.sur('nouvelle', () => blue.nouvelle());
+  B.sur('rappel', r => blue.dire('Rappel : ' + r.texte + (r.retard ? ' (c\'était pendant mon absence)' : '') + '.'));
+})();

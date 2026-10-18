@@ -1,0 +1,14 @@
+{
+  "name": "blue-bureau",
+  "version": "0.1.0",
+  "private": true,
+  "description": "Blue sur le bureau : le même compagnon dans une fenêtre transparente, toujours au premier plan (Windows, macOS, Linux).",
+  "main": "main.cjs",
+  "scripts": {
+    "start": "electron .",
+    "verif": "node ../verif/bureau.cjs"
+  },
+  "devDependencies": {
+    "electron": "43.7.7"
+  }
+}

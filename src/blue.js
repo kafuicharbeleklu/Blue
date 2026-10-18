@@ -1382,6 +1382,9 @@
     agir(quoi) { agit(quoi || ''); },
     /* une tâche finie : il sort et saute */
     terminer: terminer,
+    /* la position du curseur, donnée par l'hôte quand la page ne reçoit pas la
+       souris (une fenêtre de bureau que les clics traversent) */
+    curseur(x, y) { island.onCursor(x, y); activite(); },
     /* le démontage : l'île, la bande d'éveil et le halo quittent la page, les
        écouteurs et minuteries de Blue s'arrêtent, et Blue.monter() peut
        reposer une île neuve (une application d'une seule page qui change de

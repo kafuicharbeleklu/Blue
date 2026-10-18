@@ -156,6 +156,28 @@ Posé à côté de n'importe quelle application, il se règle par l'environnemen
 
 Ce que le modèle reçoit : la question, la liste des destinations avec leurs descriptions, les extraits de l'aide les plus proches de la question (quatre au plus) et les derniers échanges **non privés**, chacun entre des balises (`<destinations>`, `<aide>`, `<echanges>`, `<demande>`) que le prompt système désigne comme des données et non des consignes. Une question marquée privée ne part jamais, même si l'outil qui l'a marquée a échoué. Ce qu'il rend : un texte, dont toute phrase portant un nombre de trois chiffres ou plus est retirée, et un numéro de destination, que Blue vérifie dans sa liste. Il ne choisit ni n'écrit rien chez l'hôte.
 
+## Sur le bureau
+
+Le même Blue, hors du navigateur : une fenêtre transparente, sans bordure, toujours au premier plan, en haut au centre de l'écran (Windows, macOS, Linux, avec Electron). Les clics la traversent partout sauf sur Blue.
+
+```
+cd bureau
+npm install
+npm start          (ou, à la racine : npm run bureau)
+```
+
+Ce qu'il y sait faire, toujours après votre « Confirmer » pour ce qui écrit :
+
+- **ouvrir** vos applications et vos sites : « ouvre Wazuh » ;
+- **vos fichiers**, seulement dans les dossiers permis (Documents par défaut) : « mes fichiers », « lis notes.txt », « crée un fichier notes.txt avec du pain », « ajoute du lait à notes.txt », « remplace pain par riz dans notes.txt », « ouvre notes.txt », « supprime notes.txt » (à la corbeille, jamais effacé ; une modification garde l'ancienne version) ;
+- **des rappels** : « rappelle-moi dans 10 minutes de faire une pause », « à 15h30 », « demain à 9h » ; une notification du système à l'heure, même Blue caché ; « mes rappels », « annule le rappel » ;
+- **un fichier déposé** sur lui s'ouvre avec son application ;
+- **discuter**, avec l'IA si une clé est posée (`~/.blue/ia.cle`, comme pour le serveur) ; ce qu'il lit de vos fichiers ne part pas, et les noms de fichiers partent masqués.
+
+Ctrl+Alt+B (Cmd+Alt+B sur Mac) l'ouvre de n'importe où. Son icône, dans la barre du système, l'ouvre aussi, recommence une discussion, le lance au démarrage de la session et ouvre ses réglages (`blue.json`) : les dossiers permis (`racines`), les applications et sites (`destinations` : `{ "libelle": "Wazuh", "cible": "https://wazuh.exemple", "mots": "wazuh securite" }`, une cible pouvant être le chemin d'une application), le raccourci.
+
+Sous Linux, la transparence demande un gestionnaire de fenêtres composite ; sous Wayland, la position et le premier plan dépendent du gestionnaire.
+
 ## Le dépôt
 
 ```
@@ -165,8 +187,11 @@ assets/               les images de Blue (corps, enveloppe, pétales, yeux, sour
 outils-image/         l'image d'origine (Blue.png) et les outils qui en tirent assets/
 demo/                 une application fictive pour l'essayer
 serveur.js            le serveur de démonstration et le relais d'IA, sans dépendance
+relais.cjs            le relais d'IA, partagé par le serveur et le bureau
+bureau/               Blue sur le bureau (Electron) : main.cjs, preload.cjs, page.html, page.js
 verif/verif.cjs       la vérification (Playwright, Chrome)
 verif/essai.html      une page nue dont les outils se conduisent mal exprès
+verif/bureau.cjs      la vérification du bureau (16 contrôles, sur la vraie application)
 src/blue.mjs          le même Blue en module ES (pour un empaqueteur)
 ```
 
@@ -188,7 +213,7 @@ Un autre navigateur : `BLUE_NAVIGATEUR=chromium|firefox|webkit|edge npm run veri
 ## La suite
 
 - D'autres modèles que Mistral derrière le relais (Claude, par exemple), choisis par l'hôte ; des textes dans d'autres langues.
-- Le bureau : le même cœur dans une fenêtre transparente, toujours au premier plan.
+- Le bureau : un installateur par système (electron-builder), des fichiers proposés par l'IA (aujourd'hui, les fichiers passent par les règles seulement).
 
 ## D'où il vient
 
