@@ -292,11 +292,14 @@
           if ((this.physY || 0) > -.02) this.physVy = -1.7; this.physVx = (Math.random() < .5 ? -.6 : .6); this.lineUntil = t + .8; break;
         /* pas de rotation sur lui-même (une image plate qui pivote est laide) : il tangue, de moins en moins */
         case 'dizzy': this.tween('tilt', [[.2, 90, 'out'], [-.2, 150, 'inOut'], [.15, 150, 'inOut'], [-.11, 150, 'inOut'], [.07, 150, 'inOut'], [-.03, 150, 'inOut'], [0, 200, 'out']]); this.dizzyUntil = t + 2.2; break;
-        case 'happy': this.tween('blush', [[.6, 200, 'out'], [0, 600, 'inOut']]); this.happyUntil = t + 1.2; break;
+        /* content : les yeux restent ouverts, le sourire s'élargit, un petit
+           rebond ; ni joues qui rougissent, ni yeux fermés en souriant (le
+           propriétaire, 18/10/2026 : « Blue est un garçon ») */
+        case 'happy': this.tween('oy', [[-.05, 120, 'out'], [0, 260, 'back']]); this.happyUntil = t + 1.2; break;
         case 'surprised': this.tween('oy', [[-.3, 140, 'out'], [0, 380, 'back']]); this.tween('es', [[1.25, 120, 'out'], [1, 500, 'inOut']]); this.dotUntil = t + .9; break;
         /* le saut joyeux de Mochi, à la place de sa roulade */
         case 'finished': this.tween('oy', [[-.3, 120, 'out'], [.03, 200, 'inOut'], [0, 160, 'back']]); this.tween('sy', [[.82, 80, 'out'], [1.18, 130, 'out'], [.88, 160, 'out'], [1, 200, 'back']]); this.tween('sx', [[1.15, 80, 'out'], [.88, 130, 'out'], [1.06, 160, 'out'], [1, 200, 'back']]); setTimeout(() => this.sparks(5), 300); this.happyUntil = t + 2.2; break;
-        case 'proud': this.sparks(5); this.tween('tilt', [[-.14, 200, 'out'], [-.14, 900, 'out'], [0, 300, 'inOut']]); this.tween('blush', [[.7, 200, 'out'], [.7, 900, 'out'], [0, 300, 'inOut']]); this.happyUntil = t + 1.6; break;
+        case 'proud': this.sparks(5); this.tween('tilt', [[-.14, 200, 'out'], [-.14, 900, 'out'], [0, 300, 'inOut']]); this.happyUntil = t + 1.6; break;
         case 'yawn': this.tween('sy', [[1.12, 500, 'inOut'], [1, 500, 'inOut']]); this.tween('sx', [[.94, 500, 'inOut'], [1, 500, 'inOut']]); setTimeout(() => { this.closedUntil = this.now() + 1.2; this.zz(); this.zz(); }, 700); break;
         case 'approval': this.tween('oy', [[-.2, 150, 'out'], [0, 300, 'back']]); break;
         /* les expressions des planches du propriétaire (17/10/2026), faites avec
@@ -310,8 +313,8 @@
         case 'curieux': this.curieuxUntil = t + 2.2; this.tween('tilt', [[.12, 240, 'out'], [.12, 1500, 'out'], [0, 420, 'inOut']]); this.tween('es', [[1.08, 200, 'out'], [1.08, 1500, 'out'], [1, 400, 'inOut']]); break;
         /* fâché : sourcils froncés, paupières plissées, un petit tremblement */
         case 'fache': this.facheUntil = t + 1.8; this.tween('ox', [[.03, 40, 'out'], [-.03, 50, 'inOut'], [.02, 50, 'inOut'], [0, 60, 'out']]); break;
-        /* le rire : les yeux en arcs, la bouche grande ouverte, deux petits sauts */
-        case 'rire': this.rireUntil = t + 1.4; this.tween('oy', [[-.08, 120, 'out'], [0, 160, 'inOut'], [-.06, 120, 'out'], [0, 220, 'back']]); this.tween('blush', [[.55, 200, 'out'], [0, 900, 'inOut']]); break;
+        /* le rire : les yeux ouverts, un peu plissés, la bouche grande ouverte, deux petits sauts */
+        case 'rire': this.rireUntil = t + 1.4; this.tween('oy', [[-.08, 120, 'out'], [0, 160, 'inOut'], [-.06, 120, 'out'], [0, 220, 'back']]); break;
         /* le clin d'œil : l'œil droit seul se ferme en arc */
         case 'clin': this.clinUntil = t + .5; this.clinOeil = 1; break;
         case 'gulp': this.slotT = .42; setTimeout(() => { this.slotT = 0; }, 460); this.chewUntil = t + .8; this.tween('sy', [[.78, 80, 'out'], [1.18, 130, 'out'], [1, 220, 'back']]); this.tween('sx', [[1.28, 80, 'out'], [.92, 130, 'out'], [1, 220, 'back']]); this.blink(); break;
@@ -401,7 +404,7 @@
       if (this.tristeUntil > t) { cb.c = -.95; cb.l = .78; cb.e = .9; cs.y -= 3; cs.r = -.34; paup = .94; }
       if (this.curieuxUntil > t) { cb.c = .12; cb.o = .08; cb.l = .88; cs.y -= 2; cs.a = 11; }
       if (this.facheUntil > t) { cb.c = -.5; cb.l = .72; cs.y += 7; cs.r = .4; paup = .74; }
-      if (this.rireUntil > t) { cb.o = .62; cb.c = .65; cb.l = 1.16; cs.y -= 4; }
+      if (this.rireUntil > t) { cb.o = .62; cb.c = .65; cb.l = 1.16; cs.y -= 4; paup = .9; }
       if (this.lineUntil > t) { cb.c = -.35; cb.e = .5; cb.l = .95; cs.y += 4; cs.r = -.14; }
       if (this.happyUntil > t || this.state === 'finished') { cb.c = Math.max(cb.c, .5); cb.l = Math.max(cb.l, 1.12); cs.y -= 3; }
       if (this.dotUntil > t) { cb.o = .75; cb.l = .6; cb.c = 0; cs.y -= 8; }
@@ -418,7 +421,7 @@
       /* les particules */
       this.particles = this.particles.filter(p => { p.age += dt; if (p.age < 0) return true; p.x += p.vx * dt; p.y += p.vy * dt; p.vx *= Math.pow(.3, dt); return p.age < p.life; });
     }
-    eyesKind(t) { if (this.dizzyUntil > t) return 'spiral'; if (this.state === 'sleeping' || this.closedUntil > t) return 'closed'; if (this.lineUntil > t) return 'line'; if (this.flatUntil > t) return 'flat'; if (this.dotUntil > t) return 'dot'; if (this.happyUntil > t || this.rireUntil > t || this.state === 'finished') return 'happy'; return 'pill'; }
+    eyesKind(t) { if (this.dizzyUntil > t) return 'spiral'; if (this.state === 'sleeping' || this.closedUntil > t) return 'closed'; if (this.lineUntil > t) return 'line'; if (this.flatUntil > t) return 'flat'; if (this.dotUntil > t) return 'dot'; return 'pill'; }
     /* Le corps : l'enveloppe est posée deux fois, derrière le corps pour les
        nageoires qui en sortent, puis devant lui, limitée à son disque, pour la
        vague qui passe devant. Quand elle traîne, c'est le corps qui recouvre la
@@ -465,7 +468,7 @@
     /* Les yeux sont ceux de l'image : l'iris (I) glisse sous l'anneau blanc (S)
        avec le regard ; cligner ferme l'ellipse de l'œil sur la paupière (L) ;
        un œil fermé est une paupière baissée, un arc blanc bombé vers le haut,
-       très bombé quand il est content, doux quand il dort, presque plat quand il
+       doux quand il dort, bombé pour un clin d'œil, presque plat quand il
        est agacé. */
     visage(ctx, R, t) {
       const kindTous = this.eyesKind(t), yaw = this.yaw, pitch = this.pitch, open = this.open, es = this.es, k = R * 2.28 / 610;
@@ -524,7 +527,6 @@
         }
         ctx.restore();
       }
-      if (this.blush > .01) { ctx.globalAlpha = this.blush * .7; ctx.fillStyle = TEINTES.joue; [[-.52, .3], [.92, .06]].forEach(p => { ctx.beginPath(); ctx.ellipse(p[0] * R, p[1] * R, .16 * R, .1 * R, 0, 0, Math.PI * 2); ctx.fill(); }); ctx.globalAlpha = 1; }
     }
     draw() {
       const c = this.c, ctx = this.ctx, dpr = devicePixelRatio || 1, W = c.clientWidth, H = c.clientHeight; if (!W || !H) return;
