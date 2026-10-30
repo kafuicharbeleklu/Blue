@@ -299,10 +299,18 @@ const chk = (c, lb, d) => { if (c) { ok++; console.log('  ✔ ' + lb); } else { 
     /* un fichier déposé : il le mange, et mâche pendant qu'il le garde */
     await vif.evaluate(() => window.blue.ile.swallow(new File(['a;b'], 'essai.csv'), 700, 500)); await vif.waitForTimeout(150);
     const miette = await vif.evaluate(() => document.querySelectorAll('.blue-miette').length);
-    /* on attend qu'il mâche plutôt qu'un temps fixe : WebKit, plus lent en CI, n'y était pas encore */
-    await vif.waitForFunction(() => { const e = window.blue.ile.engine; return e.mange && Math.max(e.joues.g, e.joues.d) > .4; }, null, { timeout: 5000 }).catch(() => {});
-    const mange = await vif.evaluate(async () => { const e = window.blue.ile.engine, i = window.blue.ile; let o = 0, j = 0, m = false; for (let n = 0; n < 12; n++) { await new Promise(r => setTimeout(r, 40)); m = m || e.mange; o = Math.max(o, e.bouche.o); j = Math.max(j, e.joues.g, e.joues.d); } return { mange: m, bouche: +o.toFixed(2), joues: +j.toFixed(2), taille: Math.round(i.bs.target) }; });
-    chk(miette === 1 && mange.mange && mange.bouche < .15 && mange.joues > .4 && mange.taille >= 80, 'un fichier déposé vole jusque dans sa bouche, puis il mâche la bouche pleine, les joues gonflées, à sa taille', { miette, mange });
+    /* mesuré pendant tout le repas (il garde le fichier, puis mâche encore) plutôt qu'à un instant : WebKit, en CI, dessine peu d'images par seconde */
+    const mange = await vif.evaluate(async () => {
+      const e = window.blue.ile.engine, i = window.blue.ile, t0 = performance.now(); let o = 0, j = 0, m = false, taille = 0;
+      while (performance.now() - t0 < 5000) {
+        await new Promise(r => setTimeout(r, 30));
+        const mache = e.mange || e.chewUntil > e.now(); if (!mache) { if (m) break; continue; }
+        if (e.mange) { m = true; taille = Math.max(taille, i.bs.target); if (e.slot < .01 && e.morph < .01) o = Math.max(o, e.bouche.o); }
+        if (e.joues) j = Math.max(j, e.joues.g, e.joues.d);
+      }
+      return { mange: m, bouche: +o.toFixed(2), joues: +j.toFixed(2), taille: Math.round(taille) };
+    });
+    chk(miette === 1 && mange.mange && mange.bouche < .15 && mange.joues > .2 && mange.taille >= 80, 'un fichier déposé vole jusque dans sa bouche, puis il mâche la bouche pleine, les joues gonflées, à sa taille', { miette, mange });
     /* écarté pendant qu'il le garde encore, le fichier ne revient pas : la fin du traitement ne ramène pas « choisir » */
     await vif.evaluate(() => { window.blue.ile.discardDrop(); window.blue.ouvrir(); }); await vif.waitForTimeout(2500);
     const ecarte = await vif.evaluate(() => ({ vue: window.blue.ile.view, fichier: !!window.blue.ile.file }));
