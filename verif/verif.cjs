@@ -359,8 +359,16 @@ const chk = (c, lb, d) => { if (c) { ok++; console.log('  ✔ ' + lb); } else { 
     await vu.evaluate(() => sessionStorage.setItem('atelier.blue.agit', JSON.stringify({ t: Date.now(), quoi: 'Je déplace', ids: ['PC-02', 'PC-03'] })));
     await vu.goto(BASE + 'demo/?recharge#inventaire', { waitUntil: 'load' });
     await vu.waitForFunction(() => document.querySelectorAll('.blue-touche').length === 2, null, { timeout: 5000 }).catch(() => {});
-    const ligneVue = () => vu.evaluate(() => { const p = window.blue.ile.attention && window.blue.ile.attention(), rs = [...document.querySelectorAll('tr.blue-touche')]; return p ? rs.findIndex(el => { const r = el.getBoundingClientRect(); return p.y >= r.top && p.y <= r.bottom; }) : -2; });
-    const suite = []; for (let n = 0; n < 30; n++) { const v = await ligneVue(); if (v >= 0 && suite[suite.length - 1] !== v) suite.push(v); await vu.waitForTimeout(100); }
+    /* l'attention lue à 0,1 s puis 0,8 s après qu'il a commencé à suivre, sur son propre chronomètre (performance.now) :
+       la mesure ne dépend pas de la vitesse du navigateur (WebKit, en CI, chargeait trop lentement pour voir la première) */
+    const suite = await vu.evaluate(() => {
+      const i = window.blue.ile, vrai = performance.now, rs = [...document.querySelectorAll('tr.blue-touche')], t0 = i.suivisT, out = [];
+      for (const dt of [100, 800]) {
+        performance.now = () => t0 + dt; const p = i.attention && i.attention(); performance.now = vrai;
+        out.push(p ? rs.findIndex(el => { const r = el.getBoundingClientRect(); return p.y >= r.top && p.y <= r.bottom; }) : -2);
+      }
+      return out;
+    });
     chk(suite[0] === 0 && suite[1] === 1, 'après une écriture, il regarde les lignes qu\'il a touchées, l\'une après l\'autre', suite);
     await vu.context().close();
     await jour.pg.context().close();

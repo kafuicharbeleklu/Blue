@@ -743,7 +743,6 @@
       if (this.suivis.length) {
         const i = Math.floor((t - this.suivisT) / 700);
         if (i < this.suivis.length) { const r = this.suivis[i].getBoundingClientRect(); if (r.width || r.height) return { x: r.left + r.width / 2, y: r.top + r.height / 2 }; }
-        else this.suivis = [];
       }
       if (document.activeElement === R.input && t - this.frappe < 1500) { const r = R.input.getBoundingClientRect(); return { x: r.left + Math.min(r.width - 8, 6.5 * R.input.value.length), y: r.top + r.height / 2 }; }
       if (this.engine.parle) { const d = R.log.lastElementChild; if (d) { const r = d.getBoundingClientRect(); return { x: r.left + Math.min(r.width, 160), y: r.bottom - 8 }; } }
