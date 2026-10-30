@@ -32,7 +32,7 @@ const { app, BrowserWindow, screen, ipcMain, shell, Notification, Tray, Menu, gl
 const path = require('path');
 const fs = require('fs');
 const os = require('os');
-const { relais, cleIA } = require('../relais.cjs');
+const { relais, pret, regler: reglerIA } = require('../relais.cjs');
 
 const RACINE = path.join(__dirname, '..');
 const ESSAI = process.env.BLUE_BUREAU_ESSAI === '1';
@@ -102,9 +102,17 @@ const PAGE = require('url').pathToFileURL(path.join(__dirname, 'page.html')).hre
 const dePage = e => !!win && e.sender === win.webContents && e.senderFrame === win.webContents.mainFrame && String(e.senderFrame.url).split('#')[0] === PAGE;
 const repondre = (canal, fn) => ipcMain.handle(canal, (e, ...a) => { if (!dePage(e)) throw new Error('demande refusée'); return fn(e, ...a); });
 
-/* ---- l'IA : le relais commun ---- */
-repondre('ia:etat', () => ({ ia: !!cleIA() }));
-repondre('ia:appeler', (e, messages, json) => new Promise(ok => relais(JSON.stringify({ messages: messages, json: !!json }), (code, o) => ok(Object.assign({ code: code }, o)), () => {})));
+/* ---- l'IA : le relais commun ----
+   blue.json peut le régler : « ia »: { « url », « modeles » } (un service sur le
+   poste, comme Ollama, n'a pas besoin de clé) ; relu à chaque demande, il suit
+   une modification du fichier sans redémarrer. Sans « ia », l'environnement. */
+let iaVue = null;
+function iaReglee() {
+  const o = config().ia || null, cle = JSON.stringify(o);
+  if (cle !== iaVue) { iaVue = cle; try { reglerIA(o && typeof o === 'object' ? { url: o.url, modeles: o.modeles } : null); } catch (e) { console.warn('[Blue] blue.json, ia :', e.message); reglerIA(null); } }
+}
+repondre('ia:etat', () => { iaReglee(); return { ia: pret() }; });
+repondre('ia:appeler', (e, messages, json) => { iaReglee(); return new Promise(ok => relais(JSON.stringify({ messages: messages, json: !!json }), (code, o) => ok(Object.assign({ code: code }, o)), () => {})); });
 
 /* ---- ouvrir ---- */
 repondre('config', () => { const c = config(); return { destinations: c.destinations, racines: c.racines.map(r => ({ nom: path.basename(r), chemin: r })), plateforme: process.platform }; });

@@ -5,8 +5,10 @@
    Il sert les fichiers du projet et, s'il trouve une clé, relaie les questions
    de Blue vers un service d'IA : la clé reste ici, jamais dans la page. Elle
    se lit dans la variable BLUE_IA_CLE, ou dans le fichier ~/.blue/ia.cle (hors
-   du dépôt : ne jamais mettre une clé dans ce dossier). Sans clé,
-   /__blue/etat dit « ia: false » et Blue répond sans IA.
+   du dépôt : ne jamais mettre une clé dans ce dossier). Un service sur le poste
+   (Ollama : BLUE_IA_URL=http://127.0.0.1:11434/v1/chat/completions et
+   BLUE_IA_MODELES=llama3.2) n'a pas besoin de clé. Sans clé ni service du
+   poste, /__blue/etat dit « ia: false » et Blue répond sans IA.
 
    Posé à côté de n'importe quelle application, il se règle par l'environnement :
    - BLUE_HOTE : l'adresse d'écoute (127.0.0.1 par défaut, le poste seul) ;
@@ -33,7 +35,7 @@ const HOTE = process.env.BLUE_HOTE || '127.0.0.1';
 const liste = v => String(v || '').split(',').map(x => x.trim()).filter(Boolean);
 const ORIGINES = new Set(['http://localhost:' + port, 'http://127.0.0.1:' + port].concat(liste(process.env.BLUE_ORIGINES).map(o => o.replace(/\/+$/, ''))));
 const TYPES = { '.html': 'text/html; charset=utf-8', '.js': 'text/javascript; charset=utf-8', '.mjs': 'text/javascript; charset=utf-8', '.css': 'text/css; charset=utf-8', '.json': 'application/json; charset=utf-8', '.png': 'image/png', '.svg': 'image/svg+xml', '.ico': 'image/x-icon', '.md': 'text/plain; charset=utf-8' };
-const { relais, cleIA, SERVICE } = require('./relais.cjs');
+const { relais, pret, etat } = require('./relais.cjs');
 
 /* les en-têtes CORS, pour une origine permise qui n'est pas celle du serveur */
 const cors = req => { const o = req.headers.origin; return o && ORIGINES.has(o) ? { 'Access-Control-Allow-Origin': o, 'Vary': 'Origin' } : {}; };
@@ -46,8 +48,8 @@ function lireCorps(req, fini) { const b = []; let n = 0; req.on('data', c => { n
 http.createServer((req, res) => {
   let p; try { p = decodeURIComponent(new URL(req.url, 'http://localhost').pathname); } catch (e) { return json(req, res, 400, { erreur: 'adresse illisible' }); }
   if (p.startsWith('/__blue/')) {
-    /* l'état ne dit que la présence d'une clé : il répond à tous ; le relais, aux origines permises */
-    if (p === '/__blue/etat' && req.method === 'GET') return json(req, res, 200, { app: 'Blue', ia: !!cleIA() });
+    /* l'état ne dit que si l'IA est prête (une clé, ou un service du poste) : il répond à tous ; le relais, aux origines permises */
+    if (p === '/__blue/etat' && req.method === 'GET') return json(req, res, 200, { app: 'Blue', ia: pret() });
     if (!permise(req)) return json(req, res, 403, { erreur: 'origine refusée' });
     if (req.method === 'OPTIONS') { res.writeHead(204, Object.assign({ 'Access-Control-Allow-Methods': 'GET, POST', 'Access-Control-Allow-Headers': 'Content-Type', 'Access-Control-Max-Age': '600' }, cors(req))); return res.end(); }
     if (p === '/__blue/ia') {
@@ -66,4 +68,4 @@ http.createServer((req, res) => {
     res.writeHead(200, { 'Content-Type': TYPES[path.extname(f).toLowerCase()] || 'application/octet-stream', 'Cache-Control': 'no-cache' });
     res.end(req.method === 'HEAD' ? undefined : buf);
   });
-}).listen(port, HOTE, () => console.log('Blue · http://localhost:' + port + '/demo/' + (cleIA() ? ' · IA : clé trouvée (' + SERVICE.host + ')' : ' · IA : aucune clé') + (ORIGINES.size > 2 ? ' · origines : ' + [...ORIGINES].slice(2).join(', ') : '')));
+}).listen(port, HOTE, () => console.log('Blue · http://localhost:' + port + '/demo/' + (() => { const e = etat(); return e.pret ? ' · IA : ' + (e.local ? 'sur le poste (' + e.service + ', ' + e.modeles.join(', ') + ')' : 'clé trouvée (' + e.service + ')') : e.local ? ' · IA : service du poste sans modèle (BLUE_IA_MODELES)' : ' · IA : aucune clé'; })() + (ORIGINES.size > 2 ? ' · origines : ' + [...ORIGINES].slice(2).join(', ') : '')));

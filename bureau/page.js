@@ -366,6 +366,7 @@
   });
   B.sur('raccourci', () => blue.ouvrir());
   B.sur('nouvelle', () => blue.nouvelle());
-  /* un rappel : son carillon (si la personne a activé les sons), puis il le dit */
-  B.sur('rappel', r => { blue.sonner(); blue.dire('Rappel : ' + r.texte + (r.retard ? ' (c\'était pendant mon absence)' : '') + '.'); });
+  /* un rappel : il vient le dire comme un signal (D7) : son carillon si la personne a activé les sons, il attend
+     qu'elle ait fini de taper, et le texte, à elle, reste sur le poste (il ne part pas vers l'IA avec les échanges) */
+  B.sur('rappel', r => { blue.signaler({ texte: 'Rappel : ' + r.texte + (r.retard ? ' (c\'était pendant mon absence)' : '') + '.' }); });
 })();

@@ -41,7 +41,7 @@ Glissez un fichier `.csv` sur Blue : il l'avale.
 </script>
 ```
 
-`Blue.monter` pose l'île une fois par page et rend son interface : `ouvrir()`, `fermer()`, `sortir()`, `dire(texte, gestes)`, `demander(texte)`, `nouvelle()`, `agir(quoi)` (le halo), `terminer(message)` (une tâche finie : il saute), `reglages()` et `regler({ couleur: 'vert' })` (ce que la personne a choisi dans « Personnaliser », et le changer), `sonner()` (le son des annonces, si la personne a activé les sons : un rappel, un message de l'hôte), `detruire()` (Blue quitte la page sans rien laisser ; `Blue.monter` peut en reposer un neuf).
+`Blue.monter` pose l'île une fois par page et rend son interface : `ouvrir()`, `fermer()`, `sortir()`, `dire(texte, gestes)` (ce que l'application lui fait dire reste sur le poste : rien ne part vers l'IA, sauf `{ prive: false }` en troisième argument), `demander(texte)`, `nouvelle()`, `agir(quoi)` (le halo), `terminer(message)` (une tâche finie : il saute), `reglages()` et `regler({ couleur: 'vert' })` (ce que la personne a choisi dans « Personnaliser », et le changer), `sonner()` (le son des annonces, si la personne a activé les sons : un rappel, un message de l'hôte), `signaler({ texte, gestes })` (l'application a quelque chose à lui faire dire, ci-dessous), `detruire()` (Blue quitte la page sans rien laisser ; `Blue.monter` peut en reposer un neuf).
 
 Avec un empaqueteur (Vite, webpack, esbuild) :
 
@@ -146,6 +146,19 @@ Types de paramètres : `codes` (des éléments nommés dans la demande, qui part
 
 Une demande de plusieurs actions (« range PC-02 à la réserve et PC-03 au bureau », dite autrement que les règles ne savent lire) : le modèle peut proposer des `etapes` (deux à cinq). Chacune est vérifiée de la même façon ; une seule hors de la liste fermée, et aucune n'est proposée. Tout le plan tient dans une seule carte ; à « Confirmer », chaque étape s'exécute dans l'ordre et se coche en direct (la carte de chaque outil est déjà confirmée par celle du plan, et s'applique aussitôt), la première qui échoue arrête la suite, l'écran ne se recharge qu'une fois, à la fin, et « Annuler » défait le plan entier, à l'envers. `modele.resume(args)` peut donner la ligne d'une étape dans la carte (par défaut : la description, puis les arguments).
 
+### Quand l'application a quelque chose à dire
+
+L'application signale un événement, et Blue vient le dire de lui-même :
+
+```js
+blue.signaler({
+  texte: 'PC-01 n\'a pas quitté le bureau depuis trois mois. Voulez-vous le ranger à la réserve ?',
+  gestes: [{ libelle: 'Le ranger à la réserve', demander: 'déplace PC-01 vers la réserve' }, { libelle: 'Voir l\'inventaire', url: '#inventaire' }]
+});
+```
+
+Il sort, sonne si la personne a activé les sons, et le dit. Il ne fait rien de lui-même : un geste `demander` lui pose la question à la place de la personne, qui passe par ses outils et leur carte ; un geste `url` mène à l'écran. S'il a déjà la parole (il écrit, attend un outil ou le modèle, garde un fichier déposé), il attend son tour ; si la personne est occupée (elle tape, dans la page ou dans son champ, choisit quoi faire d'un fichier, le personnalise), il attend qu'elle ait fini, une minute au plus. Jamais il ne lui prend le curseur, et plusieurs signaux passent l'un après l'autre. Un signal est privé par défaut (`prive: false` pour le contraire) : ce sont des données de l'application, elles ne partent pas vers l'IA avec les échanges. `ton` choisit son expression (`'question'` d'office pour un texte qui finit par « ? »).
+
 ### Son apparence
 
 Toutes ses couleurs, tailles, rayons et durées sont des variables `--blue-*` (`src/blue.css`), posées avec la palette de Blue. Une application les redéfinit sur `:root` :
@@ -183,6 +196,8 @@ Posé à côté de n'importe quelle application, il se règle par l'environnemen
 | `BLUE_IA_URL` | Le service, au format « chat completions » (Mistral par défaut ; tout service compatible, en https, ou en http sur le poste). |
 | `BLUE_IA_MODELES` | Les modèles à essayer dans l'ordre. Un modèle sans quota, saturé ou en panne laisse place au suivant. |
 
+Une IA sur le poste, sans clé et sans que rien ne quitte la machine : avec [Ollama](https://ollama.com) (`ollama pull llama3.2`), `BLUE_IA_URL=http://127.0.0.1:11434/v1/chat/completions BLUE_IA_MODELES=llama3.2 node serveur.js`. Un service du poste n'a pas de modèles par défaut : `BLUE_IA_MODELES` les nomme. La clé ne part que si elle existe ; un service distant sans clé reste fermé (`/__blue/etat` dit `ia: false`).
+
 Ce que le modèle reçoit : la question, la liste des destinations avec leurs descriptions, les extraits de l'aide les plus proches de la question (quatre au plus) et les derniers échanges **non privés**, chacun entre des balises (`<destinations>`, `<aide>`, `<echanges>`, `<demande>`) que le prompt système désigne comme des données et non des consignes. Une question marquée privée ne part jamais, même si l'outil qui l'a marquée a échoué. Ce qu'il rend : un texte, dont toute phrase portant un nombre de trois chiffres ou plus est retirée, et un numéro de destination, que Blue vérifie dans sa liste. Il ne choisit ni n'écrit rien chez l'hôte.
 
 ## Sur le bureau
@@ -203,7 +218,7 @@ Ce qu'il y sait faire, toujours après votre « Confirmer » pour ce qui écrit 
 - **vos fichiers**, seulement dans les dossiers permis (Documents par défaut) : « mes fichiers », « lis notes.txt », « crée un fichier notes.txt avec du pain », « ajoute du lait à notes.txt », « remplace pain par riz dans notes.txt », « ouvre notes.txt », « renomme notes.txt en courses.txt », « range notes.txt dans Archives », « supprime notes.txt » (à la corbeille, jamais effacé ; une modification garde l'ancienne version) ; avec l'IA, des demandes plus libres : « range toutes mes factures dans un nouveau dossier Mars », « mets a.txt et b.txt dans Archives » (l'IA ne reçoit que des étiquettes, FICHIER_1, DOSSIER_1, jamais un nom ni un contenu ; une seule carte pour plusieurs fichiers) ;
 - **des rappels** : « rappelle-moi dans 10 minutes de faire une pause », « à 15h30 », « demain à 9h » ; une notification du système à l'heure, même Blue caché ; « mes rappels », « annule le rappel » ;
 - **un fichier déposé** sur lui : il le mange, puis dit ce qu'il contient, calculé sur le poste (la taille, les lignes et les titres d'un texte, les colonnes d'un tableau .csv ou .xlsx, les pages d'un PDF, les dimensions d'une image), et l'ouvre avec son application si vous voulez (jamais un programme ni un script) ;
-- **discuter**, avec l'IA si une clé est posée (`~/.blue/ia.cle`, comme pour le serveur) ; ce qu'il lit de vos fichiers ne part pas, et les noms de fichiers partent masqués.
+- **discuter**, avec l'IA si une clé est posée (`~/.blue/ia.cle`, comme pour le serveur), ou avec une IA du poste, sans clé, réglée dans `blue.json` (`"ia": { "url": "http://127.0.0.1:11434/v1/chat/completions", "modeles": ["llama3.2"] }` pour Ollama) ; ce qu'il lit de vos fichiers ne part pas, et les noms de fichiers partent masqués.
 
 Ctrl+Alt+B (Cmd+Alt+B sur Mac) l'ouvre de n'importe où. Son icône, dans la barre du système, l'ouvre aussi, recommence une discussion, le lance au démarrage de la session et ouvre ses réglages (`blue.json`) : les dossiers permis (`racines`), les applications et sites (`destinations` : `{ "libelle": "Wazuh", "cible": "https://wazuh.exemple", "mots": "wazuh securite" }`, une cible pouvant être le chemin d'une application), le raccourci.
 
@@ -222,7 +237,7 @@ relais.cjs            le relais d'IA, partagé par le serveur et le bureau
 bureau/               Blue sur le bureau (Electron) : main.cjs, preload.cjs, page.html, page.js
 verif/verif.cjs       la vérification (Playwright, Chrome)
 verif/essai.html      une page nue dont les outils se conduisent mal exprès
-verif/bureau.cjs      la vérification du bureau (29 contrôles, sur la vraie application)
+verif/bureau.cjs      la vérification du bureau (31 contrôles, sur la vraie application)
 src/blue.mjs          le même Blue en module ES (pour un empaqueteur)
 ```
 
@@ -233,7 +248,7 @@ npm install
 npm run verif
 ```
 
-95 contrôles. Sur la démo : l'arrivée, un chiffre, une définition, la carte avant d'écrire, l'écriture, le halo, les lignes éclairées, le retour après rechargement, la nouvelle discussion, et avec une IA simulée, rien de ce qu'un outil a lu ne part. Sur `verif/essai.html` : un outil qui échoue garde la question sur le poste, un outil ou un modèle trop lent rend la parole, « Arrêter » aussi, une réponse en cours ne revient pas dans une discussion neuve, un nombre à point n'est pas coupé. Puis un coucou interrompu, le clavier (un seul arrêt quand Blue est caché) et « réduire les animations ». Sur la démo en application d'une seule page (`/demo/?spa`) : l'écriture sans rechargement, le démontage et le remontage. Enfin le relais, face à un faux service d'IA : panne, CORS, refus, 413, interruption ; la sobriété : caché, Blue ne calcule plus rien, et se réveille quand le curseur approche ; et la vie : son expression suit l'issue (échec, réussite, question, merci, bonjour), son regard suit le champ quand on tape et ne fixe plus un coin quand le curseur sort, et chaque réponse est annoncée une fois aux lecteurs d'écran ; le repas (la bouche qui s'ouvre et s'élargit quand le fichier approche, des dents une à une, la bouchée, la gorgée, les babines, un refus) ; et « Personnaliser » (la couleur teint ses calques, la forme étire le corps sans étirer le visage, les grands yeux, le choix gardé, l'hôte qui ferme le menu ou fixe une valeur) ; les sons (coupés par défaut, puis chacun à son moment, avec un faux contexte audio : la CI n'a pas de carte son), le fichier son de la personne, l'accessoire de saison ; « Annuler » (offert 30 secondes, même après le rechargement, puis parti), « annule » tapé (par une carte), et son journal lu sans rien envoyer ; un plan de plusieurs étapes (une seule carte, chaque étape cochée en direct, un seul rechargement, défait en entier, refusé s'il sort de la liste fermée). Les mesures du personnage se font sur une horloge simulée, image par image, et sur un dessin fait d'un coup : un navigateur lent (WebKit en CI) n'y change rien.
+102 contrôles. Sur la démo : l'arrivée, un chiffre, une définition, la carte avant d'écrire, l'écriture, le halo, les lignes éclairées, le retour après rechargement, la nouvelle discussion, et avec une IA simulée, rien de ce qu'un outil a lu ne part. Sur `verif/essai.html` : un outil qui échoue garde la question sur le poste, un outil ou un modèle trop lent rend la parole, « Arrêter » aussi, une réponse en cours ne revient pas dans une discussion neuve, un nombre à point n'est pas coupé. Puis un coucou interrompu, le clavier (un seul arrêt quand Blue est caché) et « réduire les animations ». Sur la démo en application d'une seule page (`/demo/?spa`) : l'écriture sans rechargement, le démontage et le remontage. Enfin le relais, face à un faux service d'IA : panne, CORS, refus, 413, interruption ; la sobriété : caché, Blue ne calcule plus rien, et se réveille quand le curseur approche ; et la vie : son expression suit l'issue (échec, réussite, question, merci, bonjour), son regard suit le champ quand on tape et ne fixe plus un coin quand le curseur sort, et chaque réponse est annoncée une fois aux lecteurs d'écran ; le repas (la bouche qui s'ouvre et s'élargit quand le fichier approche, des dents une à une, la bouchée, la gorgée, les babines, un refus) ; et « Personnaliser » (la couleur teint ses calques, la forme étire le corps sans étirer le visage, les grands yeux, le choix gardé, l'hôte qui ferme le menu ou fixe une valeur) ; les sons (coupés par défaut, puis chacun à son moment, avec un faux contexte audio : la CI n'a pas de carte son), le fichier son de la personne, l'accessoire de saison ; « Annuler » (offert 30 secondes, même après le rechargement, puis parti), « annule » tapé (par une carte), et son journal lu sans rien envoyer ; un plan de plusieurs étapes (une seule carte, chaque étape cochée en direct, un seul rechargement, défait en entier, refusé s'il sort de la liste fermée) ; un signal de l'application (il sort et le dit, sans l'envoyer à l'IA, comme ce qu'elle lui fait dire ; son geste passe par la carte ; il attend qu'on ait fini de taper, et que le modèle ait répondu) ; et le relais face à une IA du poste, sans clé. Les mesures du personnage se font sur une horloge simulée, image par image, et sur un dessin fait d'un coup : un navigateur lent (WebKit en CI) n'y change rien.
 
 Le routage : `npm run corpus` pose les questions de `verif/corpus.json` à la démo (chacune avec la route attendue : un outil, l'aide, l'IA) et donne le taux de bonnes routes, par catégorie (99 % aujourd'hui, seuil 90 %). L'événement `blue:route` (sur le document, `{ question, route, outil, prive }`) dit qui a pris chaque question ; un hôte peut l'écouter pour mesurer chez lui.
 
@@ -243,8 +258,8 @@ Un autre navigateur : `BLUE_NAVIGATEUR=chromium|firefox|webkit|edge npm run veri
 
 ## La suite
 
-- D'autres modèles que Mistral derrière le relais (Claude, par exemple), choisis par l'hôte ; des textes dans d'autres langues.
-- Le bureau : un installateur par système (electron-builder), des fichiers proposés par l'IA (aujourd'hui, les fichiers passent par les règles seulement).
+- D'autres modèles derrière le relais que ceux du format « chat completions » (Claude, par exemple), choisis par l'hôte ; le tutoiement et l'anglais (D9).
+- Le bureau : un minuteur de concentration, des rappels récurrents, chercher dans le contenu des fichiers, le presse-papiers expliqué, la voix (D8).
 
 ## D'où il vient
 

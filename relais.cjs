@@ -4,7 +4,10 @@
    Il se règle par l'environnement : BLUE_IA_URL (le service, au format
    « chat completions », Mistral par défaut ; https, ou http sur le poste),
    BLUE_IA_MODELES (les modèles à essayer dans l'ordre), BLUE_IA_CLE (la clé,
-   sinon le fichier ~/.blue/ia.cle, hors du dépôt).
+   sinon le fichier ~/.blue/ia.cle, hors du dépôt) ; ou par regler({ url,
+   modeles }) (le bureau lit blue.json). Un service sur le poste (Ollama :
+   http://127.0.0.1:11434/v1/chat/completions) n'a pas besoin de clé, mais de
+   ses modèles (BLUE_IA_MODELES) ; rien ne quitte alors la machine.
 
    relais(texte, fini, abandon) : `texte` est le corps JSON reçu de la page
    ({ messages, json }), ou null s'il dépassait 48 Ko ; `fini(code, objet)`
@@ -18,24 +21,36 @@ const fs = require('fs');
 const path = require('path');
 const os = require('os');
 
-const liste = v => String(v || '').split(',').map(x => x.trim()).filter(Boolean);
-const SERVICE = new URL(process.env.BLUE_IA_URL || 'https://api.mistral.ai/v1/chat/completions');
-const MODELES = liste(process.env.BLUE_IA_MODELES).length ? liste(process.env.BLUE_IA_MODELES) : ['mistral-small-latest', 'ministral-14b-latest', 'ministral-8b-latest'];
-if (SERVICE.protocol !== 'https:' && !/^(localhost|127\.0\.0\.1|\[::1\])$/.test(SERVICE.hostname)) throw new Error('BLUE_IA_URL : https obligatoire hors du poste (' + SERVICE.href + ')');
+const liste = v => (Array.isArray(v) ? v : String(v || '').split(',')).map(x => String(x).trim()).filter(Boolean);
+const DEFAUT = 'https://api.mistral.ai/v1/chat/completions', MODELES_DEFAUT = ['mistral-small-latest', 'ministral-14b-latest', 'ministral-8b-latest'];
+const fermes = new Set();
+let SERVICE = null, MODELES = [], LOCAL = false;
+/* le service et ses modèles : https, ou http sur le poste lui-même ; un service du poste n'a pas de modèles par défaut */
+function regler(o) {
+  o = o || {};
+  const url = new URL(o.url || process.env.BLUE_IA_URL || DEFAUT), local = /^(localhost|127\.0\.0\.1|\[::1\])$/.test(url.hostname);
+  if (url.protocol !== 'https:' && !(local && url.protocol === 'http:')) throw new Error('BLUE_IA_URL : https obligatoire hors du poste (' + url.href + ')');
+  const m = liste(o.modeles || process.env.BLUE_IA_MODELES);
+  SERVICE = url; LOCAL = local; MODELES = m.length ? m : local ? [] : MODELES_DEFAUT.slice(); fermes.clear();
+  return etat();
+}
 
 function cleIA() {
   const e = String(process.env.BLUE_IA_CLE || '').trim();
   if (e) return e;
   try { return fs.readFileSync(path.join(os.homedir(), '.blue', 'ia.cle'), 'utf8').trim(); } catch (x) { return ''; }
 }
-const fermes = new Set();
+/* prêt : une clé, ou un service du poste avec ses modèles */
+const pret = () => MODELES.length > 0 && (LOCAL || !!cleIA());
+const etat = () => ({ service: SERVICE.host, local: LOCAL, modeles: MODELES.slice(), pret: pret() });
+regler();
 
 function relais(texte, fini, abandon) {
   let rendu = false, appel = null; const rendre = (c, o) => { if (!rendu) { rendu = true; fini(c, o); } };
   abandon(() => { rendu = true; if (appel) appel.destroy(); });
   if (texte === null) return rendre(413, { erreur: 'demande trop longue' });
   let d; try { d = JSON.parse(texte); } catch (e) { return rendre(400, { erreur: 'json invalide' }); }
-  const cle = cleIA(); if (!cle) return rendre(503, { erreur: 'aucune clé' });
+  const cle = cleIA(); if (!pret()) return rendre(503, { erreur: LOCAL ? 'aucun modèle' : 'aucune clé' });
   const msgs = (Array.isArray(d && d.messages) ? d.messages : []).filter(m => m && (m.role === 'system' || m.role === 'user') && typeof m.content === 'string').slice(0, 6).map(m => ({ role: m.role, content: m.content }));
   if (!msgs.length) return rendre(400, { erreur: 'aucun message' });
   if (fermes.size >= MODELES.length) fermes.clear();
@@ -45,7 +60,9 @@ function relais(texte, fini, abandon) {
     const modele = essais[i], demande = { model: modele, temperature: 0.1, max_tokens: 900, messages: msgs };
     if (d.json) demande.response_format = { type: 'json_object' };
     const corps = JSON.stringify(demande), suivant = (c, o) => i + 1 < essais.length ? essayer(i + 1) : rendre(c, o);
-    appel = (SERVICE.protocol === 'https:' ? https : http).request(SERVICE, { method: 'POST', timeout: 30000, headers: { 'Content-Type': 'application/json', 'Authorization': 'Bearer ' + cle, 'Content-Length': Buffer.byteLength(corps) } }, rp => {
+    /* la clé ne part que si elle existe : un service du poste n'en demande pas */
+    const entetes = { 'Content-Type': 'application/json', 'Content-Length': Buffer.byteLength(corps) }; if (cle) entetes.Authorization = 'Bearer ' + cle;
+    appel = (SERVICE.protocol === 'https:' ? https : http).request(SERVICE, { method: 'POST', timeout: 30000, headers: entetes }, rp => {
       const b = []; rp.on('data', c => b.push(c));
       rp.on('end', () => {
         let o = null; try { o = JSON.parse(Buffer.concat(b).toString('utf8')); } catch (e) { }
@@ -64,4 +81,4 @@ function relais(texte, fini, abandon) {
   essayer(0);
 }
 
-module.exports = { relais, cleIA, SERVICE, MODELES };
+module.exports = { relais, cleIA, pret, etat, regler };

@@ -40,8 +40,9 @@ function zip(entrees) {
 
 /* un faux service d'IA (C2) : il propose un outil de fichiers selon la demande
    et garde tout ce qu'il reçoit, pour prouver que ni les noms ni le contenu
-   des fichiers ne partent */
-const recus = [];
+   des fichiers ne partent ; il tient le rôle d'une IA du poste (Ollama, D7),
+   réglée dans blue.json, sans clé : il note la clé et le modèle de chaque appel */
+const recus = [], cles = [];
 const proposer = d => {
   if (/donner/.test(d)) return { nom: 'renommer_fichier', arguments: { fichier: 'FICHIER_1', nouveau_nom: 'FICHIER_2' } };
   if (/factures/.test(d)) return { nom: 'ranger_par_motif', arguments: { motif: 'facture', nouveau_dossier: 'Mars' } };
@@ -51,7 +52,7 @@ const proposer = d => {
 };
 const faux = http.createServer((rq, rs) => {
   let b = ''; rq.on('data', c => b += c); rq.on('end', () => {
-    recus.push(b); let d = ''; try { const m = JSON.parse(b).messages || []; d = (/<demande>([\s\S]*?)<\/demande>/.exec((m.filter(x => x.role === 'user').pop() || {}).content || '') || [])[1] || ''; } catch (e) { }
+    recus.push(b); let d = ''; try { cles.push({ cle: rq.headers.authorization || '', modele: JSON.parse(b).model }); const m = JSON.parse(b).messages || []; d = (/<demande>([\s\S]*?)<\/demande>/.exec((m.filter(x => x.role === 'user').pop() || {}).content || '') || [])[1] || ''; } catch (e) { }
     const outil = proposer(d), r = { reponse: outil ? 'Voici ce que je propose.' : 'D\'accord.', choix: 0 }; if (outil) r.outil = outil;
     rs.writeHead(200, { 'Content-Type': 'application/json' }); rs.end(JSON.stringify({ choices: [{ message: { content: JSON.stringify(r) } }] }));
   });
@@ -61,10 +62,10 @@ const faux = http.createServer((rq, rs) => {
   await new Promise(r => faux.listen(0, '127.0.0.1', r));
   const tmp = fs.mkdtempSync(path.join(os.tmpdir(), 'blue-bureau-')), donnees = path.join(tmp, 'donnees'), docs = path.join(tmp, 'Documents');
   fs.mkdirSync(donnees); fs.mkdirSync(docs);
-  fs.writeFileSync(path.join(donnees, 'blue.json'), JSON.stringify({ destinations: [{ libelle: 'Wazuh', cible: 'https://wazuh.exemple', mots: 'wazuh securite' }] }));
+  fs.writeFileSync(path.join(donnees, 'blue.json'), JSON.stringify({ destinations: [{ libelle: 'Wazuh', cible: 'https://wazuh.exemple', mots: 'wazuh securite' }], ia: { url: 'http://127.0.0.1:' + faux.address().port + '/v1/chat/completions', modeles: ['llama3.2'] } }));
   fs.writeFileSync(path.join(tmp, 'secret.txt'), 'hors du dossier permis');
   fs.writeFileSync(path.join(docs, 'existant.txt'), 'une ligne\n');
-  const app = await pw._electron.launch({ executablePath: electron, args: ['--no-sandbox', path.join(__dirname, '..', 'bureau')], env: Object.assign({}, process.env, { BLUE_BUREAU_DONNEES: donnees, BLUE_BUREAU_RACINES: docs, BLUE_BUREAU_ESSAI: '1', BLUE_IA_CLE: 'cle-essai', BLUE_IA_URL: 'http://127.0.0.1:' + faux.address().port + '/v1/chat/completions', BLUE_IA_MODELES: 'essai' }) });
+  const app = await pw._electron.launch({ executablePath: electron, args: ['--no-sandbox', path.join(__dirname, '..', 'bureau')], env: Object.assign({}, process.env, { BLUE_BUREAU_DONNEES: donnees, BLUE_BUREAU_RACINES: docs, BLUE_BUREAU_ESSAI: '1', BLUE_IA_CLE: '', BLUE_IA_URL: '', BLUE_IA_MODELES: '', HOME: tmp, USERPROFILE: tmp }) });
   const errs = [];
   try {
     const page = await app.firstWindow();
@@ -140,6 +141,7 @@ const faux = http.createServer((rq, rs) => {
     const carteForgee = await page.evaluate(() => !!document.querySelector('#blueIle .blue-rep:last-child .blue-carte'));
     chk(!carteForgee && fs.existsSync(f('garder.txt')), 'un nom de fichier en clair inventé par le modèle est refusé : pas de carte, rien ne bouge', { carteForgee, r });
     const tout = recus.join('\n');
+    chk(cles.length >= 4 && cles.every(c => !c.cle && c.modele === 'llama3.2'), 'l\'IA du poste réglée dans blue.json (Ollama) répond sans clé, et aucune clé ne part', { appels: cles.length, cles: [...new Set(cles.map(c => (c.cle ? 'clé' : 'sans clé') + ' · ' + c.modele))] });
     chk(recus.length >= 4 && !/brouillon|final\.txt|facture-mars|courses\.txt|Archives|texte secret|montant secret/.test(tout) && /FICHIER_1/.test(tout) && /DOSSIER_1/.test(tout), 'le modèle n\'a reçu ni un nom de fichier ou de dossier en clair, ni un contenu : seulement des étiquettes', { appels: recus.length, fuite: (tout.match(/brouillon|final\.txt|facture-mars|courses\.txt|Archives|texte secret|montant secret/g) || []).slice(0, 5) });
     const refus = await page.evaluate(async () => {
       const out = []; const essais = [() => window.bureau.fichiers.renommer({ r: 0, p: 'garder.txt' }, 'lancer.bat'), () => window.bureau.fichiers.renommer({ r: 0, p: 'garder.txt' }, '../dehors.txt'), () => window.bureau.fichiers.deplacer({ r: 0, p: 'garder.txt' }, { r: 0, p: '../dehors' }, true), () => window.bureau.fichiers.deplacer({ r: 0, p: 'garder.txt' }, { r: 0, p: 'Mars' }, false).then(() => window.bureau.fichiers.deplacer({ r: 0, p: 'Mars/garder.txt' }, { r: 0, p: 'Mars' }, false))];
@@ -199,6 +201,10 @@ const faux = http.createServer((rq, rs) => {
     const sonne = await app.evaluate(() => global.blueEtat.sonnes.map(x => x.texte));
     const dit = await page.evaluate(() => ([...document.querySelectorAll('#blueIle .blue-rep')].pop() || {}).textContent || '');
     chk(sonne.includes('boire de l\'eau') && /Rappel : boire de l'eau/.test(dit) && JSON.parse(fs.readFileSync(path.join(donnees, 'rappels.json'), 'utf8')).length === 0, 'à l\'heure, le système notifie, Blue le dit, et le rappel est retiré', { sonne, dit });
+    /* le rappel dit est à la personne : la question suivante part vers l'IA sans lui (D7) */
+    const avantQuestion = recus.length; r = await dire('Quelle est la capitale du Pérou ?');
+    const parti = recus.slice(avantQuestion).join('\n');
+    chk(recus.length > avantQuestion && !/boire/.test(parti), 'le rappel dit reste sur le poste : la question suivante part vers l\'IA sans lui', { appels: recus.length - avantQuestion, fuite: /boire/.test(parti), r });
 
     console.log('═══ OUVRIR');
     r = await dire('Ouvre Wazuh');

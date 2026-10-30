@@ -1439,6 +1439,38 @@
     partiT = 0; activite(); if (island.mode === 'hidden') FSM.reveal();
     const e = island.engine; e.emote('surprised'); island.face = performance.now() + 2600; island.reveiller();
   });
+  /* ---- Blue proactif (D7) ----
+     L'hôte signale un événement (`blue.signaler({ texte, gestes, prive, ton })`) :
+     Blue sort, sonne si la personne a activé les sons, et le dit, avec des
+     gestes qu'elle choisit (`{ libelle, url }` un écran, `{ libelle, demander }`
+     une demande à lui faire, qui passe par ses outils et leurs cartes) ; il ne
+     fait rien de lui-même. S'il a la parole (le coucou, il écrit, il attend un
+     outil ou le modèle, il garde un fichier), il attend son tour ; si elle est
+     occupée (elle tape, dans la page ou dans son champ, choisit quoi faire d'un
+     fichier, le personnalise) ou s'il agit, il attend une minute au plus. Un
+     signal est privé par défaut (des données de l'hôte) : il ne part pas vers
+     l'IA avec les échanges. */
+  const SIGNAUX = []; let signalT = 0;
+  const aLaParole = () => { const e = island.engine; return FSM.state === 'coucou' || e.parle || e.state === 'thinking' || R.send.classList.contains('arret') || (island.mode === 'expanded' && island.view === 'uploading'); };
+  const occupee = () => {
+    const a = document.activeElement;
+    return island.engine.concentre || (island.mode === 'expanded' && /^(choose|reglages)$/.test(island.view)) || (!!a && (/^(INPUT|TEXTAREA|SELECT)$/.test(a.tagName) || a.isContentEditable) && Date.now() - dernier < 3000);
+  };
+  function signaler(o) {
+    o = typeof o === 'string' ? { texte: o } : (o || {}); const texte = String(o.texte || '').trim(); if (!texte || DETRUIT) return false;
+    const gestes = (Array.isArray(o.gestes) ? o.gestes : []).map(g => Array.isArray(g) ? g : g && [g.libelle, g.url || null, null, g.demander || null]).filter(g => g && g[0]);
+    SIGNAUX.push({ texte: texte.slice(0, 600), gestes: gestes, prive: o.prive !== false, ton: o.ton || null, t: Date.now() });
+    if (!signalT) livrer(); return true;
+  }
+  function livrer() {
+    clearTimeout(signalT); signalT = 0;
+    if (!SIGNAUX.length || DETRUIT) return;
+    if (aLaParole() || (occupee() && Date.now() - SIGNAUX[0].t < 60000)) { signalT = setTimeout(livrer, 1000); return; }
+    const s = SIGNAUX.shift(); sonner(); island.expand('prompt');
+    repondre(s.texte, s.gestes.length ? s.gestes : null, null, 200, s.prive, s.ton || (/\?\s*$/.test(s.texte) ? 'question' : 'neutre'));
+    if (SIGNAUX.length) signalT = setTimeout(livrer, 2500);
+  }
+  NETTOYER.push(() => clearTimeout(signalT));
   /* une tâche finie (un fichier produit, un import fait) : il sort et saute ;
      l'hôte l'appelle (`blue.terminer(message)`), ou nomme un événement qu'il
      émet déjà (`evenementFini`, filtré par `filtreFini(detail)`) */
@@ -1501,8 +1533,9 @@
     JOURNAL.length = 0; NOTES.length = 0; chatMsgs = []; R.log.innerHTML = ''; ATTENTE = null; CARTES.clear();
     majNeuf(); island.updateTargets(); sauver(); R.input.value = ''; R.input.focus();
   }
-  /* un geste sous une réponse : [libellé, url] ouvre l'écran ; [libellé, null, question] cherche partout */
-  function poserGestes(r, gestes) { (gestes || []).forEach(g => { const b = document.createElement('button'); b.type = 'button'; b.className = 'blue-go'; b.textContent = g[0] + ' ›'; if (g[1]) b.dataset.href = g[1]; if (g[2]) b.dataset.q = g[2]; r.appendChild(b); }); }
+  /* un geste sous une réponse : [libellé, url] ouvre l'écran ; [libellé, null, question] cherche partout ;
+     [libellé, null, null, demande] la lui pose, comme si la personne l'avait tapée (D7) */
+  function poserGestes(r, gestes) { (gestes || []).forEach(g => { const b = document.createElement('button'); b.type = 'button'; b.className = 'blue-go'; b.textContent = g[0] + ' ›'; if (g[1]) b.dataset.href = g[1]; if (g[2]) b.dataset.q = g[2]; if (g[3]) b.dataset.demander = g[3]; r.appendChild(b); }); }
   function reponseDom(text, gestes) { const r = document.createElement('div'); r.className = 'blue-rep'; r.textContent = text; poserGestes(r, gestes); R.log.appendChild(r); chatMsgs.push('a'); majNeuf(); return r; }
   /* L'île se retrouve telle quelle sur l'écran suivant : son état, sa vue et
      la discussion sont gardés dix minutes dans la session ; à l'arrivée, les
@@ -1582,7 +1615,8 @@
       suite();
     }, start);
   }
-  R.log.addEventListener('click', e => { const b = e.target.closest('.blue-go'); if (!b || b.dataset.choix) return; if (b.dataset.href) aller(b.dataset.href); else if (b.dataset.q) chercher(b.dataset.q); });
+  /* un geste : un écran à ouvrir, une recherche, ou une demande à lui faire (elle passe par ses outils et leurs cartes) */
+  R.log.addEventListener('click', e => { const b = e.target.closest('.blue-go'); if (!b || b.dataset.choix) return; if (b.dataset.href) aller(b.dataset.href); else if (b.dataset.q) chercher(b.dataset.q); else if (b.dataset.demander) { island.expand('prompt'); R.input.value = b.dataset.demander; R.form.requestSubmit(); } });
   R.neuf.addEventListener('click', () => { FSM.userInteracted(); nouvelle(); });
   R.chips.addEventListener('click', e => {
     const b = e.target.closest('[data-sug]'); if (!b) return; const s = SUGGESTIONS[+b.dataset.sug]; FSM.userInteracted();
@@ -2133,7 +2167,8 @@
     fermer() { island.collapse(); },
     sortir() { FSM.reveal(); },
     /* écrire dans le fil, comme une réponse de Blue */
-    dire(texte, gestes) { island.expand('prompt'); repondre(String(texte || ''), gestes || null, null, 200); },
+    /* ce que l'hôte lui fait dire est à lui : privé, sauf `prive: false` (comme un signal, D7) */
+    dire(texte, gestes, o) { island.expand('prompt'); repondre(String(texte || ''), gestes || null, null, 200, !(o && o.prive === false)); },
     /* poser une question comme si la personne l'avait tapée */
     demander(texte) { island.expand('prompt'); R.input.value = String(texte || ''); R.form.requestSubmit(); },
     nouvelle: nouvelle,
@@ -2149,6 +2184,8 @@
     regler: o => regler(o),
     /* le son des annonces (D4), si la personne a activé les sons : un rappel, un message de l'hôte */
     sonner() { return sonner(); },
+    /* un événement de l'hôte, que Blue vient dire (D7) */
+    signaler: signaler,
     /* le démontage : l'île, la bande d'éveil et le halo quittent la page, les
        écouteurs et minuteries de Blue s'arrêtent, et Blue.monter() peut
        reposer une île neuve (une application d'une seule page qui change de

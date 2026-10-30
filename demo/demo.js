@@ -114,6 +114,12 @@
     });
   }
 
+  /* une alerte de l'application (D7) : Blue vient la dire ; ses gestes ne font rien sans la personne */
+  document.getElementById('alerte').addEventListener('click', e => {
+    e.preventDefault();
+    blue.signaler({ texte: 'PC-01 n\'a pas quitté le bureau depuis trois mois. Voulez-vous le ranger à la réserve ?', gestes: [{ libelle: 'Le ranger à la réserve', demander: 'déplace PC-01 vers la réserve' }, { libelle: 'Ouvrir l\'inventaire', url: '#inventaire' }] });
+  });
+
   /* ---- Blue ---- */
   const blue = Blue.monter({
     nom: 'Blue',

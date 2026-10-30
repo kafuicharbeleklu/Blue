@@ -24,6 +24,8 @@
 const path = require('path');
 const { spawn } = require('child_process');
 const http = require('http');
+const fs = require('fs');
+const os = require('os');
 let pw;
 try { pw = require('playwright'); } catch (e) {
   try { pw = require(process.env.BLUE_PLAYWRIGHT || 'playwright-core'); } catch (x) { console.error('Playwright est absent : npm install (ou BLUE_PLAYWRIGHT=<chemin de playwright>).'); process.exit(2); }
@@ -705,6 +707,53 @@ const chk = (c, lb, d) => { if (c) { ok++; console.log('  ✔ ' + lb); } else { 
     chk(!horsListe.plan && /n'en propose aucune/.test(horsListe.texte) && horsListe.routes.includes('ia-plan-refuse') && await lieuP('PC-02') === 'Atelier', 'une seule étape hors de la liste fermée (un code en clair) : aucun plan, et rien ne change', horsListe);
     await plan.context().close();
 
+    console.log('═══ BLUE PROACTIF (D7)');
+    const pro = await (await browser.newContext({ viewport: { width: 1440, height: 900 } })).newPage(); pro.setDefaultTimeout(8000);
+    pro.on('pageerror', e => errs.push(String(e.message).slice(0, 200)));
+    /* un modèle simulé qui met 3 s à répondre : un signal ne doit pas couper l'attente */
+    await pro.route('**/__blue/etat', r => r.fulfill({ status: 200, contentType: 'application/json', body: '{"app":"Blue","ia":true}' }));
+    await pro.route('**/__blue/ia', r => setTimeout(() => r.fulfill({ status: 200, contentType: 'application/json', body: JSON.stringify({ ok: true, texte: JSON.stringify({ reponse: 'Il était une fois des pingouins sur la banquise.', choix: 0 }) }) }).catch(() => {}), 3000));
+    await pro.addInitScript(() => { sessionStorage.setItem('atelier.blue.coucou', '1'); localStorage.setItem('atelier.blue.ia.accord', '1'); });
+    await pro.goto(BASE + 'demo/', { waitUntil: 'load' }); await pro.waitForTimeout(400);
+    const lieuPro = id => pro.evaluate(id => { const l = JSON.parse(localStorage.getItem('atelier.materiel') || 'null'); const x = l && l.find(m => m.id === id); return x ? x.lieu : 'Bureau'; }, id);
+    /* l'application signale : Blue sort et le dit, avec un geste ; le signal reste sur le poste (privé) */
+    const signal = await pro.evaluate(async () => {
+      const ok = typeof window.blue.signaler === 'function' && window.blue.signaler({ texte: 'PC-01 n\'a pas quitté le bureau depuis trois mois. Voulez-vous le ranger à la réserve ?', gestes: [{ libelle: 'Le ranger à la réserve', demander: 'déplace PC-01 vers la réserve' }] });
+      await new Promise(r => setTimeout(r, 1800));
+      const d = [...document.querySelectorAll('#blueIle .blue-rep')].pop(), log = (JSON.parse(sessionStorage.getItem('atelier.blue.ile') || '{}').log || []), der = log[log.length - 1] || {};
+      return { ok, mode: window.blue.ile.mode, vue: window.blue.ile.view, texte: d ? d.textContent : '', geste: !!(d && d.querySelector('[data-demander]')), prive: der.p === 1 };
+    });
+    chk(signal.ok && signal.mode === 'expanded' && signal.vue === 'prompt' && /trois mois/.test(signal.texte) && signal.geste && signal.prive, 'l\'application signale un événement : Blue sort et le dit, avec ses gestes, et le signal reste sur le poste', signal);
+    await pro.click('#blueIle [data-demander]').catch(() => {});
+    const carteSignal = await pro.waitForSelector('#blueIle .blue-rep:last-child .blue-carte [data-ok]', { timeout: 8000 }).then(() => true, () => false);
+    chk(carteSignal && await lieuPro('PC-01') === 'Bureau', 'son geste lui fait la demande : la carte du déplacement, et rien ne change avant « Confirmer »', { carteSignal });
+    /* pendant qu'on tape dans la page, il attend ; puis il vient le dire */
+    await pro.evaluate(() => { window.blue.fermer(); const i = document.createElement('input'); i.id = 'champ'; document.body.appendChild(i); i.focus(); });
+    await pro.keyboard.type('une note'); await pro.evaluate(() => typeof window.blue.signaler === 'function' && window.blue.signaler('Une autre alerte.'));
+    const vuPendant = async () => pro.evaluate(() => [...document.querySelectorAll('#blueIle .blue-rep')].some(x => /Une autre alerte/.test(x.textContent)));
+    await pro.keyboard.type(' encore'); await pro.waitForTimeout(1500); const signalPendant = await vuPendant();
+    await pro.waitForTimeout(4000); const signalApres = await vuPendant(), focusApres = await pro.evaluate(() => document.activeElement && document.activeElement.id);
+    chk(!signalPendant && signalApres && focusApres === 'champ', 'pendant qu\'on tape dans la page, il attend, puis il vient le dire, sans prendre le curseur', { signalPendant, signalApres, focusApres });
+    /* de même quand on lui écrit, dans son champ : la question en cours passe avant, intacte */
+    await pro.evaluate(() => window.blue.ouvrir()); await pro.waitForTimeout(600);
+    await pro.focus('#blueQ'); await pro.keyboard.type('combien de'); await pro.evaluate(() => typeof window.blue.signaler === 'function' && window.blue.signaler('Une troisième alerte.'));
+    const vuTroisieme = () => pro.evaluate(() => [...document.querySelectorAll('#blueIle .blue-rep')].some(x => /troisième alerte/.test(x.textContent)));
+    await pro.keyboard.type(' matériels'); await pro.waitForTimeout(1500); const champPendant = await vuTroisieme();
+    await pro.waitForTimeout(4000); const champApres = await vuTroisieme(), champTexte = await pro.inputValue('#blueQ').catch(() => null);
+    chk(!champPendant && champApres && champTexte === 'combien de matériels', 'de même quand on lui écrit, dans son champ : il attend, et la question en cours reste intacte', { champPendant, champApres, champTexte });
+    /* ce que l'hôte lui fait dire (dire) reste aussi sur le poste */
+    const direPrive = await pro.evaluate(async () => { window.blue.dire('Un mot de l\'application.'); await new Promise(r => setTimeout(r, 1500)); const log = (JSON.parse(sessionStorage.getItem('atelier.blue.ile') || '{}').log || []), der = log[log.length - 1] || {}; return { t: der.t, p: der.p }; });
+    chk(/Un mot de l'application/.test(direPrive.t || '') && direPrive.p === 1, 'ce que l\'hôte lui fait dire (dire) reste aussi sur le poste : privé par défaut', direPrive);
+    /* pendant qu'il attend le modèle (« Arrêter »), un signal ne le coupe pas : il vient après la réponse */
+    await pro.fill('#blueQ', 'Raconte-moi une histoire de pingouins'); await pro.press('#blueQ', 'Enter'); await pro.waitForTimeout(800);
+    await pro.evaluate(() => typeof window.blue.signaler === 'function' && window.blue.signaler('Une quatrième alerte.'));
+    await pro.waitForTimeout(1500);
+    const attenteModele = await pro.evaluate(() => ({ arret: document.querySelector('#blueIle [data-r="send"]').classList.contains('arret'), vu: [...document.querySelectorAll('#blueIle .blue-rep')].some(x => /quatrième alerte/.test(x.textContent)) }));
+    await pro.waitForTimeout(6000);
+    const ordre = await pro.evaluate(() => [...document.querySelectorAll('#blueIle .blue-rep')].map(x => x.textContent).filter(t => /quatrième alerte|pingouins sur la banquise/.test(t)).map(t => /alerte/.test(t) ? 'signal' : 'modèle'));
+    chk(attenteModele.arret && !attenteModele.vu && ordre.join() === 'modèle,signal', 'pendant qu\'il attend le modèle (« Arrêter »), un signal ne coupe pas l\'attente : il vient après la réponse', { attenteModele, ordre });
+    await pro.context().close();
+
     console.log('═══ LE CONTEXTE : LE SOIR, LE RETOUR (horloge simulée)');
     /* le soir, il s'endort après 45 s sans geste ; l'après-midi, il est encore éveillé */
     const dortA = async heure => {
@@ -818,6 +867,18 @@ const chk = (c, lb, d) => { if (c) { ok++; console.log('  ✔ ' + lb); } else { 
       await new Promise(r => { const c = http.request({ host: '127.0.0.1', port: PR, method: 'POST', path: '/__blue/ia', headers: { 'Content-Type': 'application/json' } }); c.on('error', () => {}); c.end(JSON.stringify({ messages: [{ role: 'user', content: 'réponds lent' }] })); setTimeout(() => { c.destroy(); r(); }, 600); });
       await new Promise(r => setTimeout(r, 800));
       chk(coupe, 'une page qui part interrompt l\'appel au service', { coupe });
+      /* un service d'IA sur le poste (Ollama), sans clé (D7) : prêt, et aucune clé ne part ; un service distant sans clé reste fermé */
+      const vide = fs.mkdtempSync(path.join(os.tmpdir(), 'blue-sans-cle-')), sansCle = { BLUE_IA_CLE: '', HOME: vide, USERPROFILE: vide, BLUE_ORIGINES: '' };
+      const lancer = (port, e) => spawn(process.execPath, ['serveur.js', String(port)], { cwd: path.join(__dirname, '..'), stdio: 'ignore', env: Object.assign({}, process.env, sansCle, e) });
+      const vers = (port, methode, chemin, corps) => new Promise(r => { const q = http.request({ host: '127.0.0.1', port: port, method: methode, path: chemin, headers: { 'Content-Type': 'application/json' } }, s => { const b = []; s.on('data', c => b.push(c)); s.on('end', () => r({ code: s.statusCode, corps: Buffer.concat(b).toString('utf8') })); }); q.on('error', () => r({ code: 0, corps: '' })); q.end(corps || undefined); });
+      const PL = PORT + 3, PD = PORT + 4;
+      const local = lancer(PL, { BLUE_IA_URL: 'http://127.0.0.1:' + faux.address().port + '/v1/chat/completions', BLUE_IA_MODELES: 'llama3.2' }), loin = lancer(PD, { BLUE_IA_URL: 'https://ia.exemple/v1/chat/completions' });
+      try {
+        for (let i = 0; i < 50 && ((await vers(PL, 'GET', '/__blue/etat')).code !== 200 || (await vers(PD, 'GET', '/__blue/etat')).code !== 200); i++) await new Promise(r => setTimeout(r, 200));
+        const etatLocal = JSON.parse((await vers(PL, 'GET', '/__blue/etat')).corps || '{}'), etatLoin = JSON.parse((await vers(PD, 'GET', '/__blue/etat')).corps || '{}');
+        const n0 = appels.length, qL = await vers(PL, 'POST', '/__blue/ia', JSON.stringify({ messages: [{ role: 'user', content: 'Bonjour' }] })), dernier = appels[appels.length - 1] || {};
+        chk(etatLocal.ia === true && qL.code === 200 && appels.length === n0 + 1 && dernier.modele === 'llama3.2' && !dernier.cle && etatLoin.ia === false, 'un service d\'IA sur le poste (Ollama) répond sans clé, et aucune clé ne part ; un service distant sans clé reste fermé', { etatLocal, etatLoin, code: qL.code, dernier });
+      } finally { local.kill(); loin.kill(); }
     } finally { relais.kill(); faux.close(); }
     console.log('erreurs :', errs);
     chk(!errs.length, 'aucune erreur de script', errs);
