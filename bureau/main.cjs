@@ -201,12 +201,14 @@ repondre('fichiers:renommer', (e, id, nom) => {
 /* vers un dossier permis : { r, p } (p, son chemin dans la racine, « / » entre
    les dossiers) ; `creer` le crée s'il n'existe pas */
 repondre('fichiers:deplacer', (e, id, dossier, creer) => {
-  if (!dossier || !dossierSimple(dossier.p)) throw new Error('dossier refusé');
+  /* p vide : le dossier permis lui-même, à sa racine (« Annuler » y remet un fichier rangé, D5) */
+  if (!dossier || !(dossier.p === '' || dossierSimple(dossier.p))) throw new Error('dossier refusé');
   const abs = chemin(id); if (!fs.statSync(abs).isFile()) throw new Error('pas un fichier');
-  const d = chemin({ r: dossier.r, p: dossier.p });
-  if (!fs.existsSync(d)) { if (!creer) throw new Error('le dossier « ' + dossier.p + ' » n\'existe pas'); fs.mkdirSync(d, { recursive: true }); chemin({ r: dossier.r, p: dossier.p }); }
+  const r = config().racines[dossier.r]; if (!r) throw new Error('dossier refusé');
+  const d = dossier.p === '' ? r : chemin({ r: dossier.r, p: dossier.p });
+  if (!fs.existsSync(d)) { if (!creer || dossier.p === '') throw new Error('le dossier « ' + dossier.p + ' » n\'existe pas'); fs.mkdirSync(d, { recursive: true }); chemin({ r: dossier.r, p: dossier.p }); }
   if (!fs.statSync(d).isDirectory()) throw new Error('pas un dossier');
-  const r = config().racines[dossier.r], dest = chemin({ r: dossier.r, p: path.relative(r, path.join(d, path.basename(abs))) });
+  const dest = chemin({ r: dossier.r, p: path.relative(r, path.join(d, path.basename(abs))) });
   bouger(abs, dest); return decrire(dossier.r, r, dest, fs.statSync(dest));
 });
 /* les dossiers des racines (trois niveaux), pour que Blue les reconnaisse dans une phrase */

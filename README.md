@@ -93,7 +93,10 @@ Un outil est un objet `{ nom, essayer(texte, ctx) }`. Blue le consulte avant l'a
 - `choix({ texte, options, choisir })` : des boutons ;
 - `carte({ texte, items, appliquer })` : une liste à cocher, rien ne s'applique avant « Confirmer » ;
 - `agir(quoi)`, `noter(texte, gestes)`, `recharger({ annonce, ids })` : le halo, une ligne du fil, l'écran qui se relit et éclaire ce qui a changé ;
+- `annulable(donnees, libelle)` : ce qui vient d'être fait peut se défaire ; Blue offre « Annuler » 30 secondes sous sa réponse (même après le rechargement) et, si on clique, appelle `outil.defaire(donnees, ctx)` ; `donnees` (de quoi revenir en arrière, en JSON) reste dans la session du poste, `libelle` dit l'action ;
 - `aplatir(s)`, `motsPleins(s)`, `definition()`, `peut(droit)`, `aller(url)`, `journal(type, texte)`.
+
+Chaque action appliquée entre dans le journal de Blue, gardé dans le navigateur du poste (`<cle>.actions`, les 200 dernières) : « qu'as-tu fait aujourd'hui ? » (hier, cette semaine) le lit sans rien envoyer. « annule », tapé dans les 30 secondes, passe par une carte comme toute écriture.
 
 ```js
 const deplacer = {
@@ -107,11 +110,19 @@ const deplacer = {
       items: items.map(x => ({ id: x.id, titre: x.id, detail: x.nom, note: x.lieu })),
       appliquer: async (ids, c) => {
         c.agir('déplace du matériel…');
+        const avant = lieuxDe(ids);
         await enregistrer(ids, 'Bureau');
+        c.annulable({ avant }, ids.join(', ') + ' → Bureau');
         c.noter('C\'est fait.');
         c.recharger({ annonce: 'Lieu changé', ids });
       }
     });
+  },
+  /* « Annuler », dans les 30 s : chaque matériel retourne à son lieu d'avant */
+  async defaire({ avant }, ctx) {
+    await remettre(avant);
+    ctx.noter('Annulé.');
+    ctx.recharger({ ids: Object.keys(avant) });
   }
 };
 ```
@@ -209,7 +220,7 @@ relais.cjs            le relais d'IA, partagé par le serveur et le bureau
 bureau/               Blue sur le bureau (Electron) : main.cjs, preload.cjs, page.html, page.js
 verif/verif.cjs       la vérification (Playwright, Chrome)
 verif/essai.html      une page nue dont les outils se conduisent mal exprès
-verif/bureau.cjs      la vérification du bureau (27 contrôles, sur la vraie application)
+verif/bureau.cjs      la vérification du bureau (29 contrôles, sur la vraie application)
 src/blue.mjs          le même Blue en module ES (pour un empaqueteur)
 ```
 
@@ -220,7 +231,7 @@ npm install
 npm run verif
 ```
 
-86 contrôles. Sur la démo : l'arrivée, un chiffre, une définition, la carte avant d'écrire, l'écriture, le halo, les lignes éclairées, le retour après rechargement, la nouvelle discussion, et avec une IA simulée, rien de ce qu'un outil a lu ne part. Sur `verif/essai.html` : un outil qui échoue garde la question sur le poste, un outil ou un modèle trop lent rend la parole, « Arrêter » aussi, une réponse en cours ne revient pas dans une discussion neuve, un nombre à point n'est pas coupé. Puis un coucou interrompu, le clavier (un seul arrêt quand Blue est caché) et « réduire les animations ». Sur la démo en application d'une seule page (`/demo/?spa`) : l'écriture sans rechargement, le démontage et le remontage. Enfin le relais, face à un faux service d'IA : panne, CORS, refus, 413, interruption ; la sobriété : caché, Blue ne calcule plus rien, et se réveille quand le curseur approche ; et la vie : son expression suit l'issue (échec, réussite, question, merci, bonjour), son regard suit le champ quand on tape et ne fixe plus un coin quand le curseur sort, et chaque réponse est annoncée une fois aux lecteurs d'écran ; le repas (la bouche qui s'ouvre et s'élargit quand le fichier approche, des dents une à une, la bouchée, la gorgée, les babines, un refus) ; et « Personnaliser » (la couleur teint ses calques, la forme étire le corps sans étirer le visage, les grands yeux, le choix gardé, l'hôte qui ferme le menu ou fixe une valeur) ; les sons (coupés par défaut, puis chacun à son moment, avec un faux contexte audio : la CI n'a pas de carte son), le fichier son de la personne, l'accessoire de saison. Les mesures du personnage se font sur une horloge simulée, image par image, et sur un dessin fait d'un coup : un navigateur lent (WebKit en CI) n'y change rien.
+91 contrôles. Sur la démo : l'arrivée, un chiffre, une définition, la carte avant d'écrire, l'écriture, le halo, les lignes éclairées, le retour après rechargement, la nouvelle discussion, et avec une IA simulée, rien de ce qu'un outil a lu ne part. Sur `verif/essai.html` : un outil qui échoue garde la question sur le poste, un outil ou un modèle trop lent rend la parole, « Arrêter » aussi, une réponse en cours ne revient pas dans une discussion neuve, un nombre à point n'est pas coupé. Puis un coucou interrompu, le clavier (un seul arrêt quand Blue est caché) et « réduire les animations ». Sur la démo en application d'une seule page (`/demo/?spa`) : l'écriture sans rechargement, le démontage et le remontage. Enfin le relais, face à un faux service d'IA : panne, CORS, refus, 413, interruption ; la sobriété : caché, Blue ne calcule plus rien, et se réveille quand le curseur approche ; et la vie : son expression suit l'issue (échec, réussite, question, merci, bonjour), son regard suit le champ quand on tape et ne fixe plus un coin quand le curseur sort, et chaque réponse est annoncée une fois aux lecteurs d'écran ; le repas (la bouche qui s'ouvre et s'élargit quand le fichier approche, des dents une à une, la bouchée, la gorgée, les babines, un refus) ; et « Personnaliser » (la couleur teint ses calques, la forme étire le corps sans étirer le visage, les grands yeux, le choix gardé, l'hôte qui ferme le menu ou fixe une valeur) ; les sons (coupés par défaut, puis chacun à son moment, avec un faux contexte audio : la CI n'a pas de carte son), le fichier son de la personne, l'accessoire de saison ; « Annuler » (offert 30 secondes, même après le rechargement, puis parti), « annule » tapé (par une carte), et son journal lu sans rien envoyer. Les mesures du personnage se font sur une horloge simulée, image par image, et sur un dessin fait d'un coup : un navigateur lent (WebKit en CI) n'y change rien.
 
 Le routage : `npm run corpus` pose les questions de `verif/corpus.json` à la démo (chacune avec la route attendue : un outil, l'aide, l'IA) et donne le taux de bonnes routes, par catégorie (99 % aujourd'hui, seuil 90 %). L'événement `blue:route` (sur le document, `{ question, route, outil, prive }`) dit qui a pris chaque question ; un hôte peut l'écouter pour mesurer chez lui.
 

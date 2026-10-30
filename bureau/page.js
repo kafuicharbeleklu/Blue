@@ -36,10 +36,28 @@
   }
   const ecrit = (c, texte, f) => { c.agir(''); c.repondre(texte, { prive: true, ton: 'fait', gestes: f ? [['Ouvrir', lien(f.id)]] : null }); };
   const echec = (c, e) => { c.agir(''); c.repondre('Ce n\'a pas été fait : ' + propre(e) + '.', { prive: true, ton: 'echec' }); };
+  /* défaire (D5), pendant les 30 s où Blue l'offre : renommer à l'envers, remettre un fichier rangé à sa place,
+     mettre à la corbeille un fichier créé, rendre à un fichier modifié son contenu d'avant (gardé dans la session,
+     sur le poste). Ce qui est parti à la corbeille ne revient pas par Blue. */
+  const dossierDu = p => String(p).split('/').slice(0, -1).join('/');
+  async function defaireFichiers(d, ctx) {
+    if (!d || !d.type) return false;
+    ctx.agir('défait…');
+    try {
+      if (d.type === 'renommer') await B.fichiers.renommer(d.id, d.nom);
+      else if (d.type === 'ranger') for (const x of d.items) await B.fichiers.deplacer(x.id, x.vers, false);
+      else if (d.type === 'creer') await B.fichiers.supprimer(d.id);
+      else if (d.type === 'ecrire') await B.fichiers.ecrire(d.id, d.avant);
+      else return false;
+      ecrit(ctx, 'Annulé : ' + d.dit + '.');
+    } catch (e) { echec(ctx, e); }
+    return true;
+  }
 
   /* ---- les fichiers ---- */
   const fichiers = {
     nom: 'fichiers',
+    defaire: defaireFichiers,
     async essayer(t, ctx) {
       const P = ctx.plat, nom = nomDans(t);
       if (!nom) {
@@ -62,7 +80,7 @@
         ctx.prive(); const apres = t.slice(t.indexOf(nom) + nom.length), m = /^[\s»"]*(?:avec|contenant|qui contient|:)\s*([\s\S]*)$/i.exec(apres), contenu = m ? m[1].trim().replace(/^[«"]\s*|\s*[»"]$/g, '') : '';
         return ctx.carte({
           texte: 'Je crée ce fichier dans ' + dossier + ' ? Rien ne s\'écrit avant « Confirmer ».', items: [{ id: 'f', titre: nom, detail: contenu ? '« ' + contenu.slice(0, 120) + (contenu.length > 120 ? '…' : '') + ' »' : '(vide)' }],
-          appliquer: async (ids, c2) => { c2.agir('crée le fichier…'); try { const f = await B.fichiers.creer(R0, nom, contenu ? contenu + '\n' : ''); ecrit(c2, 'C\'est fait : « ' + nom + ' » est créé dans ' + dossier + '.', f); } catch (e) { echec(c2, e); } }
+          appliquer: async (ids, c2) => { c2.agir('crée le fichier…'); try { const f = await B.fichiers.creer(R0, nom, contenu ? contenu + '\n' : ''); c2.annulable({ type: 'creer', id: f.id, dit: '« ' + nom + ' » est à la corbeille' }, '« ' + nom + ' » créé'); ecrit(c2, 'C\'est fait : « ' + nom + ' » est créé dans ' + dossier + '.', f); } catch (e) { echec(c2, e); } }
         });
       }
       let m = /^\s*(?:ajoute|ajouter|écris|ecris|note)\s+(?:la ligne\s+)?([\s\S]+?)\s+(?:à la fin de|a la fin de|dans|à|a|au)\s+(?:le fichier\s+)?[«"]?\s*\S/i.exec(t);
@@ -70,7 +88,7 @@
         const ligne = m[1].trim().replace(/^[«"]\s*|\s*[»"]$/g, '');
         return fichier(ctx, nom, (f, c) => c.carte({
           texte: 'J\'ajoute cette ligne à la fin du fichier ? L\'ancienne version est gardée.', items: [{ id: 'f', titre: f.nom, detail: '+ « ' + ligne.slice(0, 160) + ' »' }],
-          appliquer: async (ids, c2) => { c2.agir('modifie le fichier…'); try { const avant = await B.fichiers.lire(f.id); await B.fichiers.ecrire(f.id, avant + (avant && !avant.endsWith('\n') ? '\n' : '') + ligne + '\n'); ecrit(c2, 'C\'est fait : la ligne est ajoutée à « ' + f.nom + ' ».', f); } catch (e) { echec(c2, e); } }
+          appliquer: async (ids, c2) => { c2.agir('modifie le fichier…'); try { const avant = await B.fichiers.lire(f.id); await B.fichiers.ecrire(f.id, avant + (avant && !avant.endsWith('\n') ? '\n' : '') + ligne + '\n'); c2.annulable({ type: 'ecrire', id: f.id, avant: avant, dit: '« ' + f.nom + ' » a retrouvé son contenu d\'avant' }, 'une ligne ajoutée à « ' + f.nom + ' »'); ecrit(c2, 'C\'est fait : la ligne est ajoutée à « ' + f.nom + ' ».', f); } catch (e) { echec(c2, e); } }
         }));
       }
       m = /remplace\w*\s+[«"]?([\s\S]+?)[»"]?\s+par\s+[«"]?([\s\S]*?)[»"]?\s+dans\s+(?:le fichier\s+)?/i.exec(t);
@@ -82,7 +100,7 @@
           if (!n) return c.repondre('Je ne trouve pas « ' + de + ' » dans « ' + f.nom + ' ».', { prive: true, ton: 'neutre' });
           return c.carte({
             texte: 'Je remplace « ' + de + ' » par « ' + par + ' » (' + n + ' fois) ? L\'ancienne version est gardée.', items: [{ id: 'f', titre: f.nom, detail: n + ' remplacement' + (n > 1 ? 's' : '') }],
-            appliquer: async (ids, c2) => { c2.agir('modifie le fichier…'); try { await B.fichiers.ecrire(f.id, texte.split(de).join(par)); ecrit(c2, 'C\'est fait : ' + n + ' remplacement' + (n > 1 ? 's' : '') + ' dans « ' + f.nom + ' ».', f); } catch (e) { echec(c2, e); } }
+            appliquer: async (ids, c2) => { c2.agir('modifie le fichier…'); try { await B.fichiers.ecrire(f.id, texte.split(de).join(par)); c2.annulable({ type: 'ecrire', id: f.id, avant: texte, dit: '« ' + f.nom + ' » a retrouvé son contenu d\'avant' }, '« ' + de + ' » remplacé par « ' + par + ' » dans « ' + f.nom + ' »'); ecrit(c2, 'C\'est fait : ' + n + ' remplacement' + (n > 1 ? 's' : '') + ' dans « ' + f.nom + ' ».', f); } catch (e) { echec(c2, e); } }
           });
         });
       }
@@ -110,7 +128,7 @@
   const nomDe = d => d.p.split('/').pop();
   async function dossierNomme(nom) { const n = plat(nom).trim(); const l = await B.fichiers.dossiers(); return l.find(d => plat(d.nom).trim() === n || plat(d.p).trim() === n) || null; }
   async function trouver(nom) { const l = await B.fichiers.chercher(nom); return l.find(f => f.nom === nom) || (l.length === 1 ? l[0] : null); }
-  async function carteFichiers(ctx, noms, texte, quoi, faire, fini) {
+  async function carteFichiers(ctx, noms, texte, quoi, faire, fini, annulable) {
     ctx.prive();
     const l = [], absents = [];
     for (const n of noms) { const f = await trouver(n); if (f && !l.some(x => x.id.r === f.id.r && x.id.p === f.id.p)) l.push(f); else if (!f) absents.push(n); }
@@ -118,9 +136,11 @@
     return ctx.carte({
       texte: texte + (absents.length ? ' Introuvable : ' + absents.map(n => '« ' + n + ' »').join(', ') + '.' : ''), items: l.map((f, i) => ({ id: String(i), titre: f.nom, detail: f.dossier })),
       appliquer: async (ids, c2) => {
-        c2.agir(quoi); let n = 0, err = null;
-        for (const i of ids) { try { await faire(l[+i]); n++; } catch (e) { err = e; } }
-        if (!n) return echec(c2, err || 'rien'); ecrit(c2, fini(n) + (err ? ' Un fichier n\'a pas pu l\'être : ' + propre(err) + '.' : ''));
+        c2.agir(quoi); let n = 0, err = null; const faits = [];
+        for (const i of ids) { try { faits.push({ avant: l[+i], apres: await faire(l[+i]) }); n++; } catch (e) { err = e; } }
+        if (!n) return echec(c2, err || 'rien');
+        if (annulable) annulable(c2, faits);
+        ecrit(c2, fini(n) + (err ? ' Un fichier n\'a pas pu l\'être : ' + propre(err) + '.' : ''));
       }
     });
   }
@@ -129,25 +149,26 @@
     const cible = d ? { r: d.r, p: d.p } : { r: R0, p: String(nouveau || '').trim() };
     if (!cible.p) return ctx.repondre('Dans quel dossier ?', { prive: true });
     return carteFichiers(ctx, noms, 'Je range ' + (noms.length > 1 ? 'ces fichiers' : 'ce fichier') + ' dans « ' + nomDe(cible) + ' »' + (d ? '' : ', un nouveau dossier de ' + dossier) + ' ? Rien n\'est écrasé.', 'range les fichiers…',
-      f => B.fichiers.deplacer(f.id, cible, !d), n => 'C\'est fait : ' + pluriel(n, 'fichier rangé', 'fichiers rangés') + ' dans « ' + nomDe(cible) + ' ».');
+      f => B.fichiers.deplacer(f.id, cible, !d), n => 'C\'est fait : ' + pluriel(n, 'fichier rangé', 'fichiers rangés') + ' dans « ' + nomDe(cible) + ' ».',
+      (c2, faits) => c2.annulable({ type: 'ranger', items: faits.filter(x => x.apres && x.apres.id).map(x => ({ id: x.apres.id, vers: { r: x.avant.id.r, p: dossierDu(x.avant.id.p) } })), dit: pluriel(faits.length, 'fichier est revenu à sa place', 'fichiers sont revenus à leur place') }, faits.map(x => x.avant.nom).join(', ') + ' → « ' + nomDe(cible) + ' »'));
   }
   function carteRenommer(ctx, de, vers) {
     ctx.prive();
     return fichier(ctx, de, (f, c) => c.carte({
       texte: 'Je renomme ce fichier ? Son contenu ne change pas.', items: [{ id: 'f', titre: f.nom, detail: '→ ' + vers }],
-      appliquer: async (ids, c2) => { c2.agir('renomme le fichier…'); try { const g = await B.fichiers.renommer(f.id, vers); ecrit(c2, 'C\'est fait : « ' + f.nom + ' » s\'appelle maintenant « ' + g.nom + ' ».', g); } catch (e) { echec(c2, e); } }
+      appliquer: async (ids, c2) => { c2.agir('renomme le fichier…'); try { const g = await B.fichiers.renommer(f.id, vers); c2.annulable({ type: 'renommer', id: g.id, nom: f.nom, dit: '« ' + g.nom + ' » s\'appelle de nouveau « ' + f.nom + ' »' }, '« ' + f.nom + ' » renommé « ' + g.nom + ' »'); ecrit(c2, 'C\'est fait : « ' + f.nom + ' » s\'appelle maintenant « ' + g.nom + ' ».', g); } catch (e) { echec(c2, e); } }
     }));
   }
   /* chaque outil : rien à essayer seul (les règles de `fichiers` s'en chargent), un modèle pour l'IA */
-  const decrit = (nom, modele) => ({ nom: nom, essayer: () => false, modele: modele });
+  const decrit = (nom, modele) => ({ nom: nom, essayer: () => false, modele: modele, defaire: defaireFichiers });
   const premier = v => Array.isArray(v) ? v[0] : v;
   const outilsFichiers = [
     decrit('creer_fichier', { description: 'créer un nouveau fichier texte dans ' + dossier, parametres: { nom: { type: 'codes', description: 'le nom du nouveau fichier, avec son extension' }, contenu: { type: 'texte', description: 'ce qu\'il contient', facultatif: true } },
       executer: (a, ctx) => { ctx.prive(); const nom = premier(a.nom), contenu = a.contenu || ''; return ctx.carte({ texte: 'Je crée ce fichier dans ' + dossier + ' ? Rien ne s\'écrit avant « Confirmer ».', items: [{ id: 'f', titre: nom, detail: contenu ? '« ' + contenu.slice(0, 120) + ' »' : '(vide)' }],
-        appliquer: async (ids, c2) => { c2.agir('crée le fichier…'); try { const f = await B.fichiers.creer(R0, nom, contenu ? contenu + '\n' : ''); ecrit(c2, 'C\'est fait : « ' + nom + ' » est créé dans ' + dossier + '.', f); } catch (e) { echec(c2, e); } } }); } }),
+        appliquer: async (ids, c2) => { c2.agir('crée le fichier…'); try { const f = await B.fichiers.creer(R0, nom, contenu ? contenu + '\n' : ''); c2.annulable({ type: 'creer', id: f.id, dit: '« ' + nom + ' » est à la corbeille' }, '« ' + nom + ' » créé'); ecrit(c2, 'C\'est fait : « ' + nom + ' » est créé dans ' + dossier + '.', f); } catch (e) { echec(c2, e); } } }); } }),
     decrit('ajouter_ligne', { description: 'ajouter une ligne à la fin d\'un fichier texte', parametres: { fichier: { type: 'codes' }, ligne: { type: 'texte', description: 'la ligne à ajouter' } },
       executer: (a, ctx) => { ctx.prive(); return fichier(ctx, premier(a.fichier), (f, c) => c.carte({ texte: 'J\'ajoute cette ligne à la fin du fichier ? L\'ancienne version est gardée.', items: [{ id: 'f', titre: f.nom, detail: '+ « ' + a.ligne.slice(0, 160) + ' »' }],
-        appliquer: async (ids, c2) => { c2.agir('modifie le fichier…'); try { const avant = await B.fichiers.lire(f.id); await B.fichiers.ecrire(f.id, avant + (avant && !avant.endsWith('\n') ? '\n' : '') + a.ligne + '\n'); ecrit(c2, 'C\'est fait : la ligne est ajoutée à « ' + f.nom + ' ».', f); } catch (e) { echec(c2, e); } } })); } }),
+        appliquer: async (ids, c2) => { c2.agir('modifie le fichier…'); try { const avant = await B.fichiers.lire(f.id); await B.fichiers.ecrire(f.id, avant + (avant && !avant.endsWith('\n') ? '\n' : '') + a.ligne + '\n'); c2.annulable({ type: 'ecrire', id: f.id, avant: avant, dit: '« ' + f.nom + ' » a retrouvé son contenu d\'avant' }, 'une ligne ajoutée à « ' + f.nom + ' »'); ecrit(c2, 'C\'est fait : la ligne est ajoutée à « ' + f.nom + ' ».', f); } catch (e) { echec(c2, e); } } })); } }),
     decrit('renommer_fichier', { description: 'renommer un fichier', parametres: { fichier: { type: 'codes', description: 'le fichier à renommer' }, nouveau_nom: { type: 'codes', description: 'son nouveau nom, pris dans la demande' } },
       executer: (a, ctx) => carteRenommer(ctx, premier(a.fichier), premier(a.nouveau_nom)) }),
     decrit('ranger_fichiers', { description: 'ranger un ou plusieurs fichiers nommés dans un dossier, existant ou nouveau', parametres: { fichiers: { type: 'codes' }, dossier: { type: 'codes', description: 'un dossier existant, masqué dans la demande', facultatif: true }, nouveau_dossier: { type: 'texte', description: 'le nom d\'un dossier à créer, s\'il n\'existe pas', facultatif: true } },

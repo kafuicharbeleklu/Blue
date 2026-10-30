@@ -81,6 +81,17 @@
       description: 'déplacer des matériels vers un autre lieu',
       parametres: { materiels: { type: 'codes', description: 'les matériels à déplacer' }, lieu: { type: 'liste', valeurs: LIEUX, description: 'le lieu d\'arrivée' } },
       executer: (a, ctx) => { const l = lire(), items = a.materiels.map(c => l.find(x => x.id === c)).filter(Boolean); if (!items.length) return false; ctx.prive(); return carte(ctx, items, a.lieu); }
+    },
+    /* défaire un déplacement (« Annuler », dans les 30 s qui le suivent) : chaque matériel retourne à son lieu d'avant */
+    async defaire(d, ctx) {
+      const avant = (d && d.avant) || {}, ids = Object.keys(avant); if (!ids.length) return false;
+      ctx.agir('remet le matériel en place…');
+      await new Promise(r => setTimeout(r, 500));
+      ecrire(lire().map(x => avant[x.id] ? Object.assign({}, x, { lieu: avant[x.id] }) : x));
+      noter(ids.join(', ') + ' : retour au lieu d\'avant (annulé avec Blue)');
+      ctx.noter('Annulé : ' + (ids.length > 1 ? 'les ' + ids.length + ' matériels sont revenus à leur lieu' : 'le matériel est revenu à son lieu') + ' d\'avant.', [['Ouvrir l\'inventaire', '#inventaire']]);
+      ctx.recharger({ annonce: 'Déplacement annulé', ids: ids, agit: 'remet du matériel en place…' });
+      return true;
     }
   };
   /* ce qui part vers l'IA est masqué : les codes de matériel de l'inventaire deviennent MATERIEL_1, MATERIEL_2… */
@@ -92,8 +103,11 @@
       appliquer: async (ids, c2) => {
         c2.agir('déplace du matériel…');
         await new Promise(r => setTimeout(r, 700));
+        const avant = {}; lire().forEach(x => { if (ids.includes(x.id)) avant[x.id] = x.lieu; });
         ecrire(lire().map(x => ids.includes(x.id) ? Object.assign({}, x, { lieu: lieu }) : x));
         noter(ids.join(', ') + ' → ' + lieu + ' (demandé à Blue)');
+        /* « Annuler » reste offert 30 s : Blue garde les lieux d'avant pour defaire() (D5) */
+        c2.annulable({ avant: avant }, ids.join(', ') + ' → ' + lieu);
         c2.noter('C\'est fait : ' + ids.length + ' matériel' + (ids.length > 1 ? 's ont' : ' a') + ' changé de lieu.', [['Ouvrir l\'inventaire', '#inventaire']]);
         c2.recharger({ annonce: 'Lieu changé sur ' + ids.length + ' matériel' + (ids.length > 1 ? 's' : ''), ids: ids, agit: 'déplace du matériel…' });
       }

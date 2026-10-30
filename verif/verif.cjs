@@ -621,6 +621,46 @@ const chk = (c, lb, d) => { if (c) { ok++; console.log('  ✔ ' + lb); } else { 
     chk(accessoire.ligne && accessoire.porte > 200 && accessoire.enleve < 20 && accessoire.horsSaison < 20 && !accessoire.ligneHors, 'l\'accessoire de la saison se pose sur sa tête pendant sa période, s\'enlève au menu, et n\'est rien hors saison', accessoire);
     await sons.context().close();
 
+    console.log('═══ ANNULER, ET SON JOURNAL (D5)');
+    const ann = await (await browser.newContext({ viewport: { width: 1440, height: 900 } })).newPage(); ann.setDefaultTimeout(8000);
+    ann.on('pageerror', e => errs.push(String(e.message).slice(0, 200)));
+    const versIA = [];
+    await ann.route('**/__blue/etat', r => r.fulfill({ status: 200, contentType: 'application/json', body: '{"app":"Blue","ia":true}' }));
+    await ann.route('**/__blue/ia', r => { versIA.push(r.request().postData() || ''); r.fulfill({ status: 200, contentType: 'application/json', body: JSON.stringify({ ok: true, texte: '{"reponse":"Je regarde."}' }) }); });
+    /* une horloge simulée qui avance d'elle-même : on la fera sauter de 31 s pour l'expiration */
+    await ann.clock.install(); await ann.addInitScript(() => { sessionStorage.setItem('atelier.blue.coucou', '1'); try { localStorage.setItem('atelier.blue.ia.accord', '1'); } catch (e) { } });
+    await ann.goto(BASE + 'demo/', { waitUntil: 'load' });
+    const demanderA = async q => {
+      await ann.evaluate(() => { window.blue.etats.pinned = true; window.blue.ouvrir(); }); await ann.waitForTimeout(350);
+      const n = await ann.evaluate(() => document.querySelectorAll('#blueIle .blue-rep').length);
+      await ann.fill('#blueQ', q); await ann.press('#blueQ', 'Enter');
+      await ann.waitForFunction(n => document.querySelectorAll('#blueIle .blue-rep').length > n && !document.getElementById('blueQ').disabled, n, { timeout: 12000 }).catch(() => {});
+      await ann.waitForTimeout(900);
+      return ann.evaluate(() => { const x = [...document.querySelectorAll('#blueIle .blue-rep')].pop(); return x ? x.innerText.replace(/\s+/g, ' ') : ''; });
+    };
+    /* une demande qui écrit : la carte, « Confirmer », le rechargement */
+    const confirmerA = async () => { await ann.waitForSelector('#blueIle .blue-rep:last-child .blue-carte [data-ok]', { timeout: 8000 }).catch(() => {}); const nav = ann.waitForNavigation({ waitUntil: 'load', timeout: 15000 }); await ann.click('#blueIle .blue-rep:last-child .blue-carte [data-ok]').catch(() => {}); await nav.catch(() => {}); await ann.waitForTimeout(900); };
+    const lieuDe = id => ann.evaluate(id => { const l = JSON.parse(localStorage.getItem('atelier.materiel') || 'null'); const x = l && l.find(m => m.id === id); return x ? x.lieu : null; }, id);
+    await demanderA('déplace PC-02 vers la réserve'); await confirmerA();
+    const offert = await ann.evaluate(() => { const b = document.querySelector('#blueIle [data-annuler]'); return b ? b.textContent : null; }), lieuOffert = await lieuDe('PC-02');
+    chk(lieuOffert === 'Réserve' && /^Annuler · (2[6-9]|30) s$/.test(offert || ''), 'après une action, « Annuler » est offert sous sa réponse, avec les secondes qui restent, même après le rechargement', { lieuOffert, offert });
+    const nav2 = ann.waitForNavigation({ waitUntil: 'load', timeout: 15000 }); await ann.click('#blueIle [data-annuler]').catch(() => {}); await nav2.catch(() => {}); await ann.waitForTimeout(900);
+    const defait = { lieu: await lieuDe('PC-02'), fil: await ann.evaluate(() => [...document.querySelectorAll('#blueIle .blue-rep')].map(x => x.textContent).pop() || ''), bouton: await ann.evaluate(() => !!document.querySelector('#blueIle [data-annuler]')) };
+    chk(defait.lieu === 'Atelier' && /Annulé/.test(defait.fil) && !defait.bouton, '« Annuler » défait l\'action : le matériel revient à son lieu d\'avant, et le bouton part', defait);
+    await demanderA('déplace PC-03 vers le bureau'); await confirmerA();
+    await ann.clock.fastForward(31000); await ann.waitForTimeout(300);
+    const expire = await ann.evaluate(() => !!document.querySelector('#blueIle [data-annuler]')), rien = await demanderA('annule');
+    chk(!expire && /rien à annuler/.test(rien) && await lieuDe('PC-03') === 'Bureau', 'passé 30 secondes, le bouton s\'en va, et « annule » dit qu\'il n\'y a plus rien à annuler', { expire, rien });
+    await demanderA('déplace PC-01 vers la réserve'); await confirmerA();
+    const carteAnnuler = await demanderA('annule'), avantConfirmer = await lieuDe('PC-01'); await confirmerA();
+    chk(/J'annule/.test(carteAnnuler) && /PC-01 → Réserve/.test(carteAnnuler) && avantConfirmer === 'Réserve' && await lieuDe('PC-01') === 'Bureau', '« annule », tapé dans les 30 secondes, passe d\'abord par une carte, puis défait', { carteAnnuler, avantConfirmer });
+    const n0 = versIA.length;
+    await ann.evaluate(() => { window.ROUTES = []; document.addEventListener('blue:route', e => window.ROUTES.push(e.detail)); });
+    const fait = await demanderA('qu\'as-tu fait aujourd\'hui ?'), routeFait = await ann.evaluate(() => window.ROUTES.pop() || null), hier = await demanderA('et hier, qu\'as-tu fait ?');
+    chk(/PC-02 → Réserve/.test(fait) && /annulé : PC-02 → Réserve/.test(fait) && /PC-03 → Bureau/.test(fait) && /annulé : PC-01 → Réserve/.test(fait) && /rien fait hier/.test(hier) && versIA.length === n0 && routeFait && routeFait.route === 'local' && routeFait.prive,
+      '« qu\'as-tu fait aujourd\'hui ? » : son journal, gardé sur le poste, lu sans rien envoyer (hier : rien)', { fait, hier, routeFait, versIA: versIA.length - n0 });
+    await ann.context().close();
+
     console.log('═══ LE CONTEXTE : LE SOIR, LE RETOUR (horloge simulée)');
     /* le soir, il s'endort après 45 s sans geste ; l'après-midi, il est encore éveillé */
     const dortA = async heure => {

@@ -84,6 +84,14 @@
     personnaliser: 'Personnaliser {nom}',
     parDefaut: 'Par défaut',
     ecouter: 'Écouter',
+    /* Annuler et le journal (D5) */
+    annulerReste: 'Annuler · {s} s',
+    rienAnnuler: 'Il n\'y a rien à annuler : je ne peux défaire une action que dans les 30 secondes qui la suivent.',
+    annulerCarte: 'J\'annule ce que je viens de faire ? Rien ne change avant « Confirmer ».',
+    annuleJournal: 'annulé : ',
+    rienFait: 'Je n\'ai rien fait {quand}.',
+    faitListe: '{Quand}, j\'ai fait ceci : {liste}.',
+    aujourdhui: 'aujourd\'hui', hier: 'hier', semaine: 'ces sept derniers jours',
     sonLourd: 'Ce fichier est trop lourd (400 Ko au plus).',
     sonInvalide: 'Ce fichier n\'est pas un son.',
     reglage: {
@@ -1600,7 +1608,11 @@
         if (RENONCE.test(plat(t).trim())) { prive(); repondre(T.renonce, null, null, 200, true, 'neutre'); return; }
         if (await borne(f(t, ctx), C.delaiOutil)) { route('attente'); return libere(); }
       }
-      for (const outil of C.outils || []) { if (!vivant()) return; if (outil && outil.essayer && await borne(outil.essayer(t, ctx), C.delaiOutil)) { route('outil', outil.nom); return libere(); } }
+      /* « annule » et « qu'as-tu fait aujourd'hui ? » (D5) : sur le poste, avant les outils */
+      if (ANNULER.test(plat(t))) { prive(); route('local'); proposerAnnuler(ctx); return; }
+      if (JOURNAL_Q.test(plat(t))) { prive(); route('local'); direJournal(t); return; }
+      for (const outil of C.outils || []) { if (!vivant()) return; ctx.outil = outil && outil.nom || null; if (outil && outil.essayer && await borne(outil.essayer(t, ctx), C.delaiOutil)) { route('outil', outil.nom); return libere(); } }
+      ctx.outil = null;
     } catch (err) { echec = err; if (racine.console) console.warn('[Blue] un outil a échoué :', err); }
     if (!vivant()) return;
     if (echec) { prive(); route('echec'); couper(); repondre(echec.delai ? T.tropLong : T.outilEchec, null, null, 200, true, 'echec'); return; }
@@ -1785,7 +1797,7 @@
     const prop = !erreur && r ? valider(r.outil, decrits, masque.table) : null;
     if (prop) {
       signalerRoute(t, 'ia-outil', prop.o.nom); const suivi = {};
-      try { const pris = await borne(prop.o.modele.executer(prop.args, contexte(t, tour, suivi)), C.delaiOutil); if (pris !== false) { if (vivant() && !suivi.repondu) penser(false); return; } }
+      try { const cm = contexte(t, tour, suivi); cm.outil = prop.o.nom || null; const pris = await borne(prop.o.modele.executer(prop.args, cm), C.delaiOutil); if (pris !== false) { if (vivant() && !suivi.repondu) penser(false); return; } }
       catch (err) { if (racine.console) console.warn('[Blue] un outil proposé a échoué :', err); if (vivant()) { prive(); couper(); repondre(err && err.delai ? T.tropLong : T.outilEchec, null, null, 200, true, 'echec'); } return; }
       if (!vivant()) return;
     }
@@ -1834,6 +1846,8 @@
     const vivant = () => tour === TOUR, dit = () => { if (suivi) suivi.repondu = true; return vivant(); };
     const ctx = {
       texte: t, plat: plat(t), mots: jetons(t), nom: C.nom, textes: T,
+      /* l'outil qui a la main (son nom) : une carte ou un choix le garde, pour Annuler (D5) */
+      outil: null,
       /* la normalisation de Blue, pour qu'un outil lise une phrase comme lui :
          minuscules, sans accents, sans pluriel ; et ses mots pleins */
       aplatir: plat, motsPleins: jetons, vides: VIDES,
@@ -1841,8 +1855,11 @@
       prive: prive,
       peut: peut,
       attendre: fn => { if (vivant()) ATTENTE = fn; },
-      choix: op => dit() ? choix(op) : true,
-      carte: op => dit() ? carte(op) : true,
+      choix: op => dit() ? choix(Object.assign(op, { outil: op.outil || ctx.outil })) : true,
+      carte: op => dit() ? carte(Object.assign(op, { outil: op.outil || ctx.outil })) : true,
+      /* ce que l'outil vient de faire peut se défaire pendant 30 s : `donnees` (de quoi revenir en arrière, en
+         JSON) iront à son `defaire(donnees, ctx)` ; `libelle` dit l'action, dans le journal et sur le bouton (D5) */
+      annulable: (donnees, libelle) => { ctx.journalise = true; return offrirAnnuler(ctx.outil, donnees, libelle); },
       agir: (q, s) => agit(q, s),
       noter: (texte, gestes) => { JOURNAL.push({ k: 'a', t: texte, g: gestes || [], p: 1 }); NOTES.push([texte, gestes || []]); sauver(); },
       /* l'écran se relit : rechargé par défaut (l'île et ce qui est noté se
@@ -1854,7 +1871,7 @@
         const ids = op.ids || [];
         if (!C.rafraichir) { agit(op.agit || T.agit, { ids: ids }); location.reload(); return; }
         agit(op.agit || T.agit);
-        const ensuite = () => { const n = NOTES.splice(0); n.forEach(x => reponseDom(x[0], x[1])); if (n.length) R.dire.textContent = n[n.length - 1][0]; R.log.scrollTop = R.log.scrollHeight; island.updateTargets(); eclairer(ids); exprimer('fait'); };
+        const ensuite = () => { const n = NOTES.splice(0); n.forEach(x => reponseDom(x[0], x[1])); if (n.length) R.dire.textContent = n[n.length - 1][0]; R.log.scrollTop = R.log.scrollHeight; island.updateTargets(); eclairer(ids); exprimer('fait'); montrerAnnuler(); };
         Promise.resolve().then(() => C.rafraichir()).then(ensuite, err => { if (racine.console) console.warn('[Blue] rafraichir a échoué :', err); ensuite(); });
       },
       definition: async () => (await trouver(t)).voc || null,
@@ -1893,7 +1910,7 @@
       CARTES.delete(k); c.parentElement.querySelectorAll('button').forEach(x => { x.disabled = true; }); c.classList.add('pris');
       const val = op.options[+i]; bulle(val); prive();
       const tour = prendre();
-      try { await op.choisir(val, +i, contexte(val, tour)); } catch (err) { if (tour === TOUR) repondre(T.echec + (err && err.message || err), null, null, 120, true, 'echec'); }
+      try { const cc = contexte(val, tour); cc.outil = op.outil || null; await op.choisir(val, +i, cc); } catch (err) { if (tour === TOUR) repondre(T.echec + (err && err.message || err), null, null, 120, true, 'echec'); }
       return;
     }
     const b = e.target.closest('[data-ok],[data-non]'); if (!b) return; FSM.userInteracted();
@@ -1903,8 +1920,82 @@
     if (!ids.length) { repondre(T.cocher, null, null, 80, true, 'neutre'); return; }
     /* « Confirmer » : il approuve d'un signe de tête */
     CARTES.delete(k); fige(boite, T.enregistrement); island.engine.emote('approval');
-    try { await op.appliquer(ids, contexte('', prendre())); const m = boite.querySelector('.blue-carte-m'); if (m && m.textContent === T.enregistrement) m.textContent = T.enregistre; } catch (err) { agit(''); repondre(T.echec + (err && err.message || err) + '.', null, null, 120, true, 'echec'); }
+    /* le journal des actions (D5) : ce qui est appliqué y entre, sous le libellé que l'outil donne (annulable), ou ses lignes cochées */
+    const c2 = contexte('', prendre()); c2.outil = op.outil || null; c2.journalise = false;
+    const titres = ids.map(id => { const x = (op.items || []).find(it => it.id === id); return x ? x.titre : id; }).join(', ');
+    try {
+      await op.appliquer(ids, c2);
+      if (!c2.journalise && !op.sansJournal) journaliser(op.resume || titres, op.outil);
+      const m = boite.querySelector('.blue-carte-m'); if (m && m.textContent === T.enregistrement) m.textContent = T.enregistre;
+    } catch (err) { agit(''); repondre(T.echec + (err && err.message || err) + '.', null, null, 120, true, 'echec'); }
   });
+
+  /* ---- Annuler, et le journal de ses actions (D5) ----
+     Après une action qu'un outil sait défaire (`ctx.annulable(donnees,
+     libelle)`, puis `outil.defaire(donnees, ctx)`), « Annuler » reste offert
+     30 secondes sous sa réponse, même après le rechargement de l'écran ; le
+     bouton est le geste de la personne, « annule » tapé passe par une carte.
+     Chaque action appliquée entre dans un journal gardé sur le poste
+     (`<cle>.actions`, 200 au plus) : « qu'as-tu fait aujourd'hui ? » le lit,
+     sans rien envoyer. */
+  const DUREE_ANNULER = 30000;
+  const lireAnnulable = () => { try { const a = JSON.parse(sessionStorage.getItem(cle('annuler')) || 'null'); return a && a.fin > Date.now() ? a : null; } catch (e) { return null; } };
+  const effacerAnnulable = () => { try { sessionStorage.removeItem(cle('annuler')); } catch (e) { } montrerAnnuler(); };
+  const actions = () => { try { const l = JSON.parse(localStorage.getItem(cle('actions')) || '[]'); return Array.isArray(l) ? l : []; } catch (e) { return []; } };
+  function journaliser(libelle, outil) {
+    if (!libelle) return;
+    const l = actions(); l.push({ t: Date.now(), libelle: String(libelle).slice(0, 200), outil: outil || '' });
+    try { localStorage.setItem(cle('actions'), JSON.stringify(l.slice(-200))); } catch (e) { }
+  }
+  function offrirAnnuler(outil, donnees, libelle) {
+    journaliser(libelle, outil);
+    const o = (C.outils || []).find(x => x && x.nom === outil);
+    if (!o || typeof o.defaire !== 'function') return false;
+    try { sessionStorage.setItem(cle('annuler'), JSON.stringify({ outil: outil, donnees: donnees == null ? null : donnees, libelle: String(libelle || ''), fin: Date.now() + DUREE_ANNULER })); } catch (e) { return false; }
+    montrerAnnuler(); return true;
+  }
+  /* le bouton suit la dernière réponse et compte les secondes ; il part à la fin */
+  let annulerT = 0;
+  function montrerAnnuler() {
+    clearInterval(annulerT); annulerT = 0;
+    const maj = () => {
+      const a = lireAnnulable(); let b = R.log.querySelector('[data-annuler]');
+      if (!a) { clearInterval(annulerT); annulerT = 0; if (b) b.remove(); return; }
+      const der = R.log.querySelector('.blue-rep:last-child');
+      if (der && (!b || b.parentElement !== der)) { if (b) b.remove(); b = document.createElement('button'); b.type = 'button'; b.className = 'blue-go blue-annuler'; b.dataset.annuler = '1'; der.appendChild(b); }
+      if (b) b.textContent = T.annulerReste.replace('{s}', Math.ceil((a.fin - Date.now()) / 1000));
+    };
+    maj(); if (lireAnnulable()) annulerT = setInterval(maj, 1000);
+  }
+  NETTOYER.push(() => clearInterval(annulerT));
+  async function annuler() {
+    const a = lireAnnulable(); effacerAnnulable(); FSM.userInteracted();
+    const o = a && (C.outils || []).find(x => x && x.nom === a.outil);
+    if (!o || typeof o.defaire !== 'function') { repondre(T.rienAnnuler, null, null, 120, true, 'neutre'); return; }
+    const c = contexte('', prendre()); c.outil = o.nom; c.journalise = true;
+    journaliser(T.annuleJournal + a.libelle, a.outil);
+    try { await borne(o.defaire(a.donnees, c), C.delaiOutil); } catch (err) { agit(''); repondre(T.echec + (err && err.message || err) + '.', null, null, 120, true, 'echec'); }
+  }
+  R.log.addEventListener('click', e => { if (e.target.closest('[data-annuler]')) annuler(); });
+  /* « annule », tapé : une carte d'abord, comme toute écriture */
+  const ANNULER = /^ (annule|annuler|annule ca|annule cela|annule le dernier|annule la derniere action|defai\w*|revien\w* en arriere|retour en arriere) $/;
+  function proposerAnnuler(ctx) {
+    const a = lireAnnulable(); prive();
+    if (!a) { repondre(T.rienAnnuler, null, null, 120, true, 'neutre'); return; }
+    ctx.carte({ texte: T.annulerCarte, items: [{ id: 'annuler', titre: a.libelle || a.outil, detail: '' }], sansJournal: true, appliquer: () => annuler() });
+  }
+  /* « qu'as-tu fait aujourd'hui ? » (hier, cette semaine) : le journal, lu sur le poste */
+  const JOURNAL_Q = / (qu ?est ce que tu as fait|qu as tu fait|tu as fait quoi|t as fait quoi|tes (derniere )?action|ton historique|historique de tes action|ce que tu as fait) /;
+  function direJournal(t) {
+    prive();
+    const P = plat(t), maintenant = new Date(), debut = new Date(maintenant.getFullYear(), maintenant.getMonth(), maintenant.getDate()).getTime();
+    const [de, a, quand] = / semaine | sept dernier jour /.test(P) ? [debut - 6 * 864e5, Infinity, T.semaine] : / hier /.test(P) ? [debut - 864e5, debut, T.hier] : [debut, Infinity, T.aujourdhui];
+    const l = actions().filter(x => x.t >= de && x.t < a);
+    if (!l.length) { repondre(T.rienFait.replace('{quand}', quand), null, null, 160, true, 'neutre'); return; }
+    const heure = x => new Date(x.t).toLocaleTimeString('fr-FR', { hour: '2-digit', minute: '2-digit' });
+    const liste = l.slice(-12).map(x => (quand === T.semaine ? new Date(x.t).toLocaleDateString('fr-FR', { weekday: 'long' }) + ' ' : '') + heure(x) + ', ' + x.libelle).join(' ; ');
+    repondre(T.faitListe.replace('{Quand}', quand.charAt(0).toUpperCase() + quand.slice(1)).replace('{liste}', liste), null, null, 160, true, 'ok');
+  }
 
   /* ---- Blue agit : le halo et le point ----
      Tant qu'il écrit chez l'hôte ou ouvre un écran de lui-même, un halo de
@@ -1950,6 +2041,7 @@
   if (!retrouve) island.applyState();
   majNeuf();
   reprendreAgit();
+  montrerAnnuler();
   let coucou = false;
   try { coucou = C.coucou !== false && !retrouve && !sessionStorage.getItem(cle('coucou')); } catch (e) { }
   /* une île déjà ouverte (par la personne ou par l'hôte) n'est pas reprise par le salut */
