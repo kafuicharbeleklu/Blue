@@ -21,9 +21,11 @@ contextBridge.exposeInMainWorld('bureau', {
     renommer: (id, nom) => appel('fichiers:renommer', id, nom),
     deplacer: (id, dossier, creer) => appel('fichiers:deplacer', id, dossier, !!creer),
     dossiers: () => appel('fichiers:dossiers'),
+    fouiller: texte => appel('fichiers:fouiller', texte),
     ouvrir: id => appel('fichiers:ouvrir', id)
   },
   rappels: { programmer: r => appel('rappels:programmer', r), lister: () => appel('rappels:lister'), annuler: id => appel('rappels:annuler', id) },
+  presse: { lire: () => appel('presse:lire') },
   /* un fichier déposé : son chemin, lu ici, puis ouvert avec son application */
   deposer: fichier => appel('depot:ouvrir', webUtils.getPathForFile(fichier)),
   sur: (canal, fn) => { if (CANAUX.includes(canal)) ipcRenderer.on(canal, (e, d) => fn(d)); }

@@ -134,7 +134,9 @@ const chk = (c, lb, d) => { if (c) { ok++; console.log('  ✔ ' + lb); } else { 
     await essai.route('**/__blue/ia', async r => {
       envois.push(r.request().postData() || '');
       if (retard) await new Promise(x => setTimeout(x, retard));
-      try { await r.fulfill({ status: 200, contentType: 'application/json', body: JSON.stringify({ ok: true, texte: JSON.stringify({ reponse: reponseIA, choix: 0 }) }) }); } catch (e) { /* la page a interrompu l'appel */ }
+      /* une explication (D8) attend du texte, la discussion du JSON */
+      const texte = /<texte>/.test(r.request().postData() || '') ? reponseIA : JSON.stringify({ reponse: reponseIA, choix: 0 });
+      try { await r.fulfill({ status: 200, contentType: 'application/json', body: JSON.stringify({ ok: true, texte: texte }) }); } catch (e) { /* la page a interrompu l'appel */ }
     });
     await essai.goto(BASE + 'verif/essai.html', { waitUntil: 'load' });
     await essai.evaluate(() => window.blue.ouvrir()); await essai.waitForTimeout(500);
@@ -175,6 +177,18 @@ const chk = (c, lb, d) => { if (c) { ok++; console.log('  ✔ ' + lb); } else { 
     reponseIA = 'Le parc vaut environ 1.500 euros. Ouvrez l\'aide pour le détail.';
     x = await poser('Que vaut le parc ?');
     chk(x.rep === 'Ouvrez l\'aide pour le détail.', 'un nombre à point (« 1.500 ») retire toute sa phrase, sans en laisser un morceau', x.rep);
+    /* la porte de l'explication (D8) : sans carte, rien ne part ; après « Envoyer », le texte part une fois,
+       et la réponse suit la règle des chiffres de toute réponse du modèle */
+    const envois0 = envois.length;
+    x = await poser('Explique-le tout seul');
+    chk(envois.length === envois0 && /^refusé : rien ne part sans « Confirmer »/.test(x.rep), 'un outil qui appelle expliquer() sans carte : rien ne part', { envois: envois.length - envois0, x });
+    reponseIA = 'Ce texte vous est confié. Il compte 1234 lettres.';
+    x = await poser('Explique-le par une carte');
+    const avantEnvoyer = envois.length;
+    await essai.click('#blueIle .blue-rep:last-child .blue-carte [data-ok]').catch(() => {});
+    await essai.waitForFunction(() => /^Ce texte/.test(([...document.querySelectorAll('#blueIle .blue-rep')].pop() || {}).textContent || ''), null, { timeout: 8000 }).catch(() => {}); await essai.waitForTimeout(600);
+    const explique = await essai.evaluate(() => ([...document.querySelectorAll('#blueIle .blue-rep')].pop() || {}).textContent || '');
+    chk(/Je l'envoie/.test(x.rep) && avantEnvoyer === envois0 && envois.length === envois0 + 1 && /un texte confié/.test(envois[envois.length - 1] || '') && explique === 'Ce texte vous est confié.', 'après « Envoyer », le texte de la carte part, une fois ; la phrase à quatre chiffres de la réponse est retirée', { carte: x.rep, envois: envois.length - envois0, explique });
 
     console.log('═══ LE COUCOU, LE CLAVIER, LE MOUVEMENT RÉDUIT');
     const coucou = await (await browser.newContext({ viewport: { width: 1440, height: 900 } })).newPage();

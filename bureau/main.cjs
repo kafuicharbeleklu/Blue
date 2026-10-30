@@ -28,7 +28,7 @@
    Pour les essais : BLUE_BUREAU_DONNEES (un autre dossier de données),
    BLUE_BUREAU_RACINES (des dossiers permis, séparés par des virgules),
    BLUE_BUREAU_ESSAI=1 (rien ne s'ouvre vraiment : c'est noté dans blueEtat). */
-const { app, BrowserWindow, screen, ipcMain, shell, Notification, Tray, Menu, globalShortcut, nativeImage } = require('electron');
+const { app, BrowserWindow, screen, ipcMain, shell, Notification, Tray, Menu, globalShortcut, nativeImage, clipboard } = require('electron');
 const path = require('path');
 const fs = require('fs');
 const os = require('os');
@@ -230,6 +230,28 @@ repondre('fichiers:dossiers', () => {
   });
   return l;
 });
+/* chercher dans le contenu (D8) : les fichiers texte des dossiers permis (trois niveaux), sans accent ni
+   casse ; 200 Ko au plus chacun, 2 000 fichiers et 20 Mo lus au plus, 3 s au plus ; un fichier qui contient
+   un octet nul n'est pas du texte. Rend 20 fichiers au plus, avec la première ligne trouvée. Rien ne part. */
+repondre('fichiers:fouiller', (e, texte) => {
+  const n = plat(texte).replace(/\s+/g, ' ').trim(); if (n.length < 2 || n.length > 200) return [];
+  const l = [], t0 = Date.now(); let lus = 0, octets = 0;
+  parcourir((ri, r, abs, st) => {
+    if (l.length >= 20 || lus >= 2000 || octets > 20 * 1024 * 1024 || Date.now() - t0 > 3000 || !st.size || st.size > 200 * 1024) return;
+    let b; try { b = fs.readFileSync(abs); } catch (x) { return; }
+    lus++; octets += b.length; if (b.includes(0)) return;
+    const lignes = b.toString('utf8').split(/\r?\n/);
+    for (let i = 0; i < lignes.length; i++) {
+      const k = plat(lignes[i]).replace(/\s+/g, ' ').indexOf(n); if (k < 0) continue;
+      const ligne = lignes[i].replace(/\s+/g, ' ').trim(), de = Math.max(0, k - 60);
+      l.push(Object.assign(decrire(ri, r, abs, st), { ligne: i + 1, extrait: (de > 0 ? '…' : '') + ligne.slice(de, k + n.length + 80) + (k + n.length + 80 < ligne.length ? '…' : '') }));
+      break;
+    }
+  }, 3);
+  return l;
+});
+/* le presse-papiers (D8) : son texte, lu à la demande de la personne (4 000 caractères au plus) */
+repondre('presse:lire', () => { const t = String(clipboard.readText() || ''); return { texte: t.slice(0, 4000), coupe: t.length > 4000 }; });
 repondre('fichiers:supprimer', async (e, id) => { const abs = chemin(id); if (!fs.statSync(abs).isFile()) throw new Error('pas un fichier'); await shell.trashItem(abs); return true; });
 repondre('fichiers:ouvrir', (e, id) => ouvrirFichier(chemin(id)));
 /* un fichier déposé sur Blue : la personne l'a choisi, il s'ouvre avec son application */

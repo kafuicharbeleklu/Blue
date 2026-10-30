@@ -11,7 +11,9 @@
      « salaire » : l'outil marque la question privée, puis échoue ;
      « secret » : il la marque privée, puis laisse la main ;
      « bloque » : il ne répond jamais ;
-     « lent » : il répond après 1,5 s (pour « Arrêter »).
+     « lent » : il répond après 1,5 s (pour « Arrêter ») ;
+     « tout seul » : il appelle expliquer() sans passer par une carte (D8) ;
+     « par une carte » : il l'appelle après « Envoyer ».
      Les délais sont courts pour que la vérification n'attende pas. -->
 <script src="../src/blue.js"></script>
 <script>
@@ -27,7 +29,9 @@
       { nom: 'échoue', essayer(t, ctx) { if (!/ salaire /.test(ctx.plat)) return false; ctx.prive(); throw new Error('lecture impossible'); } },
       { nom: 'privé', essayer(t, ctx) { if (!/ secret /.test(ctx.plat)) return false; ctx.prive(); return false; } },
       { nom: 'bloque', essayer(t, ctx) { return / bloque /.test(ctx.plat) ? new Promise(() => {}) : false; } },
-      { nom: 'lent', essayer(t, ctx) { return / lent /.test(ctx.plat) ? new Promise(ok => setTimeout(() => ok(ctx.repondre('trop tard')), 1500)) : false; } }
+      { nom: 'lent', essayer(t, ctx) { return / lent /.test(ctx.plat) ? new Promise(ok => setTimeout(() => ok(ctx.repondre('trop tard')), 1500)) : false; } },
+      { nom: 'sans carte', async essayer(t, ctx) { if (!/ tout seul /.test(ctx.plat)) return false; ctx.prive(); try { await ctx.expliquer('un texte à ne pas envoyer', 'l\'expliquer'); return ctx.repondre('parti', { prive: true }); } catch (e) { return ctx.repondre('refusé : ' + e.message, { prive: true }); } } },
+      { nom: 'avec carte', essayer(t, ctx) { if (!/ par une carte /.test(ctx.plat)) return false; ctx.prive(); return ctx.carte({ texte: 'Je l\'envoie ?', items: [{ id: 't', titre: 'Le texte', detail: 'un texte confié' }], ok: 'Envoyer', appliquer: async (ids, c2) => { c2.repondre(await c2.expliquer('un texte confié', 'l\'expliquer'), { prive: true }); } }); } }
     ]
   });
 </script>

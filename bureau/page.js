@@ -12,6 +12,8 @@
      à l'heure, puis Blue le dit ;
    - la concentration : « concentre-moi 25 minutes » ; Blue se fait discret,
      puis vient féliciter ;
+   - chercher dans le contenu des fichiers, sur le poste ; le presse-papiers,
+     compté sur le poste, et expliqué par l'IA seulement après une carte ;
    - un fichier déposé sur lui s'ouvre avec son application ;
    - discuter, avec l'IA si une clé est posée (le relais du processus
      principal) ; les noms de fichiers partent masqués. */
@@ -372,6 +374,79 @@
     }
   };
 
+  /* ---- chercher dans le contenu des fichiers (D8) ----
+     « dans quel fichier j'ai noté le code du portail ? », « cherche "facture EDF"
+     dans mes fichiers », « quel fichier parle de Paul ? » : le processus
+     principal lit les fichiers texte des dossiers permis, sur le poste ; ni la
+     recherche ni ce qu'il trouve ne part. */
+  const FOUILLE = [
+    /(?:cherche|recherche|trouve)\s+(?:le mot\s+|l'expression\s+|la phrase\s+)?[«"]\s*([^»"]+?)\s*[»"]\s+(?:dans|parmi)\s+(?:mes|les|tous mes)\s+(?:fichiers|documents)/i,
+    /(?:dans quel|quel|quels)\s+(?:fichier|fichiers|document|documents)\s+(?:j'ai|ai-je|j’ai)\s+(?:noté|écrit|ecrit|mis|parlé de|parle de)\s+(.+?)\s*[?.!]*$/i,
+    /(?:quel|quels|le|les)\s+(?:fichier|fichiers|document|documents)\s+(?:qui\s+)?(?:parle(?:nt)?\s+de|contien(?:t|nent)|mentionne(?:nt)?|où il y a|ou il y a)\s+(?:le mot\s+|l'expression\s+)?(.+?)\s*[?.!]*$/i,
+    /(?:où|ou)\s+(?:ai-je|j'ai|j’ai)\s+(?:noté|écrit|ecrit)\s+(.+?)\s*[?.!]*$/i,
+    /^\s*(?:cherche|recherche)\s+(?:le mot\s+|l'expression\s+|la phrase\s+)?(.+?)\s+(?:dans|parmi)\s+(?:mes|les|tous mes)\s+(?:fichiers|documents)\s*[?.!]*$/i
+  ];
+  function rechercheDite(t) {
+    for (const re of FOUILLE) {
+      const m = re.exec(t); if (!m) continue;
+      const x = m[1].trim().replace(/^[«"]\s*|\s*[»"]$/g, '').replace(/^(le |la |les |l'|un |une |des )(?=\S)/i, '').trim();
+      /* un nom de fichier (notes.txt) se cherche par son nom, pas dans le contenu */
+      return x && !/^[\p{L}\p{N}_\-]+\.[A-Za-z0-9]{1,6}$/u.test(x) ? x : '';
+    }
+    return '';
+  }
+  async function fouiller(ctx, texte) {
+    ctx.prive();
+    if (!texte || texte.length < 2) return ctx.repondre('Que dois-je chercher ? Dites par exemple : cherche « facture » dans mes fichiers.', { prive: true });
+    ctx.agir('cherche dans vos fichiers…');
+    let l = []; try { l = await B.fichiers.fouiller(texte); } catch (e) { return echec(ctx, e); }
+    ctx.agir('');
+    if (!l.length) return ctx.repondre('Je ne trouve « ' + texte + ' » dans aucun fichier de ' + cfg.racines.map(r => r.nom).join(', ') + '.', { prive: true, ton: 'neutre' });
+    const dits = l.slice(0, 5).map(f => f.nom + ' (' + f.dossier + ', ligne ' + f.ligne + ' : « ' + f.extrait + ' »)');
+    return ctx.repondre((l.length === 1 ? '« ' + texte + ' » est dans ' : '« ' + texte + ' » est dans ' + l.length + ' fichiers' + (l.length > 5 ? ', dont ' : ' : ')) + dits.join(' ; ') + '.', { prive: true, gestes: l.slice(0, 3).map(f => ['Ouvrir ' + f.nom, lien(f.id)]) });
+  }
+  const fouille = {
+    nom: 'fouiller',
+    async essayer(t, ctx) { const x = rechercheDite(t); return x ? fouiller(ctx, x) : false; },
+    modele: {
+      description: 'chercher un mot ou une phrase dans le contenu des fichiers de la personne, sur son ordinateur',
+      parametres: { texte: { type: 'texte', description: 'ce qu\'il faut chercher, quelques mots' } },
+      executer: (a, ctx) => fouiller(ctx, String(a.texte || '').trim())
+    }
+  };
+
+  /* ---- le presse-papiers (D8) ----
+     « qu'est-ce que j'ai copié ? » : ce qu'il contient, compté sur le poste ;
+     « explique ce que j'ai copié » (« résume », « traduis ») : avec l'IA, une
+     carte montre le début du texte, et il ne part qu'à « Confirmer » (« Envoyer »),
+     pour cette fois ; la réponse reste privée. */
+  const presse = {
+    nom: 'presse-papiers',
+    async essayer(t, ctx) {
+      const P = ctx.plat;
+      if (!/ (ce que j ai copie|ce que je viens de copier|presse papier|ce qui est copie|le texte copie) /.test(P)) return false;
+      ctx.prive();
+      let p; try { p = await B.presse.lire(); } catch (e) { return echec(ctx, e); }
+      const texte = String(p && p.texte || '').trim();
+      if (!texte) return ctx.repondre('Le presse-papiers est vide, ou il ne contient pas de texte.', { prive: true, ton: 'neutre' });
+      const lignes = texte.split(/\r?\n/).filter(x => x.trim()).length, mots = (texte.match(/[\p{L}\p{N}]+/gu) || []).length;
+      const debut = texte.replace(/\s+/g, ' ').slice(0, 140) + (texte.length > 140 ? '…' : '');
+      const compte = nb(lignes, 'ligne', 'lignes') + ', ' + nb(mots, 'mot', 'mots') + (p.coupe ? ' (j\'en garde les 4 000 premiers caractères)' : '');
+      const quoi = / (resume|resumer) /.test(P) ? 'le résumer' : / (tradui\w*) /.test(P) ? 'le traduire en français' : / (explique|expliquer|veut dire|signifie|c est quoi|qu est ce que c est) /.test(P) ? 'l\'expliquer simplement' : '';
+      if (!quoi) return ctx.repondre('Vous avez copié ' + compte + ' : « ' + debut + ' »', { prive: true, ton: 'neutre' });
+      if (!(await ctx.ia())) return ctx.repondre('Vous avez copié ' + compte + ' : « ' + debut + ' ». Pour ' + quoi + ', il me faudrait une IA (une clé, ou une IA du poste dans blue.json).', { prive: true, ton: 'neutre' });
+      return ctx.carte({
+        texte: 'Je l\'envoie à l\'IA pour ' + quoi + ' ? Seulement ce texte, et seulement cette fois.',
+        items: [{ id: 't', titre: 'Le texte copié (' + compte + ')', detail: '« ' + debut + ' »', coche: true }],
+        ok: 'Envoyer', resume: 'le texte copié, envoyé à l\'IA pour ' + quoi,
+        appliquer: async (ids, c2) => {
+          try { const r = await c2.expliquer(texte, quoi); c2.repondre(r || 'L\'IA n\'a rien répondu.', { prive: true }); }
+          catch (e) { echec(c2, e && e.delai ? 'l\'IA a mis trop de temps' : e); }
+        }
+      });
+    }
+  };
+
   /* ---- ouvrir une application ou un site de la configuration ---- */
   const DEST = cfg.destinations;
   const destDans = P => DEST.find(d => P.includes(plat(d.libelle)) || String(d.mots || '').split(/\s+/).filter(Boolean).some(m => P.includes(' ' + plat(m).trim() + ' ')));
@@ -410,13 +485,13 @@
     accueil: () => ({ titre: 'Que voulez-vous faire ?', sousTitre: 'Un fichier, un rappel, une application : demandez-moi.' }),
     connaissances: async () => ({
       faq: [
-        { q: 'Que sais-tu faire sur le bureau ?', r: 'J\'ouvre vos applications et vos sites (« ouvre Wazuh »), je liste, lis, crée et modifie vos fichiers (« crée un fichier notes.txt avec du pain », « ajoute du lait à notes.txt », « remplace pain par riz dans notes.txt », « supprime notes.txt »), je programme des rappels (« rappelle-moi dans 10 minutes de faire une pause », « tous les lundis à 9h »), et je me fais discret le temps de votre concentration (« concentre-moi 25 minutes »). Toute écriture attend votre « Confirmer ».' },
+        { q: 'Que sais-tu faire sur le bureau ?', r: 'J\'ouvre vos applications et vos sites (« ouvre Wazuh »), je liste, lis, crée et modifie vos fichiers (« crée un fichier notes.txt avec du pain », « ajoute du lait à notes.txt », « remplace pain par riz dans notes.txt », « supprime notes.txt »), je programme des rappels (« rappelle-moi dans 10 minutes de faire une pause », « tous les lundis à 9h »), je me fais discret le temps de votre concentration (« concentre-moi 25 minutes »), je cherche dans vos fichiers (« dans quel fichier j\'ai noté le code du portail ? ») et je vous explique ce que vous avez copié (« explique ce que j\'ai copié », avec votre accord, pour cette fois). Toute écriture attend votre « Confirmer ».' },
         { q: 'Où sont les fichiers que tu touches ?', r: 'Seulement dans ' + cfg.racines.map(r => r.chemin).join(', ') + '. Une suppression va à la corbeille ; une modification garde l\'ancienne version.' },
         { q: 'Comment ajouter une application ou un site ?', r: 'Dans les réglages (le menu de mon icône, « Réglages… ») : une destination a un libellé et une cible, une adresse ou le chemin d\'une application.' }
       ],
       vocabulaire: []
     }),
-    outils: [fichiers, rappel, concentration, ouvrir].concat(outilsFichiers),
+    outils: [fouille, presse, fichiers, rappel, concentration, ouvrir].concat(outilsFichiers),
     /* les noms de fichiers et les dossiers des racines partent masqués : FICHIER_1, DOSSIER_1 (vrai : « racine:chemin ») */
     pseudonymes: async t => {
       const l = []; let m; const re = new RegExp(NOM.source, 'gu'); while ((m = re.exec(t))) l.push({ valeur: m[1] || m[2] || m[3], type: 'fichier' });

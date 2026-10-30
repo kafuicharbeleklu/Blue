@@ -52,7 +52,10 @@ const proposer = d => {
 };
 const faux = http.createServer((rq, rs) => {
   let b = ''; rq.on('data', c => b += c); rq.on('end', () => {
-    recus.push(b); let d = ''; try { cles.push({ cle: rq.headers.authorization || '', modele: JSON.parse(b).model }); const m = JSON.parse(b).messages || []; d = (/<demande>([\s\S]*?)<\/demande>/.exec((m.filter(x => x.role === 'user').pop() || {}).content || '') || [])[1] || ''; } catch (e) { }
+    recus.push(b); let d = '';
+    /* une explication (D8, le presse-papiers) : du texte, pas du JSON */
+    if (/<texte>/.test(b)) { rs.writeHead(200, { 'Content-Type': 'application/json' }); return rs.end(JSON.stringify({ choices: [{ message: { content: 'Ce texte parle d\'un rendez-vous chez le dentiste.' } }] })); }
+    try { cles.push({ cle: rq.headers.authorization || '', modele: JSON.parse(b).model }); const m = JSON.parse(b).messages || []; d = (/<demande>([\s\S]*?)<\/demande>/.exec((m.filter(x => x.role === 'user').pop() || {}).content || '') || [])[1] || ''; } catch (e) { }
     const outil = proposer(d), r = { reponse: outil ? 'Voici ce que je propose.' : 'D\'accord.', choix: 0 }; if (outil) r.outil = outil;
     rs.writeHead(200, { 'Content-Type': 'application/json' }); rs.end(JSON.stringify({ choices: [{ message: { content: JSON.stringify(r) } }] }));
   });
@@ -247,6 +250,35 @@ const faux = http.createServer((rq, rs) => {
     r = await dire('Arrête la concentration');
     const arretConc = await discretDe();
     chk(/j'arrête la concentration/.test(r) && !lireRappels().some(x => x.type === 'concentration') && arretConc.discret === false, '« arrête la concentration » : la fin n\'est plus programmée, et il n\'est plus discret', { r, arretConc });
+
+    console.log('═══ CHERCHER DANS LE CONTENU DES FICHIERS (D8)');
+    fs.writeFileSync(f('notes-portail.txt'), 'courses du samedi\nle code du portail est 4521\n');
+    fs.mkdirSync(f('Travail'), { recursive: true }); fs.writeFileSync(f('Travail/projet.md'), '# Projet\nAppeler Paul à propos du chantier élevé\n');
+    fs.writeFileSync(f('image.bin'), Buffer.concat([Buffer.from('le code du portail '), Buffer.from([0, 1, 2])]));
+    const avantFouille = recus.length;
+    r = await dire('Dans quel fichier j\'ai noté le code du portail ?');
+    chk(/notes-portail\.txt/.test(r) && /ligne 2/.test(r) && /code du portail est 4521/.test(r) && !/image\.bin/.test(r), '« dans quel fichier j\'ai noté le code du portail ? » : le fichier, la ligne et l\'extrait, lus sur le poste (un fichier binaire est écarté)', r);
+    r = await dire('Cherche « CHANTIER ELEVE » dans mes fichiers');
+    const gestesFouille = await page.evaluate(() => [...document.querySelectorAll('#blueIle .blue-rep:last-child .blue-go')].map(b => b.textContent));
+    chk(/projet\.md/.test(r) && /Travail/.test(r) && /ligne 2/.test(r) && gestesFouille.some(g => /Ouvrir projet\.md/.test(g)), 'sans casse ni accent, jusque dans un sous-dossier ; « Ouvrir » à portée de clic', { r, gestesFouille });
+    r = await dire('Cherche « hors du dossier permis » dans mes fichiers');
+    chk(/Je ne trouve/.test(r) && recus.length === avantFouille, 'hors des dossiers permis, rien ; et ni la recherche ni ce qu\'il trouve ne part vers l\'IA', { r, envois: recus.length - avantFouille });
+
+    console.log('═══ LE PRESSE-PAPIERS (D8)');
+    await app.evaluate(({ clipboard }) => clipboard.writeText('Rendez-vous chez le dentiste mardi\nApporter la carte vitale'));
+    const avantPresse = recus.length;
+    r = await dire('Qu\'est-ce que j\'ai copié ?');
+    chk(/Vous avez copié 2 lignes/.test(r) && /Rendez-vous chez le dentiste/.test(r) && recus.length === avantPresse, '« qu\'est-ce que j\'ai copié ? » : ce qu\'il contient, compté sur le poste, sans rien envoyer', { r, envois: recus.length - avantPresse });
+    r = await dire('Explique ce que j\'ai copié');
+    const carteP = /Je l'envoie à l'IA pour l'expliquer/.test(r), avantEnvoi = recus.length;
+    r = await confirmer();
+    const envoye = recus.slice(avantEnvoi).join('\n');
+    chk(carteP && avantEnvoi === avantPresse && recus.length === avantEnvoi + 1 && /dentiste mardi/.test(envoye) && /rendez-vous chez le dentiste/i.test(r), '« explique ce que j\'ai copié » : une carte montre le texte ; il ne part qu\'à « Envoyer », une fois, et l\'IA l\'explique', { carteP, envois: recus.length - avantEnvoi, r });
+    const rResume = await dire('Résume ce que j\'ai copié'), avantNon = recus.length;
+    const nonP = await page.evaluate(() => { const b = [...document.querySelectorAll('#blueIle .blue-carte [data-non]')].pop(); if (b) b.click(); return !!b; }); await attendre(800);
+    const apresNon = recus.length; r = await dire('Quelle est la capitale du Pérou ?');
+    const suivante = recus.slice(apresNon).join('\n');
+    chk(/pour le résumer/.test(rResume) && nonP && apresNon === avantNon && recus.length > apresNon && !/dentiste|vitale/.test(suivante), '« Annuler » : rien ne part ; et la question suivante part sans le texte copié ni son explication', { rResume, nonP, envois: apresNon - avantNon, fuite: /dentiste|vitale/.test(suivante) });
 
     console.log('═══ OUVRIR');
     r = await dire('Ouvre Wazuh');
