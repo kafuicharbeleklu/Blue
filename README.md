@@ -166,7 +166,7 @@ npm install
 npm start          (ou, à la racine : npm run bureau)
 ```
 
-Pour un installateur (Windows `.exe`, macOS `.dmg`, Linux `.AppImage`) : `npm run installateur` dans `bureau/`, ou pousser une étiquette `bureau-v0.1.0` : la CI les construit sur les trois systèmes et les joint à la publication GitHub du même nom. Ils ne sont pas signés : au premier lancement, Windows (SmartScreen, « Informations complémentaires », puis « Exécuter quand même ») et macOS (clic droit, « Ouvrir ») demandent une confirmation. Un programme ou un script déposé sur Blue ne s'ouvre jamais.
+Pour un installateur (Windows `.exe`, macOS `.dmg`, Linux `.AppImage`) : `npm run installateur` dans `bureau/` ; ou, sur GitHub, l'onglet Actions, « verif », « Run workflow » : la CI les construit sur les trois systèmes et les joint à l'exécution (« Artifacts ») ; une étiquette `bureau-v0.1.0` les joint aussi à la publication du même nom. Ils ne sont pas signés : au premier lancement, Windows (SmartScreen, « Informations complémentaires », puis « Exécuter quand même ») et macOS (clic droit, « Ouvrir ») demandent une confirmation. Un programme ou un script déposé sur Blue ne s'ouvre jamais.
 
 Ce qu'il y sait faire, toujours après votre « Confirmer » pour ce qui écrit :
 
