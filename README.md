@@ -166,12 +166,14 @@ npm install
 npm start          (ou, à la racine : npm run bureau)
 ```
 
+Pour un installateur (Windows `.exe`, macOS `.dmg`, Linux `.AppImage`) : `npm run installateur` dans `bureau/`, ou pousser une étiquette `bureau-v0.1.0` : la CI les construit sur les trois systèmes et les joint à la publication GitHub du même nom. Ils ne sont pas signés : au premier lancement, Windows (SmartScreen, « Informations complémentaires », puis « Exécuter quand même ») et macOS (clic droit, « Ouvrir ») demandent une confirmation. Un programme ou un script déposé sur Blue ne s'ouvre jamais.
+
 Ce qu'il y sait faire, toujours après votre « Confirmer » pour ce qui écrit :
 
 - **ouvrir** vos applications et vos sites : « ouvre Wazuh » ;
 - **vos fichiers**, seulement dans les dossiers permis (Documents par défaut) : « mes fichiers », « lis notes.txt », « crée un fichier notes.txt avec du pain », « ajoute du lait à notes.txt », « remplace pain par riz dans notes.txt », « ouvre notes.txt », « supprime notes.txt » (à la corbeille, jamais effacé ; une modification garde l'ancienne version) ;
 - **des rappels** : « rappelle-moi dans 10 minutes de faire une pause », « à 15h30 », « demain à 9h » ; une notification du système à l'heure, même Blue caché ; « mes rappels », « annule le rappel » ;
-- **un fichier déposé** sur lui s'ouvre avec son application ;
+- **un fichier déposé** sur lui s'ouvre avec son application (jamais un programme ni un script) ;
 - **discuter**, avec l'IA si une clé est posée (`~/.blue/ia.cle`, comme pour le serveur) ; ce qu'il lit de vos fichiers ne part pas, et les noms de fichiers partent masqués.
 
 Ctrl+Alt+B (Cmd+Alt+B sur Mac) l'ouvre de n'importe où. Son icône, dans la barre du système, l'ouvre aussi, recommence une discussion, le lance au démarrage de la session et ouvre ses réglages (`blue.json`) : les dossiers permis (`racines`), les applications et sites (`destinations` : `{ "libelle": "Wazuh", "cible": "https://wazuh.exemple", "mots": "wazuh securite" }`, une cible pouvant être le chemin d'une application), le raccourci.

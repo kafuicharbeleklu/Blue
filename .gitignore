@@ -1,5 +1,6 @@
 # Dépendances et journaux
 node_modules/
+bureau/dist/
 *.log
 
 # Jamais de clé dans le dépôt (elle se lit dans BLUE_IA_CLE ou ~/.blue/ia.cle)
