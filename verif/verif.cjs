@@ -299,15 +299,17 @@ const chk = (c, lb, d) => { if (c) { ok++; console.log('  ✔ ' + lb); } else { 
     /* un fichier déposé : il le mange, et mâche pendant qu'il le garde */
     await vif.evaluate(() => window.blue.ile.swallow(new File(['a;b'], 'essai.csv'), 700, 500)); await vif.waitForTimeout(150);
     const miette = await vif.evaluate(() => document.querySelectorAll('.blue-miette').length);
-    await vif.waitForTimeout(1050);
-    const mange = await vif.evaluate(async () => { const e = window.blue.ile.engine, i = window.blue.ile; let o = 0, j = 0; for (let n = 0; n < 12; n++) { await new Promise(r => setTimeout(r, 40)); o = Math.max(o, e.bouche.o); j = Math.max(j, e.joues.g, e.joues.d); } return { mange: e.mange, bouche: +o.toFixed(2), joues: +j.toFixed(2), taille: Math.round(i.bs.value) }; });
+    /* on attend qu'il mâche plutôt qu'un temps fixe : WebKit, plus lent en CI, n'y était pas encore */
+    await vif.waitForFunction(() => window.blue.ile.engine.mange, null, { timeout: 5000 }).catch(() => {}); await vif.waitForTimeout(250);
+    const mange = await vif.evaluate(async () => { const e = window.blue.ile.engine, i = window.blue.ile; let o = 0, j = 0, m = false; for (let n = 0; n < 12; n++) { await new Promise(r => setTimeout(r, 40)); m = m || e.mange; o = Math.max(o, e.bouche.o); j = Math.max(j, e.joues.g, e.joues.d); } return { mange: m, bouche: +o.toFixed(2), joues: +j.toFixed(2), taille: Math.round(i.bs.target) }; });
     chk(miette === 1 && mange.mange && mange.bouche < .15 && mange.joues > .4 && mange.taille >= 80, 'un fichier déposé vole jusque dans sa bouche, puis il mâche la bouche pleine, les joues gonflées, à sa taille', { miette, mange });
     await vif.waitForTimeout(2500);
     await vif.evaluate(() => { window.blue.ile.discardDrop(); window.blue.ouvrir(); }); await vif.waitForTimeout(600);
+    await vif.waitForFunction(() => { const q = document.getElementById('blueQ'); return q && !q.disabled && q.offsetParent && !['upload', 'uploading', 'choose'].includes(window.blue.ile.view); }, null, { timeout: 5000 }).catch(() => {});
     /* le curseur en haut à gauche : s'il le suivait, il regarderait en haut à gauche */
     await vif.click('#blueQ').catch(() => {}); await vif.mouse.move(40, 20, { steps: 3 });
     await vif.keyboard.type('quelle est la valeur', { delay: 60 });
-    const tape = await vif.evaluate(() => ({ x: +window.blue.ile.engine.lookX.toFixed(2), y: +window.blue.ile.engine.lookY.toFixed(2) }));
+    const tape = await vif.evaluate(() => ({ x: +window.blue.ile.engine.lookX.toFixed(2), y: +window.blue.ile.engine.lookY.toFixed(2), focus: document.activeElement && document.activeElement.id, vue: window.blue.ile.view }));
     chk(tape.x > .2 && tape.y < -.15, 'pendant qu\'on tape, il regarde le champ (en bas à droite), pas le curseur', tape);
     await vif.evaluate(() => document.documentElement.dispatchEvent(new MouseEvent('mouseleave'))); await vif.waitForTimeout(2000);
     const dehors = await vif.evaluate(() => ({ yaw: +window.blue.ile.engine.yaw.toFixed(2), pitch: +window.blue.ile.engine.pitch.toFixed(2) }));
