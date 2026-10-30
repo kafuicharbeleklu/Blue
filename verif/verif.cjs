@@ -340,10 +340,11 @@ const chk = (c, lb, d) => { if (c) { ok++; console.log('  ✔ ' + lb); } else { 
     const faim = await repas.evaluate(async () => {
       const i = window.blue.ile, e = i.engine, pause = ms => new Promise(r => setTimeout(r, ms)), m = () => i.bouche();
       i.fileDragEnter(); i.onCursor(m().x + 700, m().y + 600); await pause(900); const loin = e.bouche.o;
-      i.onCursor(m().x + 40, m().y + 30); await pause(900); const pres = e.bouche.o, langue = Math.abs(e.bouche.lx || 0);
-      i.fileDragLeave(); return { loin: +loin.toFixed(2), pres: +pres.toFixed(2), langue: +langue.toFixed(1) };
+      i.onCursor(m().x + 40, m().y + 30); await pause(900); const pres = e.bouche.o, dents = e.bouche.d;
+      i.onCursor(m().x - 300, m().y + 60); await pause(700); const penche = e.penche ? e.penche.x : 0;
+      i.fileDragLeave(); return { loin: +loin.toFixed(2), pres: +pres.toFixed(2), dents: +(dents || 0).toFixed(2), penche: +penche.toFixed(2) };
     });
-    chk(faim.pres > faim.loin + .25 && faim.pres > 1.2, 'quand on traîne un fichier, sa bouche s\'ouvre plus grand à mesure qu\'il approche', faim);
+    chk(faim.pres > faim.loin + .25 && faim.pres > 1.2 && faim.dents > .5 && faim.penche < -.2, 'quand on traîne un fichier, sa bouche s\'ouvre plus grand à mesure qu\'il approche, les dents de devant paraissent, et il se penche vers lui', faim);
     /* la bouchée et la gorgée : des miettes s'échappent, puis une bosse descend ; un gros fichier, une plus grosse bouchée */
     const bouchee = await repas.evaluate(async () => {
       const i = window.blue.ile, e = i.engine, pause = ms => new Promise(r => setTimeout(r, ms)); i.garder = () => {};
@@ -356,8 +357,10 @@ const chk = (c, lb, d) => { if (c) { ok++; console.log('  ✔ ' + lb); } else { 
     chk(bouchee.miettes >= 4 && bouchee.gorgee && bouchee.grosse > bouchee.petite + .3, 'la bouche claque sur la page (miettes), une bosse descend quand il avale, et un gros fichier est une plus grosse bouchée', bouchee);
     /* la fin du repas : il se lèche les babines (le moteur avance image par image) */
     const babines = await repas.evaluate(() => {
-      const e = window.blue.ile.engine; e.lecheT0 = null; e.mangeait = false; e.mange = false; e.machait = true; e.chewUntil = 0;
-      let o = 0, lx = 0; for (let n = 0; n < 40; n++) { e.mange = false; e.update(1 / 60); o = Math.max(o, e.bouche.o); lx = Math.max(lx, Math.abs(e.bouche.lx || 0)); }
+      /* une horloge simulée (performance.now) : le moteur avance de 1/60 s à chaque image, quelle que soit la vitesse du navigateur */
+      const e = window.blue.ile.engine, vrai = performance.now; let h = vrai.call(performance); performance.now = () => h;
+      e.lecheT0 = null; e.mangeait = false; e.mange = false; e.machait = true; e.chewUntil = 0;
+      let o = 0, lx = 0; try { for (let n = 0; n < 50; n++) { h += 1000 / 60; e.mange = false; e.update(1 / 60); o = Math.max(o, e.bouche.o); lx = Math.max(lx, Math.abs(e.bouche.lx || 0)); } } finally { performance.now = vrai; }
       return { leche: e.lecheT0 != null, o: +o.toFixed(2), langue: +lx.toFixed(1) };
     });
     chk(babines.leche && babines.o > .4 && babines.langue > 5, 'la mastication finie, il se lèche les babines', babines);
@@ -370,6 +373,60 @@ const chk = (c, lb, d) => { if (c) { ok++; console.log('  ✔ ' + lb); } else { 
     });
     chk(refuse.rebond === 1 && refuse.refus, 'un fichier refusé rebondit sur sa bouche fermée, et il secoue la tête', refuse);
     await repas.context().close();
+
+    console.log('═══ PLUS VIVANT (D2)');
+    const vit = await (await browser.newContext({ viewport: { width: 1440, height: 900 }, deviceScaleFactor: 3 })).newPage(); vit.setDefaultTimeout(8000);
+    vit.on('pageerror', e => errs.push(String(e.message).slice(0, 200)));
+    await vit.addInitScript(() => sessionStorage.setItem('atelier.blue.coucou', '1'));
+    await vit.goto(BASE + 'demo/', { waitUntil: 'load' }); await vit.evaluate(() => { window.blue.etats.pinned = true; window.blue.ouvrir(); }); await vit.waitForTimeout(800);
+    /* les yeux fermés sont droits : sur le canevas de Blue endormi, les deux arcs blancs ont leurs bouts à la même hauteur */
+    const arcs = await vit.evaluate(async () => {
+      const e = window.blue.ile.engine; e.lookX = 0; e.lookY = 0; e.state = 'sleeping'; await new Promise(r => setTimeout(r, 900));
+      const c = document.querySelector('#blueIle .blue-bot'), W = c.width, H = c.height, d = c.getContext('2d').getImageData(0, 0, W, H).data, blanc = new Uint8Array(W * H);
+      for (let y = Math.floor(H * .25); y < H * .75; y++) for (let x = Math.floor(W * .2); x < W * .8; x++) { const o = (y * W + x) * 4; if (d[o] > 242 && d[o + 1] > 242 && d[o + 2] > 242 && d[o + 3] > 200) blanc[y * W + x] = 1; }
+      const vus = new Uint8Array(W * H), taches = [];
+      for (let i = 0; i < W * H; i++) { if (!blanc[i] || vus[i]) continue; const pile = [i], pts = []; vus[i] = 1; while (pile.length) { const j = pile.pop(), x = j % W, y = (j - x) / W; pts.push([x, y]); for (let dy = -1; dy <= 1; dy++) for (let dx = -1; dx <= 1; dx++) { const q = (y + dy) * W + x + dx; if (q >= 0 && q < W * H && blanc[q] && !vus[q]) { vus[q] = 1; pile.push(q); } } } if (pts.length > 15) taches.push(pts); }
+      const arcs = taches.map(pts => { const xs = pts.map(p => p[0]), ys = pts.map(p => p[1]), x0 = Math.min(...xs), x1 = Math.max(...xs), y0 = Math.min(...ys), y1 = Math.max(...ys); const bout = x => { const l = pts.filter(p => Math.abs(p[0] - x) <= 1).map(p => p[1]); return l.reduce((a, b) => a + b, 0) / l.length; }; return { l: x1 - x0, h: y1 - y0, cy: (y0 + y1) / 2, pente: Math.abs(bout(x0) - bout(x1)) / Math.max(1, x1 - x0), epais: pts.length / Math.max(1, x1 - x0) / Math.max(1, x1 - x0) }; }).filter(a => a.l > a.h * 1.8).sort((a, b) => a.cy - b.cy).slice(0, 2);
+      e.state = 'idle'; return arcs.map(a => ({ pente: +a.pente.toFixed(3), epais: +a.epais.toFixed(3) }));
+    });
+    chk(arcs.length === 2 && arcs.every(a => a.pente < .1 && a.epais < .1), 'les yeux fermés sont droits, pas penchés, et d\'un trait fin (endormi, ou quand il savoure)', arcs);
+    /* le réveil : l'œil gauche s'ouvre d'abord, puis le droit */
+    const eveil = await vit.evaluate(() => {
+      const e = window.blue.ile.engine; e.state = 'sleeping'; document.dispatchEvent(new MouseEvent('mousemove', { clientX: 300, clientY: 300, bubbles: true }));
+      const t0 = e.reveilT0; return { t0: t0 != null, a: t0 != null && e.oeil(0, t0 + .55), b: t0 != null && e.oeil(1, t0 + .55), c: t0 != null && e.oeil(1, t0 + 1) };
+    });
+    chk(eveil.t0 && eveil.a === 'pill' && eveil.b === 'closed' && eveil.c === 'pill', 'au réveil, il ouvre un œil, puis l\'autre', eveil);
+    /* l'idée : quand la réponse arrive, ses pétales se dressent */
+    await vit.evaluate(() => window.blue.dire('Voici la réponse.')); await vit.waitForTimeout(500);
+    const idee = await vit.evaluate(() => { const e = window.blue.ile.engine; return e.ideeT0 != null && e.now() - e.ideeT0 < 2; });
+    chk(idee, 'quand une réponse arrive, ses pétales se dressent (l\'idée)', idee);
+    await vit.waitForTimeout(1500);
+    /* concentré pendant qu'il agit : sourcils baissés, lèvres serrées ; puis il se détend */
+    const concentre = await vit.evaluate(() => {
+      const e = window.blue.ile.engine, vrai = performance.now; let h = vrai.call(performance); performance.now = () => h;
+      const pas = n => { for (let k = 0; k < n; k++) { h += 1000 / 60; e.update(1 / 60); } };
+      try { pas(90); const avant = e.sourcil.y; window.blue.agir('je range…'); pas(90); const pendant = { y: e.sourcil.y, l: e.bouche.l, c: !!e.concentre }; window.blue.agir(''); pas(5); return { avant: +avant.toFixed(1), y: +pendant.y.toFixed(1), l: +pendant.l.toFixed(2), concentre: pendant.c, apres: !!e.concentre }; } finally { performance.now = vrai; }
+    });
+    chk(concentre.concentre && concentre.y > concentre.avant + 3 && concentre.l < .85 && !concentre.apres, 'pendant qu\'il agit, il est concentré (sourcils baissés, lèvres serrées), puis se détend', concentre);
+    /* il lit : ses yeux suivent la fin du texte qui s'écrit, et reviennent au début de la ligne suivante */
+    const lit = await vit.evaluate(async () => {
+      const i = window.blue.ile, e = i.engine; window.blue.dire('Voici une réponse assez longue pour courir sur plusieurs lignes du fil, afin que l\'on voie ses yeux aller de gauche à droite à mesure que les mots s\'écrivent, puis revenir au début de la ligne suivante, comme quelqu\'un qui lit vraiment ce qu\'il écrit pour la personne.');
+      const xs = []; const t0 = performance.now(); while (performance.now() - t0 < 6000) { await new Promise(r => setTimeout(r, 40)); if (e.parle) { const p = i.attention(); if (p) xs.push(p.x); } else if (xs.length > 5) break; }
+      let retour = 0; for (let k = 1; k < xs.length; k++) retour = Math.max(retour, xs[k - 1] - xs[k]);
+      return { n: xs.length, etendue: Math.round(Math.max(...xs) - Math.min(...xs)), retour: Math.round(retour) };
+    });
+    chk(lit.n > 5 && lit.etendue > 80 && lit.retour > 60, 'pendant qu\'il écrit, ses yeux suivent les mots et reviennent au début de la ligne (il lit)', lit);
+    await vit.context().close();
+    /* quand on l'oublie : après 20 s sans geste, il s'occupe (horloge simulée) */
+    const oubli = await (await browser.newContext({ viewport: { width: 1440, height: 900 } })).newPage(); oubli.setDefaultTimeout(8000);
+    oubli.on('pageerror', e => errs.push(String(e.message).slice(0, 200)));
+    await oubli.clock.install(); await oubli.addInitScript(() => sessionStorage.setItem('atelier.blue.coucou', '1'));
+    await oubli.goto(BASE + 'demo/', { waitUntil: 'load' }); await oubli.evaluate(() => { window.blue.etats.pinned = true; window.blue.ouvrir(); });
+    /* runFor fait tourner chaque minuterie autant de fois qu'il faut (fastForward ne la déclenche qu'une fois par saut) */
+    await oubli.clock.runFor(5000); const tot = await oubli.evaluate(() => (window.blue.ile.engine.occupations || []).length);
+    await oubli.clock.runFor(40000); const occupe = await oubli.evaluate(() => (window.blue.ile.engine.occupations || []).slice());
+    chk(tot === 0 && occupe.length >= 2, 'quand on l\'oublie, il s\'occupe (pétales, nageoire, regard sur la page, petit saut) ; pas avant 20 s', { tot, occupe });
+    await oubli.context().close();
 
     console.log('═══ LE CONTEXTE : LE SOIR, LE RETOUR (horloge simulée)');
     /* le soir, il s'endort après 45 s sans geste ; l'après-midi, il est encore éveillé */
