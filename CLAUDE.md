@@ -50,6 +50,8 @@ Without `npm install`, point Node at another Playwright: `NODE_PATH=<…>/node_m
 
 ## Known limits and next steps
 
+**`PLAN.md` is the plan being followed (30/10/2026): phases A (quality and security), B (the character), C (the desktop), with a box per step. Work it in order and tick the boxes.**
+
 The audit of 17/10/2026 set the order:
 
 1. Done: the separation from the original host, then fail-closed privacy, time limits and *Arrêter*, the turn that drops stale replies, the interrupted greeting, keyboard (`inert`), the halo under reduced motion, `sansChiffres` on decimals.
