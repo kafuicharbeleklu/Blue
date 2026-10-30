@@ -505,7 +505,7 @@ const chk = (c, lb, d) => { if (c) { ok++; console.log('  ✔ ' + lb); } else { 
       b.click(); const i = window.blue.ile, lignes = [...document.querySelectorAll('#blueIle .blue-regl-l')].map(l => l.querySelector('[data-regle]').dataset.regle).filter(k => k !== 'voix');
       return { bouton: true, vue: i.view, lignes, presses: [...document.querySelectorAll('#blueIle [data-regle]:not([data-regle="voix"])[aria-pressed="true"]')].map(x => x.dataset.val), taille: !!document.querySelector('#blueIle [data-regle="taille"]') };
     });
-    chk(menu.bouton && menu.vue === 'reglages' && menu.lignes.join() === 'couleur,petales,forme,yeux,sons,annonce' && menu.presses.join() === 'bleu,or,rond,normaux,coupes,carillon' && !menu.taille, 'le bouton « Personnaliser » ouvre ses choix : couleur, pétales, forme, yeux, sons, annonce (pas de taille ; l\'accessoire seulement en saison)', menu);
+    chk(menu.bouton && menu.vue === 'reglages' && menu.lignes.join() === 'couleur,petales,forme,yeux,sons,annonce,langue,adresse' && menu.presses.join() === 'bleu,or,rond,normaux,coupes,carillon,francais,vous' && !menu.taille, 'le bouton « Personnaliser » ouvre ses choix : couleur, pétales, forme, yeux, sons, annonce, langue, vous ou tu (pas de taille ; l\'accessoire seulement en saison)', menu);
     /* dessiné grand, d'un coup, dans une pose figée (ni clignement, ni rebond, ni souffle, ni nageoire qui bat) :
        chaque mesure ne diffère que par le choix (un clignement attrapé pendant une mesure faussait la forme des yeux) */
     const mesurer = () => perso.evaluate(() => {
@@ -547,8 +547,8 @@ const chk = (c, lb, d) => { if (c) { ok++; console.log('  ✔ ' + lb); } else { 
     chk(Math.abs(agrandi - 1.18) < .02, 'de grands yeux grandissent autour de leur centre', { agrandi, grands: grands.oeilT, normaux: rond.oeilT });
     /* le choix reste sur le poste : après un rechargement, il est là, et le menu le montre */
     await perso.reload({ waitUntil: 'load' }); await perso.evaluate(() => { window.blue.etats.pinned = true; window.blue.ouvrir(); }); await perso.waitForTimeout(400);
-    const garde = await perso.evaluate(() => ({ reg: window.blue.reglages ? window.blue.reglages() : null, presses: [...document.querySelectorAll('#blueIle [data-regle][aria-pressed="true"]')].map(x => x.dataset.val) }));
-    chk(garde.reg && garde.reg.couleur === 'vert' && garde.reg.yeux === 'grands' && garde.presses.join() === 'vert,or,rond,grands,coupes,carillon', 'le choix reste sur le poste : rechargé, Blue le garde et le menu le montre', garde);
+    const garde = await perso.evaluate(() => ({ reg: window.blue.reglages ? window.blue.reglages() : null, presses: [...document.querySelectorAll('#blueIle [data-regle]:not([data-regle="voix"])[aria-pressed="true"]')].map(x => x.dataset.val) }));
+    chk(garde.reg && garde.reg.couleur === 'vert' && garde.reg.yeux === 'grands' && garde.presses.join() === 'vert,or,rond,grands,coupes,carillon,francais,vous', 'le choix reste sur le poste : rechargé, Blue le garde et le menu le montre', garde);
     /* « Par défaut » rend le Blue de l'image ; l'hôte peut fermer le menu, ou fixer une valeur */
     const hote = await perso.evaluate(() => {
       const b = document.querySelector('#blueIle [data-act="parDefaut"]'); if (b) b.click(); const defaut = window.blue.reglages ? window.blue.reglages() : null;
@@ -832,6 +832,45 @@ const chk = (c, lb, d) => { if (c) { ok++; console.log('  ✔ ' + lb); } else { 
     });
     chk(sansVoix.ligneAvant && sansVoix.reglage === 'haute' && sansVoix.dits === 0 && !sansVoix.ligne, 'sans voix du poste (seulement une voix distante), réglé « à voix haute », il ne dit rien, et la ligne « Voix » part', sansVoix);
     await vx.context().close();
+
+    console.log('═══ VOUS OU TU, ET L\'ANGLAIS (D9)');
+    const lg = await (await browser.newContext({ viewport: { width: 1440, height: 900 } })).newPage(); lg.setDefaultTimeout(8000);
+    lg.on('pageerror', e => errs.push(String(e.message).slice(0, 200)));
+    const invites = [];
+    await lg.route('**/__blue/etat', r => r.fulfill({ status: 200, contentType: 'application/json', body: '{"app":"Blue","ia":true}' }));
+    await lg.route('**/__blue/ia', r => { try { invites.push(JSON.parse(r.request().postData() || '{}')); } catch (e) { } r.fulfill({ status: 200, contentType: 'application/json', body: JSON.stringify({ ok: true, texte: JSON.stringify({ reponse: 'D\'accord.', choix: 0 }) }) }); });
+    await lg.addInitScript(() => { sessionStorage.setItem('atelier.blue.coucou', '1'); localStorage.setItem('atelier.blue.ia.accord', '1'); });
+    await lg.goto(BASE + 'demo/', { waitUntil: 'load' }); await lg.evaluate(() => { window.blue.etats.pinned = true; window.blue.ouvrir(); }); await lg.waitForTimeout(500);
+    const poserLg = async q => {
+      const n = await lg.evaluate(() => document.querySelectorAll('#blueIle .blue-rep').length);
+      await lg.fill('#blueQ', q).catch(() => {}); await lg.press('#blueQ', 'Enter').catch(() => {});
+      await lg.waitForFunction(n => document.querySelectorAll('#blueIle .blue-rep').length > n && !document.getElementById('blueQ').disabled, n, { timeout: 10000 }).catch(() => {});
+      await lg.waitForTimeout(700);
+      return lg.evaluate(() => ([...document.querySelectorAll('#blueIle .blue-rep')].pop() || {}).textContent || '');
+    };
+    const vueLg = () => lg.evaluate(() => { const q = document.getElementById('blueQ'), i = document.getElementById('blueIle'); return { ph: q.placeholder, aria: q.getAttribute('aria-label'), envoyer: i.querySelector('[data-r="send"]').getAttribute('aria-label'), neuf: i.querySelector('[data-r="neuf"]').textContent, lang: i.lang, ile: i.getAttribute('aria-label') }; });
+    const consigne = () => { const m = (invites[invites.length - 1] || {}).messages || []; return { sys: (m[0] || {}).content || '', user: (m[1] || {}).content || '' }; };
+    /* tutoyer : ses mots, et la consigne du modèle */
+    const tu = await lg.evaluate(() => typeof window.blue.regler === 'function' ? window.blue.regler({ adresse: 'tu' }).adresse : null);
+    const vueTu = await vueLg(); await poserLg('Raconte-moi une histoire de pingouins'); const cTu = consigne();
+    chk(tu === 'tu' && vueTu.ph === 'Demande-moi quelque chose…' && vueTu.aria === 'Ton message' && /Tu tutoies la personne/.test(cTu.sys) && !/vouvoies/.test(cTu.sys), 'tutoyer : ses mots passent au tu, et la consigne du modèle aussi', { tu, vueTu, sys: cTu.sys.slice(-420) });
+    /* l'anglais : l'île et « Personnaliser » se traduisent aussitôt, sans recharger ; la ligne vous ou tu part */
+    const en = await lg.evaluate(() => window.blue.regler({ langue: 'anglais' }).langue);
+    const vueEn = await vueLg();
+    const menuEn = await lg.evaluate(() => { const b = document.querySelector('#blueIle [data-r="reglages"]'); if (b) b.click(); return { lignes: [...document.querySelectorAll('#blueIle .blue-regl-n')].map(x => x.textContent), adresse: !!document.querySelector('#blueIle [data-regle="adresse"]'), defaut: (document.querySelector('#blueIle [data-act="parDefaut"]') || {}).textContent || '' }; });
+    chk(en === 'anglais' && vueEn.ph === 'Ask me anything…' && vueEn.envoyer === 'Send' && vueEn.neuf === 'New conversation' && vueEn.lang === 'en' && vueEn.ile === 'Blue, the companion' && menuEn.lignes.includes('Colour') && menuEn.lignes.includes('Language') && !menuEn.adresse && menuEn.defaut === 'Default', 'en anglais, l\'île et « Personnaliser » se traduisent aussitôt, sans recharger (sans la ligne vous ou tu)', { en, vueEn, menuEn });
+    await lg.evaluate(() => window.blue.ouvrir()); await lg.waitForTimeout(500);
+    const merciEn = await poserLg('Thanks!'), annuleEn = await poserLg('Undo'), journalEn = await poserLg('What did you do today?');
+    chk(/^My pleasure/.test(merciEn) && /^There is nothing to undo/.test(annuleEn) && /^I did nothing today/.test(journalEn), 'en anglais, ses règles sur le poste comprennent l\'anglais : un merci, « undo », son journal', { merciEn, annuleEn, journalEn });
+    await poserLg('Tell me a story about penguins'); const cEn = consigne();
+    chk(/^You are Blue/.test(cEn.sys) && /Answer in English/.test(cEn.sys) && /Request:\n<demande>/.test(cEn.user) && /<destinations>/.test(cEn.user), 'en anglais, la consigne du modèle aussi ; les balises restent les mêmes', { sys: cEn.sys.slice(0, 120), user: cEn.user.slice(-160) });
+    /* le choix reste sur le poste ; « Default » rend son apparence, pas sa langue ; puis le français, vouvoyé */
+    await lg.reload({ waitUntil: 'load' }); await lg.waitForTimeout(800);
+    const recharge = await lg.evaluate(() => { window.blue.ouvrir(); return { langue: window.blue.reglages().langue, ph: document.getElementById('blueQ').placeholder }; });
+    const defautEn = await lg.evaluate(async () => { window.blue.regler({ couleur: 'vert' }); document.querySelector('#blueIle [data-r="reglages"]').click(); await new Promise(r => setTimeout(r, 300)); const b = document.querySelector('#blueIle [data-act="parDefaut"]'); if (b) b.click(); const r = window.blue.reglages(); return { langue: r.langue, couleur: r.couleur }; });
+    const retourFr = await lg.evaluate(() => { window.blue.regler({ langue: 'francais', adresse: 'vous' }); return { ph: document.getElementById('blueQ').placeholder, lang: document.getElementById('blueIle').lang }; });
+    chk(recharge.langue === 'anglais' && recharge.ph === 'Ask me anything…' && defautEn.langue === 'anglais' && defautEn.couleur === 'bleu' && retourFr.ph === 'Demandez-moi quelque chose…' && retourFr.lang === 'fr', 'le choix reste sur le poste (rechargé, il parle anglais) ; « Default » rend son apparence, pas sa langue ; puis il revient au français', { recharge, defautEn, retourFr });
+    await lg.context().close();
 
     console.log('═══ LE CONTEXTE : LE SOIR, LE RETOUR (horloge simulée)');
     /* le soir, il s'endort après 45 s sans geste ; l'après-midi, il est encore éveillé */
