@@ -125,6 +125,10 @@
   .blue-choix .blue-go.pris{opacity:1;background:var(--blue-accent);color:var(--blue-sur-accent)}
   .blue-carte{display:flex;flex-direction:column;gap:8px;padding:8px 10px;border-radius:var(--blue-rayon-carte);background:var(--blue-survol)}
   .blue-carte-l{display:flex;flex-direction:column;gap:4px;max-height:132px;overflow:auto}
+  /* le plan (D6) : ses étapes restent lisibles pendant qu'elles s'exécutent, et se cochent une à une */
+  .blue-plan .blue-coche:has(input:disabled){opacity:1}
+  .blue-plan .blue-coche.en-cours{animation:bluePlanEnCours 1s ease-in-out infinite}
+  .blue-plan .blue-coche.rate{color:var(--blue-erreur)}
   /* Personnaliser (D3) : les choix à droite ; à gauche, Blue en grand change
      sous les yeux de la personne. Une pastille est une petite sphère de la
      teinte qu'elle donne ; le choix en cours est cerclé, ou plein. */
@@ -222,6 +226,7 @@
   .blue-fill{height:100%;width:0;border-radius:var(--blue-rayon-fin);background:var(--blue-texte-fort)}
   .blue-glow{position:absolute;top:-4px;width:14px;height:14px;border-radius:var(--blue-rond);background:var(--blue-texte-fort);filter:blur(5px);opacity:0}
   @keyframes blueIleTyping{0%,100%{transform:scale(.6)}50%{transform:scale(1.2)}}
+  @keyframes bluePlanEnCours{0%,100%{opacity:1}50%{opacity:.5}}
   @keyframes blueIleDash{to{stroke-dashoffset:-11}}
 }
 @media screen and (prefers-reduced-motion:reduce){.blue-ile,.blue-ile *{transition:none!important;animation:none!important}}

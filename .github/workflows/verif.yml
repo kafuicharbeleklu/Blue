@@ -1,7 +1,12 @@
 # La vérification de Blue sur les trois moteurs (Chromium, Firefox, WebKit).
 name: verif
 on:
+  # une branche de travail se vérifie par sa pull request ; main et les étiquettes bureau-v* à l'envoi.
+  # Avant, chaque envoi sur la branche d'une pull request lançait tout deux fois (push et pull_request),
+  # et les minutes du compte (macOS compte dix fois) s'épuisaient.
   push:
+    branches: [main]
+    tags: ['bureau-v*']
   pull_request:
   # à la demande (onglet Actions, « Run workflow ») : construit aussi les installateurs
   workflow_dispatch:

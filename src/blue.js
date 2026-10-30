@@ -92,6 +92,13 @@
     rienFait: 'Je n\'ai rien fait {quand}.',
     faitListe: '{Quand}, j\'ai fait ceci : {liste}.',
     aujourdhui: 'aujourd\'hui', hier: 'hier', semaine: 'ces sept derniers jours',
+    /* les tâches en plusieurs étapes (D6) */
+    planTexte: 'Je fais ces {n} étapes, dans l\'ordre ? Rien ne change avant « Confirmer ».',
+    planFait: 'C\'est fait : les {n} étapes.',
+    planArrete: 'Je me suis arrêté après {n} étape(s) sur {m}.',
+    planRefuse: 'Je ne peux pas faire toutes ces étapes avec ce que je sais faire ici, alors je n\'en propose aucune.',
+    planAnnule: 'Annulé : les {n} étapes sont défaites.',
+    planLibelle: 'un plan de {n} étapes',
     sonLourd: 'Ce fichier est trop lourd (400 Ko au plus).',
     sonInvalide: 'Ce fichier n\'est pas un son.',
     reglage: {
@@ -1765,7 +1772,7 @@
     return { o: o, args: args };
   }
   const descriptionOutil = (o, i) => (i + 1) + '. ' + o.nom + ' : ' + (o.modele.description || '') + '. Paramètres : ' + (Object.keys(o.modele.parametres || {}).map(k => { const d = o.modele.parametres[k] || {}; return k + (d.type === 'codes' ? ' (une liste d\'étiquettes prises dans la demande)' : d.type === 'liste' ? ' (une valeur parmi : ' + (d.valeurs || []).join(', ') + ')' : ' (un texte court)') + (d.description ? ', ' + d.description : '') + (d.facultatif ? ', facultatif' : ''); }).join(' ; ') || 'aucun') + '.';
-  const CONSIGNE_OUTILS = ' Si la demande est une action qu\'un des outils de <outils> fait, ajoute à ton JSON "outil": {"nom": "le nom de l\'outil", "arguments": {...}} : la personne verra ce que l\'outil propose et confirmera elle-même. Les éléments masqués de la demande sont des étiquettes comme MATERIEL_1 : utilise-les telles quelles, n\'invente aucune étiquette ni aucune valeur hors des listes.';
+  const CONSIGNE_OUTILS = ' Si la demande est une action qu\'un des outils de <outils> fait, ajoute à ton JSON "outil": {"nom": "le nom de l\'outil", "arguments": {...}} : la personne verra ce que l\'outil propose et confirmera elle-même. Si elle demande plusieurs actions (deux à cinq), ajoute plutôt "etapes": [{"nom": ..., "arguments": {...}}, ...], dans l\'ordre où les faire : la personne verra tout le plan dans une seule carte. Les éléments masqués de la demande sont des étiquettes comme MATERIEL_1 : utilise-les telles quelles, n\'invente aucune étiquette ni aucune valeur hors des listes.';
 
   async function guider(t, tour) {
     const vivant = () => tour === TOUR;
@@ -1793,6 +1800,13 @@
     } catch (err) { erreur = err; envoi.abort(); }
     if (ENVOI === envoi) ENVOI = null;
     if (!vivant()) return;
+    /* plusieurs étapes (D6) : chacune vérifiée sur la liste fermée ; une seule refusée, et aucune n'est proposée ;
+       sinon tout le plan dans une seule carte */
+    if (!erreur && r && Array.isArray(r.etapes) && r.etapes.length >= 2) {
+      const etapes = r.etapes.length <= 5 ? r.etapes.map(x => valider(x, decrits, masque.table)) : [null];
+      if (etapes.every(Boolean)) { signalerRoute(t, 'ia-plan', etapes.map(x => x.o.nom).join(',')); prive(); proposerPlan(t, tour, etapes); return; }
+      signalerRoute(t, 'ia-plan-refuse'); repondre(T.planRefuse, null, null, 200, false, 'neutre'); return;
+    }
     /* un outil proposé, vérifié : il montre sa carte ; rien ne s'écrit avant « Confirmer » */
     const prop = !erreur && r ? valider(r.outil, decrits, masque.table) : null;
     if (prop) {
@@ -1895,7 +1909,7 @@
   function carte(op) {
     const k = 'c' + (++nCartes); CARTES.set(k, op);
     repondre(op.texte, null, r => {
-      const d = document.createElement('div'); d.className = 'blue-carte'; d.dataset.carte = k;
+      const d = document.createElement('div'); d.className = 'blue-carte' + (op.plan ? ' blue-plan' : ''); d.dataset.carte = k;
       d.innerHTML = '<div class="blue-carte-l">' + (op.items || []).map((x, i) => '<label class="blue-coche"><input type="checkbox" data-i="' + i + '"' + (x.desactive ? ' disabled' : x.coche === false ? '' : ' checked') + '><span><b>' + E(x.titre) + '</b> ' + E(x.detail || '') + (x.note ? '<em>' + E(x.note) + '</em>' : '') + '</span></label>').join('') + '</div>'
         + '<div class="blue-row"><button type="button" class="blue-btn blue-pri" data-ok="' + k + '">' + E(op.ok || T.confirmer) + '</button><button type="button" class="blue-btn blue-sec" data-non="' + k + '">' + E(op.annuler || T.annuler) + '</button></div>';
       r.appendChild(d); R.log.scrollTop = R.log.scrollHeight;
@@ -1921,7 +1935,7 @@
     /* « Confirmer » : il approuve d'un signe de tête */
     CARTES.delete(k); fige(boite, T.enregistrement); island.engine.emote('approval');
     /* le journal des actions (D5) : ce qui est appliqué y entre, sous le libellé que l'outil donne (annulable), ou ses lignes cochées */
-    const c2 = contexte('', prendre()); c2.outil = op.outil || null; c2.journalise = false;
+    const c2 = contexte('', prendre()); c2.outil = op.outil || null; c2.journalise = false; c2.boite = boite;
     const titres = ids.map(id => { const x = (op.items || []).find(it => it.id === id); return x ? x.titre : id; }).join(', ');
     try {
       await op.appliquer(ids, c2);
@@ -1970,6 +1984,7 @@
   NETTOYER.push(() => clearInterval(annulerT));
   async function annuler() {
     const a = lireAnnulable(); effacerAnnulable(); FSM.userInteracted();
+    if (a && Array.isArray(a.plan)) { journaliser(T.annuleJournal + a.libelle, ''); return annulerPlan(a); }
     const o = a && (C.outils || []).find(x => x && x.nom === a.outil);
     if (!o || typeof o.defaire !== 'function') { repondre(T.rienAnnuler, null, null, 120, true, 'neutre'); return; }
     const c = contexte('', prendre()); c.outil = o.nom; c.journalise = true;
@@ -1977,6 +1992,70 @@
     try { await borne(o.defaire(a.donnees, c), C.delaiOutil); } catch (err) { agit(''); repondre(T.echec + (err && err.message || err) + '.', null, null, 120, true, 'echec'); }
   }
   R.log.addEventListener('click', e => { if (e.target.closest('[data-annuler]')) annuler(); });
+  /* ---- les tâches en plusieurs étapes (D6) ----
+     Le plan du modèle, vérifié étape par étape, dans une seule carte ; à
+     « Confirmer », chaque étape s'exécute dans l'ordre et se coche en direct.
+     La carte de chaque outil est déjà confirmée (par celle du plan) : elle
+     s'applique aussitôt, avec ses lignes possibles ; ce qu'il dirait devient
+     l'état de son étape ; un rechargement attend la fin du plan ; la première
+     étape qui échoue arrête la suite. Ce que les étapes offrent d'annuler
+     s'additionne : « Annuler » défait le plan entier, à l'envers. */
+  function enPlan(outil, etat) {
+    const ce = contexte('', TOUR); ce.outil = outil; ce.journalise = true;
+    /* une carte sans ligne possible (tout est déjà fait) : l'étape n'a rien à faire, elle est faite */
+    ce.carte = op => { const its = (op.items || []).filter(x => !x.desactive && x.coche !== false).map(x => x.id); if (!its.length) { etat.ok = true; return true; } etat.attente = Promise.resolve(op.appliquer(its, ce)).then(() => { etat.ok = true; }); return true; };
+    ce.choix = op => { etat.dit = op.texte; return true; };
+    ce.attendre = () => {};
+    ce.repondre = (texte, op) => { etat.dit = texte; if (op && op.ton === 'echec') etat.rate = true; return true; };
+    ce.noter = () => {};
+    ce.recharger = op => { op = op || {}; (op.ids || []).forEach(id => etat.ids.push(id)); if (op.annonce) etat.annonce = op.annonce; etat.recharger = true; etat.ok = true; return true; };
+    ce.annulable = (donnees, libelle) => { etat.annulables.push({ outil: outil, donnees: donnees == null ? null : donnees, libelle: String(libelle || '') }); journaliser(libelle, outil); return true; };
+    return ce;
+  }
+  function proposerPlan(t, tour, etapes) {
+    const valeur = v => Array.isArray(v) ? v.join(', ') : String(v);
+    const resume = e => (e.o.modele.resume ? e.o.modele.resume(e.args) : (e.o.modele.description || e.o.nom) + ' : ' + Object.keys(e.args).map(k => valeur(e.args[k])).join(' → '));
+    contexte(t, tour).carte({
+      texte: T.planTexte.replace('{n}', etapes.length), plan: true, sansJournal: true,
+      items: etapes.map((e, i) => ({ id: String(i), titre: (i + 1) + '.', detail: resume(e) })),
+      appliquer: (ids, c2) => executerPlan(etapes, ids, c2)
+    });
+  }
+  async function executerPlan(etapes, ids, c2) {
+    const lignes = c2.boite ? [...c2.boite.querySelectorAll('.blue-coche')] : [], ordre = ids.map(Number).sort((a, b) => a - b);
+    const fin = { ids: [], annulables: [], recharger: false, annonce: '' }; let faites = 0, arret = '';
+    lignes.forEach(l => { const x = l.querySelector('input'); if (x) x.checked = false; });
+    for (const i of ordre) {
+      const e = etapes[i], l = lignes[i], etat = { ok: false, rate: false, dit: '', attente: null, ids: fin.ids, annulables: fin.annulables, recharger: false, annonce: '' };
+      if (l) l.classList.add('en-cours');
+      try { const pris = await borne(e.o.modele.executer(e.args, enPlan(e.o.nom, etat)), C.delaiOutil); if (etat.attente) await borne(etat.attente, C.delaiOutil); if (pris === false) etat.ok = false; }
+      catch (err) { etat.ok = false; etat.dit = String(err && err.message || err); }
+      if (etat.rate) etat.ok = false;
+      if (etat.recharger) fin.recharger = true; if (etat.annonce) fin.annonce = etat.annonce;
+      if (l) { l.classList.remove('en-cours'); l.classList.add(etat.ok ? 'fait' : 'rate'); const x = l.querySelector('input'); if (x) x.checked = etat.ok; }
+      if (!etat.ok) { arret = etat.dit; break; }
+      faites++;
+    }
+    if (fin.annulables.length) offrirAnnulerPlan(fin.annulables);
+    const tout = faites === ordre.length, bilan = tout ? T.planFait.replace('{n}', faites) : T.planArrete.replace('{n}', faites).replace('{m}', ordre.length) + (arret ? ' ' + arret : '');
+    if (fin.recharger) { c2.noter(bilan, []); c2.recharger({ ids: fin.ids, annonce: fin.annonce }); }
+    else { agit(''); c2.repondre(bilan, { prive: true, ton: tout ? 'fait' : 'echec' }); }
+  }
+  function offrirAnnulerPlan(l) {
+    if (l.some(x => { const o = (C.outils || []).find(y => y && y.nom === x.outil); return !o || typeof o.defaire !== 'function'; })) return false;
+    try { sessionStorage.setItem(cle('annuler'), JSON.stringify({ plan: l, libelle: T.planLibelle.replace('{n}', l.length), fin: Date.now() + DUREE_ANNULER })); } catch (e) { return false; }
+    montrerAnnuler(); return true;
+  }
+  async function annulerPlan(a) {
+    const tour = prendre(), fin = { ids: [], annulables: [], recharger: false }; let n = 0;
+    for (let k = a.plan.length - 1; k >= 0; k--) {
+      const x = a.plan[k], o = (C.outils || []).find(y => y && y.nom === x.outil), etat = { ok: false, rate: false, dit: '', ids: fin.ids, annulables: fin.annulables, recharger: false };
+      try { await borne(o.defaire(x.donnees, enPlan(x.outil, etat)), C.delaiOutil); } catch (err) { break; }
+      if (etat.rate) break; if (etat.recharger) fin.recharger = true; n++;
+    }
+    const c = contexte('', tour), bilan = n === a.plan.length ? T.planAnnule.replace('{n}', n) : T.planArrete.replace('{n}', n).replace('{m}', a.plan.length);
+    if (fin.recharger) { c.noter(bilan, []); c.recharger({ ids: fin.ids }); } else { agit(''); c.repondre(bilan, { prive: true, ton: n === a.plan.length ? 'fait' : 'echec' }); }
+  }
   /* « annule », tapé : une carte d'abord, comme toute écriture */
   const ANNULER = /^ (annule|annuler|annule ca|annule cela|annule le dernier|annule la derniere action|defai\w*|revien\w* en arriere|retour en arriere) $/;
   function proposerAnnuler(ctx) {

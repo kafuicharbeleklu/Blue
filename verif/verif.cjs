@@ -661,6 +661,50 @@ const chk = (c, lb, d) => { if (c) { ok++; console.log('  ✔ ' + lb); } else { 
       '« qu\'as-tu fait aujourd\'hui ? » : son journal, gardé sur le poste, lu sans rien envoyer (hier : rien)', { fait, hier, routeFait, versIA: versIA.length - n0 });
     await ann.context().close();
 
+    console.log('═══ LES TÂCHES EN PLUSIEURS ÉTAPES (D6)');
+    const plan = await (await browser.newContext({ viewport: { width: 1440, height: 900 } })).newPage(); plan.setDefaultTimeout(8000);
+    plan.on('pageerror', e => errs.push(String(e.message).slice(0, 200)));
+    let repPlan = {};
+    await plan.route('**/__blue/etat', r => r.fulfill({ status: 200, contentType: 'application/json', body: '{"app":"Blue","ia":true}' }));
+    await plan.route('**/__blue/ia', r => r.fulfill({ status: 200, contentType: 'application/json', body: JSON.stringify({ ok: true, texte: JSON.stringify(repPlan) }) }));
+    /* chaque chargement de la page compte : le plan entier ne doit recharger qu'une fois */
+    await plan.addInitScript(() => { sessionStorage.setItem('atelier.blue.coucou', '1'); localStorage.setItem('atelier.blue.ia.accord', '1'); sessionStorage.setItem('chargements', String(+(sessionStorage.getItem('chargements') || 0) + 1)); window.ROUTES = []; document.addEventListener('blue:route', e => window.ROUTES.push(e.detail.route)); });
+    await plan.goto(BASE + 'demo/', { waitUntil: 'load' });
+    const demanderPlan = async (q, rep) => {
+      repPlan = rep; await plan.evaluate(() => { window.blue.etats.pinned = true; window.blue.ouvrir(); window.ROUTES = []; }); await plan.waitForTimeout(300);
+      const n = await plan.evaluate(() => document.querySelectorAll('#blueIle .blue-rep').length);
+      await plan.fill('#blueQ', q); await plan.press('#blueQ', 'Enter');
+      await plan.waitForFunction(n => document.querySelectorAll('#blueIle .blue-rep').length > n && !document.getElementById('blueQ').disabled, n, { timeout: 12000 }).catch(() => {});
+      await plan.waitForTimeout(900);
+      return plan.evaluate(() => { const d = [...document.querySelectorAll('#blueIle .blue-rep')].pop(); return { texte: d ? d.innerText.replace(/\s+/g, ' ') : '', plan: !!(d && d.querySelector('.blue-plan')), lignes: d ? [...d.querySelectorAll('.blue-coche')].map(l => l.innerText.replace(/\s+/g, ' ')) : [], routes: window.ROUTES.slice() }; });
+    };
+    const lieuP = id => plan.evaluate(id => { const l = JSON.parse(localStorage.getItem('atelier.materiel') || 'null'); const x = l && l.find(m => m.id === id); return x ? x.lieu : 'Atelier'; }, id);
+    const Qp = 'Que faire de PC-02 et PC-03 qui encombrent l\'atelier ?';
+    const deuxEtapes = { reponse: 'Deux rangements.', etapes: [{ nom: 'deplacer', arguments: { materiels: ['MATERIEL_1'], lieu: 'Réserve' } }, { nom: 'deplacer', arguments: { materiels: ['MATERIEL_2'], lieu: 'Bureau' } }] };
+    const p6 = await demanderPlan(Qp, deuxEtapes);
+    chk(p6.plan && p6.lignes.length === 2 && /PC-02/.test(p6.lignes[0]) && /Réserve/.test(p6.lignes[0]) && /PC-03/.test(p6.lignes[1]) && /Bureau/.test(p6.lignes[1]) && p6.routes.includes('ia-plan') && await lieuP('PC-02') === 'Atelier' && await lieuP('PC-03') === 'Atelier',
+      'le modèle propose deux étapes : une seule carte montre le plan, avec les vrais codes, et rien ne change avant « Confirmer »', p6);
+    /* « Confirmer » : chaque étape se coche en direct ; un seul rechargement, à la fin */
+    await plan.evaluate(() => {
+      const boite = [...document.querySelectorAll('#blueIle .blue-plan')].pop(); if (!boite) return;
+      const etat = () => [...boite.querySelectorAll('.blue-coche')].map(l => l.classList.contains('fait') ? 'fait' : l.classList.contains('en-cours') ? 'en-cours' : l.classList.contains('rate') ? 'rate' : '-').join(',');
+      const vus = []; new MutationObserver(() => { const e = etat(); if (vus[vus.length - 1] !== e) { vus.push(e); sessionStorage.setItem('etats.plan', JSON.stringify(vus)); } }).observe(boite, { subtree: true, attributes: true, attributeFilter: ['class'] });
+    });
+    const avantPlan = await plan.evaluate(() => +sessionStorage.getItem('chargements'));
+    const navP = plan.waitForNavigation({ waitUntil: 'load', timeout: 20000 });
+    await plan.click('#blueIle .blue-rep:last-child .blue-plan [data-ok]').catch(() => {}); await navP.catch(() => {}); await plan.waitForTimeout(1200);
+    const apresPlan = await plan.evaluate(() => ({ etats: JSON.parse(sessionStorage.getItem('etats.plan') || '[]'), chargements: +sessionStorage.getItem('chargements'), fil: [...document.querySelectorAll('#blueIle .blue-rep')].map(x => x.textContent).pop() || '', annuler: !!document.querySelector('#blueIle [data-annuler]') }));
+    chk(apresPlan.etats.includes('fait,en-cours') && apresPlan.etats[apresPlan.etats.length - 1] === 'fait,fait' && apresPlan.chargements === avantPlan + 1 && await lieuP('PC-02') === 'Réserve' && await lieuP('PC-03') === 'Bureau' && /les 2 étapes/.test(apresPlan.fil) && apresPlan.annuler,
+      'à « Confirmer », chaque étape s\'exécute et se coche en direct, puis l\'écran ne se recharge qu\'une fois, avec « Annuler »', { apresPlan, avantPlan });
+    const navA = plan.waitForNavigation({ waitUntil: 'load', timeout: 20000 });
+    await plan.click('#blueIle [data-annuler]').catch(() => {}); await navA.catch(() => {}); await plan.waitForTimeout(1200);
+    const annulePlan = await plan.evaluate(() => ({ fil: [...document.querySelectorAll('#blueIle .blue-rep')].map(x => x.textContent).pop() || '', chargements: +sessionStorage.getItem('chargements') }));
+    chk(await lieuP('PC-02') === 'Atelier' && await lieuP('PC-03') === 'Atelier' && /les 2 étapes sont défaites/.test(annulePlan.fil) && annulePlan.chargements === apresPlan.chargements + 1, '« Annuler » défait le plan entier, à l\'envers, avec un seul rechargement', annulePlan);
+    /* une étape hors de la liste fermée (un code en clair) : aucun plan n'est proposé */
+    const horsListe = await demanderPlan(Qp, { reponse: 'Deux rangements.', etapes: [{ nom: 'deplacer', arguments: { materiels: ['MATERIEL_1'], lieu: 'Réserve' } }, { nom: 'deplacer', arguments: { materiels: ['PC-03'], lieu: 'Bureau' } }] });
+    chk(!horsListe.plan && /n'en propose aucune/.test(horsListe.texte) && horsListe.routes.includes('ia-plan-refuse') && await lieuP('PC-02') === 'Atelier', 'une seule étape hors de la liste fermée (un code en clair) : aucun plan, et rien ne change', horsListe);
+    await plan.context().close();
+
     console.log('═══ LE CONTEXTE : LE SOIR, LE RETOUR (horloge simulée)');
     /* le soir, il s'endort après 45 s sans geste ; l'après-midi, il est encore éveillé */
     const dortA = async heure => {
