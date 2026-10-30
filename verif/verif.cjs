@@ -331,6 +331,46 @@ const chk = (c, lb, d) => { if (c) { ok++; console.log('  ✔ ' + lb); } else { 
     const dehors = await vif.evaluate(() => ({ yaw: +window.blue.ile.engine.yaw.toFixed(2), pitch: +window.blue.ile.engine.pitch.toFixed(2) }));
     chk(Math.abs(dehors.yaw) < .3 && Math.abs(dehors.pitch) < .3, 'le curseur sorti de la fenêtre, il regarde devant lui au lieu de fixer un coin', dehors);
 
+    console.log('═══ LE REPAS (D1)');
+    const repas = await (await browser.newContext({ viewport: { width: 1440, height: 900 } })).newPage(); repas.setDefaultTimeout(8000);
+    repas.on('pageerror', e => errs.push(String(e.message).slice(0, 200)));
+    await repas.addInitScript(() => sessionStorage.setItem('atelier.blue.coucou', '1'));
+    await repas.goto(BASE + 'demo/', { waitUntil: 'load' }); await repas.evaluate(() => { window.blue.etats.pinned = true; window.blue.ouvrir(); }); await repas.waitForTimeout(800);
+    /* l'anticipation : la bouche s'ouvre plus grand quand le fichier traîné approche, et la langue bouge */
+    const faim = await repas.evaluate(async () => {
+      const i = window.blue.ile, e = i.engine, pause = ms => new Promise(r => setTimeout(r, ms)), m = () => i.bouche();
+      i.fileDragEnter(); i.onCursor(m().x + 700, m().y + 600); await pause(900); const loin = e.bouche.o;
+      i.onCursor(m().x + 40, m().y + 30); await pause(900); const pres = e.bouche.o, langue = Math.abs(e.bouche.lx || 0);
+      i.fileDragLeave(); return { loin: +loin.toFixed(2), pres: +pres.toFixed(2), langue: +langue.toFixed(1) };
+    });
+    chk(faim.pres > faim.loin + .25 && faim.pres > 1.2, 'quand on traîne un fichier, sa bouche s\'ouvre plus grand à mesure qu\'il approche', faim);
+    /* la bouchée et la gorgée : des miettes s'échappent, puis une bosse descend ; un gros fichier, une plus grosse bouchée */
+    const bouchee = await repas.evaluate(async () => {
+      const i = window.blue.ile, e = i.engine, pause = ms => new Promise(r => setTimeout(r, ms)); i.garder = () => {};
+      i.fileDragEnter(); i.swallow(new File(['a;b'], 'petit.csv'), 700, 500); const petite = e.bouchee;
+      let miettes = 0, gorgee = false; const t0 = performance.now();
+      while (performance.now() - t0 < 1600) { miettes = Math.max(miettes, e.particles.filter(p => p.k === 'miette').length); gorgee = gorgee || e.gorgeeT0 != null; await pause(30); }
+      i.discardDrop(); if (e.particles) e.particles.length = 0; i.swallow(new File([new Uint8Array(600000)], 'gros.csv'), 700, 500); const grosse = e.bouchee; i.discardDrop();
+      return { miettes, gorgee, petite: +(petite || 0).toFixed(2), grosse: +(grosse || 0).toFixed(2) };
+    });
+    chk(bouchee.miettes >= 4 && bouchee.gorgee && bouchee.grosse > bouchee.petite + .3, 'la bouche claque sur la page (miettes), une bosse descend quand il avale, et un gros fichier est une plus grosse bouchée', bouchee);
+    /* la fin du repas : il se lèche les babines (le moteur avance image par image) */
+    const babines = await repas.evaluate(() => {
+      const e = window.blue.ile.engine; e.lecheT0 = null; e.mangeait = false; e.mange = false; e.machait = true; e.chewUntil = 0;
+      let o = 0, lx = 0; for (let n = 0; n < 40; n++) { e.mange = false; e.update(1 / 60); o = Math.max(o, e.bouche.o); lx = Math.max(lx, Math.abs(e.bouche.lx || 0)); }
+      return { leche: e.lecheT0 != null, o: +o.toFixed(2), langue: +lx.toFixed(1) };
+    });
+    chk(babines.leche && babines.o > .4 && babines.langue > 5, 'la mastication finie, il se lèche les babines', babines);
+    /* un fichier refusé rebondit sur sa bouche fermée, et il secoue la tête */
+    const refuse = await repas.evaluate(async () => {
+      const i = window.blue.ile, e = i.engine, m = i.bouche(), dt = new DataTransfer(); dt.items.add(new File(['x'], 'note.txt'));
+      i.fileDragEnter(); document.getElementById('blueIle').dispatchEvent(new DragEvent('drop', { dataTransfer: dt, clientX: m.x + 20, clientY: m.y + 60, bubbles: true, cancelable: true }));
+      await new Promise(r => setTimeout(r, 120));
+      return { rebond: document.querySelectorAll('.blue-miette.recrache').length, refus: (e.refusUntil || 0) > e.now(), bouche: +(e.bouche.o || 0).toFixed(2) };
+    });
+    chk(refuse.rebond === 1 && refuse.refus, 'un fichier refusé rebondit sur sa bouche fermée, et il secoue la tête', refuse);
+    await repas.context().close();
+
     console.log('═══ LE CONTEXTE : LE SOIR, LE RETOUR (horloge simulée)');
     /* le soir, il s'endort après 45 s sans geste ; l'après-midi, il est encore éveillé */
     const dortA = async heure => {

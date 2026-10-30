@@ -293,11 +293,16 @@
       this.soft = { x: 0, y: 0, vx: 0, vy: 0 }; this.pYaw = 0; this.pOy = 0;
       /* la bouche (o ouverture, c courbure, l largeur, e épaisseur des lèvres) et
          les sourcils (y monte ou s'abaisse, r pivote), lissés vers une cible par état */
-      this.bouche = { o: 0, c: 0, l: 1, e: 1, d: 0 }; this.sourcil = { y: 0, r: 0, a: 0, x: 0 }; this.paupiere = 1;
+      this.bouche = { o: 0, c: 0, l: 1, e: 1, d: 0, lx: 0 }; this.sourcil = { y: 0, r: 0, a: 0, x: 0 }; this.paupiere = 1;
       /* la paupière inclinée (a : jusqu'où elle descend, s : +1 plus bas côté tempe, triste ; -1 plus bas côté nez, fâché) */
       this.lid = { a: 0, s: 1 }; this.parle = false;
       /* les joues gonflées quand il mâche la bouche pleine (g gauche, d droite, de 0 à 1) et la bouche qui va de l'une à l'autre */
       this.joues = { g: 0, d: 0 }; this.boucheX = 0;
+      /* le repas (D1) : la faim (0 à 1 : la bouche s'ouvre à mesure qu'un fichier
+         traîné approche), la bouchée (0 à 1 : la taille du fichier, des joues
+         plus pleines et une mastication plus longue), la gorgée qui descend, la
+         langue qui passe sur les lèvres à la fin, le refus lèvres serrées */
+      this.faim = 1; this.bouchee = 0; this.gorgeeT0 = null; this.lecheT0 = null; this.mache = 0; this.machait = false;
       /* les nageoires (d droite, g gauche : angle en radians, positif vers le haut, et leur vitesse), le flottement et la respiration */
       this.nageoires = { d: -.26, g: -.14, vd: 0, vg: 0 }; this.flotte = 0; this.respire = 0; this.entrain = 1; this.phaseV = 0;
     }
@@ -339,7 +344,12 @@
         case 'rire': this.rireUntil = t + 1.4; this.tween('oy', [[-.08, 120, 'out'], [0, 160, 'inOut'], [-.06, 120, 'out'], [0, 220, 'back']]); break;
         /* le clin d'œil : l'œil droit seul se ferme en arc */
         case 'clin': this.clinUntil = t + .5; this.clinOeil = 1; break;
-        case 'gulp': this.slotT = .42; setTimeout(() => { this.slotT = 0; }, 460); this.chewUntil = t + .8; if (!this.tw.oy) this.tween('oy', [[.05, 90, 'out'], [0, 260, 'back']]); this.blink(); break;
+        /* la bouchée : la page arrive, la bouche claque d'un coup et quelques miettes s'échappent (D1) */
+        case 'croc': delete this.tw.morph; this.morph = 0; this.bouche.o *= .15; this.chewUntil = Math.max(this.chewUntil || 0, t + .9); this.blink(); if (!calme()) this.miettes(5 + Math.round(this.bouchee * 4)); break;
+        /* la gorgée, bouche fermée : un petit creux de la tête, et une bosse qui descend sous la bouche */
+        case 'gulp': this.chewUntil = Math.max(this.chewUntil || 0, t + .8); this.gorgeeT0 = t; if (!this.tw.oy) this.tween('oy', [[.05, 90, 'out'], [0, 260, 'back']]); this.blink(); break;
+        /* un fichier refusé : la bouche se ferme, lèvres serrées, et il secoue la tête */
+        case 'refus': delete this.tw.morph; this.morph = 0; this.refusUntil = t + 1.6; this.chewUntil = 0; this.mangeait = false; this.machait = false; this.lecheT0 = null; this.tween('ox', [[.08, 50, 'out'], [-.08, 70, 'inOut'], [.05, 70, 'inOut'], [0, 90, 'out']]); this.tristeUntil = t + 1.6; break;
         case 'greet': this.greet(); break;
       }
     }
@@ -351,6 +361,8 @@
       setTimeout(() => this.blink(), 550); setTimeout(() => this.blink(), 1500);
     }
     sparks(n) { for (let i = 0; i < n; i++) { const a = -Math.PI / 2 + (i - (n - 1) / 2) * .55; this.particles.push({ k: 'spark', x: Math.cos(a) * .3, y: Math.sin(a) * .3 - .3, vx: Math.cos(a) * .9, vy: Math.sin(a) * .9 - .2, age: -i * .14, life: 1.3 + Math.random() * .5, s: .15 + Math.random() * .08 }); } }
+    /* des miettes de papier qui s'échappent de la bouche et retombent */
+    miettes(n) { for (let i = 0; i < n; i++) { const a = -Math.PI / 2 + (Math.random() - .5) * 2.6; this.particles.push({ k: 'miette', x: (Math.random() - .5) * .1, y: .1, vx: Math.cos(a) * (1.1 + Math.random() * .8), vy: Math.sin(a) * (1 + Math.random() * .6) - .3, g: 4.2, age: -Math.random() * .06, life: .8 + Math.random() * .4, s: .03 + Math.random() * .025, r: Math.random() * 3, vr: (Math.random() - .5) * 12 }); } }
     zz() { this.particles.push({ k: 'z', x: .75, y: -.9, vy: -.5, vx: .25, age: 0, life: 1.6, s: .2 }); }
     update(dt) {
       const t = this.now(), now = performance.now();
@@ -417,7 +429,9 @@
          la bouche qui s'ouvre et se ferme, les nageoires qui frétillent ; le
          propriétaire (18/10/2026) : « pendant le glisser-déposer, c'est le fait
          de manger avec la bouche que je cherche » */
-      if (this.mange && vif) { cd = .12 + Math.sin(t * 7) * .12; cg = .08 - Math.sin(t * 7) * .12; }
+      const phM = t * Math.PI * 2 * 2.2, mache = this.mange || this.chewUntil > t;
+      if (mache && vif) { cd = .12 + Math.sin(phM) * .12; cg = .08 - Math.sin(phM) * .12; }
+      if (this.lecheT0 != null && t - this.lecheT0 < 1.8 && vif) { const q = t - this.lecheT0; cd = -.42 + Math.abs(Math.sin(q * 9)) * .12; cg = -.36 + Math.abs(Math.sin(q * 9 + .6)) * .1; }
       /* l'entrain du voile et des pétales : l'onde va plus vite et plus haut
          quand il est content, mange ou réfléchit, s'apaise quand il dort (le
          propriétaire, 18/10/2026 : « plus d'animation au voile et aux pétales ») */
@@ -449,7 +463,8 @@
       if (this.happyUntil > t || this.state === 'finished') { cb.c = Math.max(cb.c, .5); cb.l = Math.max(cb.l, 1.12); cs.y -= 3; }
       if (this.dotUntil > t) { cb.o = .75; cb.l = .6; cb.c = 0; cs.y -= 8; }
       /* un fichier qu'on approche : il ouvre grand la bouche, gourmand */
-      if (this.morph > .01) { cb.o = Math.max(cb.o, this.morph * 1.9); cb.l = Math.max(cb.l, 1 + this.morph * .1); cs.y -= 8 * this.morph; }
+      /* plus le fichier traîné approche, plus elle s'ouvre (la faim), et la langue passe d'un côté à l'autre, gourmande */
+      if (this.morph > .01) { cb.o = Math.max(cb.o, this.morph * 1.9 * (.5 + .5 * this.faim)); cb.l = Math.max(cb.l, 1 + this.morph * .1); cs.y -= 8 * this.morph; cb.lx = Math.sin(t * 4.5) * 9 * this.morph; }
       /* il mâche la bouche pleine (le propriétaire, 18/10/2026 : « quand on
          mange la bouche pleine, la joue bouge ») : les lèvres closes et
          serrées, la mâchoire qui monte et descend un peu plus de deux fois par
@@ -459,15 +474,26 @@
          propriétaire : « quand le repas est très bon, on ferme les yeux en
          mâchant la bouche pleine ») : un moment sur trois secondes, et il
          mâche encore un peu après avoir fini */
-      if (this.mange && !this.mangeait) this.mangeT0 = t; else if (!this.mange && this.mangeait) this.chewUntil = Math.max(this.chewUntil || 0, t + 1.6);
+      /* plus la bouchée est grosse, plus il mâche longtemps après avoir fini (1,2 à 3,6 s) */
+      if (this.mange && !this.mangeait) this.mangeT0 = t; else if (!this.mange && this.mangeait) this.chewUntil = Math.max(this.chewUntil || 0, t + 1.2 + 2.4 * this.bouchee);
       this.mangeait = this.mange;
       this.savoure = vif && (this.mange || this.chewUntil > t) && this.mangeT0 != null && (t - this.mangeT0) % 3 > .5 && (t - this.mangeT0) % 3 < 1.9;
       if (this.mange || this.chewUntil > t) {
         const ph = t * Math.PI * 2 * 2.2, mach = .5 + .5 * Math.sin(ph), cote = Math.sin(t * Math.PI * 2 * .45);
-        jg = (.55 + .45 * cote) * (.75 + .25 * mach); jd = (.55 - .45 * cote) * (.75 + .25 * mach); bxT = (jd - jg) * 10;
+        const plein = .8 + .35 * this.bouchee;
+        jg = Math.min(1, (.55 + .45 * cote) * (.75 + .25 * mach) * plein); jd = Math.min(1, (.55 - .45 * cote) * (.75 + .25 * mach) * plein); bxT = (jd - jg) * 10;
         cb.o = .03 * mach; cb.c = (jd - jg) * .9 + .15 * mach; cb.l = .62 + .1 * mach; cb.e = 1.35; cb.d = 0; cs.y -= 1 + mach * 2; paup = .92;
       }
       if (this.slot > .01) cb.o = Math.max(cb.o, Math.min(1, this.slot * 1.8));
+      /* la fin du repas : il se lèche les babines (la bouche entrouverte, la
+         langue qui passe d'un coin à l'autre), puis il est content, les yeux ouverts */
+      const machant = this.mange || this.chewUntil > t;
+      if (this.machait && !machant && vif) { this.lecheT0 = t; this.happyUntil = Math.max(this.happyUntil || 0, t + 1.9); }
+      this.machait = machant;
+      if (this.lecheT0 != null && t - this.lecheT0 < .9) { const q = (t - this.lecheT0) / .9; cb.o = .75; cb.c = .35; cb.l = 1.1; cb.d = 0; cb.lx = Math.sin(q * Math.PI * 2) * 15; }
+      if (this.refusUntil > t) { cb.o = 0; cb.c = -.35; cb.l = .7; cb.e = 1.3; cb.d = 0; }
+      /* la tête suit la mâchoire, un rien */
+      this.mache = machant && vif ? Math.sin(t * Math.PI * 2 * 2.2) * .012 : 0;
       if (this.closedUntil > t && !sleeping) { cb.o = Math.max(cb.o, .9); cb.l = .8; }
       /* elle s'ouvre à chaque groupe de mots qui s'écrit, et se referme entre eux */
       cs.y += (1 - this.open) * 3;
@@ -476,7 +502,7 @@
       const k5 = 1 - Math.pow(.0002, dt); this.joues.g += (jg - this.joues.g) * k5; this.joues.d += (jd - this.joues.d) * k5; this.boucheX += (bxT - this.boucheX) * k5;
       this.sourcil.y += (cs.y - this.sourcil.y) * k4; this.sourcil.r += (cs.r - this.sourcil.r) * k4; this.sourcil.a += (cs.a - this.sourcil.a) * k4; this.paupiere += (paup - this.paupiere) * k4; this.sourcil.x += (cs.x - this.sourcil.x) * k4; this.lid.a += (cl.a - this.lid.a) * k4; if (cl.a > .01) this.lid.s = cl.s;
       /* les particules */
-      this.particles = this.particles.filter(p => { p.age += dt; if (p.age < 0) return true; p.x += p.vx * dt; p.y += p.vy * dt; p.vx *= Math.pow(.3, dt); return p.age < p.life; });
+      this.particles = this.particles.filter(p => { p.age += dt; if (p.age < 0) return true; p.vy += (p.g || 0) * dt; p.x += p.vx * dt; p.y += p.vy * dt; p.vx *= Math.pow(.3, dt); return p.age < p.life; });
     }
     eyesKind(t) { if (this.dizzyUntil > t) return 'spiral'; if (this.state === 'sleeping' || this.closedUntil > t || this.savoure) return 'closed'; if (this.flatUntil > t) return 'flat'; if (this.dotUntil > t) return 'dot'; return 'pill'; }
     /* Le corps : l'enveloppe est posée deux fois, derrière le corps pour les
@@ -630,10 +656,25 @@
           if (b.d > .05) {
             const ouv = b.o * 22, rang = (a, dy) => { ctx.beginPath(); a.forEach((p, j) => j ? ctx.lineTo(p[0], p[1]) : ctx.moveTo(p[0], p[1])); for (let j = a.length - 1; j >= 0; j--) ctx.lineTo(a[j][0], a[j][1] + dy); ctx.closePath(); ctx.fill(); };
             ctx.globalAlpha *= Math.min(1, b.d); ctx.fillStyle = TEINTES.dents; ctx.beginPath(); ctx.rect(-27 * b.l, -40, 54 * b.l, 80); ctx.clip(); rang(haut, ouv * .34);
-          } else { ctx.fillStyle = TEINTES.langue; ctx.beginPath(); ctx.ellipse(2, 14 + b.o * 16, 16 * b.l, 9 + b.o * 6, 0, 0, Math.PI * 2); ctx.fill(); }
+          } else { ctx.fillStyle = TEINTES.langue; ctx.beginPath(); ctx.ellipse(2 + (b.lx || 0), 14 + b.o * 16, 16 * b.l, 9 + b.o * 6, 0, 0, Math.PI * 2); ctx.fill(); }
           ctx.restore(); ctx.globalAlpha = 1;
         }
         ctx.restore();
+      }
+      /* la gorgée (D1) : une bosse de sa propre peau, éclairée par le haut et
+         ombrée dessous, descend sous la bouche en 0,55 s et s'efface */
+      if (this.gorgeeT0 != null) {
+        const q = (t - this.gorgeeT0) / .55;
+        if (q >= 0 && q < 1) {
+          const ux = Math.cos(FACE.angle), uy = -Math.sin(FACE.angle), vx = -uy, vy = ux, d = 46 + q * 100, f = Math.sin(q * Math.PI);
+          const gx = (BOUCHE.cx + d * vx - ANCRE.x) * k, gy = (BOUCHE.cy + d * vy - ANCRE.y) * k, r = (32 + 8 * this.bouchee) * k;
+          const om = ctx.createRadialGradient(gx, gy + r * .35, r * .2, gx, gy + r * .2, r * 1.2);
+          om.addColorStop(0, 'rgba(4,10,60,0)'); om.addColorStop(.6, 'rgba(4,10,60,' + (.48 * f) + ')'); om.addColorStop(1, 'rgba(4,10,60,0)');
+          ctx.fillStyle = om; ctx.beginPath(); ctx.arc(gx, gy + r * .2, r * 1.2, 0, Math.PI * 2); ctx.fill();
+          const lu = ctx.createRadialGradient(gx, gy - r * .3, 0, gx, gy - r * .1, r);
+          lu.addColorStop(0, 'rgba(170,215,255,' + (.75 * f) + ')'); lu.addColorStop(1, 'rgba(170,215,255,0)');
+          ctx.fillStyle = lu; ctx.beginPath(); ctx.arc(gx, gy - r * .1, r, 0, Math.PI * 2); ctx.fill();
+        } else if (q >= 1) this.gorgeeT0 = null;
       }
       ctx.restore();
     }
@@ -647,7 +688,7 @@
       /* le corps flotte (flotte), respire (respire), et se penche vers ce qu'il
          regarde : il tourne un peu avec le regard (yaw) et se déporte du même
          côté ; il s'étire quand il regarde en haut, se tasse quand il regarde en bas */
-      ctx.save(); ctx.translate(cx + (this.ox + (this.physX || 0) + this.yaw * .05) * R, cy + (this.oy + (this.physY || 0) + this.flotte) * R); ctx.rotate(this.tilt + (this.tiltW || 0) + this.yaw * .05); ctx.scale(this.sx * (1 - this.respire * .6 - this.pitch * .02), this.sy * (1 + this.respire + this.pitch * .035));
+      ctx.save(); ctx.translate(cx + (this.ox + (this.physX || 0) + this.yaw * .05) * R, cy + (this.oy + (this.physY || 0) + this.flotte + this.mache) * R); ctx.rotate(this.tilt + (this.tiltW || 0) + this.yaw * .05); ctx.scale(this.sx * (1 - this.respire * .6 - this.pitch * .02), this.sy * (1 + this.respire + this.pitch * .035));
       this.corps(ctx, R, t);
       /* le badge d'état : trois points quand il réfléchit, « ! », « ? » */
       if (this.badge) {
@@ -660,7 +701,8 @@
       /* les particules, dans le repère du canevas */
       this.particles.forEach(p => {
         if (p.age < 0) return; const a = p.age / p.life, al = a < .2 ? a / .2 : 1 - (a - .2) / .8; ctx.save(); ctx.globalAlpha = Math.max(0, al); ctx.translate(cx + p.x * R * 1.3, cy + p.y * R * 1.3); const s = p.s * R * 1.3;
-        if (p.k === 'spark') { ctx.fillStyle = tok('--blue-or'); ctx.beginPath(); for (let i = 0; i < 8; i++) { const r = i % 2 ? s * .35 : s, an = i / 8 * Math.PI * 2; ctx.lineTo(Math.cos(an) * r, Math.sin(an) * r); } ctx.closePath(); ctx.fill(); }
+        if (p.k === 'miette') { ctx.rotate((p.r || 0) + p.age * (p.vr || 0)); ctx.fillStyle = tok('--blue-texte-fort'); ctx.fillRect(-s, -s * .75, s * 2, s * 1.5); }
+        else if (p.k === 'spark') { ctx.fillStyle = tok('--blue-or'); ctx.beginPath(); for (let i = 0; i < 8; i++) { const r = i % 2 ? s * .35 : s, an = i / 8 * Math.PI * 2; ctx.lineTo(Math.cos(an) * r, Math.sin(an) * r); } ctx.closePath(); ctx.fill(); }
         else { ctx.fillStyle = tok('--blue-texte'); ctx.font = 'bold ' + (s * 1.6) + 'px Inter, sans-serif'; ctx.fillText('z', 0, 0); }
         ctx.restore();
       });
@@ -780,13 +822,30 @@
     /* la bouche à l'écran (le visage de face, posé au centre de la sphère) */
     bouche() { const b = bot.getBoundingClientRect(), R0 = this.engine.size * .3, k = R0 * 2.28 / 610; return { x: b.left + b.width / 2, y: b.top + b.height / 2 + L.BOT_OVERHANG / 2 + (FACE.cible.y + 87 - ANCRE.y) * k }; },
     swallow(f, x, y) {
-      /* le fichier, une petite page, vole de là où on l'a lâché jusque dans sa bouche */
-      if (x != null && !calme() && typeof document.body.animate === 'function') {
+      /* la bouchée : un gros fichier fait des joues plus pleines et une mastication plus longue (1 Ko : 0,1 ; 1 Mo : 1) */
+      const e = this.engine; e.bouchee = clamp(Math.log10((f && f.size || 0) / 1024 + 1) / 3, 0, 1);
+      /* le fichier, une petite page, vole de là où on l'a lâché jusque dans sa
+         bouche restée grande ouverte ; à son arrivée la bouche claque (miettes),
+         puis il avale (D1) */
+      const vole = x != null && !calme() && typeof document.body.animate === 'function';
+      if (vole) {
         const m = this.bouche(), d = document.createElement('div'); d.className = 'blue-miette'; d.setAttribute('aria-hidden', 'true'); d.setAttribute('data-blue', ''); d.style.left = (x - 9) + 'px'; d.style.top = (y - 11) + 'px'; document.body.appendChild(d);
         d.animate([{ transform: 'translate(0,0) scale(1) rotate(0)', opacity: 1 }, { transform: 'translate(' + (m.x - x) * .5 + 'px,' + ((m.y - y) * .5 - 40) + 'px) scale(.8) rotate(-12deg)', opacity: 1, offset: .55 }, { transform: 'translate(' + (m.x - x) + 'px,' + (m.y - y) + 'px) scale(.15) rotate(-20deg)', opacity: .2 }], { duration: 480, easing: 'cubic-bezier(.5,0,.6,1)' }).onfinish = () => d.remove();
       }
-      this.fileOver = false; this.file = f; R.upName.textContent = f.name; R.chName.textContent = f.name; this.engine.emote('gulp');
+      this.fileOver = false; this.file = f; R.upName.textContent = f.name; R.chName.textContent = f.name; e.faim = 1;
+      if (vole) { delete e.tw.morph; e.morph = Math.max(e.morph, .8); }
+      setTimeout(() => { if (this.file === f) e.emote('croc'); }, vole ? 460 : 0);
+      setTimeout(() => { if (this.file === f) e.emote('gulp'); }, vole ? 720 : 200);
       setTimeout(() => { if (this.file !== f) return; this.engine.setMorph(0); this.engine.emote('happy'); this.progress = 0; this.view = 'uploading'; this.updateTargets(); this.render(); this.garder(f); }, 900);
+    },
+    /* un fichier refusé : la page vole vers lui, rebondit sur sa bouche fermée
+       et retombe, et il secoue la tête (D1) */
+    recrache(x, y) {
+      const e = this.engine; e.emote('refus');
+      if (x == null || calme() || typeof document.body.animate !== 'function') return;
+      const m = this.bouche(), d = document.createElement('div'); d.className = 'blue-miette recrache'; d.setAttribute('aria-hidden', 'true'); d.setAttribute('data-blue', ''); d.style.left = (x - 9) + 'px'; d.style.top = (y - 11) + 'px'; document.body.appendChild(d);
+      const ax = (m.x - x) * .82, ay = (m.y - y) * .82, sens = m.x > x ? -1 : 1;
+      d.animate([{ transform: 'translate(0,0) rotate(0)', opacity: 1 }, { transform: 'translate(' + ax + 'px,' + ay + 'px) scale(.85) rotate(-10deg)', opacity: 1, offset: .42 }, { transform: 'translate(' + (ax + sens * 70) + 'px,' + (ay + 40) + 'px) scale(.8) rotate(' + (sens * 140) + 'deg)', opacity: .9, offset: .7 }, { transform: 'translate(' + (ax + sens * 110) + 'px,' + (ay + 190) + 'px) scale(.7) rotate(' + (sens * 260) + 'deg)', opacity: 0 }], { duration: 900, easing: 'cubic-bezier(.3,0,.5,1)' }).onfinish = () => d.remove();
     },
     /* il le garde sur le poste pendant que la barre avance ; l'import le lit */
     garder(f) {
@@ -855,6 +914,8 @@
       ile.style.width = this.w.value + 'px'; ile.style.height = Math.max(0, this.h.value) + 'px'; ile.style.borderRadius = '0 0 ' + this.r.value + 'px ' + this.r.value + 'px';
       const e = this.engine; this.regarder();
       e.mange = this.view === 'uploading' && this.progress < .999;
+      /* la faim : plus le fichier traîné approche de sa bouche, plus il l'ouvre (D1) */
+      if (this.fileOver && this.mouse.x > -1000) { const m = this.bouche(); e.faim = clamp(1.15 - Math.hypot(this.mouse.x - m.x, this.mouse.y - m.y) / 420, .25, 1); }
       e.update(dt);
       const size = Math.max(1, Math.round(this.bs.value)), hCss = size + L.BOT_OVERHANG, wCss = size + L.BOT_SIDE * 2;
       bot.style.width = wCss + 'px'; bot.style.height = hCss + 'px'; bot.style.left = (this.bx.value - wCss / 2) + 'px'; bot.style.top = (this.by.value - L.BOT_OVERHANG / 2 - hCss / 2) + 'px'; bot.style.opacity = this.mode === 'hidden' ? '0' : '1'; e.size = size;
@@ -1013,7 +1074,7 @@
     e.preventDefault(); e.stopPropagation(); const f = e.dataTransfer.files[0]; if (!f) { island.fileDragLeave(); return; }
     let refus = ''; try { refus = D.accepte ? (D.accepte(f) || '') : ''; } catch (x) { refus = String(x.message || x); }
     if (!refus && D.droit && !peut(D.droit)) refus = D.refusDroit || 'Votre rôle ne permet pas d\'importer ce fichier.';
-    if (refus) { island.fileOver = false; island.engine.setMorph(0); island.engine.emote('error'); note(refus); return; }
+    if (refus) { island.fileOver = false; island.recrache(e.clientX, e.clientY); note(refus); return; }
     island.swallow(f, e.clientX, e.clientY);
   });
 
