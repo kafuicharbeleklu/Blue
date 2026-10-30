@@ -134,16 +134,19 @@
      l'écran »), à peine visible, et un seul reflet bleu y glisse lentement ;
      un point bat à côté de son nom ; les lignes qu'il a modifiées s'éclairent
      ensuite. Avant, une large bande floue aux couleurs mêlées (le
-     propriétaire, 18/10/2026 : « trop large ; plus élégant et sobre »). La
-     lueur est portée par le parent : posée sur l'anneau masqué, le masque
-     l'aurait recoupée net. */
-  .blue-halo{position:fixed;inset:0;z-index:69;pointer-events:none;opacity:0;filter:drop-shadow(0 0 6px color-mix(in srgb,var(--blue-ciel) 70%,transparent));transition:opacity var(--blue-d400) var(--blue-courbe-sortie)}
+     propriétaire, 18/10/2026 : « trop large ; plus élégant et sobre »). */
+  .blue-halo{position:fixed;inset:0;z-index:69;pointer-events:none;opacity:0;transition:opacity var(--blue-d400) var(--blue-courbe-sortie)}
   .blue-halo.on{opacity:1}
-  .blue-halo::before,.blue-halo::after{content:"";position:absolute;inset:0;padding:3px;-webkit-mask:linear-gradient(var(--blue-encre) 0 0) content-box,linear-gradient(var(--blue-encre) 0 0);-webkit-mask-composite:xor;mask-composite:exclude}
-  /* le fil, fixe et discret */
-  .blue-halo::after{background:color-mix(in srgb,var(--blue-ciel) 30%,transparent)}
+  .blue-halo::before,.blue-halo::after{content:"";position:absolute;inset:0}
+  .blue-halo::after{padding:1px;-webkit-mask:linear-gradient(var(--blue-encre) 0 0) content-box,linear-gradient(var(--blue-encre) 0 0);-webkit-mask-composite:xor;mask-composite:exclude}
+  /* le fil, fixe et discret, 1 px (le propriétaire, 30/10/2026 : « plus fine, avec plus de flou ») */
+  .blue-halo::after{background:color-mix(in srgb,var(--blue-ciel) 22%,transparent)}
   /* le reflet qui en fait le tour, aux couleurs du point qui pulse près de son nom : ciel, bleu, or, et le vert menthe qui naît entre l'or et le ciel (le propriétaire, 30/10/2026) */
   .blue-halo::before{background:conic-gradient(from var(--blue-halo-a),transparent 0deg 150deg,var(--blue-ciel) 205deg,var(--blue-accent) 255deg,var(--blue-or) 305deg,var(--blue-ciel) 345deg,transparent 360deg)}
+  /* le reflet n'est pas un anneau net : il part du bord, net sur 1 px, et se
+     fond vers l'intérieur sur 22 px (la lueur portée vers l'extérieur sortait
+     de l'écran) */
+  .blue-halo::before{-webkit-mask:linear-gradient(to bottom,var(--blue-encre) 0 1px,color-mix(in srgb,var(--blue-encre) 40%,transparent) 3px,color-mix(in srgb,var(--blue-encre) 12%,transparent) 10px,transparent 22px),linear-gradient(to top,var(--blue-encre) 0 1px,color-mix(in srgb,var(--blue-encre) 40%,transparent) 3px,color-mix(in srgb,var(--blue-encre) 12%,transparent) 10px,transparent 22px),linear-gradient(to right,var(--blue-encre) 0 1px,color-mix(in srgb,var(--blue-encre) 40%,transparent) 3px,color-mix(in srgb,var(--blue-encre) 12%,transparent) 10px,transparent 22px),linear-gradient(to left,var(--blue-encre) 0 1px,color-mix(in srgb,var(--blue-encre) 40%,transparent) 3px,color-mix(in srgb,var(--blue-encre) 12%,transparent) 10px,transparent 22px);mask:linear-gradient(to bottom,var(--blue-encre) 0 1px,color-mix(in srgb,var(--blue-encre) 40%,transparent) 3px,color-mix(in srgb,var(--blue-encre) 12%,transparent) 10px,transparent 22px),linear-gradient(to top,var(--blue-encre) 0 1px,color-mix(in srgb,var(--blue-encre) 40%,transparent) 3px,color-mix(in srgb,var(--blue-encre) 12%,transparent) 10px,transparent 22px),linear-gradient(to right,var(--blue-encre) 0 1px,color-mix(in srgb,var(--blue-encre) 40%,transparent) 3px,color-mix(in srgb,var(--blue-encre) 12%,transparent) 10px,transparent 22px),linear-gradient(to left,var(--blue-encre) 0 1px,color-mix(in srgb,var(--blue-encre) 40%,transparent) 3px,color-mix(in srgb,var(--blue-encre) 12%,transparent) 10px,transparent 22px)}
   /* il ne tourne que lorsqu'il se voit : éteint, une animation sans fin coûtait un recalcul de style à chaque image */
   .blue-halo.on::before{animation:blueHaloTour 5s linear infinite}
   .blue-point{display:none;flex:none;width:10px;height:10px;margin:0 2px 0 6px;border-radius:var(--blue-rond);background:conic-gradient(from var(--blue-halo-a),var(--blue-ciel),var(--blue-accent),var(--blue-or),var(--blue-ciel));box-shadow:0 0 10px 2px color-mix(in srgb,var(--blue-ciel) 70%,transparent);animation:blueHaloTour 1.8s linear infinite,bluePoint 1.2s ease-in-out infinite}
