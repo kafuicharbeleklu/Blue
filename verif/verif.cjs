@@ -309,12 +309,13 @@ const chk = (c, lb, d) => { if (c) { ok++; console.log('  ✔ ' + lb); } else { 
     const miette = await vif.evaluate(() => document.querySelectorAll('.blue-miette').length);
     /* on attend qu'il garde le fichier, puis on fait avancer son moteur image par image (1,5 s à 60 images par seconde) :
        la mesure ne dépend plus de la vitesse du navigateur (WebKit, en CI, en dessine peu) */
-    await vif.waitForFunction(() => window.blue.ile.engine.mange, null, { timeout: 5000 }).catch(() => {});
-    const mange = await vif.evaluate(() => {
-      const e = window.blue.ile.engine, i = window.blue.ile, m = !!e.mange; let o = 0, j = 0;
+    /* « il mange » est relevé quand l'attente le voit : sous WebKit, le traitement pouvait être fini à la mesure suivante */
+    const aMange = await vif.waitForFunction(() => window.blue.ile.engine.mange, null, { timeout: 5000 }).then(() => true, () => false);
+    const mange = await vif.evaluate(m => {
+      const e = window.blue.ile.engine, i = window.blue.ile; let o = 0, j = 0;
       for (let n = 0; n < 90; n++) { e.mange = true; e.update(1 / 60); if (n >= 60) o = Math.max(o, e.bouche.o); if (e.joues) j = Math.max(j, e.joues.g, e.joues.d); }
       return { mange: m, bouche: +o.toFixed(2), joues: +j.toFixed(2), taille: Math.round(i.bs.target) };
-    });
+    }, aMange);
     chk(miette === 1 && mange.mange && mange.bouche < .15 && mange.joues > .4 && mange.taille >= 80, 'un fichier déposé vole jusque dans sa bouche, puis il mâche la bouche pleine, les joues gonflées, à sa taille', { miette, mange });
     /* écarté pendant qu'il le garde encore, le fichier ne revient pas : la fin du traitement ne ramène pas « choisir » */
     await vif.evaluate(() => { window.blue.ile.discardDrop(); window.blue.ouvrir(); }); await vif.waitForTimeout(2500);
