@@ -142,8 +142,8 @@
   .blue-halo::before,.blue-halo::after{content:"";position:absolute;inset:0;padding:3px;-webkit-mask:linear-gradient(var(--blue-encre) 0 0) content-box,linear-gradient(var(--blue-encre) 0 0);-webkit-mask-composite:xor;mask-composite:exclude}
   /* le fil, fixe et discret */
   .blue-halo::after{background:color-mix(in srgb,var(--blue-ciel) 30%,transparent)}
-  /* le reflet qui en fait le tour */
-  .blue-halo::before{background:conic-gradient(from var(--blue-halo-a),transparent 0deg 200deg,color-mix(in srgb,var(--blue-accent) 80%,transparent) 290deg,var(--blue-ciel) 345deg,transparent 360deg)}
+  /* le reflet qui en fait le tour, aux couleurs du point qui pulse près de son nom : ciel, bleu, or, et le vert menthe qui naît entre l'or et le ciel (le propriétaire, 30/10/2026) */
+  .blue-halo::before{background:conic-gradient(from var(--blue-halo-a),transparent 0deg 150deg,var(--blue-ciel) 205deg,var(--blue-accent) 255deg,var(--blue-or) 305deg,var(--blue-ciel) 345deg,transparent 360deg)}
   /* il ne tourne que lorsqu'il se voit : éteint, une animation sans fin coûtait un recalcul de style à chaque image */
   .blue-halo.on::before{animation:blueHaloTour 5s linear infinite}
   .blue-point{display:none;flex:none;width:10px;height:10px;margin:0 2px 0 6px;border-radius:var(--blue-rond);background:conic-gradient(from var(--blue-halo-a),var(--blue-ciel),var(--blue-accent),var(--blue-or),var(--blue-ciel));box-shadow:0 0 10px 2px color-mix(in srgb,var(--blue-ciel) 70%,transparent);animation:blueHaloTour 1.8s linear infinite,bluePoint 1.2s ease-in-out infinite}
