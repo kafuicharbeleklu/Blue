@@ -86,12 +86,30 @@ def membrane(bx0, by0, bw, bh, cx, cy, rx, ry, nb=48, marge=10):
             else: out[o:o+4] = bytes(p)
     return out
 
+def taches(pts):
+    """Les taches d'un ensemble de pixels (voisins en 8-connexité)."""
+    reste = set(pts); out = []
+    while reste:
+        p = reste.pop(); t = {p}; pile = [p]
+        while pile:
+            x, y = pile.pop()
+            for dx in (-1, 0, 1):
+                for dy in (-1, 0, 1):
+                    q = (x + dx, y + dy)
+                    if q in reste: reste.discard(q); t.add(q); pile.append(q)
+        out.append(t)
+    return out
+
 constantes = []
 # 1. Les sourcils : les pixels clairs (R > 140) au-dessus de chaque œil ; le
 #    masque est dilaté de 2 px pour emporter l'ombre et l'anticrénelage, puis
 #    fondu sur 2 px de plus.
 for nom, (zx0, zx1, zy0, zy1) in (('g', (480, 620, 440, 545)), ('d', (740, 880, 380, 450))):
     pts = set((x, y) for y in range(zy0, zy1) for x in range(zx0, zx1) if pix(x, y)[0] > 140 and pix(x, y)[3] > 200)
+    # seulement le sourcil, sa plus grande tache : la zone du sourcil droit
+    # attrapait aussi un bout du reflet de la sphère, qui flottait sur le
+    # front une fois le visage redressé et les sourcils mobiles (30/10/2026)
+    pts = max(taches(pts), key=len)
     xs = [p[0] for p in pts]; ys = [p[1] for p in pts]
     x0, x1, y0, y1 = min(xs), max(xs), min(ys), max(ys)
     M = 10; bx0 = x0 - M; by0 = y0 - M; bw = x1 - x0 + 1 + 2 * M; bh = y1 - y0 + 1 + 2 * M

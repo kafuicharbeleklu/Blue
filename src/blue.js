@@ -154,7 +154,7 @@
      déforme pour le courber, l'élargir, l'ouvrir. Le propriétaire (15/10/2026) :
      les yeux ouverts étaient les vrais pixels, les sourcils ne bougeaient pas et
      la bouche n'était qu'un aplat posé par-dessus. */
-  const SOURCILS = [{ nom: 'g', x0: 497, y0: 463, w: 90, h: 68, cx: 541.5, cy: 496.5 }, { nom: 'd', x0: 753, y0: 370, w: 137, h: 63, cx: 821, cy: 401 }];
+  const SOURCILS = [{ nom: 'g', x0: 497, y0: 463, w: 90, h: 68, cx: 541.5, cy: 496.5 }, { nom: 'd', x0: 753, y0: 388, w: 89, h: 41, cx: 797, cy: 408 }];
   const IMG_S = { g: img('sourcil-g'), d: img('sourcil-d') };
   const BOUCHE = { cx: 720, cy: 673, L: { x0: 665, y0: 639, w: 111, h: 69 },
     x: [-43, -41, -39, -37, -35, -33, -31, -29, -27, -25, -23, -21, -19, -17, -15, -13, -11, -9, -7, -5, -3, -1, 1, 3, 5, 7, 9, 11, 13, 15, 17, 19, 21, 23, 25, 27, 29, 31, 33, 35, 37, 39, 41, 43],
