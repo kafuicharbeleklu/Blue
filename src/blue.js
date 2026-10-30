@@ -910,27 +910,34 @@
             ctx.globalAlpha = a0;
           }
           /* les dents, une à une (le propriétaire, 30/10/2026 : « les dents sont
-             mal faites, on dirait un rectangle ») : chacune pend du bord de la
-             lèvre, à sa hauteur, arrondie au bout, les deux du milieu plus
-             grandes, un jour sombre entre elles ; quatre devant quand il a faim,
-             six dans un grand sourire ; fâché, celles du bas montent serrées
-             contre elles (dl) */
+             mal faites, on dirait un rectangle », puis « les dents manquent sur
+             les côtés, on ne les voit que devant ») : une rangée d'un coin à
+             l'autre ; chacune pend du bord de la lèvre, à sa hauteur, arrondie
+             au bout, séparée d'un jour sombre ; celles du milieu plus grandes,
+             celles des côtés plus petites et plus courtes, jamais plus longues
+             que la moitié de l'ouverture à leur place ; fâché, celles du bas
+             montent serrées contre elles (dl) */
           if (b.d > .05) {
             const surBord = (a, x) => { if (x <= a[0][0]) return a[0][1]; for (let j = 1; j < a.length; j++) if (x <= a[j][0]) { const p = a[j - 1], q = a[j], v = (x - p[0]) / ((q[0] - p[0]) || 1); return p[1] + (q[1] - p[1]) * v; } return a[a.length - 1][1]; };
-            const rangee = (bord, sens, hMax, nb) => {
-              const wc = nb === 6 ? 13 : 15, ws = nb === 6 ? [.72, .86, 1, 1, .86, .72] : [.82, 1, 1, .82], jour = 1.4;
-              let x = -(ws.reduce((a, f) => a + f * wc, 0) + jour * (nb - 1)) / 2;
-              ws.forEach(f => {
-                const w = wc * f, y = surBord(bord, x + w / 2), h = hMax * (.75 + .25 * f), r = Math.min(w * .48, h * .6), y0 = y - sens * 6, y1 = y + sens * h;
-                const g = ctx.createLinearGradient(0, y, 0, y1); g.addColorStop(0, '#C3D2EE'); g.addColorStop(.45, '#F3F7FF'); g.addColorStop(1, TEINTES.dents);
-                ctx.fillStyle = g; ctx.beginPath(); ctx.moveTo(x, y0); ctx.lineTo(x + w, y0); ctx.lineTo(x + w, y1 - sens * r); ctx.quadraticCurveTo(x + w, y1, x + w - r, y1); ctx.lineTo(x + r, y1); ctx.quadraticCurveTo(x, y1, x, y1 - sens * r); ctx.closePath(); ctx.fill();
+            const rangee = (bord, autre, sens, hMax) => {
+              const demi = 43 * b.l * .88, jour = 1.3, nb = clamp(2 * Math.round(demi / 11), 4, 12), f = [];
+              for (let i = 0; i < nb; i++) { const u = Math.abs(i - (nb - 1) / 2) / ((nb - 1) / 2); f.push(1 - .48 * u * u); }
+              const wc = (2 * demi - jour * (nb - 1)) / f.reduce((a, v) => a + v, 0);
+              let x = -demi;
+              f.forEach(fi => {
+                const w = wc * fi, xm = x + w / 2, y = surBord(bord, xm), ouvert = Math.abs(surBord(autre, xm) - y);
+                const h = Math.min(hMax * (.5 + .5 * fi), ouvert * (sens > 0 ? .5 : .46)), r = Math.min(w * .48, h * .6), y0 = y - sens * 6, y1 = y + sens * h;
+                if (h > 1.2) {
+                  const g = ctx.createLinearGradient(0, y, 0, y1); g.addColorStop(0, '#C3D2EE'); g.addColorStop(.45, '#F3F7FF'); g.addColorStop(1, TEINTES.dents);
+                  ctx.fillStyle = g; ctx.beginPath(); ctx.moveTo(x, y0); ctx.lineTo(x + w, y0); ctx.lineTo(x + w, y1 - sens * r); ctx.quadraticCurveTo(x + w, y1, x + w - r, y1); ctx.lineTo(x + r, y1); ctx.quadraticCurveTo(x, y1, x, y1 - sens * r); ctx.closePath(); ctx.fill();
+                }
                 x += w + jour;
               });
             };
             /* elles paraissent en descendant de sous la lèvre (d), pas en se fonçant : à demi transparentes, elles étaient grises */
-            const a0 = ctx.globalAlpha, nb = b.l > 1.3 ? 6 : 4, hMax = clamp(oc * (nb === 6 ? .52 : .4), 7, 18) * (.4 + .6 * Math.min(1, b.d));
-            ctx.globalAlpha = a0 * clamp((b.d - .08) * 4, 0, 1); rangee(haut, 1, hMax, nb);
-            if (b.dl > .05) { ctx.globalAlpha = a0 * clamp((b.dl - .08) * 4, 0, 1); rangee(bas, -1, hMax * .85, nb); }
+            const a0 = ctx.globalAlpha, hMax = clamp(oc * (b.l > 1.3 ? .52 : .4), 7, 18) * (.4 + .6 * Math.min(1, b.d));
+            ctx.globalAlpha = a0 * clamp((b.d - .08) * 4, 0, 1); rangee(haut, bas, 1, hMax);
+            if (b.dl > .05) { ctx.globalAlpha = a0 * clamp((b.dl - .08) * 4, 0, 1); rangee(bas, haut, -1, hMax * .85); }
             ctx.globalAlpha = a0;
           }
           ctx.restore(); ctx.globalAlpha = 1;

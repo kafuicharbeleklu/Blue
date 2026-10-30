@@ -351,8 +351,9 @@ const chk = (c, lb, d) => { if (c) { ok++; console.log('  ✔ ' + lb); } else { 
       } finally { performance.now = vrai; }
     });
     chk(faim.pres > faim.loin + .25 && faim.pres > 1.2 && faim.dents > .5 && faim.penche < -.2 && faim.lPres > faim.lLoin + .05 && faim.langue > .5, 'quand on traîne un fichier, sa bouche s\'ouvre plus grand et plus large à mesure qu\'il approche, les dents de devant paraissent, la langue reste, et il se penche vers lui', faim);
-    /* les dents, une à une (le propriétaire, 30/10/2026 : « on dirait un rectangle ») : tout près, la bouche dessinée
-       grand, d'un coup ; sous les yeux, une rangée de taches blanches côte à côte, séparées d'un jour, arrondies au bout */
+    /* les dents, une à une (le propriétaire, 30/10/2026 : « on dirait un rectangle », puis « les dents manquent sur les
+       côtés ») : tout près, la bouche dessinée grand, d'un coup ; sous les yeux, une rangée d'au moins six taches blanches
+       côte à côte (celles des côtés aussi), séparées d'un jour, arrondies au bout */
     const dents = await repas.evaluate(() => {
       const i = window.blue.ile, e = i.engine, c = e.c, vrai = performance.now; let h = vrai.call(performance); performance.now = () => h;
       try {
@@ -375,7 +376,7 @@ const chk = (c, lb, d) => { if (c) { ok++; console.log('  ✔ ' + lb); } else { 
       for (const a of t) { const r = [a]; for (const b of t) { const z = r[r.length - 1]; if (b.x0 > z.x1 && b.x0 - z.x1 < 12 && Math.abs(b.cy - a.cy) < 14) r.push(b); } if (r.length > rangee.length) rangee = r; }
       return { n: rangee.length, arrondies: rangee.filter(a => a.bout < a.milieu * .8).length, larges: taches.filter(a => a.w >= W * .12).map(a => a.w) };
     });
-    chk(dents.n >= 4 && dents.arrondies >= dents.n - 1, 'tout près, les dents de devant sont des dents : une à une, séparées d\'un jour, arrondies au bout', dents);
+    chk(dents.n >= 6 && dents.arrondies >= dents.n - 2, 'tout près, ses dents sont des dents : une rangée d\'un coin à l\'autre, une à une, séparées d\'un jour, arrondies au bout', dents);
     /* la bouchée et la gorgée : des miettes s'échappent, puis une bosse descend ; un gros fichier, une plus grosse bouchée */
     const bouchee = await repas.evaluate(async () => {
       const i = window.blue.ile, e = i.engine, pause = ms => new Promise(r => setTimeout(r, ms)); i.garder = () => {};
