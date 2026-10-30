@@ -206,6 +206,48 @@ const faux = http.createServer((rq, rs) => {
     const parti = recus.slice(avantQuestion).join('\n');
     chk(recus.length > avantQuestion && !/boire/.test(parti), 'le rappel dit reste sur le poste : la question suivante part vers l\'IA sans lui', { appels: recus.length - avantQuestion, fuite: /boire/.test(parti), r });
 
+    console.log('═══ LES RAPPELS QUI REVIENNENT, ET LEUR LISTE (D8)');
+    const lireRappels = () => JSON.parse(fs.readFileSync(path.join(donnees, 'rappels.json'), 'utf8'));
+    r = await dire('Rappelle-moi tous les lundis à 9h de faire le point');
+    const carteRepete = /Je programme ce rappel/.test(r) && /tous les lundis à 09:00/.test(r);
+    r = await confirmer();
+    const rep = lireRappels().find(x => x.texte === 'faire le point'), d0 = rep && new Date(rep.quand);
+    chk(carteRepete && rep && rep.repete && rep.repete.jours.join() === '1' && d0.getDay() === 1 && d0.getHours() === 9 && d0.getMinutes() === 0 && rep.quand > Date.now() && rep.quand - Date.now() <= 7 * 864e5 + 36e5, 'un rappel qui revient (« tous les lundis à 9h ») : une carte, puis il est gardé avec sa prochaine fois, un lundi à 9 h', { carteRepete, r, rep });
+    r = await dire('Mes rappels');
+    chk(/tous les lundis à 09:00, faire le point/.test(r), '« mes rappels » les liste, avec leur répétition', r);
+    /* son heure, provoquée ici (en essai) : la notification, puis il reste, pour le lundi suivant */
+    const sonnes0 = await app.evaluate(() => global.blueEtat.sonnes.length);
+    const declenche = await app.evaluate((e, id) => !!(global.blueEtat.declencher && global.blueEtat.declencher(id)), rep ? rep.id : '');
+    await page.waitForFunction(() => /Rappel : faire le point/.test(([...document.querySelectorAll('#blueIle .blue-rep')].pop() || {}).textContent || ''), null, { timeout: 8000 }).catch(() => {});
+    const suite = rep && lireRappels().find(x => x.id === rep.id), d1 = suite && new Date(suite.quand), sonnes1 = await app.evaluate(() => global.blueEtat.sonnes.length);
+    const ditRepete = await page.evaluate(() => ([...document.querySelectorAll('#blueIle .blue-rep')].pop() || {}).textContent || '');
+    chk(declenche && suite && d1.getDay() === 1 && d1.getHours() === 9 && suite.quand > rep.quand && suite.quand - rep.quand <= 7 * 864e5 + 36e5 && /Rappel : faire le point/.test(ditRepete) && sonnes1 === sonnes0 + 1, 'à son heure, la notification et Blue qui le dit, puis il reste, pour le lundi suivant', { declenche, avant: rep && rep.quand, suite: suite && suite.quand, ditRepete });
+    r = await dire('Annule le rappel'); r = await confirmer();
+    chk(!!rep && !lireRappels().some(x => x.id === rep.id), 'annulé, il ne revient plus', { r, reste: lireRappels() });
+
+    console.log('═══ LA CONCENTRATION (D8)');
+    const discretDe = () => page.evaluate(() => ({ discret: typeof window.blue.discret === 'function' ? window.blue.discret() : null, mode: window.blue.ile.mode }));
+    r = await dire('Concentre-moi 25 minutes'); await attendre(3500);
+    const conc = lireRappels().filter(x => x.type === 'concentration'), pendantConc = await discretDe();
+    chk(/discret pendant 25 minutes/.test(r) && conc.length === 1 && conc[0].duree === 25 && Math.abs(conc[0].quand - (Date.now() + 25 * 6e4)) < 3e4 && pendantConc.discret === true && pendantConc.mode === 'hidden', '« concentre-moi 25 minutes » : il se cache, discret, et la fin est programmée dans 25 minutes', { r, conc, pendantConc });
+    /* la personne peut l'ouvrir : « mes rappels » ne mêle pas la concentration aux rappels ; « combien de temps reste-t-il ? » */
+    await page.evaluate(() => window.blue.ouvrir()); await attendre(600);
+    const listeConc = await dire('Mes rappels'), reste = await dire('Combien de temps reste-t-il ?');
+    chk(!/concentration/i.test(listeConc) && /Encore 2[45] minutes de concentration/.test(reste), 'pendant ce temps : « mes rappels » ne la mêle pas aux rappels, et il dit le temps qui reste', { listeConc, reste });
+    /* un signal pendant la concentration attend ; à la fin, il félicite, puis le dit */
+    await page.evaluate(() => { window.blue.fermer(); window.blue.signaler('Un message gardé pendant la concentration.'); }); await attendre(2500);
+    const garde = await page.evaluate(() => [...document.querySelectorAll('#blueIle .blue-rep')].some(x => /gardé pendant la concentration/.test(x.textContent)));
+    const finie = await app.evaluate((e, id) => !!(global.blueEtat.declencher && global.blueEtat.declencher(id)), conc[0] ? conc[0].id : '');
+    await page.waitForFunction(() => [...document.querySelectorAll('#blueIle .blue-rep')].some(x => /gardé pendant la concentration/.test(x.textContent)), null, { timeout: 10000 }).catch(() => {});
+    const fin = await page.evaluate(() => { const l = [...document.querySelectorAll('#blueIle .blue-rep')].map(x => x.textContent); return { bravo: l.findIndex(t => /^Bravo : 25 minutes de concentration/.test(t)), garde: l.findIndex(t => /gardé pendant la concentration/.test(t)), encore: [...document.querySelectorAll('#blueIle [data-demander]')].map(b => b.dataset.demander).pop() || '' }; });
+    const apresConc = await discretDe();
+    chk(!garde && finie && fin.bravo >= 0 && fin.garde > fin.bravo && /Concentre-moi 25 minutes/.test(fin.encore) && apresConc.discret === false && apresConc.mode === 'expanded' && !lireRappels().some(x => x.type === 'concentration'), 'à la fin, il sort et félicite (« Encore 25 minutes » à portée de clic), puis dit ce qui attendait', { garde, finie, fin, apresConc });
+    r = await dire('Concentre-moi 10 minutes'); await attendre(3000);
+    await page.evaluate(() => window.blue.ouvrir()); await attendre(600);
+    r = await dire('Arrête la concentration');
+    const arretConc = await discretDe();
+    chk(/j'arrête la concentration/.test(r) && !lireRappels().some(x => x.type === 'concentration') && arretConc.discret === false, '« arrête la concentration » : la fin n\'est plus programmée, et il n\'est plus discret', { r, arretConc });
+
     console.log('═══ OUVRIR');
     r = await dire('Ouvre Wazuh');
     const ouverts = await app.evaluate(() => global.blueEtat.ouverts);

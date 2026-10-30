@@ -42,6 +42,8 @@ if (process.platform === 'linux') app.commandLine.appendSwitch('enable-transpare
 
 /* l'état, lisible par les essais (blueEtat) */
 const etat = global.blueEtat = { traverse: true, ouverts: [], sonnes: [], raccourci: false };
+/* en essai seulement : faire sonner un rappel tout de suite, sans attendre son heure */
+if (ESSAI) etat.declencher = id => { const r = rappels.find(x => x.id === id); if (r) { clearTimeout(minuteries.get(id)); sonner(r); } return !!r; };
 
 /* ---- la configuration ---- */
 const DONNEES = () => app.getPath('userData');
@@ -233,26 +235,45 @@ repondre('fichiers:ouvrir', (e, id) => ouvrirFichier(chemin(id)));
 /* un fichier déposé sur Blue : la personne l'a choisi, il s'ouvre avec son application */
 repondre('depot:ouvrir', (e, abs) => { if (typeof abs !== 'string' || !path.isAbsolute(abs)) throw new Error('fichier refusé'); return ouvrirFichier(abs); });
 
-/* ---- les rappels ---- */
+/* ---- les rappels ----
+   Un rappel peut revenir (D8) : `repete` { jours (0 dimanche … 6 samedi), h, m } ;
+   après sa notification, il reste, pour la prochaine fois. Manqué pendant que
+   l'ordinateur dormait, il sonne une fois en retard, puis reprend son rythme.
+   La fin d'une concentration (D8) est un rappel aussi : `type` « concentration »,
+   `duree` en minutes (de 1 à 240), sans répétition. */
 const F_RAPPELS = () => path.join(DONNEES(), 'rappels.json');
 let rappels = [];
 const minuteries = new Map();
+const repeteValide = x => !!x && Array.isArray(x.jours) && x.jours.length >= 1 && x.jours.length <= 7 && x.jours.every(j => Number.isInteger(j) && j >= 0 && j <= 6) && new Set(x.jours).size === x.jours.length && Number.isInteger(x.h) && x.h >= 0 && x.h < 24 && Number.isInteger(x.m) && x.m >= 0 && x.m < 60;
+/* la prochaine fois après `apres` : le premier des jours voulus, à l'heure dite (l'heure locale, changement d'heure compris) */
+function prochaine(x, apres) {
+  const d = new Date(apres); d.setHours(x.h, x.m, 0, 0);
+  for (let i = 0; i < 9; i++) { if (x.jours.includes(d.getDay()) && d.getTime() > apres) return d.getTime(); d.setDate(d.getDate() + 1); d.setHours(x.h, x.m, 0, 0); }
+  return null;
+}
 function planifier(r) {
   clearTimeout(minuteries.get(r.id));
   const d = Math.min(Math.max(0, r.quand - Date.now()), 2147483647);
   minuteries.set(r.id, setTimeout(() => (r.quand - Date.now() > 1000 ? planifier(r) : sonner(r)), d));
 }
 function sonner(r) {
-  rappels = rappels.filter(x => x.id !== r.id); ecrireJson(F_RAPPELS(), rappels); minuteries.delete(r.id);
   const retard = Date.now() - r.quand > 60000;
+  minuteries.delete(r.id);
+  if (r.repete) { r.quand = prochaine(r.repete, Math.max(Date.now(), r.quand) + 1000); ecrireJson(F_RAPPELS(), rappels); planifier(r); }
+  else { rappels = rappels.filter(x => x.id !== r.id); ecrireJson(F_RAPPELS(), rappels); }
   etat.sonnes.push(r);
   if (Notification.isSupported()) new Notification({ title: 'Blue', body: (retard ? '(en retard) ' : '') + r.texte, silent: false }).show();
   if (win) win.webContents.send('rappel', Object.assign({ retard: retard }, r));
 }
 repondre('rappels:programmer', (e, r) => {
-  const quand = +(r && r.quand), texte = String(r && r.texte || '').trim();
+  const texte = String(r && r.texte || '').trim(), repete = r && r.repete ? { jours: r.repete.jours, h: r.repete.h, m: r.repete.m } : null;
+  if (repete && !repeteValide(repete)) throw new Error('rappel refusé');
+  const conc = !!(r && r.type), duree = conc ? +r.duree : 0;
+  if (conc && (r.type !== 'concentration' || repete || !Number.isInteger(duree) || duree < 1 || duree > 240)) throw new Error('rappel refusé');
+  /* un rappel qui revient : sa première fois se calcule ici */
+  const quand = repete ? prochaine(repete, Date.now()) : +(r && r.quand);
   if (!(quand > Date.now() - 5000 && quand < Date.now() + 366 * 864e5) || !texte || texte.length > 300) throw new Error('rappel refusé');
-  const x = { id: Date.now().toString(36) + Math.random().toString(36).slice(2, 6), quand: quand, texte: texte };
+  const x = { id: Date.now().toString(36) + Math.random().toString(36).slice(2, 6), quand: quand, texte: texte }; if (repete) x.repete = repete; if (conc) { x.type = 'concentration'; x.duree = duree; }
   rappels.push(x); ecrireJson(F_RAPPELS(), rappels); planifier(x); return x;
 });
 repondre('rappels:lister', () => rappels.slice().sort((a, b) => a.quand - b.quand));
@@ -296,7 +317,7 @@ else {
     if (process.platform === 'darwin' && app.dock) app.dock.hide();
     /* Windows n'affiche les notifications que d'une application qui porte un identifiant */
     if (process.platform === 'win32') app.setAppUserModelId('fr.blue.bureau');
-    rappels = lireJson(F_RAPPELS(), []).filter(r => r && r.id && r.quand && r.texte); rappels.forEach(planifier);
+    rappels = lireJson(F_RAPPELS(), []).filter(r => r && r.id && r.quand && r.texte && (!r.repete || repeteValide(r.repete))); rappels.forEach(planifier);
     creer();
     try { icone(); } catch (e) { }
     const c = config();

@@ -487,8 +487,9 @@ const chk = (c, lb, d) => { if (c) { ok++; console.log('  ✔ ' + lb); } else { 
     /* le bouton de l'en-tête ouvre le menu : la couleur, les pétales, la forme, les yeux ; pas de taille (le propriétaire : « on ne modifie pas la taille ») */
     const menu = await perso.evaluate(() => {
       const b = document.querySelector('#blueIle [data-r="reglages"]'); if (!b) return { bouton: false };
-      b.click(); const i = window.blue.ile, lignes = [...document.querySelectorAll('#blueIle .blue-regl-l')].map(l => l.querySelector('[data-regle]').dataset.regle);
-      return { bouton: true, vue: i.view, lignes, presses: [...document.querySelectorAll('#blueIle [data-regle][aria-pressed="true"]')].map(x => x.dataset.val), taille: !!document.querySelector('#blueIle [data-regle="taille"]') };
+      /* la ligne « Voix » dépend des voix du poste (vérifiée plus bas, D8) */
+      b.click(); const i = window.blue.ile, lignes = [...document.querySelectorAll('#blueIle .blue-regl-l')].map(l => l.querySelector('[data-regle]').dataset.regle).filter(k => k !== 'voix');
+      return { bouton: true, vue: i.view, lignes, presses: [...document.querySelectorAll('#blueIle [data-regle]:not([data-regle="voix"])[aria-pressed="true"]')].map(x => x.dataset.val), taille: !!document.querySelector('#blueIle [data-regle="taille"]') };
     });
     chk(menu.bouton && menu.vue === 'reglages' && menu.lignes.join() === 'couleur,petales,forme,yeux,sons,annonce' && menu.presses.join() === 'bleu,or,rond,normaux,coupes,carillon' && !menu.taille, 'le bouton « Personnaliser » ouvre ses choix : couleur, pétales, forme, yeux, sons, annonce (pas de taille ; l\'accessoire seulement en saison)', menu);
     /* dessiné grand, d'un coup, dans une pose figée (ni clignement, ni rebond, ni souffle, ni nageoire qui bat) :
@@ -753,6 +754,70 @@ const chk = (c, lb, d) => { if (c) { ok++; console.log('  ✔ ' + lb); } else { 
     const ordre = await pro.evaluate(() => [...document.querySelectorAll('#blueIle .blue-rep')].map(x => x.textContent).filter(t => /quatrième alerte|pingouins sur la banquise/.test(t)).map(t => /alerte/.test(t) ? 'signal' : 'modèle'));
     chk(attenteModele.arret && !attenteModele.vu && ordre.join() === 'modèle,signal', 'pendant qu\'il attend le modèle (« Arrêter »), un signal ne coupe pas l\'attente : il vient après la réponse', { attenteModele, ordre });
     await pro.context().close();
+
+    console.log('═══ DISCRET, LE TEMPS D\'UNE CONCENTRATION (D8, horloge simulée)');
+    const dis = await (await browser.newContext({ viewport: { width: 1440, height: 900 }, timezoneId: 'UTC' })).newPage(); dis.setDefaultTimeout(8000);
+    dis.on('pageerror', e => errs.push(String(e.message).slice(0, 200)));
+    await dis.clock.install({ time: new Date('2026-10-30T14:00:00Z') });
+    await dis.addInitScript(() => sessionStorage.setItem('atelier.blue.coucou', '1'));
+    await dis.goto(BASE + 'demo/', { waitUntil: 'load' });
+    const dis1 = await dis.evaluate(() => { const b = window.blue, ok = typeof b.discret === 'function'; if (ok) b.discret(true); b.signaler('Pendant la discrétion.'); return { ok, discret: ok && b.discret(), coups: b.ile.cogneD }; });
+    /* deux minutes et demie : caché, il aurait cogné derrière le bord (vers 30 s) */
+    await dis.clock.runFor(150000);
+    const dis2 = await dis.evaluate(() => { const i = window.blue.ile; return { mode: i.mode, coups: i.cogneD, vu: [...document.querySelectorAll('#blueIle .blue-rep')].some(x => /Pendant la discrétion/.test(x.textContent)) }; });
+    /* le retour sur l'onglet après onze minutes : pas de sursaut, il ne sort pas */
+    await dis.evaluate(() => { Object.defineProperty(document, 'hidden', { configurable: true, get: () => true }); document.dispatchEvent(new Event('visibilitychange')); });
+    await dis.clock.runFor(660000);
+    const dis3 = await dis.evaluate(() => { Object.defineProperty(document, 'hidden', { configurable: true, get: () => false }); document.dispatchEvent(new Event('visibilitychange')); const i = window.blue.ile; return { mode: i.mode, face: (i.face || 0) > performance.now() }; });
+    chk(dis1.ok && dis1.discret === true && dis2.mode === 'hidden' && dis2.coups === dis1.coups && !dis2.vu && dis3.mode === 'hidden' && !dis3.face, 'discret : caché, il ne cogne plus derrière le bord, ne sort pas au retour sur l\'onglet, et un signal attend', { dis1, dis2, dis3 });
+    await dis.evaluate(() => { if (typeof window.blue.discret === 'function') window.blue.discret(false); }); await dis.clock.runFor(4000);
+    const dis4 = await dis.evaluate(() => ({ mode: window.blue.ile.mode, vu: [...document.querySelectorAll('#blueIle .blue-rep')].some(x => /Pendant la discrétion/.test(x.textContent)) }));
+    chk(dis1.ok && dis4.vu && dis4.mode === 'expanded', 'puis, la discrétion finie, le signal gardé vient', dis4);
+    await dis.context().close();
+
+    console.log('═══ LA VOIX (D8)');
+    const vx = await (await browser.newContext({ viewport: { width: 1440, height: 900 } })).newPage(); vx.setDefaultTimeout(8000);
+    vx.on('pageerror', e => errs.push(String(e.message).slice(0, 200)));
+    /* une synthèse simulée (la CI n'a pas de voix) : une voix distante et une voix du poste ; elle note ce qu'elle dit,
+       et donne un mot toutes les 160 ms pendant une seconde */
+    await vx.addInitScript(() => {
+      sessionStorage.setItem('atelier.blue.coucou', '1');
+      const dits = window.DITS = [], ecouteurs = [], voix = [{ name: 'Distante', lang: 'fr-FR', localService: false }, { name: 'Locale', lang: 'fr-FR', localService: true }];
+      const s = {
+        getVoices: () => voix.slice(), cancel() { dits.push({ annule: true }); }, speaking: false, pending: false,
+        speak(u) { dits.push({ t: u.text, voix: u.voice && u.voice.name, lang: u.lang }); let n = 0; const iv = setInterval(() => { if (u.onboundary) u.onboundary({ charIndex: n }); if (++n >= 6) { clearInterval(iv); if (u.onend) u.onend({}); } }, 160); },
+        addEventListener(t, f) { if (t === 'voiceschanged') ecouteurs.push(f); }, removeEventListener() {}
+      };
+      window.CHANGER_VOIX = l => { voix.length = 0; l.forEach(v => voix.push(v)); ecouteurs.forEach(f => f()); };
+      Object.defineProperty(window, 'speechSynthesis', { configurable: true, value: s });
+      window.SpeechSynthesisUtterance = function (t) { this.text = t; };
+    });
+    await vx.goto(BASE + 'demo/', { waitUntil: 'load' }); await vx.evaluate(() => { window.blue.etats.pinned = true; window.blue.ouvrir(); }); await vx.waitForTimeout(500);
+    const muette = await vx.evaluate(async () => { window.blue.dire('Bonjour, je suis là.'); await new Promise(r => setTimeout(r, 2000)); return { dits: window.DITS.filter(d => d.t).length, ligne: !!document.querySelector('#blueIle [data-regle="voix"]'), reglage: window.blue.reglages().voix }; });
+    chk(muette.ligne && muette.reglage === 'muette' && muette.dits === 0, 'la voix : muette par défaut, et une ligne « Voix » dans « Personnaliser » quand le poste a une voix', muette);
+    const haute = await vx.evaluate(async () => {
+      window.blue.regler({ voix: 'haute' }); window.DITS.length = 0; window.blue.dire('Voici la réponse.');
+      const e = window.blue.ile.engine; let bouche = 0; const t0 = performance.now();
+      while (performance.now() - t0 < 2600) { if (e.voixHaute) bouche = Math.max(bouche, e.bouche.o); await new Promise(r => setTimeout(r, 20)); }
+      return { dits: window.DITS.filter(d => d.t), bouche: +bouche.toFixed(2) };
+    });
+    chk(haute.dits.length === 1 && haute.dits[0].t === 'Voici la réponse.' && haute.dits[0].voix === 'Locale' && /^fr/.test(haute.dits[0].lang || ''), 'à voix haute, chaque réponse est lue une fois, par une voix du poste (jamais une voix distante, qui enverrait le texte)', haute.dits);
+    chk(haute.bouche > .15, 'à voix haute, sa bouche s\'ouvre sur les mots dits', { bouche: haute.bouche });
+    /* pendant qu'il lit, une nouvelle question : il se tait aussitôt, avant même de répondre */
+    await vx.evaluate(() => { window.DITS.length = 0; window.blue.dire('Une réponse qui se lit encore.'); });
+    const parlait = await vx.waitForFunction(() => window.blue.ile.engine.voixHaute, null, { timeout: 5000 }).then(() => true, () => false);
+    const avantQ = await vx.evaluate(() => window.DITS.length);
+    await vx.fill('#blueQ', 'Quelle est la valeur totale ?'); await vx.press('#blueQ', 'Enter');
+    const tait = await vx.evaluate(n => ({ annule: window.DITS.slice(n).some(d => d.annule), parle: window.blue.ile.engine.voixHaute, repondu: window.DITS.slice(n).some(d => d.t) }), avantQ);
+    chk(parlait && tait.annule && !tait.parle && !tait.repondu, 'une nouvelle question le fait taire aussitôt', Object.assign({ parlait }, tait));
+    /* la voix du poste disparaît (il ne reste qu'une voix distante) : réglé « à voix haute », il ne dit plus rien, et la ligne part */
+    const sansVoix = await vx.evaluate(async () => {
+      const ligneAvant = !!document.querySelector('#blueIle [data-regle="voix"]');
+      window.CHANGER_VOIX([{ name: 'Distante', lang: 'fr-FR', localService: false }]); await new Promise(r => setTimeout(r, 1500)); window.DITS.length = 0; window.blue.dire('Encore une réponse.'); await new Promise(r => setTimeout(r, 2000));
+      return { ligneAvant, reglage: window.blue.reglages().voix, dits: window.DITS.filter(d => d.t).length, ligne: !!document.querySelector('#blueIle [data-regle="voix"]') };
+    });
+    chk(sansVoix.ligneAvant && sansVoix.reglage === 'haute' && sansVoix.dits === 0 && !sansVoix.ligne, 'sans voix du poste (seulement une voix distante), réglé « à voix haute », il ne dit rien, et la ligne « Voix » part', sansVoix);
+    await vx.context().close();
 
     console.log('═══ LE CONTEXTE : LE SOIR, LE RETOUR (horloge simulée)');
     /* le soir, il s'endort après 45 s sans geste ; l'après-midi, il est encore éveillé */

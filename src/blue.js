@@ -84,6 +84,7 @@
     personnaliser: 'Personnaliser {nom}',
     parDefaut: 'Par défaut',
     ecouter: 'Écouter',
+    voixEssai: 'Je lirai mes réponses à voix haute.',
     /* Annuler et le journal (D5) */
     annulerReste: 'Annuler · {s} s',
     rienAnnuler: 'Il n\'y a rien à annuler : je ne peux défaire une action que dans les 30 secondes qui la suivent.',
@@ -106,7 +107,8 @@
       bleu: 'Bleu', turquoise: 'Turquoise', vert: 'Vert', violet: 'Violet', rose: 'Rose', rouge: 'Rouge',
       or: 'Or', corail: 'Corail', menthe: 'Menthe', ciel: 'Ciel',
       rond: 'Rond', ovale: 'Ovale', large: 'Large', normaux: 'Normaux', grands: 'Grands',
-      coupes: 'Coupés', actives: 'Activés', carillon: 'Carillon', fichier: 'Mon fichier…', porte: 'Porté', enleve: 'Enlevé'
+      coupes: 'Coupés', actives: 'Activés', carillon: 'Carillon', fichier: 'Mon fichier…', porte: 'Porté', enleve: 'Enlevé',
+      voix: 'Voix', muette: 'Muette', haute: 'À voix haute'
     }
   };
 
@@ -329,13 +331,15 @@
        un fichier de la personne) ; l'accessoire de la saison, s'il y en a un */
     sons: { coupes: 0, actives: 1 },
     annonce: { carillon: 0, fichier: 1 },
+    /* D8 : lire ses réponses à voix haute, muette par défaut */
+    voix: { muette: 0, haute: 1 },
     accessoire: { porte: 1, enleve: 0 }
   };
   /* les couleurs des pastilles : la peau et les pétales de l'image (clair, moyen, sombre), tournées comme eux */
   const PASTILLES = { couleur: ['120,170,250', '44,85,196', '16,32,110'], petales: ['255,238,150', '250,207,47', '226,150,24'] };
   const PERSO = C.personnaliser !== false, FIXE = PERSO && C.personnaliser && typeof C.personnaliser === 'object' ? C.personnaliser : {};
   const choixPermis = (k, v) => !!CHOIX[k] && typeof v === 'string' && Object.prototype.hasOwnProperty.call(CHOIX[k], v);
-  const REG_DEFAUT = { couleur: 'bleu', petales: 'or', forme: 'rond', yeux: 'normaux', sons: 'coupes', annonce: 'carillon', accessoire: 'porte' }, REG = Object.assign({}, REG_DEFAUT);
+  const REG_DEFAUT = { couleur: 'bleu', petales: 'or', forme: 'rond', yeux: 'normaux', sons: 'coupes', annonce: 'carillon', voix: 'muette', accessoire: 'porte' }, REG = Object.assign({}, REG_DEFAUT);
   if (PERSO) { let m = null; try { m = JSON.parse(localStorage.getItem(cle('reglages')) || 'null'); } catch (e) { } if (m) for (const k in REG) if (choixPermis(k, m[k])) REG[k] = m[k]; }
   for (const k in REG) if (choixPermis(k, FIXE[k])) REG[k] = FIXE[k];
   /* ce que la personne peut encore choisir : ni menu fermé, ni valeur fixée par l'hôte */
@@ -411,6 +415,34 @@
   ecoute(document, 'pointerdown', ouvrirSon, true); ecoute(document, 'keydown', ouvrirSon, true);
   NETTOYER.push(() => { if (AC) { AC.close().catch(() => {}); AC = null; } });
 
+  /* ---- la voix (D8) ----
+     Il lit ses réponses à voix haute si la personne le choisit dans
+     « Personnaliser » (muette par défaut), avec une voix française du poste :
+     une voix distante (`localService` faux : le texte partirait vers un
+     service) n'est jamais prise, et sans voix du poste la ligne « Voix » n'est
+     pas offerte. Sa bouche s'ouvre sur les mots dits ; une nouvelle question,
+     « Arrêter », « Nouvelle discussion » ou l'île repliée le font taire. */
+  const SYNTHESE = typeof speechSynthesis !== 'undefined' && typeof SpeechSynthesisUtterance !== 'undefined' ? speechSynthesis : null;
+  function voixLocale() {
+    let l = []; try { l = SYNTHESE ? SYNTHESE.getVoices() || [] : []; } catch (e) { }
+    const fr = l.filter(v => v && v.localService && /^fr([-_]|$)/i.test(v.lang || ''));
+    return fr.find(v => /^fr[-_]fr$/i.test(v.lang)) || fr[0] || null;
+  }
+  function taire() { island.engine.voixHaute = false; if (SYNTHESE) try { SYNTHESE.cancel(); } catch (e) { } }
+  function lire(texte) {
+    const v = REG.voix === 'haute' && texte ? voixLocale() : null; if (!v) return false;
+    taire();
+    const u = new SpeechSynthesisUtterance(texte), e = island.engine; u.voice = v; u.lang = v.lang || 'fr-FR'; u.rate = 1.05; u.pitch = 1.15;
+    u.onboundary = () => { e.syllabe = e.now(); island.reveiller(); };
+    u.onend = u.onerror = () => { e.voixHaute = false; };
+    e.voixHaute = true; e.syllabe = e.now(); island.reveiller();
+    try { SYNTHESE.speak(u); } catch (x) { e.voixHaute = false; return false; }
+    return true;
+  }
+  /* les voix du poste arrivent après le chargement : la ligne « Voix » paraît (ou part) avec elles */
+  if (SYNTHESE && SYNTHESE.addEventListener) ecoute(SYNTHESE, 'voiceschanged', () => construireReglages());
+  NETTOYER.push(() => { if (SYNTHESE) try { SYNTHESE.cancel(); } catch (e) { } });
+
   /* ---- l'accessoire de la saison (D4) ----
      `accessoires: [{ image, du: '12-01', au: '01-06', x, y, largeur, devant }]` :
      une image posée sur sa tête pendant sa période (mois-jour, l'année passe
@@ -483,7 +515,7 @@
          les sourcils (y monte ou s'abaisse, r pivote), lissés vers une cible par état */
       this.bouche = { o: 0, c: 0, l: 1, e: 1, d: 0, lx: 0, ly: 0, lg: 1, dl: 0 }; this.sourcil = { y: 0, r: 0, a: 0, x: 0 }; this.paupiere = 1;
       /* la paupière inclinée (a : jusqu'où elle descend, s : +1 plus bas côté tempe, triste ; -1 plus bas côté nez, fâché) */
-      this.lid = { a: 0, s: 1 }; this.parle = false;
+      this.lid = { a: 0, s: 1 }; this.parle = false; this.voixHaute = false; this.syllabe = -9;
       /* les joues gonflées quand il mâche la bouche pleine (g gauche, d droite, de 0 à 1) et la bouche qui va de l'une à l'autre */
       this.joues = { g: 0, d: 0 }; this.boucheX = 0;
       /* le repas (D1) : la faim (0 à 1 : la bouche s'ouvre à mesure qu'un fichier
@@ -715,7 +747,9 @@
       /* la tête suit la mâchoire, un rien */
       this.mache = machant && vif ? Math.sin(t * Math.PI * 2 * 2.2) * .012 : 0;
       if (this.closedUntil > t && !sleeping) { cb.o = Math.max(cb.o, .9); cb.l = .8; }
-      /* elle s'ouvre à chaque groupe de mots qui s'écrit, et se referme entre eux */
+      /* à voix haute (D8), elle s'ouvre sur chaque mot dit et se referme entre eux ; quand il écrit, elle ne bouge pas */
+      if (this.voixHaute && !sleeping && !machant) { const q = t - this.syllabe; if (q >= 0 && q < .24) { cb.o = Math.max(cb.o, .4 * Math.sin(Math.PI * q / .24)); cb.l = Math.max(cb.l, .92); } }
+      /* les sourcils suivent un peu le clignement */
       cs.y += (1 - this.open) * 3;
       const k3 = 1 - Math.pow(.0005, dt), k4 = 1 - Math.pow(.002, dt);
       for (const p in cb) this.bouche[p] += (cb[p] - this.bouche[p]) * k3;
@@ -1046,7 +1080,7 @@
       this.updateTargets(); this.render();
     },
     expand(v) { this.view = v; FSM.forceHome(); this.updateTargets(); this.render(); },
-    collapse() { FSM.forcePetit(); },
+    collapse() { taire(); FSM.forcePetit(); },
     updateTargets() {
       const s = islandSize(this.mode, this.view, chatCount()), grow = s.w > this.w.target || s.h > this.h.target;
       if (grow) { this.w.springTo(s.w); this.h.springTo(s.h); } else { this.w.curveTowards(s.w); this.h.curveTowards(s.h); }
@@ -1278,7 +1312,7 @@
   let SON_ENTREE = null, SON_MOT = null;
   function construireReglages() {
     /* l'accessoire n'a sa ligne que pendant sa saison */
-    const lignes = Object.keys(CHOIX).filter(libre).filter(k => k !== 'accessoire' || accessoireDuJour()).map(k => {
+    const lignes = Object.keys(CHOIX).filter(libre).filter(k => k !== 'accessoire' || accessoireDuJour()).filter(k => k !== 'voix' || voixLocale()).map(k => {
       const n = T.reglage[k] || k, nom = v => E(T.reglage[v] || v);
       let btns = Object.keys(CHOIX[k]).map(v => PASTILLES[k]
         ? '<button type="button" class="blue-ton" data-regle="' + k + '" data-val="' + v + '" aria-label="' + nom(v) + '" title="' + nom(v) + '"></button>'
@@ -1324,6 +1358,8 @@
       /* activer les sons, ou changer l'annonce, au menu, se fait entendre aussitôt */
       if (entendre && o.sons === 'actives' && REG.sons === 'actives') son('bulle');
       if (entendre && o.annonce && REG.annonce === o.annonce) sonner(true);
+      /* la voix : muette, il se tait ; choisie au menu, il dit une phrase */
+      if (REG.voix !== 'haute') taire(); else if (entendre && o.voix === 'haute') lire(T.voixEssai);
     }
     return Object.assign({}, REG);
   }
@@ -1363,7 +1399,7 @@
   let cogneT = 0;
   const prochainCoup = () => { clearTimeout(cogneT); cogneT = setTimeout(cogner, island.cogneD * (.75 + Math.random() * .75)); };
   function cogner() {
-    if (!(island.mode !== 'hidden' || island.inside || calme() || island.engine.state !== 'idle')) {
+    if (!(island.mode !== 'hidden' || island.inside || calme() || DISCRET || island.engine.state !== 'idle')) {
       island.cogne = true; island.h.springTo(LEVRE + 12, .2, .4);
       setTimeout(() => { island.h.springTo(LEVRE, .4, .5); island.cogne = false; }, 240);
       island.cogneD = Math.min(600000, island.cogneD * 1.6);
@@ -1435,7 +1471,7 @@
   let partiT = 0;
   ecoute(document, 'visibilitychange', () => {
     if (document.hidden) { partiT = Date.now(); return; }
-    if (!partiT || Date.now() - partiT < 600000 || calme()) return;
+    if (!partiT || Date.now() - partiT < 600000 || calme() || DISCRET) return;
     partiT = 0; activite(); if (island.mode === 'hidden') FSM.reveal();
     const e = island.engine; e.emote('surprised'); island.face = performance.now() + 2600; island.reveiller();
   });
@@ -1451,7 +1487,7 @@
      signal est privé par défaut (des données de l'hôte) : il ne part pas vers
      l'IA avec les échanges. */
   const SIGNAUX = []; let signalT = 0;
-  const aLaParole = () => { const e = island.engine; return FSM.state === 'coucou' || e.parle || e.state === 'thinking' || R.send.classList.contains('arret') || (island.mode === 'expanded' && island.view === 'uploading'); };
+  const aLaParole = () => { const e = island.engine; return DISCRET || FSM.state === 'coucou' || e.parle || e.state === 'thinking' || R.send.classList.contains('arret') || (island.mode === 'expanded' && island.view === 'uploading'); };
   const occupee = () => {
     const a = document.activeElement;
     return island.engine.concentre || (island.mode === 'expanded' && /^(choose|reglages)$/.test(island.view)) || (!!a && (/^(INPUT|TEXTAREA|SELECT)$/.test(a.tagName) || a.isContentEditable) && Date.now() - dernier < 3000);
@@ -1459,7 +1495,8 @@
   function signaler(o) {
     o = typeof o === 'string' ? { texte: o } : (o || {}); const texte = String(o.texte || '').trim(); if (!texte || DETRUIT) return false;
     const gestes = (Array.isArray(o.gestes) ? o.gestes : []).map(g => Array.isArray(g) ? g : g && [g.libelle, g.url || null, null, g.demander || null]).filter(g => g && g[0]);
-    SIGNAUX.push({ texte: texte.slice(0, 600), gestes: gestes, prive: o.prive !== false, ton: o.ton || null, t: Date.now() });
+    /* `devant` : il passe avant ceux qui attendent (la fin d'une concentration, avant ce qu'elle a gardé) */
+    SIGNAUX[o.devant ? 'unshift' : 'push']({ texte: texte.slice(0, 600), gestes: gestes, prive: o.prive !== false, ton: o.ton || null, t: Date.now() });
     if (!signalT) livrer(); return true;
   }
   function livrer() {
@@ -1471,6 +1508,19 @@
     if (SIGNAUX.length) signalT = setTimeout(livrer, 2500);
   }
   NETTOYER.push(() => clearTimeout(signalT));
+  /* discret (D8) : le temps d'une concentration, l'hôte le fait se cacher ; il
+     ne cogne plus derrière le bord, ne sort plus au retour sur l'onglet, et les
+     signaux attendent la fin (ils viennent alors, l'un après l'autre). La
+     personne peut toujours l'ouvrir et lui parler. */
+  let DISCRET = false;
+  function discret(oui) {
+    if (oui === undefined) return DISCRET;
+    oui = !!oui; if (oui === DISCRET || DETRUIT) return DISCRET;
+    DISCRET = oui;
+    if (oui) { taire(); FSM.forceHidden(); }
+    else if (SIGNAUX.length && !signalT) livrer();
+    return DISCRET;
+  }
   /* une tâche finie (un fichier produit, un import fait) : il sort et saute ;
      l'hôte l'appelle (`blue.terminer(message)`), ou nomme un événement qu'il
      émet déjà (`evenementFini`, filtré par `filtreFini(detail)`) */
@@ -1513,8 +1563,8 @@
      pas ; ce qu'un outil a fait (agir, noter, recharger) se dit toujours.
      ENVOI : l'appel au modèle en cours, qu'on peut interrompre. */
   let TOUR = 0, ENVOI = null;
-  const prendre = () => ++TOUR;
-  function couper() { TOUR++; if (ENVOI) { ENVOI.abort(); ENVOI = null; } island.engine.parle = false; penser(false); }
+  const prendre = () => { taire(); return ++TOUR; };
+  function couper() { taire(); TOUR++; if (ENVOI) { ENVOI.abort(); ENVOI = null; } island.engine.parle = false; penser(false); }
   /* une ligne de Blue posée sans être écrite mot à mot, gardée hors des échanges envoyés */
   function ligne(t) { reponseDom(t); R.dire.textContent = t; JOURNAL.push({ k: 'a', t: t, g: [], p: 1 }); R.log.scrollTop = R.log.scrollHeight; island.updateTargets(); sauver(); }
   function arreter() { couper(); ligne(T.arrete); }
@@ -1609,7 +1659,7 @@
         if (i < mots.length) { setTimeout(suite, calme() ? 5 : 28 + Math.random() * 40); return; }
         island.engine.parle = false;
         poserGestes(r, gestes);
-        chatMsgs.push('a'); JOURNAL.push(prive ? { k: 'a', t: text, g: gestes || [], p: 1 } : { k: 'a', t: text, g: gestes || [] }); penser(false); island.updateTargets(); exprimer(ton); R.dire.textContent = text; majNeuf();
+        chatMsgs.push('a'); JOURNAL.push(prive ? { k: 'a', t: text, g: gestes || [], p: 1 } : { k: 'a', t: text, g: gestes || [] }); penser(false); island.updateTargets(); exprimer(ton); R.dire.textContent = text; lire(text); majNeuf();
         if (apres) setTimeout(() => { if (vivant()) apres(r); }, calme() ? 0 : 500);
       };
       suite();
@@ -2186,6 +2236,8 @@
     sonner() { return sonner(); },
     /* un événement de l'hôte, que Blue vient dire (D7) */
     signaler: signaler,
+    /* discret le temps d'une concentration (D8) : discret(true), discret(false) ; discret() dit où il en est */
+    discret: discret,
     /* le démontage : l'île, la bande d'éveil et le halo quittent la page, les
        écouteurs et minuteries de Blue s'arrêtent, et Blue.monter() peut
        reposer une île neuve (une application d'une seule page qui change de

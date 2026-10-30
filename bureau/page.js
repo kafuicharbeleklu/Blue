@@ -8,7 +8,10 @@
      corbeille ; toute écriture passe par une carte à cocher, et ce qu'il lit
      reste sur le poste (privé) ;
    - les rappels : « rappelle-moi dans 10 minutes de… », « à 15h30 »,
-     « demain à 9h » ; une notification du système à l'heure, puis Blue le dit ;
+     « demain à 9h », « tous les lundis à 9h » ; une notification du système
+     à l'heure, puis Blue le dit ;
+   - la concentration : « concentre-moi 25 minutes » ; Blue se fait discret,
+     puis vient féliciter ;
    - un fichier déposé sur lui s'ouvre avec son application ;
    - discuter, avec l'IA si une clé est posée (le relais du processus
      principal) ; les noms de fichiers partent masqués. */
@@ -254,38 +257,118 @@
     return null;
   }
   const lisible = ms => new Date(ms).toLocaleString('fr-FR', { weekday: 'long', hour: '2-digit', minute: '2-digit' });
-  function carteRappel(ctx, q, texte) {
+  /* un rappel qui revient (D8) : « tous les jours », « chaque lundi », « tous les lundis et jeudis », « en semaine »,
+     « le week-end », avec son heure (« à 9h ») ; les jours vont de 0 (dimanche) à 6. Le processus principal calcule
+     chaque prochaine fois. */
+  const JOURS = ['dimanche', 'lundi', 'mardi', 'mercredi', 'jeudi', 'vendredi', 'samedi'];
+  const sansS = t => plat(t).split(' ').map(m => m.length > 3 ? m.replace(/s$/, '') : m).join(' ');
+  function repetition(t) {
+    const P = sansS(t);
+    /* « tous les jours ouvrés » d'abord : ce n'est pas « tous les jours » */
+    if (/ (en semaine|du lundi au vendredi|jour de semaine|jour ouvre|jour ouvrable) /.test(P)) return [1, 2, 3, 4, 5];
+    if (/ (le week end|chaque week end|tou les week end|le weekend|chaque weekend|tou les weekend) /.test(P)) return [0, 6];
+    if (/ (tou les jour|chaque jour|tou les matin|chaque matin|tou les soir|chaque soir|quotidiennement) /.test(P)) return [0, 1, 2, 3, 4, 5, 6];
+    if (/ (tou les|chaque) /.test(P)) { const j = JOURS.map((n, i) => P.includes(' ' + n + ' ') ? i : -1).filter(i => i >= 0); if (j.length) return j; }
+    return null;
+  }
+  const deuxChiffres = n => String(n).padStart(2, '0');
+  function lisibleRepete(x) {
+    const j = x.jours.slice().sort((a, b) => (a + 6) % 7 - (b + 6) % 7), cle = j.join();
+    const jours = j.length === 7 ? 'tous les jours' : cle === '1,2,3,4,5' ? 'en semaine' : cle === '6,0' ? 'le week-end' : 'tous les ' + j.map(i => JOURS[i] + 's').join(', ').replace(/, ([^,]*)$/, ' et $1');
+    return jours + ' à ' + deuxChiffres(x.h) + ':' + deuxChiffres(x.m);
+  }
+  const quandLisible = r => r.repete ? lisibleRepete(r.repete) : lisible(r.quand);
+  /* la fin d'une concentration (D8) est un rappel à part : il n'est ni listé ni annulé avec les autres */
+  const CONC = 'concentration';
+  const lesRappels = async () => (await B.rappels.lister()).filter(r => r.type !== CONC);
+  function carteRappel(ctx, q, texte, repete) {
+    const dit = repete ? lisibleRepete(repete) : lisible(q);
     return ctx.carte({
-      texte: 'Je programme ce rappel ? Une notification vous préviendra, même si je suis caché.', items: [{ id: 'r', titre: lisible(q), detail: texte }],
-      appliquer: async (ids, c2) => { try { await B.rappels.programmer({ quand: q, texte: texte }); c2.repondre('C\'est noté : je vous le rappelle ' + lisible(q) + '.', { prive: true, ton: 'fait' }); } catch (e) { echec(c2, e); } }
+      texte: 'Je programme ce rappel ? Une notification vous préviendra, même si je suis caché.', items: [{ id: 'r', titre: dit, detail: texte }],
+      appliquer: async (ids, c2) => { try { await B.rappels.programmer(repete ? { texte: texte, repete: repete } : { quand: q, texte: texte }); c2.repondre('C\'est noté : je vous le rappelle ' + dit + '.', { prive: true, ton: 'fait' }); } catch (e) { echec(c2, e); } }
     });
   }
+  /* un rappel demandé : « dans 10 minutes », « à 15h30 », « demain à 9h », « tous les lundis à 9h » */
+  function programmerDepuis(ctx, quandDit, texte) {
+    const jours = repetition(quandDit);
+    if (jours) {
+      const m = A.exec(quandDit);
+      if (!m || +m[2] > 23 || +(m[3] || 0) > 59) return ctx.repondre('À quelle heure ? Dites par exemple « tous les lundis à 9h ».', { prive: true });
+      return carteRappel(ctx, null, texte, { jours: jours, h: +m[2], m: +(m[3] || 0) });
+    }
+    const q = quand(quandDit);
+    if (!q) return ctx.repondre('Quand ? Dites par exemple « dans 10 minutes », « à 15h30 », « demain à 9h » ou « tous les lundis à 9h ».', { prive: true });
+    return carteRappel(ctx, q, texte);
+  }
+  /* ce qui annonce une répétition, retiré du texte du rappel (les plus longues d'abord : « tous les jours ouvrés » avant « tous les jours ») */
+  const REPETE = /\s*(?:tous les jours ouvrés|tous les jours ouvrables|tous les jours|chaque jour|tous les matins|chaque matin|tous les soirs|chaque soir|quotidiennement|en semaine|du lundi au vendredi|les jours de semaine|les jours ouvrés|les jours ouvrables|le week-end|le weekend|chaque week-end|tous les week-ends|(?:tous les|chaque)\s+(?:(?:lundi|mardi|mercredi|jeudi|vendredi|samedi|dimanche)s?(?:\s*(?:,|et)\s*)?)+)/gi;
   const rappel = {
     nom: 'rappel',
     async essayer(t, ctx) {
       const P = ctx.plat;
-      if (/ (mes rappels|les rappels|quels rappels|liste des rappels) /.test(P) && !/ annule/.test(P)) {
-        ctx.prive(); const l = await B.rappels.lister();
-        return ctx.repondre(l.length ? 'Vos rappels : ' + l.map(r => lisible(r.quand) + ', ' + r.texte).join(' ; ') + '.' : 'Vous n\'avez aucun rappel programmé.', { prive: true, ton: 'neutre' });
+      /* « rappels » arrive ici sans son « s » (la normalisation de Blue) */
+      if (/ (mes|les|quel|quelle|des|tou me) rappel /.test(P) && !/ annule/.test(P) && !/^ (rappelle|pense a me|n oublie|previen)/.test(P)) {
+        ctx.prive(); const l = await lesRappels();
+        return ctx.repondre(l.length ? 'Vos rappels : ' + l.map(r => quandLisible(r) + ', ' + r.texte).join(' ; ') + '.' : 'Vous n\'avez aucun rappel programmé.', { prive: true, ton: 'neutre' });
       }
       if (/ annule\w* (le |les |mes |mon |un )?rappels? /.test(P)) {
-        ctx.prive(); const l = await B.rappels.lister();
+        ctx.prive(); const l = await lesRappels();
         if (!l.length) return ctx.repondre('Vous n\'avez aucun rappel à annuler.', { prive: true, ton: 'neutre' });
-        return ctx.carte({ texte: 'Lesquels j\'annule ?', items: l.map(r => ({ id: r.id, titre: lisible(r.quand), detail: r.texte, coche: l.length === 1 })),
+        return ctx.carte({ texte: 'Lesquels j\'annule ?', items: l.map(r => ({ id: r.id, titre: quandLisible(r), detail: r.texte, coche: l.length === 1 })),
           appliquer: async (ids, c2) => { for (const id of ids) await B.rappels.annuler(id); c2.repondre('C\'est fait : ' + ids.length + ' rappel' + (ids.length > 1 ? 's annulés' : ' annulé') + '.', { prive: true, ton: 'fait' }); } });
       }
       if (!/^ (rappelle moi|rappelle nous|rappel|pense a me rappeler|n oublie pas de me rappeler|previens moi)/.test(P)) return false;
       ctx.prive();
-      const q = quand(t);
-      const texte = t.replace(DANS, ' ').replace(A, ' ').replace(/^\s*(rappelle[- ]?moi|rappelle[- ]?nous|rappel|pense à me rappeler|pense a me rappeler|n'oublie pas de me rappeler|préviens[- ]moi|previens[- ]moi)\s*(de |d'|d’|que |qu'|qu’|:)?\s*/i, '').replace(/^\s*(de |d'|d’)\s*/i, '').replace(/[\s.!]+$/, '').trim();
-      if (!q) return ctx.repondre('Quand ? Dites par exemple « dans 10 minutes », « à 15h30 » ou « demain à 9h ».', { prive: true });
+      const texte = t.replace(DANS, ' ').replace(A, ' ').replace(REPETE, ' ').replace(/^\s*(rappelle[- ]?moi|rappelle[- ]?nous|rappel|pense à me rappeler|pense a me rappeler|n'oublie pas de me rappeler|préviens[- ]moi|previens[- ]moi)\s*(de |d'|d’|que |qu'|qu’|:)?\s*/i, '').replace(/^\s*(de |d'|d’)\s*/i, '').replace(/[\s.!]+$/, '').trim();
       if (!texte) return ctx.repondre('De quoi dois-je vous rappeler ?', { prive: true });
-      return carteRappel(ctx, q, texte);
+      return programmerDepuis(ctx, t, texte);
     },
     modele: {
-      description: 'programmer un rappel, que le système notifie à l\'heure',
-      parametres: { texte: { type: 'texte', description: 'ce qu\'il faut rappeler' }, quand: { type: 'texte', description: '« dans 10 minutes », « à 15h30 » ou « demain à 9h »' } },
-      executer: (a, ctx) => { const q = quand(' ' + a.quand); if (!q) return false; ctx.prive(); return carteRappel(ctx, q, a.texte); }
+      description: 'programmer un rappel, que le système notifie à l\'heure, une fois ou à chaque fois',
+      parametres: { texte: { type: 'texte', description: 'ce qu\'il faut rappeler' }, quand: { type: 'texte', description: '« dans 10 minutes », « à 15h30 », « demain à 9h » ou « tous les lundis à 9h »' } },
+      executer: (a, ctx) => { const dit = ' ' + a.quand + ' '; if (!repetition(dit) && !quand(dit)) return false; ctx.prive(); return programmerDepuis(ctx, dit, a.texte); }
+    }
+  };
+
+  /* ---- la concentration (D8) ----
+     « concentre-moi 25 minutes », « mode concentration », « pomodoro » : Blue se
+     fait discret le temps dit (25 minutes par défaut, 4 heures au plus) ; à la
+     fin, la notification du système, puis il vient féliciter. Le minuteur est
+     un rappel du processus principal : il survit à un redémarrage, et Blue
+     reste discret jusqu'au bout. « Arrête la concentration » l'arrête ;
+     « combien de temps reste-t-il ? » le dit. Rien ne part. */
+  const enConcentration = async () => (await B.rappels.lister()).filter(r => r.type === CONC && r.quand > Date.now() - 5000);
+  const enMinutes = n => n >= 60 ? Math.floor(n / 60) + ' h' + (n % 60 ? ' ' + deuxChiffres(n % 60) : '') : n + ' minute' + (n > 1 ? 's' : '');
+  function dureeDite(t) {
+    const h = /(\d+)\s*h(?:eures?)?\s*(\d{1,2})?(?!\w)/i.exec(t), m = /(\d+)\s*min/i.exec(t);
+    const n = h ? +h[1] * 60 + +(h[2] || 0) : m ? +m[1] : 25;
+    return Math.max(1, Math.min(240, n));
+  }
+  const concentration = {
+    nom: 'concentration',
+    async essayer(t, ctx) {
+      const P = ctx.plat;
+      if (/^ (comment|pourquoi|qu est ce|c est quoi|rappelle|pense a me)/.test(P)) return false;
+      const parle = / (concentr\w*|pomodoro|minuteur) /.test(P);
+      if (/ (arrete|stop|stoppe|termine|annule|interromp\w*|fin)( de)? (la |le |ma |mon )?(concentration|pomodoro|minuteur) /.test(P)) {
+        ctx.prive(); const l = await enConcentration();
+        if (!l.length) return ctx.repondre('Aucune concentration en cours.', { prive: true, ton: 'neutre' });
+        for (const r of l) await B.rappels.annuler(r.id);
+        blue.discret(false);
+        const fait = Math.max(0, Math.round((l[0].duree * 6e4 - (l[0].quand - Date.now())) / 6e4));
+        return ctx.repondre('D\'accord, j\'arrête la concentration' + (fait ? ' : ' + enMinutes(fait) + ' de travail.' : '.'), { prive: true, ton: 'neutre' });
+      }
+      if (/ (combien de temps|temps qu il reste|reste t il|il reste) /.test(P)) {
+        const l = await enConcentration();
+        if (!l.length) { if (!parle) return false; ctx.prive(); return ctx.repondre('Aucune concentration en cours.', { prive: true, ton: 'neutre' }); }
+        ctx.prive(); return ctx.repondre('Encore ' + enMinutes(Math.max(1, Math.round((l[0].quand - Date.now()) / 6e4))) + ' de concentration.', { prive: true, ton: 'neutre' });
+      }
+      if (!parle) return false;
+      ctx.prive();
+      const n = dureeDite(t);
+      for (const r of await enConcentration()) await B.rappels.annuler(r.id);
+      try { await B.rappels.programmer({ quand: Date.now() + n * 6e4, texte: 'Fin de la concentration (' + enMinutes(n) + ')', type: CONC, duree: n }); } catch (e) { return echec(ctx, e); }
+      return ctx.repondre('Je me fais discret pendant ' + enMinutes(n) + '. Bon travail !', { prive: true, ton: 'ok', apres: () => setTimeout(() => blue.discret(true), 1800) });
     }
   };
 
@@ -327,13 +410,13 @@
     accueil: () => ({ titre: 'Que voulez-vous faire ?', sousTitre: 'Un fichier, un rappel, une application : demandez-moi.' }),
     connaissances: async () => ({
       faq: [
-        { q: 'Que sais-tu faire sur le bureau ?', r: 'J\'ouvre vos applications et vos sites (« ouvre Wazuh »), je liste, lis, crée et modifie vos fichiers (« crée un fichier notes.txt avec du pain », « ajoute du lait à notes.txt », « remplace pain par riz dans notes.txt », « supprime notes.txt »), et je programme des rappels (« rappelle-moi dans 10 minutes de faire une pause »). Toute écriture attend votre « Confirmer ».' },
+        { q: 'Que sais-tu faire sur le bureau ?', r: 'J\'ouvre vos applications et vos sites (« ouvre Wazuh »), je liste, lis, crée et modifie vos fichiers (« crée un fichier notes.txt avec du pain », « ajoute du lait à notes.txt », « remplace pain par riz dans notes.txt », « supprime notes.txt »), je programme des rappels (« rappelle-moi dans 10 minutes de faire une pause », « tous les lundis à 9h »), et je me fais discret le temps de votre concentration (« concentre-moi 25 minutes »). Toute écriture attend votre « Confirmer ».' },
         { q: 'Où sont les fichiers que tu touches ?', r: 'Seulement dans ' + cfg.racines.map(r => r.chemin).join(', ') + '. Une suppression va à la corbeille ; une modification garde l\'ancienne version.' },
         { q: 'Comment ajouter une application ou un site ?', r: 'Dans les réglages (le menu de mon icône, « Réglages… ») : une destination a un libellé et une cible, une adresse ou le chemin d\'une application.' }
       ],
       vocabulaire: []
     }),
-    outils: [fichiers, rappel, ouvrir].concat(outilsFichiers),
+    outils: [fichiers, rappel, concentration, ouvrir].concat(outilsFichiers),
     /* les noms de fichiers et les dossiers des racines partent masqués : FICHIER_1, DOSSIER_1 (vrai : « racine:chemin ») */
     pseudonymes: async t => {
       const l = []; let m; const re = new RegExp(NOM.source, 'gu'); while ((m = re.exec(t))) l.push({ valeur: m[1] || m[2] || m[3], type: 'fichier' });
@@ -367,6 +450,15 @@
   B.sur('raccourci', () => blue.ouvrir());
   B.sur('nouvelle', () => blue.nouvelle());
   /* un rappel : il vient le dire comme un signal (D7) : son carillon si la personne a activé les sons, il attend
-     qu'elle ait fini de taper, et le texte, à elle, reste sur le poste (il ne part pas vers l'IA avec les échanges) */
-  B.sur('rappel', r => { blue.signaler({ texte: 'Rappel : ' + r.texte + (r.retard ? ' (c\'était pendant mon absence)' : '') + '.' }); });
+     qu'elle ait fini de taper, et le texte, à elle, reste sur le poste (il ne part pas vers l'IA avec les échanges).
+     La fin d'une concentration : il félicite d'abord, puis viennent les signaux gardés pendant qu'il était discret. */
+  B.sur('rappel', r => {
+    if (r.type === CONC) {
+      blue.signaler({ texte: 'Bravo : ' + enMinutes(r.duree) + ' de concentration' + (r.retard ? ' (finie pendant mon absence)' : '') + '. Une petite pause ?', gestes: [{ libelle: 'Encore ' + enMinutes(r.duree), demander: 'Concentre-moi ' + r.duree + ' minutes' }], ton: 'ok', devant: true });
+      blue.discret(false); return;
+    }
+    blue.signaler({ texte: 'Rappel : ' + r.texte + (r.retard ? ' (c\'était pendant mon absence)' : '') + '.' });
+  });
+  /* une concentration en cours au démarrage (la fenêtre rouverte) : il reste discret jusqu'à sa fin */
+  enConcentration().then(l => { if (l.some(r => r.quand > Date.now())) blue.discret(true); }, () => {});
 })();
