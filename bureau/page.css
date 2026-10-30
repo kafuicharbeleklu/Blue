@@ -1,0 +1,2 @@
+/* La fenêtre du bureau est transparente : seul Blue se voit. */
+html, body { margin: 0; background: transparent; overflow: hidden; }

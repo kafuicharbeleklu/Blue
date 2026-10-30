@@ -1,0 +1,296 @@
+/* Blue sur le bureau : le processus principal (Electron).
+
+   Le même Blue (src/blue.js) dans une fenêtre transparente, sans bordure,
+   toujours au premier plan, posée en haut au centre de l'écran principal. Les
+   clics la traversent partout sauf sur Blue : le processus lit la position du
+   curseur, la page la donne à Blue (blue.curseur) et dit si le curseur est sur
+   lui (« traverser »).
+
+   Ce que la page peut demander passe par preload.cjs et les gestionnaires
+   ci-dessous, qui vérifient tout de leur côté :
+   - l'IA : le relais commun (../relais.cjs), la clé reste ici ;
+   - ouvrir une destination : seulement celles de la configuration ;
+   - les fichiers : seulement dans les dossiers permis (`racines`), chemins
+     vérifiés ici (ni « .. », ni lien qui sort) ; une suppression va à la
+     corbeille, jamais un effacement ; une modification garde l'ancienne
+     version (versions/) ; lire : 200 Ko de texte au plus ;
+   - les rappels : gardés dans rappels.json, une notification du système à
+     l'heure (même Blue caché), puis Blue le dit.
+   - un programme ou un script (par son extension, ou sans extension et
+     exécutable) ne s'ouvre jamais depuis un fichier : l'ouvrir le lancerait ;
+   - chaque demande doit venir de la page de Blue, dans sa fenêtre (`dePage`) ;
+     la page n'obtient aucune permission du navigateur et ne navigue nulle part.
+   La page montre une carte à cocher avant toute écriture.
+
+   La configuration : blue.json dans le dossier des données de l'application
+   (menu de l'icône, « Réglages… ») : racines, destinations ({ libelle, cible :
+   une adresse ou une application, description, mots }), raccourci, demarrage.
+   Pour les essais : BLUE_BUREAU_DONNEES (un autre dossier de données),
+   BLUE_BUREAU_RACINES (des dossiers permis, séparés par des virgules),
+   BLUE_BUREAU_ESSAI=1 (rien ne s'ouvre vraiment : c'est noté dans blueEtat). */
+const { app, BrowserWindow, screen, ipcMain, shell, Notification, Tray, Menu, globalShortcut, nativeImage } = require('electron');
+const path = require('path');
+const fs = require('fs');
+const os = require('os');
+const { relais, cleIA } = require('../relais.cjs');
+
+const RACINE = path.join(__dirname, '..');
+const ESSAI = process.env.BLUE_BUREAU_ESSAI === '1';
+if (process.env.BLUE_BUREAU_DONNEES) app.setPath('userData', path.resolve(process.env.BLUE_BUREAU_DONNEES));
+/* Linux : une fenêtre transparente demande des visuels transparents */
+if (process.platform === 'linux') app.commandLine.appendSwitch('enable-transparent-visuals');
+
+/* l'état, lisible par les essais (blueEtat) */
+const etat = global.blueEtat = { traverse: true, ouverts: [], sonnes: [], raccourci: false };
+
+/* ---- la configuration ---- */
+const DONNEES = () => app.getPath('userData');
+const F_CONFIG = () => path.join(DONNEES(), 'blue.json');
+const lireJson = (f, defaut) => { try { return JSON.parse(fs.readFileSync(f, 'utf8')); } catch (e) { return defaut; } };
+const ecrireJson = (f, o) => { fs.mkdirSync(path.dirname(f), { recursive: true }); fs.writeFileSync(f, JSON.stringify(o, null, 2)); };
+function config() {
+  const defaut = { racines: [app.getPath('documents')], destinations: [], raccourci: 'CommandOrControl+Alt+B', demarrage: false };
+  if (!fs.existsSync(F_CONFIG())) ecrireJson(F_CONFIG(), defaut);
+  const c = Object.assign({}, defaut, lireJson(F_CONFIG(), {}));
+  if (process.env.BLUE_BUREAU_RACINES) c.racines = process.env.BLUE_BUREAU_RACINES.split(',').map(x => x.trim()).filter(Boolean);
+  c.racines = (Array.isArray(c.racines) ? c.racines : []).map(r => path.resolve(String(r).replace(/^~(?=$|[\\/])/, os.homedir())));
+  c.destinations = (Array.isArray(c.destinations) ? c.destinations : []).filter(d => d && d.libelle && d.cible).map(d => ({ libelle: String(d.libelle), cible: String(d.cible), description: d.description ? String(d.description) : '', mots: d.mots ? String(d.mots) : '' }));
+  return c;
+}
+
+/* ---- la fenêtre ---- */
+const LARGEUR = 760, HAUTEUR = 440;
+let win = null, tray = null;
+function creer() {
+  const wa = screen.getPrimaryDisplay().workArea;
+  win = new BrowserWindow({
+    width: LARGEUR, height: HAUTEUR, x: Math.round(wa.x + (wa.width - LARGEUR) / 2), y: wa.y,
+    frame: false, transparent: true, backgroundColor: '#00000000', hasShadow: false, resizable: false, movable: false,
+    minimizable: false, maximizable: false, fullscreenable: false, skipTaskbar: true, alwaysOnTop: true, show: false,
+    webPreferences: { preload: path.join(__dirname, 'preload.cjs'), contextIsolation: true, sandbox: true, nodeIntegration: false, spellcheck: false }
+  });
+  win.setAlwaysOnTop(true, 'floating');
+  win.setVisibleOnAllWorkspaces(true, { visibleOnFullScreen: true });
+  win.setIgnoreMouseEvents(true);
+  /* rien d'autre que la page de Blue ne s'ouvre dans cette fenêtre */
+  win.webContents.setWindowOpenHandler(() => ({ action: 'deny' }));
+  win.webContents.on('will-navigate', e => e.preventDefault());
+  win.webContents.on('will-redirect', e => e.preventDefault());
+  win.webContents.on('will-attach-webview', e => e.preventDefault());
+  /* aucune permission du navigateur : ni notification de page, ni micro, ni caméra, ni position */
+  win.webContents.session.setPermissionRequestHandler((wc, permission, ok) => ok(false));
+  win.webContents.session.setPermissionCheckHandler(() => false);
+  win.loadFile(path.join(__dirname, 'page.html'));
+  win.once('ready-to-show', () => win.showInactive());
+  win.on('closed', () => { win = null; });
+}
+/* le curseur, lu ici (la fenêtre que les clics traversent ne le reçoit pas) */
+let dernier = '';
+setInterval(() => {
+  if (!win) return;
+  const p = screen.getCursorScreenPoint(), b = win.getBounds(), x = p.x - b.x, y = p.y - b.y;
+  const pres = x > -200 && y > -200 && x < b.width + 200 && y < b.height + 200, cle = pres ? x + ',' + y : 'loin';
+  if (cle === dernier) return; dernier = cle;
+  win.webContents.send('curseur', pres ? { x: x, y: y } : { x: -1e4, y: -1e4 });
+}, 40);
+ipcMain.on('traverser', (e, oui) => { if (!dePage(e)) return; etat.traverse = !!oui; win.setIgnoreMouseEvents(!!oui); });
+
+/* chaque demande doit venir de la page de Blue, dans sa fenêtre, de son cadre
+   principal : rien d'autre ne parle au processus principal */
+const PAGE = require('url').pathToFileURL(path.join(__dirname, 'page.html')).href;
+const dePage = e => !!win && e.sender === win.webContents && e.senderFrame === win.webContents.mainFrame && String(e.senderFrame.url).split('#')[0] === PAGE;
+const repondre = (canal, fn) => ipcMain.handle(canal, (e, ...a) => { if (!dePage(e)) throw new Error('demande refusée'); return fn(e, ...a); });
+
+/* ---- l'IA : le relais commun ---- */
+repondre('ia:etat', () => ({ ia: !!cleIA() }));
+repondre('ia:appeler', (e, messages, json) => new Promise(ok => relais(JSON.stringify({ messages: messages, json: !!json }), (code, o) => ok(Object.assign({ code: code }, o)), () => {})));
+
+/* ---- ouvrir ---- */
+repondre('config', () => { const c = config(); return { destinations: c.destinations, racines: c.racines.map(r => ({ nom: path.basename(r), chemin: r })), plateforme: process.platform }; });
+/* un programme ou un script ne s'ouvre jamais depuis un fichier (déposé ou des
+   dossiers permis) : l'ouvrir, c'est le lancer, sans carte ; seules les
+   destinations de blue.json, écrites par la personne, peuvent être des applications */
+const EXECUTABLE = /\.(exe|com|bat|cmd|msi|msp|msix|appx|scr|pif|cpl|ps1|psm1|psd1|vbs|vbe|js|jse|mjs|cjs|wsf|wsh|hta|lnk|url|reg|inf|jar|app|command|tool|sh|bash|zsh|csh|ksh|fish|run|bin|out|appimage|desktop|scpt|applescript|workflow|pkg|dmg|deb|rpm|snap|flatpak|apk|py|pyw|pl|rb|php|elf)$/i;
+function ouvrirFichier(abs) {
+  const st = fs.statSync(abs);
+  /* sans extension et exécutable (Linux, macOS), c'est un programme ; avec une extension, le bit seul ne dit rien (une clé USB les met tous) */
+  if (!st.isFile() || EXECUTABLE.test(abs) || (process.platform !== 'win32' && !path.extname(abs) && (st.mode & 0o111))) throw new Error('un programme ne s\'ouvre pas depuis Blue');
+  return ouvrirCible(abs);
+}
+async function ouvrirCible(cible) {
+  etat.ouverts.push(cible); if (ESSAI) return true;
+  if (/^https?:\/\//i.test(cible)) { await shell.openExternal(cible); return true; }
+  const r = await shell.openPath(cible); if (r) throw new Error(r); return true;
+}
+/* seulement une destination de la configuration */
+repondre('ouvrir', (e, cible) => { const d = config().destinations.find(x => x.cible === cible); if (!d) throw new Error('destination inconnue'); return ouvrirCible(d.cible); });
+
+/* ---- les fichiers, dans les dossiers permis ---- */
+const plat = s => String(s || '').toLowerCase().normalize('NFD').replace(/\p{M}/gu, '');
+function chemin(id) {
+  const R = config().racines, r = id && R[id.r];
+  if (!r || typeof id.p !== 'string' || !id.p) throw new Error('chemin refusé');
+  const abs = path.resolve(r, id.p), rel = path.relative(r, abs);
+  if (!rel || rel.startsWith('..') || path.isAbsolute(rel)) throw new Error('chemin refusé');
+  /* un lien ne doit pas faire sortir du dossier permis */
+  let x = abs; while (!fs.existsSync(x)) x = path.dirname(x);
+  const vr = fs.realpathSync(r), vx = fs.realpathSync(x);
+  if (vx !== vr && !vx.startsWith(vr + path.sep)) throw new Error('chemin refusé');
+  return abs;
+}
+const decrire = (ri, r, abs, st) => ({ id: { r: ri, p: path.relative(r, abs).split(path.sep).join('/') }, nom: path.basename(abs), dossier: path.basename(path.dirname(abs)), taille: st.size, modifie: st.mtimeMs });
+function parcourir(fn, profondeur) {
+  config().racines.forEach((r, ri) => {
+    let vus = 0;
+    const aller = (d, n) => {
+      let l = []; try { l = fs.readdirSync(d, { withFileTypes: true }); } catch (e) { return; }
+      for (const x of l) {
+        if (++vus > 5000 || x.name.startsWith('.') || x.name === 'node_modules') continue;
+        const abs = path.join(d, x.name);
+        if (x.isDirectory()) { if (n < profondeur) aller(abs, n + 1); } else if (x.isFile()) { try { fn(ri, r, abs, fs.statSync(abs)); } catch (e) { } }
+      }
+    };
+    aller(r, 0);
+  });
+}
+repondre('fichiers:lister', () => { const l = []; parcourir((ri, r, abs, st) => l.push(decrire(ri, r, abs, st)), 0); return l.sort((a, b) => b.modifie - a.modifie).slice(0, 30); });
+repondre('fichiers:chercher', (e, nom) => {
+  const n = plat(nom).trim(); if (!n) return [];
+  const exacts = [], proches = [];
+  parcourir((ri, r, abs, st) => { const b = plat(path.basename(abs)); if (b === n || b.replace(/\.[^.]+$/, '') === n) exacts.push(decrire(ri, r, abs, st)); else if (b.includes(n)) proches.push(decrire(ri, r, abs, st)); }, 3);
+  return (exacts.length ? exacts : proches).slice(0, 20);
+});
+repondre('fichiers:lire', (e, id) => {
+  const abs = chemin(id), st = fs.statSync(abs); if (!st.isFile()) throw new Error('pas un fichier');
+  if (st.size > 200 * 1024) throw new Error('fichier trop grand pour être lu ici (200 Ko au plus)');
+  const b = fs.readFileSync(abs); if (b.includes(0)) throw new Error('ce n\'est pas un fichier texte');
+  return b.toString('utf8');
+});
+/* un nom simple : ni dossier, ni caractère interdit, ni nom réservé de Windows
+   (CON, NUL, COM1…, avec ou sans extension), ni point ou espace final */
+const nomSimple = n => typeof n === 'string' && n.length <= 120 && !/[\\/:*?"<>|\u0000-\u001f]/.test(n) && !n.startsWith('.') && !/[. ]$/.test(n) && n.trim() === n && n !== '' && !/^(con|prn|aux|nul|com[0-9¹²³]|lpt[0-9¹²³])(\.|$)/i.test(n);
+repondre('fichiers:creer', (e, ri, nom, contenu) => {
+  if (!nomSimple(nom)) throw new Error('nom de fichier refusé');
+  if (typeof contenu !== 'string' || contenu.length > 1024 * 1024) throw new Error('contenu refusé');
+  const abs = chemin({ r: ri, p: nom }); if (fs.existsSync(abs)) throw new Error('« ' + nom + ' » existe déjà');
+  fs.writeFileSync(abs, contenu, { flag: 'wx' }); const r = config().racines[ri]; return decrire(ri, r, abs, fs.statSync(abs));
+});
+repondre('fichiers:ecrire', (e, id, contenu) => {
+  if (typeof contenu !== 'string' || contenu.length > 1024 * 1024) throw new Error('contenu refusé');
+  const abs = chemin(id); if (!fs.statSync(abs).isFile()) throw new Error('pas un fichier');
+  /* l'ancienne version est gardée */
+  const v = path.join(DONNEES(), 'versions'); fs.mkdirSync(v, { recursive: true });
+  fs.copyFileSync(abs, path.join(v, new Date().toISOString().replace(/[:.]/g, '-') + '-' + path.basename(abs)));
+  fs.writeFileSync(abs, contenu); return true;
+});
+/* renommer et déplacer (C2) : le contenu ne change pas ; le nouveau nom est un
+   nom simple, jamais celui d'un programme ; la destination reste dans un
+   dossier permis ; rien n'est écrasé */
+const dossierSimple = p => typeof p === 'string' && p.length <= 240 && p.split('/').every(nomSimple);
+function bouger(abs, dest) {
+  if (fs.existsSync(dest)) throw new Error('« ' + path.basename(dest) + ' » existe déjà là');
+  try { fs.renameSync(abs, dest); } catch (e) { if (e.code !== 'EXDEV') throw e; fs.copyFileSync(abs, dest, fs.constants.COPYFILE_EXCL); fs.unlinkSync(abs); }
+}
+repondre('fichiers:renommer', (e, id, nom) => {
+  if (!nomSimple(nom) || EXECUTABLE.test(nom)) throw new Error('nom de fichier refusé');
+  const abs = chemin(id); if (!fs.statSync(abs).isFile()) throw new Error('pas un fichier');
+  const r = config().racines[id.r], dest = chemin({ r: id.r, p: path.relative(r, path.join(path.dirname(abs), nom)) });
+  bouger(abs, dest); return decrire(id.r, r, dest, fs.statSync(dest));
+});
+/* vers un dossier permis : { r, p } (p, son chemin dans la racine, « / » entre
+   les dossiers) ; `creer` le crée s'il n'existe pas */
+repondre('fichiers:deplacer', (e, id, dossier, creer) => {
+  if (!dossier || !dossierSimple(dossier.p)) throw new Error('dossier refusé');
+  const abs = chemin(id); if (!fs.statSync(abs).isFile()) throw new Error('pas un fichier');
+  const d = chemin({ r: dossier.r, p: dossier.p });
+  if (!fs.existsSync(d)) { if (!creer) throw new Error('le dossier « ' + dossier.p + ' » n\'existe pas'); fs.mkdirSync(d, { recursive: true }); chemin({ r: dossier.r, p: dossier.p }); }
+  if (!fs.statSync(d).isDirectory()) throw new Error('pas un dossier');
+  const r = config().racines[dossier.r], dest = chemin({ r: dossier.r, p: path.relative(r, path.join(d, path.basename(abs))) });
+  bouger(abs, dest); return decrire(dossier.r, r, dest, fs.statSync(dest));
+});
+/* les dossiers des racines (trois niveaux), pour que Blue les reconnaisse dans une phrase */
+repondre('fichiers:dossiers', () => {
+  const l = [];
+  config().racines.forEach((r, ri) => {
+    const aller = (d, n) => { let x = []; try { x = fs.readdirSync(d, { withFileTypes: true }); } catch (e) { return; } for (const f of x) { if (l.length > 500 || !f.isDirectory() || f.name.startsWith('.') || f.name === 'node_modules') continue; const abs = path.join(d, f.name); l.push({ r: ri, p: path.relative(r, abs).split(path.sep).join('/'), nom: f.name }); if (n < 2) aller(abs, n + 1); } };
+    aller(r, 0);
+  });
+  return l;
+});
+repondre('fichiers:supprimer', async (e, id) => { const abs = chemin(id); if (!fs.statSync(abs).isFile()) throw new Error('pas un fichier'); await shell.trashItem(abs); return true; });
+repondre('fichiers:ouvrir', (e, id) => ouvrirFichier(chemin(id)));
+/* un fichier déposé sur Blue : la personne l'a choisi, il s'ouvre avec son application */
+repondre('depot:ouvrir', (e, abs) => { if (typeof abs !== 'string' || !path.isAbsolute(abs)) throw new Error('fichier refusé'); return ouvrirFichier(abs); });
+
+/* ---- les rappels ---- */
+const F_RAPPELS = () => path.join(DONNEES(), 'rappels.json');
+let rappels = [];
+const minuteries = new Map();
+function planifier(r) {
+  clearTimeout(minuteries.get(r.id));
+  const d = Math.min(Math.max(0, r.quand - Date.now()), 2147483647);
+  minuteries.set(r.id, setTimeout(() => (r.quand - Date.now() > 1000 ? planifier(r) : sonner(r)), d));
+}
+function sonner(r) {
+  rappels = rappels.filter(x => x.id !== r.id); ecrireJson(F_RAPPELS(), rappels); minuteries.delete(r.id);
+  const retard = Date.now() - r.quand > 60000;
+  etat.sonnes.push(r);
+  if (Notification.isSupported()) new Notification({ title: 'Blue', body: (retard ? '(en retard) ' : '') + r.texte, silent: false }).show();
+  if (win) win.webContents.send('rappel', Object.assign({ retard: retard }, r));
+}
+repondre('rappels:programmer', (e, r) => {
+  const quand = +(r && r.quand), texte = String(r && r.texte || '').trim();
+  if (!(quand > Date.now() - 5000 && quand < Date.now() + 366 * 864e5) || !texte || texte.length > 300) throw new Error('rappel refusé');
+  const x = { id: Date.now().toString(36) + Math.random().toString(36).slice(2, 6), quand: quand, texte: texte };
+  rappels.push(x); ecrireJson(F_RAPPELS(), rappels); planifier(x); return x;
+});
+repondre('rappels:lister', () => rappels.slice().sort((a, b) => a.quand - b.quand));
+repondre('rappels:annuler', (e, id) => { const n = rappels.length; rappels = rappels.filter(x => x.id !== id); clearTimeout(minuteries.get(id)); minuteries.delete(id); ecrireJson(F_RAPPELS(), rappels); return n !== rappels.length; });
+
+/* ---- au démarrage de la session ---- */
+function demarrage(oui) {
+  if (process.platform === 'linux') {
+    const f = path.join(os.homedir(), '.config', 'autostart', 'blue.desktop');
+    if (oui) { fs.mkdirSync(path.dirname(f), { recursive: true }); fs.writeFileSync(f, '[Desktop Entry]\nType=Application\nName=Blue\nExec="' + process.execPath + '" "' + app.getAppPath() + '"\nX-GNOME-Autostart-enabled=true\n'); }
+    else try { fs.unlinkSync(f); } catch (e) { }
+  /* Windows et macOS : l'application installée se relance seule ; lancée avec
+     `electron .`, il faut lui redonner le dossier de l'application */
+  } else app.setLoginItemSettings({ openAtLogin: !!oui, path: process.execPath, args: app.isPackaged ? [] : [app.getAppPath()] });
+  const c = lireJson(F_CONFIG(), {}); c.demarrage = !!oui; ecrireJson(F_CONFIG(), c);
+}
+
+/* ---- l'icône dans la barre du système ---- */
+function icone() {
+  let im = nativeImage.createFromPath(path.join(RACINE, 'assets', 'corps.png'));
+  if (!im.isEmpty()) im = im.crop({ x: 274, y: 228, width: 780, height: 780 }).resize({ width: 22, height: 22 });
+  tray = new Tray(im); tray.setToolTip('Blue');
+  const menu = () => Menu.buildFromTemplate([
+    { label: 'Ouvrir Blue', click: () => montrer() },
+    { label: 'Nouvelle discussion', click: () => { montrer(); if (win) win.webContents.send('nouvelle'); } },
+    { type: 'separator' },
+    { label: 'Lancer au démarrage', type: 'checkbox', checked: !!config().demarrage, click: m => { demarrage(m.checked); tray.setContextMenu(menu()); } },
+    { label: 'Réglages…', click: () => { config(); shell.openPath(F_CONFIG()); } },
+    { type: 'separator' },
+    { label: 'Quitter', click: () => app.quit() }
+  ]);
+  tray.setContextMenu(menu());
+  tray.on('click', () => montrer());
+}
+function montrer() { if (!win) return; win.showInactive(); win.focus(); win.webContents.send('raccourci'); }
+
+if (!app.requestSingleInstanceLock()) app.quit();
+else {
+  app.on('second-instance', () => montrer());
+  app.whenReady().then(() => {
+    if (process.platform === 'darwin' && app.dock) app.dock.hide();
+    /* Windows n'affiche les notifications que d'une application qui porte un identifiant */
+    if (process.platform === 'win32') app.setAppUserModelId('fr.blue.bureau');
+    rappels = lireJson(F_RAPPELS(), []).filter(r => r && r.id && r.quand && r.texte); rappels.forEach(planifier);
+    creer();
+    try { icone(); } catch (e) { }
+    const c = config();
+    try { etat.raccourci = globalShortcut.register(c.raccourci, montrer); } catch (e) { etat.raccourci = false; }
+  });
+  app.on('will-quit', () => globalShortcut.unregisterAll());
+  app.on('window-all-closed', () => app.quit());
+}

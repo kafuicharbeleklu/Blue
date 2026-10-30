@@ -1,0 +1,82 @@
+{
+  "name": "blue-bureau",
+  "version": "0.1.0",
+  "private": true,
+  "description": "Blue sur le bureau : le même compagnon dans une fenêtre transparente, toujours au premier plan (Windows, macOS, Linux).",
+  "main": "main.cjs",
+  "scripts": {
+    "start": "electron .",
+    "verif": "node ../verif/bureau.cjs",
+    "installateur": "electron-builder",
+    "verif:paquet": "node ../verif/paquet.cjs"
+  },
+  "devDependencies": {
+    "electron": "43.8.3",
+    "electron-builder": "26.17.0"
+  },
+  "build": {
+    "appId": "fr.blue.bureau",
+    "productName": "Blue",
+    "copyright": "Blue",
+    "directories": {
+      "output": "dist"
+    },
+    "files": [
+      "main.cjs",
+      "preload.cjs",
+      "page.html",
+      "page.css",
+      "page.js",
+      "package.json"
+    ],
+    "extraResources": [
+      {
+        "from": "../src",
+        "to": "src",
+        "filter": [
+          "blue.js",
+          "blue.css"
+        ]
+      },
+      {
+        "from": "../assets",
+        "to": "assets",
+        "filter": [
+          "*.png"
+        ]
+      },
+      {
+        "from": "../relais.cjs",
+        "to": "relais.cjs"
+      }
+    ],
+    "icon": "../assets/corps.png",
+    "electronFuses": {
+      "runAsNode": false,
+      "enableCookieEncryption": true,
+      "enableNodeOptionsEnvironmentVariable": false,
+      "enableNodeCliInspectArguments": false,
+      "enableEmbeddedAsarIntegrityValidation": true,
+      "onlyLoadAppFromAsar": true,
+      "resetAdHocDarwinSignature": true
+    },
+    "win": {
+      "target": "nsis"
+    },
+    "nsis": {
+      "oneClick": false,
+      "perMachine": false,
+      "allowToChangeInstallationDirectory": true
+    },
+    "mac": {
+      "target": "dmg",
+      "category": "public.app-category.productivity"
+    },
+    "linux": {
+      "target": "AppImage",
+      "category": "Utility",
+      "executableName": "blue"
+    },
+    "publish": null
+  }
+}

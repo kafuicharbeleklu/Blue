@@ -2,7 +2,7 @@
 
 Blue est un personnage animé qui pend du bord haut de l'écran d'une application web, s'ouvre en île, discute avec la personne, répond avec ce que l'application sait d'elle-même, et **agit sur elle** par les outils qu'elle lui confie, toujours après une confirmation.
 
-Il est né dans **BIASA**, le registre des immobilisations de la Clinique BIASA (octobre 2026). Ce dépôt l'en sépare pour en faire un agent qu'on personnalise et qu'on branche sur n'importe quelle application : c'est ici qu'il continue d'être amélioré.
+C'est un produit à part entière, dans l'esprit de Mochi, le compagnon de Coucou : un agent qu'on personnalise et qu'on branche sur n'importe quelle application web (une console de supervision, un registre, un outil interne), et demain sur le bureau. Rien de propre à un hôte ne vit dans ce dépôt : un branchement est un objet de configuration, gardé chez l'hôte.
 
 - **Aucune dépendance, aucune compilation** : un fichier JavaScript, une feuille de styles et quatorze images.
 - **Ce qu'il sait vient d'abord de l'hôte, sur le poste** : son aide, ses écrans, ce que lisent ses outils. L'IA ne vient qu'en second, avec l'accord de la personne.
@@ -15,7 +15,7 @@ Il est né dans **BIASA**, le registre des immobilisations de la Clinique BIASA 
 node serveur.js
 ```
 
-Puis ouvrir http://localhost:8094/demo/. La démo est un petit inventaire de matériel inventé. Approchez le curseur du centre du bord haut, cliquez, puis demandez :
+Puis ouvrir http://localhost:8094/demo/. La démo est un petit inventaire de matériel inventé. Approchez le curseur du centre du bord haut, cliquez (au clavier : Tab jusqu'à « Ouvrir Blue », puis Entrée), puis demandez :
 
 - « quelle est la valeur totale ? » (un outil lit un chiffre chez l'hôte) ;
 - « c'est quoi la valeur ? » (l'aide de l'hôte) ;
@@ -41,7 +41,15 @@ Glissez un fichier `.csv` sur Blue : il l'avale.
 </script>
 ```
 
-`Blue.monter` pose l'île une fois par page et rend son interface : `ouvrir()`, `fermer()`, `sortir()`, `dire(texte, gestes)`, `demander(texte)`, `nouvelle()`, `agir(quoi)` (le halo), `terminer(message)` (une tâche finie : il saute).
+`Blue.monter` pose l'île une fois par page et rend son interface : `ouvrir()`, `fermer()`, `sortir()`, `dire(texte, gestes)`, `demander(texte)`, `nouvelle()`, `agir(quoi)` (le halo), `terminer(message)` (une tâche finie : il saute), `detruire()` (Blue quitte la page sans rien laisser ; `Blue.monter` peut en reposer un neuf).
+
+Avec un empaqueteur (Vite, webpack, esbuild) :
+
+```js
+import Blue from 'blue-agent';
+import 'blue-agent/blue.css';
+const blue = Blue.monter({ assets: '/blue/assets/', /* … */ });
+```
 
 Le dossier `assets/` doit être servi ; `assets` dit où, relativement à la page.
 
@@ -61,20 +69,23 @@ Le dossier `assets/` doit être servi ; `assets` dit où, relativement à la pag
 | `accueil()` | L'accueil de l'île : `{ surtitre, titre, sousTitre, compact, actions: [{ libelle, url, droit }] }`. |
 | `connaissances()` | L'aide : `{ faq: [{ q, r, liens }], vocabulaire: [{ terme, nom, r, formes }] }`. |
 | `outils` | Ce qu'il sait faire chez l'hôte (ci-dessous). |
-| `depot` | Un fichier déposé sur lui : `{ accepte(f), libelle, sous, droit, recevoir(f), ouvrir(f) }`. |
-| `ia` | Le modèle : `{ nom, dispo(), appeler(messages, { json }), accord(), systeme }`, ou `Blue.relais(url)`. |
+| `depot` | Un fichier déposé sur lui : `{ accepte(f), libelle, sous, droit, recevoir(f), ouvrir(f) }`. `recevoir(f)` peut rendre une phrase qui décrit le fichier : la carte « prêt » la montre à la place de `sous`. |
+| `pseudonymes(texte)` | Ce qui doit partir masqué vers l'IA : les codes, lieux ou noms reconnus dans un texte, `[{ valeur, vrai, type }]` ; Blue les remplace par des étiquettes (`MATERIEL_1`) et garde la table sur le poste. |
+| `ia` | Le modèle : `{ nom, dispo(), appeler(messages, { json, signal }), accord(), systeme }`, ou `Blue.relais(url)`. `signal` interrompt l'appel (« Arrêter », « Nouvelle discussion »). |
+| `delaiOutil`, `delaiIA` | Le temps laissé à un outil (et à l'aide), puis au modèle, en millisecondes (15 000 et 25 000 ; 0 : sans limite). Passé ce temps, Blue rend la parole et le dit. |
 | `peut(droit)` | Les droits de la personne : une action qu'elle n'a pas n'est pas offerte. |
 | `aller(url)`, `chercher(texte)`, `journal(type, texte)`, `annonce(message)`, `confirmer(o)` | Les gestes de l'hôte : naviguer, chercher partout, tracer, dire un message après un rechargement, ouvrir un dialogue. |
 | `modale` | Un sélecteur : quand une fenêtre de l'hôte est ouverte, Échap est à elle. |
 | `evenementFini`, `filtreFini(detail)` | Un événement de l'hôte qui signale une tâche finie. |
 | `eclairer(ids)` | Après une écriture et le rechargement : les éléments à éclairer. |
+| `rafraichir()` | Pour une application d'une seule page : après une écriture, l'hôte redessine sa vue (une promesse s'il le faut) au lieu que la page se recharge ; ce qui est noté s'écrit ensuite et ce qui a changé s'éclaire. Sans lui, la page se recharge. |
 | `pret()` | Une promesse résolue quand l'écran a fini de se dessiner. |
 
 ### Les outils : ce qui en fait un agent
 
-Un outil est un objet `{ nom, essayer(texte, ctx) }`. Blue le consulte avant l'aide et l'IA ; `essayer` rend vrai s'il prend la question. Le contexte `ctx` lui donne :
+Un outil est un objet `{ nom, essayer(texte, ctx) }`. Blue le consulte avant l'aide et l'IA ; `essayer` rend vrai s'il prend la question. S'il lève une erreur ou dépasse `delaiOutil`, la question reste sur le poste : elle ne part jamais vers l'IA, et Blue dit qu'il n'a pas pu. Pendant qu'il attend, le bouton d'envoi devient « Arrêter » ; ce qu'un outil dirait après « Arrêter » ou « Nouvelle discussion » ne s'écrit pas, ce qu'il a fait (`agir`, `noter`, `recharger`) se dit toujours. Le contexte `ctx` lui donne :
 
-- `repondre(texte, { gestes, prive })` : répondre (des `gestes` sont des liens `[libellé, url]`) ;
+- `repondre(texte, { gestes, prive, ton })` : répondre (des `gestes` sont des liens `[libellé, url]` ; `ton` : `ok`, `fait`, `question`, `echec` ou `neutre`, l'expression de Blue après la réponse ; une réponse qui finit par « ? » est une question d'office) ;
 - `prive()` : la question touche aux données et ne partira jamais vers l'IA ;
 - `attendre(fn)` : le message suivant ira d'abord à `fn(texte, ctx)` (pour demander ce qui manque) ;
 - `choix({ texte, options, choisir })` : des boutons ;
@@ -103,23 +114,71 @@ const deplacer = {
 };
 ```
 
-La démo (`demo/demo.js`) et l'adaptateur de BIASA (`adaptateurs/biasa.js`) sont deux exemples complets.
+La démo (`demo/demo.js`) est l'exemple complet d'un branchement.
+
+### Des outils que l'IA peut proposer
+
+Un outil peut aussi se décrire au modèle (`modele`). Quand ses règles n'ont pas reconnu la demande (« que faire de PC-02 qui encombre l'atelier ? »), le modèle peut le proposer avec ses arguments ; Blue vérifie la proposition contre la liste fermée (un outil décrit et permis, une valeur de la liste, une étiquette présente dans la demande) et appelle `executer`, qui montre la carte : rien ne s'écrit avant « Confirmer ». Le modèle ne voit jamais les vraies valeurs : la demande et les échanges partent masqués par `pseudonymes`.
+
+```js
+modele: {
+  description: 'déplacer des matériels vers un autre lieu',
+  parametres: { materiels: { type: 'codes' }, lieu: { type: 'liste', valeurs: ['Atelier', 'Bureau', 'Réserve'] } },
+  droit: 'fiche',
+  executer: (args, ctx) => ctx.carte({ /* … args.materiels sont les vrais codes, args.lieu une valeur de la liste */ })
+}
+```
+
+Types de paramètres : `codes` (des éléments nommés dans la demande, qui partent masqués), `liste` (`valeurs`), `texte` (court) ; `facultatif` s'il peut manquer.
 
 ### Son apparence
 
-Toutes ses couleurs, tailles, rayons et durées sont des variables `--blue-*` (`src/blue.css`), posées avec les valeurs de BIASA. Une application les redéfinit sur `:root` :
+Toutes ses couleurs, tailles, rayons et durées sont des variables `--blue-*` (`src/blue.css`), posées avec la palette de Blue. Une application les redéfinit sur `:root` :
 
 ```css
 :root { --blue-fond: #111827; --blue-accent: #7C3AED; --blue-decalage: 260px; }
 ```
 
-`--blue-decalage` est la largeur d'un menu latéral fixe à gauche : l'île se centre à sa droite.
+`--blue-decalage` est la largeur d'un menu latéral fixe à gauche : l'île se centre à sa droite. `--blue-defile` et `--blue-defile-survol` colorent les barres de défilement de l'île (un fil arrondi, sans flèches, qui s'éclaire au survol).
 
 ### L'IA
 
-`serveur.js` relaie les questions vers Mistral (`/__blue/ia`) ; la clé reste sur le serveur, dans la variable `BLUE_IA_CLE` ou le fichier `~/.blue/ia.cle`, **jamais dans ce dépôt**. Côté page : `ia: Blue.relais('/__blue/ia')`.
+`serveur.js` relaie les questions vers Mistral (`/__blue/ia`) ; la clé reste sur le serveur, dans la variable `BLUE_IA_CLE` ou le fichier `~/.blue/ia.cle`, **jamais dans ce dépôt**. Côté page : `ia: Blue.relais('/__blue/ia')`, ou l'adresse complète du relais s'il tourne ailleurs que l'application.
 
-Ce que le modèle reçoit : la question, la liste des destinations avec leurs descriptions, les extraits de l'aide qui y répondent et les derniers échanges **non privés**. Ce qu'il rend : un texte, dont toute phrase portant un nombre de trois chiffres ou plus est retirée, et un numéro de destination, que Blue vérifie dans sa liste. Il ne choisit ni n'écrit rien chez l'hôte.
+Posé à côté de n'importe quelle application, il se règle par l'environnement :
+
+| Variable | Ce qu'elle règle |
+|---|---|
+| `BLUE_HOTE` | L'adresse d'écoute (`127.0.0.1` par défaut : le poste seul). |
+| `BLUE_ORIGINES` | Les applications qui ont droit au relais, séparées par des virgules (`https://wazuh.exemple,https://outil.exemple`). Elles reçoivent les en-têtes CORS ; les autres sont refusées. |
+| `BLUE_IA_URL` | Le service, au format « chat completions » (Mistral par défaut ; tout service compatible, en https, ou en http sur le poste). |
+| `BLUE_IA_MODELES` | Les modèles à essayer dans l'ordre. Un modèle sans quota, saturé ou en panne laisse place au suivant. |
+
+Ce que le modèle reçoit : la question, la liste des destinations avec leurs descriptions, les extraits de l'aide les plus proches de la question (quatre au plus) et les derniers échanges **non privés**, chacun entre des balises (`<destinations>`, `<aide>`, `<echanges>`, `<demande>`) que le prompt système désigne comme des données et non des consignes. Une question marquée privée ne part jamais, même si l'outil qui l'a marquée a échoué. Ce qu'il rend : un texte, dont toute phrase portant un nombre de trois chiffres ou plus est retirée, et un numéro de destination, que Blue vérifie dans sa liste. Il ne choisit ni n'écrit rien chez l'hôte.
+
+## Sur le bureau
+
+Le même Blue, hors du navigateur : une fenêtre transparente, sans bordure, toujours au premier plan, en haut au centre de l'écran (Windows, macOS, Linux, avec Electron). Les clics la traversent partout sauf sur Blue.
+
+```
+cd bureau
+npm install
+npm start          (ou, à la racine : npm run bureau)
+```
+
+Pour un installateur (Windows `.exe`, macOS `.dmg`, Linux `.AppImage`) : `npm run installateur` dans `bureau/`, ou pousser une étiquette `bureau-v0.1.0` : la CI les construit sur les trois systèmes et les joint à la publication GitHub du même nom. Ils ne sont pas signés : au premier lancement, Windows (SmartScreen, « Informations complémentaires », puis « Exécuter quand même ») et macOS (clic droit, « Ouvrir ») demandent une confirmation. Un programme ou un script déposé sur Blue ne s'ouvre jamais.
+
+Ce qu'il y sait faire, toujours après votre « Confirmer » pour ce qui écrit :
+
+- **ouvrir** vos applications et vos sites : « ouvre Wazuh » ;
+- **vos fichiers**, seulement dans les dossiers permis (Documents par défaut) : « mes fichiers », « lis notes.txt », « crée un fichier notes.txt avec du pain », « ajoute du lait à notes.txt », « remplace pain par riz dans notes.txt », « ouvre notes.txt », « renomme notes.txt en courses.txt », « range notes.txt dans Archives », « supprime notes.txt » (à la corbeille, jamais effacé ; une modification garde l'ancienne version) ; avec l'IA, des demandes plus libres : « range toutes mes factures dans un nouveau dossier Mars », « mets a.txt et b.txt dans Archives » (l'IA ne reçoit que des étiquettes, FICHIER_1, DOSSIER_1, jamais un nom ni un contenu ; une seule carte pour plusieurs fichiers) ;
+- **des rappels** : « rappelle-moi dans 10 minutes de faire une pause », « à 15h30 », « demain à 9h » ; une notification du système à l'heure, même Blue caché ; « mes rappels », « annule le rappel » ;
+- **un fichier déposé** sur lui : il le mange, puis dit ce qu'il contient, calculé sur le poste (la taille, les lignes et les titres d'un texte, les colonnes d'un tableau .csv ou .xlsx, les pages d'un PDF, les dimensions d'une image), et l'ouvre avec son application si vous voulez (jamais un programme ni un script) ;
+- **discuter**, avec l'IA si une clé est posée (`~/.blue/ia.cle`, comme pour le serveur) ; ce qu'il lit de vos fichiers ne part pas, et les noms de fichiers partent masqués.
+
+Ctrl+Alt+B (Cmd+Alt+B sur Mac) l'ouvre de n'importe où. Son icône, dans la barre du système, l'ouvre aussi, recommence une discussion, le lance au démarrage de la session et ouvre ses réglages (`blue.json`) : les dossiers permis (`racines`), les applications et sites (`destinations` : `{ "libelle": "Wazuh", "cible": "https://wazuh.exemple", "mots": "wazuh securite" }`, une cible pouvant être le chemin d'une application), le raccourci.
+
+Sous Linux, la transparence demande un gestionnaire de fenêtres composite ; sous Wayland, la position et le premier plan dépendent du gestionnaire.
 
 ## Le dépôt
 
@@ -128,10 +187,14 @@ src/blue.js           le personnage, l'île, la discussion, les outils, le halo
 src/blue.css          les styles (variables --blue-*)
 assets/               les images de Blue (corps, enveloppe, pétales, yeux, sourcils, bouche)
 outils-image/         l'image d'origine (Blue.png) et les outils qui en tirent assets/
-adaptateurs/biasa.js  Blue dans BIASA, l'exemple complet
 demo/                 une application fictive pour l'essayer
 serveur.js            le serveur de démonstration et le relais d'IA, sans dépendance
+relais.cjs            le relais d'IA, partagé par le serveur et le bureau
+bureau/               Blue sur le bureau (Electron) : main.cjs, preload.cjs, page.html, page.js
 verif/verif.cjs       la vérification (Playwright, Chrome)
+verif/essai.html      une page nue dont les outils se conduisent mal exprès
+verif/bureau.cjs      la vérification du bureau (16 contrôles, sur la vraie application)
+src/blue.mjs          le même Blue en module ES (pour un empaqueteur)
 ```
 
 ## Vérifier
@@ -141,15 +204,18 @@ npm install
 npm run verif
 ```
 
-18 contrôles sur la démo : l'arrivée, un chiffre, une définition, la carte avant d'écrire, l'écriture, le halo, les lignes éclairées, le retour après rechargement, la nouvelle discussion, et avec une IA simulée, rien de ce qu'un outil a lu ne part.
+65 contrôles. Sur la démo : l'arrivée, un chiffre, une définition, la carte avant d'écrire, l'écriture, le halo, les lignes éclairées, le retour après rechargement, la nouvelle discussion, et avec une IA simulée, rien de ce qu'un outil a lu ne part. Sur `verif/essai.html` : un outil qui échoue garde la question sur le poste, un outil ou un modèle trop lent rend la parole, « Arrêter » aussi, une réponse en cours ne revient pas dans une discussion neuve, un nombre à point n'est pas coupé. Puis un coucou interrompu, le clavier (un seul arrêt quand Blue est caché) et « réduire les animations ». Sur la démo en application d'une seule page (`/demo/?spa`) : l'écriture sans rechargement, le démontage et le remontage. Enfin le relais, face à un faux service d'IA : panne, CORS, refus, 413, interruption ; la sobriété : caché, Blue ne calcule plus rien, et se réveille quand le curseur approche ; et la vie : son expression suit l'issue (échec, réussite, question, merci, bonjour), son regard suit le champ quand on tape et ne fixe plus un coin quand le curseur sort, et chaque réponse est annoncée une fois aux lecteurs d'écran.
+
+Le routage : `npm run corpus` pose les questions de `verif/corpus.json` à la démo (chacune avec la route attendue : un outil, l'aide, l'IA) et donne le taux de bonnes routes, par catégorie (99 % aujourd'hui, seuil 90 %). L'événement `blue:route` (sur le document, `{ question, route, outil, prive }`) dit qui a pris chaque question ; un hôte peut l'écouter pour mesurer chez lui.
+
+Ce que Blue coûte : `node verif/mesures.cjs [dossier]` mesure le temps pris au repos (caché) et le temps de dessin (ouvert), et écrit un rendu figé de Blue pour comparer deux versions.
+
+Un autre navigateur : `BLUE_NAVIGATEUR=chromium|firefox|webkit|edge npm run verif` (après `npx playwright install <moteur>`). Le dépôt lance ces contrôles sur les trois moteurs à chaque envoi (`.github/workflows/verif.yml`).
 
 ## La suite
 
-- Des outils décrits pour le modèle (nom, paramètres, droit) : l'IA proposerait l'outil et ses arguments, Blue les vérifierait contre la liste fermée et montrerait la carte avant toute écriture.
-- D'autres modèles que Mistral derrière le relais (Claude, par exemple), choisis par l'hôte.
-- Un paquet npm et un module ES, en plus du script.
-- Des textes dans d'autres langues.
-- BIASA rebranché sur ce dépôt (`adaptateurs/biasa.js`) à la place de son `js/compagnon.js`.
+- D'autres modèles que Mistral derrière le relais (Claude, par exemple), choisis par l'hôte ; des textes dans d'autres langues.
+- Le bureau : un installateur par système (electron-builder), des fichiers proposés par l'IA (aujourd'hui, les fichiers passent par les règles seulement).
 
 ## D'où il vient
 

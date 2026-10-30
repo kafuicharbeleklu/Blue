@@ -32,7 +32,12 @@
   }
   addEventListener('hashchange', dessiner);
   dessiner();
-  try { const a = sessionStorage.getItem('atelier.annonce'); if (a) { sessionStorage.removeItem('atelier.annonce'); const d = document.createElement('div'); d.className = 'annonce'; d.textContent = a; document.body.appendChild(d); setTimeout(() => d.remove(), 3500); } } catch (e) { }
+  /* avec ?spa dans l'adresse, la démo se conduit en application d'une seule
+     page : après une écriture, elle redessine sa vue (rafraichir) au lieu de
+     se recharger, et ses messages s'affichent tout de suite */
+  const SPA = new URLSearchParams(location.search).has('spa');
+  const montrerAnnonce = a => { const d = document.createElement('div'); d.className = 'annonce'; d.textContent = a; document.body.appendChild(d); setTimeout(() => d.remove(), 3500); };
+  try { const a = sessionStorage.getItem('atelier.annonce'); if (a) { sessionStorage.removeItem('atelier.annonce'); montrerAnnonce(a); } } catch (e) { }
 
   /* ---- les outils de Blue ---- */
   const codesDans = t => { const l = lire(); return [...new Set((t.toUpperCase().match(/\b[A-Z]{2}-\d{2}\b/g) || []))].map(c => l.find(x => x.id === c)).filter(Boolean); };
@@ -54,14 +59,32 @@
     nom: 'déplacer',
     async essayer(t, ctx) {
       const P = ctx.plat;
-      if (!/ (deplace|met|mets|range|transfere|change)/.test(P)) return false;
-      const items = codesDans(t), lieu = lieuDans(ctx, t.replace(/.*\b(vers|dans|au|à|en)\b/i, ''));
+      /* il prend la demande quand elle nomme des matériels avec un verbe de
+         déplacement (« PC-02 doit aller en réserve »), ou quand elle commence par un
+         verbe de déplacement (« déplace des matériels ») ; pas une question sur
+         la façon de faire (« comment mettre à jour le lieu ? » va à l'aide), ni
+         une phrase où le verbe parle d'autre chose (« la meilleure façon de
+         ranger un atelier ») */
+      const VERBE = '(deplace\\w*|met|mets|mettre|range|ranger|transfere\\w*|change|changer|bouge\\w*|envoie\\w*|envoyer|aller|va|passe\\w*)';
+      const items = codesDans(t), lieu = lieuDans(ctx, t.replace(/.*\b(vers|dans|au|à|en)\b/i, '')), verbe = new RegExp(' ' + VERBE + ' ').test(P);
+      if (/^ (comment|ou|pourquoi|quand|est ce|c est quoi|que veut dire) /.test(P)) return false;
+      if (!(items.length && verbe || new RegExp('^ (je voudrai\\w* |peu\\w* tu |pourrai\\w* tu )?' + VERBE + ' ').test(P))) return false;
       ctx.prive();
       if (!items.length) return ctx.repondre('Quels matériels ? Donnez leurs codes, par exemple PC-02, IM-01.', { prive: true });
       if (!lieu) return ctx.choix({ texte: 'Vers quel lieu ?', options: LIEUX, choisir: (l, i, c2) => carte(c2, items, l) });
       return carte(ctx, items, lieu);
+    },
+    /* décrit au modèle : quand les mots de la demande échappent aux règles
+       (« que faire de PC-02 qui encombre l'atelier ? »), le modèle peut
+       proposer ce déplacement ; il ne voit que MATERIEL_1, jamais le code */
+    modele: {
+      description: 'déplacer des matériels vers un autre lieu',
+      parametres: { materiels: { type: 'codes', description: 'les matériels à déplacer' }, lieu: { type: 'liste', valeurs: LIEUX, description: 'le lieu d\'arrivée' } },
+      executer: (a, ctx) => { const l = lire(), items = a.materiels.map(c => l.find(x => x.id === c)).filter(Boolean); if (!items.length) return false; ctx.prive(); return carte(ctx, items, a.lieu); }
     }
   };
+  /* ce qui part vers l'IA est masqué : les codes de matériel de l'inventaire deviennent MATERIEL_1, MATERIEL_2… */
+  const pseudonymes = t => { const l = lire(); return (t.match(/\b[A-Za-z]{2}-\d{2}\b/g) || []).filter(c => l.some(x => x.id === c.toUpperCase())).map(c => ({ valeur: c, vrai: c.toUpperCase(), type: 'materiel' })); };
   function carte(ctx, items, lieu) {
     return ctx.carte({
       texte: 'Je déplace ' + (items.length > 1 ? 'ces ' + items.length + ' matériels' : 'ce matériel') + ' vers « ' + lieu + ' » ? Rien ne change avant « Confirmer ».',
@@ -97,6 +120,7 @@
       vocabulaire: [{ terme: 'Valeur', r: 'le prix d\'achat d\'un matériel, en euros.', formes: ['prix'] }, { terme: 'Lieu', r: 'la pièce où se trouve le matériel.', formes: ['emplacement', 'localisation'] }]
     }),
     outils: [deplacer, chiffres],
+    pseudonymes: pseudonymes,
     depot: {
       accepte: f => /\.(csv|xlsx)$/i.test(f.name) ? '' : 'Seul un fichier .csv ou .xlsx se dépose ici.',
       libelle: 'L\'ouvrir', sous: 'Dans une vraie application, l\'import le lirait ici.',
@@ -105,7 +129,8 @@
     },
     ia: Blue.relais('/__blue/ia', '/__blue/etat', 'Mistral'),
     aller: url => { location.hash = url; },
-    annonce: m => sessionStorage.setItem('atelier.annonce', m),
+    annonce: m => SPA ? montrerAnnonce(m) : sessionStorage.setItem('atelier.annonce', m),
+    rafraichir: SPA ? dessiner : undefined,
     journal: (k, x) => noter(k + ' · ' + x),
     eclairer: ids => ids.map(id => document.querySelector('#tb tr[data-id="' + CSS.escape(id) + '"]')).filter(Boolean)
   });

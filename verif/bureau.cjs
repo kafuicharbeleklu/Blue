@@ -1,0 +1,202 @@
+/* La vérification de Blue sur le bureau (Electron).
+
+   cd bureau && npm install ; cd .. ; node verif/bureau.cjs
+   (sous Linux sans écran : xvfb-run -a node verif/bureau.cjs)
+
+   Lance la vraie application avec un dossier de données et un dossier de
+   fichiers temporaires (BLUE_BUREAU_DONNEES, BLUE_BUREAU_RACINES) et en mode
+   essai (BLUE_BUREAU_ESSAI=1 : rien ne s'ouvre vraiment), puis rejoue : la
+   fenêtre (transparente, sans bordure, toujours au premier plan), les clics
+   qui la traversent sauf sur Blue, les fichiers (créer, lire, ajouter,
+   remplacer, mettre à la corbeille, chacun après sa carte), les chemins qui
+   sortent des dossiers permis (refusés), les rappels (programmés, puis la
+   notification et Blue qui le dit), ouvrir une destination de la
+   configuration (et pas une autre). */
+const path = require('path');
+const fs = require('fs');
+const os = require('os');
+let pw;
+try { pw = require('playwright'); } catch (e) { try { pw = require(process.env.BLUE_PLAYWRIGHT || 'playwright-core'); } catch (x) { console.error('Playwright est absent : npm install.'); process.exit(2); } }
+let electron;
+try { electron = require(path.join(__dirname, '..', 'bureau', 'node_modules', 'electron')); } catch (e) { console.error('Electron est absent : cd bureau && npm install.'); process.exit(2); }
+
+let ok = 0, ko = 0;
+const chk = (c, lb, d) => { if (c) { ok++; console.log('  ✔ ' + lb); } else { ko++; console.log('  ✘ ' + lb + (d !== undefined ? '  → ' + JSON.stringify(d).slice(0, 300) : '')); } };
+const attendre = ms => new Promise(r => setTimeout(r, ms));
+const http = require('http');
+const zlib = require('zlib');
+/* un petit .xlsx : un zip dont une entrée est stockée et l'autre compressée (deflate) */
+function zip(entrees) {
+  const locaux = [], centraux = []; let p = 0;
+  for (const [nom, texte, compresser] of entrees) {
+    const brut = Buffer.from(texte), donnees = compresser ? zlib.deflateRawSync(brut) : brut, n = Buffer.from(nom), crc = zlib.crc32(brut);
+    const l = Buffer.alloc(30); l.writeUInt32LE(0x04034b50, 0); l.writeUInt16LE(20, 4); l.writeUInt16LE(compresser ? 8 : 0, 8); l.writeUInt32LE(crc, 14); l.writeUInt32LE(donnees.length, 18); l.writeUInt32LE(brut.length, 22); l.writeUInt16LE(n.length, 26);
+    const c = Buffer.alloc(46); c.writeUInt32LE(0x02014b50, 0); c.writeUInt16LE(20, 4); c.writeUInt16LE(20, 6); c.writeUInt16LE(compresser ? 8 : 0, 10); c.writeUInt32LE(crc, 16); c.writeUInt32LE(donnees.length, 20); c.writeUInt32LE(brut.length, 24); c.writeUInt16LE(n.length, 28); c.writeUInt32LE(p, 42);
+    locaux.push(l, n, donnees); centraux.push(c, n); p += 30 + n.length + donnees.length;
+  }
+  const cd = Buffer.concat(centraux), f = Buffer.alloc(22); f.writeUInt32LE(0x06054b50, 0); f.writeUInt16LE(entrees.length, 8); f.writeUInt16LE(entrees.length, 10); f.writeUInt32LE(cd.length, 12); f.writeUInt32LE(p, 16);
+  return Buffer.concat(locaux.concat([cd, f]));
+}
+
+/* un faux service d'IA (C2) : il propose un outil de fichiers selon la demande
+   et garde tout ce qu'il reçoit, pour prouver que ni les noms ni le contenu
+   des fichiers ne partent */
+const recus = [];
+const proposer = d => {
+  if (/donner/.test(d)) return { nom: 'renommer_fichier', arguments: { fichier: 'FICHIER_1', nouveau_nom: 'FICHIER_2' } };
+  if (/factures/.test(d)) return { nom: 'ranger_par_motif', arguments: { motif: 'facture', nouveau_dossier: 'Mars' } };
+  if (/DOSSIER_1/.test(d)) return { nom: 'ranger_fichiers', arguments: { fichiers: ['FICHIER_1', 'FICHIER_2'], dossier: ['DOSSIER_1'] } };
+  if (/jeter/.test(d)) return { nom: 'corbeille', arguments: { fichiers: ['garder.txt'] } };
+  return null;
+};
+const faux = http.createServer((rq, rs) => {
+  let b = ''; rq.on('data', c => b += c); rq.on('end', () => {
+    recus.push(b); let d = ''; try { const m = JSON.parse(b).messages || []; d = (/<demande>([\s\S]*?)<\/demande>/.exec((m.filter(x => x.role === 'user').pop() || {}).content || '') || [])[1] || ''; } catch (e) { }
+    const outil = proposer(d), r = { reponse: outil ? 'Voici ce que je propose.' : 'D\'accord.', choix: 0 }; if (outil) r.outil = outil;
+    rs.writeHead(200, { 'Content-Type': 'application/json' }); rs.end(JSON.stringify({ choices: [{ message: { content: JSON.stringify(r) } }] }));
+  });
+});
+
+(async () => {
+  await new Promise(r => faux.listen(0, '127.0.0.1', r));
+  const tmp = fs.mkdtempSync(path.join(os.tmpdir(), 'blue-bureau-')), donnees = path.join(tmp, 'donnees'), docs = path.join(tmp, 'Documents');
+  fs.mkdirSync(donnees); fs.mkdirSync(docs);
+  fs.writeFileSync(path.join(donnees, 'blue.json'), JSON.stringify({ destinations: [{ libelle: 'Wazuh', cible: 'https://wazuh.exemple', mots: 'wazuh securite' }] }));
+  fs.writeFileSync(path.join(tmp, 'secret.txt'), 'hors du dossier permis');
+  fs.writeFileSync(path.join(docs, 'existant.txt'), 'une ligne\n');
+  const app = await pw._electron.launch({ executablePath: electron, args: ['--no-sandbox', path.join(__dirname, '..', 'bureau')], env: Object.assign({}, process.env, { BLUE_BUREAU_DONNEES: donnees, BLUE_BUREAU_RACINES: docs, BLUE_BUREAU_ESSAI: '1', BLUE_IA_CLE: 'cle-essai', BLUE_IA_URL: 'http://127.0.0.1:' + faux.address().port + '/v1/chat/completions', BLUE_IA_MODELES: 'essai' }) });
+  const errs = [];
+  try {
+    const page = await app.firstWindow();
+    page.on('pageerror', e => errs.push(String(e.message).slice(0, 200)));
+    page.on('console', m => { if (m.type() === 'error') errs.push(m.text().slice(0, 200)); });
+    page.on('dialog', d => d.accept());
+    await page.waitForFunction(() => window.blue && document.getElementById('blueIle'), null, { timeout: 15000 });
+    await page.evaluate(() => sessionStorage.setItem('blue.bureau.coucou', '1'));
+
+    console.log('═══ LA FENÊTRE');
+    const fen = await app.evaluate(({ BrowserWindow, screen }) => { const w = BrowserWindow.getAllWindows()[0], b = w.getBounds(), wa = screen.getPrimaryDisplay().workArea; return { fond: w.getBackgroundColor(), premierPlan: w.isAlwaysOnTop(), haut: b.y === wa.y, centre: Math.abs(b.x + b.width / 2 - (wa.x + wa.width / 2)) <= 1, traverse: global.blueEtat.traverse }; });
+    chk(/^#0{6,8}$/.test(fen.fond) && fen.premierPlan && fen.haut && fen.centre, 'une fenêtre transparente, toujours au premier plan, en haut au centre de l\'écran', fen);
+    chk(fen.traverse === true, 'au repos, les clics la traversent', fen);
+    const W = await page.evaluate(() => innerWidth);
+    await app.evaluate(({ BrowserWindow }, p) => BrowserWindow.getAllWindows()[0].webContents.send('curseur', p), { x: W / 2, y: 4 });
+    await attendre(500);
+    const surBlue = await app.evaluate(() => global.blueEtat.traverse);
+    await app.evaluate(({ BrowserWindow }) => BrowserWindow.getAllWindows()[0].webContents.send('curseur', { x: -1e4, y: -1e4 }));
+    await attendre(2200);
+    const loin = await app.evaluate(() => global.blueEtat.traverse);
+    chk(surBlue === false && loin === true, 'le curseur sur Blue : il prend les clics ; parti : ils traversent de nouveau', { surBlue, loin });
+
+    console.log('═══ LES FICHIERS, APRÈS LEUR CARTE');
+    await page.evaluate(() => { window.blue.etats.pinned = true; window.blue.ouvrir(); }); await attendre(600);
+    const dire = async q => {
+      const n = await page.evaluate(() => document.querySelectorAll('#blueIle .blue-rep').length);
+      await page.fill('#blueQ', q); await page.press('#blueQ', 'Enter');
+      await page.waitForFunction(n => document.querySelectorAll('#blueIle .blue-rep').length > n && !document.getElementById('blueQ').disabled, n, { timeout: 10000 }).catch(() => {});
+      await attendre(700);
+      return page.evaluate(() => ([...document.querySelectorAll('#blueIle .blue-rep')].pop() || {}).textContent || '');
+    };
+    /* la carte de la dernière réponse : ses boutons n'arrivent qu'une fois sa phrase écrite ; on les attend, puis on clique
+       l'élément lui-même (un clic à des coordonnées tombait parfois à côté pendant que l'île grandissait, en CI sous Linux) */
+    const confirmer = async () => { const ok = await page.waitForSelector('#blueIle .blue-log > div:last-child .blue-carte [data-ok]', { timeout: 8000 }).catch(() => null); if (ok) await ok.evaluate(b => b.click()); await attendre(1500); return page.evaluate(() => ([...document.querySelectorAll('#blueIle .blue-rep')].pop() || {}).textContent || ''); };
+    const f = n => path.join(docs, n);
+    let r = await dire('Crée un fichier courses.txt avec du pain');
+    chk(/Je crée ce fichier/.test(r) && !fs.existsSync(f('courses.txt')), 'créer : une carte d\'abord, rien n\'est écrit', r);
+    r = await confirmer();
+    chk(fs.existsSync(f('courses.txt')) && fs.readFileSync(f('courses.txt'), 'utf8') === 'du pain\n' && /C'est fait/.test(r), 'après « Confirmer », le fichier est créé avec son contenu', { r, contenu: fs.existsSync(f('courses.txt')) && fs.readFileSync(f('courses.txt'), 'utf8') });
+    r = await dire('Lis courses.txt');
+    chk(/du pain/.test(r), 'lire : il dit ce que contient le fichier', r);
+    r = await dire('Ajoute du lait à courses.txt'); r = await confirmer();
+    chk(fs.readFileSync(f('courses.txt'), 'utf8') === 'du pain\ndu lait\n', 'ajouter une ligne, après sa carte', fs.readFileSync(f('courses.txt'), 'utf8'));
+    r = await dire('Remplace pain par riz dans courses.txt'); r = await confirmer();
+    const versions = fs.readdirSync(path.join(donnees, 'versions'));
+    chk(fs.readFileSync(f('courses.txt'), 'utf8') === 'du riz\ndu lait\n' && versions.length === 2, 'remplacer un mot, et chaque ancienne version est gardée', { contenu: fs.readFileSync(f('courses.txt'), 'utf8'), versions });
+    r = await dire('Supprime existant.txt');
+    const avantConfirmer = fs.existsSync(f('existant.txt'));
+    r = await confirmer();
+    chk(avantConfirmer && (!fs.existsSync(f('existant.txt')) && /corbeille/.test(r) || /n'a pas été fait/.test(r) && fs.existsSync(f('existant.txt'))), 'supprimer : à la corbeille après la carte (ou un refus net si le système n\'a pas de corbeille), jamais effacé avant', { avantConfirmer, apres: fs.existsSync(f('existant.txt')), r });
+    /* sous Windows en plus : l'antislash, un autre lecteur, un partage réseau */
+    const win = process.platform === 'win32', secret = path.join(tmp, 'secret.txt');
+    const evasions = await page.evaluate(async ({ win, secret }) => {
+      const essais = [() => window.bureau.fichiers.lire({ r: 0, p: '../secret.txt' }), () => window.bureau.fichiers.creer(0, '../evade.txt', 'x'), () => window.bureau.fichiers.lire({ r: 3, p: 'courses.txt' }), () => window.bureau.fichiers.ecrire({ r: 0, p: '/etc/hostname' }, 'x'), () => window.bureau.fichiers.lire({ r: 0, p: secret })];
+      if (win) essais.push(() => window.bureau.fichiers.lire({ r: 0, p: '..\\secret.txt' }), () => window.bureau.fichiers.lire({ r: 0, p: 'C:\\Windows\\win.ini' }), () => window.bureau.fichiers.lire({ r: 0, p: '\\\\serveur\\partage\\x.txt' }), () => window.bureau.fichiers.creer(0, '..\\evade.txt', 'x'));
+      const out = []; for (const e of essais) { try { await e(); out.push('accepté'); } catch (x) { out.push('refusé'); } } return out;
+    }, { win, secret });
+    chk(evasions.every(x => x === 'refusé') && !fs.existsSync(path.join(tmp, 'evade.txt')), 'un chemin hors du dossier permis est refusé par le processus principal', evasions);
+
+    console.log('═══ LES FICHIERS PROPOSÉS PAR L\'IA (C2)');
+    fs.writeFileSync(f('brouillon.txt'), 'texte secret du brouillon\n'); fs.writeFileSync(f('facture-mars-1.txt'), 'montant secret\n'); fs.writeFileSync(f('facture-mars-2.txt'), 'x\n'); fs.writeFileSync(f('garder.txt'), 'à garder\n'); fs.mkdirSync(f('Archives'));
+    r = await dire('Peux-tu donner à brouillon.txt le nom final.txt ?');
+    const avantRenommer = fs.existsSync(f('brouillon.txt')) && !fs.existsSync(f('final.txt'));
+    r = await confirmer();
+    chk(avantRenommer && !fs.existsSync(f('brouillon.txt')) && fs.readFileSync(f('final.txt'), 'utf8') === 'texte secret du brouillon\n', 'l\'IA propose de renommer : une carte, puis le fichier est renommé, son contenu intact', { avantRenommer, r });
+    r = await dire('Range toutes mes factures dans un nouveau dossier Mars');
+    const carteRange = await page.evaluate(() => { const c = [...document.querySelectorAll('#blueIle .blue-carte')].pop(); return c ? [...c.querySelectorAll('.blue-coche')].map(x => x.textContent) : []; });
+    r = await confirmer();
+    chk(carteRange.length === 2 && carteRange.every(x => /facture-mars/.test(x)) && fs.existsSync(f('Mars/facture-mars-1.txt')) && fs.existsSync(f('Mars/facture-mars-2.txt')) && fs.existsSync(f('garder.txt')), 'ranger par motif : une seule carte avec les deux factures, puis un nouveau dossier qui les reçoit', { carteRange, r });
+    r = await dire('Peux-tu mettre courses.txt et final.txt dans Archives ?'); r = await confirmer();
+    chk(fs.existsSync(f('Archives/courses.txt')) && fs.existsSync(f('Archives/final.txt')), 'ranger deux fichiers nommés dans un dossier existant, nommé masqué (DOSSIER_1)', { r, archives: fs.readdirSync(f('Archives')) });
+    r = await dire('Peux-tu jeter garder.txt ?');
+    const carteForgee = await page.evaluate(() => !!document.querySelector('#blueIle .blue-rep:last-child .blue-carte'));
+    chk(!carteForgee && fs.existsSync(f('garder.txt')), 'un nom de fichier en clair inventé par le modèle est refusé : pas de carte, rien ne bouge', { carteForgee, r });
+    const tout = recus.join('\n');
+    chk(recus.length >= 4 && !/brouillon|final\.txt|facture-mars|courses\.txt|Archives|texte secret|montant secret/.test(tout) && /FICHIER_1/.test(tout) && /DOSSIER_1/.test(tout), 'le modèle n\'a reçu ni un nom de fichier ou de dossier en clair, ni un contenu : seulement des étiquettes', { appels: recus.length, fuite: (tout.match(/brouillon|final\.txt|facture-mars|courses\.txt|Archives|texte secret|montant secret/g) || []).slice(0, 5) });
+    const refus = await page.evaluate(async () => {
+      const out = []; const essais = [() => window.bureau.fichiers.renommer({ r: 0, p: 'garder.txt' }, 'lancer.bat'), () => window.bureau.fichiers.renommer({ r: 0, p: 'garder.txt' }, '../dehors.txt'), () => window.bureau.fichiers.deplacer({ r: 0, p: 'garder.txt' }, { r: 0, p: '../dehors' }, true), () => window.bureau.fichiers.deplacer({ r: 0, p: 'garder.txt' }, { r: 0, p: 'Mars' }, false).then(() => window.bureau.fichiers.deplacer({ r: 0, p: 'Mars/garder.txt' }, { r: 0, p: 'Mars' }, false))];
+      for (const e of essais) { try { await e(); out.push('accepté'); } catch (x) { out.push('refusé'); } } return out;
+    });
+    chk(refus[0] === 'refusé' && refus[1] === 'refusé' && refus[2] === 'refusé' && refus[3] === 'refusé' && !fs.existsSync(path.join(tmp, 'dehors')), 'renommer en programme, sortir du dossier permis, écraser : refusés par le processus principal', refus);
+
+    console.log('═══ UN FICHIER DÉPOSÉ : CE QU\'IL CONTIENT, CALCULÉ SUR LE POSTE (C3)');
+    const classeur = zip([['xl/workbook.xml', '<workbook><sheets><sheet name="Achats" sheetId="1"/><sheet name="Ventes" sheetId="2"/></sheets></workbook>', false], ['xl/worksheets/sheet1.xml', '<worksheet><dimension ref="A1:C12"/><sheetData/></worksheet>', true]]).toString('base64');
+    const avantDepot = recus.length;
+    const resumes = await page.evaluate(async classeur => {
+      const octets = Uint8Array.from(atob(classeur), c => c.charCodeAt(0)), out = {};
+      const fichiers = { csv: new File(['code;designation;lieu\nA1;table;salon\nA2;chaise;cuisine\n'], 'inventaire.csv'), md: new File(['# Courses\ndu pain\n## Le soir\ndu riz\n'], 'notes.md'), pdf: new File(['%PDF-1.4\n1 0 obj << /Type /Pages /Count 2 >> endobj\n2 0 obj << /Type /Page >> endobj\n3 0 obj << /Type /Page >> endobj\n%%EOF'], 'rapport.pdf'), xlsx: new File([octets], 'compta.xlsx') };
+      for (const [k, f] of Object.entries(fichiers)) {
+        const i = window.blue.ile; i.swallow(f, 400, 300);
+        const t0 = performance.now(); while (i.view !== 'choose' && performance.now() - t0 < 8000) await new Promise(r => setTimeout(r, 100));
+        out[k] = (document.querySelector('#blueIle [data-r="chSous"]') || document.querySelector('#blueIle [data-v="choose"] .blue-sub') || {}).textContent || ''; i.discardDrop(); await new Promise(r => setTimeout(r, 300));
+      }
+      return out;
+    }, classeur);
+    chk(/2 lignes et 3 colonnes \(code, designation, lieu\)/.test(resumes.csv) && /4 lignes.*titres : Courses, Le soir/.test(resumes.md) && /PDF.*2 pages/.test(resumes.pdf) && /2 feuilles \(Achats, Ventes\), la première sur 12 lignes et 3 colonnes/.test(resumes.xlsx), 'un fichier déposé : la carte dit ce qu\'il contient (tableau, texte et titres, pages d\'un PDF, feuilles d\'un classeur)', resumes);
+    chk(recus.length === avantDepot, 'rien de ce qui est déposé ne part vers l\'IA', { avant: avantDepot, apres: recus.length });
+    await page.evaluate(() => window.blue.ouvrir()); await attendre(600);
+
+    console.log('═══ LA SÉCURITÉ DU BUREAU');
+    /* un programme ou un script ne se lance jamais depuis un fichier (l'ouvrir, c'est l'exécuter, sans carte) */
+    fs.writeFileSync(f('outil.bat'), 'echo non'); fs.writeFileSync(f('lancer.sh'), 'echo non'); fs.writeFileSync(f('programme'), 'echo non'); fs.chmodSync(f('programme'), 0o755);
+    const programmes = await page.evaluate(async () => { const out = {}; for (const n of ['outil.bat', 'lancer.sh', 'programme', 'Archives/courses.txt']) { try { await window.bureau.fichiers.ouvrir({ r: 0, p: n }); out[n] = 'ouvert'; } catch (x) { out[n] = 'refusé'; } } return out; });
+    const lances = (await app.evaluate(() => global.blueEtat.ouverts)).map(x => path.basename(x));
+    chk(programmes['outil.bat'] === 'refusé' && programmes['lancer.sh'] === 'refusé' && (process.platform === 'win32' || programmes.programme === 'refusé') && programmes['Archives/courses.txt'] === 'ouvert' && !lances.includes('outil.bat') && !lances.includes('lancer.sh'), 'un programme ou un script des dossiers permis ne se lance pas ; un document s\'ouvre', { programmes, lances });
+    /* les noms réservés de Windows, et un point ou une espace finale, sont refusés partout */
+    const noms = await page.evaluate(async () => { const out = []; for (const n of ['CON', 'nul.txt', 'COM1.log', 'nom.', 'nom ']) { try { await window.bureau.fichiers.creer(0, n, 'x'); out.push('créé'); } catch (x) { out.push('refusé'); } } return out; });
+    chk(noms.every(x => x === 'refusé'), 'un nom réservé de Windows, ou qui finit par un point ou une espace, est refusé', noms);
+    /* la page n'obtient aucune permission du navigateur */
+    const permission = await page.evaluate(() => Notification.requestPermission());
+    chk(permission === 'denied', 'la page n\'obtient aucune permission du navigateur (notifications, micro, caméra…)', permission);
+
+    console.log('═══ LES RAPPELS');
+    r = await dire('Rappelle-moi dans 8 secondes de boire de l\'eau');
+    chk(/Je programme ce rappel/.test(r), 'un rappel : une carte d\'abord', r);
+    r = await confirmer();
+    const programme = JSON.parse(fs.readFileSync(path.join(donnees, 'rappels.json'), 'utf8'));
+    chk(programme.length === 1 && programme[0].texte === 'boire de l\'eau' && /C'est noté/.test(r), 'confirmé, il est gardé', { programme, r });
+    await page.waitForFunction(() => /Rappel : boire de l'eau/.test(([...document.querySelectorAll('#blueIle .blue-rep')].pop() || {}).textContent || ''), null, { timeout: 14000 }).catch(() => {});
+    const sonne = await app.evaluate(() => global.blueEtat.sonnes.map(x => x.texte));
+    const dit = await page.evaluate(() => ([...document.querySelectorAll('#blueIle .blue-rep')].pop() || {}).textContent || '');
+    chk(sonne.includes('boire de l\'eau') && /Rappel : boire de l'eau/.test(dit) && JSON.parse(fs.readFileSync(path.join(donnees, 'rappels.json'), 'utf8')).length === 0, 'à l\'heure, le système notifie, Blue le dit, et le rappel est retiré', { sonne, dit });
+
+    console.log('═══ OUVRIR');
+    r = await dire('Ouvre Wazuh');
+    const ouverts = await app.evaluate(() => global.blueEtat.ouverts);
+    chk(ouverts.includes('https://wazuh.exemple') && /J'ouvre Wazuh/.test(r), 'ouvrir une destination de la configuration', { ouverts, r });
+    const autre = await page.evaluate(async () => { try { await window.bureau.ouvrir('https://ailleurs.exemple'); return 'accepté'; } catch (e) { return 'refusé'; } });
+    chk(autre === 'refusé', 'une adresse hors de la configuration est refusée', autre);
+    console.log('erreurs :', errs);
+    chk(!errs.length, 'aucune erreur de script', errs);
+  } finally { await app.close(); faux.close(); fs.rmSync(tmp, { recursive: true, force: true }); }
+  console.log('\n' + ok + ' succès · ' + ko + ' échec(s)');
+  process.exit(ko ? 1 : 0);
+})().catch(e => { console.error('FATAL', e.message); process.exit(1); });
