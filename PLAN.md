@@ -70,6 +70,14 @@ Le propriétaire : « on applique tout, oublie ce qui concerne Wazuh pour le mom
 | C2 | dire quels dossiers Blue peut ranger (`racines` dans `blue.json`) |
 | D4 | les images des accessoires de saison (une par période, fond transparent), si elles sont voulues |
 
+## Retours du propriétaire, le soir du 30/10/2026
+
+- « retire forme, yeux » : les choix de forme et d'yeux quittent « Personnaliser », et leur code aussi.
+- « remplace son par une icône » : les sons ne sont plus une ligne du menu, mais l'icône du haut-parleur dans l'en-tête de l'île (barrée quand ils sont coupés).
+- « retire le vous tu » : le choix vous ou tu est retiré ; Blue vouvoie toujours (l'anglais reste).
+- « je me suis trompé avec les dents, trouve quelque chose de plus convenable » : la rangée d'un coin à l'autre faisait dentier ; il ne montre plus de dents en souriant, en riant ni fâché (la langue, dans le sourire et le rire), et seulement deux petites dents de devant quand il va croquer un fichier. Une planche compare la rangée, deux dents, quatre dents et aucune.
+- « tu as raté l'animation du clin d'œil » : l'œil passait d'un coup d'ouvert à un trait fin qui ressemblait à un second sourcil ; il se ferme maintenant vite, reste fermé en un croissant avec un cil, et se rouvre, le sourcil de ce côté descend, le sourire s'élargit et la tête penche un peu.
+
 ## Décisions du 30/10/2026 (déléguées par le propriétaire)
 
 - **B2** : abandonné, le voile redressé actuel reste.

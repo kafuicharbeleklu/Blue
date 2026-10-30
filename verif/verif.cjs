@@ -303,7 +303,7 @@ const chk = (c, lb, d) => { if (c) { ok++; console.log('  ✔ ' + lb); } else { 
     ex = await expression(vif, 'Merci !', 'Avec plaisir');
     chk(ex.rit, 'un merci le fait rire', ex);
     ex = await expression(vif, 'Bonjour', 'Je suis Blue');
-    const clin = await vif.waitForFunction(() => window.blue.ile.engine.clinUntil > window.blue.ile.engine.now(), null, { timeout: 1500 }).then(() => true, () => false);
+    const clin = await vif.waitForFunction(() => { const e = window.blue.ile.engine; return e.clinT0 != null && e.now() - e.clinT0 < .62; }, null, { timeout: 1500 }).then(() => true, () => false);
     chk(ex.content && !clin, 'un bonjour : il sourit, sans clin d\'œil', { ex, clin });
     /* la bouche ne bouge pas pendant qu'il écrit (le propriétaire, 18/10/2026) */
     await vif.evaluate(() => window.blue.dire('Une réponse assez longue pour que je regarde sa bouche pendant qu\'elle s\'écrit mot à mot.'));
@@ -367,16 +367,18 @@ const chk = (c, lb, d) => { if (c) { ok++; console.log('  ✔ ' + lb); } else { 
       } finally { performance.now = vrai; }
     });
     chk(faim.pres > faim.loin + .25 && faim.pres > 1.2 && faim.dents > .5 && faim.penche < -.2 && faim.lPres > faim.lLoin + .05 && faim.langue > .5, 'quand on traîne un fichier, sa bouche s\'ouvre plus grand et plus large à mesure qu\'il approche, les dents de devant paraissent, la langue reste, et il se penche vers lui', faim);
-    /* les dents, une à une (le propriétaire, 30/10/2026 : « on dirait un rectangle », puis « les dents manquent sur les
-       côtés ») : tout près, la bouche dessinée grand, d'un coup ; sous les yeux, une rangée d'au moins six taches blanches
-       côte à côte (celles des côtés aussi), séparées d'un jour, arrondies au bout */
-    const dents = await repas.evaluate(() => {
+    /* les dents (le propriétaire, 30/10/2026 : « je me suis trompé avec les dents, trouve quelque chose de plus convenable ») :
+       tout près, deux dents de devant, côte à côte au milieu, arrondies au bout ; ni en souriant, ni en riant, ni fâché.
+       Blue dessiné grand, d'un coup ; les dents sont les taches blanches sous les yeux (les reflets des yeux sont au-dessus) */
+    const dentsDe = pose => repas.evaluate(pose => {
       const i = window.blue.ile, e = i.engine, c = e.c, vrai = performance.now; let h = vrai.call(performance); performance.now = () => h;
       try {
-        const m = i.bouche(); e.lookX = 0; e.lookY = 0; i.fileDragEnter(); i.onCursor(m.x + 30, m.y + 20);
-        for (let n = 0; n < 80; n++) { h += 1000 / 60; if (i.affame) i.affame(); e.update(1 / 60); }
+        e.lookX = 0; e.lookY = 0;
+        if (pose === 'faim') { const m = i.bouche(); i.fileDragEnter(); i.onCursor(m.x + 30, m.y + 20); }
+        else e.emote(pose === 'sourire' ? 'slap' : pose);
+        for (let n = 0; n < (pose === 'faim' ? 80 : 24); n++) { h += 1000 / 60; if (pose === 'faim' && i.affame) i.affame(); e.update(1 / 60); }
         c.style.width = '548px'; c.style.height = '540px'; e.size = 500; e.draw();
-      } finally { performance.now = vrai; i.fileDragLeave(); }
+      } finally { performance.now = vrai; if (pose === 'faim') i.fileDragLeave(); }
       const W = c.width, H = c.height, d = c.getContext('2d').getImageData(0, 0, W, H).data, blanc = new Uint8Array(W * H), vus = new Uint8Array(W * H), taches = [];
       for (let k = 0; k < W * H; k++) { const o = k * 4; if (d[o] > 225 && d[o + 1] > 225 && d[o + 2] > 225 && d[o + 3] > 200) blanc[k] = 1; }
       for (let k = 0; k < W * H; k++) {
@@ -385,14 +387,16 @@ const chk = (c, lb, d) => { if (c) { ok++; console.log('  ✔ ' + lb); } else { 
         if (pts.length < 20) continue;
         const xs = pts.map(p => p[0]), ys = pts.map(p => p[1]), x0 = Math.min(...xs), x1 = Math.max(...xs), y0 = Math.min(...ys), y1 = Math.max(...ys);
         const rang = y => pts.filter(p => p[1] === y).length;
-        taches.push({ x0, x1, cy: (y0 + y1) / 2, w: x1 - x0 + 1, h: y1 - y0 + 1, milieu: rang(Math.round(y0 + (y1 - y0) * .4)), bout: rang(y1) });
+        taches.push({ n: pts.length, x0, x1, y0, y1, cx: (x0 + x1) / 2, cy: (y0 + y1) / 2, w: x1 - x0 + 1, h: y1 - y0 + 1, milieu: rang(Math.round(y0 + (y1 - y0) * .4)), bout: rang(y1) });
       }
-      /* la plus longue suite de taches à la même hauteur, chacune à moins de 12 px de la suivante : la rangée de dents */
-      const t = taches.filter(a => a.w < W * .12 && a.h > 6).sort((a, b) => a.x0 - b.x0); let rangee = [];
-      for (const a of t) { const r = [a]; for (const b of t) { const z = r[r.length - 1]; if (b.x0 > z.x1 && b.x0 - z.x1 < 12 && Math.abs(b.cy - a.cy) < 14) r.push(b); } if (r.length > rangee.length) rangee = r; }
-      return { n: rangee.length, arrondies: rangee.filter(a => a.bout < a.milieu * .8).length, larges: taches.filter(a => a.w >= W * .12).map(a => a.w) };
-    });
-    chk(dents.n >= 6 && dents.arrondies >= dents.n - 2, 'tout près, ses dents sont des dents : une rangée d\'un coin à l\'autre, une à une, séparées d\'un jour, arrondies au bout', dents);
+      /* les yeux : les deux plus grandes taches ; les dents : les taches de taille de dent sous eux */
+      const yeux = taches.slice().sort((a, b) => b.n - a.n).slice(0, 2), basYeux = Math.max(...yeux.map(a => a.y1)), milieu = yeux.reduce((a, t) => a + t.cx, 0) / 2;
+      const dents = taches.filter(a => !yeux.includes(a) && a.cy > basYeux && a.w < W * .12 && a.h > 6).sort((a, b) => a.x0 - b.x0);
+      return { n: dents.length, arrondies: dents.filter(a => a.bout < a.milieu * .8).length, jour: dents.length === 2 ? dents[1].x0 - dents[0].x1 : null, centre: dents.length ? +Math.abs((dents[0].x0 + dents[dents.length - 1].x1) / 2 - milieu).toFixed(1) : null, W };
+    }, pose);
+    const dentsFaim = await dentsDe('faim'), dentsAilleurs = { sourire: await dentsDe('sourire'), rire: await dentsDe('rire'), fache: await dentsDe('fache') };
+    chk(dentsFaim.n === 2 && dentsFaim.arrondies === 2 && dentsFaim.jour > 0 && dentsFaim.jour < 12 && dentsFaim.centre < dentsFaim.W * .05 && Object.values(dentsAilleurs).every(x => x.n === 0),
+      'des dents plus sobres : tout près, deux dents de devant au milieu, arrondies au bout ; ni en souriant, ni en riant, ni fâché', { dentsFaim, dentsAilleurs });
     /* la bouchée et la gorgée : des miettes s'échappent, puis une bosse descend ; un gros fichier, une plus grosse bouchée */
     const bouchee = await repas.evaluate(async () => {
       const i = window.blue.ile, e = i.engine, pause = ms => new Promise(r => setTimeout(r, ms)); i.garder = () => {};
@@ -457,6 +461,21 @@ const chk = (c, lb, d) => { if (c) { ok++; console.log('  ✔ ' + lb); } else { 
       const t0 = e.reveilT0; return { t0: t0 != null, a: t0 != null && e.oeil(0, t0 + .55), b: t0 != null && e.oeil(1, t0 + .55), c: t0 != null && e.oeil(1, t0 + 1) };
     });
     chk(eveil.t0 && eveil.a === 'pill' && eveil.b === 'closed' && eveil.c === 'pill', 'au réveil, il ouvre un œil, puis l\'autre', eveil);
+    /* le clin d'œil (le propriétaire : « tu as raté l'animation du clin d'œil ») : l'œil droit se ferme vite, reste fermé, puis se
+       rouvre, sans à-coup ; l'autre reste ouvert ; le sourcil de ce côté descend et la tête penche un peu (une horloge simulée) */
+    const clinOeil = await vit.evaluate(() => {
+      const e = window.blue.ile.engine, vrai = performance.now; let h = vrai.call(performance); performance.now = () => h;
+      try {
+        e.state = 'idle'; e.closedUntil = 0; e.dotUntil = 0; e.dizzyUntil = 0; e.reveilT0 = null; e.emote('clin');
+        const t0 = e.now(), pas = s => { const fin = h + s * 1000; while (h < fin) { h += 1000 / 60; e.update(1 / 60); } };
+        const vu = q => ({ droit: e.oeil(1, t0 + q), gauche: e.oeil(0, t0 + q), ouvert: typeof e.ouvertureClin === 'function' ? +e.ouvertureClin(t0 + q).toFixed(2) : null });
+        const l = [vu(.04), vu(.25), vu(.53), vu(.7)];
+        pas(.3); const sourcil = +e.sourcil.a.toFixed(1), penche = +e.tilt.toFixed(3); pas(.6);
+        return { l, sourcil, penche, apres: +e.tilt.toFixed(3) };
+      } finally { performance.now = vrai; }
+    });
+    chk(clinOeil.l[0].droit === 'pill' && clinOeil.l[0].ouvert > .2 && clinOeil.l[0].ouvert < 1 && clinOeil.l[1].droit === 'clin' && clinOeil.l[2].droit === 'pill' && clinOeil.l[2].ouvert > .2 && clinOeil.l[2].ouvert < 1 && clinOeil.l[3].droit === 'pill' && clinOeil.l[3].ouvert === 1 && clinOeil.l.every(v => v.gauche === 'pill') && clinOeil.sourcil < -3 && clinOeil.penche > .03 && Math.abs(clinOeil.apres) < .01,
+      'le clin d\'œil : l\'œil droit se ferme, reste fermé, puis se rouvre, l\'autre restant ouvert ; le sourcil de ce côté descend et la tête penche un peu', clinOeil);
     /* l'idée : quand la réponse arrive, ses pétales se dressent */
     /* vue au moment même où elle part (WebKit en CI rendait parfois la main plus de 2 s après), 6 s au plus */
     const idee = await vit.evaluate(async () => {
@@ -498,14 +517,15 @@ const chk = (c, lb, d) => { if (c) { ok++; console.log('  ✔ ' + lb); } else { 
     perso.on('pageerror', e => errs.push(String(e.message).slice(0, 200)));
     await perso.addInitScript(() => { sessionStorage.setItem('atelier.blue.coucou', '1'); if (!sessionStorage.getItem('essai.d3')) { sessionStorage.setItem('essai.d3', '1'); try { localStorage.clear(); } catch (e) { } } });
     await perso.goto(BASE + 'demo/', { waitUntil: 'load' }); await perso.evaluate(() => { window.blue.etats.pinned = true; window.blue.ouvrir(); }); await perso.waitForTimeout(500);
-    /* le bouton de l'en-tête ouvre le menu : la couleur, les pétales, la forme, les yeux ; pas de taille (le propriétaire : « on ne modifie pas la taille ») */
+    /* le bouton de l'en-tête ouvre le menu : la couleur, les pétales, l'annonce, la langue ; ni taille, ni forme, ni yeux, ni vous ou tu
+       (le propriétaire : « on ne modifie pas la taille », « retire forme, yeux », « retire le vous tu ») ; les sons sont une icône de l'en-tête */
     const menu = await perso.evaluate(() => {
       const b = document.querySelector('#blueIle [data-r="reglages"]'); if (!b) return { bouton: false };
       /* la ligne « Voix » dépend des voix du poste (vérifiée plus bas, D8) */
       b.click(); const i = window.blue.ile, lignes = [...document.querySelectorAll('#blueIle .blue-regl-l')].map(l => l.querySelector('[data-regle]').dataset.regle).filter(k => k !== 'voix');
-      return { bouton: true, vue: i.view, lignes, presses: [...document.querySelectorAll('#blueIle [data-regle]:not([data-regle="voix"])[aria-pressed="true"]')].map(x => x.dataset.val), taille: !!document.querySelector('#blueIle [data-regle="taille"]') };
+      return { bouton: true, vue: i.view, lignes, presses: [...document.querySelectorAll('#blueIle [data-regle]:not([data-regle="voix"])[aria-pressed="true"]')].map(x => x.dataset.val), retires: ['taille', 'forme', 'yeux', 'adresse', 'sons'].filter(k => document.querySelector('#blueIle .blue-regl [data-regle="' + k + '"]')) };
     });
-    chk(menu.bouton && menu.vue === 'reglages' && menu.lignes.join() === 'couleur,petales,forme,yeux,sons,annonce,langue,adresse' && menu.presses.join() === 'bleu,or,rond,normaux,coupes,carillon,francais,vous' && !menu.taille, 'le bouton « Personnaliser » ouvre ses choix : couleur, pétales, forme, yeux, sons, annonce, langue, vous ou tu (pas de taille ; l\'accessoire seulement en saison)', menu);
+    chk(menu.bouton && menu.vue === 'reglages' && menu.lignes.join() === 'couleur,petales,annonce,langue' && menu.presses.join() === 'bleu,or,carillon,francais' && !menu.retires.length, 'le bouton « Personnaliser » ouvre ses choix : couleur, pétales, annonce, langue (ni taille, ni forme, ni yeux, ni vous ou tu ; l\'accessoire seulement en saison)', menu);
     /* dessiné grand, d'un coup, dans une pose figée (ni clignement, ni rebond, ni souffle, ni nageoire qui bat) :
        chaque mesure ne diffère que par le choix (un clignement attrapé pendant une mesure faussait la forme des yeux) */
     const mesurer = () => perso.evaluate(() => {
@@ -538,28 +558,22 @@ const chk = (c, lb, d) => { if (c) { ok++; console.log('  ✔ ' + lb); } else { 
     const choisir = (k, v) => perso.evaluate(([k, v]) => { const b = document.querySelector('#blueIle [data-regle="' + k + '"][data-val="' + v + '"]'); if (b) b.click(); return !!b; }, [k, v]);
     const enBleu = await mesurer(); await choisir('couleur', 'vert'); const enVert = await mesurer();
     chk(enBleu.bleu > enBleu.vert * 10 && enVert.vert > enVert.bleu * 2 && enVert.jaune > enBleu.jaune * .8, 'la couleur choisie teint son corps et son voile (ses propres calques), ses pétales gardent la leur', { enBleu, enVert });
-    await choisir('forme', 'ovale'); const ovale = await mesurer(); await choisir('forme', 'large'); const large = await mesurer(); await choisir('forme', 'rond'); const rond = await mesurer();
-    /* les yeux posés avec la même transformation (à la translation près) : le visage n'est pas étiré */
-    const memesYeux = (a, b) => a.oeilT.length === 4 && b.oeilT.length === 4 && a.oeilT.every((m, i) => m.every((v, j) => Math.abs(v - b.oeilT[i][j]) < 1e-3));
-    chk(ovale.rapport > rond.rapport * 1.06 && large.rapport < rond.rapport * .95 && memesYeux(ovale, rond) && memesYeux(large, rond) && ovale.bs === rond.bs && large.bs === rond.bs, 'ovale, il est plus haut ; large, plus large ; son visage n\'est pas étiré, et sa taille ne change pas', { ovale, large, rond });
-    await choisir('yeux', 'grands'); const grands = await mesurer();
-    const agrandi = grands.oeilT.length === 4 && rond.oeilT.length === 4 ? +(Math.hypot(grands.oeilT[0][0], grands.oeilT[0][1]) / Math.hypot(rond.oeilT[0][0], rond.oeilT[0][1])).toFixed(3) : 0;
-    chk(Math.abs(agrandi - 1.18) < .02, 'de grands yeux grandissent autour de leur centre', { agrandi, grands: grands.oeilT, normaux: rond.oeilT });
+    await choisir('petales', 'ciel');
     /* le choix reste sur le poste : après un rechargement, il est là, et le menu le montre */
     await perso.reload({ waitUntil: 'load' }); await perso.evaluate(() => { window.blue.etats.pinned = true; window.blue.ouvrir(); }); await perso.waitForTimeout(400);
     const garde = await perso.evaluate(() => ({ reg: window.blue.reglages ? window.blue.reglages() : null, presses: [...document.querySelectorAll('#blueIle [data-regle]:not([data-regle="voix"])[aria-pressed="true"]')].map(x => x.dataset.val) }));
-    chk(garde.reg && garde.reg.couleur === 'vert' && garde.reg.yeux === 'grands' && garde.presses.join() === 'vert,or,rond,grands,coupes,carillon,francais,vous', 'le choix reste sur le poste : rechargé, Blue le garde et le menu le montre', garde);
+    chk(garde.reg && garde.reg.couleur === 'vert' && garde.reg.petales === 'ciel' && garde.presses.join() === 'vert,ciel,carillon,francais', 'le choix reste sur le poste : rechargé, Blue le garde et le menu le montre', garde);
     /* « Par défaut » rend le Blue de l'image ; l'hôte peut fermer le menu, ou fixer une valeur */
     const hote = await perso.evaluate(() => {
       const b = document.querySelector('#blueIle [data-act="parDefaut"]'); if (b) b.click(); const defaut = window.blue.reglages ? window.blue.reglages() : null;
       window.blue.regler && window.blue.regler({ couleur: 'rouge' });
       window.blue.detruire(); window.blue = Blue.monter({ cle: 'essai.d3a', assets: '../assets/', coucou: false, personnaliser: false });
-      const ferme = { bouton: !!document.querySelector('#blueIle [data-r="reglages"]'), reg: window.blue.reglages ? window.blue.reglages() : null, refuse: window.blue.regler ? window.blue.regler({ couleur: 'vert' }).couleur : null };
+      const ferme = { bouton: !!document.querySelector('#blueIle [data-r="reglages"]'), son: !!document.querySelector('#blueIle [data-r="son"]'), reg: window.blue.reglages ? window.blue.reglages() : null, refuse: window.blue.regler ? window.blue.regler({ couleur: 'vert' }).couleur : null };
       window.blue.detruire(); window.blue = Blue.monter({ cle: 'essai.d3b', assets: '../assets/', coucou: false, personnaliser: { couleur: 'rose' } });
-      const fixe = { bouton: !!document.querySelector('#blueIle [data-r="reglages"]'), ligne: !!document.querySelector('#blueIle [data-regle="couleur"]'), reg: window.blue.reglages ? window.blue.reglages() : null, refuse: window.blue.regler ? window.blue.regler({ couleur: 'vert', forme: 'ovale' }) : null };
+      const fixe = { bouton: !!document.querySelector('#blueIle [data-r="reglages"]'), ligne: !!document.querySelector('#blueIle [data-regle="couleur"]'), reg: window.blue.reglages ? window.blue.reglages() : null, refuse: window.blue.regler ? window.blue.regler({ couleur: 'vert', petales: 'ciel' }) : null };
       return { defaut, ferme, fixe };
     });
-    chk(hote.defaut && hote.defaut.couleur === 'bleu' && hote.defaut.yeux === 'normaux' && !hote.ferme.bouton && hote.ferme.reg && hote.ferme.reg.couleur === 'bleu' && hote.ferme.refuse === 'bleu' && hote.fixe.bouton && !hote.fixe.ligne && hote.fixe.reg.couleur === 'rose' && hote.fixe.refuse && hote.fixe.refuse.couleur === 'rose' && hote.fixe.refuse.forme === 'ovale', '« Par défaut » rend le Blue de l\'image ; l\'hôte ferme le menu (personnaliser: false) ou fixe une valeur, que rien ne change', hote);
+    chk(hote.defaut && hote.defaut.couleur === 'bleu' && hote.defaut.petales === 'or' && !hote.ferme.bouton && !hote.ferme.son && hote.ferme.reg && hote.ferme.reg.couleur === 'bleu' && hote.ferme.refuse === 'bleu' && hote.fixe.bouton && !hote.fixe.ligne && hote.fixe.reg.couleur === 'rose' && hote.fixe.refuse && hote.fixe.refuse.couleur === 'rose' && hote.fixe.refuse.petales === 'ciel', '« Par défaut » rend le Blue de l\'image ; l\'hôte ferme le menu (personnaliser: false) ou fixe une valeur, que rien ne change', hote);
     await perso.context().close();
 
     console.log('═══ LES SONS ET L\'ACCESSOIRE DE SAISON (D4)');
@@ -593,14 +607,15 @@ const chk = (c, lb, d) => { if (c) { ok++; console.log('  ✔ ' + lb); } else { 
       await pause(300); window.blue.terminer('Le fichier est prêt.'); await pause(100); out.fini = window.JOUES.splice(0);
       window.blue.ouvrir(); return out;
     });
-    const muet = await gestes(), sonsCoupes = await sons.evaluate(() => { const b = document.querySelector('#blueIle [data-regle="sons"][data-val="coupes"]'); return !!b && b.getAttribute('aria-pressed') === 'true'; });
-    chk(sonsCoupes && !muet.croc.length && !muet.baille.length && !muet.bulle.length && !muet.fini.length, 'par défaut, les sons sont coupés (le menu le montre) : rien ne sonne, ni la bouchée, ni le bâillement, ni la réponse, ni une tâche finie', { sonsCoupes, muet });
-    const activer = await sons.evaluate(() => { window.blue.ile.expand('reglages'); const b = document.querySelector('#blueIle [data-regle="sons"][data-val="actives"]'); window.JOUES = []; if (b) b.click(); return { bouton: !!b, entendu: window.JOUES.splice(0) }; });
+    /* les sons sont l'icône du haut-parleur, dans l'en-tête de l'île (le propriétaire : « remplace son par une icône ») */
+    const muet = await gestes(), sonsCoupes = await sons.evaluate(() => { const b = document.querySelector('#blueIle [data-r="son"]'); return !!b && b.getAttribute('aria-pressed') === 'false' && b.getAttribute('aria-label') === 'Activer les sons'; });
+    chk(sonsCoupes && !muet.croc.length && !muet.baille.length && !muet.bulle.length && !muet.fini.length, 'par défaut, les sons sont coupés (l\'icône du haut-parleur le montre) : rien ne sonne, ni la bouchée, ni le bâillement, ni la réponse, ni une tâche finie', { sonsCoupes, muet });
+    const activer = await sons.evaluate(() => { const b = document.querySelector('#blueIle [data-r="son"]'); window.JOUES = []; if (b) b.click(); return { bouton: !!b && b.getAttribute('aria-pressed') === 'true' && b.getAttribute('aria-label') === 'Couper les sons', entendu: window.JOUES.splice(0) }; });
     await sons.waitForTimeout(300);
     const joue = await gestes();
     const fond = l => l.filter(j => j.k === 'osc').map(j => j.f);
     chk(activer.bouton && activer.entendu.length > 0 && joue.croc.length === 2 && joue.croc.every(j => j.k === 'buf' && j.n > 0) && joue.baille.length === 1 && joue.baille[0].type === 'triangle' && joue.bulle.length === 1 && joue.bulle[0].type === 'sine' && fond(joue.fini).includes(1568) && fond(joue.fini).includes(2093),
-      'activés au menu (une bulle le confirme) : la bouchée craque, il bâille, une réponse fait une bulle, une tâche finie sonne son carillon (sol, puis do)', { activer, joue });
+      'activés d\'un clic sur l\'icône (une bulle le confirme, l\'icône montre ses ondes) : la bouchée craque, il bâille, une réponse fait une bulle, une tâche finie sonne son carillon (sol, puis do)', { activer, joue });
     /* son propre fichier : 400 Ko au plus, gardé sur le poste ; il remplace le carillon, « Écouter » le fait entendre */
     const wav = n => { const b = Buffer.alloc(44 + n); b.write('RIFF', 0); b.writeUInt32LE(36 + n, 4); b.write('WAVEfmt ', 8); b.writeUInt32LE(16, 16); b.writeUInt16LE(1, 20); b.writeUInt16LE(1, 22); b.writeUInt32LE(8000, 24); b.writeUInt32LE(8000, 28); b.writeUInt16LE(1, 32); b.writeUInt16LE(8, 34); b.write('data', 36); b.writeUInt32LE(n, 40); for (let k = 0; k < n; k++) b[44 + k] = 128 + Math.round(60 * Math.sin(k / 3)); return b; };
     const entree = sons.locator('#blueIle input[type="file"][data-son="entree"]');
@@ -833,7 +848,7 @@ const chk = (c, lb, d) => { if (c) { ok++; console.log('  ✔ ' + lb); } else { 
     chk(sansVoix.ligneAvant && sansVoix.reglage === 'haute' && sansVoix.dits === 0 && !sansVoix.ligne, 'sans voix du poste (seulement une voix distante), réglé « à voix haute », il ne dit rien, et la ligne « Voix » part', sansVoix);
     await vx.context().close();
 
-    console.log('═══ VOUS OU TU, ET L\'ANGLAIS (D9)');
+    console.log('═══ L\'ANGLAIS (D9)');
     const lg = await (await browser.newContext({ viewport: { width: 1440, height: 900 } })).newPage(); lg.setDefaultTimeout(8000);
     lg.on('pageerror', e => errs.push(String(e.message).slice(0, 200)));
     const invites = [];
@@ -850,25 +865,21 @@ const chk = (c, lb, d) => { if (c) { ok++; console.log('  ✔ ' + lb); } else { 
     };
     const vueLg = () => lg.evaluate(() => { const q = document.getElementById('blueQ'), i = document.getElementById('blueIle'); return { ph: q.placeholder, aria: q.getAttribute('aria-label'), envoyer: i.querySelector('[data-r="send"]').getAttribute('aria-label'), neuf: i.querySelector('[data-r="neuf"]').textContent, lang: i.lang, ile: i.getAttribute('aria-label') }; });
     const consigne = () => { const m = (invites[invites.length - 1] || {}).messages || []; return { sys: (m[0] || {}).content || '', user: (m[1] || {}).content || '' }; };
-    /* tutoyer : ses mots, et la consigne du modèle */
-    const tu = await lg.evaluate(() => typeof window.blue.regler === 'function' ? window.blue.regler({ adresse: 'tu' }).adresse : null);
-    const vueTu = await vueLg(); await poserLg('Raconte-moi une histoire de pingouins'); const cTu = consigne();
-    chk(tu === 'tu' && vueTu.ph === 'Demande-moi quelque chose…' && vueTu.aria === 'Ton message' && /Tu tutoies la personne/.test(cTu.sys) && !/vouvoies/.test(cTu.sys), 'tutoyer : ses mots passent au tu, et la consigne du modèle aussi', { tu, vueTu, sys: cTu.sys.slice(-420) });
-    /* l'anglais : l'île et « Personnaliser » se traduisent aussitôt, sans recharger ; la ligne vous ou tu part */
+    /* l'anglais : l'île et « Personnaliser » se traduisent aussitôt, sans recharger */
     const en = await lg.evaluate(() => window.blue.regler({ langue: 'anglais' }).langue);
     const vueEn = await vueLg();
-    const menuEn = await lg.evaluate(() => { const b = document.querySelector('#blueIle [data-r="reglages"]'); if (b) b.click(); return { lignes: [...document.querySelectorAll('#blueIle .blue-regl-n')].map(x => x.textContent), adresse: !!document.querySelector('#blueIle [data-regle="adresse"]'), defaut: (document.querySelector('#blueIle [data-act="parDefaut"]') || {}).textContent || '' }; });
-    chk(en === 'anglais' && vueEn.ph === 'Ask me anything…' && vueEn.envoyer === 'Send' && vueEn.neuf === 'New conversation' && vueEn.lang === 'en' && vueEn.ile === 'Blue, the companion' && menuEn.lignes.includes('Colour') && menuEn.lignes.includes('Language') && !menuEn.adresse && menuEn.defaut === 'Default', 'en anglais, l\'île et « Personnaliser » se traduisent aussitôt, sans recharger (sans la ligne vous ou tu)', { en, vueEn, menuEn });
+    const menuEn = await lg.evaluate(() => { const b = document.querySelector('#blueIle [data-r="reglages"]'); if (b) b.click(); return { lignes: [...document.querySelectorAll('#blueIle .blue-regl-n')].map(x => x.textContent), defaut: (document.querySelector('#blueIle [data-act="parDefaut"]') || {}).textContent || '' }; });
+    chk(en === 'anglais' && vueEn.ph === 'Ask me anything…' && vueEn.envoyer === 'Send' && vueEn.neuf === 'New conversation' && vueEn.lang === 'en' && vueEn.ile === 'Blue, the companion' && menuEn.lignes.includes('Colour') && menuEn.lignes.includes('Language') && menuEn.defaut === 'Default', 'en anglais, l\'île et « Personnaliser » se traduisent aussitôt, sans recharger', { en, vueEn, menuEn });
     await lg.evaluate(() => window.blue.ouvrir()); await lg.waitForTimeout(500);
     const merciEn = await poserLg('Thanks!'), annuleEn = await poserLg('Undo'), journalEn = await poserLg('What did you do today?');
     chk(/^My pleasure/.test(merciEn) && /^There is nothing to undo/.test(annuleEn) && /^I did nothing today/.test(journalEn), 'en anglais, ses règles sur le poste comprennent l\'anglais : un merci, « undo », son journal', { merciEn, annuleEn, journalEn });
     await poserLg('Tell me a story about penguins'); const cEn = consigne();
     chk(/^You are Blue/.test(cEn.sys) && /Answer in English/.test(cEn.sys) && /Request:\n<demande>/.test(cEn.user) && /<destinations>/.test(cEn.user), 'en anglais, la consigne du modèle aussi ; les balises restent les mêmes', { sys: cEn.sys.slice(0, 120), user: cEn.user.slice(-160) });
-    /* le choix reste sur le poste ; « Default » rend son apparence, pas sa langue ; puis le français, vouvoyé */
+    /* le choix reste sur le poste ; « Default » rend son apparence, pas sa langue ; puis le français */
     await lg.reload({ waitUntil: 'load' }); await lg.waitForTimeout(800);
     const recharge = await lg.evaluate(() => { window.blue.ouvrir(); return { langue: window.blue.reglages().langue, ph: document.getElementById('blueQ').placeholder }; });
     const defautEn = await lg.evaluate(async () => { window.blue.regler({ couleur: 'vert' }); document.querySelector('#blueIle [data-r="reglages"]').click(); await new Promise(r => setTimeout(r, 300)); const b = document.querySelector('#blueIle [data-act="parDefaut"]'); if (b) b.click(); const r = window.blue.reglages(); return { langue: r.langue, couleur: r.couleur }; });
-    const retourFr = await lg.evaluate(() => { window.blue.regler({ langue: 'francais', adresse: 'vous' }); return { ph: document.getElementById('blueQ').placeholder, lang: document.getElementById('blueIle').lang }; });
+    const retourFr = await lg.evaluate(() => { window.blue.regler({ langue: 'francais' }); return { ph: document.getElementById('blueQ').placeholder, lang: document.getElementById('blueIle').lang }; });
     chk(recharge.langue === 'anglais' && recharge.ph === 'Ask me anything…' && defautEn.langue === 'anglais' && defautEn.couleur === 'bleu' && retourFr.ph === 'Demandez-moi quelque chose…' && retourFr.lang === 'fr', 'le choix reste sur le poste (rechargé, il parle anglais) ; « Default » rend son apparence, pas sa langue ; puis il revient au français', { recharge, defautEn, retourFr });
     await lg.context().close();
 

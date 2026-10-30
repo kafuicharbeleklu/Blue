@@ -121,8 +121,8 @@
   });
 
   /* ---- Blue ---- */
-  /* ce que l'hôte dit lui-même suit le choix de la personne (D9) : vous, tu, ou l'anglais */
-  const selon = (vous, tu, en) => { const r = window.blue && window.blue.reglages ? window.blue.reglages() : {}; return r.langue === 'anglais' ? en : r.adresse === 'tu' ? tu : vous; };
+  /* ce que l'hôte dit lui-même suit la langue choisie par la personne (D9) */
+  const selon = (fr, en) => { const r = window.blue && window.blue.reglages ? window.blue.reglages() : {}; return r.langue === 'anglais' ? en : fr; };
   const blue = Blue.monter({
     nom: 'Blue',
     assets: '../assets/',
@@ -136,9 +136,8 @@
     raccourcis: [1, 2],
     suggestions: [['Quelle est la valeur totale ?', 1], ['Combien de matériels à l\'atelier ?', 1], ['Déplacer des matériels', 0, 'Déplace PC-02 vers ']],
     textes: { modele: 'Aide de l\'Atelier', salut: 'Bonjour ! Je suis Blue. Demandez-moi la valeur de l\'inventaire, ce que veut dire un mot, ou de déplacer des matériels : « déplace PC-02 vers le bureau ».' },
-    textesTu: { salut: 'Bonjour ! Je suis Blue. Demande-moi la valeur de l\'inventaire, ce que veut dire un mot, ou de déplacer des matériels : « déplace PC-02 vers le bureau ».' },
     textesEn: { modele: 'Workshop help' },
-    accueil: () => ({ titre: lire().length + selon(' matériels', ' matériels', ' items'), sousTitre: selon('Demandez-moi un chiffre ou un déplacement.', 'Demande-moi un chiffre ou un déplacement.', 'Ask me for a figure, or what a word means.'), actions: [{ libelle: selon('Ouvrir l\'inventaire', 'Ouvrir l\'inventaire', 'Open the inventory'), url: '#inventaire' }] }),
+    accueil: () => ({ titre: lire().length + selon(' matériels', ' items'), sousTitre: selon('Demandez-moi un chiffre ou un déplacement.', 'Ask me for a figure, or what a word means.'), actions: [{ libelle: selon('Ouvrir l\'inventaire', 'Open the inventory'), url: '#inventaire' }] }),
     connaissances: async () => ({
       faq: [{ q: 'Comment déplacer un matériel ?', r: 'Demandez-le à Blue en donnant les codes et le lieu, par exemple « déplace PC-02 vers le bureau ». Il montre la liste avant de rien changer.', liens: [['Inventaire', '#inventaire']] }],
       vocabulaire: [{ terme: 'Valeur', r: 'le prix d\'achat d\'un matériel, en euros.', formes: ['prix'] }, { terme: 'Lieu', r: 'la pièce où se trouve le matériel.', formes: ['emplacement', 'localisation'] }]
