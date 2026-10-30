@@ -16,6 +16,10 @@
      version (versions/) ; lire : 200 Ko de texte au plus ;
    - les rappels : gardés dans rappels.json, une notification du système à
      l'heure (même Blue caché), puis Blue le dit.
+   - un programme ou un script (par son extension, ou sans extension et
+     exécutable) ne s'ouvre jamais depuis un fichier : l'ouvrir le lancerait ;
+   - chaque demande doit venir de la page de Blue, dans sa fenêtre (`dePage`) ;
+     la page n'obtient aucune permission du navigateur et ne navigue nulle part.
    La page montre une carte à cocher avant toute écriture.
 
    La configuration : blue.json dans le dossier des données de l'application
@@ -71,6 +75,11 @@ function creer() {
   /* rien d'autre que la page de Blue ne s'ouvre dans cette fenêtre */
   win.webContents.setWindowOpenHandler(() => ({ action: 'deny' }));
   win.webContents.on('will-navigate', e => e.preventDefault());
+  win.webContents.on('will-redirect', e => e.preventDefault());
+  win.webContents.on('will-attach-webview', e => e.preventDefault());
+  /* aucune permission du navigateur : ni notification de page, ni micro, ni caméra, ni position */
+  win.webContents.session.setPermissionRequestHandler((wc, permission, ok) => ok(false));
+  win.webContents.session.setPermissionCheckHandler(() => false);
   win.loadFile(path.join(__dirname, 'page.html'));
   win.once('ready-to-show', () => win.showInactive());
   win.on('closed', () => { win = null; });
@@ -84,21 +93,37 @@ setInterval(() => {
   if (cle === dernier) return; dernier = cle;
   win.webContents.send('curseur', pres ? { x: x, y: y } : { x: -1e4, y: -1e4 });
 }, 40);
-ipcMain.on('traverser', (e, oui) => { if (!win || e.sender !== win.webContents) return; etat.traverse = !!oui; win.setIgnoreMouseEvents(!!oui); });
+ipcMain.on('traverser', (e, oui) => { if (!dePage(e)) return; etat.traverse = !!oui; win.setIgnoreMouseEvents(!!oui); });
+
+/* chaque demande doit venir de la page de Blue, dans sa fenêtre, de son cadre
+   principal : rien d'autre ne parle au processus principal */
+const PAGE = require('url').pathToFileURL(path.join(__dirname, 'page.html')).href;
+const dePage = e => !!win && e.sender === win.webContents && e.senderFrame === win.webContents.mainFrame && String(e.senderFrame.url).split('#')[0] === PAGE;
+const repondre = (canal, fn) => ipcMain.handle(canal, (e, ...a) => { if (!dePage(e)) throw new Error('demande refusée'); return fn(e, ...a); });
 
 /* ---- l'IA : le relais commun ---- */
-ipcMain.handle('ia:etat', () => ({ ia: !!cleIA() }));
-ipcMain.handle('ia:appeler', (e, messages, json) => new Promise(ok => relais(JSON.stringify({ messages: messages, json: !!json }), (code, o) => ok(Object.assign({ code: code }, o)), () => {})));
+repondre('ia:etat', () => ({ ia: !!cleIA() }));
+repondre('ia:appeler', (e, messages, json) => new Promise(ok => relais(JSON.stringify({ messages: messages, json: !!json }), (code, o) => ok(Object.assign({ code: code }, o)), () => {})));
 
 /* ---- ouvrir ---- */
-ipcMain.handle('config', () => { const c = config(); return { destinations: c.destinations, racines: c.racines.map(r => ({ nom: path.basename(r), chemin: r })), plateforme: process.platform }; });
+repondre('config', () => { const c = config(); return { destinations: c.destinations, racines: c.racines.map(r => ({ nom: path.basename(r), chemin: r })), plateforme: process.platform }; });
+/* un programme ou un script ne s'ouvre jamais depuis un fichier (déposé ou des
+   dossiers permis) : l'ouvrir, c'est le lancer, sans carte ; seules les
+   destinations de blue.json, écrites par la personne, peuvent être des applications */
+const EXECUTABLE = /\.(exe|com|bat|cmd|msi|msp|msix|appx|scr|pif|cpl|ps1|psm1|psd1|vbs|vbe|js|jse|mjs|cjs|wsf|wsh|hta|lnk|url|reg|inf|jar|app|command|tool|sh|bash|zsh|csh|ksh|fish|run|bin|out|appimage|desktop|scpt|applescript|workflow|pkg|dmg|deb|rpm|snap|flatpak|apk|py|pyw|pl|rb|php|elf)$/i;
+function ouvrirFichier(abs) {
+  const st = fs.statSync(abs);
+  /* sans extension et exécutable (Linux, macOS), c'est un programme ; avec une extension, le bit seul ne dit rien (une clé USB les met tous) */
+  if (!st.isFile() || EXECUTABLE.test(abs) || (process.platform !== 'win32' && !path.extname(abs) && (st.mode & 0o111))) throw new Error('un programme ne s\'ouvre pas depuis Blue');
+  return ouvrirCible(abs);
+}
 async function ouvrirCible(cible) {
   etat.ouverts.push(cible); if (ESSAI) return true;
   if (/^https?:\/\//i.test(cible)) { await shell.openExternal(cible); return true; }
   const r = await shell.openPath(cible); if (r) throw new Error(r); return true;
 }
 /* seulement une destination de la configuration */
-ipcMain.handle('ouvrir', (e, cible) => { const d = config().destinations.find(x => x.cible === cible); if (!d) throw new Error('destination inconnue'); return ouvrirCible(d.cible); });
+repondre('ouvrir', (e, cible) => { const d = config().destinations.find(x => x.cible === cible); if (!d) throw new Error('destination inconnue'); return ouvrirCible(d.cible); });
 
 /* ---- les fichiers, dans les dossiers permis ---- */
 const plat = s => String(s || '').toLowerCase().normalize('NFD').replace(/\p{M}/gu, '');
@@ -128,27 +153,29 @@ function parcourir(fn, profondeur) {
     aller(r, 0);
   });
 }
-ipcMain.handle('fichiers:lister', () => { const l = []; parcourir((ri, r, abs, st) => l.push(decrire(ri, r, abs, st)), 0); return l.sort((a, b) => b.modifie - a.modifie).slice(0, 30); });
-ipcMain.handle('fichiers:chercher', (e, nom) => {
+repondre('fichiers:lister', () => { const l = []; parcourir((ri, r, abs, st) => l.push(decrire(ri, r, abs, st)), 0); return l.sort((a, b) => b.modifie - a.modifie).slice(0, 30); });
+repondre('fichiers:chercher', (e, nom) => {
   const n = plat(nom).trim(); if (!n) return [];
   const exacts = [], proches = [];
   parcourir((ri, r, abs, st) => { const b = plat(path.basename(abs)); if (b === n || b.replace(/\.[^.]+$/, '') === n) exacts.push(decrire(ri, r, abs, st)); else if (b.includes(n)) proches.push(decrire(ri, r, abs, st)); }, 3);
   return (exacts.length ? exacts : proches).slice(0, 20);
 });
-ipcMain.handle('fichiers:lire', (e, id) => {
+repondre('fichiers:lire', (e, id) => {
   const abs = chemin(id), st = fs.statSync(abs); if (!st.isFile()) throw new Error('pas un fichier');
   if (st.size > 200 * 1024) throw new Error('fichier trop grand pour être lu ici (200 Ko au plus)');
   const b = fs.readFileSync(abs); if (b.includes(0)) throw new Error('ce n\'est pas un fichier texte');
   return b.toString('utf8');
 });
-const nomSimple = n => typeof n === 'string' && n.length <= 120 && !/[\\/:*?"<>|\u0000]/.test(n) && !n.startsWith('.') && n.trim() === n && n !== '';
-ipcMain.handle('fichiers:creer', (e, ri, nom, contenu) => {
+/* un nom simple : ni dossier, ni caractère interdit, ni nom réservé de Windows
+   (CON, NUL, COM1…, avec ou sans extension), ni point ou espace final */
+const nomSimple = n => typeof n === 'string' && n.length <= 120 && !/[\\/:*?"<>|\u0000-\u001f]/.test(n) && !n.startsWith('.') && !/[. ]$/.test(n) && n.trim() === n && n !== '' && !/^(con|prn|aux|nul|com[0-9¹²³]|lpt[0-9¹²³])(\.|$)/i.test(n);
+repondre('fichiers:creer', (e, ri, nom, contenu) => {
   if (!nomSimple(nom)) throw new Error('nom de fichier refusé');
   if (typeof contenu !== 'string' || contenu.length > 1024 * 1024) throw new Error('contenu refusé');
   const abs = chemin({ r: ri, p: nom }); if (fs.existsSync(abs)) throw new Error('« ' + nom + ' » existe déjà');
   fs.writeFileSync(abs, contenu, { flag: 'wx' }); const r = config().racines[ri]; return decrire(ri, r, abs, fs.statSync(abs));
 });
-ipcMain.handle('fichiers:ecrire', (e, id, contenu) => {
+repondre('fichiers:ecrire', (e, id, contenu) => {
   if (typeof contenu !== 'string' || contenu.length > 1024 * 1024) throw new Error('contenu refusé');
   const abs = chemin(id); if (!fs.statSync(abs).isFile()) throw new Error('pas un fichier');
   /* l'ancienne version est gardée */
@@ -156,10 +183,10 @@ ipcMain.handle('fichiers:ecrire', (e, id, contenu) => {
   fs.copyFileSync(abs, path.join(v, new Date().toISOString().replace(/[:.]/g, '-') + '-' + path.basename(abs)));
   fs.writeFileSync(abs, contenu); return true;
 });
-ipcMain.handle('fichiers:supprimer', async (e, id) => { const abs = chemin(id); if (!fs.statSync(abs).isFile()) throw new Error('pas un fichier'); await shell.trashItem(abs); return true; });
-ipcMain.handle('fichiers:ouvrir', (e, id) => ouvrirCible(chemin(id)));
+repondre('fichiers:supprimer', async (e, id) => { const abs = chemin(id); if (!fs.statSync(abs).isFile()) throw new Error('pas un fichier'); await shell.trashItem(abs); return true; });
+repondre('fichiers:ouvrir', (e, id) => ouvrirFichier(chemin(id)));
 /* un fichier déposé sur Blue : la personne l'a choisi, il s'ouvre avec son application */
-ipcMain.handle('depot:ouvrir', (e, abs) => { if (typeof abs !== 'string' || !path.isAbsolute(abs) || !fs.statSync(abs).isFile()) throw new Error('fichier refusé'); return ouvrirCible(abs); });
+repondre('depot:ouvrir', (e, abs) => { if (typeof abs !== 'string' || !path.isAbsolute(abs)) throw new Error('fichier refusé'); return ouvrirFichier(abs); });
 
 /* ---- les rappels ---- */
 const F_RAPPELS = () => path.join(DONNEES(), 'rappels.json');
@@ -177,14 +204,14 @@ function sonner(r) {
   if (Notification.isSupported()) new Notification({ title: 'Blue', body: (retard ? '(en retard) ' : '') + r.texte, silent: false }).show();
   if (win) win.webContents.send('rappel', Object.assign({ retard: retard }, r));
 }
-ipcMain.handle('rappels:programmer', (e, r) => {
+repondre('rappels:programmer', (e, r) => {
   const quand = +(r && r.quand), texte = String(r && r.texte || '').trim();
   if (!(quand > Date.now() - 5000 && quand < Date.now() + 366 * 864e5) || !texte || texte.length > 300) throw new Error('rappel refusé');
   const x = { id: Date.now().toString(36) + Math.random().toString(36).slice(2, 6), quand: quand, texte: texte };
   rappels.push(x); ecrireJson(F_RAPPELS(), rappels); planifier(x); return x;
 });
-ipcMain.handle('rappels:lister', () => rappels.slice().sort((a, b) => a.quand - b.quand));
-ipcMain.handle('rappels:annuler', (e, id) => { const n = rappels.length; rappels = rappels.filter(x => x.id !== id); clearTimeout(minuteries.get(id)); minuteries.delete(id); ecrireJson(F_RAPPELS(), rappels); return n !== rappels.length; });
+repondre('rappels:lister', () => rappels.slice().sort((a, b) => a.quand - b.quand));
+repondre('rappels:annuler', (e, id) => { const n = rappels.length; rappels = rappels.filter(x => x.id !== id); clearTimeout(minuteries.get(id)); minuteries.delete(id); ecrireJson(F_RAPPELS(), rappels); return n !== rappels.length; });
 
 /* ---- au démarrage de la session ---- */
 function demarrage(oui) {
