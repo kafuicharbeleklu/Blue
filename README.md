@@ -139,7 +139,7 @@ Toutes ses couleurs, tailles, rayons et durées sont des variables `--blue-*` (`
 :root { --blue-fond: #111827; --blue-accent: #7C3AED; --blue-decalage: 260px; }
 ```
 
-`--blue-decalage` est la largeur d'un menu latéral fixe à gauche : l'île se centre à sa droite.
+`--blue-decalage` est la largeur d'un menu latéral fixe à gauche : l'île se centre à sa droite. `--blue-defile` et `--blue-defile-survol` colorent les barres de défilement de l'île (un fil arrondi, sans flèches, qui s'éclaire au survol).
 
 ### L'IA
 

@@ -19,6 +19,7 @@
   --blue-d50:50ms;--blue-d100:100ms;--blue-d150:150ms;--blue-d200:200ms;--blue-d300:300ms;--blue-d400:400ms;
   --blue-courbe-sortie:cubic-bezier(0.05,0.7,0.1,1);--blue-courbe-accent:cubic-bezier(0.2,0,0,1);
   --blue-desactive:.38;--blue-jauge:6px;--blue-decalage:0px;
+  --blue-defile:color-mix(in srgb,var(--blue-texte) 22%,transparent);--blue-defile-survol:color-mix(in srgb,var(--blue-ciel) 55%,transparent);
 }
 .blue-ile{font-family:var(--blue-police)}
 @media print{.blue-ile,.blue-wake,.blue-halo,.blue-miette{display:none!important}}
@@ -123,6 +124,21 @@
   .blue-choix .blue-go.pris{opacity:1;background:var(--blue-accent);color:var(--blue-sur-accent)}
   .blue-carte{display:flex;flex-direction:column;gap:8px;padding:8px 10px;border-radius:var(--blue-rayon-carte);background:var(--blue-survol)}
   .blue-carte-l{display:flex;flex-direction:column;gap:4px;max-height:132px;overflow:auto}
+  /* les barres de défilement (la discussion, la liste d'une carte) : un fil
+     arrondi sur fond transparent, à peine visible au repos, qui s'éclaire
+     quand le curseur est sur la zone, sans flèches. ::-webkit-scrollbar
+     pour Chrome, Edge et Safari ; scrollbar-color pour Firefox seulement
+     (Chrome l'accepte aussi, mais y ajoute des flèches à chaque bout). */
+  @supports (-moz-appearance:none){
+    :is(.blue-log,.blue-carte-l){scrollbar-width:thin;scrollbar-color:var(--blue-defile) transparent}
+    :is(.blue-log,.blue-carte-l):hover{scrollbar-color:var(--blue-defile-survol) transparent}
+  }
+  :is(.blue-log,.blue-carte-l)::-webkit-scrollbar{width:6px;height:6px}
+  :is(.blue-log,.blue-carte-l)::-webkit-scrollbar-track{background:transparent}
+  :is(.blue-log,.blue-carte-l)::-webkit-scrollbar-thumb{background:var(--blue-defile);border-radius:var(--blue-rond);border:1px solid transparent;background-clip:padding-box}
+  :is(.blue-log,.blue-carte-l):hover::-webkit-scrollbar-thumb,:is(.blue-log,.blue-carte-l)::-webkit-scrollbar-thumb:hover{background:var(--blue-defile-survol);background-clip:padding-box}
+  :is(.blue-log,.blue-carte-l)::-webkit-scrollbar-corner{background:transparent}
+  :is(.blue-log,.blue-carte-l)::-webkit-scrollbar-button{display:none;width:0;height:0}
   .blue-coche{display:flex;align-items:flex-start;gap:8px;min-height:24px;color:var(--blue-texte-fort);font-size:var(--blue-t12);line-height:16px;cursor:pointer}
   .blue-coche input{flex:none;width:14px;height:14px;margin:1px 0 0;accent-color:var(--blue-accent)}
   .blue-coche b{font-family:var(--blue-police-mono);font-weight:500}
