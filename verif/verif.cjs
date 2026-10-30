@@ -441,8 +441,12 @@ const chk = (c, lb, d) => { if (c) { ok++; console.log('  ✔ ' + lb); } else { 
     });
     chk(eveil.t0 && eveil.a === 'pill' && eveil.b === 'closed' && eveil.c === 'pill', 'au réveil, il ouvre un œil, puis l\'autre', eveil);
     /* l'idée : quand la réponse arrive, ses pétales se dressent */
-    await vit.evaluate(() => window.blue.dire('Voici la réponse.')); await vit.waitForTimeout(500);
-    const idee = await vit.evaluate(() => { const e = window.blue.ile.engine; return e.ideeT0 != null && e.now() - e.ideeT0 < 2; });
+    /* vue au moment même où elle part (WebKit en CI rendait parfois la main plus de 2 s après), 6 s au plus */
+    const idee = await vit.evaluate(async () => {
+      const e = window.blue.ile.engine, em = e.emote; let vu = false;
+      e.emote = function (k) { const r = em.apply(this, arguments); if (k === 'idee' && this.ideeT0 != null) vu = true; return r; };
+      try { window.blue.dire('Voici la réponse.'); const t0 = performance.now(); while (!vu && performance.now() - t0 < 6000) await new Promise(r => setTimeout(r, 50)); return vu; } finally { delete e.emote; }
+    });
     chk(idee, 'quand une réponse arrive, ses pétales se dressent (l\'idée)', idee);
     await vit.waitForTimeout(1500);
     /* concentré pendant qu'il agit : sourcils baissés, lèvres serrées ; puis il se détend */
@@ -504,15 +508,17 @@ const chk = (c, lb, d) => { if (c) { ok++; console.log('  ✔ ' + lb); } else { 
       }
       /* les deux plus grandes taches blanches : les anneaux des yeux */
       const vus = new Uint8Array(W * H), taches = [];
-      for (let k = 0; k < W * H; k++) { if (!blanc[k] || vus[k]) continue; const pile = [k]; vus[k] = 1; let n = 0, a0 = W, a1 = 0, b0 = H, b1 = 0; while (pile.length) { const j = pile.pop(), x = j % W, y = (j - x) / W; n++; if (x < a0) a0 = x; if (x > a1) a1 = x; if (y < b0) b0 = y; if (y > b1) b1 = y; for (const q of [j + 1, j - 1, j + W, j - W]) if (q >= 0 && q < W * H && blanc[q] && !vus[q]) { vus[q] = 1; pile.push(q); } } taches.push({ n, w: a1 - a0 + 1, h: b1 - b0 + 1 }); }
-      const yeux = taches.sort((a, b) => b.n - a.n).slice(0, 2);
-      return { vert, bleu, jaune, rapport: +((y1 - y0) / Math.max(1, x1 - x0)).toFixed(3), oeil: yeux.reduce((a, t) => a + t.w * t.h, 0), oeilRapport: +(yeux[0] ? yeux[0].h / yeux[0].w : 0).toFixed(3), bs: window.blue.ile.bs.target };
+      for (let k = 0; k < W * H; k++) { if (!blanc[k] || vus[k]) continue; const pile = [k]; vus[k] = 1; let n = 0, a0 = W, a1 = 0, b0 = H, b1 = 0; while (pile.length) { const j = pile.pop(), x = j % W, y = (j - x) / W; n++; if (x < a0) a0 = x; if (x > a1) a1 = x; if (y < b0) b0 = y; if (y > b1) b1 = y; for (const q of [j + 1, j - 1, j + W, j - W]) if (q >= 0 && q < W * H && blanc[q] && !vus[q]) { vus[q] = 1; pile.push(q); } } taches.push({ n, x: a0, w: a1 - a0 + 1, h: b1 - b0 + 1 }); }
+      /* les deux yeux, de gauche à droite : la plus grande tache n'est pas toujours le même œil (Firefox), et les deux n'ont pas la même forme */
+      const yeux = taches.sort((a, b) => b.n - a.n).slice(0, 2).sort((a, b) => a.x - b.x);
+      return { vert, bleu, jaune, rapport: +((y1 - y0) / Math.max(1, x1 - x0)).toFixed(3), oeil: yeux.reduce((a, t) => a + t.w * t.h, 0), oeilRapport: yeux.map(t => +(t.h / t.w).toFixed(3)), bs: window.blue.ile.bs.target };
     });
     const choisir = (k, v) => perso.evaluate(([k, v]) => { const b = document.querySelector('#blueIle [data-regle="' + k + '"][data-val="' + v + '"]'); if (b) b.click(); return !!b; }, [k, v]);
     const enBleu = await mesurer(); await choisir('couleur', 'vert'); const enVert = await mesurer();
     chk(enBleu.bleu > enBleu.vert * 10 && enVert.vert > enVert.bleu * 2 && enVert.jaune > enBleu.jaune * .8, 'la couleur choisie teint son corps et son voile (ses propres calques), ses pétales gardent la leur', { enBleu, enVert });
     await choisir('forme', 'ovale'); const ovale = await mesurer(); await choisir('forme', 'large'); const large = await mesurer(); await choisir('forme', 'rond'); const rond = await mesurer();
-    chk(ovale.rapport > rond.rapport * 1.06 && large.rapport < rond.rapport * .95 && Math.abs(ovale.oeilRapport - rond.oeilRapport) < .06 && ovale.bs === rond.bs && large.bs === rond.bs, 'ovale, il est plus haut ; large, plus large ; son visage n\'est pas étiré, et sa taille ne change pas', { ovale, large, rond });
+    const memesYeux = (a, b) => a.oeilRapport.length === 2 && b.oeilRapport.length === 2 && a.oeilRapport.every((r, i) => Math.abs(r - b.oeilRapport[i]) < .06);
+    chk(ovale.rapport > rond.rapport * 1.06 && large.rapport < rond.rapport * .95 && memesYeux(ovale, rond) && memesYeux(large, rond) && ovale.bs === rond.bs && large.bs === rond.bs, 'ovale, il est plus haut ; large, plus large ; son visage n\'est pas étiré, et sa taille ne change pas', { ovale, large, rond });
     await choisir('yeux', 'grands'); const grands = await mesurer();
     chk(grands.oeil > rond.oeil * 1.2, 'de grands yeux grandissent autour de leur centre', { grands: grands.oeil, normaux: rond.oeil });
     /* le choix reste sur le poste : après un rechargement, il est là, et le menu le montre */
