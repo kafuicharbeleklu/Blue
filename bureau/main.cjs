@@ -183,6 +183,40 @@ repondre('fichiers:ecrire', (e, id, contenu) => {
   fs.copyFileSync(abs, path.join(v, new Date().toISOString().replace(/[:.]/g, '-') + '-' + path.basename(abs)));
   fs.writeFileSync(abs, contenu); return true;
 });
+/* renommer et déplacer (C2) : le contenu ne change pas ; le nouveau nom est un
+   nom simple, jamais celui d'un programme ; la destination reste dans un
+   dossier permis ; rien n'est écrasé */
+const dossierSimple = p => typeof p === 'string' && p.length <= 240 && p.split('/').every(nomSimple);
+function bouger(abs, dest) {
+  if (fs.existsSync(dest)) throw new Error('« ' + path.basename(dest) + ' » existe déjà là');
+  try { fs.renameSync(abs, dest); } catch (e) { if (e.code !== 'EXDEV') throw e; fs.copyFileSync(abs, dest, fs.constants.COPYFILE_EXCL); fs.unlinkSync(abs); }
+}
+repondre('fichiers:renommer', (e, id, nom) => {
+  if (!nomSimple(nom) || EXECUTABLE.test(nom)) throw new Error('nom de fichier refusé');
+  const abs = chemin(id); if (!fs.statSync(abs).isFile()) throw new Error('pas un fichier');
+  const r = config().racines[id.r], dest = chemin({ r: id.r, p: path.relative(r, path.join(path.dirname(abs), nom)) });
+  bouger(abs, dest); return decrire(id.r, r, dest, fs.statSync(dest));
+});
+/* vers un dossier permis : { r, p } (p, son chemin dans la racine, « / » entre
+   les dossiers) ; `creer` le crée s'il n'existe pas */
+repondre('fichiers:deplacer', (e, id, dossier, creer) => {
+  if (!dossier || !dossierSimple(dossier.p)) throw new Error('dossier refusé');
+  const abs = chemin(id); if (!fs.statSync(abs).isFile()) throw new Error('pas un fichier');
+  const d = chemin({ r: dossier.r, p: dossier.p });
+  if (!fs.existsSync(d)) { if (!creer) throw new Error('le dossier « ' + dossier.p + ' » n\'existe pas'); fs.mkdirSync(d, { recursive: true }); chemin({ r: dossier.r, p: dossier.p }); }
+  if (!fs.statSync(d).isDirectory()) throw new Error('pas un dossier');
+  const r = config().racines[dossier.r], dest = chemin({ r: dossier.r, p: path.relative(r, path.join(d, path.basename(abs))) });
+  bouger(abs, dest); return decrire(dossier.r, r, dest, fs.statSync(dest));
+});
+/* les dossiers des racines (trois niveaux), pour que Blue les reconnaisse dans une phrase */
+repondre('fichiers:dossiers', () => {
+  const l = [];
+  config().racines.forEach((r, ri) => {
+    const aller = (d, n) => { let x = []; try { x = fs.readdirSync(d, { withFileTypes: true }); } catch (e) { return; } for (const f of x) { if (l.length > 500 || !f.isDirectory() || f.name.startsWith('.') || f.name === 'node_modules') continue; const abs = path.join(d, f.name); l.push({ r: ri, p: path.relative(r, abs).split(path.sep).join('/'), nom: f.name }); if (n < 2) aller(abs, n + 1); } };
+    aller(r, 0);
+  });
+  return l;
+});
 repondre('fichiers:supprimer', async (e, id) => { const abs = chemin(id); if (!fs.statSync(abs).isFile()) throw new Error('pas un fichier'); await shell.trashItem(abs); return true; });
 repondre('fichiers:ouvrir', (e, id) => ouvrirFichier(chemin(id)));
 /* un fichier déposé sur Blue : la personne l'a choisi, il s'ouvre avec son application */

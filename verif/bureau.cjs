@@ -23,14 +23,35 @@ try { electron = require(path.join(__dirname, '..', 'bureau', 'node_modules', 'e
 let ok = 0, ko = 0;
 const chk = (c, lb, d) => { if (c) { ok++; console.log('  ✔ ' + lb); } else { ko++; console.log('  ✘ ' + lb + (d !== undefined ? '  → ' + JSON.stringify(d).slice(0, 300) : '')); } };
 const attendre = ms => new Promise(r => setTimeout(r, ms));
+const http = require('http');
+
+/* un faux service d'IA (C2) : il propose un outil de fichiers selon la demande
+   et garde tout ce qu'il reçoit, pour prouver que ni les noms ni le contenu
+   des fichiers ne partent */
+const recus = [];
+const proposer = d => {
+  if (/donner/.test(d)) return { nom: 'renommer_fichier', arguments: { fichier: 'FICHIER_1', nouveau_nom: 'FICHIER_2' } };
+  if (/factures/.test(d)) return { nom: 'ranger_par_motif', arguments: { motif: 'facture', nouveau_dossier: 'Mars' } };
+  if (/DOSSIER_1/.test(d)) return { nom: 'ranger_fichiers', arguments: { fichiers: ['FICHIER_1', 'FICHIER_2'], dossier: ['DOSSIER_1'] } };
+  if (/jeter/.test(d)) return { nom: 'corbeille', arguments: { fichiers: ['garder.txt'] } };
+  return null;
+};
+const faux = http.createServer((rq, rs) => {
+  let b = ''; rq.on('data', c => b += c); rq.on('end', () => {
+    recus.push(b); let d = ''; try { const m = JSON.parse(b).messages || []; d = (/<demande>([\s\S]*?)<\/demande>/.exec((m.filter(x => x.role === 'user').pop() || {}).content || '') || [])[1] || ''; } catch (e) { }
+    const outil = proposer(d), r = { reponse: outil ? 'Voici ce que je propose.' : 'D\'accord.', choix: 0 }; if (outil) r.outil = outil;
+    rs.writeHead(200, { 'Content-Type': 'application/json' }); rs.end(JSON.stringify({ choices: [{ message: { content: JSON.stringify(r) } }] }));
+  });
+});
 
 (async () => {
+  await new Promise(r => faux.listen(0, '127.0.0.1', r));
   const tmp = fs.mkdtempSync(path.join(os.tmpdir(), 'blue-bureau-')), donnees = path.join(tmp, 'donnees'), docs = path.join(tmp, 'Documents');
   fs.mkdirSync(donnees); fs.mkdirSync(docs);
   fs.writeFileSync(path.join(donnees, 'blue.json'), JSON.stringify({ destinations: [{ libelle: 'Wazuh', cible: 'https://wazuh.exemple', mots: 'wazuh securite' }] }));
   fs.writeFileSync(path.join(tmp, 'secret.txt'), 'hors du dossier permis');
   fs.writeFileSync(path.join(docs, 'existant.txt'), 'une ligne\n');
-  const app = await pw._electron.launch({ executablePath: electron, args: ['--no-sandbox', path.join(__dirname, '..', 'bureau')], env: Object.assign({}, process.env, { BLUE_BUREAU_DONNEES: donnees, BLUE_BUREAU_RACINES: docs, BLUE_BUREAU_ESSAI: '1', BLUE_IA_CLE: '' }) });
+  const app = await pw._electron.launch({ executablePath: electron, args: ['--no-sandbox', path.join(__dirname, '..', 'bureau')], env: Object.assign({}, process.env, { BLUE_BUREAU_DONNEES: donnees, BLUE_BUREAU_RACINES: docs, BLUE_BUREAU_ESSAI: '1', BLUE_IA_CLE: 'cle-essai', BLUE_IA_URL: 'http://127.0.0.1:' + faux.address().port + '/v1/chat/completions', BLUE_IA_MODELES: 'essai' }) });
   const errs = [];
   try {
     const page = await app.firstWindow();
@@ -62,7 +83,8 @@ const attendre = ms => new Promise(r => setTimeout(r, ms));
       await attendre(700);
       return page.evaluate(() => ([...document.querySelectorAll('#blueIle .blue-rep')].pop() || {}).textContent || '');
     };
-    const confirmer = async () => { await page.click('#blueIle .blue-carte [data-ok]', { timeout: 5000 }).catch(() => {}); await attendre(1500); return page.evaluate(() => ([...document.querySelectorAll('#blueIle .blue-rep')].pop() || {}).textContent || ''); };
+    /* la dernière carte du fil : les précédentes restent affichées */
+    const confirmer = async () => { await page.locator('#blueIle .blue-carte [data-ok]').last().click({ timeout: 5000 }).catch(() => {}); await attendre(1500); return page.evaluate(() => ([...document.querySelectorAll('#blueIle .blue-rep')].pop() || {}).textContent || ''); };
     const f = n => path.join(docs, n);
     let r = await dire('Crée un fichier courses.txt avec du pain');
     chk(/Je crée ce fichier/.test(r) && !fs.existsSync(f('courses.txt')), 'créer : une carte d\'abord, rien n\'est écrit', r);
@@ -88,12 +110,35 @@ const attendre = ms => new Promise(r => setTimeout(r, ms));
     }, { win, secret });
     chk(evasions.every(x => x === 'refusé') && !fs.existsSync(path.join(tmp, 'evade.txt')), 'un chemin hors du dossier permis est refusé par le processus principal', evasions);
 
+    console.log('═══ LES FICHIERS PROPOSÉS PAR L\'IA (C2)');
+    fs.writeFileSync(f('brouillon.txt'), 'texte secret du brouillon\n'); fs.writeFileSync(f('facture-mars-1.txt'), 'montant secret\n'); fs.writeFileSync(f('facture-mars-2.txt'), 'x\n'); fs.writeFileSync(f('garder.txt'), 'à garder\n'); fs.mkdirSync(f('Archives'));
+    r = await dire('Peux-tu donner à brouillon.txt le nom final.txt ?');
+    const avantRenommer = fs.existsSync(f('brouillon.txt')) && !fs.existsSync(f('final.txt'));
+    r = await confirmer();
+    chk(avantRenommer && !fs.existsSync(f('brouillon.txt')) && fs.readFileSync(f('final.txt'), 'utf8') === 'texte secret du brouillon\n', 'l\'IA propose de renommer : une carte, puis le fichier est renommé, son contenu intact', { avantRenommer, r });
+    r = await dire('Range toutes mes factures dans un nouveau dossier Mars');
+    const carteRange = await page.evaluate(() => { const c = [...document.querySelectorAll('#blueIle .blue-carte')].pop(); return c ? [...c.querySelectorAll('.blue-coche')].map(x => x.textContent) : []; });
+    r = await confirmer();
+    chk(carteRange.length === 2 && carteRange.every(x => /facture-mars/.test(x)) && fs.existsSync(f('Mars/facture-mars-1.txt')) && fs.existsSync(f('Mars/facture-mars-2.txt')) && fs.existsSync(f('garder.txt')), 'ranger par motif : une seule carte avec les deux factures, puis un nouveau dossier qui les reçoit', { carteRange, r });
+    r = await dire('Peux-tu mettre courses.txt et final.txt dans Archives ?'); r = await confirmer();
+    chk(fs.existsSync(f('Archives/courses.txt')) && fs.existsSync(f('Archives/final.txt')), 'ranger deux fichiers nommés dans un dossier existant, nommé masqué (DOSSIER_1)', { r, archives: fs.readdirSync(f('Archives')) });
+    r = await dire('Peux-tu jeter garder.txt ?');
+    const carteForgee = await page.evaluate(() => !!document.querySelector('#blueIle .blue-rep:last-child .blue-carte'));
+    chk(!carteForgee && fs.existsSync(f('garder.txt')), 'un nom de fichier en clair inventé par le modèle est refusé : pas de carte, rien ne bouge', { carteForgee, r });
+    const tout = recus.join('\n');
+    chk(recus.length >= 4 && !/brouillon|final\.txt|facture-mars|courses\.txt|Archives|texte secret|montant secret/.test(tout) && /FICHIER_1/.test(tout) && /DOSSIER_1/.test(tout), 'le modèle n\'a reçu ni un nom de fichier ou de dossier en clair, ni un contenu : seulement des étiquettes', { appels: recus.length, fuite: (tout.match(/brouillon|final\.txt|facture-mars|courses\.txt|Archives|texte secret|montant secret/g) || []).slice(0, 5) });
+    const refus = await page.evaluate(async () => {
+      const out = []; const essais = [() => window.bureau.fichiers.renommer({ r: 0, p: 'garder.txt' }, 'lancer.bat'), () => window.bureau.fichiers.renommer({ r: 0, p: 'garder.txt' }, '../dehors.txt'), () => window.bureau.fichiers.deplacer({ r: 0, p: 'garder.txt' }, { r: 0, p: '../dehors' }, true), () => window.bureau.fichiers.deplacer({ r: 0, p: 'garder.txt' }, { r: 0, p: 'Mars' }, false).then(() => window.bureau.fichiers.deplacer({ r: 0, p: 'Mars/garder.txt' }, { r: 0, p: 'Mars' }, false))];
+      for (const e of essais) { try { await e(); out.push('accepté'); } catch (x) { out.push('refusé'); } } return out;
+    });
+    chk(refus[0] === 'refusé' && refus[1] === 'refusé' && refus[2] === 'refusé' && refus[3] === 'refusé' && !fs.existsSync(path.join(tmp, 'dehors')), 'renommer en programme, sortir du dossier permis, écraser : refusés par le processus principal', refus);
+
     console.log('═══ LA SÉCURITÉ DU BUREAU');
     /* un programme ou un script ne se lance jamais depuis un fichier (l'ouvrir, c'est l'exécuter, sans carte) */
     fs.writeFileSync(f('outil.bat'), 'echo non'); fs.writeFileSync(f('lancer.sh'), 'echo non'); fs.writeFileSync(f('programme'), 'echo non'); fs.chmodSync(f('programme'), 0o755);
-    const programmes = await page.evaluate(async () => { const out = {}; for (const n of ['outil.bat', 'lancer.sh', 'programme', 'courses.txt']) { try { await window.bureau.fichiers.ouvrir({ r: 0, p: n }); out[n] = 'ouvert'; } catch (x) { out[n] = 'refusé'; } } return out; });
+    const programmes = await page.evaluate(async () => { const out = {}; for (const n of ['outil.bat', 'lancer.sh', 'programme', 'Archives/courses.txt']) { try { await window.bureau.fichiers.ouvrir({ r: 0, p: n }); out[n] = 'ouvert'; } catch (x) { out[n] = 'refusé'; } } return out; });
     const lances = (await app.evaluate(() => global.blueEtat.ouverts)).map(x => path.basename(x));
-    chk(programmes['outil.bat'] === 'refusé' && programmes['lancer.sh'] === 'refusé' && (process.platform === 'win32' || programmes.programme === 'refusé') && programmes['courses.txt'] === 'ouvert' && !lances.includes('outil.bat') && !lances.includes('lancer.sh'), 'un programme ou un script des dossiers permis ne se lance pas ; un document s\'ouvre', { programmes, lances });
+    chk(programmes['outil.bat'] === 'refusé' && programmes['lancer.sh'] === 'refusé' && (process.platform === 'win32' || programmes.programme === 'refusé') && programmes['Archives/courses.txt'] === 'ouvert' && !lances.includes('outil.bat') && !lances.includes('lancer.sh'), 'un programme ou un script des dossiers permis ne se lance pas ; un document s\'ouvre', { programmes, lances });
     /* les noms réservés de Windows, et un point ou une espace finale, sont refusés partout */
     const noms = await page.evaluate(async () => { const out = []; for (const n of ['CON', 'nul.txt', 'COM1.log', 'nom.', 'nom ']) { try { await window.bureau.fichiers.creer(0, n, 'x'); out.push('créé'); } catch (x) { out.push('refusé'); } } return out; });
     chk(noms.every(x => x === 'refusé'), 'un nom réservé de Windows, ou qui finit par un point ou une espace, est refusé', noms);
@@ -120,7 +165,7 @@ const attendre = ms => new Promise(r => setTimeout(r, ms));
     chk(autre === 'refusé', 'une adresse hors de la configuration est refusée', autre);
     console.log('erreurs :', errs);
     chk(!errs.length, 'aucune erreur de script', errs);
-  } finally { await app.close(); fs.rmSync(tmp, { recursive: true, force: true }); }
+  } finally { await app.close(); faux.close(); fs.rmSync(tmp, { recursive: true, force: true }); }
   console.log('\n' + ok + ' succès · ' + ko + ' échec(s)');
   process.exit(ko ? 1 : 0);
 })().catch(e => { console.error('FATAL', e.message); process.exit(1); });

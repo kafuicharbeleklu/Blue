@@ -171,7 +171,7 @@ Pour un installateur (Windows `.exe`, macOS `.dmg`, Linux `.AppImage`) : `npm ru
 Ce qu'il y sait faire, toujours après votre « Confirmer » pour ce qui écrit :
 
 - **ouvrir** vos applications et vos sites : « ouvre Wazuh » ;
-- **vos fichiers**, seulement dans les dossiers permis (Documents par défaut) : « mes fichiers », « lis notes.txt », « crée un fichier notes.txt avec du pain », « ajoute du lait à notes.txt », « remplace pain par riz dans notes.txt », « ouvre notes.txt », « supprime notes.txt » (à la corbeille, jamais effacé ; une modification garde l'ancienne version) ;
+- **vos fichiers**, seulement dans les dossiers permis (Documents par défaut) : « mes fichiers », « lis notes.txt », « crée un fichier notes.txt avec du pain », « ajoute du lait à notes.txt », « remplace pain par riz dans notes.txt », « ouvre notes.txt », « renomme notes.txt en courses.txt », « range notes.txt dans Archives », « supprime notes.txt » (à la corbeille, jamais effacé ; une modification garde l'ancienne version) ; avec l'IA, des demandes plus libres : « range toutes mes factures dans un nouveau dossier Mars », « mets a.txt et b.txt dans Archives » (l'IA ne reçoit que des étiquettes, FICHIER_1, DOSSIER_1, jamais un nom ni un contenu ; une seule carte pour plusieurs fichiers) ;
 - **des rappels** : « rappelle-moi dans 10 minutes de faire une pause », « à 15h30 », « demain à 9h » ; une notification du système à l'heure, même Blue caché ; « mes rappels », « annule le rappel » ;
 - **un fichier déposé** sur lui s'ouvre avec son application (jamais un programme ni un script) ;
 - **discuter**, avec l'IA si une clé est posée (`~/.blue/ia.cle`, comme pour le serveur) ; ce qu'il lit de vos fichiers ne part pas, et les noms de fichiers partent masqués.

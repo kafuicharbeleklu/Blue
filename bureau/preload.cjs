@@ -18,6 +18,9 @@ contextBridge.exposeInMainWorld('bureau', {
     creer: (racine, nom, contenu) => appel('fichiers:creer', racine, nom, contenu),
     ecrire: (id, contenu) => appel('fichiers:ecrire', id, contenu),
     supprimer: id => appel('fichiers:supprimer', id),
+    renommer: (id, nom) => appel('fichiers:renommer', id, nom),
+    deplacer: (id, dossier, creer) => appel('fichiers:deplacer', id, dossier, !!creer),
+    dossiers: () => appel('fichiers:dossiers'),
     ouvrir: id => appel('fichiers:ouvrir', id)
   },
   rappels: { programmer: r => appel('rappels:programmer', r), lister: () => appel('rappels:lister'), annuler: id => appel('rappels:annuler', id) },

@@ -28,6 +28,7 @@
   const nomDans = t => { const m = NOM.exec(t); return m ? (m[1] || m[2] || m[3]).trim() : ''; };
   /* le fichier nommé : un seul, sinon un choix, sinon la phrase qui le dit */
   async function fichier(ctx, nom, suite) {
+    ctx.prive();
     const l = await B.fichiers.chercher(nom);
     if (!l.length) return ctx.repondre('Je ne trouve pas « ' + nom + ' » dans ' + cfg.racines.map(r => r.nom).join(', ') + '.', { prive: true, ton: 'neutre' });
     if (l.length === 1) return suite(l[0], ctx);
@@ -50,13 +51,15 @@
       }
       /* une question sur la façon de faire reste à l'aide */
       if (/^ (comment|pourquoi|est ce que tu peux|peux tu m expliquer) /.test(P)) return false;
-      ctx.prive();
+      /* privé seulement quand une branche agit (elle cherche, lit ou propose
+         une carte) : une phrase qu'il ne sait pas faire part à l'IA, les noms
+         masqués (C2) */
       if (/^ (supprime|efface|jette|detrui|retire|mets a la corbeille)/.test(P)) return fichier(ctx, nom, (f, c) => c.carte({
         texte: 'Je mets ce fichier à la corbeille ? Vous pourrez l\'en ressortir.', items: [{ id: 'f', titre: f.nom, detail: f.dossier }],
         appliquer: async (ids, c2) => { c2.agir('met à la corbeille…'); try { await B.fichiers.supprimer(f.id); ecrit(c2, 'C\'est fait : « ' + f.nom + ' » est à la corbeille.'); } catch (e) { echec(c2, e); } }
       }));
       if (/^ (cree|creer|nouveau fichier|fais un fichier|ecris un fichier|ecris un nouveau)/.test(P)) {
-        const apres = t.slice(t.indexOf(nom) + nom.length), m = /^[\s»"]*(?:avec|contenant|qui contient|:)\s*([\s\S]*)$/i.exec(apres), contenu = m ? m[1].trim().replace(/^[«"]\s*|\s*[»"]$/g, '') : '';
+        ctx.prive(); const apres = t.slice(t.indexOf(nom) + nom.length), m = /^[\s»"]*(?:avec|contenant|qui contient|:)\s*([\s\S]*)$/i.exec(apres), contenu = m ? m[1].trim().replace(/^[«"]\s*|\s*[»"]$/g, '') : '';
         return ctx.carte({
           texte: 'Je crée ce fichier dans ' + dossier + ' ? Rien ne s\'écrit avant « Confirmer ».', items: [{ id: 'f', titre: nom, detail: contenu ? '« ' + contenu.slice(0, 120) + (contenu.length > 120 ? '…' : '') + ' »' : '(vide)' }],
           appliquer: async (ids, c2) => { c2.agir('crée le fichier…'); try { const f = await B.fichiers.creer(R0, nom, contenu ? contenu + '\n' : ''); ecrit(c2, 'C\'est fait : « ' + nom + ' » est créé dans ' + dossier + '.', f); } catch (e) { echec(c2, e); } }
@@ -83,6 +86,10 @@
           });
         });
       }
+      m = /renomm\w*\s+[«"]?\s*(.+?)\s*[»"]?\s+en\s+[«"]?\s*(.+?)\s*[»"]?\s*[.!]?$/i.exec(t);
+      if (m && /^ renomm/.test(P)) return carteRenommer(ctx, m[1].trim(), m[2].trim());
+      m = /(?:déplace|deplace|range|mets)\s+[«"]?\s*(.+?)\s*[»"]?\s+(?:dans|vers)\s+(?:le dossier\s+)?[«"]?\s*(.+?)\s*[»"]?\s*[.!]?$/i.exec(t);
+      if (m && /^ (deplace|range|mets) /.test(P) && nomDans(m[1])) { const d = await dossierNomme(m[2]); return carteDeplacer(ctx, [nomDans(m[1])], d, d ? '' : m[2]); }
       if (/^ (ouvre|ouvrir|lance)/.test(P)) return fichier(ctx, nom, async (f, c) => { c.agir('ouvre le fichier…'); try { await B.fichiers.ouvrir(f.id); c.repondre('J\'ouvre « ' + f.nom + ' ».', { prive: true }); } catch (e) { echec(c, e); } setTimeout(() => c.agir(''), 1200); return true; });
       if (/^ (lis|lire|affiche|montre|que dit|que contient|qu y a t il dans|resume)/.test(P)) return fichier(ctx, nom, async (f, c) => {
         let texte = ''; try { texte = await B.fichiers.lire(f.id); } catch (e) { return echec(c, e); }
@@ -92,6 +99,69 @@
       return false;
     }
   };
+
+  /* ---- les fichiers, que l'IA peut proposer (C2) ----
+     Le modèle ne reçoit que la demande, les noms de fichiers et de dossiers
+     masqués (FICHIER_1, DOSSIER_1) ; jamais le contenu d'un fichier ni la
+     liste des fichiers. Il propose un outil et ses arguments ; valider() (dans
+     blue.js) n'accepte que des étiquettes de la demande, et chaque action
+     passe par sa carte : plusieurs fichiers, une seule carte à cocher. */
+  const dossierDe = v => { const i = String(v).indexOf(':'); return { r: +String(v).slice(0, i), p: String(v).slice(i + 1) }; };
+  const nomDe = d => d.p.split('/').pop();
+  async function dossierNomme(nom) { const n = plat(nom).trim(); const l = await B.fichiers.dossiers(); return l.find(d => plat(d.nom).trim() === n || plat(d.p).trim() === n) || null; }
+  async function trouver(nom) { const l = await B.fichiers.chercher(nom); return l.find(f => f.nom === nom) || (l.length === 1 ? l[0] : null); }
+  async function carteFichiers(ctx, noms, texte, quoi, faire, fini) {
+    ctx.prive();
+    const l = [], absents = [];
+    for (const n of noms) { const f = await trouver(n); if (f && !l.some(x => x.id.r === f.id.r && x.id.p === f.id.p)) l.push(f); else if (!f) absents.push(n); }
+    if (!l.length) return ctx.repondre('Je ne trouve pas ' + noms.map(n => '« ' + n + ' »').join(', ') + ' dans ' + cfg.racines.map(r => r.nom).join(', ') + '.', { prive: true, ton: 'neutre' });
+    return ctx.carte({
+      texte: texte + (absents.length ? ' Introuvable : ' + absents.map(n => '« ' + n + ' »').join(', ') + '.' : ''), items: l.map((f, i) => ({ id: String(i), titre: f.nom, detail: f.dossier })),
+      appliquer: async (ids, c2) => {
+        c2.agir(quoi); let n = 0, err = null;
+        for (const i of ids) { try { await faire(l[+i]); n++; } catch (e) { err = e; } }
+        if (!n) return echec(c2, err || 'rien'); ecrit(c2, fini(n) + (err ? ' Un fichier n\'a pas pu l\'être : ' + propre(err) + '.' : ''));
+      }
+    });
+  }
+  const pluriel = (n, s, p) => n + ' ' + (n > 1 ? p : s);
+  function carteDeplacer(ctx, noms, d, nouveau) {
+    const cible = d ? { r: d.r, p: d.p } : { r: R0, p: String(nouveau || '').trim() };
+    if (!cible.p) return ctx.repondre('Dans quel dossier ?', { prive: true });
+    return carteFichiers(ctx, noms, 'Je range ' + (noms.length > 1 ? 'ces fichiers' : 'ce fichier') + ' dans « ' + nomDe(cible) + ' »' + (d ? '' : ', un nouveau dossier de ' + dossier) + ' ? Rien n\'est écrasé.', 'range les fichiers…',
+      f => B.fichiers.deplacer(f.id, cible, !d), n => 'C\'est fait : ' + pluriel(n, 'fichier rangé', 'fichiers rangés') + ' dans « ' + nomDe(cible) + ' ».');
+  }
+  function carteRenommer(ctx, de, vers) {
+    ctx.prive();
+    return fichier(ctx, de, (f, c) => c.carte({
+      texte: 'Je renomme ce fichier ? Son contenu ne change pas.', items: [{ id: 'f', titre: f.nom, detail: '→ ' + vers }],
+      appliquer: async (ids, c2) => { c2.agir('renomme le fichier…'); try { const g = await B.fichiers.renommer(f.id, vers); ecrit(c2, 'C\'est fait : « ' + f.nom + ' » s\'appelle maintenant « ' + g.nom + ' ».', g); } catch (e) { echec(c2, e); } }
+    }));
+  }
+  /* chaque outil : rien à essayer seul (les règles de `fichiers` s'en chargent), un modèle pour l'IA */
+  const decrit = (nom, modele) => ({ nom: nom, essayer: () => false, modele: modele });
+  const premier = v => Array.isArray(v) ? v[0] : v;
+  const outilsFichiers = [
+    decrit('creer_fichier', { description: 'créer un nouveau fichier texte dans ' + dossier, parametres: { nom: { type: 'codes', description: 'le nom du nouveau fichier, avec son extension' }, contenu: { type: 'texte', description: 'ce qu\'il contient', facultatif: true } },
+      executer: (a, ctx) => { ctx.prive(); const nom = premier(a.nom), contenu = a.contenu || ''; return ctx.carte({ texte: 'Je crée ce fichier dans ' + dossier + ' ? Rien ne s\'écrit avant « Confirmer ».', items: [{ id: 'f', titre: nom, detail: contenu ? '« ' + contenu.slice(0, 120) + ' »' : '(vide)' }],
+        appliquer: async (ids, c2) => { c2.agir('crée le fichier…'); try { const f = await B.fichiers.creer(R0, nom, contenu ? contenu + '\n' : ''); ecrit(c2, 'C\'est fait : « ' + nom + ' » est créé dans ' + dossier + '.', f); } catch (e) { echec(c2, e); } } }); } }),
+    decrit('ajouter_ligne', { description: 'ajouter une ligne à la fin d\'un fichier texte', parametres: { fichier: { type: 'codes' }, ligne: { type: 'texte', description: 'la ligne à ajouter' } },
+      executer: (a, ctx) => { ctx.prive(); return fichier(ctx, premier(a.fichier), (f, c) => c.carte({ texte: 'J\'ajoute cette ligne à la fin du fichier ? L\'ancienne version est gardée.', items: [{ id: 'f', titre: f.nom, detail: '+ « ' + a.ligne.slice(0, 160) + ' »' }],
+        appliquer: async (ids, c2) => { c2.agir('modifie le fichier…'); try { const avant = await B.fichiers.lire(f.id); await B.fichiers.ecrire(f.id, avant + (avant && !avant.endsWith('\n') ? '\n' : '') + a.ligne + '\n'); ecrit(c2, 'C\'est fait : la ligne est ajoutée à « ' + f.nom + ' ».', f); } catch (e) { echec(c2, e); } } })); } }),
+    decrit('renommer_fichier', { description: 'renommer un fichier', parametres: { fichier: { type: 'codes', description: 'le fichier à renommer' }, nouveau_nom: { type: 'codes', description: 'son nouveau nom, pris dans la demande' } },
+      executer: (a, ctx) => carteRenommer(ctx, premier(a.fichier), premier(a.nouveau_nom)) }),
+    decrit('ranger_fichiers', { description: 'ranger un ou plusieurs fichiers nommés dans un dossier, existant ou nouveau', parametres: { fichiers: { type: 'codes' }, dossier: { type: 'codes', description: 'un dossier existant, masqué dans la demande', facultatif: true }, nouveau_dossier: { type: 'texte', description: 'le nom d\'un dossier à créer, s\'il n\'existe pas', facultatif: true } },
+      executer: (a, ctx) => { if (!a.dossier && !a.nouveau_dossier) return false; return carteDeplacer(ctx, a.fichiers, a.dossier ? dossierDe(a.dossier[0]) : null, a.nouveau_dossier); } }),
+    decrit('ranger_par_motif', { description: 'ranger dans un dossier tous les fichiers dont le nom contient un mot (« mes factures », « les devis »)', parametres: { motif: { type: 'texte', description: 'le mot commun aux noms, au singulier, sans accent ni article (facture, devis)' }, dossier: { type: 'codes', facultatif: true }, nouveau_dossier: { type: 'texte', facultatif: true } },
+      executer: async (a, ctx) => {
+        if (!a.dossier && !a.nouveau_dossier) return false;
+        ctx.prive(); const l = (await B.fichiers.chercher(a.motif)).filter(f => plat(f.nom).includes(' ' + plat(a.motif).trim()) || plat(f.nom).includes(plat(a.motif).trim()));
+        if (!l.length) return ctx.repondre('Je ne trouve aucun fichier dont le nom contient « ' + a.motif + ' ».', { prive: true, ton: 'neutre' });
+        return carteDeplacer(ctx, l.map(f => f.nom), a.dossier ? dossierDe(a.dossier[0]) : null, a.nouveau_dossier);
+      } }),
+    decrit('corbeille', { description: 'mettre un ou plusieurs fichiers à la corbeille', parametres: { fichiers: { type: 'codes' } },
+      executer: (a, ctx) => carteFichiers(ctx, a.fichiers, 'Je mets ' + (a.fichiers.length > 1 ? 'ces fichiers' : 'ce fichier') + ' à la corbeille ? Vous pourrez les en ressortir.', 'met à la corbeille…', f => B.fichiers.supprimer(f.id), n => 'C\'est fait : ' + pluriel(n, 'fichier est', 'fichiers sont') + ' à la corbeille.') })
+  ];
 
   /* ---- les rappels ---- */
   const DANS = /\s*dans\s+(\d+)\s*(secondes?|sec|minutes?|min|heures?|h)\b/i, A = /\s*(demain|après-demain|apres-demain)?\s*(?:à|a|vers)\s+(\d{1,2})\s*h\s*(\d{2})?/i;
@@ -182,8 +252,14 @@
       ],
       vocabulaire: []
     }),
-    outils: [fichiers, rappel, ouvrir],
-    pseudonymes: t => { const l = []; let m; const re = new RegExp(NOM.source, 'gu'); while ((m = re.exec(t))) l.push({ valeur: m[1] || m[2] || m[3], type: 'fichier' }); return l; },
+    outils: [fichiers, rappel, ouvrir].concat(outilsFichiers),
+    /* les noms de fichiers et les dossiers des racines partent masqués : FICHIER_1, DOSSIER_1 (vrai : « racine:chemin ») */
+    pseudonymes: async t => {
+      const l = []; let m; const re = new RegExp(NOM.source, 'gu'); while ((m = re.exec(t))) l.push({ valeur: m[1] || m[2] || m[3], type: 'fichier' });
+      let ds = []; try { ds = await B.fichiers.dossiers(); } catch (e) { }
+      ds.filter(d => d.nom.length >= 3).forEach(d => { const x = new RegExp('(^|[^\\p{L}\\p{N}])(' + d.nom.replace(/[.*+?^${}()|[\]\\]/g, '\\$&') + ')(?=$|[^\\p{L}\\p{N}])', 'iu').exec(t); if (x) l.push({ valeur: x[2], vrai: d.r + ':' + d.p, type: 'dossier' }); });
+      return l;
+    },
     depot: { accepte: () => '', libelle: 'L\'ouvrir', sous: 'Avec son application habituelle.', recevoir: () => null, ouvrir: f => B.deposer(f).then(() => 'ici') },
     ia: {
       nom: 'IA',
