@@ -79,7 +79,16 @@
     accordTitre: 'Envoyer votre question à un service d\'IA ?',
     accordCorps: 'Votre question, les derniers échanges de la discussion et la description des écrans partent chez un service d\'IA, hors du poste. Aucune donnée lue par {nom} ne part. Le modèle répond et propose où vous emmener ; c\'est l\'application qui ouvre l\'écran.',
     accordOk: 'Accepter',
-    accordNon: 'Chercher sans IA'
+    accordNon: 'Chercher sans IA',
+    /* Personnaliser (D3) */
+    personnaliser: 'Personnaliser {nom}',
+    parDefaut: 'Par défaut',
+    reglage: {
+      couleur: 'Couleur', petales: 'Pétales', forme: 'Forme', yeux: 'Yeux',
+      bleu: 'Bleu', turquoise: 'Turquoise', vert: 'Vert', violet: 'Violet', rose: 'Rose', rouge: 'Rouge',
+      or: 'Or', corail: 'Corail', menthe: 'Menthe', ciel: 'Ciel',
+      rond: 'Rond', ovale: 'Ovale', large: 'Large', normaux: 'Normaux', grands: 'Grands'
+    }
   };
 
   const DEFAUTS = {
@@ -109,6 +118,7 @@
     const C = Object.assign({}, DEFAUTS, o);
     const T = Object.assign({}, TEXTES, o.textes || {});
     Object.keys(T).forEach(k => { if (typeof T[k] === 'string') T[k] = T[k].replace(/\{nom\}/g, C.nom); });
+    T.reglage = Object.assign({}, TEXTES.reglage, (o.textes && o.textes.reglage) || {});
     if (C.assets && !/\/$/.test(C.assets)) C.assets += '/';
     /* « réduire les animations », lu une fois : la requête se met à jour seule */
     const MOUVEMENT_REDUIT = matchMedia('(prefers-reduced-motion: reduce)'), calme = () => MOUVEMENT_REDUIT.matches;
@@ -187,11 +197,45 @@
      puissance de deux au-dessus de 1,5 fois la taille affichée), et refaite
      seulement quand cette échelle change. */
   const REDUITES = new Map();
-  function reduite(im, q) {
-    const r = REDUITES.get(im); if (r && r.q === q) return r.c;
-    const c = document.createElement('canvas'); c.width = Math.max(1, Math.round(CADRE.sw * q)); c.height = Math.max(1, Math.round(CADRE.sh * q));
-    const x = c.getContext('2d'); x.imageSmoothingQuality = 'high'; x.drawImage(im, CADRE.sx, CADRE.sy, CADRE.sw, CADRE.sh, 0, 0, c.width, c.height);
-    REDUITES.set(im, { q: q, c: c }); return c;
+  function reduite(im, q, d) {
+    d = d || 0; const r = REDUITES.get(im); if (r && r.q === q && r.d === d) return r.c;
+    const c = copie(im, Math.max(1, Math.round(CADRE.sw * q)), Math.max(1, Math.round(CADRE.sh * q)), d, CADRE);
+    REDUITES.set(im, { q: q, d: d, c: c }); return c;
+  }
+  /* une petite couche (un œil, un sourcil), teintée à sa taille */
+  const TEINTEES = new Map();
+  function teinte(im, d) {
+    if (!d) return im; const r = TEINTEES.get(im); if (r && r.d === d) return r.c;
+    const c = copie(im, im.naturalWidth, im.naturalHeight, d); TEINTEES.set(im, { d: d, c: c }); return c;
+  }
+  /* La teinte (Personnaliser, D3) : chaque pixel tourne de `d` degrés sur le
+     cercle des couleurs, sa saturation et sa clarté gardées ; le blanc, le
+     gris et le noir ne bougent pas. Ses calques sont recolorés une fois par
+     choix, jamais redessinés. */
+  const canal = (p, q, t) => { if (t < 0) t += 1; else if (t > 1) t -= 1; return t < 1 / 6 ? p + (q - p) * 6 * t : t < .5 ? q : t < 2 / 3 ? p + (q - p) * (2 / 3 - t) * 6 : p; };
+  const fraction = d => ((d % 360) + 360) % 360 / 360;
+  function tourne(px, i, f) {
+    const r = px[i] / 255, g = px[i + 1] / 255, b = px[i + 2] / 255, M = Math.max(r, g, b), m = Math.min(r, g, b), D = M - m; if (D < .004) return;
+    const l = (M + m) / 2, s = l > .5 ? D / (2 - M - m) : D / (M + m);
+    let h = (M === r ? (g - b) / D + (g < b ? 6 : 0) : M === g ? (b - r) / D + 2 : (r - g) / D + 4) / 6 + f; if (h >= 1) h -= 1;
+    const q = l < .5 ? l * (1 + s) : l + s - l * s, p = 2 * l - q;
+    px[i] = Math.round(255 * canal(p, q, h + 1 / 3)); px[i + 1] = Math.round(255 * canal(p, q, h)); px[i + 2] = Math.round(255 * canal(p, q, h - 1 / 3));
+  }
+  /* une couleur « r,g,b » tournée de d degrés (les ombres et lumières dessinées sur sa peau) */
+  const TONS = new Map();
+  function teinteRVB(rgb, d) { if (!d) return rgb; const k = rgb + '|' + d; if (!TONS.has(k)) { const px = rgb.split(',').map(Number); tourne(px, 0, fraction(d)); TONS.set(k, px.join(',')); } return TONS.get(k); }
+  /* une copie de l'image (ou de son cadre), à la taille w × h, teintée de d degrés */
+  function copie(im, w, h, d, cadre) {
+    const c = document.createElement('canvas'); c.width = w; c.height = h;
+    const x = c.getContext('2d'); x.imageSmoothingQuality = 'high';
+    const pose = () => { if (cadre) x.drawImage(im, cadre.sx, cadre.sy, cadre.sw, cadre.sh, 0, 0, w, h); else x.drawImage(im, 0, 0, w, h); };
+    pose();
+    if (d) {
+      try { const id = x.getImageData(0, 0, w, h), px = id.data, f = fraction(d); for (let i = 0; i < px.length; i += 4) if (px[i + 3]) tourne(px, i, f); x.putImageData(id, 0, 0); }
+      /* des images d'une autre origine, sans CORS, ne se lisent pas : le filtre du canevas, là où il existe, fait presque pareil */
+      catch (e) { if ('filter' in x) { x.clearRect(0, 0, w, h); x.filter = 'hue-rotate(' + d + 'deg)'; pose(); x.filter = 'none'; } }
+    }
+    return c;
   }
 
   /* ---- core/anim : les ressorts et courbes de Coucou ---- */
@@ -225,7 +269,7 @@
 
   /* ---- core/layout : les dimensions de l'île ---- */
   const L = { NOTCH_W: 184, NOTCH_H: 32, COMPACT_W: 288, EXPANDED_W: 640, ROUNDED: 14, EXPANDED_CORNER: 22, BOT_OVERHANG: 40, BOT_SIDE: 24, HIT: 14 };
-  const VIEWS = { overview: { h: 160, cx: 68, d: 58 }, prompt: { h: 160, cx: 52, d: 44 }, upload: { h: 176, cx: 140, cy: 104, d: 62 }, uploading: { h: 176, cx: 46, cy: 103, d: 20 }, choose: { h: 176, cx: 60, cy: 101, d: 52 }, finished: { h: 160, cx: 62, d: 58 }, confused: { h: 160, cx: 76, d: 66 }, note: { h: 160, cx: 60, d: 50 }, greeting: { h: 150, cx: 320, cy: 90, d: 0 } };
+  const VIEWS = { overview: { h: 160, cx: 68, d: 58 }, prompt: { h: 160, cx: 52, d: 44 }, upload: { h: 176, cx: 140, cy: 104, d: 62 }, uploading: { h: 176, cx: 46, cy: 103, d: 20 }, choose: { h: 176, cx: 60, cy: 101, d: 52 }, finished: { h: 160, cx: 62, d: 58 }, confused: { h: 160, cx: 76, d: 66 }, note: { h: 160, cx: 60, d: 50 }, greeting: { h: 150, cx: 320, cy: 90, d: 0 }, reglages: { h: 262, cx: 98, cy: 152, d: 86 } };
   const chatH = n => Math.min(300, 240 + n * 40);
   let chatMsgs = [];
   const chatCount = () => chatMsgs.length;
@@ -247,6 +291,34 @@
     return { cx: v.cx, cy: v.cy != null ? v.cy : 42 + (h - 42 - 84) / 2 + 42, d: v.d, o: 1 };
   }
 
+  /* ---- Personnaliser (D3) ----
+     Les choix offerts. La couleur fait tourner son corps, son voile, ses
+     orbites et ses sourcils ensemble sur le cercle des couleurs (en degrés ;
+     ses iris gardent leur bleu) ; ses pétales ont la leur ; la forme étire son corps (largeur, hauteur) sans déformer son
+     visage ; les yeux sont un facteur. Sa taille ne se règle pas (le
+     propriétaire, 30/10/2026 : « on ne modifie pas la taille »). REG_DEFAUT
+     est le Blue de l'image. Le choix de la personne reste sur le poste
+     (localStorage, `<cle>.reglages`) ; l'hôte ferme le menu (`personnaliser:
+     false` : le Blue de l'image) ou fixe des valeurs (`personnaliser: { couleur:
+     'vert' }` : la ligne quitte le menu). */
+  const CHOIX = {
+    couleur: { bleu: 0, turquoise: -40, vert: -95, violet: 45, rose: 100, rouge: 140 },
+    petales: { or: 0, corail: -35, rose: -75, menthe: 110, ciel: 150, violet: 215 },
+    forme: { rond: [1, 1], ovale: [.9, 1.08], large: [1.1, .93] },
+    yeux: { normaux: 1, grands: 1.18 }
+  };
+  /* les couleurs des pastilles : la peau et les pétales de l'image (clair, moyen, sombre), tournées comme eux */
+  const PASTILLES = { couleur: ['120,170,250', '44,85,196', '16,32,110'], petales: ['255,238,150', '250,207,47', '226,150,24'] };
+  const PERSO = C.personnaliser !== false, FIXE = PERSO && C.personnaliser && typeof C.personnaliser === 'object' ? C.personnaliser : {};
+  const choixPermis = (k, v) => !!CHOIX[k] && typeof v === 'string' && Object.prototype.hasOwnProperty.call(CHOIX[k], v);
+  const REG_DEFAUT = { couleur: 'bleu', petales: 'or', forme: 'rond', yeux: 'normaux' }, REG = Object.assign({}, REG_DEFAUT);
+  if (PERSO) { let m = null; try { m = JSON.parse(localStorage.getItem(cle('reglages')) || 'null'); } catch (e) { } if (m) for (const k in REG) if (choixPermis(k, m[k])) REG[k] = m[k]; }
+  for (const k in REG) if (choixPermis(k, FIXE[k])) REG[k] = FIXE[k];
+  /* ce que la personne peut encore choisir : ni menu fermé, ni valeur fixée par l'hôte */
+  const libre = k => PERSO && !choixPermis(k, FIXE[k]);
+  const teinteCorps = () => CHOIX.couleur[REG.couleur] || 0, teintePetales = () => CHOIX.petales[REG.petales] || 0;
+  const forme = () => CHOIX.forme[REG.forme] || [1, 1], facteurYeux = () => CHOIX.yeux[REG.yeux] || 1;
+
 
   /* ---- l'île ---- */
   const ile = document.createElement('div');
@@ -257,11 +329,14 @@
      curseur qui s'éloigne ou à Échap, et son chat n'a pas de retour */
   const CROIX = '<svg width="12" height="12" viewBox="0 0 12 12" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" aria-hidden="true"><path d="M2.5 2.5l7 7M9.5 2.5l-7 7"/></svg>';
   const CHEVRON = '<svg width="12" height="12" viewBox="0 0 12 12" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M7.5 2.5 4 6l3.5 3.5"/></svg>';
+  /* Personnaliser (D3) : deux curseurs */
+  const CURSEURS = '<svg width="12" height="12" viewBox="0 0 12 12" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" aria-hidden="true"><path d="M1.5 3.5h9M1.5 8.5h9"/><circle cx="4.2" cy="3.5" r="1.8" fill="currentColor" stroke="none"/><circle cx="7.8" cy="8.5" r="1.8" fill="currentColor" stroke="none"/></svg>';
+  const MENU_PERSO = Object.keys(CHOIX).some(libre);
   const D = C.depot || null;
   ile.innerHTML = '<div class="blue-clip">'
     + '<canvas class="blue-fx" aria-hidden="true"></canvas><i class="blue-levre" aria-hidden="true"></i>'
     + '<div class="blue-compact" data-r="compact"><button type="button" class="blue-compact-o" data-r="compactO" aria-label="' + E(T.ouvrirNom) + '"><i aria-hidden="true"></i><span data-r="compactTxt">' + E(C.nom) + '</span></button></div>'
-    + '<div class="blue-head" data-r="head"><b>' + E(C.nom) + '</b><i class="blue-point" aria-hidden="true"></i><span class="blue-etat" data-r="etat"></span><button type="button" class="blue-x" data-r="retour" aria-label="' + E(T.revenir) + '" hidden>' + CHEVRON + '</button><button type="button" class="blue-x" data-r="fermer" aria-label="' + E(T.replier) + '">' + CROIX + '</button></div>'
+    + '<div class="blue-head" data-r="head"><b>' + E(C.nom) + '</b><i class="blue-point" aria-hidden="true"></i><span class="blue-etat" data-r="etat"></span><button type="button" class="blue-x" data-r="retour" aria-label="' + E(T.revenir) + '" hidden>' + CHEVRON + '</button>' + (MENU_PERSO ? '<button type="button" class="blue-x" data-r="reglages" aria-label="' + E(T.personnaliser) + '" title="' + E(T.personnaliser) + '" aria-pressed="false">' + CURSEURS + '</button>' : '') + '<button type="button" class="blue-x" data-r="fermer" aria-label="' + E(T.replier) + '">' + CROIX + '</button></div>'
     + '<div class="blue-content" data-r="content">'
     + '<div class="blue-v" data-v="overview"><div class="blue-card blue-card-ov"><div class="blue-hd" data-r="ovHd"></div><div class="blue-title" data-r="ovTitle"></div><div class="blue-sub" data-r="ovSub"></div><div class="blue-row" data-r="ovRow"><button type="button" class="blue-btn blue-pri" data-go="prompt">' + E(T.demander) + '</button></div></div><div class="blue-pills" data-r="pills"></div></div>'
     + '<div class="blue-v" data-v="prompt"><div class="blue-chat"><div class="blue-chips" data-r="chips"></div><div class="blue-log" data-r="log"></div><div class="blue-model"><button type="button" class="blue-neuf" data-r="neuf" hidden>' + E(T.nouvelle) + '</button><span class="blue-model-b" data-r="model"><i aria-hidden="true"></i><span data-r="modelTxt">' + E(T.modele) + '</span></span></div>'
@@ -272,6 +347,8 @@
     + '<div class="blue-v" data-v="finished"><div class="blue-card blue-vert"><div class="blue-hd">' + E(T.termine) + '</div><div class="blue-title" data-r="finTitle"></div><div class="blue-row"><button type="button" class="blue-btn blue-sec" data-act="ok">' + E(T.ok) + '</button></div></div></div>'
     + '<div class="blue-v" data-v="confused"><div class="blue-card blue-rose"><div class="blue-title">' + E(T.tropDeCoups) + '</div><div class="blue-sub">' + E(T.reviens) + '</div></div></div>'
     + '<div class="blue-v" data-v="note"><div class="blue-card blue-note"><div class="blue-title" data-r="noteTxt"></div></div></div>'
+    /* Personnaliser (D3) : Blue en grand à gauche, qui change sous les yeux de la personne ; les choix à droite */
+    + '<div class="blue-v" data-v="reglages"><div class="blue-regl" data-r="regl" role="group" aria-label="' + E(T.personnaliser) + '"></div></div>'
     + '</div><div class="blue-count" data-r="count"></div></div>'
     + '<canvas class="blue-bot" data-r="bot" aria-hidden="true"></canvas>'
     /* ce que Blue dit, annoncé une fois, entier, aux lecteurs d'écran : le fil, lui, s'écrit mot à mot */
@@ -293,7 +370,7 @@
       this.soft = { x: 0, y: 0, vx: 0, vy: 0 }; this.pYaw = 0; this.pOy = 0;
       /* la bouche (o ouverture, c courbure, l largeur, e épaisseur des lèvres) et
          les sourcils (y monte ou s'abaisse, r pivote), lissés vers une cible par état */
-      this.bouche = { o: 0, c: 0, l: 1, e: 1, d: 0, lx: 0, ly: 0 }; this.sourcil = { y: 0, r: 0, a: 0, x: 0 }; this.paupiere = 1;
+      this.bouche = { o: 0, c: 0, l: 1, e: 1, d: 0, lx: 0, ly: 0, lg: 1, dl: 0 }; this.sourcil = { y: 0, r: 0, a: 0, x: 0 }; this.paupiere = 1;
       /* la paupière inclinée (a : jusqu'où elle descend, s : +1 plus bas côté tempe, triste ; -1 plus bas côté nez, fâché) */
       this.lid = { a: 0, s: 1 }; this.parle = false;
       /* les joues gonflées quand il mâche la bouche pleine (g gauche, d droite, de 0 à 1) et la bouche qui va de l'une à l'autre */
@@ -463,7 +540,7 @@
       na.vg += (wn * wn * (cg - na.g) - 2 * zn * wn * na.vg) * dt; na.g += na.vg * dt;
       /* la bouche et les sourcils : une cible par état, de la plus discrète à la
          plus forte, puis un lissage ; ils suivent aussi le regard et le clignement */
-      const cb = { o: 0, c: 0, l: 1, e: 1, d: 0, lx: 0, ly: 0 }, cs = { y: -this.pitch * 3, r: 0, a: 0, x: 0 }, cl = { a: 0, s: this.lid.s }; let paup = 1;
+      const cb = { o: 0, c: 0, l: 1, e: 1, d: 0, lx: 0, ly: 0, lg: 1, dl: 0 }, cs = { y: -this.pitch * 3, r: 0, a: 0, x: 0 }, cl = { a: 0, s: this.lid.s }; let paup = 1;
       /* pensif : un sourcil plus haut que l'autre, la bouche petite */
       if (this.state === 'thinking') { cb.c = -.08; cb.l = .8; cs.y -= 2; cs.r = .04; cs.a = 4; }
       else if (sleeping) { cb.c = .1; cb.l = .85; cb.o = .08; cs.y += 3; }
@@ -477,23 +554,23 @@
          tombe en arc, fermée, ou s'entrouvre sur les dents serrées */
       if (this.tristeUntil > t) { cb.c = -1.7; cb.o = .04; cb.l = 1.05; cb.e = .85; cb.d = 0; cs.y -= 6; cs.r = -.5; cs.x = 3; cl.a = .42; cl.s = 1; }
       if (this.curieuxUntil > t) { cb.c = .12; cb.o = .08; cb.l = .88; cs.y -= 2; cs.a = 11; }
-      if (this.facheUntil > t) { cb.c = -.6; cb.o = .55; cb.l = 1.15; cb.d = 1; cs.y += 15; cs.r = .6; cs.x = 10; cl.a = .48; cl.s = -1; }
-      if (this.rireUntil > t) { cb.o = 1; cb.c = .8; cb.l = 1.35; cb.d = 1; cs.y -= 4; paup = .9; }
+      if (this.facheUntil > t) { cb.c = -.6; cb.o = .55; cb.l = 1.15; cb.d = 1; cb.dl = 1; cb.lg = 0; cs.y += 15; cs.r = .6; cs.x = 10; cl.a = .48; cl.s = -1; }
+      if (this.rireUntil > t) { cb.o = 1; cb.c = .8; cb.l = 1.35; cb.d = 1; cb.lg = 0; cs.y -= 4; paup = .9; }
       /* cliqué (la tape), il sourit à pleines dents, les yeux ouverts ; avant,
          il plissait les deux yeux en arcs (le propriétaire, 18/10/2026 : « il
          sourit avec les yeux fermés comme une fille ») */
-      if (this.grinUntil > t) { cb.o = 1; cb.c = .85; cb.l = 1.4; cb.d = 1; cs.y -= 5; }
+      if (this.grinUntil > t) { cb.o = 1; cb.c = .85; cb.l = 1.4; cb.d = 1; cb.lg = 0; cs.y -= 5; }
       if (this.happyUntil > t || this.state === 'finished') { cb.c = Math.max(cb.c, .5); cb.l = Math.max(cb.l, 1.12); cs.y -= 3; }
       if (this.dotUntil > t) { cb.o = .75; cb.l = .6; cb.c = 0; cs.y -= 8; }
       /* un fichier qu'on approche : il ouvre grand la bouche, gourmand */
       /* l'anticipation (D1, revue le 30/10/2026 : « on peut encore faire
-         mieux ») : plus le fichier traîné approche, plus la bouche s'ouvre en
-         « O » (elle se resserre au lieu de s'élargir), le devant des dents du
-         haut paraît, les sourcils montent ; la langue passe sur les lèvres ; tout
-         près, la mâchoire claque d'impatience */
+         mieux », puis « un peu plus ouvert quand le fichier est plus près ») :
+         plus le fichier traîné approche, plus la bouche s'ouvre et s'élargit,
+         ronde ; les dents de devant paraissent, les sourcils montent ; la langue
+         passe sur les lèvres ; tout près, la mâchoire claque d'impatience */
       if (this.morph > .01) {
         const f = this.morph * (.45 + .55 * this.faim), presse = this.faim > .82 ? Math.max(0, Math.sin(t * 15)) * .35 * this.morph : 0;
-        cb.o = Math.max(cb.o, f * 2.15 - presse); cb.l = 1.02 - .2 * f; cb.c = .18; cb.d = f > .55 ? Math.min(1, (f - .55) * 2.4) : 0;
+        cb.o = Math.max(cb.o, f * 2.3 - presse); cb.l = .96 + .3 * f; cb.c = .18; cb.d = f > .55 ? Math.min(1, (f - .55) * 2.4) : 0; cb.lg = 1;
         cs.y -= 12 * this.morph * (.6 + .4 * this.faim);
         cb.lx = Math.sin(t * 4.5) * 10 * this.morph; cb.ly = -Math.max(0, Math.sin(t * 2.3)) * 9 * this.morph;
       }
@@ -550,7 +627,9 @@
     corps(ctx, R, t) {
       const k = R * 2.28 / 610, sx = CADRE.sx, sw = CADRE.sw, sh = CADRE.sh, cxI = ANCRE.x - sx, cyI = ANCRE.y - CADRE.sy, s = this.soft, fige = calme();
       const q = Math.min(1, Math.pow(2, Math.ceil(Math.log2(Math.max(1e-3, k * (devicePixelRatio || 1) * 1.5)))));
-      const couche = im => { if (prete(im)) ctx.drawImage(reduite(im, q), -cxI * k, -cyI * k, sw * k, sh * k); };
+      /* la couleur choisie (D3) : le corps et le voile d'une teinte, les pétales de la leur */
+      const dC = teinteCorps(), dP = teintePetales();
+      const couche = (im, d) => { if (prete(im)) ctx.drawImage(reduite(im, q, d), -cxI * k, -cyI * k, sw * k, sh * k); };
       const ondule = !fige && prete(IMG_E);
       /* l'enveloppe en 60 bandes verticales, composée une fois par image : une
          onde court le long du ruban (8 px de l'image au plus), et chaque
@@ -561,7 +640,7 @@
          bandes fractionnaires se recouvraient et rayaient le ruban translucide. */
       const N = 60, w = Math.max(1, Math.round(13 * q)), qe = w / 13, M = Math.round(MARGE_OFF * qe);
       if (ondule) {
-        const env = reduite(IMG_E, qe), He = env.height, na = this.nageoires, xD = DISQUE.x + DISQUE.r * .82, xG = DISQUE.x - DISQUE.r * .82;
+        const env = reduite(IMG_E, qe, dC), He = env.height, na = this.nageoires, xD = DISQUE.x + DISQUE.r * .82, xG = DISQUE.x - DISQUE.r * .82;
         if (OFF.width !== N * w || OFF.height !== He + 2 * M) { OFF.width = N * w; OFF.height = He + 2 * M; } else OC.clearRect(0, 0, OFF.width, OFF.height);
         for (let i = 0; i < N; i++) {
           const u = (i + .5) / N, xs = sx + (i + .5) * 13;
@@ -575,11 +654,11 @@
         ctx.save();
         if (!fige) ctx.translate((s.x * .07 - this.yaw * .025) * R, (s.y * .08 + Math.sin(this.phaseV * .8) * .012) * R);
         const dX = (DISQUE.x - ANCRE.x) * k, dY = (DISQUE.y - ANCRE.y) * k; ctx.translate(dX, dY); ctx.rotate(FACE.angle); ctx.translate(-dX, -dY);
-        if (ondule) ctx.drawImage(OFF, -cxI * k, (-cyI - M / qe) * k, OFF.width / qe * k, OFF.height / qe * k); else couche(IMG_E);
+        if (ondule) ctx.drawImage(OFF, -cxI * k, (-cyI - M / qe) * k, OFF.width / qe * k, OFF.height / qe * k); else couche(IMG_E, dC);
         ctx.restore();
       };
       enveloppe();
-      couche(IMG);
+      couche(IMG, dC);
       this.visage(ctx, R, t);
       ctx.save(); ctx.beginPath(); ctx.arc((DISQUE.x - ANCRE.x) * k, (DISQUE.y - ANCRE.y) * k, DISQUE.r * k, 0, Math.PI * 2); ctx.clip(); enveloppe(); ctx.restore();
       /* les pétales pivotent à leur base avec le mouvement, et frémissent */
@@ -592,7 +671,7 @@
       if (!fige && this.petalesT0 != null) { const q = (t - this.petalesT0) / 1.4; if (q < 1) jeu += Math.sin(q * 30) * .26 * (1 - q); }
       if (leve) ctx.translate(0, -leve * k);
       if (!fige) { const pv = this.phaseV, en = this.entrain; ctx.rotate(-s.x * .3 + s.y * .18 + this.yaw * .1 + Math.sin(pv * 2.4) * .045 + Math.sin(pv * .8) * .06 + Math.sin(t * 11) * .012 * Math.max(0, en - 1) + jeu); }
-      ctx.translate(-px + pdx, -py + pdy); couche(IMG_P); ctx.restore();
+      ctx.translate(-px + pdx, -py + pdy); couche(IMG_P, dP); ctx.restore();
       if (this.tint > .001) { ctx.globalAlpha = .35 * this.tint; ctx.fillStyle = tok('--blue-accent'); ctx.beginPath(); ctx.arc(0, 0, 1.16 * R, 0, Math.PI * 2); ctx.fill(); ctx.globalAlpha = 1; }
     }
     /* Les yeux sont ceux de l'image : l'iris (I) glisse sous l'anneau blanc (S)
@@ -601,19 +680,24 @@
        doux quand il dort, bombé pour un clin d'œil, presque plat quand il
        est agacé. */
     visage(ctx, R, t) {
-      const kindTous = this.eyesKind(t), yaw = this.yaw, pitch = this.pitch, open = this.open, es = this.es, k = R * 2.28 / 610;
+      const kindTous = this.eyesKind(t), yaw = this.yaw, pitch = this.pitch, open = this.open, es = this.es, k = R * 2.28 / 610, dC = teinteCorps(), gy = facteurYeux(), F = forme();
       /* la tête : les traits restent sur la sphère, redressés, déplacés et un peu resserrés par le regard */
       ctx.save();
       ctx.beginPath(); ctx.arc((DISQUE.x - ANCRE.x) * k, (DISQUE.y - ANCRE.y) * k, DISQUE.r * k * .97, 0, Math.PI * 2); ctx.clip();
       ctx.translate((FACE.cible.x - ANCRE.x + yaw * FACE.tourne) * k, (FACE.cible.y - ANCRE.y - pitch * FACE.hoche) * k);
+      /* un corps ovale ou large garde un visage rond (D3) */
+      if (F[0] !== 1 || F[1] !== 1) ctx.scale(1 / F[0], 1 / F[1]);
       ctx.rotate(FACE.angle + yaw * .04); ctx.scale(1 - Math.abs(yaw) * .14, 1 - Math.abs(pitch) * .1);
       ctx.translate(-(FACE.x - ANCRE.x) * k, -(FACE.y - ANCRE.y) * k);
       YEUX.forEach((e, i) => {
         const im = IMG_Y[e.nom]; if (!(prete(im.S) && prete(im.I))) return;
         const kind = this.oeil(i, t);
         const X = (e.cx - ANCRE.x) * k, Y = (e.cy - ANCRE.y) * k, rx = e.rx * k, ry = e.ry * k, dx = (e.x0 - ANCRE.x) * k, dy = (e.y0 - ANCRE.y) * k, w = e.w * k, h = e.h * k;
-        const pose = (m, ox, oy) => ctx.drawImage(m, dx + (ox || 0), dy + (oy || 0), w, h);
+        /* l'orbite (l'anneau blanc et la peau autour) prend sa couleur ; l'iris garde son bleu, des yeux à lui */
+        const pose = (m, ox, oy) => ctx.drawImage(m === im.S ? teinte(m, dC) : m, dx + (ox || 0), dy + (oy || 0), w, h);
         ctx.save();
+        /* de grands yeux (D3) : chacun grandit autour de son centre */
+        if (gy !== 1) { ctx.translate(X, Y); ctx.scale(gy, gy); ctx.translate(-X, -Y); }
         if (kind === 'pill' || kind === 'dot') {
           const o = Math.max(open, .06) * es * this.paupiere;
           ctx.beginPath(); ctx.ellipse(X, Y, rx * 1.02, ry * o, 0, 0, Math.PI * 2); ctx.clip();
@@ -654,7 +738,8 @@
         const dx = (s.x0 - ANCRE.x) * k, dy = (s.y0 - ANCRE.y) * k, w = s.w * k, h = s.h * k, cx = (s.cx - ANCRE.x) * k, cy = (s.cy - ANCRE.y) * k;
         /* x : vers le nez, le long de l'axe du visage (fâché, il les fronce) */
         const vers = (s.nom === 'g' ? 1 : -1) * this.sourcil.x * k;
-        ctx.save(); ctx.translate(cx + vers * Math.cos(FACE.angle), cy - vers * Math.sin(FACE.angle) + (this.sourcil.y - (s.nom === 'd' ? this.sourcil.a : 0)) * k); ctx.rotate(this.sourcil.r * (s.nom === 'g' ? 1 : -1)); ctx.translate(-cx, -cy); ctx.drawImage(im, dx, dy, w, h); ctx.restore();
+        /* de grands yeux montent un peu les sourcils (D3) */
+        ctx.save(); ctx.translate(cx + vers * Math.cos(FACE.angle), cy - vers * Math.sin(FACE.angle) + (this.sourcil.y - (s.nom === 'd' ? this.sourcil.a : 0) - (gy - 1) * 40) * k); ctx.rotate(this.sourcil.r * (s.nom === 'g' ? 1 : -1)); ctx.translate(-cx, -cy); ctx.drawImage(teinte(im, dC), dx, dy, w, h); ctx.restore();
       });
       /* la bouche : la peau dessous, puis le sourire redessiné depuis son profil
          mesuré, identique au repos ; courbé (c), élargi (l), aminci (e), ouvert
@@ -673,12 +758,13 @@
             const r = (50 + 22 * p) * k, cx = (BOUCHE.cx + sg * 112 * ux + 22 * vx - ANCRE.x) * k, cy = (BOUCHE.cy + sg * 112 * uy + 22 * vy - ANCRE.y) * k;
             /* le pli d'ombre qui cerne la joue par en dessous et vers la bouche */
             const om = ctx.createRadialGradient(cx, cy - r * .12, r * .55, cx, cy - r * .12, r * 1.12);
-            om.addColorStop(0, 'rgba(4,10,60,0)'); om.addColorStop(.6, 'rgba(4,10,60,' + (.34 * p) + ')'); om.addColorStop(1, 'rgba(4,10,60,0)');
+            const ombre = teinteRVB('4,10,60', dC), clair = teinteRVB('170,215,255', dC), clair2 = teinteRVB('110,160,255', dC);
+            om.addColorStop(0, 'rgba(' + ombre + ',0)'); om.addColorStop(.6, 'rgba(' + ombre + ',' + (.34 * p) + ')'); om.addColorStop(1, 'rgba(' + ombre + ',0)');
             ctx.save(); ctx.beginPath(); ctx.ellipse(cx, cy + r * .25, r * 1.2, r * .95, 0, 0, Math.PI * 2); ctx.clip();
             ctx.fillStyle = om; ctx.fillRect(cx - r * 1.3, cy - r * 1.3, r * 2.6, r * 2.6); ctx.restore();
             /* la joue qui se gonfle : sa peau éclairée par le haut */
             const lu = ctx.createRadialGradient(cx + sg * r * .1, cy - r * .35, 0, cx, cy - r * .1, r * .95);
-            lu.addColorStop(0, 'rgba(170,215,255,' + (.7 * p) + ')'); lu.addColorStop(.6, 'rgba(110,160,255,' + (.25 * p) + ')'); lu.addColorStop(1, 'rgba(110,160,255,0)');
+            lu.addColorStop(0, 'rgba(' + clair + ',' + (.7 * p) + ')'); lu.addColorStop(.6, 'rgba(' + clair2 + ',' + (.25 * p) + ')'); lu.addColorStop(1, 'rgba(' + clair2 + ',0)');
             ctx.fillStyle = lu; ctx.beginPath(); ctx.arc(cx, cy - r * .1, r * .95, 0, Math.PI * 2); ctx.fill();
           });
         }
@@ -690,7 +776,7 @@
         const X = BOUCHE.x, HT = BOUCHE.haut, BS = BOUCHE.bas, n = X.length, demi = 43, haut = [], bas = [], ht = [], bt = [];
         for (let i = 0; i < n; i++) {
           const j = n - 1 - i, midI = (HT[i] + BS[i]) / 2, midJ = (HT[j] + BS[j]) / 2, thI = BS[i] - HT[i], thJ = BS[j] - HT[j];
-          const u = X[i] / demi, cour = -b.c * 16 * u * u, ouv = b.o * 22 * Math.max(0, 1 - u * u), th = (thI + (((thI + thJ) / 2) - thI) * sym) * b.e, mid = midI + (((midI + midJ) / 2) - midI) * sym;
+          const u = X[i] / demi, cour = -b.c * 16 * u * u, ouv = b.o * 22 * Math.pow(Math.max(0, 1 - u * u), 1 - .5 * sym), th = (thI + (((thI + thJ) / 2) - thI) * sym) * b.e, mid = midI + (((midI + midJ) / 2) - midI) * sym;
           const x = X[i] * b.l, yh = mid - th / 2 + cour - ouv * .35, yb = mid + th / 2 + cour + ouv * .65;
           haut.push([x, yh]); bas.push([x, yb]); ht.push([x, yh + th * .5]); bt.push([x, yb - th * .5]);
         }
@@ -702,15 +788,44 @@
         const blanc = Math.max(0, 1 - b.o * 2.2), sombre = clamp((b.o - .08) * 3.5, 0, 1);
         if (blanc > .01) { ctx.globalAlpha = blanc; trace(haut, bas); ctx.fillStyle = '#fff'; ctx.fill(); ctx.globalAlpha = 1; }
         if (sombre > .01) {
-          ctx.globalAlpha = sombre; trace(haut, bas); ctx.fillStyle = TEINTES.bouche; ctx.fill();
+          /* l'intérieur, plus sombre au fond : de la profondeur quand elle est grande ouverte */
+          const oc = b.o * 22, fond = ctx.createRadialGradient(0, 12 + oc * .25, 2, 0, 12 + oc * .25, 30 * b.l + oc * .6); fond.addColorStop(0, '#040A22'); fond.addColorStop(1, '#13296C');
+          ctx.globalAlpha = sombre; trace(haut, bas); ctx.fillStyle = b.o > .5 ? fond : TEINTES.bouche; ctx.fill();
           ctx.save(); trace(haut, bas); ctx.clip();
-          /* la langue, en bas (elle bouge : lx, ly) ; puis, à pleines dents (d),
-             une rangée en haut, au centre, détachée des coins (le long du bord,
-             elle refaisait un liseré blanc) ; un grand sourire n'a que les dents */
-          if (b.d < .95) { const a0 = ctx.globalAlpha; ctx.globalAlpha = a0 * (1 - Math.max(0, b.d - .6) / .4); ctx.fillStyle = TEINTES.langue; ctx.beginPath(); ctx.ellipse(2 + (b.lx || 0), 14 + b.o * 16 + (b.ly || 0), 16 * b.l, 9 + b.o * 6, 0, 0, Math.PI * 2); ctx.fill(); ctx.globalAlpha = a0; }
+          /* la langue, en bas : elle bouge (lx, ly), éclairée par le haut, son
+             sillon au milieu ; le grand sourire, le rire et la colère n'en
+             montrent pas (lg) */
+          const lg = b.lg == null ? 1 : b.lg;
+          if (lg > .02) {
+            const a0 = ctx.globalAlpha, lx = 2 + (b.lx || 0), ly = 14 + b.o * 16 + (b.ly || 0), rx = 16 * b.l, ry = 9 + b.o * 6;
+            const gl = ctx.createLinearGradient(0, ly - ry, 0, ly + ry * .3); gl.addColorStop(0, '#F58A9B'); gl.addColorStop(1, TEINTES.langue);
+            ctx.globalAlpha = a0 * Math.min(1, lg); ctx.fillStyle = gl; ctx.beginPath(); ctx.ellipse(lx, ly, rx, ry, 0, 0, Math.PI * 2); ctx.fill();
+            ctx.strokeStyle = 'rgba(150,30,60,.32)'; ctx.lineWidth = 1.6; ctx.lineCap = 'round'; ctx.beginPath(); ctx.moveTo(lx, ly - ry * .8); ctx.lineTo(lx, ly - ry * .3); ctx.stroke();
+            ctx.globalAlpha = a0;
+          }
+          /* les dents, une à une (le propriétaire, 30/10/2026 : « les dents sont
+             mal faites, on dirait un rectangle ») : chacune pend du bord de la
+             lèvre, à sa hauteur, arrondie au bout, les deux du milieu plus
+             grandes, un jour sombre entre elles ; quatre devant quand il a faim,
+             six dans un grand sourire ; fâché, celles du bas montent serrées
+             contre elles (dl) */
           if (b.d > .05) {
-            const ouv = b.o * 22, rang = (a, dy) => { ctx.beginPath(); a.forEach((p, j) => j ? ctx.lineTo(p[0], p[1]) : ctx.moveTo(p[0], p[1])); for (let j = a.length - 1; j >= 0; j--) ctx.lineTo(a[j][0], a[j][1] + dy); ctx.closePath(); ctx.fill(); };
-            ctx.globalAlpha *= Math.min(1, b.d); ctx.fillStyle = TEINTES.dents; ctx.beginPath(); ctx.rect(-27 * b.l, -40, 54 * b.l, 80); ctx.clip(); rang(haut, ouv * .34);
+            const surBord = (a, x) => { if (x <= a[0][0]) return a[0][1]; for (let j = 1; j < a.length; j++) if (x <= a[j][0]) { const p = a[j - 1], q = a[j], v = (x - p[0]) / ((q[0] - p[0]) || 1); return p[1] + (q[1] - p[1]) * v; } return a[a.length - 1][1]; };
+            const rangee = (bord, sens, hMax, nb) => {
+              const wc = nb === 6 ? 13 : 15, ws = nb === 6 ? [.72, .86, 1, 1, .86, .72] : [.82, 1, 1, .82], jour = 1.4;
+              let x = -(ws.reduce((a, f) => a + f * wc, 0) + jour * (nb - 1)) / 2;
+              ws.forEach(f => {
+                const w = wc * f, y = surBord(bord, x + w / 2), h = hMax * (.75 + .25 * f), r = Math.min(w * .48, h * .6), y0 = y - sens * 6, y1 = y + sens * h;
+                const g = ctx.createLinearGradient(0, y, 0, y1); g.addColorStop(0, '#C3D2EE'); g.addColorStop(.45, '#F3F7FF'); g.addColorStop(1, TEINTES.dents);
+                ctx.fillStyle = g; ctx.beginPath(); ctx.moveTo(x, y0); ctx.lineTo(x + w, y0); ctx.lineTo(x + w, y1 - sens * r); ctx.quadraticCurveTo(x + w, y1, x + w - r, y1); ctx.lineTo(x + r, y1); ctx.quadraticCurveTo(x, y1, x, y1 - sens * r); ctx.closePath(); ctx.fill();
+                x += w + jour;
+              });
+            };
+            /* elles paraissent en descendant de sous la lèvre (d), pas en se fonçant : à demi transparentes, elles étaient grises */
+            const a0 = ctx.globalAlpha, nb = b.l > 1.3 ? 6 : 4, hMax = clamp(oc * (nb === 6 ? .52 : .4), 7, 18) * (.4 + .6 * Math.min(1, b.d));
+            ctx.globalAlpha = a0 * clamp((b.d - .08) * 4, 0, 1); rangee(haut, 1, hMax, nb);
+            if (b.dl > .05) { ctx.globalAlpha = a0 * clamp((b.dl - .08) * 4, 0, 1); rangee(bas, -1, hMax * .85, nb); }
+            ctx.globalAlpha = a0;
           }
           ctx.restore(); ctx.globalAlpha = 1;
         }
@@ -724,10 +839,11 @@
           const ux = Math.cos(FACE.angle), uy = -Math.sin(FACE.angle), vx = -uy, vy = ux, d = 46 + q * 100, f = Math.sin(q * Math.PI);
           const gx = (BOUCHE.cx + d * vx - ANCRE.x) * k, gy = (BOUCHE.cy + d * vy - ANCRE.y) * k, r = (32 + 8 * this.bouchee) * k;
           const om = ctx.createRadialGradient(gx, gy + r * .35, r * .2, gx, gy + r * .2, r * 1.2);
-          om.addColorStop(0, 'rgba(4,10,60,0)'); om.addColorStop(.6, 'rgba(4,10,60,' + (.48 * f) + ')'); om.addColorStop(1, 'rgba(4,10,60,0)');
+          const ombre = teinteRVB('4,10,60', dC), clair = teinteRVB('170,215,255', dC);
+          om.addColorStop(0, 'rgba(' + ombre + ',0)'); om.addColorStop(.6, 'rgba(' + ombre + ',' + (.48 * f) + ')'); om.addColorStop(1, 'rgba(' + ombre + ',0)');
           ctx.fillStyle = om; ctx.beginPath(); ctx.arc(gx, gy + r * .2, r * 1.2, 0, Math.PI * 2); ctx.fill();
           const lu = ctx.createRadialGradient(gx, gy - r * .3, 0, gx, gy - r * .1, r);
-          lu.addColorStop(0, 'rgba(170,215,255,' + (.75 * f) + ')'); lu.addColorStop(1, 'rgba(170,215,255,0)');
+          lu.addColorStop(0, 'rgba(' + clair + ',' + (.75 * f) + ')'); lu.addColorStop(1, 'rgba(' + clair + ',0)');
           ctx.fillStyle = lu; ctx.beginPath(); ctx.arc(gx, gy - r * .1, r, 0, Math.PI * 2); ctx.fill();
         } else if (q >= 1) this.gorgeeT0 = null;
       }
@@ -744,7 +860,8 @@
          regarde : il tourne un peu avec le regard (yaw) et se déporte du même
          côté ; il s'étire quand il regarde en haut, se tasse quand il regarde en bas */
       ctx.save(); ctx.translate(cx + (this.ox + (this.physX || 0) + this.yaw * .05 + this.penche.x * .07) * R, cy + (this.oy + (this.physY || 0) + this.flotte + this.mache + this.penche.y * .05) * R); ctx.rotate(this.tilt + (this.tiltW || 0) + this.yaw * .05); ctx.scale(this.sx * (1 - this.respire * .6 - this.pitch * .02), this.sy * (1 + this.respire + this.pitch * .035));
-      this.corps(ctx, R, t);
+      /* sa forme (D3) : rond, ovale ou large ; le visage, lui, n'est pas étiré (visage) */
+      const F = forme(); ctx.save(); ctx.scale(F[0], F[1]); this.corps(ctx, R, t); ctx.restore();
       /* le badge d'état : trois points quand il réfléchit, « ! », « ? » */
       if (this.badge) {
         ctx.save(); ctx.translate(rx * .8, -ry * .78); ctx.fillStyle = '#fff'; ctx.beginPath(); ctx.roundRect(-R * .42, -R * .22, R * .84, R * .44, R * .22); ctx.fill();
@@ -817,6 +934,7 @@
       R.compactO.tabIndex = entree ? 0 : -1; R.compact.setAttribute('aria-hidden', entree ? 'false' : 'true'); R.compact.inert = !entree;
       R.head.inert = R.content.inert = !ouvert;
       R.retour.hidden = !(ouvert && this.view !== 'overview'); R.retour.tabIndex = R.fermer.tabIndex = ouvert ? 0 : -1;
+      if (R.reglages) { R.reglages.tabIndex = ouvert ? 0 : -1; R.reglages.setAttribute('aria-pressed', this.view === 'reglages' ? 'true' : 'false'); }
       ile.classList.toggle('ouverte', ouvert); ile.classList.toggle('repliee', this.mode === 'compact'); ile.classList.toggle('cachee', this.mode === 'hidden');
       R.content.querySelectorAll('.blue-v').forEach(v => { const on = ouvert && v.dataset.v === this.view; v.classList.toggle('on', on); v.inert = !on; });
       R.etat.textContent = agitTxt || (this.engine.state === 'thinking' ? (this.patience ? T.patience : T.reflechit) : this.engine.state === 'sleeping' ? T.dort : '');
@@ -877,8 +995,14 @@
     /* le dépôt d'un fichier */
     fileDragEnter() { this.fileOver = true; this.engine.setMorph(1); if (this.mode !== 'expanded' || this.view !== 'upload') this.expand('upload'); this.render(); },
     fileDragLeave() { this.fileOver = false; this.engine.setMorph(0); if (this.view === 'upload') { this.view = 'overview'; this.updateTargets(); } this.render(); },
+    /* la faim : plus le fichier traîné approche de sa bouche, plus il l'ouvre, et il se penche vers lui (D1) */
+    affame() {
+      const e = this.engine;
+      if (this.fileOver && this.mouse.x > -1000) { const m = this.bouche(), dx = this.mouse.x - m.x, dy = this.mouse.y - m.y; e.faim = clamp(1.15 - Math.hypot(dx, dy) / 420, .25, 1); e.vers.x = clamp(dx / 300, -1, 1); e.vers.y = clamp(dy / 300, -1, 1); }
+      else if (!this.fileOver) { e.vers.x = 0; e.vers.y = 0; }
+    },
     /* la bouche à l'écran (le visage de face, posé au centre de la sphère) */
-    bouche() { const b = bot.getBoundingClientRect(), R0 = this.engine.size * .3, k = R0 * 2.28 / 610; return { x: b.left + b.width / 2, y: b.top + b.height / 2 + L.BOT_OVERHANG / 2 + (FACE.cible.y + 87 - ANCRE.y) * k }; },
+    bouche() { const b = bot.getBoundingClientRect(), R0 = this.engine.size * .3, k = R0 * 2.28 / 610; return { x: b.left + b.width / 2, y: b.top + b.height / 2 + L.BOT_OVERHANG / 2 + (FACE.cible.y + 87 - ANCRE.y) * k * forme()[1] }; },
     swallow(f, x, y) {
       /* la bouchée : un gros fichier fait des joues plus pleines et une mastication plus longue (1 Ko : 0,1 ; 1 Mo : 1) */
       const e = this.engine; e.bouchee = clamp(Math.log10((f && f.size || 0) / 1024 + 1) / 3, 0, 1);
@@ -972,10 +1096,7 @@
       ile.style.width = this.w.value + 'px'; ile.style.height = Math.max(0, this.h.value) + 'px'; ile.style.borderRadius = '0 0 ' + this.r.value + 'px ' + this.r.value + 'px';
       const e = this.engine; this.regarder();
       e.mange = this.view === 'uploading' && this.progress < .999;
-      /* la faim : plus le fichier traîné approche de sa bouche, plus il l'ouvre (D1) */
-      if (this.fileOver && this.mouse.x > -1000) { const m = this.bouche(), dx = this.mouse.x - m.x, dy = this.mouse.y - m.y; e.faim = clamp(1.15 - Math.hypot(dx, dy) / 420, .25, 1); e.vers.x = clamp(dx / 300, -1, 1); e.vers.y = clamp(dy / 300, -1, 1); }
-      else if (!this.fileOver) { e.vers.x = 0; e.vers.y = 0; }
-      e.update(dt);
+      this.affame(); e.update(dt);
       const size = Math.max(1, Math.round(this.bs.value)), hCss = size + L.BOT_OVERHANG, wCss = size + L.BOT_SIDE * 2;
       bot.style.width = wCss + 'px'; bot.style.height = hCss + 'px'; bot.style.left = (this.bx.value - wCss / 2) + 'px'; bot.style.top = (this.by.value - L.BOT_OVERHANG / 2 - hCss / 2) + 'px'; bot.style.opacity = this.mode === 'hidden' ? '0' : '1'; e.size = size;
       /* caché et immobile, il ne se dessine pas */
@@ -1023,6 +1144,37 @@
     R.pills.innerHTML = (C.raccourcis || []).map(i => typeof i === 'number' ? DEST[i] : i).filter(d => d && d.url && permis(d)).map(d => '<button type="button" class="blue-pill" data-href="' + E(d.url) + '"><i aria-hidden="true"></i><span>' + E(d.libelle) + '</span></button>').join('');
     R.pills.hidden = !R.pills.children.length;
   }
+  /* ---- Personnaliser (D3) ----
+     Une ligne par choix que la personne peut faire ; une pastille montre la
+     teinte qu'elle donne, tournée depuis les couleurs de l'image. */
+  function construireReglages() {
+    const lignes = Object.keys(CHOIX).filter(libre).map(k => {
+      const n = T.reglage[k] || k, nom = v => E(T.reglage[v] || v);
+      const btns = Object.keys(CHOIX[k]).map(v => PASTILLES[k]
+        ? '<button type="button" class="blue-ton" data-regle="' + k + '" data-val="' + v + '" aria-label="' + nom(v) + '" title="' + nom(v) + '"></button>'
+        : '<button type="button" class="blue-seg" data-regle="' + k + '" data-val="' + v + '">' + nom(v) + '</button>').join('');
+      return '<div class="blue-regl-l" role="group" aria-label="' + E(n) + '"><span class="blue-regl-n" aria-hidden="true">' + E(n) + '</span><div class="blue-regl-c">' + btns + '</div></div>';
+    });
+    R.regl.innerHTML = lignes.join('') + (lignes.length ? '<div class="blue-regl-p"><button type="button" class="blue-neuf" data-act="parDefaut">' + E(T.parDefaut) + '</button></div>' : '');
+    /* les couleurs passent par le CSSOM : une page à la politique de styles stricte n'accepte pas d'attribut style écrit */
+    R.regl.querySelectorAll('.blue-ton').forEach(b => { const P = PASTILLES[b.dataset.regle], d = CHOIX[b.dataset.regle][b.dataset.val]; b.style.setProperty('--blue-ton-c', 'rgb(' + teinteRVB(P[0], d) + ')'); b.style.setProperty('--blue-ton', 'rgb(' + teinteRVB(P[1], d) + ')'); b.style.setProperty('--blue-ton-f', 'rgb(' + teinteRVB(P[2], d) + ')'); });
+    marquerReglages();
+  }
+  function marquerReglages() { R.regl.querySelectorAll('[data-regle]').forEach(b => b.setAttribute('aria-pressed', REG[b.dataset.regle] === b.dataset.val ? 'true' : 'false')); }
+  /* régler : depuis le menu, ou par l'hôte (`blue.regler({ couleur: 'vert' })`) ; une valeur fixée par l'hôte ne bouge pas.
+     Le choix reste sur le poste ; Blue, content, se montre aussitôt. */
+  function regler(o) {
+    let change = false;
+    Object.keys(o || {}).forEach(k => { if (libre(k) && choixPermis(k, o[k]) && REG[k] !== o[k]) { REG[k] = o[k]; change = true; } });
+    if (change) {
+      try { localStorage.setItem(cle('reglages'), JSON.stringify(REG)); } catch (e) { }
+      marquerReglages(); island.updateTargets(); island.reveiller();
+      if (island.mode !== 'hidden') island.engine.emote('happy');
+    }
+    return Object.assign({}, REG);
+  }
+  construireReglages();
+
   function note(t) { island.prevView = island.view === 'note' ? island.prevView : island.view; R.noteTxt.textContent = t; island.view = 'note'; FSM.forceHome(); island.updateTargets(); island.render(); setTimeout(() => { if (island.view === 'note') { island.view = island.prevView; island.updateTargets(); island.render(); } }, 3200); }
 
   /* ---- la souris, la bande d'éveil, les clics, le clavier ---- */
@@ -1034,6 +1186,12 @@
   /* replié au clavier, le focus revient au bouton d'ouverture */
   R.fermer.addEventListener('click', e => { island.collapse(); if (e.detail === 0) R.compactO.focus(); });
   R.retour.addEventListener('click', () => { if (island.view === 'uploading') return; if (island.view === 'choose') island.file = null; island.expand('overview'); });
+  /* Personnaliser (D3) : le bouton ouvre le menu, et le referme ; au clavier, le focus va au choix en cours */
+  if (R.reglages) R.reglages.addEventListener('click', e => {
+    if (island.view === 'uploading') return; if (island.view === 'choose') island.file = null;
+    island.expand(island.view === 'reglages' ? 'overview' : 'reglages');
+    if (e.detail === 0 && island.view === 'reglages') setTimeout(() => { const b = R.regl.querySelector('[aria-pressed="true"]'); if (b) b.focus(); }, 300);
+  });
   /* la miniature n'a pas de « × » : elle redevient l'onglet seule, 1,5 s après le départ du curseur */
   ile.addEventListener('mousedown', e => {
     FSM.userInteracted();
@@ -1077,8 +1235,10 @@
     else if (island.mode === 'compact') FSM.forceHidden();
   }, true);
   R.content.addEventListener('click', e => {
-    const b = e.target.closest('[data-go],[data-act],[data-href]'); if (!b) return; FSM.userInteracted();
-    if (b.dataset.go) { island.expand(b.dataset.go); if (b.dataset.go === 'prompt') setTimeout(() => R.input.focus(), 300); }
+    const b = e.target.closest('[data-go],[data-act],[data-href],[data-regle]'); if (!b) return; FSM.userInteracted();
+    if (b.dataset.regle) regler({ [b.dataset.regle]: b.dataset.val });
+    else if (b.dataset.act === 'parDefaut') regler(REG_DEFAUT);
+    else if (b.dataset.go) { island.expand(b.dataset.go); if (b.dataset.go === 'prompt') setTimeout(() => R.input.focus(), 300); }
     else if (b.dataset.href) aller(b.dataset.href);
     else if (b.dataset.act === 'ok') island.collapse();
     else if (b.dataset.act === 'annulerDepot') island.discardDrop();
@@ -1671,6 +1831,9 @@
     /* la position du curseur, donnée par l'hôte quand la page ne reçoit pas la
        souris (une fenêtre de bureau que les clics traversent) */
     curseur(x, y) { island.onCursor(x, y); activite(); },
+    /* Personnaliser (D3) : les choix en cours, et les changer */
+    reglages() { return Object.assign({}, REG); },
+    regler: regler,
     /* le démontage : l'île, la bande d'éveil et le halo quittent la page, les
        écouteurs et minuteries de Blue s'arrêtent, et Blue.monter() peut
        reposer une île neuve (une application d'une seule page qui change de

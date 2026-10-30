@@ -41,7 +41,7 @@ Glissez un fichier `.csv` sur Blue : il l'avale.
 </script>
 ```
 
-`Blue.monter` pose l'île une fois par page et rend son interface : `ouvrir()`, `fermer()`, `sortir()`, `dire(texte, gestes)`, `demander(texte)`, `nouvelle()`, `agir(quoi)` (le halo), `terminer(message)` (une tâche finie : il saute), `detruire()` (Blue quitte la page sans rien laisser ; `Blue.monter` peut en reposer un neuf).
+`Blue.monter` pose l'île une fois par page et rend son interface : `ouvrir()`, `fermer()`, `sortir()`, `dire(texte, gestes)`, `demander(texte)`, `nouvelle()`, `agir(quoi)` (le halo), `terminer(message)` (une tâche finie : il saute), `reglages()` et `regler({ couleur: 'vert' })` (ce que la personne a choisi dans « Personnaliser », et le changer), `detruire()` (Blue quitte la page sans rien laisser ; `Blue.monter` peut en reposer un neuf).
 
 Avec un empaqueteur (Vite, webpack, esbuild) :
 
@@ -80,6 +80,7 @@ Le dossier `assets/` doit être servi ; `assets` dit où, relativement à la pag
 | `eclairer(ids)` | Après une écriture et le rechargement : les éléments à éclairer. |
 | `rafraichir()` | Pour une application d'une seule page : après une écriture, l'hôte redessine sa vue (une promesse s'il le faut) au lieu que la page se recharge ; ce qui est noté s'écrit ensuite et ce qui a changé s'éclaire. Sans lui, la page se recharge. |
 | `pret()` | Une promesse résolue quand l'écran a fini de se dessiner. |
+| `personnaliser` | Le menu « Personnaliser » (ouvert par défaut) : `false` le ferme et garde le Blue de l'image ; `{ couleur: 'vert' }` fixe une valeur, dont la ligne quitte le menu. Ci-dessous. |
 
 ### Les outils : ce qui en fait un agent
 
@@ -141,6 +142,17 @@ Toutes ses couleurs, tailles, rayons et durées sont des variables `--blue-*` (`
 
 `--blue-decalage` est la largeur d'un menu latéral fixe à gauche : l'île se centre à sa droite. `--blue-defile` et `--blue-defile-survol` colorent les barres de défilement de l'île (un fil arrondi, sans flèches, qui s'éclaire au survol).
 
+Le personnage, lui, se règle dans « Personnaliser » (le bouton à deux curseurs de l'en-tête de l'île), par la personne, et son choix reste sur le poste (`localStorage`, `<cle>.reglages`) :
+
+| Réglage | Choix |
+| --- | --- |
+| `couleur` | `bleu` (l'image), `turquoise`, `vert`, `violet`, `rose`, `rouge` : son corps, son voile, ses orbites et ses sourcils tournent ensemble sur le cercle des couleurs (ses propres calques, recolorés, jamais redessinés) ; ses iris gardent leur bleu. |
+| `petales` | `or` (l'image), `corail`, `rose`, `menthe`, `ciel`, `violet`. |
+| `forme` | `rond` (l'image), `ovale`, `large` : son corps s'étire, son visage reste rond. |
+| `yeux` | `normaux`, `grands`. |
+
+Sa taille ne se règle pas. Une application fixe une valeur (`personnaliser: { couleur: 'vert' }` : la ligne quitte le menu, et ni la personne ni `regler()` ne la change) ou ferme le menu (`personnaliser: false`).
+
 ### L'IA
 
 `serveur.js` relaie les questions vers Mistral (`/__blue/ia`) ; la clé reste sur le serveur, dans la variable `BLUE_IA_CLE` ou le fichier `~/.blue/ia.cle`, **jamais dans ce dépôt**. Côté page : `ia: Blue.relais('/__blue/ia')`, ou l'adresse complète du relais s'il tourne ailleurs que l'application.
@@ -193,7 +205,7 @@ relais.cjs            le relais d'IA, partagé par le serveur et le bureau
 bureau/               Blue sur le bureau (Electron) : main.cjs, preload.cjs, page.html, page.js
 verif/verif.cjs       la vérification (Playwright, Chrome)
 verif/essai.html      une page nue dont les outils se conduisent mal exprès
-verif/bureau.cjs      la vérification du bureau (16 contrôles, sur la vraie application)
+verif/bureau.cjs      la vérification du bureau (27 contrôles, sur la vraie application)
 src/blue.mjs          le même Blue en module ES (pour un empaqueteur)
 ```
 
@@ -204,7 +216,7 @@ npm install
 npm run verif
 ```
 
-75 contrôles. Sur la démo : l'arrivée, un chiffre, une définition, la carte avant d'écrire, l'écriture, le halo, les lignes éclairées, le retour après rechargement, la nouvelle discussion, et avec une IA simulée, rien de ce qu'un outil a lu ne part. Sur `verif/essai.html` : un outil qui échoue garde la question sur le poste, un outil ou un modèle trop lent rend la parole, « Arrêter » aussi, une réponse en cours ne revient pas dans une discussion neuve, un nombre à point n'est pas coupé. Puis un coucou interrompu, le clavier (un seul arrêt quand Blue est caché) et « réduire les animations ». Sur la démo en application d'une seule page (`/demo/?spa`) : l'écriture sans rechargement, le démontage et le remontage. Enfin le relais, face à un faux service d'IA : panne, CORS, refus, 413, interruption ; la sobriété : caché, Blue ne calcule plus rien, et se réveille quand le curseur approche ; et la vie : son expression suit l'issue (échec, réussite, question, merci, bonjour), son regard suit le champ quand on tape et ne fixe plus un coin quand le curseur sort, et chaque réponse est annoncée une fois aux lecteurs d'écran.
+82 contrôles. Sur la démo : l'arrivée, un chiffre, une définition, la carte avant d'écrire, l'écriture, le halo, les lignes éclairées, le retour après rechargement, la nouvelle discussion, et avec une IA simulée, rien de ce qu'un outil a lu ne part. Sur `verif/essai.html` : un outil qui échoue garde la question sur le poste, un outil ou un modèle trop lent rend la parole, « Arrêter » aussi, une réponse en cours ne revient pas dans une discussion neuve, un nombre à point n'est pas coupé. Puis un coucou interrompu, le clavier (un seul arrêt quand Blue est caché) et « réduire les animations ». Sur la démo en application d'une seule page (`/demo/?spa`) : l'écriture sans rechargement, le démontage et le remontage. Enfin le relais, face à un faux service d'IA : panne, CORS, refus, 413, interruption ; la sobriété : caché, Blue ne calcule plus rien, et se réveille quand le curseur approche ; et la vie : son expression suit l'issue (échec, réussite, question, merci, bonjour), son regard suit le champ quand on tape et ne fixe plus un coin quand le curseur sort, et chaque réponse est annoncée une fois aux lecteurs d'écran ; le repas (la bouche qui s'ouvre et s'élargit quand le fichier approche, des dents une à une, la bouchée, la gorgée, les babines, un refus) ; et « Personnaliser » (la couleur teint ses calques, la forme étire le corps sans étirer le visage, les grands yeux, le choix gardé, l'hôte qui ferme le menu ou fixe une valeur). Les mesures du personnage se font sur une horloge simulée, image par image, et sur un dessin fait d'un coup : un navigateur lent (WebKit en CI) n'y change rien.
 
 Le routage : `npm run corpus` pose les questions de `verif/corpus.json` à la démo (chacune avec la route attendue : un outil, l'aide, l'IA) et donne le taux de bonnes routes, par catégorie (99 % aujourd'hui, seuil 90 %). L'événement `blue:route` (sur le document, `{ question, route, outil, prive }`) dit qui a pris chaque question ; un hôte peut l'écouter pour mesurer chez lui.
 

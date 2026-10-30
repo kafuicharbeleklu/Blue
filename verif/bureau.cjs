@@ -79,12 +79,12 @@ const faux = http.createServer((rq, rs) => {
     chk(/^#0{6,8}$/.test(fen.fond) && fen.premierPlan && fen.haut && fen.centre, 'une fenêtre transparente, toujours au premier plan, en haut au centre de l\'écran', fen);
     chk(fen.traverse === true, 'au repos, les clics la traversent', fen);
     const W = await page.evaluate(() => innerWidth);
-    await app.evaluate(({ BrowserWindow }, p) => BrowserWindow.getAllWindows()[0].webContents.send('curseur', p), { x: W / 2, y: 4 });
-    await attendre(500);
-    const surBlue = await app.evaluate(() => global.blueEtat.traverse);
-    await app.evaluate(({ BrowserWindow }) => BrowserWindow.getAllWindows()[0].webContents.send('curseur', { x: -1e4, y: -1e4 }));
-    await attendre(2200);
-    const loin = await app.evaluate(() => global.blueEtat.traverse);
+    /* le processus principal lit aussi le vrai curseur (toutes les 40 ms) et
+       l'envoie s'il bouge : on redonne la position voulue jusqu'à l'état
+       attendu, 5 s au plus (sur macOS en CI, le vrai curseur passait entre-temps) */
+    const viser = async (p, voulu) => { let v; for (let n = 0; n < 25 && v !== voulu; n++) { await app.evaluate(({ BrowserWindow }, p) => BrowserWindow.getAllWindows()[0].webContents.send('curseur', p), p); await attendre(200); v = await app.evaluate(() => global.blueEtat.traverse); } return v; };
+    const surBlue = await viser({ x: W / 2, y: 4 }, false);
+    const loin = await viser({ x: -1e4, y: -1e4 }, true);
     chk(surBlue === false && loin === true, 'le curseur sur Blue : il prend les clics ; parti : ils traversent de nouveau', { surBlue, loin });
 
     console.log('═══ LES FICHIERS, APRÈS LEUR CARTE');

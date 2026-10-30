@@ -337,22 +337,57 @@ const chk = (c, lb, d) => { if (c) { ok++; console.log('  ✔ ' + lb); } else { 
     await repas.addInitScript(() => sessionStorage.setItem('atelier.blue.coucou', '1'));
     await repas.goto(BASE + 'demo/', { waitUntil: 'load' }); await repas.evaluate(() => { window.blue.etats.pinned = true; window.blue.ouvrir(); }); await repas.waitForTimeout(800);
     /* l'anticipation : la bouche s'ouvre plus grand quand le fichier traîné approche, et la langue bouge */
-    const faim = await repas.evaluate(async () => {
-      const i = window.blue.ile, e = i.engine, pause = ms => new Promise(r => setTimeout(r, ms)), m = () => i.bouche();
-      i.fileDragEnter(); i.onCursor(m().x + 700, m().y + 600); await pause(900); const loin = e.bouche.o;
-      i.onCursor(m().x + 40, m().y + 30); await pause(900); const pres = e.bouche.o, dents = e.bouche.d;
-      i.onCursor(m().x - 300, m().y + 60); await pause(700); const penche = e.penche ? e.penche.x : 0;
-      i.fileDragLeave(); return { loin: +loin.toFixed(2), pres: +pres.toFixed(2), dents: +(dents || 0).toFixed(2), penche: +penche.toFixed(2) };
+    /* le moteur avance image par image sur une horloge simulée : sur un navigateur lent (WebKit en CI), 0,9 s
+       d'horloge murale ne laissait passer que quelques images, et la bouche n'avait pas fini de s'ouvrir */
+    const faim = await repas.evaluate(() => {
+      const i = window.blue.ile, e = i.engine, vrai = performance.now; let h = vrai.call(performance); performance.now = () => h;
+      const pas = n => { for (let k = 0; k < n; k++) { h += 1000 / 60; if (i.affame) i.affame(); e.update(1 / 60); } };
+      try {
+        const m = i.bouche();
+        i.fileDragEnter(); i.onCursor(m.x + 700, m.y + 600); pas(54); const loin = e.bouche.o, lLoin = e.bouche.l;
+        i.onCursor(m.x + 40, m.y + 30); pas(54); const pres = e.bouche.o, dents = e.bouche.d, lPres = e.bouche.l, langue = e.bouche.lg;
+        i.onCursor(m.x - 300, m.y + 60); pas(42); const penche = e.penche ? e.penche.x : 0;
+        i.fileDragLeave(); return { loin: +loin.toFixed(2), pres: +pres.toFixed(2), dents: +(dents || 0).toFixed(2), penche: +penche.toFixed(2), lLoin: +lLoin.toFixed(2), lPres: +lPres.toFixed(2), langue: +(langue || 0).toFixed(2) };
+      } finally { performance.now = vrai; }
     });
-    chk(faim.pres > faim.loin + .25 && faim.pres > 1.2 && faim.dents > .5 && faim.penche < -.2, 'quand on traîne un fichier, sa bouche s\'ouvre plus grand à mesure qu\'il approche, les dents de devant paraissent, et il se penche vers lui', faim);
+    chk(faim.pres > faim.loin + .25 && faim.pres > 1.2 && faim.dents > .5 && faim.penche < -.2 && faim.lPres > faim.lLoin + .05 && faim.langue > .5, 'quand on traîne un fichier, sa bouche s\'ouvre plus grand et plus large à mesure qu\'il approche, les dents de devant paraissent, la langue reste, et il se penche vers lui', faim);
+    /* les dents, une à une (le propriétaire, 30/10/2026 : « on dirait un rectangle ») : tout près, la bouche dessinée
+       grand, d'un coup ; sous les yeux, une rangée de taches blanches côte à côte, séparées d'un jour, arrondies au bout */
+    const dents = await repas.evaluate(() => {
+      const i = window.blue.ile, e = i.engine, c = e.c, vrai = performance.now; let h = vrai.call(performance); performance.now = () => h;
+      try {
+        const m = i.bouche(); e.lookX = 0; e.lookY = 0; i.fileDragEnter(); i.onCursor(m.x + 30, m.y + 20);
+        for (let n = 0; n < 80; n++) { h += 1000 / 60; if (i.affame) i.affame(); e.update(1 / 60); }
+        c.style.width = '548px'; c.style.height = '540px'; e.size = 500; e.draw();
+      } finally { performance.now = vrai; i.fileDragLeave(); }
+      const W = c.width, H = c.height, d = c.getContext('2d').getImageData(0, 0, W, H).data, blanc = new Uint8Array(W * H), vus = new Uint8Array(W * H), taches = [];
+      for (let k = 0; k < W * H; k++) { const o = k * 4; if (d[o] > 225 && d[o + 1] > 225 && d[o + 2] > 225 && d[o + 3] > 200) blanc[k] = 1; }
+      for (let k = 0; k < W * H; k++) {
+        if (!blanc[k] || vus[k]) continue; const pile = [k], pts = []; vus[k] = 1;
+        while (pile.length) { const j = pile.pop(), x = j % W, y = (j - x) / W; pts.push([x, y]); for (const [dx, dy] of [[1, 0], [-1, 0], [0, 1], [0, -1]]) { const q = (y + dy) * W + x + dx; if (x + dx >= 0 && x + dx < W && y + dy >= 0 && y + dy < H && blanc[q] && !vus[q]) { vus[q] = 1; pile.push(q); } } }
+        if (pts.length < 20) continue;
+        const xs = pts.map(p => p[0]), ys = pts.map(p => p[1]), x0 = Math.min(...xs), x1 = Math.max(...xs), y0 = Math.min(...ys), y1 = Math.max(...ys);
+        const rang = y => pts.filter(p => p[1] === y).length;
+        taches.push({ x0, x1, cy: (y0 + y1) / 2, w: x1 - x0 + 1, h: y1 - y0 + 1, milieu: rang(Math.round(y0 + (y1 - y0) * .4)), bout: rang(y1) });
+      }
+      /* la plus longue suite de taches à la même hauteur, chacune à moins de 12 px de la suivante : la rangée de dents */
+      const t = taches.filter(a => a.w < W * .12 && a.h > 6).sort((a, b) => a.x0 - b.x0); let rangee = [];
+      for (const a of t) { const r = [a]; for (const b of t) { const z = r[r.length - 1]; if (b.x0 > z.x1 && b.x0 - z.x1 < 12 && Math.abs(b.cy - a.cy) < 14) r.push(b); } if (r.length > rangee.length) rangee = r; }
+      return { n: rangee.length, arrondies: rangee.filter(a => a.bout < a.milieu * .8).length, larges: taches.filter(a => a.w >= W * .12).map(a => a.w) };
+    });
+    chk(dents.n >= 4 && dents.arrondies >= dents.n - 1, 'tout près, les dents de devant sont des dents : une à une, séparées d\'un jour, arrondies au bout', dents);
     /* la bouchée et la gorgée : des miettes s'échappent, puis une bosse descend ; un gros fichier, une plus grosse bouchée */
     const bouchee = await repas.evaluate(async () => {
       const i = window.blue.ile, e = i.engine, pause = ms => new Promise(r => setTimeout(r, ms)); i.garder = () => {};
-      i.fileDragEnter(); i.swallow(new File(['a;b'], 'petit.csv'), 700, 500); const petite = e.bouchee;
-      let miettes = 0, gorgee = false; const t0 = performance.now();
-      while (performance.now() - t0 < 1600) { miettes = Math.max(miettes, e.particles.filter(p => p.k === 'miette').length); gorgee = gorgee || e.gorgeeT0 != null; await pause(30); }
-      i.discardDrop(); if (e.particles) e.particles.length = 0; i.swallow(new File([new Uint8Array(600000)], 'gros.csv'), 700, 500); const grosse = e.bouchee; i.discardDrop();
-      return { miettes, gorgee, petite: +(petite || 0).toFixed(2), grosse: +(grosse || 0).toFixed(2) };
+      /* vus au moment même où il croque et où il avale : un navigateur lent (WebKit en CI) n'y change rien */
+      let miettes = 0, gorgee = false; const em = e.emote;
+      e.emote = function (k) { const r = em.apply(this, arguments); if (k === 'croc') miettes = Math.max(miettes, (this.particles || []).filter(p => p.k === 'miette').length); if (k === 'gulp') gorgee = gorgee || this.gorgeeT0 != null; return r; };
+      try {
+        i.fileDragEnter(); i.swallow(new File(['a;b'], 'petit.csv'), 700, 500); const petite = e.bouchee;
+        const t0 = performance.now(); while (performance.now() - t0 < 6000 && !gorgee) await pause(30);
+        i.discardDrop(); if (e.particles) e.particles.length = 0; i.swallow(new File([new Uint8Array(600000)], 'gros.csv'), 700, 500); const grosse = e.bouchee; i.discardDrop();
+        return { miettes, gorgee, petite: +(petite || 0).toFixed(2), grosse: +(grosse || 0).toFixed(2) };
+      } finally { delete e.emote; }
     });
     chk(bouchee.miettes >= 4 && bouchee.gorgee && bouchee.grosse > bouchee.petite + .3, 'la bouche claque sur la page (miettes), une bosse descend quand il avale, et un gros fichier est une plus grosse bouchée', bouchee);
     /* la fin du repas : il se lèche les babines (le moteur avance image par image) */
@@ -365,13 +400,18 @@ const chk = (c, lb, d) => { if (c) { ok++; console.log('  ✔ ' + lb); } else { 
     });
     chk(babines.leche && babines.o > .4 && babines.langue > 5, 'la mastication finie, il se lèche les babines', babines);
     /* un fichier refusé rebondit sur sa bouche fermée, et il secoue la tête */
-    const refuse = await repas.evaluate(async () => {
+    /* le dépôt se traite d'un coup ; puis le moteur avance de 0,5 s sur une horloge simulée (WebKit en CI mettait
+       plus de 1,6 s à rendre la main après une attente de 120 ms, et le refus était déjà passé) */
+    const refuse = await repas.evaluate(() => {
       const i = window.blue.ile, e = i.engine, m = i.bouche(), dt = new DataTransfer(); dt.items.add(new File(['x'], 'note.txt'));
-      i.fileDragEnter(); document.getElementById('blueIle').dispatchEvent(new DragEvent('drop', { dataTransfer: dt, clientX: m.x + 20, clientY: m.y + 60, bubbles: true, cancelable: true }));
-      await new Promise(r => setTimeout(r, 120));
-      return { rebond: document.querySelectorAll('.blue-miette.recrache').length, refus: (e.refusUntil || 0) > e.now(), bouche: +(e.bouche.o || 0).toFixed(2) };
+      const vrai = performance.now; let h = vrai.call(performance); performance.now = () => h;
+      try {
+        i.fileDragEnter(); document.getElementById('blueIle').dispatchEvent(new DragEvent('drop', { dataTransfer: dt, clientX: m.x + 20, clientY: m.y + 60, bubbles: true, cancelable: true }));
+        let secoue = 0; for (let n = 0; n < 30; n++) { h += 1000 / 60; e.update(1 / 60); secoue = Math.max(secoue, Math.abs(e.ox || 0)); }
+        return { rebond: document.querySelectorAll('.blue-miette.recrache').length, refus: (e.refusUntil || 0) > e.now(), bouche: +(e.bouche.o || 0).toFixed(2), secoue: +secoue.toFixed(3) };
+      } finally { performance.now = vrai; }
     });
-    chk(refuse.rebond === 1 && refuse.refus, 'un fichier refusé rebondit sur sa bouche fermée, et il secoue la tête', refuse);
+    chk(refuse.rebond === 1 && refuse.refus && refuse.bouche < .15 && refuse.secoue > .03, 'un fichier refusé rebondit sur sa bouche fermée, et il secoue la tête', refuse);
     await repas.context().close();
 
     console.log('═══ PLUS VIVANT (D2)');
@@ -380,9 +420,13 @@ const chk = (c, lb, d) => { if (c) { ok++; console.log('  ✔ ' + lb); } else { 
     await vit.addInitScript(() => sessionStorage.setItem('atelier.blue.coucou', '1'));
     await vit.goto(BASE + 'demo/', { waitUntil: 'load' }); await vit.evaluate(() => { window.blue.etats.pinned = true; window.blue.ouvrir(); }); await vit.waitForTimeout(800);
     /* les yeux fermés sont droits : sur le canevas de Blue endormi, les deux arcs blancs ont leurs bouts à la même hauteur */
-    const arcs = await vit.evaluate(async () => {
-      const e = window.blue.ile.engine; e.lookX = 0; e.lookY = 0; e.state = 'sleeping'; await new Promise(r => setTimeout(r, 900));
-      const c = document.querySelector('#blueIle .blue-bot'), W = c.width, H = c.height, d = c.getContext('2d').getImageData(0, 0, W, H).data, blanc = new Uint8Array(W * H);
+    /* il s'endort sur une horloge simulée, puis il est dessiné grand (300 px), d'un coup, sans attendre d'image :
+       à sa taille de l'île, un trait fin de 2 px ne donnait pas les mêmes pixels blancs selon le moteur (Firefox,
+       WebKit), et WebKit en CI n'avait parfois pas encore dessiné */
+    const arcs = await vit.evaluate(() => {
+      const e = window.blue.ile.engine, vrai = performance.now; let h = vrai.call(performance); performance.now = () => h;
+      try { e.lookX = 0; e.lookY = 0; e.state = 'sleeping'; for (let n = 0; n < 60; n++) { h += 1000 / 60; e.update(1 / 60); } e.c.style.width = '348px'; e.c.style.height = '340px'; e.size = 300; e.draw(); } finally { performance.now = vrai; }
+      const c = e.c, W = c.width, H = c.height, d = c.getContext('2d').getImageData(0, 0, W, H).data, blanc = new Uint8Array(W * H);
       for (let y = Math.floor(H * .25); y < H * .75; y++) for (let x = Math.floor(W * .2); x < W * .8; x++) { const o = (y * W + x) * 4; if (d[o] > 242 && d[o + 1] > 242 && d[o + 2] > 242 && d[o + 3] > 200) blanc[y * W + x] = 1; }
       const vus = new Uint8Array(W * H), taches = [];
       for (let i = 0; i < W * H; i++) { if (!blanc[i] || vus[i]) continue; const pile = [i], pts = []; vus[i] = 1; while (pile.length) { const j = pile.pop(), x = j % W, y = (j - x) / W; pts.push([x, y]); for (let dy = -1; dy <= 1; dy++) for (let dx = -1; dx <= 1; dx++) { const q = (y + dy) * W + x + dx; if (q >= 0 && q < W * H && blanc[q] && !vus[q]) { vus[q] = 1; pile.push(q); } } } if (pts.length > 15) taches.push(pts); }
@@ -428,6 +472,66 @@ const chk = (c, lb, d) => { if (c) { ok++; console.log('  ✔ ' + lb); } else { 
     chk(tot === 0 && occupe.length >= 2, 'quand on l\'oublie, il s\'occupe (pétales, nageoire, regard sur la page, petit saut) ; pas avant 20 s', { tot, occupe });
     await oubli.context().close();
 
+    console.log('═══ PERSONNALISER (D3)');
+    const perso = await (await browser.newContext({ viewport: { width: 1440, height: 900 } })).newPage(); perso.setDefaultTimeout(8000);
+    perso.on('pageerror', e => errs.push(String(e.message).slice(0, 200)));
+    await perso.addInitScript(() => { sessionStorage.setItem('atelier.blue.coucou', '1'); if (!sessionStorage.getItem('essai.d3')) { sessionStorage.setItem('essai.d3', '1'); try { localStorage.clear(); } catch (e) { } } });
+    await perso.goto(BASE + 'demo/', { waitUntil: 'load' }); await perso.evaluate(() => { window.blue.etats.pinned = true; window.blue.ouvrir(); }); await perso.waitForTimeout(500);
+    /* le bouton de l'en-tête ouvre le menu : la couleur, les pétales, la forme, les yeux ; pas de taille (le propriétaire : « on ne modifie pas la taille ») */
+    const menu = await perso.evaluate(() => {
+      const b = document.querySelector('#blueIle [data-r="reglages"]'); if (!b) return { bouton: false };
+      b.click(); const i = window.blue.ile, lignes = [...document.querySelectorAll('#blueIle .blue-regl-l')].map(l => l.querySelector('[data-regle]').dataset.regle);
+      return { bouton: true, vue: i.view, lignes, presses: [...document.querySelectorAll('#blueIle [data-regle][aria-pressed="true"]')].map(x => x.dataset.val), taille: !!document.querySelector('#blueIle [data-regle="taille"]') };
+    });
+    chk(menu.bouton && menu.vue === 'reglages' && menu.lignes.join() === 'couleur,petales,forme,yeux' && menu.presses.join() === 'bleu,or,rond,normaux' && !menu.taille, 'le bouton « Personnaliser » ouvre ses choix : couleur, pétales, forme, yeux (pas de taille)', menu);
+    /* dessiné grand, d'un coup, dans une pose figée (ni clignement, ni rebond, ni souffle, ni nageoire qui bat) :
+       chaque mesure ne diffère que par le choix (un clignement attrapé pendant une mesure faussait la forme des yeux) */
+    const mesurer = () => perso.evaluate(() => {
+      const e = window.blue.ile.engine, c = e.c, vrai = performance.now, h = vrai.call(performance); performance.now = () => h;
+      try {
+        e.tw = {}; Object.assign(e, { lookX: 0, lookY: 0, yaw: 0, pitch: 0, ox: 0, oy: 0, tilt: 0, tiltW: 0, sx: 1, sy: 1, es: 1, open: 1, paupiere: 1, respire: 0, flotte: 0, physX: 0, physY: 0, mache: 0, phaseV: 0, happyUntil: 0, grinUntil: 0, closedUntil: 0, dotUntil: 0 });
+        if (e.lid) e.lid.a = 0; if (e.penche) e.penche.x = e.penche.y = 0; if (e.soft) e.soft.x = e.soft.y = 0; if (e.nageoires) e.nageoires.g = e.nageoires.d = 0;
+        e.c.style.width = '348px'; e.c.style.height = '340px'; e.size = 300; e.draw();
+      } finally { performance.now = vrai; }
+      const W = c.width, H = c.height, d = c.getContext('2d').getImageData(0, 0, W, H).data; let vert = 0, bleu = 0, jaune = 0, x0 = W, x1 = 0, y0 = H, y1 = 0;
+      const blanc = new Uint8Array(W * H);
+      for (let k = 0; k < W * H; k++) {
+        const o = k * 4, a = d[o + 3]; if (a < 200) continue; const x = k % W, y = (k - x) / W; if (x < x0) x0 = x; if (x > x1) x1 = x; if (y < y0) y0 = y; if (y > y1) y1 = y;
+        const r = d[o] / 255, g = d[o + 1] / 255, b = d[o + 2] / 255, M = Math.max(r, g, b), m = Math.min(r, g, b), D = M - m;
+        if (r > .9 && g > .9 && b > .9) blanc[k] = 1;
+        if (D < .25) continue; const hh = (M === r ? ((g - b) / D + 6) % 6 : M === g ? (b - r) / D + 2 : (r - g) / D + 4) * 60;
+        if (hh > 85 && hh < 160) vert++; else if (hh > 195 && hh < 250) bleu++; else if (hh > 35 && hh < 60) jaune++;
+      }
+      /* les deux plus grandes taches blanches : les anneaux des yeux */
+      const vus = new Uint8Array(W * H), taches = [];
+      for (let k = 0; k < W * H; k++) { if (!blanc[k] || vus[k]) continue; const pile = [k]; vus[k] = 1; let n = 0, a0 = W, a1 = 0, b0 = H, b1 = 0; while (pile.length) { const j = pile.pop(), x = j % W, y = (j - x) / W; n++; if (x < a0) a0 = x; if (x > a1) a1 = x; if (y < b0) b0 = y; if (y > b1) b1 = y; for (const q of [j + 1, j - 1, j + W, j - W]) if (q >= 0 && q < W * H && blanc[q] && !vus[q]) { vus[q] = 1; pile.push(q); } } taches.push({ n, w: a1 - a0 + 1, h: b1 - b0 + 1 }); }
+      const yeux = taches.sort((a, b) => b.n - a.n).slice(0, 2);
+      return { vert, bleu, jaune, rapport: +((y1 - y0) / Math.max(1, x1 - x0)).toFixed(3), oeil: yeux.reduce((a, t) => a + t.w * t.h, 0), oeilRapport: +(yeux[0] ? yeux[0].h / yeux[0].w : 0).toFixed(3), bs: window.blue.ile.bs.target };
+    });
+    const choisir = (k, v) => perso.evaluate(([k, v]) => { const b = document.querySelector('#blueIle [data-regle="' + k + '"][data-val="' + v + '"]'); if (b) b.click(); return !!b; }, [k, v]);
+    const enBleu = await mesurer(); await choisir('couleur', 'vert'); const enVert = await mesurer();
+    chk(enBleu.bleu > enBleu.vert * 10 && enVert.vert > enVert.bleu * 2 && enVert.jaune > enBleu.jaune * .8, 'la couleur choisie teint son corps et son voile (ses propres calques), ses pétales gardent la leur', { enBleu, enVert });
+    await choisir('forme', 'ovale'); const ovale = await mesurer(); await choisir('forme', 'large'); const large = await mesurer(); await choisir('forme', 'rond'); const rond = await mesurer();
+    chk(ovale.rapport > rond.rapport * 1.06 && large.rapport < rond.rapport * .95 && Math.abs(ovale.oeilRapport - rond.oeilRapport) < .06 && ovale.bs === rond.bs && large.bs === rond.bs, 'ovale, il est plus haut ; large, plus large ; son visage n\'est pas étiré, et sa taille ne change pas', { ovale, large, rond });
+    await choisir('yeux', 'grands'); const grands = await mesurer();
+    chk(grands.oeil > rond.oeil * 1.2, 'de grands yeux grandissent autour de leur centre', { grands: grands.oeil, normaux: rond.oeil });
+    /* le choix reste sur le poste : après un rechargement, il est là, et le menu le montre */
+    await perso.reload({ waitUntil: 'load' }); await perso.evaluate(() => { window.blue.etats.pinned = true; window.blue.ouvrir(); }); await perso.waitForTimeout(400);
+    const garde = await perso.evaluate(() => ({ reg: window.blue.reglages ? window.blue.reglages() : null, presses: [...document.querySelectorAll('#blueIle [data-regle][aria-pressed="true"]')].map(x => x.dataset.val) }));
+    chk(garde.reg && garde.reg.couleur === 'vert' && garde.reg.yeux === 'grands' && garde.presses.join() === 'vert,or,rond,grands', 'le choix reste sur le poste : rechargé, Blue le garde et le menu le montre', garde);
+    /* « Par défaut » rend le Blue de l'image ; l'hôte peut fermer le menu, ou fixer une valeur */
+    const hote = await perso.evaluate(() => {
+      const b = document.querySelector('#blueIle [data-act="parDefaut"]'); if (b) b.click(); const defaut = window.blue.reglages ? window.blue.reglages() : null;
+      window.blue.regler && window.blue.regler({ couleur: 'rouge' });
+      window.blue.detruire(); window.blue = Blue.monter({ cle: 'essai.d3a', assets: '../assets/', coucou: false, personnaliser: false });
+      const ferme = { bouton: !!document.querySelector('#blueIle [data-r="reglages"]'), reg: window.blue.reglages ? window.blue.reglages() : null, refuse: window.blue.regler ? window.blue.regler({ couleur: 'vert' }).couleur : null };
+      window.blue.detruire(); window.blue = Blue.monter({ cle: 'essai.d3b', assets: '../assets/', coucou: false, personnaliser: { couleur: 'rose' } });
+      const fixe = { bouton: !!document.querySelector('#blueIle [data-r="reglages"]'), ligne: !!document.querySelector('#blueIle [data-regle="couleur"]'), reg: window.blue.reglages ? window.blue.reglages() : null, refuse: window.blue.regler ? window.blue.regler({ couleur: 'vert', forme: 'ovale' }) : null };
+      return { defaut, ferme, fixe };
+    });
+    chk(hote.defaut && hote.defaut.couleur === 'bleu' && hote.defaut.yeux === 'normaux' && !hote.ferme.bouton && hote.ferme.reg && hote.ferme.reg.couleur === 'bleu' && hote.ferme.refuse === 'bleu' && hote.fixe.bouton && !hote.fixe.ligne && hote.fixe.reg.couleur === 'rose' && hote.fixe.refuse && hote.fixe.refuse.couleur === 'rose' && hote.fixe.refuse.forme === 'ovale', '« Par défaut » rend le Blue de l\'image ; l\'hôte ferme le menu (personnaliser: false) ou fixe une valeur, que rien ne change', hote);
+    await perso.context().close();
+
     console.log('═══ LE CONTEXTE : LE SOIR, LE RETOUR (horloge simulée)');
     /* le soir, il s'endort après 45 s sans geste ; l'après-midi, il est encore éveillé */
     const dortA = async heure => {
@@ -442,10 +546,12 @@ const chk = (c, lb, d) => { if (c) { ok++; console.log('  ✔ ' + lb); } else { 
     chk(soir.r === 'sleeping' && jour.r !== 'sleeping', 'le soir, il s\'endort au bout de 45 s ; l\'après-midi, pas encore', { soir: soir.r, jour: jour.r });
     await soir.pg.context().close();
     /* le retour sur l'onglet après plus de dix minutes : un sursaut, puis il regarde la personne ; après deux minutes, rien */
+    /* seule la visibilité simulée compte : un vrai changement de visibilité de la page sans tête, arrivé entre les
+       deux (« cachée » encore simulée), remettait le départ à l'instant du retour (un échec local, une fois sur deux passages) */
     const retour = async (pg, ms) => {
-      await pg.evaluate(() => { Object.defineProperty(document, 'hidden', { configurable: true, get: () => true }); document.dispatchEvent(new Event('visibilitychange')); });
+      await pg.evaluate(() => { if (!window.seulSimule) { window.seulSimule = true; window.TRACE = []; addEventListener('visibilitychange', e => { window.TRACE.push((e.isTrusted ? 'V' : 's') + (document.hidden ? 'c' : 'v') + (Date.now() % 1e7)); if (e.isTrusted) e.stopImmediatePropagation(); }, true); } Object.defineProperty(document, 'hidden', { configurable: true, get: () => true }); document.dispatchEvent(new Event('visibilitychange')); });
       await pg.clock.fastForward(ms);
-      return pg.evaluate(() => { Object.defineProperty(document, 'hidden', { configurable: true, get: () => false }); document.dispatchEvent(new Event('visibilitychange')); const i = window.blue.ile, e = i.engine; return { sursaut: e.dotUntil > e.now(), face: (i.face || 0) > performance.now(), vu: i.mode !== 'hidden' }; });
+      return pg.evaluate(() => { Object.defineProperty(document, 'hidden', { configurable: true, get: () => false }); document.dispatchEvent(new Event('visibilitychange')); const i = window.blue.ile, e = i.engine; return { sursaut: e.dotUntil > e.now(), face: (i.face || 0) > performance.now(), vu: i.mode !== 'hidden', trace: (window.TRACE || []).join(' '), maintenant: Date.now() % 1e7, calme: matchMedia('(prefers-reduced-motion: reduce)').matches, mode: i.mode, etat: e.state }; });
     };
     const court = await retour(jour.pg, 120000); await jour.pg.clock.fastForward(3000);
     const long = await retour(jour.pg, 660000);

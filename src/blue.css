@@ -62,6 +62,7 @@
   .blue-x{flex:none;width:24px;height:24px;display:grid;place-items:center;padding:0;border:0;border-radius:var(--blue-rayon);background:transparent;color:var(--blue-texte);cursor:pointer;transition:background var(--blue-d100),color var(--blue-d100)}
   .blue-x:hover{background:color-mix(in srgb,var(--blue-texte-fort) 14%,transparent);color:var(--blue-texte-fort)}
   .blue-x:focus-visible{outline:2px solid var(--blue-texte-fort);outline-offset:1px}
+  .blue-x[aria-pressed="true"]{background:color-mix(in srgb,var(--blue-texte-fort) 14%,transparent);color:var(--blue-texte-fort)}
   /* ce qui est invisible ne prend pas le clic : l'en-tête quand l'île est repliée, la miniature quand elle est ouverte */
   .blue-ile:not(.ouverte) :is(.blue-head,.blue-content){pointer-events:none}
   .blue-ile.ouverte .blue-compact{pointer-events:none}
@@ -124,21 +125,37 @@
   .blue-choix .blue-go.pris{opacity:1;background:var(--blue-accent);color:var(--blue-sur-accent)}
   .blue-carte{display:flex;flex-direction:column;gap:8px;padding:8px 10px;border-radius:var(--blue-rayon-carte);background:var(--blue-survol)}
   .blue-carte-l{display:flex;flex-direction:column;gap:4px;max-height:132px;overflow:auto}
+  /* Personnaliser (D3) : les choix à droite ; à gauche, Blue en grand change
+     sous les yeux de la personne. Une pastille est une petite sphère de la
+     teinte qu'elle donne ; le choix en cours est cerclé, ou plein. */
+  .blue-regl{position:absolute;left:196px;right:12px;top:0;bottom:10px;display:flex;flex-direction:column;justify-content:center;gap:2px;padding:8px 14px;border-radius:var(--blue-rayon-carte);background:var(--blue-survol);overflow:auto}
+  .blue-regl-l{display:grid;grid-template-columns:68px minmax(0,1fr);align-items:center;gap:10px;min-height:32px}
+  .blue-regl-n{font-size:var(--blue-t11);font-weight:600;line-height:1;letter-spacing:.02em;color:var(--blue-texte)}
+  .blue-regl-c{display:flex;flex-wrap:wrap;align-items:center;gap:8px}
+  .blue-ton{width:20px;height:20px;padding:0;border:0;border-radius:var(--blue-rond);background:radial-gradient(circle at 34% 30%,var(--blue-ton-c) 0,var(--blue-ton) 55%,var(--blue-ton-f) 100%);box-shadow:0 0 0 2px var(--blue-survol);cursor:pointer;transition:transform var(--blue-d150) var(--blue-courbe-accent),box-shadow var(--blue-d150)}
+  .blue-ton:hover{transform:scale(1.12)}
+  .blue-ton[aria-pressed="true"]{box-shadow:0 0 0 2px var(--blue-survol),0 0 0 3.5px var(--blue-texte-fort)}
+  .blue-seg{height:26px;padding:0 10px;border:1px solid var(--blue-ligne);border-radius:var(--blue-rayon);background:var(--blue-fond);color:var(--blue-texte);font-family:inherit;font-size:var(--blue-t12);font-weight:500;line-height:1;cursor:pointer;transition:background var(--blue-d100),border-color var(--blue-d100),color var(--blue-d100)}
+  .blue-seg:hover{border-color:var(--blue-accent);color:var(--blue-texte-fort)}
+  .blue-seg[aria-pressed="true"]{background:var(--blue-accent);border-color:var(--blue-accent);color:var(--blue-sur-accent)}
+  .blue-regl-p{display:flex;justify-content:flex-end}
+  .blue-regl-p .blue-neuf{margin:0}
+  .blue-ile :is(.blue-ton,.blue-seg):focus-visible{outline:2px solid var(--blue-texte-fort);outline-offset:3px}
   /* les barres de défilement (la discussion, la liste d'une carte) : un fil
      arrondi sur fond transparent, à peine visible au repos, qui s'éclaire
      quand le curseur est sur la zone, sans flèches. ::-webkit-scrollbar
      pour Chrome, Edge et Safari ; scrollbar-color pour Firefox seulement
      (Chrome l'accepte aussi, mais y ajoute des flèches à chaque bout). */
   @supports (-moz-appearance:none){
-    :is(.blue-log,.blue-carte-l){scrollbar-width:thin;scrollbar-color:var(--blue-defile) transparent}
-    :is(.blue-log,.blue-carte-l):hover{scrollbar-color:var(--blue-defile-survol) transparent}
+    :is(.blue-log,.blue-carte-l,.blue-regl){scrollbar-width:thin;scrollbar-color:var(--blue-defile) transparent}
+    :is(.blue-log,.blue-carte-l,.blue-regl):hover{scrollbar-color:var(--blue-defile-survol) transparent}
   }
-  :is(.blue-log,.blue-carte-l)::-webkit-scrollbar{width:6px;height:6px}
-  :is(.blue-log,.blue-carte-l)::-webkit-scrollbar-track{background:transparent}
-  :is(.blue-log,.blue-carte-l)::-webkit-scrollbar-thumb{background:var(--blue-defile);border-radius:var(--blue-rond);border:1px solid transparent;background-clip:padding-box}
-  :is(.blue-log,.blue-carte-l):hover::-webkit-scrollbar-thumb,:is(.blue-log,.blue-carte-l)::-webkit-scrollbar-thumb:hover{background:var(--blue-defile-survol);background-clip:padding-box}
-  :is(.blue-log,.blue-carte-l)::-webkit-scrollbar-corner{background:transparent}
-  :is(.blue-log,.blue-carte-l)::-webkit-scrollbar-button{display:none;width:0;height:0}
+  :is(.blue-log,.blue-carte-l,.blue-regl)::-webkit-scrollbar{width:6px;height:6px}
+  :is(.blue-log,.blue-carte-l,.blue-regl)::-webkit-scrollbar-track{background:transparent}
+  :is(.blue-log,.blue-carte-l,.blue-regl)::-webkit-scrollbar-thumb{background:var(--blue-defile);border-radius:var(--blue-rond);border:1px solid transparent;background-clip:padding-box}
+  :is(.blue-log,.blue-carte-l,.blue-regl):hover::-webkit-scrollbar-thumb,:is(.blue-log,.blue-carte-l,.blue-regl)::-webkit-scrollbar-thumb:hover{background:var(--blue-defile-survol);background-clip:padding-box}
+  :is(.blue-log,.blue-carte-l,.blue-regl)::-webkit-scrollbar-corner{background:transparent}
+  :is(.blue-log,.blue-carte-l,.blue-regl)::-webkit-scrollbar-button{display:none;width:0;height:0}
   .blue-coche{display:flex;align-items:flex-start;gap:8px;min-height:24px;color:var(--blue-texte-fort);font-size:var(--blue-t12);line-height:16px;cursor:pointer}
   .blue-coche input{flex:none;width:14px;height:14px;margin:1px 0 0;accent-color:var(--blue-accent)}
   .blue-coche b{font-family:var(--blue-police-mono);font-weight:500}
