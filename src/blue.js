@@ -268,7 +268,7 @@
     + '<form class="blue-bar" data-r="form"><input class="blue-input" id="blueQ" autocomplete="off" spellcheck="false" placeholder="' + E(T.placeholder) + '" aria-label="' + E(T.message) + '"><button type="submit" class="blue-send" data-r="send" aria-label="' + E(T.envoyer) + '">' + FLECHE + '</button></form></div></div>'
     + '<div class="blue-v" data-v="upload"><div class="blue-drop" data-r="drop"><svg class="blue-frame" aria-hidden="true"><rect x="1" y="1" width="calc(100% - 2px)" height="calc(100% - 2px)" rx="8"/></svg><div><div class="blue-title">' + E(T.deposer) + '</div><div class="blue-sub">' + E(T.deposerSous) + '</div></div></div></div>'
     + '<div class="blue-v" data-v="uploading"><div class="blue-up"><div class="blue-up-l"><span data-r="upName"></span><span data-r="upPct"></span></div><div class="blue-track"><div class="blue-fill" data-r="upFill"></div><div class="blue-glow" data-r="upGlow"></div></div></div></div>'
-    + '<div class="blue-v" data-v="choose"><div class="blue-card blue-vert"><div class="blue-title"><b data-r="chName"></b> ' + E(T.pret) + '</div><div class="blue-sub">' + E((D && D.sous) || '') + '</div><div class="blue-row"><button type="button" class="blue-btn blue-pri" data-act="importer" data-r="chOk">' + E((D && D.libelle) || T.confirmer) + '</button><button type="button" class="blue-btn blue-sec" data-act="annulerDepot">' + E(T.annuler) + '</button></div></div></div>'
+    + '<div class="blue-v" data-v="choose"><div class="blue-card blue-vert"><div class="blue-title"><b data-r="chName"></b> ' + E(T.pret) + '</div><div class="blue-sub" data-r="chSous">' + E((D && D.sous) || '') + '</div><div class="blue-row"><button type="button" class="blue-btn blue-pri" data-act="importer" data-r="chOk">' + E((D && D.libelle) || T.confirmer) + '</button><button type="button" class="blue-btn blue-sec" data-act="annulerDepot">' + E(T.annuler) + '</button></div></div></div>'
     + '<div class="blue-v" data-v="finished"><div class="blue-card blue-vert"><div class="blue-hd">' + E(T.termine) + '</div><div class="blue-title" data-r="finTitle"></div><div class="blue-row"><button type="button" class="blue-btn blue-sec" data-act="ok">' + E(T.ok) + '</button></div></div></div>'
     + '<div class="blue-v" data-v="confused"><div class="blue-card blue-rose"><div class="blue-title">' + E(T.tropDeCoups) + '</div><div class="blue-sub">' + E(T.reviens) + '</div></div></div>'
     + '<div class="blue-v" data-v="note"><div class="blue-card blue-note"><div class="blue-title" data-r="noteTxt"></div></div></div>'
@@ -791,7 +791,10 @@
     /* il le garde sur le poste pendant que la barre avance ; l'import le lit */
     garder(f) {
       const t0 = performance.now(), dur = calme() ? 200 : 1100; let fini = false, ok = true;
-      Promise.resolve(D && D.recevoir ? D.recevoir(f) : null).then(() => { fini = true; }, () => { fini = true; ok = false; });
+      /* recevoir(f) peut rendre une phrase qui décrit le fichier, calculée chez
+         l'hôte : elle remplace le sous-titre de la carte « prêt » (C3) ; elle
+         reste sur le poste, comme tout ce qu'un outil lit */
+      Promise.resolve(D && D.recevoir ? D.recevoir(f) : null).then(v => { fini = true; if (this.file === f) R.chSous.textContent = typeof v === 'string' && v.trim() ? v.trim().slice(0, 240) : ((D && D.sous) || ''); }, () => { fini = true; ok = false; });
       /* un fichier écarté pendant qu'il le garde (discardDrop, un autre dépôt) : la suite ne le ramène pas */
       const garde = () => this.file === f && this.view === 'uploading';
       const tick = () => {

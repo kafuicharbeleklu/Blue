@@ -69,7 +69,7 @@ Le dossier `assets/` doit être servi ; `assets` dit où, relativement à la pag
 | `accueil()` | L'accueil de l'île : `{ surtitre, titre, sousTitre, compact, actions: [{ libelle, url, droit }] }`. |
 | `connaissances()` | L'aide : `{ faq: [{ q, r, liens }], vocabulaire: [{ terme, nom, r, formes }] }`. |
 | `outils` | Ce qu'il sait faire chez l'hôte (ci-dessous). |
-| `depot` | Un fichier déposé sur lui : `{ accepte(f), libelle, sous, droit, recevoir(f), ouvrir(f) }`. |
+| `depot` | Un fichier déposé sur lui : `{ accepte(f), libelle, sous, droit, recevoir(f), ouvrir(f) }`. `recevoir(f)` peut rendre une phrase qui décrit le fichier : la carte « prêt » la montre à la place de `sous`. |
 | `pseudonymes(texte)` | Ce qui doit partir masqué vers l'IA : les codes, lieux ou noms reconnus dans un texte, `[{ valeur, vrai, type }]` ; Blue les remplace par des étiquettes (`MATERIEL_1`) et garde la table sur le poste. |
 | `ia` | Le modèle : `{ nom, dispo(), appeler(messages, { json, signal }), accord(), systeme }`, ou `Blue.relais(url)`. `signal` interrompt l'appel (« Arrêter », « Nouvelle discussion »). |
 | `delaiOutil`, `delaiIA` | Le temps laissé à un outil (et à l'aide), puis au modèle, en millisecondes (15 000 et 25 000 ; 0 : sans limite). Passé ce temps, Blue rend la parole et le dit. |
@@ -173,7 +173,7 @@ Ce qu'il y sait faire, toujours après votre « Confirmer » pour ce qui écrit 
 - **ouvrir** vos applications et vos sites : « ouvre Wazuh » ;
 - **vos fichiers**, seulement dans les dossiers permis (Documents par défaut) : « mes fichiers », « lis notes.txt », « crée un fichier notes.txt avec du pain », « ajoute du lait à notes.txt », « remplace pain par riz dans notes.txt », « ouvre notes.txt », « renomme notes.txt en courses.txt », « range notes.txt dans Archives », « supprime notes.txt » (à la corbeille, jamais effacé ; une modification garde l'ancienne version) ; avec l'IA, des demandes plus libres : « range toutes mes factures dans un nouveau dossier Mars », « mets a.txt et b.txt dans Archives » (l'IA ne reçoit que des étiquettes, FICHIER_1, DOSSIER_1, jamais un nom ni un contenu ; une seule carte pour plusieurs fichiers) ;
 - **des rappels** : « rappelle-moi dans 10 minutes de faire une pause », « à 15h30 », « demain à 9h » ; une notification du système à l'heure, même Blue caché ; « mes rappels », « annule le rappel » ;
-- **un fichier déposé** sur lui s'ouvre avec son application (jamais un programme ni un script) ;
+- **un fichier déposé** sur lui : il le mange, puis dit ce qu'il contient, calculé sur le poste (la taille, les lignes et les titres d'un texte, les colonnes d'un tableau .csv ou .xlsx, les pages d'un PDF, les dimensions d'une image), et l'ouvre avec son application si vous voulez (jamais un programme ni un script) ;
 - **discuter**, avec l'IA si une clé est posée (`~/.blue/ia.cle`, comme pour le serveur) ; ce qu'il lit de vos fichiers ne part pas, et les noms de fichiers partent masqués.
 
 Ctrl+Alt+B (Cmd+Alt+B sur Mac) l'ouvre de n'importe où. Son icône, dans la barre du système, l'ouvre aussi, recommence une discussion, le lance au démarrage de la session et ouvre ses réglages (`blue.json`) : les dossiers permis (`racines`), les applications et sites (`destinations` : `{ "libelle": "Wazuh", "cible": "https://wazuh.exemple", "mots": "wazuh securite" }`, une cible pouvant être le chemin d'une application), le raccourci.

@@ -163,6 +163,66 @@
       executer: (a, ctx) => carteFichiers(ctx, a.fichiers, 'Je mets ' + (a.fichiers.length > 1 ? 'ces fichiers' : 'ce fichier') + ' à la corbeille ? Vous pourrez les en ressortir.', 'met à la corbeille…', f => B.fichiers.supprimer(f.id), n => 'C\'est fait : ' + pluriel(n, 'fichier est', 'fichiers sont') + ' à la corbeille.') })
   ];
 
+  /* ---- un fichier déposé : ce qu'il contient, calculé ici (C3) ----
+     Blue le mange, puis la carte « prêt » dit ce qu'il y a dedans : la taille,
+     les lignes et les titres d'un texte, les colonnes et les lignes d'un
+     tableau (.csv, .xlsx), les pages d'un PDF, les dimensions d'une image. Tout
+     se lit dans la page, sur le poste : rien ne part vers l'IA. */
+  const taille = n => n < 1024 ? n + ' o' : n < 1048576 ? (n / 1024).toFixed(n < 10240 ? 1 : 0).replace('.', ',') + ' Ko' : (n / 1048576).toFixed(1).replace('.', ',') + ' Mo';
+  const nb = (n, s, p) => n.toLocaleString('fr-FR') + ' ' + (n > 1 ? p : s);
+  const extension = f => (/\.([a-z0-9]{1,8})$/i.exec(f.name) || [])[1] || '';
+  const TEXTE = /^(txt|md|markdown|csv|tsv|json|log|xml|html?|ini|conf|cfg|yml|yaml|js|cjs|mjs|ts|py|css|sql|rtf)$/i;
+  /* un .xlsx est un zip : son répertoire central donne chaque entrée, lue telle quelle ou décompressée (deflate) */
+  async function zipEntree(buf, nom) {
+    const v = new DataView(buf), u8 = new Uint8Array(buf); let fin = -1;
+    for (let i = buf.byteLength - 22; i >= Math.max(0, buf.byteLength - 66000); i--) if (v.getUint32(i, true) === 0x06054b50) { fin = i; break; }
+    if (fin < 0) return null;
+    let p = v.getUint32(fin + 16, true); const n = v.getUint16(fin + 10, true), dec = new TextDecoder();
+    for (let k = 0; k < n && p + 46 <= buf.byteLength; k++) {
+      const methode = v.getUint16(p + 10, true), taillec = v.getUint32(p + 20, true), ln = v.getUint16(p + 28, true), le = v.getUint16(p + 30, true), lc = v.getUint16(p + 32, true), loc = v.getUint32(p + 42, true);
+      const nomE = dec.decode(u8.subarray(p + 46, p + 46 + ln)); p += 46 + ln + le + lc;
+      if (nomE !== nom) continue;
+      const debut = loc + 30 + v.getUint16(loc + 26, true) + v.getUint16(loc + 28, true), donnees = u8.subarray(debut, debut + taillec);
+      if (methode === 0) return dec.decode(donnees);
+      if (methode !== 8 || typeof DecompressionStream !== 'function') return null;
+      return new Response(new Blob([donnees]).stream().pipeThrough(new DecompressionStream('deflate-raw'))).text();
+    }
+    return null;
+  }
+  async function resumer(f) {
+    const ext = extension(f).toLowerCase(), base = taille(f.size);
+    try {
+      if (ext === 'xlsx') {
+        const buf = await f.arrayBuffer(), wb = await zipEntree(buf, 'xl/workbook.xml');
+        if (!wb) return 'Un classeur de ' + base + '.';
+        const feuilles = [...wb.matchAll(/<sheet\b[^>]*\bname="([^"]*)"/g)].map(m => m[1]);
+        const s1 = await zipEntree(buf, 'xl/worksheets/sheet1.xml') || '', dim = /<dimension\s+ref="[A-Z]+\d+:([A-Z]+)(\d+)"/.exec(s1);
+        const col = dim ? [...dim[1]].reduce((a, c) => a * 26 + c.charCodeAt(0) - 64, 0) : 0;
+        return 'Un classeur de ' + base + ' : ' + nb(feuilles.length, 'feuille', 'feuilles') + (feuilles.length ? ' (' + feuilles.slice(0, 3).join(', ') + (feuilles.length > 3 ? '…' : '') + ')' : '') + (dim ? ', la première sur ' + nb(+dim[2], 'ligne', 'lignes') + ' et ' + nb(col, 'colonne', 'colonnes') : '') + '.';
+      }
+      if (ext === 'pdf') {
+        const t = new TextDecoder('latin1').decode(await f.slice(0, 20 * 1048576).arrayBuffer());
+        const pages = (t.match(/\/Type\s*\/Page(?![a-zA-Z])/g) || []).length, compte = Math.max(0, ...[...t.matchAll(/\/Count\s+(\d+)/g)].map(m => +m[1]));
+        const n = Math.max(pages, compte);
+        return 'Un PDF de ' + base + (n ? ', ' + nb(n, 'page', 'pages') : '') + '.';
+      }
+      if (/^image\//.test(f.type) && typeof createImageBitmap === 'function') {
+        const im = await createImageBitmap(f); const r = 'Une image de ' + im.width + ' × ' + im.height + ' pixels, ' + base + '.'; im.close(); return r;
+      }
+      if (TEXTE.test(ext) || /^text\//.test(f.type)) {
+        const t = await f.slice(0, 2 * 1048576).text(), lignes = t.split(/\r?\n/).filter((l, i, a) => l.trim() || i < a.length - 1);
+        if (/^(csv|tsv)$/.test(ext)) {
+          const tete = lignes[0] || '', sep = ext === 'tsv' ? '\t' : [';', ',', '\t'].sort((a, b) => tete.split(b).length - tete.split(a).length)[0], cols = tete.split(sep).map(x => x.trim().replace(/^"|"$/g, '')).filter(Boolean);
+          return 'Un tableau de ' + base + ' : ' + nb(Math.max(0, lignes.length - 1), 'ligne', 'lignes') + ' et ' + nb(cols.length, 'colonne', 'colonnes') + (cols.length ? ' (' + cols.slice(0, 4).join(', ') + (cols.length > 4 ? '…' : '') + ')' : '') + '.';
+        }
+        const titres = /^(md|markdown)$/.test(ext) ? lignes.filter(l => /^#{1,3}\s+\S/.test(l)).map(l => l.replace(/^#+\s+/, '').trim()) : [];
+        const mots = (t.match(/[\p{L}\p{N}]+/gu) || []).length;
+        return 'Un texte de ' + base + ' : ' + nb(lignes.length, 'ligne', 'lignes') + ', ' + nb(mots, 'mot', 'mots') + (titres.length ? ' ; titres : ' + titres.slice(0, 3).join(', ') + (titres.length > 3 ? '…' : '') : '') + '.';
+      }
+    } catch (e) { }
+    return 'Un fichier' + (ext ? ' .' + ext : '') + ' de ' + base + '.';
+  }
+
   /* ---- les rappels ---- */
   const DANS = /\s*dans\s+(\d+)\s*(secondes?|sec|minutes?|min|heures?|h)\b/i, A = /\s*(demain|après-demain|apres-demain)?\s*(?:à|a|vers)\s+(\d{1,2})\s*h\s*(\d{2})?/i;
   function quand(t) {
@@ -241,7 +301,7 @@
     textes: {
       modele: 'Blue · bureau',
       salut: 'Bonjour ! Je suis Blue. J\'ouvre vos applications et vos sites, je lis, crée et modifie vos fichiers de ' + dossier + ' (toujours après votre accord), et je vous rappelle ce que vous voulez : « rappelle-moi à 15h d\'appeler Paul ».',
-      deposerSous: 'Je l\'ouvre avec son application habituelle.'
+      deposerSous: 'Je vous dis ce qu\'il contient, puis je l\'ouvre si vous voulez.'
     },
     accueil: () => ({ titre: 'Que voulez-vous faire ?', sousTitre: 'Un fichier, un rappel, une application : demandez-moi.' }),
     connaissances: async () => ({
@@ -260,7 +320,7 @@
       ds.filter(d => d.nom.length >= 3).forEach(d => { const x = new RegExp('(^|[^\\p{L}\\p{N}])(' + d.nom.replace(/[.*+?^${}()|[\]\\]/g, '\\$&') + ')(?=$|[^\\p{L}\\p{N}])', 'iu').exec(t); if (x) l.push({ valeur: x[2], vrai: d.r + ':' + d.p, type: 'dossier' }); });
       return l;
     },
-    depot: { accepte: () => '', libelle: 'L\'ouvrir', sous: 'Avec son application habituelle.', recevoir: () => null, ouvrir: f => B.deposer(f).then(() => 'ici') },
+    depot: { accepte: () => '', libelle: 'L\'ouvrir', sous: 'Avec son application habituelle.', recevoir: f => resumer(f), ouvrir: f => B.deposer(f).then(() => 'ici') },
     ia: {
       nom: 'IA',
       dispo: async () => !!(await B.ia.etat()).ia,

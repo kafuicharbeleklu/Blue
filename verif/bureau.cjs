@@ -24,6 +24,19 @@ let ok = 0, ko = 0;
 const chk = (c, lb, d) => { if (c) { ok++; console.log('  ✔ ' + lb); } else { ko++; console.log('  ✘ ' + lb + (d !== undefined ? '  → ' + JSON.stringify(d).slice(0, 300) : '')); } };
 const attendre = ms => new Promise(r => setTimeout(r, ms));
 const http = require('http');
+const zlib = require('zlib');
+/* un petit .xlsx : un zip dont une entrée est stockée et l'autre compressée (deflate) */
+function zip(entrees) {
+  const locaux = [], centraux = []; let p = 0;
+  for (const [nom, texte, compresser] of entrees) {
+    const brut = Buffer.from(texte), donnees = compresser ? zlib.deflateRawSync(brut) : brut, n = Buffer.from(nom), crc = zlib.crc32(brut);
+    const l = Buffer.alloc(30); l.writeUInt32LE(0x04034b50, 0); l.writeUInt16LE(20, 4); l.writeUInt16LE(compresser ? 8 : 0, 8); l.writeUInt32LE(crc, 14); l.writeUInt32LE(donnees.length, 18); l.writeUInt32LE(brut.length, 22); l.writeUInt16LE(n.length, 26);
+    const c = Buffer.alloc(46); c.writeUInt32LE(0x02014b50, 0); c.writeUInt16LE(20, 4); c.writeUInt16LE(20, 6); c.writeUInt16LE(compresser ? 8 : 0, 10); c.writeUInt32LE(crc, 16); c.writeUInt32LE(donnees.length, 20); c.writeUInt32LE(brut.length, 24); c.writeUInt16LE(n.length, 28); c.writeUInt32LE(p, 42);
+    locaux.push(l, n, donnees); centraux.push(c, n); p += 30 + n.length + donnees.length;
+  }
+  const cd = Buffer.concat(centraux), f = Buffer.alloc(22); f.writeUInt32LE(0x06054b50, 0); f.writeUInt16LE(entrees.length, 8); f.writeUInt16LE(entrees.length, 10); f.writeUInt32LE(cd.length, 12); f.writeUInt32LE(p, 16);
+  return Buffer.concat(locaux.concat([cd, f]));
+}
 
 /* un faux service d'IA (C2) : il propose un outil de fichiers selon la demande
    et garde tout ce qu'il reçoit, pour prouver que ni les noms ni le contenu
@@ -132,6 +145,23 @@ const faux = http.createServer((rq, rs) => {
       for (const e of essais) { try { await e(); out.push('accepté'); } catch (x) { out.push('refusé'); } } return out;
     });
     chk(refus[0] === 'refusé' && refus[1] === 'refusé' && refus[2] === 'refusé' && refus[3] === 'refusé' && !fs.existsSync(path.join(tmp, 'dehors')), 'renommer en programme, sortir du dossier permis, écraser : refusés par le processus principal', refus);
+
+    console.log('═══ UN FICHIER DÉPOSÉ : CE QU\'IL CONTIENT, CALCULÉ SUR LE POSTE (C3)');
+    const classeur = zip([['xl/workbook.xml', '<workbook><sheets><sheet name="Achats" sheetId="1"/><sheet name="Ventes" sheetId="2"/></sheets></workbook>', false], ['xl/worksheets/sheet1.xml', '<worksheet><dimension ref="A1:C12"/><sheetData/></worksheet>', true]]).toString('base64');
+    const avantDepot = recus.length;
+    const resumes = await page.evaluate(async classeur => {
+      const octets = Uint8Array.from(atob(classeur), c => c.charCodeAt(0)), out = {};
+      const fichiers = { csv: new File(['code;designation;lieu\nA1;table;salon\nA2;chaise;cuisine\n'], 'inventaire.csv'), md: new File(['# Courses\ndu pain\n## Le soir\ndu riz\n'], 'notes.md'), pdf: new File(['%PDF-1.4\n1 0 obj << /Type /Pages /Count 2 >> endobj\n2 0 obj << /Type /Page >> endobj\n3 0 obj << /Type /Page >> endobj\n%%EOF'], 'rapport.pdf'), xlsx: new File([octets], 'compta.xlsx') };
+      for (const [k, f] of Object.entries(fichiers)) {
+        const i = window.blue.ile; i.swallow(f, 400, 300);
+        const t0 = performance.now(); while (i.view !== 'choose' && performance.now() - t0 < 8000) await new Promise(r => setTimeout(r, 100));
+        out[k] = (document.querySelector('#blueIle [data-r="chSous"]') || document.querySelector('#blueIle [data-v="choose"] .blue-sub') || {}).textContent || ''; i.discardDrop(); await new Promise(r => setTimeout(r, 300));
+      }
+      return out;
+    }, classeur);
+    chk(/2 lignes et 3 colonnes \(code, designation, lieu\)/.test(resumes.csv) && /4 lignes.*titres : Courses, Le soir/.test(resumes.md) && /PDF.*2 pages/.test(resumes.pdf) && /2 feuilles \(Achats, Ventes\), la première sur 12 lignes et 3 colonnes/.test(resumes.xlsx), 'un fichier déposé : la carte dit ce qu\'il contient (tableau, texte et titres, pages d\'un PDF, feuilles d\'un classeur)', resumes);
+    chk(recus.length === avantDepot, 'rien de ce qui est déposé ne part vers l\'IA', { avant: avantDepot, apres: recus.length });
+    await page.evaluate(() => window.blue.ouvrir()); await attendre(600);
 
     console.log('═══ LA SÉCURITÉ DU BUREAU');
     /* un programme ou un script ne se lance jamais depuis un fichier (l'ouvrir, c'est l'exécuter, sans carte) */
