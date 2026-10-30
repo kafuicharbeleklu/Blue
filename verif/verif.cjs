@@ -330,6 +330,41 @@ const chk = (c, lb, d) => { if (c) { ok++; console.log('  ✔ ' + lb); } else { 
     const dehors = await vif.evaluate(() => ({ yaw: +window.blue.ile.engine.yaw.toFixed(2), pitch: +window.blue.ile.engine.pitch.toFixed(2) }));
     chk(Math.abs(dehors.yaw) < .3 && Math.abs(dehors.pitch) < .3, 'le curseur sorti de la fenêtre, il regarde devant lui au lieu de fixer un coin', dehors);
 
+    console.log('═══ LE CONTEXTE : LE SOIR, LE RETOUR (horloge simulée)');
+    /* le soir, il s'endort après 45 s sans geste ; l'après-midi, il est encore éveillé */
+    const dortA = async heure => {
+      const pg = await (await browser.newContext({ viewport: { width: 1440, height: 900 }, timezoneId: 'UTC' })).newPage(); pg.setDefaultTimeout(8000);
+      pg.on('pageerror', e => errs.push(String(e.message).slice(0, 200)));
+      await pg.clock.install({ time: new Date('2026-10-30T' + heure + ':00Z') });
+      await pg.addInitScript(() => sessionStorage.setItem('atelier.blue.coucou', '1'));
+      await pg.goto(BASE + 'demo/', { waitUntil: 'load' }); await pg.clock.fastForward(50000);
+      const r = await pg.evaluate(() => window.blue.ile.engine.state); return { pg, r };
+    };
+    const soir = await dortA('22:30'), jour = await dortA('14:00');
+    chk(soir.r === 'sleeping' && jour.r !== 'sleeping', 'le soir, il s\'endort au bout de 45 s ; l\'après-midi, pas encore', { soir: soir.r, jour: jour.r });
+    await soir.pg.context().close();
+    /* le retour sur l'onglet après plus de dix minutes : un sursaut, puis il regarde la personne ; après deux minutes, rien */
+    const retour = async (pg, ms) => {
+      await pg.evaluate(() => { Object.defineProperty(document, 'hidden', { configurable: true, get: () => true }); document.dispatchEvent(new Event('visibilitychange')); });
+      await pg.clock.fastForward(ms);
+      return pg.evaluate(() => { Object.defineProperty(document, 'hidden', { configurable: true, get: () => false }); document.dispatchEvent(new Event('visibilitychange')); const i = window.blue.ile, e = i.engine; return { sursaut: e.dotUntil > e.now(), face: (i.face || 0) > performance.now(), vu: i.mode !== 'hidden' }; });
+    };
+    const court = await retour(jour.pg, 120000); await jour.pg.clock.fastForward(3000);
+    const long = await retour(jour.pg, 660000);
+    chk(long.sursaut && long.face && long.vu && !court.face, 'de retour sur l\'onglet après dix minutes, il sursaute et regarde la personne ; après deux, rien', { court, long });
+    /* après une écriture (la page rechargée qui reprend ce qu'il a touché), il regarde les lignes éclairées, l'une après l'autre */
+    const vu = await (await browser.newContext({ viewport: { width: 1440, height: 900 } })).newPage(); vu.setDefaultTimeout(8000);
+    vu.on('pageerror', e => errs.push(String(e.message).slice(0, 200)));
+    await vu.addInitScript(() => sessionStorage.setItem('atelier.blue.coucou', '1')); await vu.goto(BASE + 'demo/', { waitUntil: 'load' });
+    await vu.evaluate(() => sessionStorage.setItem('atelier.blue.agit', JSON.stringify({ t: Date.now(), quoi: 'Je déplace', ids: ['PC-02', 'PC-03'] })));
+    await vu.goto(BASE + 'demo/?recharge#inventaire', { waitUntil: 'load' });
+    await vu.waitForFunction(() => document.querySelectorAll('.blue-touche').length === 2, null, { timeout: 5000 }).catch(() => {});
+    const ligneVue = () => vu.evaluate(() => { const p = window.blue.ile.attention && window.blue.ile.attention(), rs = [...document.querySelectorAll('tr.blue-touche')]; return p ? rs.findIndex(el => { const r = el.getBoundingClientRect(); return p.y >= r.top && p.y <= r.bottom; }) : -2; });
+    const suite = []; for (let n = 0; n < 30; n++) { const v = await ligneVue(); if (v >= 0 && suite[suite.length - 1] !== v) suite.push(v); await vu.waitForTimeout(100); }
+    chk(suite[0] === 0 && suite[1] === 1, 'après une écriture, il regarde les lignes qu\'il a touchées, l\'une après l\'autre', suite);
+    await vu.context().close();
+    await jour.pg.context().close();
+
     console.log('═══ UNE APPLICATION D\'UNE SEULE PAGE : ÉCRIRE SANS RECHARGER, DÉMONTER, REMONTER');
     const spa = await (await browser.newContext({ viewport: { width: 1440, height: 900 } })).newPage();
     spa.on('pageerror', e => errs.push(String(e.message).slice(0, 200)));

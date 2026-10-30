@@ -734,8 +734,17 @@
        ou sorti de la fenêtre) il regarde devant lui, avec de petits coups d'œil
        à intervalles irréguliers, au lieu de fixer un point. */
     frappe: 0, bougeT: 0, saccade: { x: 0, y: 0, t: 0 },
+    /* ce qu'il suit des yeux après une écriture : les éléments éclairés, l'un
+       après l'autre (B3) ; et `face` : un moment où il regarde la personne */
+    suivis: [], suivisT: 0, face: 0,
+    suivre(els) { this.suivis = (els || []).filter(el => el && el.getBoundingClientRect); this.suivisT = performance.now(); },
     attention() {
       const t = performance.now();
+      if (this.suivis.length) {
+        const i = Math.floor((t - this.suivisT) / 700);
+        if (i < this.suivis.length) { const r = this.suivis[i].getBoundingClientRect(); if (r.width || r.height) return { x: r.left + r.width / 2, y: r.top + r.height / 2 }; }
+        else this.suivis = [];
+      }
       if (document.activeElement === R.input && t - this.frappe < 1500) { const r = R.input.getBoundingClientRect(); return { x: r.left + Math.min(r.width - 8, 6.5 * R.input.value.length), y: r.top + r.height / 2 }; }
       if (this.engine.parle) { const d = R.log.lastElementChild; if (d) { const r = d.getBoundingClientRect(); return { x: r.left + Math.min(r.width, 160), y: r.bottom - 8 }; } }
       if (this.mouse.x < -1000 || t - this.bougeT > 4000) return null;
@@ -743,6 +752,7 @@
     },
     regarder() {
       const e = this.engine, p = this.attention(), t = performance.now();
+      if (!p && this.face > t) { e.lookX = 0; e.lookY = 0; return; }
       if (p) { e.lookX = this.lookX(p); e.lookY = this.lookY(p); return; }
       const s = this.saccade;
       if (t >= s.t) { const versCurseur = this.mouse.x > -1000 && Math.random() < .3; s.x = versCurseur ? this.lookX(this.mouse) * .6 : (Math.random() - .5) * .5; s.y = versCurseur ? this.lookY(this.mouse) * .6 : (Math.random() - .35) * .3; s.t = t + 1500 + Math.random() * 2500; }
@@ -894,8 +904,8 @@
   function note(t) { island.prevView = island.view === 'note' ? island.prevView : island.view; R.noteTxt.textContent = t; island.view = 'note'; FSM.forceHome(); island.updateTargets(); island.render(); setTimeout(() => { if (island.view === 'note') { island.view = island.prevView; island.updateTargets(); island.render(); } }, 3200); }
 
   /* ---- la souris, la bande d'éveil, les clics, le clavier ---- */
-  let dernier = Date.now();
-  function activite() { dernier = Date.now(); const e = island.engine; if (e.state === 'sleeping') { e.state = 'idle'; e.emote('surprised'); island.render(); } }
+  let dernier = Date.now(), baille = false;
+  function activite() { dernier = Date.now(); baille = false; const e = island.engine; if (e.state === 'sleeping') { e.state = 'idle'; e.emote('surprised'); island.render(); } }
   ecoute(document, 'mousemove', e => { island.onCursor(e.clientX, e.clientY); activite(); }, { passive: true });
   ecoute(document.documentElement, 'mouseleave', () => island.onCursor(-1e4, -1e4));
   wake.addEventListener('mouseenter', () => { if (FSM.state === 'hidden') FSM.set('petit'); island.inside = true; FSM.cancel(); });
@@ -952,8 +962,25 @@
     else if (b.dataset.act === 'annulerDepot') island.discardDrop();
     else if (b.dataset.act === 'importer') importer();
   });
-  /* il s'endort après deux minutes sans geste, l'île repliée ou cachée */
-  chaque(() => { const e = island.engine; if (e.state === 'idle' && island.mode !== 'expanded' && Date.now() - dernier > 120000) { if (island.mode !== 'hidden') e.emote('yawn'); e.state = 'sleeping'; island.render(); } }, 15000);
+  /* il s'endort après deux minutes sans geste, l'île repliée ou cachée ; le
+     soir (de 21 h à 6 h, l'heure du poste), après 45 s, et il bâille d'abord,
+     vers 25 s, s'il est visible (B3) */
+  const soir = () => { const h = new Date().getHours(); return h >= 21 || h < 6; };
+  chaque(() => {
+    const e = island.engine, calmeDepuis = Date.now() - dernier, tard = soir();
+    if (e.state !== 'idle' || island.mode === 'expanded') return;
+    if (tard && !baille && calmeDepuis > 25000 && island.mode !== 'hidden') { baille = true; e.emote('yawn'); }
+    if (calmeDepuis > (tard ? 45000 : 120000)) { if (island.mode !== 'hidden') e.emote('yawn'); e.state = 'sleeping'; island.render(); }
+  }, 5000);
+  /* le retour sur l'onglet après plus de dix minutes : un petit sursaut, puis
+     il regarde la personne (B3) */
+  let partiT = 0;
+  ecoute(document, 'visibilitychange', () => {
+    if (document.hidden) { partiT = Date.now(); return; }
+    if (!partiT || Date.now() - partiT < 600000 || calme()) return;
+    partiT = 0; activite(); if (island.mode === 'hidden') FSM.reveal();
+    const e = island.engine; e.emote('surprised'); island.face = performance.now() + 2600; island.reveiller();
+  });
   /* une tâche finie (un fichier produit, un import fait) : il sort et saute ;
      l'hôte l'appelle (`blue.terminer(message)`), ou nomme un événement qu'il
      émet déjà (`evenementFini`, filtré par `filtreFini(detail)`) */
@@ -1456,6 +1483,8 @@
   function eclairer(ids) {
     let vus = []; try { vus = (C.eclairer && ids && ids.length ? C.eclairer(ids) : []) || []; } catch (e) { }
     vus.forEach(el => el.classList.add('blue-touche'));
+    /* il regarde ce qu'il a touché, dans l'ordre (B3) */
+    if (vus.length && !calme()) { island.suivre(vus); island.reveiller(); }
     setTimeout(() => vus.forEach(el => el.classList.remove('blue-touche')), 2600);
     setTimeout(() => agit(''), 1100);
   }
