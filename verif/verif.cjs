@@ -268,6 +268,14 @@ const chk = (c, lb, d) => { if (c) { ok++; console.log('  ✔ ' + lb); } else { 
     await vif.goto(BASE + 'verif/essai.html', { waitUntil: 'load' }); await vif.evaluate(() => window.blue.ouvrir()); await vif.waitForTimeout(500);
     let ex = await expression(vif, 'Quel est le salaire de Madame KOFFI ?', 'rien n\'est parti');
     chk(ex.badge === 'bang' && ex.secoue && !ex.content, 'après un échec, il secoue la tête, triste, et montre « ! », sans sourire', ex);
+    /* triste et fâché se lisent (B1) : la paupière coupe l'œil en biais, du bon côté, les sourcils penchent, la bouche tombe ;
+       le moteur avance image par image, la mesure ne dépend pas de la vitesse du navigateur */
+    const humeurs = await vif.evaluate(() => {
+      const e = window.blue.ile.engine, lire = h => { e.tristeUntil = 0; e.facheUntil = 0; e.happyUntil = 0; e.grinUntil = 0; e[h] = e.now() + 30; for (let n = 0; n < 120; n++) e.update(1 / 60);
+        const l = e.lid || {}, s = e.sourcil; return { lid: +(l.a || 0).toFixed(2), cote: l.s, sourcil: +s.r.toFixed(2), nez: +(s.x || 0).toFixed(1), bouche: +e.bouche.c.toFixed(2) }; };
+      const r = { triste: lire('tristeUntil'), fache: lire('facheUntil') }; e.tristeUntil = 0; e.facheUntil = 0; return r;
+    });
+    chk(humeurs.triste.lid > .3 && humeurs.triste.cote === 1 && humeurs.triste.sourcil < -.4 && humeurs.triste.bouche < -1 && humeurs.fache.lid > .3 && humeurs.fache.cote === -1 && humeurs.fache.sourcil > .45 && humeurs.fache.nez > 5, 'triste : paupières tombantes vers la tempe, bouche en arc ; fâché : paupières baissées vers le nez, sourcils froncés', humeurs);
     await vif.goto(BASE + 'demo/', { waitUntil: 'load' }); await vif.evaluate(() => window.blue.ouvrir()); await vif.waitForTimeout(500);
     await vif.evaluate(() => { window.__annonces = 0; const z = document.querySelector('#blueIle [data-r="dire"]'); if (z) new MutationObserver(m => { window.__annonces += m.length; }).observe(z, { childList: true, characterData: true, subtree: true }); });
     ex = await expression(vif, 'Quelle est la valeur totale ?', 'matériels, pour');

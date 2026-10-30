@@ -293,7 +293,9 @@
       this.soft = { x: 0, y: 0, vx: 0, vy: 0 }; this.pYaw = 0; this.pOy = 0;
       /* la bouche (o ouverture, c courbure, l largeur, e épaisseur des lèvres) et
          les sourcils (y monte ou s'abaisse, r pivote), lissés vers une cible par état */
-      this.bouche = { o: 0, c: 0, l: 1, e: 1, d: 0 }; this.sourcil = { y: 0, r: 0, a: 0 }; this.paupiere = 1; this.parle = false;
+      this.bouche = { o: 0, c: 0, l: 1, e: 1, d: 0 }; this.sourcil = { y: 0, r: 0, a: 0, x: 0 }; this.paupiere = 1;
+      /* la paupière inclinée (a : jusqu'où elle descend, s : +1 plus bas côté tempe, triste ; -1 plus bas côté nez, fâché) */
+      this.lid = { a: 0, s: 1 }; this.parle = false;
       /* les joues gonflées quand il mâche la bouche pleine (g gauche, d droite, de 0 à 1) et la bouche qui va de l'une à l'autre */
       this.joues = { g: 0, d: 0 }; this.boucheX = 0;
       /* les nageoires (d droite, g gauche : angle en radians, positif vers le haut, et leur vitesse), le flottement et la respiration */
@@ -426,15 +428,19 @@
       na.vg += (wn * wn * (cg - na.g) - 2 * zn * wn * na.vg) * dt; na.g += na.vg * dt;
       /* la bouche et les sourcils : une cible par état, de la plus discrète à la
          plus forte, puis un lissage ; ils suivent aussi le regard et le clignement */
-      const cb = { o: 0, c: 0, l: 1, e: 1, d: 0 }, cs = { y: -this.pitch * 3, r: 0, a: 0 }; let paup = 1;
+      const cb = { o: 0, c: 0, l: 1, e: 1, d: 0 }, cs = { y: -this.pitch * 3, r: 0, a: 0, x: 0 }, cl = { a: 0, s: this.lid.s }; let paup = 1;
       /* pensif : un sourcil plus haut que l'autre, la bouche petite */
       if (this.state === 'thinking') { cb.c = -.08; cb.l = .8; cs.y -= 2; cs.r = .04; cs.a = 4; }
       else if (sleeping) { cb.c = .1; cb.l = .85; cb.o = .08; cs.y += 3; }
       if (dizzy) { cb.c = Math.sin(9 * t) * .4; cb.l = .9; cs.r = Math.sin(7 * t) * .12; }
       if (this.flatUntil > t) { cb.c = -.5; cs.y += 2; }
-      if (this.tristeUntil > t) { cb.c = -.95; cb.l = .78; cb.e = .9; cs.y -= 3; cs.r = -.34; paup = .94; }
+      /* triste et fâché, nets (B1, 30/10/2026) : la paupière coupe ses propres
+         yeux en biais (tombante vers la tempe quand il est triste, baissée vers
+         le nez quand il est fâché), les sourcils penchent davantage, la bouche
+         tombe en arc, fermée, ou s'entrouvre sur les dents serrées */
+      if (this.tristeUntil > t) { cb.c = -1.7; cb.o = .04; cb.l = 1.05; cb.e = .85; cb.d = 0; cs.y -= 6; cs.r = -.5; cs.x = 3; cl.a = .42; cl.s = 1; }
       if (this.curieuxUntil > t) { cb.c = .12; cb.o = .08; cb.l = .88; cs.y -= 2; cs.a = 11; }
-      if (this.facheUntil > t) { cb.c = -.5; cb.l = .72; cs.y += 7; cs.r = .4; paup = .74; }
+      if (this.facheUntil > t) { cb.c = -.6; cb.o = .55; cb.l = 1.15; cb.d = 1; cs.y += 15; cs.r = .6; cs.x = 10; cl.a = .48; cl.s = -1; }
       if (this.rireUntil > t) { cb.o = 1; cb.c = .8; cb.l = 1.35; cb.d = 1; cs.y -= 4; paup = .9; }
       /* cliqué (la tape), il sourit à pleines dents, les yeux ouverts ; avant,
          il plissait les deux yeux en arcs (le propriétaire, 18/10/2026 : « il
@@ -468,7 +474,7 @@
       const k3 = 1 - Math.pow(.0005, dt), k4 = 1 - Math.pow(.002, dt);
       for (const p in cb) this.bouche[p] += (cb[p] - this.bouche[p]) * k3;
       const k5 = 1 - Math.pow(.0002, dt); this.joues.g += (jg - this.joues.g) * k5; this.joues.d += (jd - this.joues.d) * k5; this.boucheX += (bxT - this.boucheX) * k5;
-      this.sourcil.y += (cs.y - this.sourcil.y) * k4; this.sourcil.r += (cs.r - this.sourcil.r) * k4; this.sourcil.a += (cs.a - this.sourcil.a) * k4; this.paupiere += (paup - this.paupiere) * k4;
+      this.sourcil.y += (cs.y - this.sourcil.y) * k4; this.sourcil.r += (cs.r - this.sourcil.r) * k4; this.sourcil.a += (cs.a - this.sourcil.a) * k4; this.paupiere += (paup - this.paupiere) * k4; this.sourcil.x += (cs.x - this.sourcil.x) * k4; this.lid.a += (cl.a - this.lid.a) * k4; if (cl.a > .01) this.lid.s = cl.s;
       /* les particules */
       this.particles = this.particles.filter(p => { p.age += dt; if (p.age < 0) return true; p.x += p.vx * dt; p.y += p.vy * dt; p.vx *= Math.pow(.3, dt); return p.age < p.life; });
     }
@@ -542,6 +548,14 @@
         if (kind === 'pill' || kind === 'dot') {
           const o = Math.max(open, .06) * es * this.paupiere;
           ctx.beginPath(); ctx.ellipse(X, Y, rx * 1.02, ry * o, 0, 0, Math.PI * 2); ctx.clip();
+          /* la paupière en biais : on retire le haut de l'œil sous une ligne
+             penchée, dans l'axe redressé du visage ; la peau de dessous reparaît */
+          if (this.lid.a > .01) {
+            const cote = (e.nom === 'g' ? -1 : 1) * this.lid.s, haut = -ry * o, bas = haut + 2 * ry * o * this.lid.a;
+            ctx.translate(X, Y); ctx.rotate(-FACE.angle);
+            ctx.beginPath(); ctx.moveTo(cote * rx * 1.3, bas); ctx.lineTo(-cote * rx * 1.3, haut + (bas - haut) * .1); ctx.lineTo(-cote * rx * 1.3, ry * 2); ctx.lineTo(cote * rx * 1.3, ry * 2); ctx.closePath(); ctx.clip();
+            ctx.rotate(FACE.angle); ctx.translate(-X, -Y);
+          }
           pose(im.S);
           const ix = (e.icx - ANCRE.x) * k, iy = (e.icy - ANCRE.y) * k, irx = e.irx * k, iry = e.iry * k;
           ctx.beginPath(); ctx.ellipse(ix, iy, irx * 1.01, iry * 1.01, 0, 0, Math.PI * 2); ctx.clip();
@@ -564,7 +578,9 @@
       SOURCILS.forEach(s => {
         const im = IMG_S[s.nom]; if (!prete(im)) return;
         const dx = (s.x0 - ANCRE.x) * k, dy = (s.y0 - ANCRE.y) * k, w = s.w * k, h = s.h * k, cx = (s.cx - ANCRE.x) * k, cy = (s.cy - ANCRE.y) * k;
-        ctx.save(); ctx.translate(cx, cy + (this.sourcil.y - (s.nom === 'd' ? this.sourcil.a : 0)) * k); ctx.rotate(this.sourcil.r * (s.nom === 'g' ? 1 : -1)); ctx.translate(-cx, -cy); ctx.drawImage(im, dx, dy, w, h); ctx.restore();
+        /* x : vers le nez, le long de l'axe du visage (fâché, il les fronce) */
+        const vers = (s.nom === 'g' ? 1 : -1) * this.sourcil.x * k;
+        ctx.save(); ctx.translate(cx + vers * Math.cos(FACE.angle), cy - vers * Math.sin(FACE.angle) + (this.sourcil.y - (s.nom === 'd' ? this.sourcil.a : 0)) * k); ctx.rotate(this.sourcil.r * (s.nom === 'g' ? 1 : -1)); ctx.translate(-cx, -cy); ctx.drawImage(im, dx, dy, w, h); ctx.restore();
       });
       /* la bouche : la peau dessous, puis le sourire redessiné depuis son profil
          mesuré, identique au repos ; courbé (c), élargi (l), aminci (e), ouvert
