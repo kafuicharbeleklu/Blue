@@ -192,7 +192,9 @@ function demarrage(oui) {
     const f = path.join(os.homedir(), '.config', 'autostart', 'blue.desktop');
     if (oui) { fs.mkdirSync(path.dirname(f), { recursive: true }); fs.writeFileSync(f, '[Desktop Entry]\nType=Application\nName=Blue\nExec="' + process.execPath + '" "' + app.getAppPath() + '"\nX-GNOME-Autostart-enabled=true\n'); }
     else try { fs.unlinkSync(f); } catch (e) { }
-  } else app.setLoginItemSettings({ openAtLogin: !!oui });
+  /* Windows et macOS : l'application installée se relance seule ; lancée avec
+     `electron .`, il faut lui redonner le dossier de l'application */
+  } else app.setLoginItemSettings({ openAtLogin: !!oui, path: process.execPath, args: app.isPackaged ? [] : [app.getAppPath()] });
   const c = lireJson(F_CONFIG(), {}); c.demarrage = !!oui; ecrireJson(F_CONFIG(), c);
 }
 
@@ -220,6 +222,8 @@ else {
   app.on('second-instance', () => montrer());
   app.whenReady().then(() => {
     if (process.platform === 'darwin' && app.dock) app.dock.hide();
+    /* Windows n'affiche les notifications que d'une application qui porte un identifiant */
+    if (process.platform === 'win32') app.setAppUserModelId('fr.blue.bureau');
     rappels = lireJson(F_RAPPELS(), []).filter(r => r && r.id && r.quand && r.texte); rappels.forEach(planifier);
     creer();
     try { icone(); } catch (e) { }

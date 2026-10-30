@@ -21,8 +21,14 @@ jobs:
       - run: npm run corpus
         env:
           BLUE_NAVIGATEUR: ${{ matrix.navigateur }}
+  # le bureau sur les trois systèmes : la corbeille, le démarrage avec la
+  # session, les chemins (C:\, \\serveur) et la fenêtre changent avec eux
   bureau:
-    runs-on: ubuntu-latest
+    runs-on: ${{ matrix.systeme }}
+    strategy:
+      fail-fast: false
+      matrix:
+        systeme: [ubuntu-latest, windows-latest, macos-latest]
     steps:
       - uses: actions/checkout@v5
       - uses: actions/setup-node@v5
@@ -31,4 +37,7 @@ jobs:
       - run: npm install
       - run: npm install
         working-directory: bureau
-      - run: xvfb-run -a npm run verif:bureau
+      - if: runner.os == 'Linux'
+        run: xvfb-run -a npm run verif:bureau
+      - if: runner.os != 'Linux'
+        run: npm run verif:bureau
