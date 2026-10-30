@@ -83,11 +83,15 @@
     /* Personnaliser (D3) */
     personnaliser: 'Personnaliser {nom}',
     parDefaut: 'Par défaut',
+    ecouter: 'Écouter',
+    sonLourd: 'Ce fichier est trop lourd (400 Ko au plus).',
+    sonInvalide: 'Ce fichier n\'est pas un son.',
     reglage: {
-      couleur: 'Couleur', petales: 'Pétales', forme: 'Forme', yeux: 'Yeux',
+      couleur: 'Couleur', petales: 'Pétales', forme: 'Forme', yeux: 'Yeux', sons: 'Sons', annonce: 'Annonce', accessoire: 'Accessoire',
       bleu: 'Bleu', turquoise: 'Turquoise', vert: 'Vert', violet: 'Violet', rose: 'Rose', rouge: 'Rouge',
       or: 'Or', corail: 'Corail', menthe: 'Menthe', ciel: 'Ciel',
-      rond: 'Rond', ovale: 'Ovale', large: 'Large', normaux: 'Normaux', grands: 'Grands'
+      rond: 'Rond', ovale: 'Ovale', large: 'Large', normaux: 'Normaux', grands: 'Grands',
+      coupes: 'Coupés', actives: 'Activés', carillon: 'Carillon', fichier: 'Mon fichier…', porte: 'Porté', enleve: 'Enlevé'
     }
   };
 
@@ -269,7 +273,7 @@
 
   /* ---- core/layout : les dimensions de l'île ---- */
   const L = { NOTCH_W: 184, NOTCH_H: 32, COMPACT_W: 288, EXPANDED_W: 640, ROUNDED: 14, EXPANDED_CORNER: 22, BOT_OVERHANG: 40, BOT_SIDE: 24, HIT: 14 };
-  const VIEWS = { overview: { h: 160, cx: 68, d: 58 }, prompt: { h: 160, cx: 52, d: 44 }, upload: { h: 176, cx: 140, cy: 104, d: 62 }, uploading: { h: 176, cx: 46, cy: 103, d: 20 }, choose: { h: 176, cx: 60, cy: 101, d: 52 }, finished: { h: 160, cx: 62, d: 58 }, confused: { h: 160, cx: 76, d: 66 }, note: { h: 160, cx: 60, d: 50 }, greeting: { h: 150, cx: 320, cy: 90, d: 0 }, reglages: { h: 262, cx: 98, cy: 152, d: 86 } };
+  const VIEWS = { overview: { h: 160, cx: 68, d: 58 }, prompt: { h: 160, cx: 52, d: 44 }, upload: { h: 176, cx: 140, cy: 104, d: 62 }, uploading: { h: 176, cx: 46, cy: 103, d: 20 }, choose: { h: 176, cx: 60, cy: 101, d: 52 }, finished: { h: 160, cx: 62, d: 58 }, confused: { h: 160, cx: 76, d: 66 }, note: { h: 160, cx: 60, d: 50 }, greeting: { h: 150, cx: 320, cy: 90, d: 0 }, reglages: { h: 306, cx: 98, cy: 172, d: 86 } };
   const chatH = n => Math.min(300, 240 + n * 40);
   let chatMsgs = [];
   const chatCount = () => chatMsgs.length;
@@ -294,10 +298,10 @@
   /* ---- Personnaliser (D3) ----
      Les choix offerts. La couleur fait tourner son corps, son voile, ses
      orbites et ses sourcils ensemble sur le cercle des couleurs (en degrés ;
-     ses iris gardent leur bleu) ; ses pétales ont la leur ; la forme étire son corps (largeur, hauteur) sans déformer son
-     visage ; les yeux sont un facteur. Sa taille ne se règle pas (le
-     propriétaire, 30/10/2026 : « on ne modifie pas la taille »). REG_DEFAUT
-     est le Blue de l'image. Le choix de la personne reste sur le poste
+     ses iris gardent leur bleu) ; ses pétales ont la leur ; la forme étire son
+     corps (largeur, hauteur) sans déformer son visage ; les yeux sont un
+     facteur. Sa taille ne se règle pas (le propriétaire, 30/10/2026 : « on ne
+     modifie pas la taille »). REG_DEFAUT est le Blue de l'image. Le choix de la personne reste sur le poste
      (localStorage, `<cle>.reglages`) ; l'hôte ferme le menu (`personnaliser:
      false` : le Blue de l'image) ou fixe des valeurs (`personnaliser: { couleur:
      'vert' }` : la ligne quitte le menu). */
@@ -305,19 +309,111 @@
     couleur: { bleu: 0, turquoise: -40, vert: -95, violet: 45, rose: 100, rouge: 140 },
     petales: { or: 0, corail: -35, rose: -75, menthe: 110, ciel: 150, violet: 215 },
     forme: { rond: [1, 1], ovale: [.9, 1.08], large: [1.1, .93] },
-    yeux: { normaux: 1, grands: 1.18 }
+    yeux: { normaux: 1, grands: 1.18 },
+    /* D4 : les sons, coupés par défaut ; le son des annonces (son carillon, ou
+       un fichier de la personne) ; l'accessoire de la saison, s'il y en a un */
+    sons: { coupes: 0, actives: 1 },
+    annonce: { carillon: 0, fichier: 1 },
+    accessoire: { porte: 1, enleve: 0 }
   };
   /* les couleurs des pastilles : la peau et les pétales de l'image (clair, moyen, sombre), tournées comme eux */
   const PASTILLES = { couleur: ['120,170,250', '44,85,196', '16,32,110'], petales: ['255,238,150', '250,207,47', '226,150,24'] };
   const PERSO = C.personnaliser !== false, FIXE = PERSO && C.personnaliser && typeof C.personnaliser === 'object' ? C.personnaliser : {};
   const choixPermis = (k, v) => !!CHOIX[k] && typeof v === 'string' && Object.prototype.hasOwnProperty.call(CHOIX[k], v);
-  const REG_DEFAUT = { couleur: 'bleu', petales: 'or', forme: 'rond', yeux: 'normaux' }, REG = Object.assign({}, REG_DEFAUT);
+  const REG_DEFAUT = { couleur: 'bleu', petales: 'or', forme: 'rond', yeux: 'normaux', sons: 'coupes', annonce: 'carillon', accessoire: 'porte' }, REG = Object.assign({}, REG_DEFAUT);
   if (PERSO) { let m = null; try { m = JSON.parse(localStorage.getItem(cle('reglages')) || 'null'); } catch (e) { } if (m) for (const k in REG) if (choixPermis(k, m[k])) REG[k] = m[k]; }
   for (const k in REG) if (choixPermis(k, FIXE[k])) REG[k] = FIXE[k];
   /* ce que la personne peut encore choisir : ni menu fermé, ni valeur fixée par l'hôte */
   const libre = k => PERSO && !choixPermis(k, FIXE[k]);
   const teinteCorps = () => CHOIX.couleur[REG.couleur] || 0, teintePetales = () => CHOIX.petales[REG.petales] || 0;
   const forme = () => CHOIX.forme[REG.forme] || [1, 1], facteurYeux = () => CHOIX.yeux[REG.yeux] || 1;
+
+  /* ---- les sons (D4) ----
+     De petits sons faits par le navigateur (Web Audio), sans aucun fichier :
+     coupés par défaut, activés dans « Personnaliser ». Le carillon des
+     annonces est le sien, court et cristallin (le propriétaire voulait celui de
+     l'iPhone : il appartient à Apple) ; la personne peut choisir son propre
+     fichier, gardé sur le poste. Un navigateur n'ouvre le son qu'après un
+     geste : le contexte s'ouvre au premier clic ou à la première touche. */
+  let AC = null, SORTIE = null, SON_PERSO = null;
+  function contexteSon() {
+    if (!AC) { const K = racine.AudioContext || racine.webkitAudioContext; if (!K) return null; try { AC = new K(); SORTIE = AC.createGain(); SORTIE.gain.value = .8; SORTIE.connect(AC.destination); } catch (e) { AC = null; return null; } }
+    if (AC.state === 'suspended') AC.resume().catch(() => {});
+    return AC;
+  }
+  /* une note qui glisse de f0 à f1, une rafale de bruit filtré, une cloche (le fondamental et deux partiels inharmoniques) */
+  const glisse = (a, t0, type, f0, f1, dur, vol, coupe) => {
+    const t = a.currentTime + t0, o = a.createOscillator(), g = a.createGain(); o.type = type; o.frequency.setValueAtTime(f0, t); o.frequency.exponentialRampToValueAtTime(f1, t + dur);
+    g.gain.setValueAtTime(0, t); g.gain.linearRampToValueAtTime(vol, t + .015); g.gain.exponentialRampToValueAtTime(.0001, t + dur);
+    let n = o; if (coupe) { const f = a.createBiquadFilter(); f.type = 'lowpass'; f.frequency.value = coupe; o.connect(f); n = f; }
+    n.connect(g); g.connect(SORTIE); o.start(t); o.stop(t + dur + .05);
+  };
+  const bruit = (a, t0, dur, freq, q, vol) => {
+    const t = a.currentTime + t0, n = Math.max(1, Math.ceil(a.sampleRate * dur)), b = a.createBuffer(1, n, a.sampleRate), d = b.getChannelData(0);
+    for (let i = 0; i < n; i++) d[i] = (Math.random() * 2 - 1) * Math.pow(1 - i / n, 2);
+    const src = a.createBufferSource(), f = a.createBiquadFilter(), g = a.createGain(); src.buffer = b; f.type = 'bandpass'; f.frequency.value = freq; f.Q.value = q; g.gain.value = vol;
+    src.connect(f); f.connect(g); g.connect(SORTIE); src.start(t);
+  };
+  const cloche = (a, t0, f) => [[1, .2, 1.4], [2.76, .05, .7], [5.4, .018, .35]].forEach(([m, v, dur]) => {
+    const t = a.currentTime + t0, o = a.createOscillator(), g = a.createGain(); o.type = 'sine'; o.frequency.value = f * m;
+    g.gain.setValueAtTime(0, t); g.gain.linearRampToValueAtTime(v, t + .005); g.gain.exponentialRampToValueAtTime(.0001, t + dur); o.connect(g); g.connect(SORTIE); o.start(t); o.stop(t + dur + .05);
+  });
+  const SONS = {
+    /* la bouchée : deux craquements brefs */
+    croc: a => { bruit(a, 0, .06, 2400, 1.1, .55); bruit(a, .075, .05, 3200, 1.3, .4); },
+    /* une bulle quand la réponse arrive : une note qui monte vite */
+    bulle: a => glisse(a, 0, 'sine', 330, 880, .11, .16),
+    /* le bâillement : une voyelle douce qui descend */
+    baille: a => glisse(a, 0, 'triangle', 380, 170, 1.1, .12, 900),
+    /* le carillon des annonces : sol, puis do, deux notes de cristal */
+    carillon: a => { cloche(a, 0, 1568); cloche(a, .15, 2093); }
+  };
+  /* un son, si la personne les a activés (`force` : « Écouter » dans le menu) */
+  function son(nom, force) {
+    if (!force && REG.sons !== 'actives') return false;
+    const a = contexteSon(); if (!a || !SONS[nom]) return false;
+    try { SONS[nom](a); return true; } catch (e) { return false; }
+  }
+  /* le son des annonces : son carillon, ou le fichier de la personne, lu sur le poste */
+  const cleSon = () => cle('son');
+  function fichierSon() { try { const m = JSON.parse(localStorage.getItem(cleSon()) || 'null'); return m && m.data ? m : null; } catch (e) { return null; } }
+  function sonner(force) {
+    if (!force && REG.sons !== 'actives') return false;
+    const a = contexteSon(); if (!a) return false;
+    const f = REG.annonce === 'fichier' ? fichierSon() : null;
+    if (!f) return son('carillon', true);
+    const jouer = buf => { const src = a.createBufferSource(); src.buffer = buf; src.connect(SORTIE); src.start(); };
+    if (SON_PERSO && SON_PERSO.data === f.data) { jouer(SON_PERSO.buf); return true; }
+    try {
+      const bin = atob(f.data.slice(f.data.indexOf(',') + 1)), oct = new Uint8Array(bin.length); for (let i = 0; i < bin.length; i++) oct[i] = bin.charCodeAt(i);
+      a.decodeAudioData(oct.buffer).then(buf => { SON_PERSO = { data: f.data, buf: buf }; jouer(buf); }, () => son('carillon', true));
+    } catch (e) { return son('carillon', true); }
+    return true;
+  }
+
+  /* le son s'ouvre au premier geste de la personne (la règle des navigateurs), et se ferme avec Blue */
+  const ouvrirSon = () => { if (REG.sons === 'actives') contexteSon(); };
+  ecoute(document, 'pointerdown', ouvrirSon, true); ecoute(document, 'keydown', ouvrirSon, true);
+  NETTOYER.push(() => { if (AC) { AC.close().catch(() => {}); AC = null; } });
+
+  /* ---- l'accessoire de la saison (D4) ----
+     `accessoires: [{ image, du: '12-01', au: '01-06', x, y, largeur, devant }]` :
+     une image posée sur sa tête pendant sa période (mois-jour, l'année passe
+     d'une période à l'autre), suivant la tête qui tourne. x, y : son centre,
+     en rayons de la sphère depuis le centre de la sphère (0, -1 par défaut :
+     le sommet) ; largeur, en rayons (1 par défaut) ; devant : par-dessus les
+     pétales (vrai par défaut). Les images viennent de l'hôte (pour Blue, de son
+     propriétaire). La personne peut l'enlever dans « Personnaliser ». */
+  const ACCESSOIRES = (Array.isArray(C.accessoires) ? C.accessoires : []).filter(a => a && a.image && /^\d\d-\d\d$/.test(a.du || '') && /^\d\d-\d\d$/.test(a.au || '')).map(a => Object.assign({}, a, { img: null }));
+  let ACC_JOUR = null;
+  function accessoireDuJour() {
+    if (!ACCESSOIRES.length) return null;
+    if (ACC_JOUR && Math.abs(Date.now() - ACC_JOUR.t) < 60000) return ACC_JOUR.a;
+    const d = new Date(), md = String(d.getMonth() + 1).padStart(2, '0') + '-' + String(d.getDate()).padStart(2, '0');
+    const a = ACCESSOIRES.find(x => x.du <= x.au ? md >= x.du && md <= x.au : md >= x.du || md <= x.au) || null;
+    if (a && !a.img) { a.img = new Image(); a.img.src = a.image; }
+    ACC_JOUR = { t: Date.now(), a: a }; return a;
+  }
 
 
   /* ---- l'île ---- */
@@ -409,7 +505,7 @@
         case 'finished': this.tween('oy', [[-.3, 120, 'out'], [.03, 200, 'inOut'], [0, 160, 'back']]); this.tween('sy', [[.82, 80, 'out'], [1.18, 130, 'out'], [.88, 160, 'out'], [1, 200, 'back']]); this.tween('sx', [[1.15, 80, 'out'], [.88, 130, 'out'], [1.06, 160, 'out'], [1, 200, 'back']]); setTimeout(() => this.sparks(3), 300); this.happyUntil = t + 2.2; break;
         /* fier : il se redresse un instant, sans étincelles (le propriétaire, 18/10/2026 : « trop d'étoiles après un déplacement ») */
         case 'proud': this.tween('tilt', [[-.14, 200, 'out'], [-.14, 900, 'out'], [0, 300, 'inOut']]); this.happyUntil = t + 1.6; break;
-        case 'yawn': this.tween('sy', [[1.12, 500, 'inOut'], [1, 500, 'inOut']]); this.tween('sx', [[.94, 500, 'inOut'], [1, 500, 'inOut']]); setTimeout(() => { this.closedUntil = this.now() + 1.2; this.zz(); this.zz(); }, 700); break;
+        case 'yawn': son('baille'); this.tween('sy', [[1.12, 500, 'inOut'], [1, 500, 'inOut']]); this.tween('sx', [[.94, 500, 'inOut'], [1, 500, 'inOut']]); setTimeout(() => { this.closedUntil = this.now() + 1.2; this.zz(); this.zz(); }, 700); break;
         case 'approval': this.tween('oy', [[-.2, 150, 'out'], [0, 300, 'back']]); break;
         /* les expressions des planches du propriétaire (17/10/2026), faites avec
            ses propres yeux, sourcils et bouche, sans rien redessiner ; pas
@@ -427,7 +523,7 @@
         /* le clin d'œil : l'œil droit seul se ferme en arc */
         case 'clin': this.clinUntil = t + .5; this.clinOeil = 1; break;
         /* la bouchée : la page arrive, la bouche claque d'un coup et quelques miettes s'échappent (D1) */
-        case 'croc': delete this.tw.morph; this.morph = 0; this.bouche.o *= .15; this.chewUntil = Math.max(this.chewUntil || 0, t + .9); this.blink(); if (!calme()) this.miettes(5 + Math.round(this.bouchee * 4)); break;
+        case 'croc': son('croc'); delete this.tw.morph; this.morph = 0; this.bouche.o *= .15; this.chewUntil = Math.max(this.chewUntil || 0, t + .9); this.blink(); if (!calme()) this.miettes(5 + Math.round(this.bouchee * 4)); break;
         /* la gorgée, bouche fermée : un petit creux de la tête, et une bosse qui descend sous la bouche */
         case 'gulp': this.chewUntil = Math.max(this.chewUntil || 0, t + .8); this.gorgeeT0 = t; if (!this.tw.oy) this.tween('oy', [[.05, 90, 'out'], [0, 260, 'back']]); this.blink(); break;
         /* un fichier refusé : la bouche se ferme, lèvres serrées, et il secoue la tête */
@@ -661,6 +757,15 @@
       couche(IMG, dC);
       this.visage(ctx, R, t);
       ctx.save(); ctx.beginPath(); ctx.arc((DISQUE.x - ANCRE.x) * k, (DISQUE.y - ANCRE.y) * k, DISQUE.r * k, 0, Math.PI * 2); ctx.clip(); enveloppe(); ctx.restore();
+      /* l'accessoire de la saison (D4), sur sa tête, derrière ou devant les pétales */
+      const acc = REG.accessoire === 'porte' ? accessoireDuJour() : null;
+      const poseAcc = () => {
+        if (!acc || !prete(acc.img)) return;
+        const lg = (acc.largeur || 1) * DISQUE.r * k, h = lg * acc.img.naturalHeight / acc.img.naturalWidth;
+        const ax = (DISQUE.x - ANCRE.x + (acc.x || 0) * DISQUE.r + this.yaw * FACE.tourne * .45) * k, ay = (DISQUE.y - ANCRE.y + (acc.y == null ? -1 : acc.y) * DISQUE.r - this.pitch * FACE.hoche * .3) * k;
+        ctx.save(); ctx.translate(ax, ay); ctx.rotate((acc.angle || 0) + this.yaw * .08); ctx.drawImage(acc.img, -lg / 2, -h / 2, lg, h); ctx.restore();
+      };
+      if (acc && acc.devant === false) poseAcc();
       /* les pétales pivotent à leur base avec le mouvement, et frémissent */
       const pdx = (PETALES.cible.x - PETALES.base.x + this.yaw * FACE.tourne * .45) * k, pdy = (PETALES.cible.y - PETALES.base.y - this.pitch * FACE.hoche * .3) * k;
       ctx.save(); const px = (PETALES.base.x - ANCRE.x) * k + pdx, py = (PETALES.base.y - ANCRE.y) * k + pdy; ctx.translate(px, py);
@@ -672,6 +777,7 @@
       if (leve) ctx.translate(0, -leve * k);
       if (!fige) { const pv = this.phaseV, en = this.entrain; ctx.rotate(-s.x * .3 + s.y * .18 + this.yaw * .1 + Math.sin(pv * 2.4) * .045 + Math.sin(pv * .8) * .06 + Math.sin(t * 11) * .012 * Math.max(0, en - 1) + jeu); }
       ctx.translate(-px + pdx, -py + pdy); couche(IMG_P, dP); ctx.restore();
+      if (acc && acc.devant !== false) poseAcc();
       if (this.tint > .001) { ctx.globalAlpha = .35 * this.tint; ctx.fillStyle = tok('--blue-accent'); ctx.beginPath(); ctx.arc(0, 0, 1.16 * R, 0, Math.PI * 2); ctx.fill(); ctx.globalAlpha = 1; }
     }
     /* Les yeux sont ceux de l'image : l'iris (I) glisse sous l'anneau blanc (S)
@@ -1147,29 +1253,55 @@
   /* ---- Personnaliser (D3) ----
      Une ligne par choix que la personne peut faire ; une pastille montre la
      teinte qu'elle donne, tournée depuis les couleurs de l'image. */
+  let SON_ENTREE = null, SON_MOT = null;
   function construireReglages() {
-    const lignes = Object.keys(CHOIX).filter(libre).map(k => {
+    /* l'accessoire n'a sa ligne que pendant sa saison */
+    const lignes = Object.keys(CHOIX).filter(libre).filter(k => k !== 'accessoire' || accessoireDuJour()).map(k => {
       const n = T.reglage[k] || k, nom = v => E(T.reglage[v] || v);
-      const btns = Object.keys(CHOIX[k]).map(v => PASTILLES[k]
+      let btns = Object.keys(CHOIX[k]).map(v => PASTILLES[k]
         ? '<button type="button" class="blue-ton" data-regle="' + k + '" data-val="' + v + '" aria-label="' + nom(v) + '" title="' + nom(v) + '"></button>'
         : '<button type="button" class="blue-seg" data-regle="' + k + '" data-val="' + v + '">' + nom(v) + '</button>').join('');
+      /* l'annonce : « Écouter », et le fichier de la personne (lu sur le poste, jamais envoyé) */
+      if (k === 'annonce') btns += '<button type="button" class="blue-seg blue-ecoute" data-act="ecouter">' + E(T.ecouter) + '</button><input type="file" accept="audio/*" hidden data-son="entree"><span class="blue-regl-m" data-son="mot" aria-live="polite"></span>';
       return '<div class="blue-regl-l" role="group" aria-label="' + E(n) + '"><span class="blue-regl-n" aria-hidden="true">' + E(n) + '</span><div class="blue-regl-c">' + btns + '</div></div>';
     });
     R.regl.innerHTML = lignes.join('') + (lignes.length ? '<div class="blue-regl-p"><button type="button" class="blue-neuf" data-act="parDefaut">' + E(T.parDefaut) + '</button></div>' : '');
     /* les couleurs passent par le CSSOM : une page à la politique de styles stricte n'accepte pas d'attribut style écrit */
     R.regl.querySelectorAll('.blue-ton').forEach(b => { const P = PASTILLES[b.dataset.regle], d = CHOIX[b.dataset.regle][b.dataset.val]; b.style.setProperty('--blue-ton-c', 'rgb(' + teinteRVB(P[0], d) + ')'); b.style.setProperty('--blue-ton', 'rgb(' + teinteRVB(P[1], d) + ')'); b.style.setProperty('--blue-ton-f', 'rgb(' + teinteRVB(P[2], d) + ')'); });
+    SON_ENTREE = R.regl.querySelector('[data-son="entree"]'); SON_MOT = R.regl.querySelector('[data-son="mot"]');
+    /* le fichier choisi : un son de 400 Ko au plus, gardé dans le navigateur du poste */
+    if (SON_ENTREE) SON_ENTREE.addEventListener('change', () => {
+      const f = SON_ENTREE.files && SON_ENTREE.files[0]; SON_ENTREE.value = ''; if (!f) return;
+      if (!/^audio\//.test(f.type || '') && !/\.(mp3|wav|ogg|oga|opus|m4a|aac|flac|weba|webm)$/i.test(f.name)) { SON_MOT.textContent = T.sonInvalide; return; }
+      if (f.size > 400 * 1024) { SON_MOT.textContent = T.sonLourd; return; }
+      const lr = new FileReader();
+      lr.onload = () => {
+        try { localStorage.setItem(cleSon(), JSON.stringify({ nom: f.name, data: String(lr.result) })); } catch (e) { SON_MOT.textContent = T.sonLourd; return; }
+        SON_PERSO = null; SON_MOT.textContent = ''; marquerReglages();
+        if (REG.annonce !== 'fichier') regler({ annonce: 'fichier' }, true); else sonner(true);
+      };
+      lr.readAsDataURL(f);
+    });
     marquerReglages();
   }
-  function marquerReglages() { R.regl.querySelectorAll('[data-regle]').forEach(b => b.setAttribute('aria-pressed', REG[b.dataset.regle] === b.dataset.val ? 'true' : 'false')); }
+  function marquerReglages() {
+    R.regl.querySelectorAll('[data-regle]').forEach(b => b.setAttribute('aria-pressed', REG[b.dataset.regle] === b.dataset.val ? 'true' : 'false'));
+    /* le fichier de la personne porte son nom */
+    const b = R.regl.querySelector('[data-regle="annonce"][data-val="fichier"]'), f = fichierSon();
+    if (b) { b.textContent = f ? (f.nom.length > 18 ? f.nom.slice(0, 17) + '…' : f.nom) : T.reglage.fichier; b.title = f ? f.nom : ''; }
+  }
   /* régler : depuis le menu, ou par l'hôte (`blue.regler({ couleur: 'vert' })`) ; une valeur fixée par l'hôte ne bouge pas.
-     Le choix reste sur le poste ; Blue, content, se montre aussitôt. */
-  function regler(o) {
+     Le choix reste sur le poste ; Blue, content, se montre aussitôt. Un choix de son fait au menu s'entend (`entendre`). */
+  function regler(o, entendre) {
     let change = false;
     Object.keys(o || {}).forEach(k => { if (libre(k) && choixPermis(k, o[k]) && REG[k] !== o[k]) { REG[k] = o[k]; change = true; } });
     if (change) {
       try { localStorage.setItem(cle('reglages'), JSON.stringify(REG)); } catch (e) { }
       marquerReglages(); island.updateTargets(); island.reveiller();
       if (island.mode !== 'hidden') island.engine.emote('happy');
+      /* activer les sons, ou changer l'annonce, au menu, se fait entendre aussitôt */
+      if (entendre && o.sons === 'actives' && REG.sons === 'actives') son('bulle');
+      if (entendre && o.annonce && REG.annonce === o.annonce) sonner(true);
     }
     return Object.assign({}, REG);
   }
@@ -1236,7 +1368,10 @@
   }, true);
   R.content.addEventListener('click', e => {
     const b = e.target.closest('[data-go],[data-act],[data-href],[data-regle]'); if (!b) return; FSM.userInteracted();
-    if (b.dataset.regle) regler({ [b.dataset.regle]: b.dataset.val });
+    /* « Mon fichier… » ouvre le choix d'un son s'il n'y en a pas encore, ou s'il est déjà choisi (pour le changer) */
+    if (b.dataset.regle === 'annonce' && b.dataset.val === 'fichier' && SON_ENTREE && (!fichierSon() || REG.annonce === 'fichier')) SON_ENTREE.click();
+    else if (b.dataset.regle) regler({ [b.dataset.regle]: b.dataset.val }, true);
+    else if (b.dataset.act === 'ecouter') sonner(true);
     else if (b.dataset.act === 'parDefaut') regler(REG_DEFAUT);
     else if (b.dataset.go) { island.expand(b.dataset.go); if (b.dataset.go === 'prompt') setTimeout(() => R.input.focus(), 300); }
     else if (b.dataset.href) aller(b.dataset.href);
@@ -1287,7 +1422,7 @@
      émet déjà (`evenementFini`, filtré par `filtreFini(detail)`) */
   function terminer(msg) {
     if (island.view === 'uploading') return;
-    R.finTitle.textContent = msg || ''; island.view = 'finished'; FSM.forceHome(); island.engine.emote('finished'); FSM.after(FSM.homeDelay, 'petit');
+    R.finTitle.textContent = msg || ''; island.view = 'finished'; FSM.forceHome(); island.engine.emote('finished'); sonner(); FSM.after(FSM.homeDelay, 'petit');
   }
   if (C.evenementFini) ecoute(document, C.evenementFini, e => { const d = e.detail || {}; if (C.filtreFini && !C.filtreFini(d)) return; terminer(d.msg || d.message || ''); });
 
@@ -1412,7 +1547,7 @@
       if (!vivant()) return;
       arretable(false);
       const r = document.createElement('div'); r.className = 'blue-rep'; R.log.appendChild(r); const mots = text.split(' '); let i = 0;
-      island.engine.parle = true; island.engine.state = 'idle'; island.engine.badge = null; if (ton !== 'echec' && ton !== 'neutre') island.engine.emote('idee');
+      island.engine.parle = true; island.engine.state = 'idle'; island.engine.badge = null; if (ton !== 'echec' && ton !== 'neutre') { island.engine.emote('idee'); son('bulle'); }
       const suite = () => {
         if (!vivant()) { r.remove(); return; }
         i = Math.min(mots.length, i + 1 + Math.floor(Math.random() * 2)); r.textContent = mots.slice(0, i).join(' '); R.log.scrollTop = R.log.scrollHeight; island.engine.syllabe = island.engine.now();
@@ -1833,7 +1968,9 @@
     curseur(x, y) { island.onCursor(x, y); activite(); },
     /* Personnaliser (D3) : les choix en cours, et les changer */
     reglages() { return Object.assign({}, REG); },
-    regler: regler,
+    regler: o => regler(o),
+    /* le son des annonces (D4), si la personne a activé les sons : un rappel, un message de l'hôte */
+    sonner() { return sonner(); },
     /* le démontage : l'île, la bande d'éveil et le halo quittent la page, les
        écouteurs et minuteries de Blue s'arrêtent, et Blue.monter() peut
        reposer une île neuve (une application d'une seule page qui change de

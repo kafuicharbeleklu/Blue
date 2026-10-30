@@ -345,5 +345,6 @@
   });
   B.sur('raccourci', () => blue.ouvrir());
   B.sur('nouvelle', () => blue.nouvelle());
-  B.sur('rappel', r => blue.dire('Rappel : ' + r.texte + (r.retard ? ' (c\'était pendant mon absence)' : '') + '.'));
+  /* un rappel : son carillon (si la personne a activé les sons), puis il le dit */
+  B.sur('rappel', r => { blue.sonner(); blue.dire('Rappel : ' + r.texte + (r.retard ? ' (c\'était pendant mon absence)' : '') + '.'); });
 })();

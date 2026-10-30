@@ -128,8 +128,13 @@
   /* Personnaliser (D3) : les choix à droite ; à gauche, Blue en grand change
      sous les yeux de la personne. Une pastille est une petite sphère de la
      teinte qu'elle donne ; le choix en cours est cerclé, ou plein. */
-  .blue-regl{position:absolute;left:196px;right:12px;top:0;bottom:10px;display:flex;flex-direction:column;justify-content:center;gap:2px;padding:8px 14px;border-radius:var(--blue-rayon-carte);background:var(--blue-survol);overflow:auto}
-  .blue-regl-l{display:grid;grid-template-columns:68px minmax(0,1fr);align-items:center;gap:10px;min-height:32px}
+  .blue-regl{position:absolute;left:196px;right:12px;top:0;bottom:10px;display:flex;flex-direction:column;gap:2px;padding:8px 14px;border-radius:var(--blue-rayon-carte);background:var(--blue-survol);overflow:auto}
+  /* centré quand il y a la place, et qui défile depuis le haut quand il n'y en a plus */
+  .blue-regl>:first-child{margin-top:auto}.blue-regl>:last-child{margin-bottom:auto}
+  .blue-regl-l{display:grid;grid-template-columns:68px minmax(0,1fr);align-items:center;gap:10px;min-height:30px}
+  .blue-regl-m{flex-basis:100%;font-size:var(--blue-t11);color:var(--blue-texte)}
+  .blue-ecoute{margin-left:6px}
+  .blue-regl-m:empty{display:none}
   .blue-regl-n{font-size:var(--blue-t11);font-weight:600;line-height:1;letter-spacing:.02em;color:var(--blue-texte)}
   .blue-regl-c{display:flex;flex-wrap:wrap;align-items:center;gap:8px}
   .blue-ton{width:20px;height:20px;padding:0;border:0;border-radius:var(--blue-rond);background:radial-gradient(circle at 34% 30%,var(--blue-ton-c) 0,var(--blue-ton) 55%,var(--blue-ton-f) 100%);box-shadow:0 0 0 2px var(--blue-survol);cursor:pointer;transition:transform var(--blue-d150) var(--blue-courbe-accent),box-shadow var(--blue-d150)}

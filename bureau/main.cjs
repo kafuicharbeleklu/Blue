@@ -67,7 +67,8 @@ function creer() {
     width: LARGEUR, height: HAUTEUR, x: Math.round(wa.x + (wa.width - LARGEUR) / 2), y: wa.y,
     frame: false, transparent: true, backgroundColor: '#00000000', hasShadow: false, resizable: false, movable: false,
     minimizable: false, maximizable: false, fullscreenable: false, skipTaskbar: true, alwaysOnTop: true, show: false,
-    webPreferences: { preload: path.join(__dirname, 'preload.cjs'), contextIsolation: true, sandbox: true, nodeIntegration: false, spellcheck: false }
+    /* le carillon d'un rappel sonne sans attendre un clic dans la fenêtre (les sons restent coupés tant que la personne ne les active pas) */
+    webPreferences: { preload: path.join(__dirname, 'preload.cjs'), contextIsolation: true, sandbox: true, nodeIntegration: false, spellcheck: false, autoplayPolicy: 'no-user-gesture-required' }
   });
   win.setAlwaysOnTop(true, 'floating');
   win.setVisibleOnAllWorkspaces(true, { visibleOnFullScreen: true });

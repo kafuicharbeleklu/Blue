@@ -487,15 +487,19 @@ const chk = (c, lb, d) => { if (c) { ok++; console.log('  ✔ ' + lb); } else { 
       b.click(); const i = window.blue.ile, lignes = [...document.querySelectorAll('#blueIle .blue-regl-l')].map(l => l.querySelector('[data-regle]').dataset.regle);
       return { bouton: true, vue: i.view, lignes, presses: [...document.querySelectorAll('#blueIle [data-regle][aria-pressed="true"]')].map(x => x.dataset.val), taille: !!document.querySelector('#blueIle [data-regle="taille"]') };
     });
-    chk(menu.bouton && menu.vue === 'reglages' && menu.lignes.join() === 'couleur,petales,forme,yeux' && menu.presses.join() === 'bleu,or,rond,normaux' && !menu.taille, 'le bouton « Personnaliser » ouvre ses choix : couleur, pétales, forme, yeux (pas de taille)', menu);
+    chk(menu.bouton && menu.vue === 'reglages' && menu.lignes.join() === 'couleur,petales,forme,yeux,sons,annonce' && menu.presses.join() === 'bleu,or,rond,normaux,coupes,carillon' && !menu.taille, 'le bouton « Personnaliser » ouvre ses choix : couleur, pétales, forme, yeux, sons, annonce (pas de taille ; l\'accessoire seulement en saison)', menu);
     /* dessiné grand, d'un coup, dans une pose figée (ni clignement, ni rebond, ni souffle, ni nageoire qui bat) :
        chaque mesure ne diffère que par le choix (un clignement attrapé pendant une mesure faussait la forme des yeux) */
     const mesurer = () => perso.evaluate(() => {
-      const e = window.blue.ile.engine, c = e.c, vrai = performance.now, h = vrai.call(performance); performance.now = () => h;
+      const e = window.blue.ile.engine, c = e.c, vrai = performance.now, h = vrai.call(performance); let oeilT = []; performance.now = () => h;
       try {
         e.tw = {}; Object.assign(e, { lookX: 0, lookY: 0, yaw: 0, pitch: 0, ox: 0, oy: 0, tilt: 0, tiltW: 0, sx: 1, sy: 1, es: 1, open: 1, paupiere: 1, respire: 0, flotte: 0, physX: 0, physY: 0, mache: 0, phaseV: 0, happyUntil: 0, grinUntil: 0, closedUntil: 0, dotUntil: 0 });
         if (e.lid) e.lid.a = 0; if (e.penche) e.penche.x = e.penche.y = 0; if (e.soft) e.soft.x = e.soft.y = 0; if (e.nageoires) e.nageoires.g = e.nageoires.d = 0;
-        e.c.style.width = '348px'; e.c.style.height = '340px'; e.size = 300; e.draw();
+        /* la transformation avec laquelle chaque œil (l'anneau, puis l'iris) est posé : la même d'un moteur à l'autre, sans
+           dépendre de l'anticrénelage (sur Firefox, les taches blanches des yeux variaient d'une forme à l'autre) */
+        const ctx = e.ctx, pose = ctx.drawImage; oeilT = [];
+        ctx.drawImage = function (im) { if (arguments.length === 5 && im && (im.width === 183 || im.width === 179) && (im.height === 185 || im.height === 191)) { const m = ctx.getTransform(); oeilT.push([m.a, m.b, m.c, m.d]); } return pose.apply(this, arguments); };
+        try { e.c.style.width = '348px'; e.c.style.height = '340px'; e.size = 300; e.draw(); } finally { ctx.drawImage = pose; }
       } finally { performance.now = vrai; }
       const W = c.width, H = c.height, d = c.getContext('2d').getImageData(0, 0, W, H).data; let vert = 0, bleu = 0, jaune = 0, x0 = W, x1 = 0, y0 = H, y1 = 0;
       const blanc = new Uint8Array(W * H);
@@ -511,20 +515,22 @@ const chk = (c, lb, d) => { if (c) { ok++; console.log('  ✔ ' + lb); } else { 
       for (let k = 0; k < W * H; k++) { if (!blanc[k] || vus[k]) continue; const pile = [k]; vus[k] = 1; let n = 0, a0 = W, a1 = 0, b0 = H, b1 = 0; while (pile.length) { const j = pile.pop(), x = j % W, y = (j - x) / W; n++; if (x < a0) a0 = x; if (x > a1) a1 = x; if (y < b0) b0 = y; if (y > b1) b1 = y; for (const q of [j + 1, j - 1, j + W, j - W]) if (q >= 0 && q < W * H && blanc[q] && !vus[q]) { vus[q] = 1; pile.push(q); } } taches.push({ n, x: a0, w: a1 - a0 + 1, h: b1 - b0 + 1 }); }
       /* les deux yeux, de gauche à droite : la plus grande tache n'est pas toujours le même œil (Firefox), et les deux n'ont pas la même forme */
       const yeux = taches.sort((a, b) => b.n - a.n).slice(0, 2).sort((a, b) => a.x - b.x);
-      return { vert, bleu, jaune, rapport: +((y1 - y0) / Math.max(1, x1 - x0)).toFixed(3), oeil: yeux.reduce((a, t) => a + t.w * t.h, 0), oeilRapport: yeux.map(t => +(t.h / t.w).toFixed(3)), bs: window.blue.ile.bs.target };
+      return { vert, bleu, jaune, rapport: +((y1 - y0) / Math.max(1, x1 - x0)).toFixed(3), oeil: yeux.reduce((a, t) => a + t.w * t.h, 0), oeilT: oeilT.map(m => m.map(v => +v.toFixed(4))), bs: window.blue.ile.bs.target };
     });
     const choisir = (k, v) => perso.evaluate(([k, v]) => { const b = document.querySelector('#blueIle [data-regle="' + k + '"][data-val="' + v + '"]'); if (b) b.click(); return !!b; }, [k, v]);
     const enBleu = await mesurer(); await choisir('couleur', 'vert'); const enVert = await mesurer();
     chk(enBleu.bleu > enBleu.vert * 10 && enVert.vert > enVert.bleu * 2 && enVert.jaune > enBleu.jaune * .8, 'la couleur choisie teint son corps et son voile (ses propres calques), ses pétales gardent la leur', { enBleu, enVert });
     await choisir('forme', 'ovale'); const ovale = await mesurer(); await choisir('forme', 'large'); const large = await mesurer(); await choisir('forme', 'rond'); const rond = await mesurer();
-    const memesYeux = (a, b) => a.oeilRapport.length === 2 && b.oeilRapport.length === 2 && a.oeilRapport.every((r, i) => Math.abs(r - b.oeilRapport[i]) < .06);
+    /* les yeux posés avec la même transformation (à la translation près) : le visage n'est pas étiré */
+    const memesYeux = (a, b) => a.oeilT.length === 4 && b.oeilT.length === 4 && a.oeilT.every((m, i) => m.every((v, j) => Math.abs(v - b.oeilT[i][j]) < 1e-3));
     chk(ovale.rapport > rond.rapport * 1.06 && large.rapport < rond.rapport * .95 && memesYeux(ovale, rond) && memesYeux(large, rond) && ovale.bs === rond.bs && large.bs === rond.bs, 'ovale, il est plus haut ; large, plus large ; son visage n\'est pas étiré, et sa taille ne change pas', { ovale, large, rond });
     await choisir('yeux', 'grands'); const grands = await mesurer();
-    chk(grands.oeil > rond.oeil * 1.2, 'de grands yeux grandissent autour de leur centre', { grands: grands.oeil, normaux: rond.oeil });
+    const agrandi = grands.oeilT.length === 4 && rond.oeilT.length === 4 ? +(Math.hypot(grands.oeilT[0][0], grands.oeilT[0][1]) / Math.hypot(rond.oeilT[0][0], rond.oeilT[0][1])).toFixed(3) : 0;
+    chk(Math.abs(agrandi - 1.18) < .02, 'de grands yeux grandissent autour de leur centre', { agrandi, grands: grands.oeilT, normaux: rond.oeilT });
     /* le choix reste sur le poste : après un rechargement, il est là, et le menu le montre */
     await perso.reload({ waitUntil: 'load' }); await perso.evaluate(() => { window.blue.etats.pinned = true; window.blue.ouvrir(); }); await perso.waitForTimeout(400);
     const garde = await perso.evaluate(() => ({ reg: window.blue.reglages ? window.blue.reglages() : null, presses: [...document.querySelectorAll('#blueIle [data-regle][aria-pressed="true"]')].map(x => x.dataset.val) }));
-    chk(garde.reg && garde.reg.couleur === 'vert' && garde.reg.yeux === 'grands' && garde.presses.join() === 'vert,or,rond,grands', 'le choix reste sur le poste : rechargé, Blue le garde et le menu le montre', garde);
+    chk(garde.reg && garde.reg.couleur === 'vert' && garde.reg.yeux === 'grands' && garde.presses.join() === 'vert,or,rond,grands,coupes,carillon', 'le choix reste sur le poste : rechargé, Blue le garde et le menu le montre', garde);
     /* « Par défaut » rend le Blue de l'image ; l'hôte peut fermer le menu, ou fixer une valeur */
     const hote = await perso.evaluate(() => {
       const b = document.querySelector('#blueIle [data-act="parDefaut"]'); if (b) b.click(); const defaut = window.blue.reglages ? window.blue.reglages() : null;
@@ -537,6 +543,82 @@ const chk = (c, lb, d) => { if (c) { ok++; console.log('  ✔ ' + lb); } else { 
     });
     chk(hote.defaut && hote.defaut.couleur === 'bleu' && hote.defaut.yeux === 'normaux' && !hote.ferme.bouton && hote.ferme.reg && hote.ferme.reg.couleur === 'bleu' && hote.ferme.refuse === 'bleu' && hote.fixe.bouton && !hote.fixe.ligne && hote.fixe.reg.couleur === 'rose' && hote.fixe.refuse && hote.fixe.refuse.couleur === 'rose' && hote.fixe.refuse.forme === 'ovale', '« Par défaut » rend le Blue de l\'image ; l\'hôte ferme le menu (personnaliser: false) ou fixe une valeur, que rien ne change', hote);
     await perso.context().close();
+
+    console.log('═══ LES SONS ET L\'ACCESSOIRE DE SAISON (D4)');
+    /* un faux contexte audio : la vérification regarde ce que Blue joue et quand, sans carte son (les navigateurs sans tête de la CI n'en ont pas) */
+    const sons = await (await browser.newContext({ viewport: { width: 1440, height: 900 } })).newPage(); sons.setDefaultTimeout(8000);
+    sons.on('pageerror', e => errs.push(String(e.message).slice(0, 200)));
+    await sons.addInitScript(() => {
+      sessionStorage.setItem('atelier.blue.coucou', '1'); if (!sessionStorage.getItem('essai.d4')) { sessionStorage.setItem('essai.d4', '1'); try { localStorage.clear(); } catch (e) { } }
+      window.JOUES = [];
+      const P = v => ({ value: v, setValueAtTime(x) { this.value = x; }, linearRampToValueAtTime() { }, exponentialRampToValueAtTime() { } });
+      const N = o => Object.assign(o, { connect() { }, disconnect() { } });
+      class FauxAudio {
+        constructor() { this.currentTime = 0; this.sampleRate = 8000; this.state = 'running'; this.destination = N({}); }
+        resume() { return Promise.resolve(); } close() { return Promise.resolve(); }
+        createGain() { return N({ gain: P(1) }); }
+        createBiquadFilter() { return N({ type: 'lowpass', frequency: P(350), Q: P(1) }); }
+        createOscillator() { const o = N({ type: 'sine', frequency: P(440), start() { window.JOUES.push({ k: 'osc', type: o.type, f: Math.round(o.frequency.value) }); }, stop() { } }); return o; }
+        createBuffer(c, n, sr) { const d = new Float32Array(n); return { length: n, duration: n / sr, getChannelData: () => d }; }
+        createBufferSource() { const b = N({ buffer: null, start() { window.JOUES.push({ k: 'buf', n: b.buffer ? b.buffer.length : 0, perso: !!(b.buffer && b.buffer.perso) }); } }); return b; }
+        decodeAudioData(ab) { return Promise.resolve({ length: ab.byteLength, duration: .1, perso: true, getChannelData: () => new Float32Array(1) }); }
+      }
+      window.AudioContext = FauxAudio; window.webkitAudioContext = FauxAudio;
+    });
+    await sons.goto(BASE + 'demo/', { waitUntil: 'load' }); await sons.evaluate(() => { window.blue.etats.pinned = true; window.blue.ouvrir(); }); await sons.waitForTimeout(400);
+    /* ce que fait jouer une suite de gestes : un fichier mangé, un bâillement, une réponse, une tâche finie */
+    const gestes = () => sons.evaluate(async () => {
+      const i = window.blue.ile, e = i.engine, pause = ms => new Promise(r => setTimeout(r, ms)); window.JOUES = []; const out = {};
+      i.garder = () => {}; e.emote('croc'); out.croc = window.JOUES.splice(0);
+      e.emote('yawn'); out.baille = window.JOUES.splice(0);
+      window.blue.dire('Voici la réponse.'); const t0 = performance.now(); while (!window.JOUES.length && performance.now() - t0 < 4000) await pause(50); out.bulle = window.JOUES.splice(0);
+      await pause(300); window.blue.terminer('Le fichier est prêt.'); await pause(100); out.fini = window.JOUES.splice(0);
+      window.blue.ouvrir(); return out;
+    });
+    const muet = await gestes(), sonsCoupes = await sons.evaluate(() => { const b = document.querySelector('#blueIle [data-regle="sons"][data-val="coupes"]'); return !!b && b.getAttribute('aria-pressed') === 'true'; });
+    chk(sonsCoupes && !muet.croc.length && !muet.baille.length && !muet.bulle.length && !muet.fini.length, 'par défaut, les sons sont coupés (le menu le montre) : rien ne sonne, ni la bouchée, ni le bâillement, ni la réponse, ni une tâche finie', { sonsCoupes, muet });
+    const activer = await sons.evaluate(() => { window.blue.ile.expand('reglages'); const b = document.querySelector('#blueIle [data-regle="sons"][data-val="actives"]'); window.JOUES = []; if (b) b.click(); return { bouton: !!b, entendu: window.JOUES.splice(0) }; });
+    await sons.waitForTimeout(300);
+    const joue = await gestes();
+    const fond = l => l.filter(j => j.k === 'osc').map(j => j.f);
+    chk(activer.bouton && activer.entendu.length > 0 && joue.croc.length === 2 && joue.croc.every(j => j.k === 'buf' && j.n > 0) && joue.baille.length === 1 && joue.baille[0].type === 'triangle' && joue.bulle.length === 1 && joue.bulle[0].type === 'sine' && fond(joue.fini).includes(1568) && fond(joue.fini).includes(2093),
+      'activés au menu (une bulle le confirme) : la bouchée craque, il bâille, une réponse fait une bulle, une tâche finie sonne son carillon (sol, puis do)', { activer, joue });
+    /* son propre fichier : 400 Ko au plus, gardé sur le poste ; il remplace le carillon, « Écouter » le fait entendre */
+    const wav = n => { const b = Buffer.alloc(44 + n); b.write('RIFF', 0); b.writeUInt32LE(36 + n, 4); b.write('WAVEfmt ', 8); b.writeUInt32LE(16, 16); b.writeUInt16LE(1, 20); b.writeUInt16LE(1, 22); b.writeUInt32LE(8000, 24); b.writeUInt32LE(8000, 28); b.writeUInt16LE(1, 32); b.writeUInt16LE(8, 34); b.write('data', 36); b.writeUInt32LE(n, 40); for (let k = 0; k < n; k++) b[44 + k] = 128 + Math.round(60 * Math.sin(k / 3)); return b; };
+    const entree = sons.locator('#blueIle input[type="file"][data-son="entree"]');
+    let lourd = { mot: '', garde: true }, sonPerso = { garde: false };
+    if (await entree.count()) {
+      await entree.setInputFiles({ name: 'gros.wav', mimeType: 'audio/wav', buffer: wav(500 * 1024) }); await sons.waitForTimeout(300);
+      lourd = await sons.evaluate(() => ({ mot: document.querySelector('#blueIle [data-son="mot"]').textContent, garde: !!localStorage.getItem('atelier.blue.son') }));
+      await sons.evaluate(() => { window.JOUES = []; });
+      await entree.setInputFiles({ name: 'ding.wav', mimeType: 'audio/wav', buffer: wav(800) }); await sons.waitForTimeout(400);
+      sonPerso = await sons.evaluate(async () => {
+        const apercu = window.JOUES.splice(0), m = JSON.parse(localStorage.getItem('atelier.blue.son') || 'null');
+        window.blue.terminer('Encore une.'); await new Promise(r => setTimeout(r, 200)); const fini = window.JOUES.splice(0);
+        return { garde: !!(m && m.nom === 'ding.wav' && /^data:audio\//.test(m.data)), annonce: window.blue.reglages().annonce, apercu, fini, nom: (document.querySelector('#blueIle [data-regle="annonce"][data-val="fichier"]') || {}).textContent };
+      });
+    }
+    chk(/lourd/.test(lourd.mot) && !lourd.garde && sonPerso.garde && sonPerso.annonce === 'fichier' && sonPerso.apercu.some(j => j.perso) && sonPerso.fini.length === 1 && sonPerso.fini[0].perso && sonPerso.nom === 'ding.wav',
+      'son propre son : un fichier trop lourd est refusé ; un son choisi est gardé sur le poste, s\'entend, porte son nom et remplace le carillon', { lourd, sonPerso });
+    /* l'accessoire de la saison : une image de l'hôte posée sur sa tête pendant sa période, que la personne peut enlever */
+    const accessoire = await sons.evaluate(async () => {
+      const c = document.createElement('canvas'); c.width = 60; c.height = 30; const x = c.getContext('2d'); x.fillStyle = '#FF00FF'; x.fillRect(0, 0, 60, 30);
+      const image = c.toDataURL(), d = new Date(), md = String(d.getMonth() + 1).padStart(2, '0') + '-' + String(d.getDate()).padStart(2, '0');
+      const ailleurs = md === '06-15' ? '07-15' : '06-15', pause = ms => new Promise(r => setTimeout(r, ms));
+      const magenta = () => {
+        const e = window.blue.ile.engine, cv = e.c, vrai = performance.now, h = vrai.call(performance); performance.now = () => h;
+        try { e.tw = {}; Object.assign(e, { lookX: 0, lookY: 0, yaw: 0, pitch: 0, ox: 0, oy: 0, tilt: 0, sx: 1, sy: 1 }); cv.style.width = '348px'; cv.style.height = '340px'; e.size = 300; e.draw(); } finally { performance.now = vrai; }
+        const p = cv.getContext('2d').getImageData(0, 0, cv.width, cv.height).data; let n = 0; for (let k = 0; k < p.length; k += 4) if (p[k] > 200 && p[k + 1] < 70 && p[k + 2] > 200 && p[k + 3] > 200) n++; return n;
+      };
+      const monter = (du, au) => { window.blue.detruire(); window.blue = Blue.monter({ cle: 'essai.d4' + du, assets: '../assets/', coucou: false, accessoires: [{ image, du, au }] }); window.blue.etats.pinned = true; window.blue.ile.expand('reglages'); };
+      monter(md, md); await pause(400);
+      const ligne = !!document.querySelector('#blueIle [data-regle="accessoire"]'), porte = magenta();
+      const b = document.querySelector('#blueIle [data-regle="accessoire"][data-val="enleve"]'); if (b) b.click(); await pause(100); const enleve = magenta();
+      monter(ailleurs, ailleurs); await pause(400);
+      return { ligne, porte, enleve, horsSaison: magenta(), ligneHors: !!document.querySelector('#blueIle [data-regle="accessoire"]') };
+    });
+    chk(accessoire.ligne && accessoire.porte > 200 && accessoire.enleve < 20 && accessoire.horsSaison < 20 && !accessoire.ligneHors, 'l\'accessoire de la saison se pose sur sa tête pendant sa période, s\'enlève au menu, et n\'est rien hors saison', accessoire);
+    await sons.context().close();
 
     console.log('═══ LE CONTEXTE : LE SOIR, LE RETOUR (horloge simulée)');
     /* le soir, il s'endort après 45 s sans geste ; l'après-midi, il est encore éveillé */
