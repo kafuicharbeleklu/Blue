@@ -14,7 +14,7 @@ UI text, comments and identifiers are in **French**, like the owner's other proj
 
 ```
 node serveur.js            # http://localhost:8094/demo/ ; zero dependency; relays /__blue/ia if a key exists
-npm install ; npm run verif   # Playwright + installed Chrome: 60 checks on the demo, verif/essai.html and the relay; `node verif/mesures.cjs [dir]` measures the cost (hidden idle, drawing) and writes a frozen render to compare versions; `npm run corpus` replays `verif/corpus.json` (questions with their expected route) on the demo and fails under 90 %
+npm install ; npm run verif   # Playwright + installed Chrome: 61 checks on the demo, verif/essai.html and the relay; `node verif/mesures.cjs [dir]` measures the cost (hidden idle, drawing) and writes a frozen render to compare versions; `npm run corpus` replays `verif/corpus.json` (questions with their expected route) on the demo and fails under 90 %
 ```
 
 Without `npm install`, point Node at another Playwright: `NODE_PATH=<…>/node_modules node verif/verif.cjs`. The check starts its own servers on 8095 and 8096 (the second one against a fake AI service) and launches installed Google Chrome; `BLUE_NAVIGATEUR=chromium|firefox|webkit|edge` picks another engine. CI (`.github/workflows/verif.yml`) runs it on Chromium, Firefox and WebKit. Each new check must fail on the code before the fix (run it against the previous commit in a copy) and must end in a ✘, never hang: pages get `setDefaultTimeout`.

@@ -761,18 +761,21 @@
         d.animate([{ transform: 'translate(0,0) scale(1) rotate(0)', opacity: 1 }, { transform: 'translate(' + (m.x - x) * .5 + 'px,' + ((m.y - y) * .5 - 40) + 'px) scale(.8) rotate(-12deg)', opacity: 1, offset: .55 }, { transform: 'translate(' + (m.x - x) + 'px,' + (m.y - y) + 'px) scale(.15) rotate(-20deg)', opacity: .2 }], { duration: 480, easing: 'cubic-bezier(.5,0,.6,1)' }).onfinish = () => d.remove();
       }
       this.fileOver = false; this.file = f; R.upName.textContent = f.name; R.chName.textContent = f.name; this.engine.emote('gulp');
-      setTimeout(() => { this.engine.setMorph(0); this.engine.emote('happy'); this.progress = 0; this.view = 'uploading'; this.updateTargets(); this.render(); this.garder(f); }, 900);
+      setTimeout(() => { if (this.file !== f) return; this.engine.setMorph(0); this.engine.emote('happy'); this.progress = 0; this.view = 'uploading'; this.updateTargets(); this.render(); this.garder(f); }, 900);
     },
     /* il le garde sur le poste pendant que la barre avance ; l'import le lit */
     garder(f) {
       const t0 = performance.now(), dur = calme() ? 200 : 1100; let fini = false, ok = true;
       Promise.resolve(D && D.recevoir ? D.recevoir(f) : null).then(() => { fini = true; }, () => { fini = true; ok = false; });
+      /* un fichier écarté pendant qu'il le garde (discardDrop, un autre dépôt) : la suite ne le ramène pas */
+      const garde = () => this.file === f && this.view === 'uploading';
       const tick = () => {
+        if (!garde()) return;
         const p = Math.min(clamp((performance.now() - t0) / dur, 0, 1), fini ? 1 : .92); this.progress = p;
         R.upFill.style.width = (p * 100) + '%'; R.upGlow.style.left = 'max(0px, calc(' + (p * 100) + '% - 14px))'; R.upGlow.style.opacity = p > .01 && p < .999 ? '1' : '0'; R.upPct.textContent = p >= .999 ? '' : Math.round(p * 100) + ' %';
         if (p >= .999) R.upName.textContent = '✓ ' + f.name; this.updateTargets();
         if (p < 1) requestAnimationFrame(tick);
-        else setTimeout(() => { if (ok) { this.view = 'choose'; this.updateTargets(); this.render(); } else { this.file = null; note(T.depotEchec); } }, 600);
+        else setTimeout(() => { if (!garde()) return; if (ok) { this.view = 'choose'; this.updateTargets(); this.render(); } else { this.file = null; note(T.depotEchec); } }, 600);
       };
       tick();
     },
