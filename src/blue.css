@@ -141,9 +141,12 @@
   .blue-regl-m:empty{display:none}
   .blue-regl-n{font-size:var(--blue-t11);font-weight:600;line-height:1;letter-spacing:.02em;color:var(--blue-texte)}
   .blue-regl-c{display:flex;flex-wrap:wrap;align-items:center;gap:8px}
-  .blue-ton{width:20px;height:20px;padding:0;border:0;border-radius:var(--blue-rond);background:radial-gradient(circle at 34% 30%,var(--blue-ton-c) 0,var(--blue-ton) 55%,var(--blue-ton-f) 100%);box-shadow:0 0 0 2px var(--blue-survol);cursor:pointer;transition:transform var(--blue-d150) var(--blue-courbe-accent),box-shadow var(--blue-d150)}
-  .blue-ton:hover{transform:scale(1.12)}
-  .blue-ton[aria-pressed="true"]{box-shadow:0 0 0 2px var(--blue-survol),0 0 0 3.5px var(--blue-texte-fort)}
+  .blue-regl-c:has(.blue-ton){gap:10px}
+  /* les pastilles (le propriétaire, 31/10/2026 : « un peu plus petit, avec un autre style ») : plates, et la couleur
+     choisie porte un point blanc au centre, sans anneau qui l'agrandit */
+  .blue-ton{position:relative;width:16px;height:16px;padding:0;border:0;border-radius:var(--blue-rond);background:var(--blue-ton);box-shadow:inset 0 0 0 1px rgba(255,255,255,.2);cursor:pointer;transition:transform var(--blue-d150) var(--blue-courbe-accent)}
+  .blue-ton:hover{transform:scale(1.15)}
+  .blue-ton[aria-pressed="true"]::after{content:"";position:absolute;inset:5px;border-radius:var(--blue-rond);background:#fff;box-shadow:0 0 2px rgba(0,0,0,.35)}
   .blue-seg{height:26px;padding:0 10px;border:1px solid var(--blue-ligne);border-radius:var(--blue-rayon);background:var(--blue-fond);color:var(--blue-texte);font-family:inherit;font-size:var(--blue-t12);font-weight:500;line-height:1;cursor:pointer;transition:background var(--blue-d100),border-color var(--blue-d100),color var(--blue-d100)}
   .blue-seg:hover{border-color:var(--blue-accent);color:var(--blue-texte-fort)}
   .blue-seg[aria-pressed="true"]{background:var(--blue-accent);border-color:var(--blue-accent);color:var(--blue-sur-accent)}
