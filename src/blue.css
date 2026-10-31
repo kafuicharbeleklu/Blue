@@ -130,11 +130,13 @@
   .blue-plan .blue-coche.en-cours{animation:bluePlanEnCours 1s ease-in-out infinite}
   .blue-plan .blue-coche.rate{color:var(--blue-erreur)}
   /* Personnaliser (D3) : les choix à droite ; à gauche, Blue en grand change
-     sous les yeux de la personne. Une pastille est une petite sphère de la
-     teinte qu'elle donne ; le choix en cours est cerclé, ou plein. */
+     sous les yeux de la personne. Une pastille montre la couleur qu'elle
+     donne ; le choix en cours est plein. */
   .blue-regl{position:absolute;left:196px;right:12px;top:0;bottom:10px;display:flex;flex-direction:column;gap:2px;padding:8px 14px;border-radius:var(--blue-rayon-carte);background:var(--blue-survol);overflow:auto}
-  /* centré quand il y a la place, et qui défile depuis le haut quand il n'y en a plus */
-  .blue-regl>:first-child{margin-top:auto}.blue-regl>:last-child{margin-bottom:auto}
+  /* les choix centrés quand il y a la place, et qui défilent depuis le haut quand il n'y en a plus ; « Par défaut »
+     en bas du panneau (le propriétaire, 31/10/2026 : « le bouton par défaut en bas ») */
+  .blue-regl>:first-child{margin-top:auto}.blue-regl>:nth-last-child(2){margin-bottom:auto}
+  .blue-regl>.blue-regl-p{margin:0;padding-top:8px}
   .blue-regl-l{display:grid;grid-template-columns:68px minmax(0,1fr);align-items:center;gap:10px;min-height:30px}
   .blue-regl-m{flex-basis:100%;font-size:var(--blue-t11);color:var(--blue-texte)}
   .blue-ecoute{margin-left:6px}

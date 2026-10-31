@@ -182,7 +182,7 @@ Le personnage, lui, se règle dans « Personnaliser » (le bouton à deux curseu
 | `voix` | `muette` (par défaut), `haute` : il lit ses réponses à voix haute, avec une voix française du poste, et sa bouche s'ouvre sur les mots ; une voix distante (qui enverrait le texte à un service) n'est jamais prise, et la ligne n'apparaît que si le poste a une voix. Une nouvelle question, « Arrêter » ou l'île repliée le font taire. |
 | `accessoire` | `porte`, `enleve` : la ligne n'apparaît que pendant la saison d'un accessoire. |
 
-« Par défaut » rend le Blue de l'image et ses sons. Ni sa taille, ni sa forme, ni ses yeux ne se règlent ; il parle français, et vouvoie toujours. Une application fixe une valeur (`personnaliser: { couleur: 'vert' }` : la ligne quitte le menu, et ni la personne ni `regler()` ne la change) ou ferme le menu (`personnaliser: false`).
+« Par défaut », en bas du panneau, rend le Blue de l'image et ses sons. Ni sa taille, ni sa forme, ni ses yeux ne se règlent ; il parle français, et vouvoie toujours. Une application fixe une valeur (`personnaliser: { couleur: 'vert' }` : la ligne quitte le menu, et ni la personne ni `regler()` ne la change) ou ferme le menu (`personnaliser: false`).
 
 ### L'IA
 
