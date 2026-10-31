@@ -11,7 +11,9 @@
    remplacer, mettre à la corbeille, chacun après sa carte), les chemins qui
    sortent des dossiers permis (refusés), les rappels (programmés, puis la
    notification et Blue qui le dit), ouvrir une destination de la
-   configuration (et pas une autre). */
+   configuration (et pas une autre), l'agenda du poste (le lecteur .ics seul,
+   puis les questions, sans rien envoyer), les applications permises (après
+   leur carte, et pas une autre). */
 const path = require('path');
 const fs = require('fs');
 const os = require('os');
@@ -61,11 +63,53 @@ const faux = http.createServer((rq, rs) => {
   });
 });
 
+/* un agenda d'essai pour le lecteur .ics : des fuseaux (Paris, un nom Windows, UTC), des jours entiers, une alarme,
+   des répétitions (par semaine avec une date retirée et une occurrence déplacée, le 2e mardi du mois, le dernier jour
+   du mois, par an, un nombre, une date de fin), un événement annulé */
+const ICS_ESSAI = ['BEGIN:VCALENDAR', 'VERSION:2.0',
+  'BEGIN:VEVENT', 'UID:u1', 'DTSTART;TZID=Europe/Paris:20261103T093000', 'DTEND;TZID=Europe/Paris:20261103T103000', 'SUMMARY:Réunion d\'équipe', 'LOCATION:Salle B\\, 2e étage', 'BEGIN:VALARM', 'ACTION:DISPLAY', 'SUMMARY:Ceci est une alarme', 'TRIGGER:-PT15M', 'END:VALARM', 'END:VEVENT',
+  'BEGIN:VEVENT', 'UID:w1', 'DTSTART;TZID="Romance Standard Time":20261103T140000', 'DTEND;TZID="Romance Standard Time":20261103T143000', 'SUMMARY:Dentiste', 'END:VEVENT',
+  'BEGIN:VEVENT', 'UID:z1', 'DTSTART:20261103T170000Z', 'DURATION:PT1H', 'SUMMARY:Appel avec Lomé', 'END:VEVENT',
+  'BEGIN:VEVENT', 'UID:c1', 'DTSTART;VALUE=DATE:20261102', 'DTEND;VALUE=DATE:20261105', 'SUMMARY:Congés', 'END:VEVENT',
+  'BEGIN:VEVENT', 'UID:h1', 'DTSTART;TZID=Europe/Paris:20261005T090000', 'DTEND;TZID=Europe/Paris:20261005T091500', 'RRULE:FREQ=WEEKLY;BYDAY=MO,TH', 'EXDATE;TZID=Europe/Paris:20261105T090000', 'SUMMARY:Point du matin', 'END:VEVENT',
+  'BEGIN:VEVENT', 'UID:h1', 'RECURRENCE-ID;TZID=Europe/Paris:20261109T090000', 'DTSTART;TZID=Europe/Paris:20261109T110000', 'DTEND;TZID=Europe/Paris:20261109T111500', 'SUMMARY:Point du matin (décalé)', 'END:VEVENT',
+  'BEGIN:VEVENT', 'UID:m1', 'DTSTART;TZID=Europe/Paris:20260113T180000', 'DTEND;TZID=Europe/Paris:20260113T190000', 'RRULE:FREQ=MONTHLY;BYDAY=2TU', 'SUMMARY:Club de lecture', 'END:VEVENT',
+  'BEGIN:VEVENT', 'UID:y1', 'DTSTART;VALUE=DATE:20200310', 'RRULE:FREQ=YEARLY', 'SUMMARY:Fête de Marie', 'END:VEVENT',
+  'BEGIN:VEVENT', 'UID:d1', 'DTSTART;TZID=Europe/Paris:20261101T080000', 'RRULE:FREQ=DAILY;COUNT=3', 'SUMMARY:Cure', 'END:VEVENT',
+  'BEGIN:VEVENT', 'UID:d2', 'DTSTART;TZID=Europe/Paris:20261028T120000', 'RRULE:FREQ=DAILY;INTERVAL=2;UNTIL=20261103T110000Z', 'SUMMARY:Un jour sur deux', 'END:VEVENT',
+  'BEGIN:VEVENT', 'UID:x1', 'DTSTART;TZID=Europe/Paris:20261103T160000', 'SUMMARY:Annulé', 'STATUS:CANCELLED', 'END:VEVENT',
+  'BEGIN:VEVENT', 'UID:b1', 'DTSTART;TZID=Europe/Paris:20261130T100000', 'RRULE:FREQ=MONTHLY;BYMONTHDAY=-1;COUNT=2', 'SUMMARY:Bilan du mois', 'END:VEVENT',
+  'END:VCALENDAR'].join('\r\n');
+
 (async () => {
   await new Promise(r => faux.listen(0, '127.0.0.1', r));
+  console.log('═══ L\'AGENDA : LE LECTEUR .ICS (dans Node seul)');
+  let A = null; try { A = require(path.join(__dirname, '..', 'bureau', 'agenda.cjs')); } catch (e) { }
+  if (!A) chk(false, 'le lecteur .ics (bureau/agenda.cjs) est là');
+  else {
+    const evts = A.lire(ICS_ESSAI), U = Date.UTC;
+    const de = (titre, l) => l.filter(o => o.titre === titre).map(o => o.debut);
+    /* des événements uniques : l'heure de Paris, un nom de fuseau Windows, l'UTC et sa durée, des jours entiers ; l'alarme et l'annulé ne comptent pas */
+    const n1 = A.entre(evts, U(2026, 10, 1), U(2026, 10, 6)), reunion = n1.find(o => o.titre === 'Réunion d\'équipe'), conges = n1.find(o => o.titre === 'Congés'), appel = n1.find(o => o.titre === 'Appel avec Lomé');
+    chk(evts.length === 12 && reunion && reunion.debut === U(2026, 10, 3, 8, 30) && reunion.fin === U(2026, 10, 3, 9, 30) && reunion.lieu === 'Salle B, 2e étage' && de('Dentiste', n1)[0] === U(2026, 10, 3, 13) && appel && appel.debut === U(2026, 10, 3, 17) && appel.fin === U(2026, 10, 3, 18)
+      && conges && conges.journee && conges.debut === new Date(2026, 10, 2).getTime() && conges.fin === new Date(2026, 10, 5).getTime() && !n1.some(o => /Annulé|alarme/.test(o.titre)),
+      'le lecteur .ics : l\'heure de Paris, un fuseau au nom Windows, l\'UTC et sa durée, les jours entiers ; l\'alarme et l\'événement annulé n\'y sont pas', n1.map(o => [o.titre, new Date(o.debut).toISOString()]));
+    /* les répétitions : par semaine, à 9 h de Paris avant et après le changement d'heure, sans la date retirée, l'occurrence déplacée à sa place ; un nombre ; une date de fin comprise */
+    const n2 = A.entre(evts, U(2026, 9, 19), U(2026, 10, 12)), point = de('Point du matin', n2);
+    chk(point.includes(U(2026, 9, 22, 7)) && point.includes(U(2026, 9, 26, 8)) && !point.includes(U(2026, 10, 5, 8)) && !point.includes(U(2026, 10, 9, 8)) && de('Point du matin (décalé)', n2)[0] === U(2026, 10, 9, 10)
+      && de('Cure', n2).join() === [U(2026, 10, 1, 7), U(2026, 10, 2, 7), U(2026, 10, 3, 7)].join() && de('Un jour sur deux', n2).join() === [U(2026, 9, 28, 11), U(2026, 9, 30, 11), U(2026, 10, 1, 11), U(2026, 10, 3, 11)].join(),
+      'les répétitions : chaque lundi et jeudi à 9 h, changement d\'heure compris, sans la date retirée, l\'occurrence déplacée à sa place ; trois fois (COUNT) ; un jour sur deux jusqu\'à sa date de fin', { point: point.map(t => new Date(t).toISOString()), cure: de('Cure', n2).length, deux: de('Un jour sur deux', n2).length });
+    /* le 2e mardi du mois, le dernier jour du mois (deux fois), une fête chaque année */
+    const n3 = A.entre(evts, U(2026, 11, 1), U(2027, 3, 1)), marie = n3.find(o => o.titre === 'Fête de Marie');
+    chk(de('Club de lecture', n3).join() === [U(2026, 11, 8, 17), U(2027, 0, 12, 17), U(2027, 1, 9, 17), U(2027, 2, 9, 17)].join() && de('Bilan du mois', n3).join() === String(U(2026, 11, 31, 9)) && marie && marie.journee && marie.debut === new Date(2027, 2, 10).getTime(),
+      'le 2e mardi de chaque mois, le dernier jour du mois deux fois seulement, une fête chaque année', { club: de('Club de lecture', n3).map(t => new Date(t).toISOString()), bilan: de('Bilan du mois', n3).length, marie: !!marie });
+  }
   const tmp = fs.mkdtempSync(path.join(os.tmpdir(), 'blue-bureau-')), donnees = path.join(tmp, 'donnees'), docs = path.join(tmp, 'Documents');
   fs.mkdirSync(donnees); fs.mkdirSync(docs);
-  fs.writeFileSync(path.join(donnees, 'blue.json'), JSON.stringify({ destinations: [{ libelle: 'Wazuh', cible: 'https://wazuh.exemple', mots: 'wazuh securite' }], ia: { url: 'http://127.0.0.1:' + faux.address().port + '/v1/chat/completions', modeles: ['llama3.2'] } }));
+  /* la configuration : une destination, l'IA du poste (sans clé), deux applications ; `reglage(o)` en change une partie (l'agenda) */
+  const BASE = { destinations: [{ libelle: 'Wazuh', cible: 'https://wazuh.exemple', mots: 'wazuh securite' }], ia: { url: 'http://127.0.0.1:' + faux.address().port + '/v1/chat/completions', modeles: ['llama3.2'] }, applications: [{ nom: 'Calculatrice', mots: 'calculatrice calculette', lancer: 'calc' }, { nom: 'Word', mots: 'word', lancer: 'winword' }] };
+  const reglage = o => fs.writeFileSync(path.join(donnees, 'blue.json'), JSON.stringify(Object.assign({}, BASE, o || {})));
+  reglage();
   fs.writeFileSync(path.join(tmp, 'secret.txt'), 'hors du dossier permis');
   fs.writeFileSync(path.join(docs, 'existant.txt'), 'une ligne\n');
   const app = await pw._electron.launch({ executablePath: electron, args: ['--no-sandbox', path.join(__dirname, '..', 'bureau')], env: Object.assign({}, process.env, { BLUE_BUREAU_DONNEES: donnees, BLUE_BUREAU_RACINES: docs, BLUE_BUREAU_ESSAI: '1', BLUE_IA_CLE: '', BLUE_IA_URL: '', BLUE_IA_MODELES: '', HOME: tmp, USERPROFILE: tmp }) });
@@ -279,6 +323,51 @@ const faux = http.createServer((rq, rs) => {
     const apresNon = recus.length; r = await dire('Quelle est la capitale du Pérou ?');
     const suivante = recus.slice(apresNon).join('\n');
     chk(/pour le résumer/.test(rResume) && nonP && apresNon === avantNon && recus.length > apresNon && !/dentiste|vitale/.test(suivante), '« Annuler » : rien ne part ; et la question suivante part sans le texte copié ni son explication', { rResume, nonP, envois: apresNon - avantNon, fuite: /dentiste|vitale/.test(suivante) });
+
+    console.log('═══ L\'AGENDA DU POSTE');
+    {
+      /* un agenda posé dans Documents, demain : une réunion, un anniversaire (jour entier), un rendez-vous annulé */
+      const jour = n => { const d = new Date(); d.setDate(d.getDate() + n); return d.getFullYear() + String(d.getMonth() + 1).padStart(2, '0') + String(d.getDate()).padStart(2, '0'); };
+      const ics = (evts) => ['BEGIN:VCALENDAR', 'VERSION:2.0'].concat(...evts.map(e => ['BEGIN:VEVENT'].concat(e, ['END:VEVENT'])), ['END:VCALENDAR']).join('\r\n');
+      fs.writeFileSync(f('agenda.ics'), ics([
+        ['UID:a1', 'DTSTART:' + jour(1) + 'T093000', 'DTEND:' + jour(1) + 'T103000', 'SUMMARY:Réunion d\'équipe', 'LOCATION:Salle B'],
+        ['UID:a2', 'DTSTART;VALUE=DATE:' + jour(1), 'DTEND;VALUE=DATE:' + jour(2), 'SUMMARY:Anniversaire de Paul'],
+        ['UID:a3', 'DTSTART:' + jour(1) + 'T160000', 'SUMMARY:Rendez-vous annulé', 'STATUS:CANCELLED']]));
+      const avantAgenda = recus.length;
+      r = await dire('Qu\'est-ce que j\'ai demain ?');
+      chk(/^Demain, \S+ \S+ \S+ : toute la journée, Anniversaire de Paul ; 09:30 à 10:30, Réunion d'équipe \(Salle B\)\./.test(r) && !/annulé/.test(r), '« qu\'est-ce que j\'ai demain ? » : l\'agenda posé dans Documents, la journée entière d\'abord, puis les heures ; pas l\'annulé', r);
+      const libre10 = await dire('Suis-je libre demain à 10h ?'), libre15 = await dire('Est-ce que je suis libre demain à 15h ?');
+      chk(/^Non : demain à 10:00, vous avez Réunion d'équipe \(09:30 à 10:30\)/.test(libre10) && /^Oui, vous êtes libre demain à 15:00/.test(libre15), '« suis-je libre demain à 10h ? » : non, la réunion ; à 15h : oui', { libre10, libre15 });
+      r = await dire('Quel est mon prochain rendez-vous ?');
+      const rappeler = await page.evaluate(() => [...document.querySelectorAll('#blueIle .blue-rep:last-child [data-demander]')].map(b => b.dataset.demander));
+      chk(/^Votre prochain rendez-vous : demain à 09:30, Réunion d'équipe \(Salle B\)/.test(r) && rappeler[0] === 'Rappelle-moi demain à 9h15 de Réunion d\'équipe', 'son prochain rendez-vous, et « Me le rappeler » un quart d\'heure avant, qui passe par la carte du rappel', { r, rappeler });
+      r = await dire('Ajoute un rendez-vous demain à 10h chez le coiffeur');
+      const agendaApres = fs.readFileSync(f('agenda.ics'), 'utf8');
+      chk(/je ne l'écris pas/.test(r) && !/coiffeur/.test(agendaApres), 'il lit l\'agenda, il ne l\'écrit pas : il le dit, et propose un rappel', r);
+      const fenetre = await page.evaluate(async () => { try { await window.bureau.agenda.lire(0, 1e15); return 'accepté'; } catch (e) { return 'refusé'; } });
+      chk(recus.length === avantAgenda && !recus.some(x => /Réunion d|Anniversaire de Paul|Salle B/.test(x)) && fenetre === 'refusé', 'rien de l\'agenda ne part vers l\'IA (ni les questions, ni les événements) ; une période de plus de 62 jours est refusée par le processus principal', { envois: recus.length - avantAgenda, fenetre });
+      /* un agenda donné dans les réglages remplace ceux de Documents ; un agenda introuvable est dit */
+      fs.writeFileSync(path.join(tmp, 'perso.ics'), ics([['UID:p1', 'DTSTART:' + jour(1) + 'T180000', 'DTEND:' + jour(1) + 'T190000', 'SUMMARY:Cours de piano']]));
+      reglage({ agenda: [path.join(tmp, 'perso.ics')] });
+      const perso = await dire('Qu\'est-ce que j\'ai demain ?');
+      reglage({ agenda: [path.join(tmp, 'absent.ics')] });
+      const absent = await dire('Qu\'est-ce que j\'ai demain ?');
+      reglage();
+      chk(/18:00 à 19:00, Cours de piano/.test(perso) && !/Réunion/.test(perso) && /Je ne trouve aucun agenda/.test(absent), 'un agenda donné dans les réglages (« agenda ») remplace ceux de Documents ; introuvable, il le dit', { perso, absent });
+    }
+
+    console.log('═══ LES APPLICATIONS PERMISES');
+    const rApp = await dire('Ouvre la calculatrice');
+    const avantLancer = await app.evaluate(() => (global.blueEtat.lances || []).slice());
+    const carteApp = await page.evaluate(() => { const c = [...document.querySelectorAll('#blueIle .blue-carte')].pop(); return c ? c.textContent : ''; });
+    r = await confirmer();
+    const lancees = await app.evaluate(() => (global.blueEtat.lances || []).slice());
+    chk(/J'ouvre cette application/.test(rApp) && /Calculatrice/.test(carteApp) && !avantLancer.length && lancees.join() === 'Calculatrice' && /Calculatrice s'ouvre/.test(r), '« ouvre la calculatrice » : une carte d\'abord, rien n\'est lancé ; après « Ouvrir », le processus principal la lance', { rApp, carteApp, avantLancer, lancees, r });
+    const liste = await dire('Quelles applications peux-tu ouvrir ?'), autreApp = await dire('Lance l\'application Photoshop');
+    chk(/Je peux ouvrir : Calculatrice, Word/.test(liste) && /Je ne peux ouvrir que les applications permises/.test(autreApp), 'il dit les applications permises ; une autre n\'est pas lancée', { liste, autreApp });
+    const pont = await page.evaluate(async () => { const out = []; for (const [i, nom] of [[0, 'Word'], [7, 'Calculatrice'], [0, 'notepad']]) { try { await window.bureau.applications.lancer(i, nom); out.push('accepté'); } catch (e) { out.push('refusé'); } } return out; });
+    const toujours = await app.evaluate(() => (global.blueEtat.lances || []).slice());
+    chk(pont.every(x => x === 'refusé') && toujours.join() === 'Calculatrice', 'le processus principal refuse une application hors des réglages, ou dont le numéro et le nom ne vont pas ensemble', { pont, toujours });
 
     console.log('═══ OUVRIR');
     r = await dire('Ouvre Wazuh');

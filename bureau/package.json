@@ -23,6 +23,7 @@
     },
     "files": [
       "main.cjs",
+      "agenda.cjs",
       "preload.cjs",
       "page.html",
       "page.css",

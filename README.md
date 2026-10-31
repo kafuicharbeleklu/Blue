@@ -215,7 +215,9 @@ Pour un installateur (Windows `.exe`, macOS `.dmg`, Linux `.AppImage`) : `npm ru
 
 Ce qu'il y sait faire, toujours après votre « Confirmer » pour ce qui écrit :
 
-- **ouvrir** vos applications et vos sites : « ouvre Wazuh » ;
+- **ouvrir** vos sites et vos destinations : « ouvre Wazuh » ;
+- **lancer une application** permise : « ouvre la calculatrice », « lance Word », « ouvre le bloc-notes », toujours après une carte ; « quelles applications peux-tu ouvrir ? ». Une liste est offerte selon le système (sous Windows : Calculatrice, Bloc-notes, Explorateur, Paint, Word, Excel, PowerPoint, Outlook), que vous changez dans les réglages (`applications`) ; une application absente du poste est dite introuvable ;
+- **votre agenda**, sur le poste : « qu'est-ce que j'ai demain ? », « mon agenda cette semaine », « mes rendez-vous lundi », « qu'est-ce que j'ai le 12 novembre ? », « ma prochaine réunion » (avec « Me le rappeler » un quart d'heure avant), « suis-je libre demain à 15h ? ». Il lit les fichiers `.ics` exportés d'Outlook, de Google Agenda ou de Calendrier, posés dans Documents ou donnés dans les réglages (`agenda`) : les fuseaux, les journées entières et les répétitions courantes ; rien ne part, et il ne l'écrit pas ;
 - **vos fichiers**, seulement dans les dossiers permis (Documents par défaut) : « mes fichiers », « lis notes.txt », « crée un fichier notes.txt avec du pain », « ajoute du lait à notes.txt », « remplace pain par riz dans notes.txt », « ouvre notes.txt », « renomme notes.txt en courses.txt », « range notes.txt dans Archives », « supprime notes.txt » (à la corbeille, jamais effacé ; une modification garde l'ancienne version) ; avec l'IA, des demandes plus libres : « range toutes mes factures dans un nouveau dossier Mars », « mets a.txt et b.txt dans Archives » (l'IA ne reçoit que des étiquettes, FICHIER_1, DOSSIER_1, jamais un nom ni un contenu ; une seule carte pour plusieurs fichiers) ;
 - **des rappels** : « rappelle-moi dans 10 minutes de faire une pause », « à 15h30 », « demain à 9h », et ceux qui reviennent : « tous les lundis à 9h », « chaque jour à 18h30 », « en semaine à 8h », « le week-end à 10h » ; une notification du système à l'heure, même Blue caché ; « mes rappels », « annule le rappel » ;
 - **chercher dans vos fichiers** : « dans quel fichier j'ai noté le code du portail ? », « cherche « facture » dans mes fichiers », « quel fichier parle de Paul ? » : il lit les fichiers texte des dossiers permis, sur le poste, sans casse ni accent, et dit le fichier, la ligne et l'extrait, avec « Ouvrir » ; rien ne part ;
@@ -224,7 +226,7 @@ Ce qu'il y sait faire, toujours après votre « Confirmer » pour ce qui écrit 
 - **un fichier déposé** sur lui : il le mange, puis dit ce qu'il contient, calculé sur le poste (la taille, les lignes et les titres d'un texte, les colonnes d'un tableau .csv ou .xlsx, les pages d'un PDF, les dimensions d'une image), et l'ouvre avec son application si vous voulez (jamais un programme ni un script) ;
 - **discuter**, avec l'IA si une clé est posée (`~/.blue/ia.cle`, comme pour le serveur), ou avec une IA du poste, sans clé, réglée dans `blue.json` (`"ia": { "url": "http://127.0.0.1:11434/v1/chat/completions", "modeles": ["llama3.2"] }` pour Ollama) ; ce qu'il lit de vos fichiers ne part pas, et les noms de fichiers partent masqués.
 
-Ctrl+Alt+B (Cmd+Alt+B sur Mac) l'ouvre de n'importe où. Son icône, dans la barre du système, l'ouvre aussi, recommence une discussion, le lance au démarrage de la session et ouvre ses réglages (`blue.json`) : les dossiers permis (`racines`), les applications et sites (`destinations` : `{ "libelle": "Wazuh", "cible": "https://wazuh.exemple", "mots": "wazuh securite" }`, une cible pouvant être le chemin d'une application), le raccourci.
+Ctrl+Alt+B (Cmd+Alt+B sur Mac) l'ouvre de n'importe où. Son icône, dans la barre du système, l'ouvre aussi, recommence une discussion, le lance au démarrage de la session et ouvre ses réglages (`blue.json`) : les dossiers permis (`racines`), les sites et destinations (`destinations` : `{ "libelle": "Wazuh", "cible": "https://wazuh.exemple", "mots": "wazuh securite" }`, une cible pouvant être le chemin d'une application), les applications (`applications` : `{ "nom": "Word", "mots": "word", "lancer": "winword" }`, où `lancer` est ce que le système sait ouvrir : sous Windows un nom que Start-Process connaît ou un chemin, sous macOS le nom de l'application, sous Linux une commande ; ou `commande` et `arguments`), l'agenda (`agenda` : des chemins de fichiers `.ics` ; sans lui, ceux posés dans un dossier permis), le raccourci.
 
 Sous Linux, la transparence demande un gestionnaire de fenêtres composite ; sous Wayland, la position et le premier plan dépendent du gestionnaire.
 
@@ -238,10 +240,10 @@ outils-image/         l'image d'origine (Blue.png) et les outils qui en tirent a
 demo/                 une application fictive pour l'essayer
 serveur.js            le serveur de démonstration et le relais d'IA, sans dépendance
 relais.cjs            le relais d'IA, partagé par le serveur et le bureau
-bureau/               Blue sur le bureau (Electron) : main.cjs, preload.cjs, page.html, page.js
+bureau/               Blue sur le bureau (Electron) : main.cjs, agenda.cjs (le lecteur .ics), preload.cjs, page.html, page.js
 verif/verif.cjs       la vérification (Playwright, Chrome)
 verif/essai.html      une page nue dont les outils se conduisent mal exprès
-verif/bureau.cjs      la vérification du bureau (45 contrôles, sur la vraie application)
+verif/bureau.cjs      la vérification du bureau (57 contrôles : le lecteur .ics seul, puis la vraie application)
 src/blue.mjs          le même Blue en module ES (pour un empaqueteur)
 ```
 

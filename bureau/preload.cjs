@@ -11,6 +11,10 @@ contextBridge.exposeInMainWorld('bureau', {
   traverser: oui => ipcRenderer.send('traverser', !!oui),
   ia: { etat: () => appel('ia:etat'), appeler: (messages, json) => appel('ia:appeler', messages, json) },
   ouvrir: cible => appel('ouvrir', cible),
+  /* une application de la configuration : son numéro et son nom, rien d'autre */
+  applications: { lancer: (i, nom) => appel('applications:lancer', i, nom) },
+  /* les événements de l'agenda du poste entre deux instants (62 jours au plus) */
+  agenda: { lire: (de, a) => appel('agenda:lire', de, a) },
   fichiers: {
     lister: () => appel('fichiers:lister'),
     chercher: nom => appel('fichiers:chercher', nom),

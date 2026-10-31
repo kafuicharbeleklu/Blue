@@ -16,6 +16,11 @@
      version (versions/) ; lire : 200 Ko de texte au plus ;
    - les rappels : gardés dans rappels.json, une notification du système à
      l'heure (même Blue caché), puis Blue le dit.
+   - l'agenda : les fichiers .ics de la configuration (« agenda »), ou ceux
+     posés dans un dossier permis, lus ici (agenda.cjs) ; la page ne reçoit
+     que les événements d'une période (62 jours au plus) ;
+   - les applications : seulement celles de la configuration (« applications »),
+     lancées ici sans shell ; la page n'envoie que leur numéro et leur nom ;
    - un programme ou un script (par son extension, ou sans extension et
      exécutable) ne s'ouvre jamais depuis un fichier : l'ouvrir le lancerait ;
    - chaque demande doit venir de la page de Blue, dans sa fenêtre (`dePage`) ;
@@ -24,7 +29,9 @@
 
    La configuration : blue.json dans le dossier des données de l'application
    (menu de l'icône, « Réglages… ») : racines, destinations ({ libelle, cible :
-   une adresse ou une application, description, mots }), raccourci, demarrage.
+   une adresse ou une application, description, mots }), applications ({ nom,
+   mots, lancer : ce que le système sait ouvrir, ou commande et arguments }),
+   agenda (des chemins de fichiers .ics), raccourci, demarrage.
    Pour les essais : BLUE_BUREAU_DONNEES (un autre dossier de données),
    BLUE_BUREAU_RACINES (des dossiers permis, séparés par des virgules),
    BLUE_BUREAU_ESSAI=1 (rien ne s'ouvre vraiment : c'est noté dans blueEtat). */
@@ -32,7 +39,9 @@ const { app, BrowserWindow, screen, ipcMain, shell, Notification, Tray, Menu, gl
 const path = require('path');
 const fs = require('fs');
 const os = require('os');
+const { execFile, spawn } = require('child_process');
 const { relais, pret, regler: reglerIA } = require('../relais.cjs');
+const agenda = require('./agenda.cjs');
 
 const RACINE = path.join(__dirname, '..');
 const ESSAI = process.env.BLUE_BUREAU_ESSAI === '1';
@@ -41,7 +50,7 @@ if (process.env.BLUE_BUREAU_DONNEES) app.setPath('userData', path.resolve(proces
 if (process.platform === 'linux') app.commandLine.appendSwitch('enable-transparent-visuals');
 
 /* l'état, lisible par les essais (blueEtat) */
-const etat = global.blueEtat = { traverse: true, ouverts: [], sonnes: [], raccourci: false };
+const etat = global.blueEtat = { traverse: true, ouverts: [], lances: [], sonnes: [], raccourci: false };
 /* en essai seulement : faire sonner un rappel tout de suite, sans attendre son heure */
 if (ESSAI) etat.declencher = id => { const r = rappels.find(x => x.id === id); if (r) { clearTimeout(minuteries.get(id)); sonner(r); } return !!r; };
 
@@ -50,13 +59,23 @@ const DONNEES = () => app.getPath('userData');
 const F_CONFIG = () => path.join(DONNEES(), 'blue.json');
 const lireJson = (f, defaut) => { try { return JSON.parse(fs.readFileSync(f, 'utf8')); } catch (e) { return defaut; } };
 const ecrireJson = (f, o) => { fs.mkdirSync(path.dirname(f), { recursive: true }); fs.writeFileSync(f, JSON.stringify(o, null, 2)); };
+/* les applications offertes d'office (la personne les change dans blue.json) : [nom, mots, ce que le système ouvre] ;
+   sous Windows, un nom que Start-Process connaît (App Paths : winword, excel…), sous macOS le nom de l'application
+   (open -a), sous Linux une commande */
+const APPLICATIONS = {
+  win32: [['Calculatrice', 'calculatrice calculette', 'calc'], ['Bloc-notes', 'bloc-notes blocnotes notepad', 'notepad'], ['Explorateur de fichiers', 'explorateur', 'explorer'], ['Paint', 'paint', 'mspaint'], ['Word', 'word', 'winword'], ['Excel', 'excel tableur', 'excel'], ['PowerPoint', 'powerpoint', 'powerpnt'], ['Outlook', 'outlook', 'outlook']],
+  darwin: [['Calculatrice', 'calculatrice calculette', 'Calculator'], ['Notes', 'notes', 'Notes'], ['TextEdit', 'textedit', 'TextEdit'], ['Finder', 'finder explorateur', 'Finder'], ['Calendrier', 'calendrier', 'Calendar'], ['Safari', 'safari', 'Safari'], ['Word', 'word', 'Microsoft Word'], ['Excel', 'excel tableur', 'Microsoft Excel'], ['PowerPoint', 'powerpoint', 'Microsoft PowerPoint']],
+  linux: [['Calculatrice', 'calculatrice calculette', 'gnome-calculator'], ['Éditeur de texte', 'editeur', 'gnome-text-editor'], ['Gestionnaire de fichiers', 'explorateur gestionnaire', 'nautilus'], ['Firefox', 'firefox', 'firefox'], ['LibreOffice Writer', 'writer', 'libreoffice --writer'], ['LibreOffice Calc', 'tableur', 'libreoffice --calc']]
+};
 function config() {
-  const defaut = { racines: [app.getPath('documents')], destinations: [], raccourci: 'CommandOrControl+Alt+B', demarrage: false };
+  const defaut = { racines: [app.getPath('documents')], destinations: [], applications: (APPLICATIONS[process.platform] || []).map(([nom, mots, lancer]) => ({ nom, mots, lancer })), agenda: [], raccourci: 'CommandOrControl+Alt+B', demarrage: false };
   if (!fs.existsSync(F_CONFIG())) ecrireJson(F_CONFIG(), defaut);
   const c = Object.assign({}, defaut, lireJson(F_CONFIG(), {}));
   if (process.env.BLUE_BUREAU_RACINES) c.racines = process.env.BLUE_BUREAU_RACINES.split(',').map(x => x.trim()).filter(Boolean);
   c.racines = (Array.isArray(c.racines) ? c.racines : []).map(r => path.resolve(String(r).replace(/^~(?=$|[\\/])/, os.homedir())));
   c.destinations = (Array.isArray(c.destinations) ? c.destinations : []).filter(d => d && d.libelle && d.cible).map(d => ({ libelle: String(d.libelle), cible: String(d.cible), description: d.description ? String(d.description) : '', mots: d.mots ? String(d.mots) : '' }));
+  c.applications = (Array.isArray(c.applications) ? c.applications : []).filter(a => a && a.nom && (a.lancer || a.commande)).slice(0, 50).map(a => ({ nom: String(a.nom), mots: a.mots ? String(a.mots) : '', lancer: a.lancer ? String(a.lancer) : '', commande: a.commande ? String(a.commande) : '', arguments: Array.isArray(a.arguments) ? a.arguments.map(String) : [] }));
+  c.agenda = (Array.isArray(c.agenda) ? c.agenda : c.agenda ? [c.agenda] : []).map(f => path.resolve(String(f).replace(/^~(?=$|[\\/])/, os.homedir()))).filter(f => /\.ics$/i.test(f)).slice(0, 10);
   return c;
 }
 
@@ -117,7 +136,7 @@ repondre('ia:etat', () => { iaReglee(); return { ia: pret() }; });
 repondre('ia:appeler', (e, messages, json) => { iaReglee(); return new Promise(ok => relais(JSON.stringify({ messages: messages, json: !!json }), (code, o) => ok(Object.assign({ code: code }, o)), () => {})); });
 
 /* ---- ouvrir ---- */
-repondre('config', () => { const c = config(); return { destinations: c.destinations, racines: c.racines.map(r => ({ nom: path.basename(r), chemin: r })), plateforme: process.platform }; });
+repondre('config', () => { const c = config(); return { destinations: c.destinations, applications: c.applications.map(a => ({ nom: a.nom, mots: a.mots })), racines: c.racines.map(r => ({ nom: path.basename(r), chemin: r })), plateforme: process.platform }; });
 /* un programme ou un script ne s'ouvre jamais depuis un fichier (déposé ou des
    dossiers permis) : l'ouvrir, c'est le lancer, sans carte ; seules les
    destinations de blue.json, écrites par la personne, peuvent être des applications */
@@ -135,6 +154,51 @@ async function ouvrirCible(cible) {
 }
 /* seulement une destination de la configuration */
 repondre('ouvrir', (e, cible) => { const d = config().destinations.find(x => x.cible === cible); if (!d) throw new Error('destination inconnue'); return ouvrirCible(d.cible); });
+
+/* ---- les applications de la configuration ----
+   lancées sans shell : sous Windows par Start-Process (qui trouve winword, excel…), sous macOS par « open -a », sous
+   Linux par la commande ; ou, pour une entrée qui le dit, sa commande et ses arguments. Une application introuvable est
+   dite, pas tue. La page n'envoie que le numéro et le nom de l'application : rien d'autre ne se lance. */
+function lancer(a) {
+  etat.lances.push(a.nom); if (ESSAI) return Promise.resolve(true);
+  const introuvable = () => new Error(a.nom + ' est introuvable sur ce poste');
+  return new Promise((ok, ko) => {
+    const attendre = (cmd, args) => execFile(cmd, args, { timeout: 15000, windowsHide: true }, err => err ? ko(introuvable()) : ok(true));
+    const detacher = (cmd, args) => { const c = spawn(cmd, args, { detached: true, stdio: 'ignore' }); c.once('error', () => ko(introuvable())); c.once('spawn', () => { c.unref(); ok(true); }); };
+    if (a.commande) return detacher(a.commande, a.arguments);
+    if (process.platform === 'win32') {
+      const q = x => "'" + String(x).replace(/'/g, "''") + "'";
+      return attendre('powershell.exe', ['-NoProfile', '-NonInteractive', '-Command', 'try { Start-Process -FilePath ' + q(a.lancer) + (a.arguments.length ? ' -ArgumentList @(' + a.arguments.map(q).join(',') + ')' : '') + ' -ErrorAction Stop } catch { exit 1 }']);
+    }
+    if (process.platform === 'darwin') return attendre('open', ['-a', a.lancer].concat(a.arguments.length ? ['--args'].concat(a.arguments) : []));
+    const l = a.lancer.split(/\s+/).filter(Boolean); detacher(l[0], l.slice(1).concat(a.arguments));
+  });
+}
+repondre('applications:lancer', (e, i, nom) => { const a = config().applications[i]; if (!a || a.nom !== nom) throw new Error('application inconnue'); return lancer(a); });
+
+/* ---- l'agenda ----
+   les fichiers .ics de la configuration, sinon ceux posés au premier niveau d'un dossier permis ; 5 Mo chacun au
+   plus, lus une fois tant qu'ils ne changent pas. La page demande une période, 62 jours au plus. */
+const LUS = new Map();
+function sourcesAgenda() {
+  const c = config(); if (c.agenda.length) return c.agenda;
+  const l = []; c.racines.forEach(r => { try { fs.readdirSync(r).filter(n => /\.ics$/i.test(n)).slice(0, 10).forEach(n => l.push(path.join(r, n))); } catch (e) { } });
+  return l.slice(0, 10);
+}
+repondre('agenda:lire', (e, de, a) => {
+  de = Number(de); a = Number(a);
+  if (!isFinite(de) || !isFinite(a) || a <= de || a - de > 62 * 864e5) throw new Error('période refusée');
+  const l = []; let lus = 0;
+  for (const f of sourcesAgenda()) {
+    try {
+      const st = fs.statSync(f); if (!st.isFile() || st.size > 5e6) continue;
+      const k = st.mtimeMs + '|' + st.size; let x = LUS.get(f);
+      if (!x || x.k !== k) { x = { k: k, e: agenda.lire(fs.readFileSync(f, 'utf8')) }; LUS.set(f, x); }
+      lus++; l.push(...agenda.entre(x.e, de, a));
+    } catch (x) { }
+  }
+  return { sources: lus, evenements: l.sort((x, y) => x.debut - y.debut || (y.journee - x.journee)).slice(0, 300) };
+});
 
 /* ---- les fichiers, dans les dossiers permis ---- */
 const plat = s => String(s || '').toLowerCase().normalize('NFD').replace(/\p{M}/gu, '');

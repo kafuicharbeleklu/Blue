@@ -91,6 +91,15 @@ Le propriétaire : « on applique tout, oublie ce qui concerne Wazuh pour le mom
 - « retire le clin d'œil » : il est retiré, son code aussi (l'œil en croissant avec un cil, le sourcil qui descend, la tête qui penche) ; ses deux yeux s'ouvrent et se ferment toujours ensemble.
 - « ajoute le noir pour le pétale » : des pétales noirs, d'un noir d'encre satiné, dont on voit encore la forme sur le fond sombre de l'île.
 
+## Plus de fonctionnalités, le 31/10/2026
+
+Le propriétaire : « on veut plus de fonctionnalité ». Parmi les propositions, il a choisi, pour le bureau :
+
+- [x] **E1. L'agenda du poste.** « qu'est-ce que j'ai demain ? », « mon agenda cette semaine », « ma prochaine réunion », « suis-je libre demain à 15h ? », depuis les fichiers .ics exportés d'Outlook, de Google Agenda ou de Calendrier (posés dans Documents, ou donnés dans les réglages). *Fait le 31/10/2026 : un lecteur .ics sans dépendance (`bureau/agenda.cjs`, dans le processus principal) : fuseaux, journées entières, répétitions courantes, dates retirées, occurrences déplacées, annulés ; l'outil `agenda` répond sur le poste, rien ne part, et il n'écrit pas l'agenda ; « Me le rappeler » sous le prochain rendez-vous. 9 vérifications (3 du lecteur seul, 6 dans l'application), qui échouent sur le code d'avant.*
+- [x] **E2. Lancer des applications.** « ouvre la calculatrice », « lance Word » : seulement les applications des réglages, après une carte. *Fait le 31/10/2026 : une liste offerte selon le système, que la personne change dans `blue.json` (« applications ») ; le processus principal lance sans shell, et refuse un numéro ou un nom qui ne vont pas ensemble. 3 vérifications, qui échouent sur le code d'avant.*
+
+Pour toutes les applications (pas seulement le bureau), il a répondu « autre chose » sans dire quoi : à lui demander.
+
 ## Décisions du 30/10/2026 (déléguées par le propriétaire)
 
 - **B2** : abandonné, le voile redressé actuel reste.

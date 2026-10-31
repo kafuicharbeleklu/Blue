@@ -14,6 +14,10 @@
      puis vient féliciter ;
    - chercher dans le contenu des fichiers, sur le poste ; le presse-papiers,
      compté sur le poste, et expliqué par l'IA seulement après une carte ;
+   - l'agenda du poste (des fichiers .ics) : « qu'est-ce que j'ai demain ? »,
+     « ma prochaine réunion », « suis-je libre à 15h ? », lu sur le poste ;
+   - ouvrir les applications permises (« ouvre la calculatrice »), après une
+     carte ;
    - un fichier déposé sur lui s'ouvre avec son application ;
    - discuter, avec l'IA si une clé est posée (le relais du processus
      principal) ; les noms de fichiers partent masqués. */
@@ -469,6 +473,175 @@
     } : undefined
   };
 
+  /* ---- les applications du poste ----
+     « ouvre la calculatrice », « lance Word » : seulement celles des réglages (blue.json, « applications » ; une
+     liste est offerte d'office, selon le système), après une carte ; le processus principal les lance lui-même, et
+     la page ne lui envoie que leur numéro et leur nom. « Quelles applications peux-tu ouvrir ? » les dit. */
+  const APPS = cfg.applications || [];
+  const VERBE_OUVRIR = /^ (ouvre|ouvrir|ouvres|lance|lancer|lances|demarre|demarrer) /;
+  /* l'application nommée : par son nom ou un de ses mots, la plus longue d'abord (« LibreOffice Calc » avant « Calc ») */
+  function appDans(P) {
+    let n = null, lg = 0;
+    APPS.forEach((a, i) => [a.nom].concat(String(a.mots || '').split(/\s+/)).filter(Boolean).forEach(x => { const k = plat(x).trim(); if (k && P.includes(' ' + k + ' ') && k.length > lg) { n = i; lg = k.length; } }));
+    return n;
+  }
+  const lesApps = () => APPS.map(a => a.nom).join(', ');
+  function carteApp(ctx, i) {
+    const a = APPS[i];
+    return ctx.carte({
+      texte: 'J\'ouvre cette application ?', ok: 'Ouvrir', resume: a.nom + ' ouvert',
+      items: [{ id: 'a', titre: a.nom, detail: 'Une application de votre ordinateur, permise dans vos réglages.', coche: true }],
+      appliquer: async (ids, c2) => {
+        c2.agir('ouvre ' + a.nom + '…');
+        try { await B.applications.lancer(i, a.nom); c2.repondre('C\'est fait : ' + a.nom + ' s\'ouvre.', { ton: 'fait' }); } catch (e) { echec(c2, e); }
+        setTimeout(() => c2.agir(''), 1200);
+      }
+    });
+  }
+  const applications = {
+    nom: 'applications',
+    async essayer(t, ctx) {
+      const P = plat(t);
+      if (/ (quelle|quelles|quel|quels|liste|les) (application|applications|logiciel|logiciels|programme|programmes) /.test(P) && / (ouvrir|lancer|peux|sais|permise|permises|disponible|disponibles) /.test(P))
+        return ctx.repondre(APPS.length ? 'Je peux ouvrir : ' + lesApps() + '. On en ajoute dans les réglages (« applications »).' : 'Aucune application n\'est permise : on les ajoute dans les réglages (« applications »).', { ton: 'neutre' });
+      if (!VERBE_OUVRIR.test(P)) return false;
+      const i = appDans(P);
+      if (i == null) return / (application|logiciel|programme) /.test(P) ? ctx.repondre('Je ne peux ouvrir que les applications permises dans vos réglages : ' + (lesApps() || 'aucune pour l\'instant') + '.', { ton: 'neutre' }) : false;
+      return carteApp(ctx, i);
+    },
+    modele: APPS.length ? {
+      description: 'ouvrir une application de l\'ordinateur, parmi celles que la personne a permises (toujours après une carte)',
+      parametres: { application: { type: 'liste', valeurs: APPS.map(a => a.nom) } },
+      executer: (a, ctx) => { const i = APPS.findIndex(x => x.nom === a.application); return i >= 0 ? carteApp(ctx, i) : false; }
+    } : undefined
+  };
+
+  /* ---- l'agenda du poste ----
+     « qu'est-ce que j'ai demain ? », « mon agenda cette semaine », « mes rendez-vous lundi », « ma prochaine
+     réunion », « suis-je libre demain à 15h ? » : les fichiers .ics de l'agenda (exportés d'Outlook, de Google
+     Agenda, de Calendrier), lus par le processus principal (agenda.cjs). Rien ne part : ni la question, ni
+     l'agenda ; la réponse est privée. Il lit l'agenda, il ne l'écrit pas. */
+  const MOIS = ['janvier', 'février', 'mars', 'avril', 'mai', 'juin', 'juillet', 'août', 'septembre', 'octobre', 'novembre', 'décembre'];
+  const MOIS_PLATS = MOIS.map(m => plat(m).trim());
+  /* minuit, n jours après aujourd'hui (ou après le jour de `d`), à l'heure du poste */
+  const minuit = (n, d) => { const x = d == null ? new Date() : new Date(d); return new Date(x.getFullYear(), x.getMonth(), x.getDate() + (n || 0)).getTime(); };
+  const hhmm = ms => { const d = new Date(ms); return deuxChiffres(d.getHours()) + ':' + deuxChiffres(d.getMinutes()); };
+  const dateLisible = ms => { const d = new Date(ms); return JOURS[d.getDay()] + ' ' + (d.getDate() === 1 ? '1er' : d.getDate()) + ' ' + MOIS[d.getMonth()]; };
+  /* « aujourd'hui », « demain », « après-demain », sinon « jeudi 5 novembre » */
+  const jourDit = ms => { const n = Math.round((minuit(0, ms) - minuit(0)) / 864e5); return n === 0 ? 'aujourd\'hui' : n === 1 ? 'demain' : n === 2 ? 'après-demain' : dateLisible(ms); };
+  const proche = ms => jourDit(ms) !== dateLisible(ms);
+  const majuscule = x => x.charAt(0).toUpperCase() + x.slice(1);
+  const AGENDA_NOMS = '(agenda|calendrier|planning|programme|rendez vous|rdv|reunion|reunions|evenement|evenements)';
+  const AGENDA_TEMPS = / (aujourd hui|demain|apres demain|ce matin|cet apres midi|ce soir|cette semaine|semaine prochaine|de la semaine|week end|weekend|lundi|mardi|mercredi|jeudi|vendredi|samedi|dimanche|ce mois|le \d{1,2}) /;
+  const AGENDA_QUOI = /^ (qu est ce que j ai|qu ai je|j ai quoi|qu est ce qui m attend|ai je quelque chose|est ce que j ai quelque chose|est ce que j ai des|ai je des|quoi de prevu|qu est ce qui est prevu|qu est ce que j ai de prevu|j ai quelque chose)/;
+  const AGENDA_LIBRE = / (suis je|je suis|est ce que je suis|serai je|je serai|serais je) (libre|disponible|dispo|occupe|occupee|pris|prise) /;
+  const AGENDA_PROCHAIN = / (prochain|prochaine) (rendez vous|rdv|reunion|evenement|cours|seance)/;
+  function parleAgenda(Q) {
+    return new RegExp(' (mon|ma|mes|votre|l|dans mon|dans l) ' + AGENDA_NOMS + ' ').test(Q) || (new RegExp(' ' + AGENDA_NOMS + ' ').test(Q) && AGENDA_TEMPS.test(Q))
+      || AGENDA_LIBRE.test(Q) || (AGENDA_QUOI.test(Q) && AGENDA_TEMPS.test(Q)) || AGENDA_PROCHAIN.test(Q);
+  }
+  /* la période dite : un jour, une semaine, un week-end, une date, le mois ; sinon les sept prochains jours */
+  function periodeDite(Q) {
+    const w = new Date().getDay(), jour = n => ({ de: minuit(n), a: minuit(n + 1), jour: true, dit: true });
+    const date = (an, mo, d, annee) => { let x = new Date(an, mo, d); if (x.getMonth() !== mo) return null; if (!annee && x.getTime() < minuit(0)) x = new Date(an + 1, mo, d); return { de: x.getTime(), a: minuit(1, x.getTime()), jour: true, dit: true }; };
+    let m;
+    if (AGENDA_PROCHAIN.test(Q)) return { prochain: true };
+    if (/ apres demain /.test(Q)) return jour(2);
+    if (/ demain /.test(Q)) return jour(1);
+    if (/ (aujourd hui|ce matin|cet apres midi|ce soir) /.test(Q)) return jour(0);
+    m = new RegExp(' le (\\d{1,2})(?:er)? (' + MOIS_PLATS.join('|') + ')(?: (\\d{4}))? ').exec(Q);
+    if (m) { const x = date(m[3] ? +m[3] : new Date().getFullYear(), MOIS_PLATS.indexOf(m[2]), +m[1], !!m[3]); if (x) return x; }
+    m = / le (\d{1,2}) (\d{1,2})(?: (\d{2,4}))? /.exec(Q);
+    if (m && +m[2] >= 1 && +m[2] <= 12) { const x = date(m[3] ? (+m[3] < 100 ? 2000 + +m[3] : +m[3]) : new Date().getFullYear(), +m[2] - 1, +m[1], !!m[3]); if (x) return x; }
+    if (/ semaine prochaine /.test(Q)) { const lundi = ((8 - w) % 7) || 7; return { de: minuit(lundi), a: minuit(lundi + 7), libelle: 'la semaine prochaine', dit: true }; }
+    if (/ (cette semaine|de la semaine) /.test(Q)) return { de: minuit(0), a: minuit(w === 0 ? 1 : 8 - w), libelle: 'cette semaine', dit: true };
+    if (/ (week end|weekend) /.test(Q)) {
+      const sam = w === 0 ? -1 : 6 - w, plus = / prochain /.test(Q) && (w === 6 || w === 0) ? 7 : 0;
+      return { de: minuit(Math.max(0, sam + plus)), a: minuit(sam + plus + 2), libelle: plus ? 'le week-end prochain' : 'ce week-end', dit: true };
+    }
+    m = / (dimanche|lundi|mardi|mercredi|jeudi|vendredi|samedi) /.exec(Q);
+    if (m) return jour(((JOURS.indexOf(m[1]) - w + 7) % 7) || 7);
+    m = / le (\d{1,2})(?:er)? /.exec(Q);
+    if (m && +m[1] >= 1 && +m[1] <= 31) { const d = new Date(), x = date(d.getFullYear(), d.getMonth(), +m[1], false); if (x && x.de >= minuit(0)) return x; const y = date(d.getFullYear(), d.getMonth() + 1 > 11 ? 0 : d.getMonth() + 1, +m[1], false); if (y) return y; }
+    if (/ ce mois /.test(Q)) { const d = new Date(); return { de: minuit(0), a: new Date(d.getFullYear(), d.getMonth() + 1, 1).getTime(), libelle: 'd\'ici la fin du mois', dit: true }; }
+    return { de: minuit(0), a: minuit(7), libelle: 'ces sept prochains jours', dit: false };
+  }
+  const heureDite = Q => { const m = / (?:a|vers|pour) (\d{1,2}) ?h ?(\d{2})? /.exec(Q) || / (\d{1,2})h(\d{2})? /.exec(Q); return m && +m[1] < 24 && +(m[2] || 0) < 60 ? [+m[1], +(m[2] || 0)] : null; };
+  async function lireAgenda(ctx, de, a) {
+    let r; try { r = await B.agenda.lire(de, a); } catch (e) { echec(ctx, e); return null; }
+    if (!r || !r.sources) { ctx.repondre('Je ne trouve aucun agenda. Exportez-le au format .ics (depuis Outlook, Google Agenda ou Calendrier) dans ' + dossier + ', ou donnez son chemin dans les réglages (« agenda »).', { prive: true, ton: 'neutre' }); return null; }
+    return r.evenements || [];
+  }
+  /* un événement dit dans sa journée : son heure, ou « toute la journée », ou « jusqu'au … » s'il dure plusieurs jours */
+  const quoiEvt = (o, j) => (o.journee ? (o.fin - o.debut > 1.5 * 864e5 ? 'jusqu\'au ' + dateLisible(o.fin - 864e5) : 'toute la journée')
+    : o.debut < j ? 'jusqu\'à ' + hhmm(o.fin) : hhmm(o.debut) + (o.fin > o.debut ? ' à ' + hhmm(o.fin) : '')) + ', ' + o.titre + (o.lieu ? ' (' + o.lieu + ')' : '');
+  const MAX_DITS = 20;
+  function direJour(ctx, de, l) {
+    const quand = proche(de) ? jourDit(de) + ' (' + dateLisible(de) + ')' : 'le ' + dateLisible(de);
+    /* aujourd'hui : ce qui n'est pas encore fini */
+    let passes = 0;
+    if (de === minuit(0)) { const reste = l.filter(o => o.journee || o.fin > Date.now()); passes = l.length - reste.length; l = reste; }
+    if (!l.length) return ctx.repondre(passes ? 'Plus rien dans votre agenda aujourd\'hui (' + nb(passes, 'rendez-vous déjà passé', 'rendez-vous déjà passés') + ').' : 'Rien dans votre agenda ' + quand + '.', { prive: true, ton: 'neutre' });
+    const tete = proche(de) ? majuscule(jourDit(de)) + ', ' + dateLisible(de) : majuscule(dateLisible(de));
+    return ctx.repondre(tete + ' : ' + l.slice(0, MAX_DITS).map(o => quoiEvt(o, de)).join(' ; ') + (l.length > MAX_DITS ? ', et ' + (l.length - MAX_DITS) + ' autres.' : '.'), { prive: true, ton: 'neutre' });
+  }
+  function direPeriode(ctx, p, l) {
+    if (!l.length) return ctx.repondre('Rien dans votre agenda ' + p.libelle + '.', { prive: true, ton: 'neutre' });
+    const jours = new Map();
+    for (const o of l) { const j = minuit(0, Math.max(o.debut, p.de)); if (!jours.has(j)) jours.set(j, []); jours.get(j).push(o); }
+    const dits = []; let n = 0;
+    for (const [j, evts] of [...jours].sort((x, y) => x[0] - y[0])) {
+      if (n >= MAX_DITS) break;
+      const pris = evts.slice(0, MAX_DITS - n); n += pris.length;
+      dits.push(majuscule(proche(j) ? jourDit(j) + ' (' + dateLisible(j) + ')' : dateLisible(j)) + ' : ' + pris.map(o => quoiEvt(o, j)).join(' ; '));
+    }
+    return ctx.repondre(majuscule(p.libelle) + '. ' + dits.join('. ') + (n < l.length ? '. Et ' + (l.length - n) + ' autres.' : '.'), { prive: true, ton: 'neutre' });
+  }
+  /* le prochain rendez-vous (une heure plutôt qu'un jour entier), et le rappeler un quart d'heure avant s'il est dans les deux jours */
+  async function direProchain(ctx) {
+    const l = await lireAgenda(ctx, Date.now(), Date.now() + 60 * 864e5); if (!l) return true;
+    const futurs = l.filter(o => o.debut >= Date.now() - 6e4), o = futurs.find(x => !x.journee) || futurs[0];
+    if (!o) return ctx.repondre('Rien dans votre agenda d\'ici deux mois.', { prive: true, ton: 'neutre' });
+    const r = o.debut - 15 * 6e4, n = Math.round((minuit(0, r) - minuit(0)) / 864e5), dr = new Date(r);
+    const gestes = !o.journee && r > Date.now() + 6e4 && n <= 1 ? [['Me le rappeler', null, null, 'Rappelle-moi ' + (n ? 'demain ' : '') + 'à ' + dr.getHours() + 'h' + deuxChiffres(dr.getMinutes()) + ' de ' + o.titre]] : null;
+    return ctx.repondre('Votre prochain rendez-vous : ' + (proche(o.debut) ? jourDit(o.debut) : 'le ' + dateLisible(o.debut)) + (o.journee ? ', toute la journée' : ' à ' + hhmm(o.debut)) + ', ' + o.titre + (o.lieu ? ' (' + o.lieu + ')' : '') + '.', { prive: true, ton: 'neutre', gestes: gestes });
+  }
+  async function agendaPour(ctx, Q) {
+    ctx.prive();
+    const p = periodeDite(Q), h = heureDite(Q);
+    if (p.prochain) return direProchain(ctx);
+    if (AGENDA_LIBRE.test(Q)) {
+      if (h) {
+        const jour = p.jour ? p.de : minuit(0), t = new Date(jour); t.setHours(h[0], h[1], 0, 0);
+        if (!p.jour && t.getTime() < Date.now()) { t.setTime(minuit(1)); t.setHours(h[0], h[1], 0, 0); }
+        const t0 = t.getTime(), l = await lireAgenda(ctx, t0, t0 + 30 * 6e4); if (!l) return true;
+        const pris = l.filter(o => !o.journee), quand = jourDit(t0) + ' à ' + hhmm(t0);
+        return ctx.repondre(pris.length ? 'Non : ' + quand + ', vous avez ' + pris.map(o => o.titre + ' (' + hhmm(o.debut) + ' à ' + hhmm(o.fin) + ')').join(' et ') + '.' : 'Oui, vous êtes libre ' + quand + '.', { prive: true, ton: 'neutre' });
+      }
+      const q = p.dit ? p : periodeDite(' aujourd hui ');
+      const l = await lireAgenda(ctx, q.de, q.a); if (!l) return true;
+      if (!l.some(o => !o.journee && o.fin > Date.now())) return ctx.repondre('Oui, rien dans votre agenda ' + (q.jour ? (proche(q.de) ? jourDit(q.de) : 'le ' + dateLisible(q.de)) : q.libelle) + '.', { prive: true, ton: 'neutre' });
+      return q.jour ? direJour(ctx, q.de, l) : direPeriode(ctx, q, l);
+    }
+    const l = await lireAgenda(ctx, p.de, p.a); if (!l) return true;
+    return p.jour ? direJour(ctx, p.de, l) : direPeriode(ctx, p, l);
+  }
+  const agenda = {
+    nom: 'agenda',
+    async essayer(t, ctx) {
+      const Q = plat(t);
+      /* il lit l'agenda, il ne l'écrit pas : « ajoute un rendez-vous… » le dit, et propose un rappel */
+      if (/^ (ajoute|ajouter|cree|creer|note|noter|mets|planifie|programme) /.test(Q) && / (rendez vous|rdv|reunion|evenement|agenda|calendrier) /.test(Q)) { ctx.prive(); return ctx.repondre('Je lis votre agenda, je ne l\'écris pas. Je peux vous le rappeler : dites par exemple « rappelle-moi demain à 10h de … ».', { prive: true, ton: 'neutre' }); }
+      if (/^ (comment|pourquoi|ouvre|ouvrir|lance|lancer|demarre|rappelle|pense a|previens|annule|supprime|efface|concentre) /.test(Q) || !parleAgenda(Q)) return false;
+      return agendaPour(ctx, Q);
+    },
+    modele: {
+      description: 'lire l\'agenda de la personne, sur son ordinateur : une journée, une semaine, son prochain rendez-vous, ou si elle est libre à une heure',
+      parametres: { quand: { type: 'texte', description: '« aujourd\'hui », « demain », « cette semaine », « la semaine prochaine », « lundi », « le 12 novembre », « prochain rendez-vous », ou « suis-je libre demain à 15h »' } },
+      executer: (a, ctx) => agendaPour(ctx, plat(String(a.quand || '')))
+    }
+  };
+
   const blue = Blue.monter({
     nom: 'Blue',
     assets: '../assets/',
@@ -479,19 +652,21 @@
     suggestions: [['Mes fichiers', 1], ['Me rappeler quelque chose', 0, 'Rappelle-moi dans 10 minutes de '], ['Créer un fichier', 0, 'Crée un fichier notes.txt avec ']],
     textes: {
       modele: 'Blue · bureau',
-      salut: 'Bonjour ! Je suis Blue. J\'ouvre vos applications et vos sites, je lis, crée et modifie vos fichiers de ' + dossier + ' (toujours après votre accord), et je vous rappelle ce que vous voulez : « rappelle-moi à 15h d\'appeler Paul ».',
+      salut: 'Bonjour ! Je suis Blue. J\'ouvre vos applications et vos sites, je lis, crée et modifie vos fichiers de ' + dossier + ' (toujours après votre accord), et je vous rappelle ce que vous voulez : « rappelle-moi à 15h d\'appeler Paul ». Je lis aussi votre agenda : « qu\'est-ce que j\'ai demain ? ».',
       deposerSous: 'Je vous dis ce qu\'il contient, puis je l\'ouvre si vous voulez.'
     },
     accueil: () => ({ titre: 'Que voulez-vous faire ?', sousTitre: 'Un fichier, un rappel, une application : demandez-moi.' }),
     connaissances: async () => ({
       faq: [
-        { q: 'Que sais-tu faire sur le bureau ?', r: 'J\'ouvre vos applications et vos sites (« ouvre Wazuh »), je liste, lis, crée et modifie vos fichiers (« crée un fichier notes.txt avec du pain », « ajoute du lait à notes.txt », « remplace pain par riz dans notes.txt », « supprime notes.txt »), je programme des rappels (« rappelle-moi dans 10 minutes de faire une pause », « tous les lundis à 9h »), je me fais discret le temps de votre concentration (« concentre-moi 25 minutes »), je cherche dans vos fichiers (« dans quel fichier j\'ai noté le code du portail ? ») et je vous explique ce que vous avez copié (« explique ce que j\'ai copié », avec votre accord, pour cette fois). Toute écriture attend votre « Confirmer ».' },
+        { q: 'Que sais-tu faire sur le bureau ?', r: 'J\'ouvre vos applications et vos sites (« ouvre Wazuh »), je liste, lis, crée et modifie vos fichiers (« crée un fichier notes.txt avec du pain », « ajoute du lait à notes.txt », « remplace pain par riz dans notes.txt », « supprime notes.txt »), je programme des rappels (« rappelle-moi dans 10 minutes de faire une pause », « tous les lundis à 9h »), je me fais discret le temps de votre concentration (« concentre-moi 25 minutes »), je cherche dans vos fichiers (« dans quel fichier j\'ai noté le code du portail ? »), je vous explique ce que vous avez copié (« explique ce que j\'ai copié », avec votre accord, pour cette fois), je lis votre agenda (« qu\'est-ce que j\'ai demain ? », « ma prochaine réunion », « suis-je libre demain à 15h ? ») et j\'ouvre les applications permises (« ouvre la calculatrice »). Toute écriture, et toute application lancée, attend votre « Confirmer ».' },
+        { q: 'Comment lire mon agenda ?', r: 'Exportez-le au format .ics (depuis Outlook, Google Agenda ou Calendrier) dans ' + dossier + ', ou donnez son chemin dans les réglages (le menu de mon icône, « Réglages… », la ligne « agenda »). Je le lis sur votre ordinateur, rien ne part ; je ne l\'écris pas.' },
+        { q: 'Quelles applications peux-tu ouvrir ?', r: 'Celles des réglages (la ligne « applications ») : ' + (APPS.map(a => a.nom).join(', ') || 'aucune pour l\'instant') + '. Chacune a un nom, des mots pour la reconnaître, et ce que le système ouvre (« lancer »). Je demande toujours votre accord avant.' },
         { q: 'Où sont les fichiers que tu touches ?', r: 'Seulement dans ' + cfg.racines.map(r => r.chemin).join(', ') + '. Une suppression va à la corbeille ; une modification garde l\'ancienne version.' },
         { q: 'Comment ajouter une application ou un site ?', r: 'Dans les réglages (le menu de mon icône, « Réglages… ») : une destination a un libellé et une cible, une adresse ou le chemin d\'une application.' }
       ],
       vocabulaire: []
     }),
-    outils: [fouille, presse, fichiers, rappel, concentration, ouvrir].concat(outilsFichiers),
+    outils: [fouille, presse, fichiers, rappel, concentration, ouvrir, applications, agenda].concat(outilsFichiers),
     /* les noms de fichiers et les dossiers des racines partent masqués : FICHIER_1, DOSSIER_1 (vrai : « racine:chemin ») */
     pseudonymes: async t => {
       const l = []; let m; const re = new RegExp(NOM.source, 'gu'); while ((m = re.exec(t))) l.push({ valeur: m[1] || m[2] || m[3], type: 'fichier' });
