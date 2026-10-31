@@ -542,10 +542,12 @@ const chk = (c, lb, d) => { if (c) { ok++; console.log('  ✔ ' + lb); } else { 
       return { bouton: true, vue: i.view, lignes, presses: [...document.querySelectorAll('#blueIle [data-regle]:not([data-regle="voix"])[aria-pressed="true"]')].map(x => x.dataset.val), retires: ['taille', 'forme', 'yeux', 'adresse', 'langue', 'sons'].filter(k => document.querySelector('#blueIle .blue-regl [data-regle="' + k + '"]')),
         /* les pastilles : petites et plates ; la choisie a un point au centre (le propriétaire, 31/10/2026 : « un peu plus petit, avec un autre style ») */
         ton: (() => { const t = document.querySelector('#blueIle .blue-ton'), c = document.querySelector('#blueIle .blue-ton[aria-pressed="true"]'), st = t && getComputedStyle(t); return st ? { w: st.width, image: st.backgroundImage, point: c ? getComputedStyle(c, '::after').content : 'none' } : null; })(),
+        /* quatre couleurs, dans le même ordre sur les deux lignes, et le noir pour les pétales (le propriétaire, 31/10/2026) */
+        tons: ['couleur', 'petales'].map(k => [...document.querySelectorAll('#blueIle .blue-ton[data-regle="' + k + '"]')].map(x => x.dataset.val).join()).join('|'),
         /* « Par défaut » en bas du panneau, sous les choix (le propriétaire, 31/10/2026 : « le bouton par défaut en bas ») */
         bas: (() => { const p = document.querySelector('#blueIle .blue-regl'), n = document.querySelector('#blueIle [data-act="parDefaut"]'), l = [...document.querySelectorAll('#blueIle .blue-regl-l')].pop(); if (!p || !n || !l) return null; const P = p.getBoundingClientRect(), N = n.getBoundingClientRect(), L = l.getBoundingClientRect(); return { fond: Math.round(P.bottom - N.bottom), ecart: Math.round(N.top - L.bottom) }; })() };
     });
-    chk(menu.bouton && menu.vue === 'reglages' && menu.lignes.join() === 'couleur,petales,annonce' && menu.presses.join() === 'bleu,or,carillon' && !menu.retires.length && menu.ton && menu.ton.w === '16px' && menu.ton.image === 'none' && menu.ton.point !== 'none' && menu.bas && menu.bas.fond <= 16 && menu.bas.ecart >= 24, 'le bouton « Personnaliser » ouvre ses choix : couleur, pétales, annonce (ni taille, ni forme, ni yeux, ni vous ou tu, ni langue ; l\'accessoire seulement en saison), en petites pastilles plates, la choisie marquée d\'un point, et « Par défaut » en bas du panneau', menu);
+    chk(menu.bouton && menu.vue === 'reglages' && menu.lignes.join() === 'couleur,petales,annonce' && menu.presses.join() === 'bleu,jaune,carillon' && menu.tons === 'bleu,jaune,rouge,vert|bleu,jaune,rouge,vert,noir' && !menu.retires.length && menu.ton && menu.ton.w === '16px' && menu.ton.image === 'none' && menu.ton.point !== 'none' && menu.bas && menu.bas.fond <= 16 && menu.bas.ecart >= 24, 'le bouton « Personnaliser » ouvre ses choix : couleur, pétales, annonce (ni taille, ni forme, ni yeux, ni vous ou tu, ni langue ; l\'accessoire seulement en saison), en petites pastilles plates, la choisie marquée d\'un point (bleu, jaune, rouge, vert, et le noir pour les pétales), et « Par défaut » en bas du panneau', menu);
     /* dessiné grand, d'un coup, dans une pose figée (ni clignement, ni rebond, ni souffle, ni nageoire qui bat) :
        chaque mesure ne diffère que par le choix (un clignement attrapé pendant une mesure faussait la forme des yeux) */
     const mesurer = () => perso.evaluate(() => {
@@ -578,22 +580,47 @@ const chk = (c, lb, d) => { if (c) { ok++; console.log('  ✔ ' + lb); } else { 
     const choisir = (k, v) => perso.evaluate(([k, v]) => { const b = document.querySelector('#blueIle [data-regle="' + k + '"][data-val="' + v + '"]'); if (b) b.click(); return !!b; }, [k, v]);
     const enBleu = await mesurer(); await choisir('couleur', 'vert'); const enVert = await mesurer();
     chk(enBleu.bleu > enBleu.vert * 10 && enVert.vert > enVert.bleu * 2 && enVert.jaune > enBleu.jaune * .8, 'la couleur choisie teint son corps et son voile (ses propres calques), ses pétales gardent la leur', { enBleu, enVert });
-    await choisir('petales', 'ciel');
+    /* chaque couleur reste dans sa famille (le propriétaire, 31/10/2026 : « avec les bonnes nuances et bon teint ; ceux-là sont trop
+       comme du vert ou de l'huile ») : corps, voile et pétales de la même couleur, presque tous ses pixels colorés (hors ses iris
+       bleus) tombent dans la teinte de la couleur, sans reflets irisés ; le jaune est clair (un jaune sombre est olive) ; les
+       pétales noirs sont d'un noir neutre */
+    const familles = await perso.evaluate(() => {
+      const lin = c => (c /= 255) <= .04045 ? c / 12.92 : Math.pow((c + .055) / 1.055, 2.4);
+      const lab = (r, g, b) => { r = lin(r); g = lin(g); b = lin(b); const l = Math.cbrt(.4122214708 * r + .5363325363 * g + .0514459929 * b), m = Math.cbrt(.2119034982 * r + .6806995451 * g + .1073969566 * b), s = Math.cbrt(.0883024619 * r + .2817188376 * g + .6299787005 * b); return [.2104542553 * l + .793617785 * m - .0040720468 * s, 1.9779984951 * l - 2.428592205 * m + .4505937099 * s, .0259040371 * l + .7827717662 * m - .808675766 * s]; };
+      const dessin = () => { const e = window.blue.ile.engine, vrai = performance.now, h = vrai.call(performance); performance.now = () => h;
+        try { e.tw = {}; Object.assign(e, { lookX: 0, lookY: 0, yaw: 0, pitch: 0, ox: 0, oy: 0, tilt: 0, tiltW: 0, sx: 1, sy: 1, es: 1, open: 1, paupiere: 1, respire: 0, flotte: 0, physX: 0, physY: 0, mache: 0, phaseV: 0 }); e.c.style.width = '348px'; e.c.style.height = '340px'; e.size = 300; e.draw(); } finally { performance.now = vrai; }
+        return e.c.getContext('2d').getImageData(0, 0, e.c.width, e.c.height).data; };
+      const fenetres = { jaune: [50, 108], rouge: [8, 48], vert: [122, 172] }, out = {};
+      for (const c in fenetres) {
+        const r = window.blue.regler({ couleur: c, petales: c }); if (!r || r.couleur !== c || r.petales !== c) { out[c] = null; continue; }
+        const d = dessin(), [lo, hi] = fenetres[c]; let dans = 0, hors = 0, L = [];
+        for (let k = 0; k < d.length; k += 4) { if (d[k + 3] < 230) continue; const o = lab(d[k], d[k + 1], d[k + 2]), C = Math.hypot(o[1], o[2]); if (C < .05) continue; const h = (Math.atan2(o[2], o[1]) * 180 / Math.PI + 360) % 360;
+          if (h > 235 && h < 285) continue; if (h >= lo && h <= hi) { dans++; L.push(o[0]); } else hors++; }
+        L.sort((a, b) => a - b); out[c] = { part: +(dans / Math.max(1, dans + hors)).toFixed(3), clarte: +(L[L.length >> 1] || 0).toFixed(3) };
+      }
+      /* le noir : des pixels sombres et neutres, absents avec les pétales jaunes */
+      const noirs = p => { window.blue.regler({ couleur: 'bleu', petales: p }); const d = dessin(); let n = 0; for (let k = 0; k < d.length; k += 4) { if (d[k + 3] < 230) continue; const o = lab(d[k], d[k + 1], d[k + 2]); if (o[0] < .45 && Math.hypot(o[1], o[2]) < .03) n++; } return n; };
+      out.noir = { noir: noirs('noir'), jaune: noirs('jaune') };
+      window.blue.regler({ couleur: 'vert', petales: 'jaune' });
+      return out;
+    });
+    chk(familles.jaune && familles.rouge && familles.vert && ['jaune', 'rouge', 'vert'].every(c => familles[c].part >= .95) && familles.jaune.clarte >= .8 && familles.noir.noir > 2000 && familles.noir.jaune < 200, 'chaque couleur reste dans sa famille, sans reflets irisés (95 % de ses pixels colorés, hors ses iris), le jaune est clair (pas olive), et les pétales noirs sont d\'un noir neutre', familles);
+    await choisir('petales', 'noir');
     /* le choix reste sur le poste : après un rechargement, il est là, et le menu le montre */
     await perso.reload({ waitUntil: 'load' }); await perso.evaluate(() => { window.blue.etats.pinned = true; window.blue.ouvrir(); }); await perso.waitForTimeout(400);
     const garde = await perso.evaluate(() => ({ reg: window.blue.reglages ? window.blue.reglages() : null, presses: [...document.querySelectorAll('#blueIle [data-regle]:not([data-regle="voix"])[aria-pressed="true"]')].map(x => x.dataset.val) }));
-    chk(garde.reg && garde.reg.couleur === 'vert' && garde.reg.petales === 'ciel' && garde.presses.join() === 'vert,ciel,carillon', 'le choix reste sur le poste : rechargé, Blue le garde et le menu le montre', garde);
+    chk(garde.reg && garde.reg.couleur === 'vert' && garde.reg.petales === 'noir' && garde.presses.join() === 'vert,noir,carillon', 'le choix reste sur le poste : rechargé, Blue le garde et le menu le montre', garde);
     /* « Par défaut » rend le Blue de l'image ; l'hôte peut fermer le menu, ou fixer une valeur */
     const hote = await perso.evaluate(() => {
       const b = document.querySelector('#blueIle [data-act="parDefaut"]'); if (b) b.click(); const defaut = window.blue.reglages ? window.blue.reglages() : null;
-      window.blue.regler && window.blue.regler({ couleur: 'rouge' });
+      window.blue.regler && window.blue.regler({ couleur: 'jaune' });
       window.blue.detruire(); window.blue = Blue.monter({ cle: 'essai.d3a', assets: '../assets/', coucou: false, personnaliser: false });
       const ferme = { bouton: !!document.querySelector('#blueIle [data-r="reglages"]'), son: !!document.querySelector('#blueIle [data-r="son"]'), reg: window.blue.reglages ? window.blue.reglages() : null, refuse: window.blue.regler ? window.blue.regler({ couleur: 'vert' }).couleur : null };
-      window.blue.detruire(); window.blue = Blue.monter({ cle: 'essai.d3b', assets: '../assets/', coucou: false, personnaliser: { couleur: 'rose' } });
-      const fixe = { bouton: !!document.querySelector('#blueIle [data-r="reglages"]'), ligne: !!document.querySelector('#blueIle [data-regle="couleur"]'), reg: window.blue.reglages ? window.blue.reglages() : null, refuse: window.blue.regler ? window.blue.regler({ couleur: 'vert', petales: 'ciel' }) : null };
+      window.blue.detruire(); window.blue = Blue.monter({ cle: 'essai.d3b', assets: '../assets/', coucou: false, personnaliser: { couleur: 'rouge' } });
+      const fixe = { bouton: !!document.querySelector('#blueIle [data-r="reglages"]'), ligne: !!document.querySelector('#blueIle [data-regle="couleur"]'), reg: window.blue.reglages ? window.blue.reglages() : null, refuse: window.blue.regler ? window.blue.regler({ couleur: 'vert', petales: 'noir' }) : null };
       return { defaut, ferme, fixe };
     });
-    chk(hote.defaut && hote.defaut.couleur === 'bleu' && hote.defaut.petales === 'or' && !hote.ferme.bouton && !hote.ferme.son && hote.ferme.reg && hote.ferme.reg.couleur === 'bleu' && hote.ferme.refuse === 'bleu' && hote.fixe.bouton && !hote.fixe.ligne && hote.fixe.reg.couleur === 'rose' && hote.fixe.refuse && hote.fixe.refuse.couleur === 'rose' && hote.fixe.refuse.petales === 'ciel', '« Par défaut » rend le Blue de l\'image ; l\'hôte ferme le menu (personnaliser: false) ou fixe une valeur, que rien ne change', hote);
+    chk(hote.defaut && hote.defaut.couleur === 'bleu' && hote.defaut.petales === 'jaune' && !hote.ferme.bouton && !hote.ferme.son && hote.ferme.reg && hote.ferme.reg.couleur === 'bleu' && hote.ferme.refuse === 'bleu' && hote.fixe.bouton && !hote.fixe.ligne && hote.fixe.reg.couleur === 'rouge' && hote.fixe.refuse && hote.fixe.refuse.couleur === 'rouge' && hote.fixe.refuse.petales === 'noir', '« Par défaut » rend le Blue de l\'image ; l\'hôte ferme le menu (personnaliser: false) ou fixe une valeur, que rien ne change', hote);
     await perso.context().close();
 
     console.log('═══ LES SONS ET L\'ACCESSOIRE DE SAISON (D4)');

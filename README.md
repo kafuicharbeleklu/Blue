@@ -175,8 +175,8 @@ Le personnage, lui, se règle dans « Personnaliser » (le bouton à deux curseu
 
 | Réglage | Choix |
 | --- | --- |
-| `couleur` | `bleu` (l'image), `turquoise`, `vert`, `violet`, `rose`, `rouge` : son corps, son voile, ses orbites et ses sourcils tournent ensemble sur le cercle des couleurs (ses propres calques, recolorés, jamais redessinés) ; ses iris gardent leur bleu. |
-| `petales` | `or` (l'image), `corail`, `rose`, `menthe`, `ciel`, `violet`. |
+| `couleur` | `bleu` (l'image), `jaune`, `rouge`, `vert` : son corps, son voile, ses orbites et ses sourcils prennent ensemble la gamme de la couleur, de l'ombre au blanc, posée sur la clarté de l'image (ses propres calques, recolorés, jamais redessinés) ; ses iris gardent leur bleu. |
+| `petales` | `bleu`, `jaune` (l'image), `rouge`, `vert`, `noir`. |
 | `sons` | `coupes` (par défaut), `actives` : de petits sons faits par le navigateur, sans fichier (la bouchée craque, une bulle quand la réponse arrive, un bâillement, et un carillon court et cristallin, le sien, quand une tâche finit). Ce n'est pas une ligne du menu : c'est l'icône du haut-parleur, dans l'en-tête de l'île, barrée quand ils sont coupés. |
 | `annonce` | `carillon`, ou `fichier` : un son de la personne (400 Ko au plus), gardé dans le navigateur du poste ; « Écouter » le fait entendre. |
 | `voix` | `muette` (par défaut), `haute` : il lit ses réponses à voix haute, avec une voix française du poste, et sa bouche s'ouvre sur les mots ; une voix distante (qui enverrait le texte à un service) n'est jamais prise, et la ligne n'apparaît que si le poste a une voix. Une nouvelle question, « Arrêter » ou l'île repliée le font taire. |

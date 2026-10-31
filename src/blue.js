@@ -109,8 +109,7 @@
     sonInvalide: 'Ce fichier n\'est pas un son.',
     reglage: {
       couleur: 'Couleur', petales: 'Pétales', sons: 'Sons', annonce: 'Annonce', accessoire: 'Accessoire',
-      bleu: 'Bleu', turquoise: 'Turquoise', vert: 'Vert', violet: 'Violet', rose: 'Rose', rouge: 'Rouge',
-      or: 'Or', corail: 'Corail', menthe: 'Menthe', ciel: 'Ciel',
+      bleu: 'Bleu', jaune: 'Jaune', rouge: 'Rouge', vert: 'Vert', noir: 'Noir',
       coupes: 'Coupés', actives: 'Activés', carillon: 'Carillon', fichier: 'Mon fichier…', porte: 'Porté', enleve: 'Enlevé',
       voix: 'Voix', muette: 'Muette', haute: 'À voix haute'
     }
@@ -239,32 +238,76 @@
     if (!d) return im; const r = TEINTEES.get(im); if (r && r.d === d) return r.c;
     const c = copie(im, im.naturalWidth, im.naturalHeight, d); TEINTEES.set(im, { d: d, c: c }); return c;
   }
-  /* La teinte (Personnaliser, D3) : chaque pixel tourne de `d` degrés sur le
-     cercle des couleurs, sa saturation et sa clarté gardées ; le blanc, le
-     gris et le noir ne bougent pas. Ses calques sont recolorés une fois par
-     choix, jamais redessinés. */
-  const canal = (p, q, t) => { if (t < 0) t += 1; else if (t > 1) t -= 1; return t < 1 / 6 ? p + (q - p) * 6 * t : t < .5 ? q : t < 2 / 3 ? p + (q - p) * (2 / 3 - t) * 6 : p; };
-  const fraction = d => ((d % 360) + 360) % 360 / 360;
-  function tourne(px, i, f) {
-    const r = px[i] / 255, g = px[i + 1] / 255, b = px[i + 2] / 255, M = Math.max(r, g, b), m = Math.min(r, g, b), D = M - m; if (D < .004) return;
-    const l = (M + m) / 2, s = l > .5 ? D / (2 - M - m) : D / (M + m);
-    let h = (M === r ? (g - b) / D + (g < b ? 6 : 0) : M === g ? (b - r) / D + 2 : (r - g) / D + 4) / 6 + f; if (h >= 1) h -= 1;
-    const q = l < .5 ? l * (1 + s) : l + s - l * s, p = 2 * l - q;
-    px[i] = Math.round(255 * canal(p, q, h + 1 / 3)); px[i + 1] = Math.round(255 * canal(p, q, h)); px[i + 2] = Math.round(255 * canal(p, q, h - 1 / 3));
+  /* La couleur (Personnaliser, D3). Le propriétaire, 31/10/2026 : « mets juste le bleu, jaune, rouge, vert, mais
+     avec les bonnes nuances et bon teint ; ceux-là sont trop comme du vert ou de l'huile ». Tourner chaque pixel
+     sur le cercle des couleurs gardait la clarté du bleu (un jaune aussi sombre est olive, un rouge, brun) et
+     dispersait le cyan et le violet du voile en reflets irisés, comme une flaque d'huile. Chaque couleur est
+     maintenant une gamme de tons posée sur la clarté perçue de l'image (OKLab) : `pts`, de l'ombre au blanc,
+     [clarté dans l'image, clarté, saturation, teinte en degrés] ; les ombres du jaune sont ambrées (jamais
+     olive), celles du rouge cramoisies (jamais brunes), celles du vert d'un vert profond. La saturation de
+     chaque pixel, relative à celle de l'image à sa clarté (`ref`), est gardée : le blanc reste blanc. Ses
+     calques sont recolorés une fois par choix, par une table de 33³ couleurs, jamais redessinés. */
+  const lineaire = c => (c /= 255) <= .04045 ? c / 12.92 : Math.pow((c + .055) / 1.055, 2.4);
+  const encode = x => x <= 0 ? 0 : x >= 1 ? 255 : 255 * (x <= .0031308 ? 12.92 * x : 1.055 * Math.pow(x, 1 / 2.4) - .055);
+  function oklab(r, g, b) {
+    r = lineaire(r); g = lineaire(g); b = lineaire(b);
+    const l = Math.cbrt(.4122214708 * r + .5363325363 * g + .0514459929 * b), m = Math.cbrt(.2119034982 * r + .6806995451 * g + .1073969566 * b), s = Math.cbrt(.0883024619 * r + .2817188376 * g + .6299787005 * b);
+    return [.2104542553 * l + .793617785 * m - .0040720468 * s, 1.9779984951 * l - 2.428592205 * m + .4505937099 * s, .0259040371 * l + .7827717662 * m - .808675766 * s];
   }
-  /* une couleur « r,g,b » tournée de d degrés (les ombres et lumières dessinées sur sa peau) */
-  const TONS = new Map();
-  function teinteRVB(rgb, d) { if (!d) return rgb; const k = rgb + '|' + d; if (!TONS.has(k)) { const px = rgb.split(',').map(Number); tourne(px, 0, fraction(d)); TONS.set(k, px.join(',')); } return TONS.get(k); }
-  /* une copie de l'image (ou de son cadre), à la taille w × h, teintée de d degrés */
-  function copie(im, w, h, d, cadre) {
+  /* d'OKLCH (teinte en radians) au RVB linéaire */
+  function depuisOklch(L, C, h) {
+    const a = C * Math.cos(h), b = C * Math.sin(h);
+    const l = Math.pow(L + .3963377774 * a + .2158037573 * b, 3), m = Math.pow(L - .1055613458 * a - .0638541728 * b, 3), s = Math.pow(L - .0894841775 * a - 1.291485548 * b, 3);
+    return [4.0767416621 * l - 3.3077115913 * m + .2309699292 * s, -1.2684380046 * l + 2.6097574011 * m - .3413193965 * s, -.0041960863 * l - .7034186147 * m + 1.707614701 * s];
+  }
+  const dansEcran = v => v[0] > -1e-4 && v[0] < 1.0001 && v[1] > -1e-4 && v[1] < 1.0001 && v[2] > -1e-4 && v[2] < 1.0001;
+  /* un ton hors des couleurs de l'écran y revient en perdant de la saturation, sa clarté et sa teinte gardées */
+  function versEcran(L, C, h) {
+    let v = depuisOklch(L, C, h); if (dansEcran(v)) return v;
+    let bas = 0, haut = C; v = depuisOklch(L, 0, h);
+    for (let n = 0; n < 14; n++) { const mi = (bas + haut) / 2, w = depuisOklch(L, mi, h); if (dansEcran(w)) { bas = mi; v = w; } else haut = mi; }
+    return v;
+  }
+  /* la valeur d'une suite de points [x, ...] en x (linéaire par morceaux, constante au-delà) */
+  function entre(P, x, i) {
+    let j = 1; while (j < P.length - 1 && x > P[j][0]) j++;
+    const p = P[j - 1], q = P[j], u = clamp((x - p[0]) / (q[0] - p[0]), 0, 1); return p[i] + (q[i] - p[i]) * u;
+  }
+  /* une couleur de l'image dans la gamme G */
+  function dansGamme(r, g, b, G) {
+    const o = oklab(r, g, b), Ls = o[0], sat = Math.min(1.15, Math.hypot(o[1], o[2]) / Math.max(.02, entre(G.ref, Ls, 1)));
+    const v = versEcran(entre(G.pts, Ls, 1), entre(G.pts, Ls, 2) * sat, entre(G.pts, Ls, 3) * Math.PI / 180);
+    return [encode(v[0]), encode(v[1]), encode(v[2])];
+  }
+  /* la table de la gamme : 33 × 33 × 33 couleurs, faite une fois, puis chaque pixel s'y lit en trilinéaire */
+  const N3 = 33;
+  function table(G) {
+    if (G.table) return G.table;
+    const t = new Float32Array(N3 * N3 * N3 * 3), pas = 255 / (N3 - 1);
+    for (let r = 0, i = 0; r < N3; r++) for (let g = 0; g < N3; g++) for (let b = 0; b < N3; b++, i += 3) { const v = dansGamme(r * pas, g * pas, b * pas, G); t[i] = v[0]; t[i + 1] = v[1]; t[i + 2] = v[2]; }
+    return (G.table = t);
+  }
+  function recolore(px, i, t) {
+    const k = (N3 - 1) / 255, x = px[i] * k, y = px[i + 1] * k, z = px[i + 2] * k;
+    const x0 = Math.min(N3 - 2, x | 0), y0 = Math.min(N3 - 2, y | 0), z0 = Math.min(N3 - 2, z | 0), fx = x - x0, fy = y - y0, fz = z - z0;
+    const o = ((x0 * N3 + y0) * N3 + z0) * 3, dx = N3 * N3 * 3, dy = N3 * 3;
+    for (let c = 0; c < 3; c++) {
+      const a = o + c, c00 = t[a] + (t[a + 3] - t[a]) * fz, c01 = t[a + dy] + (t[a + dy + 3] - t[a + dy]) * fz, c10 = t[a + dx] + (t[a + dx + 3] - t[a + dx]) * fz, c11 = t[a + dx + dy] + (t[a + dx + dy + 3] - t[a + dx + dy]) * fz;
+      const c0 = c00 + (c01 - c00) * fy, c1 = c10 + (c11 - c10) * fy; px[i + c] = c0 + (c1 - c0) * fx;
+    }
+  }
+  /* une couleur « r,g,b » dans la gamme (les ombres et lumières dessinées sur sa peau, les pastilles du menu) */
+  function teinteRVB(rgb, G) { if (!G) return rgb; const k = 'tons:' + rgb; if (!G[k]) G[k] = dansGamme.apply(null, rgb.split(',').map(Number).concat([G])).map(Math.round).join(','); return G[k]; }
+  /* une copie de l'image (ou de son cadre), à la taille w × h, dans la gamme G */
+  function copie(im, w, h, G, cadre) {
     const c = document.createElement('canvas'); c.width = w; c.height = h;
     const x = c.getContext('2d'); x.imageSmoothingQuality = 'high';
     const pose = () => { if (cadre) x.drawImage(im, cadre.sx, cadre.sy, cadre.sw, cadre.sh, 0, 0, w, h); else x.drawImage(im, 0, 0, w, h); };
     pose();
-    if (d) {
-      try { const id = x.getImageData(0, 0, w, h), px = id.data, f = fraction(d); for (let i = 0; i < px.length; i += 4) if (px[i + 3]) tourne(px, i, f); x.putImageData(id, 0, 0); }
-      /* des images d'une autre origine, sans CORS, ne se lisent pas : le filtre du canevas, là où il existe, fait presque pareil */
-      catch (e) { if ('filter' in x) { x.clearRect(0, 0, w, h); x.filter = 'hue-rotate(' + d + 'deg)'; pose(); x.filter = 'none'; } }
+    if (G) {
+      try { const id = x.getImageData(0, 0, w, h), px = id.data, t = table(G); for (let i = 0; i < px.length; i += 4) if (px[i + 3]) recolore(px, i, t); x.putImageData(id, 0, 0); }
+      /* des images d'une autre origine, sans CORS, ne se lisent pas : le filtre du canevas, là où il existe, s'en approche */
+      catch (e) { if ('filter' in x) { x.clearRect(0, 0, w, h); x.filter = G.filtre; pose(); x.filter = 'none'; } }
     }
     return c;
   }
@@ -323,9 +366,9 @@
   }
 
   /* ---- Personnaliser (D3) ----
-     Les choix offerts. La couleur fait tourner son corps, son voile, ses
-     orbites et ses sourcils ensemble sur le cercle des couleurs (en degrés ;
-     ses iris gardent leur bleu) ; ses pétales ont la leur. Ni sa taille, ni sa
+     Les choix offerts. La couleur teint son corps, son voile, ses orbites et
+     ses sourcils ensemble, d'une même gamme (ses iris gardent leur bleu) ;
+     ses pétales ont la leur. Ni sa taille, ni sa
      forme, ni ses yeux ne se règlent (le propriétaire, 30/10/2026 : « on ne
      modifie pas la taille », puis « retire forme, yeux ») ; les sons ne sont
      pas une ligne du menu, mais l'icône du haut-parleur, dans l'en-tête de
@@ -333,9 +376,30 @@
      (localStorage, `<cle>.reglages`) ; l'hôte ferme le menu (`personnaliser:
      false` : le Blue de l'image) ou fixe des valeurs (`personnaliser: { couleur:
      'vert' }` : la ligne quitte le menu). */
+  /* les gammes (plus haut, `dansGamme`) : celles du corps partent de sa peau bleue, celles des pétales de leur or ;
+     le bleu du corps et le jaune des pétales sont ceux de l'image */
+  const REF_CORPS = [[0, .12], [.35, .177], [.45, .192], [.55, .196], [.65, .175], [.75, .13], [.85, .083], [.95, .05], [1, .02]];
+  const REF_PETALES = [[0, .1], [.6, .11], [.8, .16], [.87, .17], [.93, .16], [.97, .1], [1, .02]];
+  const GAMMES = {
+    corps: {
+      jaune: { ref: REF_CORPS, filtre: 'sepia(1) saturate(3.3) hue-rotate(-6deg) brightness(2.8) contrast(.9)', pts: [[.2, .66, .15, 62], [.3, .74, .16, 72], [.38, .81, .165, 82], [.45, .865, .17, 90], [.55, .9, .165, 95], [.68, .93, .14, 99], [.82, .96, .09, 101], [.92, .98, .05, 102], [1, 1, 0, 102]] },
+      rouge: { ref: REF_CORPS, filtre: 'saturate(1.33) hue-rotate(143deg) brightness(1.09) contrast(.96)', pts: [[.2, .36, .13, 22], [.3, .45, .17, 24], [.38, .52, .195, 26], [.45, .58, .21, 27], [.55, .64, .21, 29], [.68, .72, .17, 31], [.82, .83, .1, 30], [.92, .92, .05, 28], [1, 1, 0, 28]] },
+      vert: { ref: REF_CORPS, filtre: 'sepia(.25) saturate(1.85) hue-rotate(-91deg) brightness(1.4) contrast(.71)', pts: [[.2, .39, .095, 157], [.3, .485, .125, 153], [.38, .565, .155, 149], [.45, .635, .175, 146], [.55, .705, .183, 144], [.68, .79, .16, 144], [.82, .875, .11, 146], [.92, .935, .06, 148], [1, 1, 0, 148]] }
+    },
+    petales: {
+      bleu: { ref: REF_PETALES, filtre: 'saturate(1.58) hue-rotate(179deg) brightness(.73) contrast(1.6)', pts: [[.5, .38, .14, 264], [.7, .52, .18, 262], [.83, .62, .19, 258], [.87, .67, .185, 255], [.92, .74, .16, 250], [.96, .84, .1, 240], [1, 1, 0, 240]] },
+      rouge: { ref: REF_PETALES, filtre: 'sepia(.18) saturate(2.64) hue-rotate(-60deg) brightness(.71) contrast(1.6)', pts: [[.5, .35, .13, 22], [.7, .48, .18, 24], [.83, .57, .2, 26], [.87, .61, .21, 27], [.92, .68, .19, 29], [.96, .78, .12, 30], [1, 1, 0, 30]] },
+      vert: { ref: REF_PETALES, filtre: 'sepia(.9) saturate(3.48) hue-rotate(60deg) brightness(.75) contrast(.84)', pts: [[.5, .4, .1, 155], [.7, .52, .14, 150], [.83, .63, .17, 147], [.87, .68, .185, 146], [.92, .75, .17, 145], [.96, .84, .12, 145], [1, 1, 0, 145]] },
+      /* le noir (le propriétaire, 31/10/2026 : « ajoute le noir pour le pétale ») : un noir d'encre, un peu froid, au
+         reflet satiné, pour qu'on voie encore la forme des pétales sur le fond sombre de l'île */
+      noir: { ref: REF_PETALES, filtre: 'sepia(.2) saturate(.19) hue-rotate(180deg) brightness(.24) contrast(1.14)', pts: [[.5, .14, .01, 265], [.7, .18, .012, 265], [.83, .23, .014, 265], [.87, .27, .015, 265], [.92, .36, .015, 262], [.96, .5, .012, 260], [1, .75, 0, 260]] }
+    }
+  };
   const CHOIX = {
-    couleur: { bleu: 0, turquoise: -40, vert: -95, violet: 45, rose: 100, rouge: 140 },
-    petales: { or: 0, corail: -35, rose: -75, menthe: 110, ciel: 150, violet: 215 },
+    /* quatre couleurs, dans le même ordre sur les deux lignes (le propriétaire, 31/10/2026 : « pas besoin de tant de couleur »),
+       et le noir pour les pétales */
+    couleur: { bleu: 0, jaune: GAMMES.corps.jaune, rouge: GAMMES.corps.rouge, vert: GAMMES.corps.vert },
+    petales: { bleu: GAMMES.petales.bleu, jaune: 0, rouge: GAMMES.petales.rouge, vert: GAMMES.petales.vert, noir: GAMMES.petales.noir },
     /* D4 : les sons, coupés par défaut ; le son des annonces (son carillon, ou
        un fichier de la personne) ; l'accessoire de la saison, s'il y en a un */
     sons: { coupes: 0, actives: 1 },
@@ -344,11 +408,11 @@
     voix: { muette: 0, haute: 1 },
     accessoire: { porte: 1, enleve: 0 }
   };
-  /* les couleurs des pastilles : le ton moyen de la peau et des pétales de l'image, tourné comme eux */
+  /* les couleurs des pastilles : le ton moyen de la peau et des pétales de l'image, dans la gamme choisie */
   const PASTILLES = { couleur: '44,85,196', petales: '250,207,47' };
   const PERSO = C.personnaliser !== false, FIXE = PERSO && C.personnaliser && typeof C.personnaliser === 'object' ? C.personnaliser : {};
   const choixPermis = (k, v) => !!CHOIX[k] && typeof v === 'string' && Object.prototype.hasOwnProperty.call(CHOIX[k], v);
-  const REG_DEFAUT = { couleur: 'bleu', petales: 'or', sons: 'coupes', annonce: 'carillon', voix: 'muette', accessoire: 'porte' }, REG = Object.assign({}, REG_DEFAUT);
+  const REG_DEFAUT = { couleur: 'bleu', petales: 'jaune', sons: 'coupes', annonce: 'carillon', voix: 'muette', accessoire: 'porte' }, REG = Object.assign({}, REG_DEFAUT);
   if (PERSO) { let m = null; try { m = JSON.parse(localStorage.getItem(cle('reglages')) || 'null'); } catch (e) { } if (m) for (const k in REG) if (choixPermis(k, m[k])) REG[k] = m[k]; }
   for (const k in REG) if (choixPermis(k, FIXE[k])) REG[k] = FIXE[k];
   /* ce que la personne peut encore choisir : ni menu fermé, ni valeur fixée par l'hôte */
@@ -1325,7 +1389,7 @@
   }
   /* ---- Personnaliser (D3) ----
      Une ligne par choix que la personne peut faire ; une pastille montre la
-     teinte qu'elle donne, tournée depuis les couleurs de l'image. */
+     couleur qu'elle donne, prise dans la gamme depuis les couleurs de l'image. */
   let SON_ENTREE = null, SON_MOT = null;
   function construireReglages() {
     /* l'accessoire n'a sa ligne que pendant sa saison */

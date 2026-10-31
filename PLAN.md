@@ -84,6 +84,8 @@ Le propriétaire : « on applique tout, oublie ce qui concerne Wazuh pour le mom
 - « le bouton qui personnalise les couleurs, mets-le un peu plus petit, avec un autre style » : les pastilles de couleur et de pétales sont plates et plus petites (16 px au lieu de 20), et celle qui est choisie porte un point blanc au centre au lieu d'un anneau.
 - « l'indicateur visuel n'apparaît qu'à la partie gauche de l'écran » : quand le système demande de réduire les animations (ou qu'un navigateur anime mal le dégradé), le reflet restait figé sur l'arc de gauche. Il tourne maintenant par une rotation, qui marche partout ; et immobile, le fil s'allume tout autour de l'écran, dans ses quatre couleurs.
 - « le bouton par défaut en bas » : « Par défaut » est en bas du panneau « Personnaliser », les choix centrés au-dessus.
+- « pas besoin de tant de couleur, mets juste le bleu, jaune, rouge, vert, mais avec les bonnes nuances et bon teint ; ceux-là sont trop comme du vert ou de l'huile » : quatre couleurs pour le corps, les mêmes pour les pétales. Tourner les teintes gardait la clarté du bleu (un jaune aussi sombre est olive, un rouge, brun) et dispersait le cyan et le violet du voile en reflets d'huile ; chaque couleur est maintenant une gamme de tons posée sur la clarté de l'image : un vrai jaune aux ombres ambrées, un rouge franc aux ombres cramoisies, un vert franc aux ombres profondes.
+- « ajoute le noir pour le pétale » : des pétales noirs, d'un noir d'encre satiné, dont on voit encore la forme sur le fond sombre de l'île.
 
 ## Décisions du 30/10/2026 (déléguées par le propriétaire)
 
