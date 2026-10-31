@@ -220,6 +220,21 @@ const chk = (c, lb, d) => { if (c) { ok++; console.log('  ✔ ' + lb); } else { 
     await calme.goto(BASE + 'demo/', { waitUntil: 'load' });
     const halo = await calme.evaluate(async () => { window.blue.agir('essai'); await new Promise(r => setTimeout(r, 100)); const h = document.querySelector('.blue-halo'); const a = [h.classList.contains('on'), getComputedStyle(h, '::before').animationName, getComputedStyle(h, '::after').animationName]; window.blue.agir(''); return a; });
     chk(halo[0] === true && halo[1] === 'none' && halo[2] === 'none', 'sous « réduire les animations », aucune couche du halo allumé ne tourne', halo);
+    /* et, immobile, il fait le tour de tout l'écran (le propriétaire, 31/10/2026 : « l'indicateur n'apparaît qu'à la partie gauche
+       de l'écran ») : sur un fond uni, à 2 px de chaque bord, en son milieu, le halo allumé change la couleur ; le fil fixe de 1 px
+       n'y est pas, c'est le reflet */
+    await calme.addStyleTag({ content: 'body{background:#0b1220!important}.app,#blueIle,.blue-wake{visibility:hidden!important}' });
+    const eteint = await calme.screenshot(); await calme.evaluate(() => window.blue.agir('essai')); await calme.waitForTimeout(900);
+    const allume = await calme.screenshot(); await calme.evaluate(() => window.blue.agir(''));
+    const bords = await calme.evaluate(async ([a, b]) => {
+      const charge = s => new Promise(ok => { const i = new Image(); i.onload = () => ok(i); i.src = 'data:image/png;base64,' + s; });
+      const [A, B] = await Promise.all([charge(a), charge(b)]), W = A.width, H = A.height;
+      const px = im => { const c = document.createElement('canvas'); c.width = W; c.height = H; const x = c.getContext('2d'); x.drawImage(im, 0, 0); return x.getImageData(0, 0, W, H).data; };
+      const da = px(A), db = px(B), ecart = (x, y) => { const o = (y * W + x) * 4; return Math.abs(da[o] - db[o]) + Math.abs(da[o + 1] - db[o + 1]) + Math.abs(da[o + 2] - db[o + 2]); };
+      const m = (W / 2) | 0, n = (H / 2) | 0;
+      return { haut: ecart(m, 2), bas: ecart(m, H - 3), gauche: ecart(2, n), droite: ecart(W - 3, n) };
+    }, [eteint.toString('base64'), allume.toString('base64')]);
+    chk(Object.values(bords).every(d => d > 40), 'sous « réduire les animations », le halo immobile fait le tour de tout l\'écran (figé, il ne couvrait que la gauche)', bords);
 
     console.log('═══ LA SOBRIÉTÉ');
     const sobre = await (await browser.newContext({ viewport: { width: 1440, height: 900 } })).newPage();

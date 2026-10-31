@@ -82,6 +82,7 @@ Le propriétaire : « on applique tout, oublie ce qui concerne Wazuh pour le mom
 
 - « pas besoin de français anglais, certains libellés deviennent trop longs en anglais, ex. announcement » : le choix de langue est retiré, et l'anglais avec (comme vous ou tu) ; il reste dans l'historique (commit 9b9913e) si une application anglophone en a besoin un jour.
 - « le bouton qui personnalise les couleurs, mets-le un peu plus petit, avec un autre style » : les pastilles de couleur et de pétales sont plates et plus petites (16 px au lieu de 20), et celle qui est choisie porte un point blanc au centre au lieu d'un anneau.
+- « l'indicateur visuel n'apparaît qu'à la partie gauche de l'écran » : quand le système demande de réduire les animations (ou qu'un navigateur anime mal le dégradé), le reflet restait figé sur l'arc de gauche. Il tourne maintenant par une rotation, qui marche partout ; et immobile, le fil s'allume tout autour de l'écran, dans ses quatre couleurs.
 
 ## Décisions du 30/10/2026 (déléguées par le propriétaire)
 
