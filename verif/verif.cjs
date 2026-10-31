@@ -224,17 +224,31 @@ const chk = (c, lb, d) => { if (c) { ok++; console.log('  ✔ ' + lb); } else { 
        de l'écran ») : sur un fond uni, à 2 px de chaque bord, en son milieu, le halo allumé change la couleur ; le fil fixe de 1 px
        n'y est pas, c'est le reflet */
     await calme.addStyleTag({ content: 'body{background:#0b1220!important}.app,#blueIle,.blue-wake{visibility:hidden!important}' });
-    const eteint = await calme.screenshot(); await calme.evaluate(() => window.blue.agir('essai')); await calme.waitForTimeout(900);
-    const allume = await calme.screenshot(); await calme.evaluate(() => window.blue.agir(''));
-    const bords = await calme.evaluate(async ([a, b]) => {
-      const charge = s => new Promise(ok => { const i = new Image(); i.onload = () => ok(i); i.src = 'data:image/png;base64,' + s; });
-      const [A, B] = await Promise.all([charge(a), charge(b)]), W = A.width, H = A.height;
-      const px = im => { const c = document.createElement('canvas'); c.width = W; c.height = H; const x = c.getContext('2d'); x.drawImage(im, 0, 0); return x.getImageData(0, 0, W, H).data; };
-      const da = px(A), db = px(B), ecart = (x, y) => { const o = (y * W + x) * 4; return Math.abs(da[o] - db[o]) + Math.abs(da[o + 1] - db[o + 1]) + Math.abs(da[o + 2] - db[o + 2]); };
-      const m = (W / 2) | 0, n = (H / 2) | 0;
-      return { haut: ecart(m, 2), bas: ecart(m, H - 3), gauche: ecart(2, n), droite: ecart(W - 3, n) };
-    }, [eteint.toString('base64'), allume.toString('base64')]);
+    /* l'écart de couleur, halo éteint puis allumé (après `attente` ms), à 2 px de chaque bord, en son milieu */
+    const bordsDuHalo = async (pg, attente) => {
+      const eteint = await pg.screenshot(); await pg.evaluate(() => window.blue.agir('essai')); await pg.waitForTimeout(attente);
+      const allume = await pg.screenshot(); await pg.evaluate(() => window.blue.agir(''));
+      return pg.evaluate(async ([a, b]) => {
+        const charge = s => new Promise(ok => { const i = new Image(); i.onload = () => ok(i); i.src = 'data:image/png;base64,' + s; });
+        const [A, B] = await Promise.all([charge(a), charge(b)]), W = A.width, H = A.height;
+        const px = im => { const c = document.createElement('canvas'); c.width = W; c.height = H; const x = c.getContext('2d'); x.drawImage(im, 0, 0); return x.getImageData(0, 0, W, H).data; };
+        const da = px(A), db = px(B), ecart = (x, y) => { const o = (y * W + x) * 4; return Math.abs(da[o] - db[o]) + Math.abs(da[o + 1] - db[o + 1]) + Math.abs(da[o + 2] - db[o + 2]); };
+        const m = (W / 2) | 0, n = (H / 2) | 0;
+        return { haut: ecart(m, 2), bas: ecart(m, H - 3), gauche: ecart(2, n), droite: ecart(W - 3, n) };
+      }, [eteint.toString('base64'), allume.toString('base64')]);
+    };
+    const bords = await bordsDuHalo(calme, 900);
     chk(Object.values(bords).every(d => d > 40), 'sous « réduire les animations », le halo immobile fait le tour de tout l\'écran (figé, il ne couvrait que la gauche)', bords);
+    /* et quand il tourne, il fait aussi le tour de l'écran dès qu'il s'allume (le propriétaire, 31/10/2026 : « le halo n'est
+       toujours pas visible sur la partie droite ») : un seul reflet repartait de la gauche, et une action finit avant qu'il
+       atteigne la droite ; un arc ne couvre jamais les quatre bords à la fois */
+    const vivant = await (await browser.newContext({ viewport: { width: 1440, height: 900 } })).newPage(); vivant.setDefaultTimeout(8000);
+    await vivant.addInitScript(() => sessionStorage.setItem('atelier.blue.coucou', '1'));
+    await vivant.goto(BASE + 'demo/', { waitUntil: 'load' });
+    await vivant.addStyleTag({ content: 'body{background:#0b1220!important}.app,#blueIle,.blue-wake{visibility:hidden!important}' });
+    const tour = await bordsDuHalo(vivant, 600);
+    chk(Object.values(tour).every(d => d > 40), 'le halo qui tourne fait le tour de tout l\'écran dès qu\'il s\'allume, la droite comprise', tour);
+    await vivant.context().close();
 
     console.log('═══ LA SOBRIÉTÉ');
     const sobre = await (await browser.newContext({ viewport: { width: 1440, height: 900 } })).newPage();
