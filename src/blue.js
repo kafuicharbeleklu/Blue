@@ -666,10 +666,6 @@
         case 'fache': this.facheUntil = t + 1.8; this.tween('ox', [[.03, 40, 'out'], [-.03, 50, 'inOut'], [.02, 50, 'inOut'], [0, 60, 'out']]); break;
         /* le rire : les yeux ouverts, un peu plissés, la bouche grande ouverte, deux petits sauts */
         case 'rire': this.rireUntil = t + 1.4; this.tween('oy', [[-.08, 120, 'out'], [0, 160, 'inOut'], [-.06, 120, 'out'], [0, 220, 'back']]); break;
-        /* le clin d'œil (le propriétaire, 30/10/2026 : « tu as raté l'animation du clin d'œil ») : l'œil droit se
-           ferme vite, reste fermé un instant puis se rouvre (ouvertureClin) ; le sourcil de ce côté descend, le
-           sourire s'élargit et la tête penche un peu vers lui */
-        case 'clin': this.clinT0 = t; this.clinOeil = 1; this.tween('tilt', [[.06, 110, 'out'], [.06, 330, 'out'], [0, 260, 'inOut']]); break;
         /* la bouchée : la page arrive, la bouche claque d'un coup et quelques miettes s'échappent (D1) */
         case 'croc': son('croc'); delete this.tw.morph; this.morph = 0; this.bouche.o *= .15; this.chewUntil = Math.max(this.chewUntil || 0, t + .9); this.blink(); if (!calme()) this.miettes(5 + Math.round(this.bouchee * 4)); break;
         /* la gorgée, bouche fermée : un petit creux de la tête, et une bosse qui descend sous la bouche */
@@ -807,8 +803,6 @@
          sourit avec les yeux fermés comme une fille ») */
       if (this.grinUntil > t) { cb.o = 1; cb.c = .85; cb.l = 1.4; cb.d = 0; cb.lg = .9; cs.y -= 5; }
       if (this.happyUntil > t || this.state === 'finished') { cb.c = Math.max(cb.c, .5); cb.l = Math.max(cb.l, 1.12); cs.y -= 3; }
-      /* le clin d'œil : le sourcil de l'œil qui se ferme descend un peu, l'autre monte, le sourire s'élargit */
-      if (this.clinT0 != null && t - this.clinT0 < .62) { const q = Math.min(1, (t - this.clinT0) / .08) * Math.min(1, Math.max(0, (.62 - (t - this.clinT0)) / .18)); cb.c = Math.max(cb.c, .55 * q); cb.l = Math.max(cb.l, 1 + .12 * q); cs.y -= 2 * q; cs.a = -7 * q; }
       if (this.dotUntil > t) { cb.o = .75; cb.l = .6; cb.c = 0; cs.y -= 8; }
       /* un fichier qu'on approche : il ouvre grand la bouche, gourmand */
       /* l'anticipation (D1, revue le 30/10/2026 : « on peut encore faire
@@ -863,17 +857,11 @@
       /* les particules */
       this.particles = this.particles.filter(p => { p.age += dt; if (p.age < 0) return true; p.vy += (p.g || 0) * dt; p.x += p.vx * dt; p.y += p.vy * dt; p.vx *= Math.pow(.3, dt); return p.age < p.life; });
     }
-    /* l'œil i (0 gauche, 1 droit) : au réveil, le gauche s'ouvre à 0,4 s, le droit à 0,75 s ; le clin d'œil ferme l'un des deux */
+    /* l'œil i (0 gauche, 1 droit) : au réveil, le gauche s'ouvre à 0,4 s, le droit à 0,75 s. Plus de clin d'œil (le
+       propriétaire, 31/10/2026 : « retire le clin d'œil ») : ses deux yeux s'ouvrent et se ferment ensemble */
     oeil(i, t) {
-      const tous = this.eyesKind(t);
       if (this.reveilT0 != null && t - this.reveilT0 < (i === 0 ? .4 : .75)) return 'closed';
-      return i === this.clinOeil && (tous === 'pill' || tous === 'dot') && this.ouvertureClin(t) < .2 ? 'clin' : tous;
-    }
-    /* le clin d'œil : l'ouverture de l'œil qui cligne, 1 ouvert, 0 fermé ; il se ferme en 0,08 s, reste fermé
-       jusqu'à 0,44 s, et se rouvre en 0,18 s */
-    ouvertureClin(t) {
-      const q = this.clinT0 == null ? -1 : t - this.clinT0;
-      return q < 0 || q >= .62 ? 1 : q < .08 ? 1 - q / .08 : q < .44 ? 0 : (q - .44) / .18;
+      return this.eyesKind(t);
     }
     eyesKind(t) { if (this.dizzyUntil > t) return 'spiral'; if (this.state === 'sleeping' || this.closedUntil > t || this.savoure) return 'closed'; if (this.flatUntil > t) return 'flat'; if (this.dotUntil > t) return 'dot'; return 'pill'; }
     /* Le corps : l'enveloppe est posée deux fois, derrière le corps pour les
@@ -942,9 +930,8 @@
     }
     /* Les yeux sont ceux de l'image : l'iris (I) glisse sous l'anneau blanc (S)
        avec le regard ; cligner ferme l'ellipse de l'œil sur la paupière (L) ;
-       un œil fermé est une paupière baissée, un arc blanc bombé vers le haut,
-       doux quand il dort, bombé pour un clin d'œil, presque plat quand il
-       est agacé. */
+       un œil fermé est un arc blanc, qui tombe quand il dort ou savoure,
+       presque plat quand il est agacé. */
     visage(ctx, R, t) {
       const kindTous = this.eyesKind(t), yaw = this.yaw, pitch = this.pitch, open = this.open, es = this.es, k = R * 2.28 / 610, dC = teinteCorps();
       /* la tête : les traits restent sur la sphère, redressés, déplacés et un peu resserrés par le regard */
@@ -961,7 +948,7 @@
         const pose = (m, ox, oy) => ctx.drawImage(m === im.S ? teinte(m, dC) : m, dx + (ox || 0), dy + (oy || 0), w, h);
         ctx.save();
         if (kind === 'pill' || kind === 'dot') {
-          const o = Math.max(open * (i === this.clinOeil ? this.ouvertureClin(t) : 1), .06) * es * this.paupiere;
+          const o = Math.max(open, .06) * es * this.paupiere;
           ctx.beginPath(); ctx.ellipse(X, Y, rx * 1.02, ry * o, 0, 0, Math.PI * 2); ctx.clip();
           /* la paupière en biais : on retire le haut de l'œil sous une ligne
              penchée, dans l'axe redressé du visage ; la peau de dessous reparaît */
@@ -986,14 +973,6 @@
           const arc = (hh, lw, bas, large) => { const b = ry * (bas == null ? .12 : bas), l = W2 * (large || .4); ctx.lineWidth = rx * lw; ctx.beginPath(); ctx.moveTo(-l, b); ctx.quadraticCurveTo(0, b - ry * hh, l, b); ctx.stroke(); };
           /* des traits fins (le propriétaire, 30/10/2026 : « les traits de ses yeux fermés sont trop épais ») */
           if (kind === 'happy') arc(.9, .17);
-          /* le clin d'œil : les paupières se rejoignent au milieu de l'œil en un croissant, épais au milieu et
-             effilé aux deux bouts, avec un cil au coin de la tempe (un simple arc ressemblait à un second sourcil) */
-          else if (kind === 'clin') {
-            const b = ry * .22, l = W2 * .44, hh = .58, cote = e.nom === 'g' ? -1 : 1;
-            ctx.fillStyle = '#fff'; ctx.lineWidth = rx * .05; ctx.lineJoin = 'round';
-            ctx.beginPath(); ctx.moveTo(-l, b); ctx.quadraticCurveTo(0, b - ry * hh, l, b); ctx.quadraticCurveTo(0, b - ry * (hh - .3), -l, b); ctx.closePath(); ctx.fill(); ctx.stroke();
-            ctx.lineWidth = rx * .1; ctx.beginPath(); ctx.moveTo(cote * l * .96, b - ry * .02); ctx.quadraticCurveTo(cote * l * 1.12, b - ry * .12, cote * l * 1.2, b - ry * .3); ctx.stroke();
-          }
           /* endormi ou les yeux fermés : un arc détendu, qui tombe (comme sur les planches), jamais un trait plat */
           else if (kind === 'closed') arc(-.42, .13);
           else if (kind === 'line' || kind === 'flat') arc(.25, .15);
@@ -1743,8 +1722,7 @@
      `fait` (fier, après une écriture), `question` (curieux, tête penchée, le
      « ? » : une réponse qui finit par « ? » l'est d'office), `echec` (il
      secoue la tête, triste, le « ! »), `rire` (un merci), `salut` (content),
-     `neutre` (rien). Pas de clin d'œil après une réponse (le propriétaire,
-     18/10/2026). */
+     `neutre` (rien). */
   function exprimer(ton) {
     const e = island.engine, badge = b => { e.badge = b; setTimeout(() => { if (e.badge === b) e.badge = null; }, 1800); };
     if (ton === 'echec') { e.emote('error'); badge('bang'); }

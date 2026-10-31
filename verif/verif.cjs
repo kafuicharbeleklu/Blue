@@ -308,7 +308,7 @@ const chk = (c, lb, d) => { if (c) { ok++; console.log('  ✔ ' + lb); } else { 
     const expression = async (pg, q, motif) => {
       await pg.fill('#blueQ', q); await pg.press('#blueQ', 'Enter');
       await pg.waitForFunction(m => new RegExp(m).test(([...document.querySelectorAll('#blueIle .blue-rep')].pop() || {}).textContent || '') && !document.getElementById('blueQ').disabled, motif).catch(() => {});
-      return pg.evaluate(() => { const e = window.blue.ile.engine, t = e.now(); return { badge: e.badge, secoue: e.tristeUntil > t, content: e.happyUntil > t, etonne: e.curieuxUntil > t, rit: e.rireUntil > t, clin: e.clinUntil > t, annonce: (document.querySelector('#blueIle [data-r="dire"]') || {}).textContent || '' }; });
+      return pg.evaluate(() => { const e = window.blue.ile.engine, t = e.now(); return { badge: e.badge, secoue: e.tristeUntil > t, content: e.happyUntil > t, etonne: e.curieuxUntil > t, rit: e.rireUntil > t, annonce: (document.querySelector('#blueIle [data-r="dire"]') || {}).textContent || '' }; });
     };
     await vif.goto(BASE + 'verif/essai.html', { waitUntil: 'load' }); await vif.evaluate(() => window.blue.ouvrir()); await vif.waitForTimeout(500);
     let ex = await expression(vif, 'Quel est le salaire de Madame KOFFI ?', 'rien n\'est parti');
@@ -332,9 +332,10 @@ const chk = (c, lb, d) => { if (c) { ok++; console.log('  ✔ ' + lb); } else { 
     ex = await expression(vif, 'Merci !', 'Avec plaisir');
     chk(ex.rit, 'un merci le fait rire', ex);
     ex = await expression(vif, 'Bonjour', 'Je suis Blue');
-    const clin = await vif.waitForFunction(() => { const e = window.blue.ile.engine; return e.clinT0 != null && e.now() - e.clinT0 < .62; }, null, { timeout: 1500 }).then(() => true, () => false);
-    chk(ex.content && !clin, 'un bonjour : il sourit, sans clin d\'œil', { ex, clin });
-    /* la bouche ne bouge pas pendant qu'il écrit (le propriétaire, 18/10/2026) */
+    chk(ex.content, 'un bonjour : il sourit', ex);
+    /* la bouche ne bouge pas pendant qu'il écrit (le propriétaire, 18/10/2026) ; d'abord, le sourire du bonjour finit : la mesure
+       ne regarde que l'écriture */
+    await vif.waitForFunction(() => { const e = window.blue.ile.engine, t = e.now(); return !(e.grinUntil > t) && !(e.rireUntil > t) && !(e.happyUntil > t) && e.bouche.o < .01; }, null, { timeout: 5000 }).catch(() => {});
     await vif.evaluate(() => window.blue.dire('Une réponse assez longue pour que je regarde sa bouche pendant qu\'elle s\'écrit mot à mot.'));
     const bouche = await vif.evaluate(async () => { let m = 0; for (let i = 0; i < 20; i++) { await new Promise(r => setTimeout(r, 60)); m = Math.max(m, window.blue.ile.engine.bouche.o); } return +m.toFixed(3); });
     chk(bouche < .02, 'pendant qu\'il écrit sa réponse, sa bouche ne bouge pas', bouche);
@@ -490,21 +491,18 @@ const chk = (c, lb, d) => { if (c) { ok++; console.log('  ✔ ' + lb); } else { 
       const t0 = e.reveilT0; return { t0: t0 != null, a: t0 != null && e.oeil(0, t0 + .55), b: t0 != null && e.oeil(1, t0 + .55), c: t0 != null && e.oeil(1, t0 + 1) };
     });
     chk(eveil.t0 && eveil.a === 'pill' && eveil.b === 'closed' && eveil.c === 'pill', 'au réveil, il ouvre un œil, puis l\'autre', eveil);
-    /* le clin d'œil (le propriétaire : « tu as raté l'animation du clin d'œil ») : l'œil droit se ferme vite, reste fermé, puis se
-       rouvre, sans à-coup ; l'autre reste ouvert ; le sourcil de ce côté descend et la tête penche un peu (une horloge simulée) */
-    const clinOeil = await vit.evaluate(() => {
+    /* plus de clin d'œil (le propriétaire, 31/10/2026 : « retire le clin d'œil ») : le lui demander ne ferme aucun œil, ne baisse
+       aucun sourcil, ne penche pas la tête (une horloge simulée) */
+    const sansClin = await vit.evaluate(() => {
       const e = window.blue.ile.engine, vrai = performance.now; let h = vrai.call(performance); performance.now = () => h;
       try {
         e.state = 'idle'; e.closedUntil = 0; e.dotUntil = 0; e.dizzyUntil = 0; e.reveilT0 = null; e.emote('clin');
         const t0 = e.now(), pas = s => { const fin = h + s * 1000; while (h < fin) { h += 1000 / 60; e.update(1 / 60); } };
-        const vu = q => ({ droit: e.oeil(1, t0 + q), gauche: e.oeil(0, t0 + q), ouvert: typeof e.ouvertureClin === 'function' ? +e.ouvertureClin(t0 + q).toFixed(2) : null });
-        const l = [vu(.04), vu(.25), vu(.53), vu(.7)];
-        pas(.3); const sourcil = +e.sourcil.a.toFixed(1), penche = +e.tilt.toFixed(3); pas(.6);
-        return { l, sourcil, penche, apres: +e.tilt.toFixed(3) };
+        const yeux = [.04, .25, .53, .7].map(q => e.oeil(0, t0 + q) + '/' + e.oeil(1, t0 + q));
+        pas(.3); return { yeux, sourcil: +e.sourcil.a.toFixed(2), penche: +e.tilt.toFixed(3) };
       } finally { performance.now = vrai; }
     });
-    chk(clinOeil.l[0].droit === 'pill' && clinOeil.l[0].ouvert > .2 && clinOeil.l[0].ouvert < 1 && clinOeil.l[1].droit === 'clin' && clinOeil.l[2].droit === 'pill' && clinOeil.l[2].ouvert > .2 && clinOeil.l[2].ouvert < 1 && clinOeil.l[3].droit === 'pill' && clinOeil.l[3].ouvert === 1 && clinOeil.l.every(v => v.gauche === 'pill') && clinOeil.sourcil < -3 && clinOeil.penche > .03 && Math.abs(clinOeil.apres) < .01,
-      'le clin d\'œil : l\'œil droit se ferme, reste fermé, puis se rouvre, l\'autre restant ouvert ; le sourcil de ce côté descend et la tête penche un peu', clinOeil);
+    chk(sansClin.yeux.every(y => y === 'pill/pill') && Math.abs(sansClin.sourcil) < .5 && Math.abs(sansClin.penche) < .01, 'plus de clin d\'œil : ses deux yeux restent ouverts, ni sourcil qui descend, ni tête qui penche', sansClin);
     /* l'idée : quand la réponse arrive, ses pétales se dressent */
     /* vue au moment même où elle part (WebKit en CI rendait parfois la main plus de 2 s après), 6 s au plus */
     const idee = await vit.evaluate(async () => {
