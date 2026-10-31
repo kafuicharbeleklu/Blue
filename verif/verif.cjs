@@ -651,9 +651,11 @@ const chk = (c, lb, d) => { if (c) { ok++; console.log('  ✔ ' + lb); } else { 
         resume() { return Promise.resolve(); } close() { return Promise.resolve(); }
         createGain() { return N({ gain: P(1) }); }
         createBiquadFilter() { return N({ type: 'lowpass', frequency: P(350), Q: P(1) }); }
-        createOscillator() { const o = N({ type: 'sine', frequency: P(440), start() { window.JOUES.push({ k: 'osc', type: o.type, f: Math.round(o.frequency.value) }); }, stop() { } }); return o; }
+        createConvolver() { return N({ buffer: null }); }
+        /* chaque note : sa forme d'onde, sa hauteur de départ, son début et sa fin (le contexte reste à l'instant 0) */
+        createOscillator() { const o = N({ type: 'sine', frequency: P(440), start(t) { o.j = { k: 'osc', type: o.type, f: Math.round(o.frequency.value), t: +(t || 0).toFixed(3) }; window.JOUES.push(o.j); }, stop(t) { if (o.j) o.j.fin = +(t || 0).toFixed(3); } }); return o; }
         createBuffer(c, n, sr) { const d = new Float32Array(n); return { length: n, duration: n / sr, getChannelData: () => d }; }
-        createBufferSource() { const b = N({ buffer: null, start() { window.JOUES.push({ k: 'buf', n: b.buffer ? b.buffer.length : 0, perso: !!(b.buffer && b.buffer.perso) }); } }); return b; }
+        createBufferSource() { const b = N({ buffer: null, start(t) { window.JOUES.push({ k: 'buf', n: b.buffer ? b.buffer.length : 0, dur: b.buffer ? b.buffer.duration : 0, t: +(t || 0).toFixed(3), perso: !!(b.buffer && b.buffer.perso) }); } }); return b; }
         decodeAudioData(ab) { return Promise.resolve({ length: ab.byteLength, duration: .1, perso: true, getChannelData: () => new Float32Array(1) }); }
       }
       window.AudioContext = FauxAudio; window.webkitAudioContext = FauxAudio;
@@ -674,9 +676,14 @@ const chk = (c, lb, d) => { if (c) { ok++; console.log('  ✔ ' + lb); } else { 
     const activer = await sons.evaluate(() => { const b = document.querySelector('#blueIle [data-r="son"]'); window.JOUES = []; if (b) b.click(); return { bouton: !!b && b.getAttribute('aria-pressed') === 'true' && b.getAttribute('aria-label') === 'Couper les sons', entendu: window.JOUES.splice(0) }; });
     await sons.waitForTimeout(300);
     const joue = await gestes();
-    const fond = l => l.filter(j => j.k === 'osc').map(j => j.f);
-    chk(activer.bouton && activer.entendu.length > 0 && joue.croc.length === 2 && joue.croc.every(j => j.k === 'buf' && j.n > 0) && joue.baille.length === 1 && joue.baille[0].type === 'triangle' && joue.bulle.length === 1 && joue.bulle[0].type === 'sine' && fond(joue.fini).includes(1568) && fond(joue.fini).includes(2093),
-      'activés d\'un clic sur l\'icône (une bulle le confirme, l\'icône montre ses ondes) : la bouchée craque, il bâille, une réponse fait une bulle, une tâche finie sonne son carillon (sol, puis do)', { activer, joue });
+    /* dans l'esprit de l'iPhone (le propriétaire, 31/10/2026 : « refais les sons de Blue dans l'esprit de l'iPhone ») : des notes
+       pures (des sinus), sans bruit qui gratte (un déclic de 10 ms au plus), courtes ; le carillon monte en trois notes (sol, do, mi) */
+    const pur = l => l.some(j => j.k === 'osc') && l.every(j => j.k === 'osc' ? j.type === 'sine' : j.dur <= .01);
+    const fin = l => Math.max(...l.map(j => j.k === 'osc' ? j.fin : j.t + j.dur));
+    const notes = l => [...new Set(l.filter(j => j.k === 'osc').map(j => j.t))].sort((a, b) => a - b).map(t => Math.min(...l.filter(j => j.k === 'osc' && j.t === t).map(j => j.f)));
+    const esprit = { pur: ['croc', 'bulle', 'baille', 'fini'].filter(k => !pur(joue[k])), fins: ['croc', 'bulle', 'baille', 'fini'].map(k => joue[k].length ? fin(joue[k]) : null), carillon: notes(joue.fini) };
+    chk(activer.bouton && activer.entendu.length > 0 && !esprit.pur.length && esprit.fins[0] <= .2 && esprit.fins[1] <= .4 && esprit.fins[2] <= 1.1 && esprit.fins[3] <= 1.1 && esprit.carillon.join() === '1568,2093,2637',
+      'activés d\'un clic sur l\'icône (une bulle le confirme, l\'icône montre ses ondes) : des sons dans l\'esprit de l\'iPhone, des notes pures, courtes, sans bruit qui gratte ; la bouchée fait « toc », une réponse une goutte, il bâille en trois notes, une tâche finie sonne son carillon (sol, do, mi)', { activer, esprit, joue });
     /* son propre fichier : 400 Ko au plus, gardé sur le poste ; il remplace le carillon, « Écouter » le fait entendre */
     const wav = n => { const b = Buffer.alloc(44 + n); b.write('RIFF', 0); b.writeUInt32LE(36 + n, 4); b.write('WAVEfmt ', 8); b.writeUInt32LE(16, 16); b.writeUInt16LE(1, 20); b.writeUInt16LE(1, 22); b.writeUInt32LE(8000, 24); b.writeUInt32LE(8000, 28); b.writeUInt16LE(1, 32); b.writeUInt16LE(8, 34); b.write('data', 36); b.writeUInt32LE(n, 40); for (let k = 0; k < n; k++) b[44 + k] = 128 + Math.round(60 * Math.sin(k / 3)); return b; };
     const entree = sons.locator('#blueIle input[type="file"][data-son="entree"]');

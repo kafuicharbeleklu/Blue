@@ -421,43 +421,65 @@
 
   /* ---- les sons (D4) ----
      De petits sons faits par le navigateur (Web Audio), sans aucun fichier :
-     coupés par défaut, activés dans « Personnaliser ». Le carillon des
-     annonces est le sien, court et cristallin (le propriétaire voulait celui de
-     l'iPhone : il appartient à Apple) ; la personne peut choisir son propre
-     fichier, gardé sur le poste. Un navigateur n'ouvre le son qu'après un
-     geste : le contexte s'ouvre au premier clic ou à la première touche. */
-  let AC = null, SORTIE = null, SON_PERSO = null;
+     coupés par défaut, activés par l'icône du haut-parleur. Le propriétaire,
+     31/10/2026 : « refais les sons de Blue dans l'esprit de l'iPhone ». Ceux de
+     l'iPhone appartiennent à Apple et ne sont pas livrés ; les siens sont faits
+     dans leur esprit, et à lui : courts, nets, doux, des notes accordées (du
+     bois de marimba, du verre), une attaque de quelques millisecondes, aucun
+     bruit qui gratte, aucune mélodie d'Apple. La personne peut aussi choisir
+     son propre fichier pour les annonces, gardé sur le poste. Un navigateur
+     n'ouvre le son qu'après un geste : le contexte s'ouvre au premier clic ou à
+     la première touche. */
+  let AC = null, SORTIE = null, SALLE = null, SON_PERSO = null;
   function contexteSon() {
-    if (!AC) { const K = racine.AudioContext || racine.webkitAudioContext; if (!K) return null; try { AC = new K(); SORTIE = AC.createGain(); SORTIE.gain.value = .8; SORTIE.connect(AC.destination); } catch (e) { AC = null; return null; } }
+    if (!AC) {
+      const K = racine.AudioContext || racine.webkitAudioContext; if (!K) return null;
+      try {
+        AC = new K(); SORTIE = AC.createGain(); SORTIE.gain.value = .8; SORTIE.connect(AC.destination);
+        /* une petite pièce : ses notes y sonnent un instant (0,4 s), très bas, comme sur un téléphone ; le fichier de la
+           personne n'y passe pas */
+        try {
+          const n = Math.ceil(AC.sampleRate * .4), ir = AC.createBuffer(2, n, AC.sampleRate);
+          for (let c = 0; c < 2; c++) { const d = ir.getChannelData(c); for (let i = 0; i < n; i++) d[i] = (Math.random() * 2 - 1) * Math.exp(-i / (AC.sampleRate * .09)); }
+          const cv = AC.createConvolver(); cv.buffer = ir; SALLE = AC.createGain(); SALLE.gain.value = .16; SALLE.connect(cv); cv.connect(SORTIE);
+        } catch (e) { SALLE = null; }
+      } catch (e) { AC = null; return null; }
+    }
     if (AC.state === 'suspended') AC.resume().catch(() => {});
     return AC;
   }
-  /* une note qui glisse de f0 à f1, une rafale de bruit filtré, une cloche (le fondamental et deux partiels inharmoniques) */
-  const glisse = (a, t0, type, f0, f1, dur, vol, coupe) => {
-    const t = a.currentTime + t0, o = a.createOscillator(), g = a.createGain(); o.type = type; o.frequency.setValueAtTime(f0, t); o.frequency.exponentialRampToValueAtTime(f1, t + dur);
-    g.gain.setValueAtTime(0, t); g.gain.linearRampToValueAtTime(vol, t + .015); g.gain.exponentialRampToValueAtTime(.0001, t + dur);
-    let n = o; if (coupe) { const f = a.createBiquadFilter(); f.type = 'lowpass'; f.frequency.value = coupe; o.connect(f); n = f; }
-    n.connect(g); g.connect(SORTIE); o.start(t); o.stop(t + dur + .05);
-  };
-  const bruit = (a, t0, dur, freq, q, vol) => {
-    const t = a.currentTime + t0, n = Math.max(1, Math.ceil(a.sampleRate * dur)), b = a.createBuffer(1, n, a.sampleRate), d = b.getChannelData(0);
+  /* une voix pure (sinus) : sa hauteur suit `hauteurs` ([instant, fréquence], en glissant), son volume monte en `att`
+     secondes et s'éteint ; `parts` lui ajoute des harmoniques [rapport, volume relatif, durée] */
+  function voix(a, t0, hauteurs, vol, att, dur, parts) {
+    /* rien au-dessus de 12 kHz : une harmonique plus haute ne s'entend plus, et le navigateur la replie */
+    const haut = Math.max.apply(null, hauteurs.map(h => h[1]));
+    (parts || [[1, 1, dur]]).filter(([m]) => haut * m < 12000).forEach(([m, v, d]) => {
+      const t = a.currentTime + t0, o = a.createOscillator(), g = a.createGain(); o.type = 'sine';
+      o.frequency.setValueAtTime(hauteurs[0][1] * m, t); for (let i = 1; i < hauteurs.length; i++) o.frequency.exponentialRampToValueAtTime(hauteurs[i][1] * m, t + hauteurs[i][0]);
+      g.gain.setValueAtTime(0, t); g.gain.linearRampToValueAtTime(vol * v, t + att); g.gain.exponentialRampToValueAtTime(.0001, t + d);
+      o.connect(g); g.connect(SORTIE); if (SALLE) g.connect(SALLE); o.start(t); o.stop(t + d + .05);
+    });
+  }
+  /* une lame de marimba : le fondamental, son harmonique accordée deux octaves plus haut, et une plus aiguë, qui s'éteignent vite */
+  const marimba = (a, t0, f, vol, dur) => voix(a, t0, [[0, f]], vol, .002, dur, [[1, 1, dur], [4, .24, dur * .22], [9.8, .04, dur * .08]]);
+  /* du verre : un son pur, son octave à peine, qui sonne un peu plus longtemps */
+  const verre = (a, t0, f, vol, dur) => voix(a, t0, [[0, f]], vol, .004, dur, [[1, 1, dur], [2, .1, dur * .55], [3, .03, dur * .3]]);
+  /* le déclic d'une baguette : quelques millisecondes de bruit, filtré et très bas */
+  const declic = (a, t0, freq, vol) => {
+    const t = a.currentTime + t0, n = Math.max(1, Math.ceil(a.sampleRate * .004)), b = a.createBuffer(1, n, a.sampleRate), d = b.getChannelData(0);
     for (let i = 0; i < n; i++) d[i] = (Math.random() * 2 - 1) * Math.pow(1 - i / n, 2);
-    const src = a.createBufferSource(), f = a.createBiquadFilter(), g = a.createGain(); src.buffer = b; f.type = 'bandpass'; f.frequency.value = freq; f.Q.value = q; g.gain.value = vol;
+    const src = a.createBufferSource(), f = a.createBiquadFilter(), g = a.createGain(); src.buffer = b; f.type = 'bandpass'; f.frequency.value = freq; f.Q.value = 1.5; g.gain.value = vol;
     src.connect(f); f.connect(g); g.connect(SORTIE); src.start(t);
   };
-  const cloche = (a, t0, f) => [[1, .2, 1.4], [2.76, .05, .7], [5.4, .018, .35]].forEach(([m, v, dur]) => {
-    const t = a.currentTime + t0, o = a.createOscillator(), g = a.createGain(); o.type = 'sine'; o.frequency.value = f * m;
-    g.gain.setValueAtTime(0, t); g.gain.linearRampToValueAtTime(v, t + .005); g.gain.exponentialRampToValueAtTime(.0001, t + dur); o.connect(g); g.connect(SORTIE); o.start(t); o.stop(t + dur + .05);
-  });
   const SONS = {
-    /* la bouchée : deux craquements brefs */
-    croc: a => { bruit(a, 0, .06, 2400, 1.1, .55); bruit(a, .075, .05, 3200, 1.3, .4); },
-    /* une bulle quand la réponse arrive : une note qui monte vite */
-    bulle: a => glisse(a, 0, 'sine', 330, 880, .11, .16),
-    /* le bâillement : une voyelle douce qui descend */
-    baille: a => glisse(a, 0, 'triangle', 380, 170, 1.1, .12, 900),
-    /* le carillon des annonces : sol, puis do, deux notes de cristal */
-    carillon: a => { cloche(a, 0, 1568); cloche(a, .15, 2093); }
+    /* la bouchée : un « toc » de bois qui tombe (la mâchoire qui se ferme), et un petit « tic » aigu (le croquant) */
+    croc: a => { voix(a, 0, [[0, 880], [.045, 494]], .33, .0015, .075); declic(a, 0, 3500, .05); voix(a, .032, [[0, 2349]], .06, .001, .035); },
+    /* une réponse arrive : une goutte de verre qui monte (ré, puis la), à peine */
+    bulle: a => { voix(a, 0, [[0, 587], [.03, 1175]], .1, .002, .07); verre(a, .028, 1760, .07, .26); },
+    /* il bâille : trois notes douces qui descendent, comme on s'endort (ré, si, sol) */
+    baille: a => [[0, 1175], [.18, 988], [.36, 784]].forEach(([t, f], i) => voix(a, t, [[0, f]], .055 - i * .008, .025, .42 + i * .1, [[1, 1, .42 + i * .1], [2, .06, .22]])),
+    /* le carillon des annonces, le sien : sol, do, mi qui montent, en marimba et verre ; la dernière note sonne */
+    carillon: a => [[0, 1568, .42], [.09, 2093, .42], [.18, 2637, .85]].forEach(([t, f, d]) => { marimba(a, t, f, .14, d); verre(a, t, f, .055, d); })
   };
   /* un son, si la personne les a activés (`force` : « Écouter » dans le menu) */
   function son(nom, force) {
