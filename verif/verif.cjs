@@ -122,6 +122,9 @@ const chk = (c, lb, d) => { if (c) { ok++; console.log('  ✔ ' + lb); } else { 
     const avecAide = (() => { try { return JSON.parse(partis[partis.length - 1]).messages[1].content; } catch (e) { return ''; } })();
     chk(partis.length === 2 && /<aide>[\s\S]*Comment déplacer un matériel/.test(avecAide) && /<demande>[\s\S]*<\/demande>/.test(avecAide), 'le modèle reçoit les extraits de l\'aide qui ressemblent à la question, balisés', avecAide.slice(0, 300));
     chk((avecAide.match(/gagner du temps/g) || []).length === 1, 'la question en cours ne part qu\'une fois (pas aussi dans les échanges)', (avecAide.match(/gagner du temps/g) || []).length);
+    /* chaque page se ferme quand sa partie est finie : laissées ouvertes, six d'entre elles dessinaient encore Blue à chaque
+       image (île ouverte ou repliée), et sous WebKit, en CI, les dernières parties n'avaient presque plus d'images */
+    await ctx.close();
 
     console.log('═══ UN OUTIL QUI ÉCHOUE NE FAIT RIEN PARTIR, RIEN N\'ATTEND SANS FIN');
     const essai = await (await browser.newContext({ viewport: { width: 1440, height: 900 } })).newPage();
@@ -189,6 +192,7 @@ const chk = (c, lb, d) => { if (c) { ok++; console.log('  ✔ ' + lb); } else { 
     await essai.waitForFunction(() => /^Ce texte/.test(([...document.querySelectorAll('#blueIle .blue-rep')].pop() || {}).textContent || ''), null, { timeout: 8000 }).catch(() => {}); await essai.waitForTimeout(600);
     const explique = await essai.evaluate(() => ([...document.querySelectorAll('#blueIle .blue-rep')].pop() || {}).textContent || '');
     chk(/Je l'envoie/.test(x.rep) && avantEnvoyer === envois0 && envois.length === envois0 + 1 && /un texte confié/.test(envois[envois.length - 1] || '') && explique === 'Ce texte vous est confié.', 'après « Envoyer », le texte de la carte part, une fois ; la phrase à quatre chiffres de la réponse est retirée', { carte: x.rep, envois: envois.length - envois0, explique });
+    await essai.context().close();
 
     console.log('═══ LE COUCOU, LE CLAVIER, LE MOUVEMENT RÉDUIT');
     const coucou = await (await browser.newContext({ viewport: { width: 1440, height: 900 } })).newPage();
@@ -216,6 +220,7 @@ const chk = (c, lb, d) => { if (c) { ok++; console.log('  ✔ ' + lb); } else { 
     const ouvert = await coucou.evaluate(() => ({ etat: window.blue.etats.state, focus: !!document.activeElement.closest('#blueIle .blue-v.on') }));
     ouvert.depuis = depuis;
     chk(depuis === 'compactO' && ouvert.etat === 'home' && ouvert.focus, 'Entrée sur ce bouton ouvre l\'île et pose le focus sur son premier geste', ouvert);
+    await coucou.context().close();
     const calme = await (await browser.newContext({ viewport: { width: 1440, height: 900 }, reducedMotion: 'reduce' })).newPage();
     await calme.goto(BASE + 'demo/', { waitUntil: 'load' });
     const halo = await calme.evaluate(async () => { window.blue.agir('essai'); await new Promise(r => setTimeout(r, 100)); const h = document.querySelector('.blue-halo'); const a = [h.classList.contains('on'), getComputedStyle(h, '::before').animationName, getComputedStyle(h, '::after').animationName]; window.blue.agir(''); return a; });
@@ -223,7 +228,10 @@ const chk = (c, lb, d) => { if (c) { ok++; console.log('  ✔ ' + lb); } else { 
     /* et, immobile, il fait le tour de tout l'écran (le propriétaire, 31/10/2026 : « l'indicateur n'apparaît qu'à la partie gauche
        de l'écran ») : sur un fond uni, à 2 px de chaque bord, en son milieu, le halo allumé change la couleur ; le fil fixe de 1 px
        n'y est pas, c'est le reflet */
-    await calme.addStyleTag({ content: 'body{background:#0b1220!important}.app,#blueIle,.blue-wake{visibility:hidden!important}' });
+    /* sur un fond uni, et sans son fondu d'entrée : la mesure regarde où il éclaire, pas quand ; sous Firefox, en CI, la capture
+       l'avait pris au début de son fondu, à 8 % de son éclat, malgré 900 ms d'attente */
+    const FOND_UNI = 'body{background:#0b1220!important}.app,#blueIle,.blue-wake{visibility:hidden!important}.blue-halo{transition:none!important}';
+    await calme.addStyleTag({ content: FOND_UNI });
     /* l'écart de couleur, halo éteint puis allumé (après `attente` ms), à 2 px de chaque bord, en son milieu */
     const bordsDuHalo = async (pg, attente) => {
       const eteint = await pg.screenshot(); await pg.evaluate(() => window.blue.agir('essai')); await pg.waitForTimeout(attente);
@@ -239,13 +247,14 @@ const chk = (c, lb, d) => { if (c) { ok++; console.log('  ✔ ' + lb); } else { 
     };
     const bords = await bordsDuHalo(calme, 900);
     chk(Object.values(bords).every(d => d > 40), 'sous « réduire les animations », le halo immobile fait le tour de tout l\'écran (figé, il ne couvrait que la gauche)', bords);
+    await calme.context().close();
     /* et quand il tourne, il fait aussi le tour de l'écran dès qu'il s'allume (le propriétaire, 31/10/2026 : « le halo n'est
        toujours pas visible sur la partie droite ») : un seul reflet repartait de la gauche, et une action finit avant qu'il
        atteigne la droite ; un arc ne couvre jamais les quatre bords à la fois */
     const vivant = await (await browser.newContext({ viewport: { width: 1440, height: 900 } })).newPage(); vivant.setDefaultTimeout(8000);
     await vivant.addInitScript(() => sessionStorage.setItem('atelier.blue.coucou', '1'));
     await vivant.goto(BASE + 'demo/', { waitUntil: 'load' });
-    await vivant.addStyleTag({ content: 'body{background:#0b1220!important}.app,#blueIle,.blue-wake{visibility:hidden!important}' });
+    await vivant.addStyleTag({ content: FOND_UNI });
     const tour = await bordsDuHalo(vivant, 600);
     chk(Object.values(tour).every(d => d > 40), 'le halo qui tourne fait le tour de tout l\'écran dès qu\'il s\'allume, la droite comprise', tour);
     await vivant.context().close();
@@ -265,6 +274,7 @@ const chk = (c, lb, d) => { if (c) { ok++; console.log('  ✔ ' + lb); } else { 
     const reveil = await compter();
     await sobre.mouse.move(vw / 2 + 110, 4, { steps: 3 }); await sobre.waitForTimeout(400);
     chk(reveil > 10 && await sobre.evaluate(() => window.blue.etats.state) === 'petit', 'le curseur qui approche le réveille, et la miniature sort', { reveil, etat: await sobre.evaluate(() => window.blue.etats.state) });
+    await sobre.context().close();
 
     console.log('═══ L\'IA PROPOSE UN OUTIL, SUR UNE DEMANDE MASQUÉE');
     const prop = await (await browser.newContext({ viewport: { width: 1440, height: 900 } })).newPage();
@@ -299,6 +309,7 @@ const chk = (c, lb, d) => { if (c) { ok++; console.log('  ✔ ' + lb); } else { 
     }
     chk(refus.every(x => x[1]), 'une proposition hors de la liste fermée est refusée : lieu, étiquette, outil, code en clair', refus);
     chk(refus.some(x => /PC-02/.test(x[2])), 'dans le texte du modèle, l\'étiquette redevient le vrai code, sur le poste', refus.map(x => x[2]));
+    await prop.context().close();
 
     console.log('═══ PLUS VIVANT : L\'EXPRESSION SUIT L\'ISSUE, LE REGARD SUIT L\'ATTENTION');
     const vif = await (await browser.newContext({ viewport: { width: 1440, height: 900 } })).newPage();
@@ -351,15 +362,23 @@ const chk = (c, lb, d) => { if (c) { ok++; console.log('  ✔ ' + lb); } else { 
     chk(clic.deforme < .02 && clic.taille < .5, 'une tape, puis quatre : il sourit, sans grandir ni se déformer', clic);
     await vif.waitForTimeout(3600);
     /* un fichier déposé : il le mange, et mâche pendant qu'il le garde */
+    /* « il mange » est relevé dans la page, par l'image qui le pose : sous WebKit, en CI, les images sont rares, et l'attente
+       qui le guettait à chaque image l'a manqué ; celle-ci compte en millisecondes */
+    await vif.evaluate(() => {
+      const e = window.blue.ile.engine; let v = !!e.mange; window.__aMange = false;
+      Object.defineProperty(e, 'mange', { configurable: true, enumerable: true, get: () => v, set: x => { v = x; if (x) window.__aMange = true; } });
+    });
     await vif.evaluate(() => window.blue.ile.swallow(new File(['a;b'], 'essai.csv'), 700, 500)); await vif.waitForTimeout(150);
     const miette = await vif.evaluate(() => document.querySelectorAll('.blue-miette').length);
-    /* on attend qu'il garde le fichier, puis on fait avancer son moteur image par image (1,5 s à 60 images par seconde) :
-       la mesure ne dépend plus de la vitesse du navigateur (WebKit, en CI, en dessine peu) */
-    /* « il mange » est relevé quand l'attente le voit : sous WebKit, le traitement pouvait être fini à la mesure suivante */
-    const aMange = await vif.waitForFunction(() => window.blue.ile.engine.mange, null, { timeout: 5000 }).then(() => true, () => false);
+    const aMange = await vif.waitForFunction(() => window.__aMange, null, { polling: 50, timeout: 15000 }).then(() => true, () => false);
+    /* puis on fait avancer son moteur image par image (1,5 s à 60 images par seconde), et son horloge avec : la mesure ne dépend
+       plus de la vitesse du navigateur, ni de l'instant (sans l'horloge, les 90 pas tombaient au même moment de la bouchée, qui
+       va d'une joue à l'autre ; au milieu, les deux joues à demi pleines restaient sous le seuil, une fois sur douze) */
     const mange = await vif.evaluate(m => {
-      const e = window.blue.ile.engine, i = window.blue.ile; let o = 0, j = 0;
-      for (let n = 0; n < 90; n++) { e.mange = true; e.update(1 / 60); if (n >= 60) o = Math.max(o, e.bouche.o); if (e.joues) j = Math.max(j, e.joues.g, e.joues.d); }
+      const e = window.blue.ile.engine, i = window.blue.ile, t0 = e.t0; let o = 0, j = 0;
+      Object.defineProperty(e, 'mange', { configurable: true, enumerable: true, writable: true, value: e.mange });
+      for (let n = 0; n < 90; n++) { e.mange = true; e.t0 -= 1 / 60; e.update(1 / 60); if (n >= 60) o = Math.max(o, e.bouche.o); if (e.joues) j = Math.max(j, e.joues.g, e.joues.d); }
+      e.t0 = t0;
       return { mange: m, bouche: +o.toFixed(2), joues: +j.toFixed(2), taille: Math.round(i.bs.target) };
     }, aMange);
     chk(miette === 1 && mange.mange && mange.bouche < .15 && mange.joues > .4 && mange.taille >= 80, 'un fichier déposé vole jusque dans sa bouche, puis il mâche la bouche pleine, les joues gonflées, à sa taille', { miette, mange });
@@ -376,6 +395,7 @@ const chk = (c, lb, d) => { if (c) { ok++; console.log('  ✔ ' + lb); } else { 
     await vif.evaluate(() => document.documentElement.dispatchEvent(new MouseEvent('mouseleave'))); await vif.waitForTimeout(2000);
     const dehors = await vif.evaluate(() => ({ yaw: +window.blue.ile.engine.yaw.toFixed(2), pitch: +window.blue.ile.engine.pitch.toFixed(2) }));
     chk(Math.abs(dehors.yaw) < .3 && Math.abs(dehors.pitch) < .3, 'le curseur sorti de la fenêtre, il regarde devant lui au lieu de fixer un coin', dehors);
+    await vif.context().close();
 
     console.log('═══ LE REPAS (D1)');
     const repas = await (await browser.newContext({ viewport: { width: 1440, height: 900 } })).newPage(); repas.setDefaultTimeout(8000);
@@ -547,10 +567,15 @@ const chk = (c, lb, d) => { if (c) { ok++; console.log('  ✔ ' + lb); } else { 
     /* le bouton de l'en-tête ouvre le menu : la couleur, les pétales, l'annonce ; ni taille, ni forme, ni yeux, ni vous ou tu, ni langue
        (le propriétaire : « on ne modifie pas la taille », « retire forme, yeux », « retire le vous tu », « pas besoin de français anglais ») ;
        les sons sont une icône de l'en-tête */
-    const menu = await perso.evaluate(() => {
+    const menu = await perso.evaluate(async () => {
       const b = document.querySelector('#blueIle [data-r="reglages"]'); if (!b) return { bouton: false };
+      b.click(); const i = window.blue.ile, ile = document.getElementById('blueIle');
+      /* le panneau se mesure à la taille de l'île posée, ses ressorts sur leur cible comme à l'arrivée sur un écran : sous WebKit,
+         en CI, les images sont rares et chacune n'avance les ressorts que de 50 ms ; l'île n'avait pas fini de s'ouvrir */
+      [i.w, i.h, i.r, i.bx, i.by, i.bs].forEach(s => s.set(s.target));
+      for (const t0 = performance.now(); performance.now() - t0 < 8000 && (parseFloat(ile.style.width) !== i.w.target || parseFloat(ile.style.height) !== i.h.target);) await new Promise(r => setTimeout(r, 30));
       /* la ligne « Voix » dépend des voix du poste (vérifiée plus bas, D8) */
-      b.click(); const i = window.blue.ile, lignes = [...document.querySelectorAll('#blueIle .blue-regl-l')].map(l => l.querySelector('[data-regle]').dataset.regle).filter(k => k !== 'voix');
+      const lignes = [...document.querySelectorAll('#blueIle .blue-regl-l')].map(l => l.querySelector('[data-regle]').dataset.regle).filter(k => k !== 'voix');
       return { bouton: true, vue: i.view, lignes, presses: [...document.querySelectorAll('#blueIle [data-regle]:not([data-regle="voix"])[aria-pressed="true"]')].map(x => x.dataset.val), retires: ['taille', 'forme', 'yeux', 'adresse', 'langue', 'sons'].filter(k => document.querySelector('#blueIle .blue-regl [data-regle="' + k + '"]')),
         /* les pastilles : petites et plates ; la choisie a un point au centre (le propriétaire, 31/10/2026 : « un peu plus petit, avec un autre style ») */
         ton: (() => { const t = document.querySelector('#blueIle .blue-ton'), c = document.querySelector('#blueIle .blue-ton[aria-pressed="true"]'), st = t && getComputedStyle(t); return st ? { w: st.width, image: st.backgroundImage, point: c ? getComputedStyle(c, '::after').content : 'none' } : null; })(),
@@ -559,7 +584,7 @@ const chk = (c, lb, d) => { if (c) { ok++; console.log('  ✔ ' + lb); } else { 
         /* « Par défaut » en bas du panneau, sous les choix (le propriétaire, 31/10/2026 : « le bouton par défaut en bas ») */
         bas: (() => { const p = document.querySelector('#blueIle .blue-regl'), n = document.querySelector('#blueIle [data-act="parDefaut"]'), l = [...document.querySelectorAll('#blueIle .blue-regl-l')].pop(); if (!p || !n || !l) return null; const P = p.getBoundingClientRect(), N = n.getBoundingClientRect(), L = l.getBoundingClientRect(); return { fond: Math.round(P.bottom - N.bottom), ecart: Math.round(N.top - L.bottom) }; })() };
     });
-    chk(menu.bouton && menu.vue === 'reglages' && menu.lignes.join() === 'couleur,petales,annonce' && menu.presses.join() === 'bleu,jaune,carillon' && menu.tons === 'bleu,jaune,rouge,vert|bleu,jaune,rouge,vert,noir' && !menu.retires.length && menu.ton && menu.ton.w === '16px' && menu.ton.image === 'none' && menu.ton.point !== 'none' && menu.bas && menu.bas.fond <= 16 && menu.bas.ecart >= 24, 'le bouton « Personnaliser » ouvre ses choix : couleur, pétales, annonce (ni taille, ni forme, ni yeux, ni vous ou tu, ni langue ; l\'accessoire seulement en saison), en petites pastilles plates, la choisie marquée d\'un point (bleu, jaune, rouge, vert, et le noir pour les pétales), et « Par défaut » en bas du panneau', menu);
+    chk(menu.bouton && menu.vue === 'reglages' && menu.lignes.join() === 'couleur,petales,annonce' && menu.presses.join() === 'bleu,jaune,carillon' && menu.tons === 'bleu,jaune,rouge,vert|bleu,jaune,rouge,vert,noir' && !menu.retires.length && menu.ton && menu.ton.w === '16px' && menu.ton.image === 'none' && menu.ton.point !== 'none' && menu.bas && menu.bas.fond >= 0 && menu.bas.fond <= 16 && menu.bas.ecart >= 24, 'le bouton « Personnaliser » ouvre ses choix : couleur, pétales, annonce (ni taille, ni forme, ni yeux, ni vous ou tu, ni langue ; l\'accessoire seulement en saison), en petites pastilles plates, la choisie marquée d\'un point (bleu, jaune, rouge, vert, et le noir pour les pétales), et « Par défaut » en bas du panneau', menu);
     /* dessiné grand, d'un coup, dans une pose figée (ni clignement, ni rebond, ni souffle, ni nageoire qui bat) :
        chaque mesure ne diffère que par le choix (un clignement attrapé pendant une mesure faussait la forme des yeux) */
     const mesurer = () => perso.evaluate(() => {
@@ -742,7 +767,11 @@ const chk = (c, lb, d) => { if (c) { ok++; console.log('  ✔ ' + lb); } else { 
     await demanderA('déplace PC-02 vers la réserve'); await confirmerA();
     const offert = await ann.evaluate(() => { const b = document.querySelector('#blueIle [data-annuler]'); return b ? b.textContent : null; }), lieuOffert = await lieuDe('PC-02');
     chk(lieuOffert === 'Réserve' && /^Annuler · (2[6-9]|30) s$/.test(offert || ''), 'après une action, « Annuler » est offert sous sa réponse, avec les secondes qui restent, même après le rechargement', { lieuOffert, offert });
-    const nav2 = ann.waitForNavigation({ waitUntil: 'load', timeout: 15000 }); await ann.click('#blueIle [data-annuler]').catch(() => {}); await nav2.catch(() => {}); await ann.waitForTimeout(900);
+    /* le clic ne guette pas deux images où le bouton n'a pas bougé, comme Playwright le fait d'ordinaire : sous WebKit, en CI,
+       les images sont rares et son décompte change chaque seconde ; 16 s plus tard, rien n'était défait. Puis on attend ce
+       qu'il doit dire (« Annulé », le bouton parti), plutôt qu'un délai fixe */
+    const nav2 = ann.waitForNavigation({ waitUntil: 'load', timeout: 15000 }); await ann.click('#blueIle [data-annuler]', { force: true }).catch(() => {}); await nav2.catch(() => {});
+    await ann.waitForFunction(() => /Annulé/.test(([...document.querySelectorAll('#blueIle .blue-rep')].pop() || {}).textContent || '') && !document.querySelector('#blueIle [data-annuler]'), null, { polling: 100, timeout: 8000 }).catch(() => {});
     const defait = { lieu: await lieuDe('PC-02'), fil: await ann.evaluate(() => [...document.querySelectorAll('#blueIle .blue-rep')].map(x => x.textContent).pop() || ''), bouton: await ann.evaluate(() => !!document.querySelector('#blueIle [data-annuler]')) };
     chk(defait.lieu === 'Atelier' && /Annulé/.test(defait.fil) && !defait.bouton, '« Annuler » défait l\'action : le matériel revient à son lieu d\'avant, et le bouton part', defait);
     await demanderA('déplace PC-03 vers le bureau'); await confirmerA();
@@ -892,8 +921,10 @@ const chk = (c, lb, d) => { if (c) { ok++; console.log('  ✔ ' + lb); } else { 
     chk(muette.ligne && muette.reglage === 'muette' && muette.dits === 0, 'la voix : muette par défaut, et une ligne « Voix » dans « Personnaliser » quand le poste a une voix', muette);
     const haute = await vx.evaluate(async () => {
       window.blue.regler({ voix: 'haute' }); window.DITS.length = 0; window.blue.dire('Voici la réponse.');
+      /* chaque mot ouvre la bouche 0,24 s : son moteur avance à chaque relevé, la mesure ne dépend pas du rythme des images
+         (à deux images par seconde, elles tombaient entre les mots) */
       const e = window.blue.ile.engine; let bouche = 0; const t0 = performance.now();
-      while (performance.now() - t0 < 2600) { if (e.voixHaute) bouche = Math.max(bouche, e.bouche.o); await new Promise(r => setTimeout(r, 20)); }
+      while (performance.now() - t0 < 2600) { if (e.voixHaute) { e.update(1 / 60); bouche = Math.max(bouche, e.bouche.o); } await new Promise(r => setTimeout(r, 20)); }
       return { dits: window.DITS.filter(d => d.t), bouche: +bouche.toFixed(2) };
     });
     chk(haute.dits.length === 1 && haute.dits[0].t === 'Voici la réponse.' && haute.dits[0].voix === 'Locale' && /^fr/.test(haute.dits[0].lang || ''), 'à voix haute, chaque réponse est lue une fois, par une voix du poste (jamais une voix distante, qui enverrait le texte)', haute.dits);
