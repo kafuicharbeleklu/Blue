@@ -24,6 +24,9 @@
     "files": [
       "main.cjs",
       "agenda.cjs",
+      "ecran.cjs",
+      "pilote.cjs",
+      "halo.html",
       "preload.cjs",
       "page.html",
       "page.css",
@@ -79,5 +82,8 @@
       "executableName": "blue"
     },
     "publish": null
+  },
+  "dependencies": {
+    "@anthropic-ai/sdk": "1.3.0"
   }
 }

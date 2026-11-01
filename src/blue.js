@@ -2138,7 +2138,8 @@
     }
     const b = e.target.closest('[data-ok],[data-non]'); if (!b) return; FSM.userInteracted();
     const k = b.dataset.ok || b.dataset.non, op = CARTES.get(k), boite = b.closest('.blue-carte'); if (!op || !boite) return;
-    if (b.dataset.non) { CARTES.delete(k); fige(boite, T.annule); JOURNAL.push({ k: 'a', t: T.annule, g: [], p: 1 }); sauver(); return; }
+    /* « Annuler » : rien ne s'applique ; un outil qui attend la réponse (un accord demandé en route) l'apprend par `non` */
+    if (b.dataset.non) { CARTES.delete(k); fige(boite, T.annule); JOURNAL.push({ k: 'a', t: T.annule, g: [], p: 1 }); sauver(); if (typeof op.non === 'function') { try { op.non(); } catch (err) { } } return; }
     const ids = [...boite.querySelectorAll('input[type=checkbox]:checked')].map(x => op.items[+x.dataset.i].id);
     if (!ids.length) { repondre(T.cocher, null, null, 80, true, 'neutre'); return; }
     /* « Confirmer » : il approuve d'un signe de tête */

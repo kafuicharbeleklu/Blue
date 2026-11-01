@@ -3,7 +3,7 @@
    processus principal (main.cjs) vérifie chaque demande de son côté. */
 const { contextBridge, ipcRenderer, webUtils } = require('electron');
 const appel = (canal, ...a) => ipcRenderer.invoke(canal, ...a);
-const CANAUX = ['curseur', 'raccourci', 'rappel', 'nouvelle'];
+const CANAUX = ['curseur', 'raccourci', 'rappel', 'nouvelle', 'pilote'];
 
 contextBridge.exposeInMainWorld('bureau', {
   config: () => appel('config'),
@@ -15,6 +15,9 @@ contextBridge.exposeInMainWorld('bureau', {
   applications: { lancer: (i, nom) => appel('applications:lancer', i, nom) },
   /* les événements de l'agenda du poste entre deux instants (62 jours au plus) */
   agenda: { lire: (de, a) => appel('agenda:lire', de, a) },
+  /* le pilotage (Claude voit l'écran et agit) : la page lance une tâche après sa carte, l'arrête, répond à un accord ;
+     la clé et les captures restent dans le processus principal */
+  pilote: { etat: () => appel('pilote:etat'), lancer: tache => appel('pilote:lancer', tache), arreter: () => appel('pilote:arreter'), accorder: (id, oui) => appel('pilote:accorder', id, !!oui) },
   fichiers: {
     lister: () => appel('fichiers:lister'),
     chercher: nom => appel('fichiers:chercher', nom),

@@ -13,7 +13,11 @@
    notification et Blue qui le dit), ouvrir une destination de la
    configuration (et pas une autre), l'agenda du poste (le lecteur .ics seul,
    puis les questions, sans rien envoyer), les applications permises (après
-   leur carte, et pas une autre). */
+   leur carte, et pas une autre), le pilotage de l'écran avec un faux service
+   de Claude (la carte d'abord, la clé jamais dans la page, chaque action et sa
+   réponse, l'accord demandé en route, la souris qui reprend la main ; sous
+   Linux, de vrais clics et une vraie frappe, par XTest, dans une fenêtre
+   d'essai). */
 const path = require('path');
 const fs = require('fs');
 const os = require('os');
@@ -81,8 +85,25 @@ const ICS_ESSAI = ['BEGIN:VCALENDAR', 'VERSION:2.0',
   'BEGIN:VEVENT', 'UID:b1', 'DTSTART;TZID=Europe/Paris:20261130T100000', 'RRULE:FREQ=MONTHLY;BYMONTHDAY=-1;COUNT=2', 'SUMMARY:Bilan du mois', 'END:VEVENT',
   'END:VCALENDAR'].join('\r\n');
 
+/* un faux service de Claude (le pilotage) : il joue le scénario de la tâche en cours, tour par tour, et garde chaque
+   requête (son chemin, sa clé, son corps) */
+const claude = { requetes: [], scenario: null };
+const fauxClaude = http.createServer((rq, rs) => {
+  let b = ''; rq.on('data', c => b += c); rq.on('end', () => {
+    let o = {}; try { o = JSON.parse(b); } catch (e) { }
+    /* la clé : le SDK de Claude l'envoie en « Authorization: Bearer » (version 2026-10-21 de l'API) */
+    claude.requetes.push({ chemin: rq.url, cle: rq.headers['x-api-key'] || String(rq.headers.authorization || '').replace(/^Bearer /, ''), version: rq.headers['anthropic-version'] || '', corps: o });
+    const tour = (o.messages || []).filter(m => m.role === 'assistant').length;
+    const blocs = claude.scenario ? claude.scenario(tour, o) : [{ type: 'text', text: 'Rien à faire.' }];
+    rs.writeHead(200, { 'Content-Type': 'application/json' });
+    rs.end(JSON.stringify({ id: 'msg_' + claude.requetes.length, type: 'message', role: 'assistant', model: o.model, content: blocs, stop_reason: blocs.some(x => x.type === 'tool_use') ? 'tool_use' : 'end_turn', stop_sequence: null, usage: { input_tokens: 1, output_tokens: 1 } }));
+  });
+});
+const action = (k, nom, entree) => ({ type: 'tool_use', id: 'toolu_' + k, name: nom, input: entree || {}, toolset_name: 'computer' });
+
 (async () => {
   await new Promise(r => faux.listen(0, '127.0.0.1', r));
+  await new Promise(r => fauxClaude.listen(0, '127.0.0.1', r));
   console.log('═══ L\'AGENDA : LE LECTEUR .ICS (dans Node seul)');
   let A = null; try { A = require(path.join(__dirname, '..', 'bureau', 'agenda.cjs')); } catch (e) { }
   if (!A) chk(false, 'le lecteur .ics (bureau/agenda.cjs) est là');
@@ -107,12 +128,14 @@ const ICS_ESSAI = ['BEGIN:VCALENDAR', 'VERSION:2.0',
   const tmp = fs.mkdtempSync(path.join(os.tmpdir(), 'blue-bureau-')), donnees = path.join(tmp, 'donnees'), docs = path.join(tmp, 'Documents');
   fs.mkdirSync(donnees); fs.mkdirSync(docs);
   /* la configuration : une destination, l'IA du poste (sans clé), deux applications ; `reglage(o)` en change une partie (l'agenda) */
-  const BASE = { destinations: [{ libelle: 'Wazuh', cible: 'https://wazuh.exemple', mots: 'wazuh securite' }], ia: { url: 'http://127.0.0.1:' + faux.address().port + '/v1/chat/completions', modeles: ['llama3.2'] }, applications: [{ nom: 'Calculatrice', mots: 'calculatrice calculette', lancer: 'calc' }, { nom: 'Word', mots: 'word', lancer: 'winword' }] };
+  const BASE = { destinations: [{ libelle: 'Wazuh', cible: 'https://wazuh.exemple', mots: 'wazuh securite' }], ia: { url: 'http://127.0.0.1:' + faux.address().port + '/v1/chat/completions', modeles: ['llama3.2'] }, applications: [{ nom: 'Calculatrice', mots: 'calculatrice calculette', lancer: 'calc' }, { nom: 'Word', mots: 'word', lancer: 'winword' }], pilote: { url: 'http://127.0.0.1:' + fauxClaude.address().port, modele: 'claude-opus-5-5' } };
   const reglage = o => fs.writeFileSync(path.join(donnees, 'blue.json'), JSON.stringify(Object.assign({}, BASE, o || {})));
   reglage();
   fs.writeFileSync(path.join(tmp, 'secret.txt'), 'hors du dossier permis');
   fs.writeFileSync(path.join(docs, 'existant.txt'), 'une ligne\n');
-  const app = await pw._electron.launch({ executablePath: electron, args: ['--no-sandbox', path.join(__dirname, '..', 'bureau')], env: Object.assign({}, process.env, { BLUE_BUREAU_DONNEES: donnees, BLUE_BUREAU_RACINES: docs, BLUE_BUREAU_ESSAI: '1', BLUE_IA_CLE: '', BLUE_IA_URL: '', BLUE_IA_MODELES: '', HOME: tmp, USERPROFILE: tmp }) });
+  /* le pilotage : sous Linux (un affichage virtuel), de vraies entrées par XTest ; ailleurs, elles sont notées */
+  const REEL = process.platform === 'linux';
+  const app = await pw._electron.launch({ executablePath: electron, args: ['--no-sandbox', path.join(__dirname, '..', 'bureau')], env: Object.assign({}, process.env, { BLUE_BUREAU_DONNEES: donnees, BLUE_BUREAU_RACINES: docs, BLUE_BUREAU_ESSAI: '1', BLUE_BUREAU_PILOTE: REEL ? 'reel' : '', BLUE_PILOTE_CLE: '', BLUE_IA_CLE: '', BLUE_IA_URL: '', BLUE_IA_MODELES: '', HOME: tmp, USERPROFILE: tmp }) });
   const errs = [];
   try {
     const page = await app.firstWindow();
@@ -369,6 +392,79 @@ const ICS_ESSAI = ['BEGIN:VCALENDAR', 'VERSION:2.0',
     const toujours = await app.evaluate(() => (global.blueEtat.lances || []).slice());
     chk(pont.every(x => x === 'refusé') && toujours.join() === 'Calculatrice', 'le processus principal refuse une application hors des réglages, ou dont le numéro et le nom ne vont pas ensemble', { pont, toujours });
 
+    console.log('═══ LE PILOTAGE DE L\'ÉCRAN (CLAUDE)');
+    {
+      const envoisIA = recus.length;
+      /* sans clé : il dit comment la poser, et rien ne part */
+      r = await dire('Prends la main et remplis le formulaire de la fenêtre d\'essai');
+      chk(/il me faut l'accès à Claude/.test(r) && /pilote\.cle/.test(r) && !claude.requetes.length, 'sans clé de Claude : il dit où la poser, et rien ne part', r);
+      /* la clé, dans le dossier personnel (jamais dans blue.json ni dans la page) */
+      fs.mkdirSync(path.join(tmp, '.blue'), { recursive: true }); fs.writeFileSync(path.join(tmp, '.blue', 'pilote.cle'), 'cle-pilote-secrete\n');
+      /* une fenêtre d'essai : un champ et un bouton, qui notent ce qu'ils reçoivent */
+      const geo = await app.evaluate(async ({ BrowserWindow, screen }) => {
+        const w = new BrowserWindow({ x: 120, y: 560, width: 460, height: 260, show: true, webPreferences: { contextIsolation: true } });
+        await w.loadURL('data:text/html;charset=utf-8,' + encodeURIComponent('<!doctype html><body style="margin:0;font:16px sans-serif;background:#fff"><input id=champ style="position:absolute;left:30px;top:40px;width:300px;height:30px"><button id=valider style="position:absolute;left:30px;top:120px;width:160px;height:44px">Valider</button><script>window.vu=[];champ.addEventListener("mousedown",()=>vu.push("champ"));valider.addEventListener("click",()=>vu.push("valider"))</script></body>'));
+        global.essaiFenetre = w; await new Promise(r => setTimeout(r, 500));
+        const b = w.getContentBounds(), d = screen.getPrimaryDisplay();
+        return { champ: [b.x + 180, b.y + 55], valider: [b.x + 110, b.y + 142], ecran: [d.size.width, d.size.height] };
+      });
+      /* le scénario : cliquer dans le champ et y écrire (avec des accents), cliquer « Valider », demander l'accord
+         d'envoyer, puis finir ; les coordonnées sont celles de la capture que Claude reçoit */
+      let taille = null;
+      const versCapture = p => [Math.round(p[0] * taille[0] / geo.ecran[0]), Math.round(p[1] * taille[1] / geo.ecran[1])];
+      claude.scenario = (tour, o) => {
+        if (tour === 0) { const m = /(\d+) × (\d+) pixels/.exec(JSON.stringify(o.messages[0].content)); taille = m ? [+m[1], +m[2]] : [geo.ecran[0], geo.ecran[1]]; return [{ type: 'text', text: 'Je remplis le champ.' }, action(1, 'left_click', { coordinate: versCapture(geo.champ) }), action(2, 'type', { text: 'Blue a écrit ici' }), action(3, 'left_click', { coordinate: versCapture(geo.valider) })]; }
+        if (tour === 1) return [{ type: 'tool_use', id: 'toolu_4', name: 'demander_accord', input: { action: 'envoyer le formulaire' } }];
+        return [{ type: 'text', text: 'J\'ai rempli le champ et cliqué sur Valider ; le formulaire est envoyé.' }];
+      };
+      r = await dire('Prends la main et remplis le formulaire de la fenêtre d\'essai');
+      const carteP = /Je prends la main sur votre écran/.test(r) && /captures d'écran partent vers Claude/.test(r) && /Échap/.test(r), avantCommencer = claude.requetes.length;
+      const ok = await page.waitForSelector('#blueIle .blue-log > div:last-child .blue-carte [data-ok]', { timeout: 8000 }).catch(() => null);
+      if (ok) await ok.evaluate(b => b.click());
+      /* pendant la tâche : le halo plein écran, Blue hors des captures, sans le clavier ; puis la carte de l'accord */
+      await page.waitForFunction(() => [...document.querySelectorAll('#blueIle .blue-rep')].some(x => /Je peux envoyer le formulaire/.test(x.textContent)), null, { timeout: 20000 }).catch(() => {});
+      const pendant = await app.evaluate(({ BrowserWindow }) => { const w = BrowserWindow.getAllWindows(); return { halo: !!(global.blueEtat.pilote && global.blueEtat.pilote.halo), fenetres: w.length, protege: w.some(x => x.isContentProtected()) }; });
+      const premiere = claude.requetes[0] || { corps: {} }, c0 = premiere.corps, outils = c0.tools || [];
+      const image = ((c0.messages || [])[0] || { content: [] }).content.find(x => x.type === 'image');
+      chk(carteP && avantCommencer === 0 && claude.requetes.length >= 2 && premiere.cle === 'cle-pilote-secrete' && /\/v1\/messages/.test(premiere.chemin) && c0.model === 'claude-opus-5-5'
+        && outils.some(x => x.type === 'computer_toolset_20260801' && !x.name && !x.display_width_px) && outils.some(x => x.name === 'demander_accord') && image && image.source && image.source.media_type === 'image/jpeg' && image.source.data.length > 500 && /remplis le formulaire/.test(JSON.stringify(c0.messages[0])),
+        '« prends la main et … » : une carte d\'abord, rien ne part avant « Commencer » ; puis le toolset de Claude (sans nom ni taille), demander_accord, une capture JPEG et la tâche, avec la clé du poste', { carteP, avantCommencer, n: claude.requetes.length, cle: premiere.cle, chemin: premiere.chemin, outils: outils.map(x => x.type || x.name) });
+      const vu = await app.evaluate(async () => global.essaiFenetre.webContents.executeJavaScript('({ vu: window.vu, valeur: document.getElementById("champ").value })'));
+      const r1 = (claude.requetes[1] || { corps: {} }).corps, res = ((r1.messages || []).slice(-1)[0] || { content: [] }).content;
+      const entrees = await app.evaluate(() => global.blueEtat.pilote ? global.blueEtat.pilote.entrees.length : 0);
+      chk((REEL ? vu.vu.includes('champ') && vu.valeur === 'Blue a écrit ici' && vu.vu.includes('valider') : entrees > 4)
+        && res.length === 3 && res.every((x, i) => x.type === 'tool_result' && x.tool_use_id === 'toolu_' + (i + 1) && x.toolset_name === 'computer' && x.content === 'OK'),
+        REEL ? 'les actions arrivent pour de vrai dans la fenêtre d\'essai (le clic dans le champ, le texte et ses accents, le clic sur « Valider ») ; chacune a sa réponse, avec toolset_name' : 'les actions sont jouées (notées en essai) ; chacune a sa réponse, avec toolset_name', { vu, entrees, res: res.map(x => [x.tool_use_id, x.toolset_name, x.content]) });
+      chk(pendant.halo === true && pendant.fenetres >= 3 && (process.platform === 'linux' || pendant.protege), 'pendant la tâche, le halo fait le tour de l\'écran (une fenêtre à part)' + (process.platform === 'linux' ? '' : ', et Blue n\'est pas dans les captures'), pendant);
+      r = await confirmer();
+      await page.waitForFunction(() => [...document.querySelectorAll('#blueIle .blue-rep')].some(x => /formulaire est envoyé/.test(x.textContent)), null, { timeout: 15000 }).catch(() => {});
+      const r2 = (claude.requetes[2] || { corps: {} }).corps, accord = ((r2.messages || []).slice(-1)[0] || { content: [] }).content[0] || {};
+      const fin = await page.evaluate(() => ([...document.querySelectorAll('#blueIle .blue-rep')].pop() || {}).textContent || '');
+      const apres = await app.evaluate(({ BrowserWindow }) => ({ halo: !!(global.blueEtat.pilote && global.blueEtat.pilote.halo), fenetres: BrowserWindow.getAllWindows().length, protege: BrowserWindow.getAllWindows().some(x => x.isContentProtected()) }));
+      const pageSait = await page.evaluate(async () => { try { return JSON.stringify([await window.bureau.config(), await window.bureau.pilote.etat()]); } catch (e) { return 'absent'; } });
+      chk(accord.tool_use_id === 'toolu_4' && !accord.toolset_name && /d'accord/.test(accord.content) && /formulaire est envoyé/.test(fin) && apres.halo === false && apres.fenetres === pendant.fenetres - 1 && !apres.protege && !/cle-pilote-secrete/.test(pageSait) && recus.length === envoisIA,
+        'l\'accord demandé en route passe par une carte (« Oui » part à Claude) ; à la fin, il dit ce qui est fait, le halo s\'éteint, Blue revient ; la clé n\'est jamais dans la page, et rien ne part vers l\'IA de la discussion', { accord, fin, apres, envoisIA: recus.length - envoisIA });
+      /* reprendre la main : Claude attend, la personne bouge la souris (sous Linux, par XTest), la tâche s'arrête */
+      const avantArret = claude.requetes.length;
+      claude.scenario = () => [action(9, 'wait', { duration: 12 })];
+      r = await dire('Prends la main et attends un moment dans la fenêtre d\'essai');
+      const ok2 = await page.waitForSelector('#blueIle .blue-log > div:last-child .blue-carte [data-ok]', { timeout: 8000 }).catch(() => null);
+      if (ok2) await ok2.evaluate(b => b.click());
+      await new Promise(r => setTimeout(r, 2500));
+      if (REEL) require('child_process').execFileSync('python3', ['-c', 'import ctypes;x=ctypes.cdll.LoadLibrary("libX11.so.6");t=ctypes.cdll.LoadLibrary("libXtst.so.6");x.XOpenDisplay.restype=ctypes.c_void_p;d=x.XOpenDisplay(None);t.XTestFakeMotionEvent.argtypes=[ctypes.c_void_p,ctypes.c_int,ctypes.c_int,ctypes.c_int,ctypes.c_ulong];t.XTestFakeMotionEvent(d,-1,900,300,0);x.XFlush.argtypes=[ctypes.c_void_p];x.XFlush(d)']);
+      else await page.evaluate(() => window.bureau.pilote && window.bureau.pilote.arreter()).catch(() => {});
+      await page.waitForFunction(() => [...document.querySelectorAll('#blueIle .blue-rep')].some(x => /Vous avez repris la main/.test(x.textContent)), null, { timeout: 10000 }).catch(() => {});
+      const arret = await app.evaluate(() => global.blueEtat.pilote ? { arrets: global.blueEtat.pilote.arrets.slice(), halo: global.blueEtat.pilote.halo } : { arrets: [], halo: null });
+      const finArret = await page.evaluate(() => ([...document.querySelectorAll('#blueIle .blue-rep')].pop() || {}).textContent || '');
+      chk(/Vous avez repris la main/.test(finArret) && arret.arrets.pop() === (REEL ? 'souris' : 'arreter') && arret.halo === false && claude.requetes.length === avantArret + 1, REEL ? 'la souris bougée par la personne reprend la main : la tâche s\'arrête aussitôt, sans attendre la fin de l\'action' : '« Arrêter » reprend la main : la tâche s\'arrête', { finArret, arret });
+      /* une adresse de service en http hors du poste est refusée */
+      reglage({ pilote: { url: 'http://claude.exemple' } });
+      r = await dire('Prends la main et remplis le formulaire de la fenêtre d\'essai');
+      reglage();
+      chk(/est refusée/.test(r) && claude.requetes.length === avantArret + 1, 'une adresse du service en http hors du poste est refusée', r);
+      await app.evaluate(() => { if (global.essaiFenetre) global.essaiFenetre.destroy(); });
+    }
+
     console.log('═══ OUVRIR');
     r = await dire('Ouvre Wazuh');
     const ouverts = await app.evaluate(() => global.blueEtat.ouverts);
@@ -377,7 +473,7 @@ const ICS_ESSAI = ['BEGIN:VCALENDAR', 'VERSION:2.0',
     chk(autre === 'refusé', 'une adresse hors de la configuration est refusée', autre);
     console.log('erreurs :', errs);
     chk(!errs.length, 'aucune erreur de script', errs);
-  } finally { await app.close(); faux.close(); fs.rmSync(tmp, { recursive: true, force: true }); }
+  } finally { await app.close(); faux.close(); fauxClaude.close(); fs.rmSync(tmp, { recursive: true, force: true }); }
   console.log('\n' + ok + ' succès · ' + ko + ' échec(s)');
   process.exit(ko ? 1 : 0);
 })().catch(e => { console.error('FATAL', e.message); process.exit(1); });

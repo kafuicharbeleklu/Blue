@@ -1,0 +1,23 @@
+<!doctype html>
+<html lang="fr">
+<head>
+<meta charset="utf-8">
+<!-- le halo du pilotage : le fil lumineux de Blue autour de tout l'écran, et ce qu'il fait ; ni script, ni réseau
+     (le processus principal écrit l'état) ; les clics le traversent, et il n'est pas dans les captures -->
+<meta http-equiv="Content-Security-Policy" content="default-src 'none'; style-src 'self' file: 'unsafe-inline'">
+<title>Blue pilote l'écran</title>
+<link rel="stylesheet" href="../src/blue.css">
+<style>
+  html, body { margin: 0; height: 100%; background: transparent; overflow: hidden; }
+  .etat { position: fixed; left: 50%; bottom: 28px; transform: translateX(-50%); display: flex; align-items: center; gap: 10px; max-width: 72vw; padding: 9px 18px; border-radius: 999px; background: rgba(9, 17, 27, .88); color: #E8F1FF; font: 500 13px/1.35 system-ui, -apple-system, "Segoe UI", sans-serif; box-shadow: 0 8px 28px rgba(0, 0, 0, .35); white-space: nowrap; }
+  .etat .blue-point { display: inline-block; margin: 0; }
+  .etat b { font-weight: 650; }
+  .etat em { font-style: normal; overflow: hidden; text-overflow: ellipsis; }
+  .etat span { color: #9FB3C8; }
+</style>
+</head>
+<body>
+<div class="blue-halo on" data-blue aria-hidden="true"></div>
+<div class="etat" role="status"><i class="blue-point" aria-hidden="true"></i><b>Blue</b><em id="quoi">pilote l'écran</em><span>Échap ou la souris pour reprendre la main</span></div>
+</body>
+</html>

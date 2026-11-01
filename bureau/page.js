@@ -18,6 +18,9 @@
      « ma prochaine réunion », « suis-je libre à 15h ? », lu sur le poste ;
    - ouvrir les applications permises (« ouvre la calculatrice »), après une
      carte ;
+   - piloter l'écran avec Claude (« dans Excel, fais la somme de la colonne
+     B ») : une carte par tâche, Blue se met de côté, Échap ou la souris rend
+     la main, et il redemande avant ce qui engage ;
    - un fichier déposé sur lui s'ouvre avec son application ;
    - discuter, avec l'IA si une clé est posée (le relais du processus
      principal) ; les noms de fichiers partent masqués. */
@@ -642,6 +645,84 @@
     }
   };
 
+  /* ---- piloter l'écran (Claude) ----
+     « dans Excel, fais la somme de la colonne B », « prends la main et remplis le formulaire », « à ma place,
+     enregistre ce document en PDF » : Claude voit l'écran et agit avec la souris et le clavier, dans le processus
+     principal (pilote.cjs), pour une tâche que la personne accepte par une carte. Pendant la tâche, Blue se met de
+     côté ; les captures d'écran partent vers Claude, et seulement elles ; la souris bougée, Échap ou Ctrl+Alt+B
+     rendent la main. Avant ce qui engage (envoyer, acheter, supprimer, publier), Claude demande : une carte, et rien
+     avant « Oui ». La réponse finale reste sur le poste (privée). */
+  const APPLIS_CONNUES = ['excel', 'word', 'powerpoint', 'outlook', 'paint', 'chrome', 'edge', 'firefox', 'safari', 'navigateur', 'explorateur', 'bloc notes', 'calculatrice', 'teams', 'notes', 'textedit', 'finder', 'libreoffice', 'writer', 'calc', 'gimp', 'thunderbird', 'vlc', 'spotify', 'acrobat', 'onenote'];
+  const ACTION_ECRAN = / (fais|fait|faire|mets|mettre|ecris|ecrire|tape|taper|cree|creer|ajoute|ajouter|remplis|remplir|clique|cliquer|calcule|calculer|trie|trier|copie|copier|colle|coller|enregistre|enregistrer|insere|inserer|souligne|surligne|selectionne|selectionner|change|changer|modifie|modifier|renomme|cherche|chercher|imprime|exporte|exporter|dessine|dessiner|ecrit|redige|rediger|envoie|envoyer|reponds|repondre|supprime|range|deplace|ferme|fermer|applique|colorie|mettre en forme|met en forme|somme|graphique|tableau) /;
+  const PREFIXE_ECRAN = /^\s*(?:pilote(?:r)?(?: l'écran| l'ecran)?|prends? la main(?: sur l'écran| sur l'ecran)?(?: (?:pour|et))?|prends? le contrôle(?: de l'écran)?(?: (?:pour|et))?|fais[- ]le (?:pour moi|à ma place|a ma place)|à ma place|a ma place|sur l'écran|sur l'ecran)\s*[,:]?\s*/i;
+  function tacheEcran(t, P) {
+    const m = PREFIXE_ECRAN.exec(t);
+    if (m) { const r = t.slice(m[0].length).trim(); return r.length >= 4 ? r : ''; }
+    /* « dans Excel, … », « avec Paint, dessine… » : une application nommée, et quelque chose à y faire */
+    const noms = APPLIS_CONNUES.concat(APPS.map(a => plat(a.nom).trim()), ...APPS.map(a => String(a.mots || '').split(/\s+/).filter(Boolean).map(x => plat(x).trim())));
+    if (/^ (dans|sur|avec|utilise|en utilisant|depuis) /.test(P) && noms.some(n => n && P.includes(' ' + n + ' ')) && ACTION_ECRAN.test(P)) return t.trim();
+    return '';
+  }
+  let PILOTE = null;
+  async function proposerPilotage(ctx, tache) {
+    ctx.prive();
+    let e; try { e = await B.pilote.etat(); } catch (x) { return echec(ctx, x); }
+    if (!e.cle) return ctx.repondre('Pour piloter vos applications, il me faut l\'accès à Claude : posez la clé dans le fichier .blue/pilote.cle de votre dossier personnel (ou dans la variable BLUE_PILOTE_CLE) ; pour passer par votre propre service, donnez son adresse dans les réglages (« pilote » : { « url », « modele » }).', { prive: true, ton: 'neutre' });
+    if (!e.permise) return ctx.repondre('L\'adresse du service de Claude, dans les réglages (« pilote »), est refusée : il faut https, ou http seulement sur cet ordinateur.', { prive: true, ton: 'echec' });
+    if (e.occupe) return ctx.repondre('Je pilote déjà une tâche. Bougez la souris ou appuyez sur Échap pour l\'arrêter.', { prive: true, ton: 'neutre' });
+    return ctx.carte({
+      texte: 'Je prends la main sur votre écran pour cette tâche ? Je verrai l\'écran et j\'utiliserai la souris et le clavier. Pendant la tâche, les captures d\'écran partent vers Claude (' + e.service + '), et seulement elles. Bougez la souris ou appuyez sur Échap pour reprendre la main ; je vous redemanderai avant d\'envoyer, d\'acheter, de supprimer ou de publier.',
+      items: [{ id: 't', titre: tache, detail: '', coche: true }],
+      ok: 'Commencer', resume: 'le pilotage de l\'écran : ' + tache,
+      appliquer: (ids, c2) => piloterAvec(c2, tache)
+    });
+  }
+  async function piloterAvec(c2, tache) {
+    const etaitDiscret = blue.discret();
+    PILOTE = { ctx: c2 };
+    /* il se met de côté : la discussion n'est pas dans les captures, et il ne gêne pas */
+    blue.discret(true);
+    let r;
+    try { r = await B.pilote.lancer(tache); } catch (x) { r = { fin: 'erreur', texte: propre(x) }; }
+    const ctx = PILOTE.ctx; PILOTE = null;
+    blue.discret(etaitDiscret); blue.ouvrir();
+    const fois = n => n ? ' (' + nb(n, 'action', 'actions') + ')' : '';
+    const dit = r.fin === 'fait' ? (r.texte || 'C\'est fait.') + fois(r.actions)
+      : r.fin === 'arrete' ? 'Vous avez repris la main : j\'arrête' + (r.actions ? ' après ' + nb(r.actions, 'action', 'actions') : '') + '.'
+      : r.fin === 'refus' ? 'Le service a refusé cette tâche' + (r.texte ? ' : ' + r.texte : '.')
+      : r.fin === 'limite' ? 'J\'arrête : la tâche demandait plus de tours que je n\'en fais d\'une traite. Dites-moi si je continue.'
+      : 'Je n\'ai pas pu piloter l\'écran : ' + (r.texte || 'une erreur') + '.';
+    ctx.repondre(dit, { prive: true, ton: r.fin === 'fait' ? 'fait' : r.fin === 'arrete' ? 'neutre' : 'echec' });
+  }
+  /* ce que le processus principal dit en route : l'état (dans le halo de l'écran), un accord à demander */
+  B.sur('pilote', m => {
+    if (!m || !PILOTE) return;
+    if (m.type !== 'accord') return;
+    blue.discret(false); blue.ouvrir();
+    const repondu = oui => { B.pilote.accorder(m.id, oui).catch(() => {}); };
+    PILOTE.ctx.carte({
+      texte: 'Je peux ' + m.action + ' ?', items: [{ id: 'a', titre: m.action, detail: '', coche: true }], ok: 'Oui, allez-y', annuler: 'Non',
+      resume: 'accord pendant le pilotage : ' + m.action, sansJournal: false,
+      /* la carte confirmée prend la parole : la fin de la tâche se dira dans ce nouveau tour */
+      appliquer: async (ids, c3) => { if (PILOTE) PILOTE.ctx = c3; repondu(true); blue.discret(true); },
+      non: () => { repondu(false); blue.discret(true); }
+    });
+  });
+  const piloterOutil = {
+    nom: 'piloter',
+    async essayer(t, ctx) {
+      const P = plat(t), x = tacheEcran(t, P);
+      if (!x) return false;
+      return proposerPilotage(ctx, x);
+    },
+    modele: {
+      description: 'réaliser une tâche dans une application de l\'ordinateur (Excel, Word, un navigateur…) en voyant l\'écran et en utilisant la souris et le clavier, à la place de la personne ; seulement quand aucun autre outil ne le fait (toujours après une carte)',
+      parametres: { tache: { type: 'texte', description: 'la tâche, en une phrase' } },
+      /* la tâche est la phrase de la personne elle-même (ce que le modèle a reçu était masqué) */
+      executer: (a, ctx) => proposerPilotage(ctx, ctx.texte)
+    }
+  };
+
   const blue = Blue.monter({
     nom: 'Blue',
     assets: '../assets/',
@@ -658,7 +739,8 @@
     accueil: () => ({ titre: 'Que voulez-vous faire ?', sousTitre: 'Un fichier, un rappel, une application : demandez-moi.' }),
     connaissances: async () => ({
       faq: [
-        { q: 'Que sais-tu faire sur le bureau ?', r: 'J\'ouvre vos applications et vos sites (« ouvre Wazuh »), je liste, lis, crée et modifie vos fichiers (« crée un fichier notes.txt avec du pain », « ajoute du lait à notes.txt », « remplace pain par riz dans notes.txt », « supprime notes.txt »), je programme des rappels (« rappelle-moi dans 10 minutes de faire une pause », « tous les lundis à 9h »), je me fais discret le temps de votre concentration (« concentre-moi 25 minutes »), je cherche dans vos fichiers (« dans quel fichier j\'ai noté le code du portail ? »), je vous explique ce que vous avez copié (« explique ce que j\'ai copié », avec votre accord, pour cette fois), je lis votre agenda (« qu\'est-ce que j\'ai demain ? », « ma prochaine réunion », « suis-je libre demain à 15h ? ») et j\'ouvre les applications permises (« ouvre la calculatrice »). Toute écriture, et toute application lancée, attend votre « Confirmer ».' },
+        { q: 'Que sais-tu faire sur le bureau ?', r: 'J\'ouvre vos applications et vos sites (« ouvre Wazuh »), je liste, lis, crée et modifie vos fichiers (« crée un fichier notes.txt avec du pain », « ajoute du lait à notes.txt », « remplace pain par riz dans notes.txt », « supprime notes.txt »), je programme des rappels (« rappelle-moi dans 10 minutes de faire une pause », « tous les lundis à 9h »), je me fais discret le temps de votre concentration (« concentre-moi 25 minutes »), je cherche dans vos fichiers (« dans quel fichier j\'ai noté le code du portail ? »), je vous explique ce que vous avez copié (« explique ce que j\'ai copié », avec votre accord, pour cette fois), je lis votre agenda (« qu\'est-ce que j\'ai demain ? », « ma prochaine réunion », « suis-je libre demain à 15h ? »), j\'ouvre les applications permises (« ouvre la calculatrice »), et, avec Claude, je pilote vos applications à votre place (« dans Excel, fais la somme de la colonne B », « prends la main et remplis le formulaire »). Toute écriture, toute application lancée et toute tâche pilotée attend votre accord.' },
+        { q: 'Comment piloter mes applications ?', r: 'Dites la tâche : « dans Excel, fais la somme de la colonne B », « prends la main et enregistre ce document en PDF ». Une carte vous la montre ; à « Commencer », je vois l\'écran et j\'utilise la souris et le clavier, avec Claude : les captures d\'écran partent vers Claude le temps de la tâche, et seulement elles. Bougez la souris ou appuyez sur Échap pour reprendre la main. Avant d\'envoyer, d\'acheter, de supprimer ou de publier, je vous redemande. Il faut la clé de Claude dans .blue/pilote.cle, dans votre dossier personnel.' },
         { q: 'Comment lire mon agenda ?', r: 'Exportez-le au format .ics (depuis Outlook, Google Agenda ou Calendrier) dans ' + dossier + ', ou donnez son chemin dans les réglages (le menu de mon icône, « Réglages… », la ligne « agenda »). Je le lis sur votre ordinateur, rien ne part ; je ne l\'écris pas.' },
         { q: 'Quelles applications peux-tu ouvrir ?', r: 'Celles des réglages (la ligne « applications ») : ' + (APPS.map(a => a.nom).join(', ') || 'aucune pour l\'instant') + '. Chacune a un nom, des mots pour la reconnaître, et ce que le système ouvre (« lancer »). Je demande toujours votre accord avant.' },
         { q: 'Où sont les fichiers que tu touches ?', r: 'Seulement dans ' + cfg.racines.map(r => r.chemin).join(', ') + '. Une suppression va à la corbeille ; une modification garde l\'ancienne version.' },
@@ -666,7 +748,7 @@
       ],
       vocabulaire: []
     }),
-    outils: [fouille, presse, fichiers, rappel, concentration, ouvrir, applications, agenda].concat(outilsFichiers),
+    outils: [fouille, presse, fichiers, rappel, concentration, ouvrir, applications, agenda, piloterOutil].concat(outilsFichiers),
     /* les noms de fichiers et les dossiers des racines partent masqués : FICHIER_1, DOSSIER_1 (vrai : « racine:chemin ») */
     pseudonymes: async t => {
       const l = []; let m; const re = new RegExp(NOM.source, 'gu'); while ((m = re.exec(t))) l.push({ valeur: m[1] || m[2] || m[3], type: 'fichier' });

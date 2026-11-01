@@ -21,6 +21,9 @@
      que les événements d'une période (62 jours au plus) ;
    - les applications : seulement celles de la configuration (« applications »),
      lancées ici sans shell ; la page n'envoie que leur numéro et leur nom ;
+   - le pilotage (Claude voit l'écran et agit, ecran.cjs et pilote.cjs) : une
+     tâche à la fois, que la page lance après sa carte ; la clé de Claude reste
+     ici (~/.blue/pilote.cle ou BLUE_PILOTE_CLE), jamais dans la page ;
    - un programme ou un script (par son extension, ou sans extension et
      exécutable) ne s'ouvre jamais depuis un fichier : l'ouvrir le lancerait ;
    - chaque demande doit venir de la page de Blue, dans sa fenêtre (`dePage`) ;
@@ -31,10 +34,12 @@
    (menu de l'icône, « Réglages… ») : racines, destinations ({ libelle, cible :
    une adresse ou une application, description, mots }), applications ({ nom,
    mots, lancer : ce que le système sait ouvrir, ou commande et arguments }),
-   agenda (des chemins de fichiers .ics), raccourci, demarrage.
+   agenda (des chemins de fichiers .ics), pilote ({ url : un service
+   compatible avec l'API de Claude, modele, effort }), raccourci, demarrage.
    Pour les essais : BLUE_BUREAU_DONNEES (un autre dossier de données),
    BLUE_BUREAU_RACINES (des dossiers permis, séparés par des virgules),
-   BLUE_BUREAU_ESSAI=1 (rien ne s'ouvre vraiment : c'est noté dans blueEtat). */
+   BLUE_BUREAU_ESSAI=1 (rien ne s'ouvre vraiment : c'est noté dans blueEtat ;
+   les entrées du pilotage sont notées aussi, sauf avec BLUE_BUREAU_PILOTE=reel). */
 const { app, BrowserWindow, screen, ipcMain, shell, Notification, Tray, Menu, globalShortcut, nativeImage, clipboard } = require('electron');
 const path = require('path');
 const fs = require('fs');
@@ -50,7 +55,7 @@ if (process.env.BLUE_BUREAU_DONNEES) app.setPath('userData', path.resolve(proces
 if (process.platform === 'linux') app.commandLine.appendSwitch('enable-transparent-visuals');
 
 /* l'état, lisible par les essais (blueEtat) */
-const etat = global.blueEtat = { traverse: true, ouverts: [], lances: [], sonnes: [], raccourci: false };
+const etat = global.blueEtat = { traverse: true, ouverts: [], lances: [], sonnes: [], raccourci: false, pilote: { taches: [], entrees: [], halo: false, arrets: [] } };
 /* en essai seulement : faire sonner un rappel tout de suite, sans attendre son heure */
 if (ESSAI) etat.declencher = id => { const r = rappels.find(x => x.id === id); if (r) { clearTimeout(minuteries.get(id)); sonner(r); } return !!r; };
 
@@ -111,11 +116,14 @@ let dernier = '';
 setInterval(() => {
   if (!win) return;
   const p = screen.getCursorScreenPoint(), b = win.getBounds(), x = p.x - b.x, y = p.y - b.y;
+  repris(p);
   const pres = x > -200 && y > -200 && x < b.width + 200 && y < b.height + 200, cle = pres ? x + ',' + y : 'loin';
   if (cle === dernier) return; dernier = cle;
   win.webContents.send('curseur', pres ? { x: x, y: y } : { x: -1e4, y: -1e4 });
 }, 40);
-ipcMain.on('traverser', (e, oui) => { if (!dePage(e)) return; etat.traverse = !!oui; win.setIgnoreMouseEvents(!!oui); });
+/* pendant une tâche de pilotage, les clics traversent toujours Blue (sauf le temps d'un accord) */
+let souhait = true;
+ipcMain.on('traverser', (e, oui) => { if (!dePage(e)) return; souhait = !!oui; etat.traverse = souhait || !!(tache && !tache.enAccord); win.setIgnoreMouseEvents(etat.traverse); });
 
 /* chaque demande doit venir de la page de Blue, dans sa fenêtre, de son cadre
    principal : rien d'autre ne parle au processus principal */
@@ -198,6 +206,102 @@ repondre('agenda:lire', (e, de, a) => {
     } catch (x) { }
   }
   return { sources: lus, evenements: l.sort((x, y) => x.debut - y.debut || (y.journee - x.journee)).slice(0, 300) };
+});
+
+/* ---- le pilotage : Claude voit l'écran et agit ----
+   La page montre sa carte (la tâche, ce qui part, comment reprendre la main), puis lance la tâche ici. Pendant la
+   tâche : un halo fait le tour de l'écran, avec ce que Blue fait (une fenêtre transparente que les clics traversent) ;
+   Blue et ce halo ne sont pas dans les captures (setContentProtection, sous Windows et macOS) ; la fenêtre de Blue
+   laisse passer les clics et ne prend pas le clavier ; Échap, Ctrl+Alt+B, la souris bougée par la personne ou
+   « Arrêter » l'arrêtent. Un accord demandé en route rend la main à la page le temps qu'elle réponde (2 minutes au
+   plus : sans réponse, c'est non). */
+const { Ecran } = require('./ecran.cjs');
+const { piloter, cleDu } = require('./pilote.cjs');
+const clePilote = () => cleDu(process.env, () => fs.readFileSync(path.join(os.homedir(), '.blue', 'pilote.cle'), 'utf8'));
+/* l'adresse du service : https, ou http seulement sur le poste (un relais local) */
+function reglagePilote() {
+  const o = config().pilote && typeof config().pilote === 'object' ? config().pilote : {};
+  let url = o.url ? String(o.url).trim().replace(/\/+$/, '') : '', permise = true;
+  if (url) { try { const u = new URL(url); permise = u.protocol === 'https:' || (u.protocol === 'http:' && /^(127\.0\.0\.1|localhost|\[::1\])$/.test(u.hostname)); } catch (e) { permise = false; } }
+  return { url: url, permise: permise, modele: o.modele ? String(o.modele) : 'claude-opus-5-5', effort: /^(low|medium|high|xhigh|max)$/.test(o.effort) ? o.effort : 'medium' };
+}
+let tache = null;
+function haloPlein() {
+  const b = screen.getPrimaryDisplay().bounds;
+  const h = new BrowserWindow({ x: b.x, y: b.y, width: b.width, height: b.height, frame: false, transparent: true, backgroundColor: '#00000000', hasShadow: false, resizable: false, movable: false, focusable: false, skipTaskbar: true, alwaysOnTop: true, show: false, webPreferences: { contextIsolation: true, sandbox: true, nodeIntegration: false } });
+  h.setIgnoreMouseEvents(true); h.setAlwaysOnTop(true, 'screen-saver'); h.setContentProtection(true);
+  h.setVisibleOnAllWorkspaces(true, { visibleOnFullScreen: true });
+  h.webContents.setWindowOpenHandler(() => ({ action: 'deny' })); h.webContents.on('will-navigate', e => e.preventDefault());
+  h.loadFile(path.join(__dirname, 'halo.html')); h.once('ready-to-show', () => h.showInactive());
+  return h;
+}
+function dirEtat(texte) {
+  if (!tache) return;
+  if (tache.halo && !tache.halo.isDestroyed()) tache.halo.webContents.executeJavaScript('document.getElementById("quoi").textContent = ' + JSON.stringify(texte)).catch(() => {});
+  if (win) win.webContents.send('pilote', { type: 'etat', texte: texte });
+}
+/* Blue se met de côté : pas dans les captures, les clics le traversent, le clavier n'y va pas */
+function deCote(oui) {
+  if (!win) return;
+  win.setContentProtection(oui); win.setFocusable(!oui);
+  /* revenu, il suit de nouveau le curseur, comme la page le demande */
+  etat.traverse = oui ? true : souhait; win.setIgnoreMouseEvents(etat.traverse);
+  if (oui) win.blur();
+}
+/* la personne reprend la main : le curseur n'est plus où Blue l'a laissé (après un court répit) */
+function repris(p) {
+  if (!tache || tache.enAccord || !tache.attendu || tache.note || Date.now() < tache.repit) return;
+  const a = tache.ecran.versDip(tache.attendu);
+  if (Math.hypot(p.x - a.x, p.y - a.y) > 16) arreterTache('souris');
+}
+function arreterTache(pourquoi) { if (!tache || tache.ctrl.signal.aborted) return; tache.pourquoi = pourquoi; etat.pilote.arrets.push(pourquoi); tache.ctrl.abort(); }
+function echap() { if (tache && Date.now() > tache.echapLibre) arreterTache('echap'); }
+repondre('pilote:etat', () => { const r = reglagePilote(); return { pret: !!clePilote() && r.permise, cle: !!clePilote(), permise: r.permise, modele: r.modele, service: r.url ? new URL(r.url).host : 'Claude (Anthropic)', occupe: !!tache }; });
+repondre('pilote:arreter', () => { arreterTache('arreter'); return true; });
+repondre('pilote:accorder', (e, id, oui) => { const f = tache && tache.accords.get(id); if (!f) return false; f(!!oui); return true; });
+repondre('pilote:lancer', async (e, texte) => {
+  texte = String(texte || '').replace(/\s+/g, ' ').trim().slice(0, 2000);
+  if (!texte) throw new Error('la tâche est vide');
+  if (tache) throw new Error('une tâche est déjà en cours');
+  const cle = clePilote(), r = reglagePilote();
+  if (!cle) throw new Error('aucune clé pour Claude (~/.blue/pilote.cle)');
+  if (!r.permise) throw new Error('l\'adresse du service est refusée (https, ou http seulement sur ce poste)');
+  const note = ESSAI && process.env.BLUE_BUREAU_PILOTE !== 'reel';
+  const t = tache = { ctrl: new AbortController(), accords: new Map(), n: 0, enAccord: false, attendu: null, repit: Date.now() + 1500, echapLibre: 0, note: note };
+  etat.pilote.taches.push(texte);
+  t.ecran = new Ecran({
+    noter: note ? c => etat.pilote.entrees.push(c) : null,
+    /* un geste de la souris : il traverse Blue, et la reprise en main attend qu'il soit fini */
+    avant: () => { t.repit = Date.now() + 10000; if (win) win.setIgnoreMouseEvents(true); },
+    apres: p => { t.repit = Date.now() + 300; if (p) t.attendu = p; },
+    /* Échap, pressé par Blue lui-même : le raccourci qui arrête la tâche le laisse passer un instant */
+    avantTouche: async nom => { if (String(nom).toLowerCase() === 'escape' || String(nom).toLowerCase() === 'esc') { t.echapLibre = Date.now() + 600; globalShortcut.unregister('Escape'); setTimeout(() => { if (tache === t) { try { globalShortcut.register('Escape', echap); } catch (x) { } } }, 400); } }
+  });
+  { const c = screen.getCursorScreenPoint(), f = process.platform === 'darwin' ? 1 : screen.getPrimaryDisplay().scaleFactor; t.attendu = { x: Math.round(c.x * f), y: Math.round(c.y * f) }; }
+  t.halo = haloPlein(); etat.pilote.halo = true; deCote(true);
+  try { globalShortcut.register('Escape', echap); } catch (x) { }
+  try {
+    const res = await piloter({
+      tache: texte, cle: cle, url: r.url, modele: r.modele, effort: r.effort, ecran: t.ecran, signal: t.ctrl.signal,
+      progres: dirEtat,
+      /* un accord : la page montre sa carte ; Blue reprend sa place le temps qu'elle réponde */
+      accord: action => new Promise(ok => {
+        const id = 'a' + (++t.n);
+        const fin = oui => { clearTimeout(minuterie); t.accords.delete(id); t.enAccord = false; deCote(true); t.repit = Date.now() + 1500; { const c = screen.getCursorScreenPoint(), f = process.platform === 'darwin' ? 1 : screen.getPrimaryDisplay().scaleFactor; t.attendu = { x: Math.round(c.x * f), y: Math.round(c.y * f) }; } ok(oui); };
+        const minuterie = setTimeout(() => fin(false), 120000);
+        t.accords.set(id, fin); t.enAccord = true; deCote(false);
+        t.ctrl.signal.addEventListener('abort', () => { if (t.accords.has(id)) fin(false); }, { once: true });
+        if (win) win.webContents.send('pilote', { type: 'accord', id: id, action: action });
+      })
+    });
+    if (res.fin === 'arrete') res.pourquoi = t.pourquoi || 'arreter';
+    return res;
+  } finally {
+    t.ecran.arreter(); tache = null;
+    try { globalShortcut.unregister('Escape'); } catch (x) { }
+    if (t.halo && !t.halo.isDestroyed()) t.halo.destroy(); etat.pilote.halo = false;
+    deCote(false);
+  }
 });
 
 /* ---- les fichiers, dans les dossiers permis ---- */
@@ -394,7 +498,7 @@ function icone() {
   tray.setContextMenu(menu());
   tray.on('click', () => montrer());
 }
-function montrer() { if (!win) return; win.showInactive(); win.focus(); win.webContents.send('raccourci'); }
+function montrer() { if (!win) return; if (tache) arreterTache('raccourci'); win.showInactive(); win.focus(); win.webContents.send('raccourci'); }
 
 if (!app.requestSingleInstanceLock()) app.quit();
 else {
@@ -409,6 +513,6 @@ else {
     const c = config();
     try { etat.raccourci = globalShortcut.register(c.raccourci, montrer); } catch (e) { etat.raccourci = false; }
   });
-  app.on('will-quit', () => globalShortcut.unregisterAll());
+  app.on('will-quit', () => { arreterTache('quitter'); globalShortcut.unregisterAll(); });
   app.on('window-all-closed', () => app.quit());
 }

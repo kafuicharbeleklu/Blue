@@ -91,7 +91,7 @@ Un outil est un objet `{ nom, essayer(texte, ctx) }`. Blue le consulte avant l'a
 - `prive()` : la question touche aux données et ne partira jamais vers l'IA ;
 - `attendre(fn)` : le message suivant ira d'abord à `fn(texte, ctx)` (pour demander ce qui manque) ;
 - `choix({ texte, options, choisir })` : des boutons ;
-- `carte({ texte, items, appliquer })` : une liste à cocher, rien ne s'applique avant « Confirmer » ;
+- `carte({ texte, items, appliquer })` : une liste à cocher, rien ne s'applique avant « Confirmer » ; `non` (facultatif) est appelé si la personne répond « Annuler » (un outil qui attend sa réponse) ;
 - `agir(quoi)`, `noter(texte, gestes)`, `recharger({ annonce, ids })` : le halo, une ligne du fil, l'écran qui se relit et éclaire ce qui a changé ;
 - `annulable(donnees, libelle)` : ce qui vient d'être fait peut se défaire ; Blue offre « Annuler » 30 secondes sous sa réponse (même après le rechargement) et, si on clique, appelle `outil.defaire(donnees, ctx)` ; `donnees` (de quoi revenir en arrière, en JSON) reste dans la session du poste, `libelle` dit l'action ;
 - `ia()` : l'IA est-elle là (une promesse) ;
@@ -217,6 +217,7 @@ Ce qu'il y sait faire, toujours après votre « Confirmer » pour ce qui écrit 
 
 - **ouvrir** vos sites et vos destinations : « ouvre Wazuh » ;
 - **lancer une application** permise : « ouvre la calculatrice », « lance Word », « ouvre le bloc-notes », toujours après une carte ; « quelles applications peux-tu ouvrir ? ». Une liste est offerte selon le système (sous Windows : Calculatrice, Bloc-notes, Explorateur, Paint, Word, Excel, PowerPoint, Outlook), que vous changez dans les réglages (`applications`) ; une application absente du poste est dite introuvable ;
+- **piloter vos applications** avec Claude, à votre place : « dans Excel, fais la somme de la colonne B », « prends la main et remplis le formulaire », « à ma place, enregistre ce document en PDF ». Une carte vous montre la tâche ; à « Commencer », Blue se met de côté, un halo fait le tour de l'écran avec ce qu'il fait, et Claude voit l'écran (des captures, et seulement elles, partent vers Claude le temps de la tâche) et agit avec la souris et le clavier. Bougez la souris, appuyez sur Échap ou sur Ctrl+Alt+B pour reprendre la main ; avant d'envoyer, d'acheter, de supprimer ou de publier, il vous redemande par une carte (sans réponse en deux minutes, c'est non). Blue n'est pas dans les captures (Windows, macOS) et les clics le traversent. Il faut la clé de Claude dans `.blue/pilote.cle`, dans votre dossier personnel (ou la variable `BLUE_PILOTE_CLE`), jamais dans `blue.json` ; pour passer par votre propre service compatible avec l'API de Claude, `"pilote": { "url": "https://…", "modele": "claude-opus-5-5", "effort": "medium" }` (https, ou http seulement sur le poste). Sous Windows, les clics et la frappe passent par Windows lui-même (rien à installer) ; sous macOS, il faut autoriser Blue dans Accessibilité et Enregistrement de l'écran ; sous Linux, X11 (python3 et libXtst), pas Wayland. Sur l'API de Claude elle-même, si le modèle refuse une demande, le service la repasse à un autre modèle (`fallbacks`) ;
 - **votre agenda**, sur le poste : « qu'est-ce que j'ai demain ? », « mon agenda cette semaine », « mes rendez-vous lundi », « qu'est-ce que j'ai le 12 novembre ? », « ma prochaine réunion » (avec « Me le rappeler » un quart d'heure avant), « suis-je libre demain à 15h ? ». Il lit les fichiers `.ics` exportés d'Outlook, de Google Agenda ou de Calendrier, posés dans Documents ou donnés dans les réglages (`agenda`) : les fuseaux, les journées entières et les répétitions courantes ; rien ne part, et il ne l'écrit pas ;
 - **vos fichiers**, seulement dans les dossiers permis (Documents par défaut) : « mes fichiers », « lis notes.txt », « crée un fichier notes.txt avec du pain », « ajoute du lait à notes.txt », « remplace pain par riz dans notes.txt », « ouvre notes.txt », « renomme notes.txt en courses.txt », « range notes.txt dans Archives », « supprime notes.txt » (à la corbeille, jamais effacé ; une modification garde l'ancienne version) ; avec l'IA, des demandes plus libres : « range toutes mes factures dans un nouveau dossier Mars », « mets a.txt et b.txt dans Archives » (l'IA ne reçoit que des étiquettes, FICHIER_1, DOSSIER_1, jamais un nom ni un contenu ; une seule carte pour plusieurs fichiers) ;
 - **des rappels** : « rappelle-moi dans 10 minutes de faire une pause », « à 15h30 », « demain à 9h », et ceux qui reviennent : « tous les lundis à 9h », « chaque jour à 18h30 », « en semaine à 8h », « le week-end à 10h » ; une notification du système à l'heure, même Blue caché ; « mes rappels », « annule le rappel » ;
@@ -240,10 +241,10 @@ outils-image/         l'image d'origine (Blue.png) et les outils qui en tirent a
 demo/                 une application fictive pour l'essayer
 serveur.js            le serveur de démonstration et le relais d'IA, sans dépendance
 relais.cjs            le relais d'IA, partagé par le serveur et le bureau
-bureau/               Blue sur le bureau (Electron) : main.cjs, agenda.cjs (le lecteur .ics), preload.cjs, page.html, page.js
+bureau/               Blue sur le bureau (Electron) : main.cjs, agenda.cjs (le lecteur .ics), ecran.cjs et pilote.cjs (le pilotage avec Claude), halo.html, preload.cjs, page.html, page.js
 verif/verif.cjs       la vérification (Playwright, Chrome)
 verif/essai.html      une page nue dont les outils se conduisent mal exprès
-verif/bureau.cjs      la vérification du bureau (57 contrôles : le lecteur .ics seul, puis la vraie application)
+verif/bureau.cjs      la vérification du bureau (64 contrôles : le lecteur .ics seul, puis la vraie application, dont le pilotage face à un faux service de Claude)
 src/blue.mjs          le même Blue en module ES (pour un empaqueteur)
 ```
 
