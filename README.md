@@ -244,7 +244,7 @@ relais.cjs            le relais d'IA, partagé par le serveur et le bureau
 bureau/               Blue sur le bureau (Electron) : main.cjs, agenda.cjs (le lecteur .ics), ecran.cjs et pilote.cjs (le pilotage avec Claude), halo.html, preload.cjs, page.html, page.js
 verif/verif.cjs       la vérification (Playwright, Chrome)
 verif/essai.html      une page nue dont les outils se conduisent mal exprès
-verif/bureau.cjs      la vérification du bureau (64 contrôles : le lecteur .ics seul, puis la vraie application, dont le pilotage face à un faux service de Claude)
+verif/bureau.cjs      la vérification du bureau (65 contrôles : le lecteur .ics seul, puis la vraie application, dont le pilotage face à un faux service de Claude)
 src/blue.mjs          le même Blue en module ES (pour un empaqueteur)
 ```
 

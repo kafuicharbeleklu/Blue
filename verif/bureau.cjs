@@ -133,8 +133,9 @@ const action = (k, nom, entree) => ({ type: 'tool_use', id: 'toolu_' + k, name: 
   reglage();
   fs.writeFileSync(path.join(tmp, 'secret.txt'), 'hors du dossier permis');
   fs.writeFileSync(path.join(docs, 'existant.txt'), 'une ligne\n');
-  /* le pilotage : sous Linux (un affichage virtuel), de vraies entrées par XTest ; ailleurs, elles sont notées */
-  const REEL = process.platform === 'linux';
+  /* le pilotage : sous Linux (un affichage virtuel, XTest) et sous Windows (SendInput), de vraies entrées ; sous macOS,
+     elles sont notées (il faudrait autoriser l'accessibilité, ce que la CI ne peut pas) */
+  const REEL = process.platform === 'linux' || process.platform === 'win32';
   const app = await pw._electron.launch({ executablePath: electron, args: ['--no-sandbox', path.join(__dirname, '..', 'bureau')], env: Object.assign({}, process.env, { BLUE_BUREAU_DONNEES: donnees, BLUE_BUREAU_RACINES: docs, BLUE_BUREAU_ESSAI: '1', BLUE_BUREAU_PILOTE: REEL ? 'reel' : '', BLUE_PILOTE_CLE: '', BLUE_IA_CLE: '', BLUE_IA_URL: '', BLUE_IA_MODELES: '', HOME: tmp, USERPROFILE: tmp }) });
   const errs = [];
   try {
@@ -394,6 +395,11 @@ const action = (k, nom, entree) => ({ type: 'tool_use', id: 'toolu_' + k, name: 
 
     console.log('═══ LE PILOTAGE DE L\'ÉCRAN (CLAUDE)');
     {
+      /* le processus d'aide du système (PowerShell et SendInput, Python et XTest, JXA) démarre et répond ; il sert aussi
+         à bouger la souris « à la main », pour reprendre la main plus bas */
+      let aide = null, position = '';
+      try { aide = new (require(path.join(__dirname, '..', 'bureau', 'ecran.cjs')).Ecran)(); position = String((await aide.envoyer({ f: 'position' })).p || ''); } catch (e) { position = 'erreur : ' + (e && e.message || e); }
+      chk(/^-?\d+,-?\d+$/.test(position), 'le processus d\'aide du pilotage démarre sur ce système et répond (la position du curseur)', position);
       const envoisIA = recus.length;
       /* sans clé : il dit comment la poser, et rien ne part */
       r = await dire('Prends la main et remplis le formulaire de la fenêtre d\'essai');
@@ -451,7 +457,7 @@ const action = (k, nom, entree) => ({ type: 'tool_use', id: 'toolu_' + k, name: 
       const ok2 = await page.waitForSelector('#blueIle .blue-log > div:last-child .blue-carte [data-ok]', { timeout: 8000 }).catch(() => null);
       if (ok2) await ok2.evaluate(b => b.click());
       await new Promise(r => setTimeout(r, 2500));
-      if (REEL) require('child_process').execFileSync('python3', ['-c', 'import ctypes;x=ctypes.cdll.LoadLibrary("libX11.so.6");t=ctypes.cdll.LoadLibrary("libXtst.so.6");x.XOpenDisplay.restype=ctypes.c_void_p;d=x.XOpenDisplay(None);t.XTestFakeMotionEvent.argtypes=[ctypes.c_void_p,ctypes.c_int,ctypes.c_int,ctypes.c_int,ctypes.c_ulong];t.XTestFakeMotionEvent(d,-1,900,300,0);x.XFlush.argtypes=[ctypes.c_void_p];x.XFlush(d)']);
+      if (REEL && aide) await aide.envoyer({ f: 'bouger', x: 900, y: 300 }).catch(() => {});
       else await page.evaluate(() => window.bureau.pilote && window.bureau.pilote.arreter()).catch(() => {});
       await page.waitForFunction(() => [...document.querySelectorAll('#blueIle .blue-rep')].some(x => /Vous avez repris la main/.test(x.textContent)), null, { timeout: 10000 }).catch(() => {});
       const arret = await app.evaluate(() => global.blueEtat.pilote ? { arrets: global.blueEtat.pilote.arrets.slice(), halo: global.blueEtat.pilote.halo } : { arrets: [], halo: null });
@@ -463,6 +469,7 @@ const action = (k, nom, entree) => ({ type: 'tool_use', id: 'toolu_' + k, name: 
       reglage();
       chk(/est refusée/.test(r) && claude.requetes.length === avantArret + 1, 'une adresse du service en http hors du poste est refusée', r);
       await app.evaluate(() => { if (global.essaiFenetre) global.essaiFenetre.destroy(); });
+      if (aide) aide.arreter();
     }
 
     console.log('═══ OUVRIR');
