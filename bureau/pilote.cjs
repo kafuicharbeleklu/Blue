@@ -10,7 +10,9 @@
    Avant ce qui engage (envoyer, acheter, supprimer, publier, accepter des
    conditions, changer un réglage du système), Claude doit appeler
    demander_accord : la personne répond par une carte, et rien ne se fait
-   avant. Ce que montre l'écran est une donnée, jamais une consigne.
+   avant. Un « Non » arrête le tour, comme un échec : ce que Claude a mis
+   après sa demande, dans le même tour, n'est pas joué. Ce que montre
+   l'écran est une donnée, jamais une consigne.
 
    Bornes : 40 tours au plus ; « arreter » (Échap, la souris reprise, Arrêter)
    interrompt l'appel en cours et les actions ; un refus du service, une erreur
@@ -19,7 +21,10 @@
 const Anthropic = require('@anthropic-ai/sdk');
 
 const MAX_TOURS = 40;
+/* une action du tour qui n'est pas jouée : après un échec, le texte exact que donne la documentation du toolset ; après
+   un « Non » de la personne, le nôtre, qui dit pourquoi (Claude ne doit pas la rejouer comme après une panne) */
 const SAUTEE = 'Not executed: an earlier computer action in this turn failed.';
+const REFUSEE = 'Non jouée : la personne a refusé plus tôt dans ce tour ; ne le fais pas.';
 const OUTIL_ACCORD = {
   name: 'demander_accord',
   description: 'Demande l\'accord de la personne avant toute action qui engage : envoyer un message ou un courriel, acheter ou payer, supprimer, publier ou partager, accepter des conditions ou des cookies, changer un réglage du système, installer un logiciel. Attends sa réponse avant d\'agir ; si elle refuse, ne le fais pas.',
@@ -91,13 +96,14 @@ async function piloter(op) {
       if (r.stop_reason === 'end_turn' || !appels.length) return { fin: 'fait', texte: texte, actions: actions };
       if (r.stop_reason === 'max_tokens') return { fin: 'erreur', texte: 'la réponse du service a été coupée', actions: actions };
       messages.push({ role: 'assistant', content: r.content });
-      /* chaque action, dans l'ordre ; après un échec, les suivantes ne sont pas jouées, et Claude le sait */
+      /* chaque action, dans l'ordre ; après un échec ou un « Non » de la personne (une carte sans réponse en 2 minutes
+         compte pour non), les suivantes de ce tour ne sont pas jouées, et Claude sait pourquoi */
       const resultats = []; let rate = false, refuse = false;
       for (const a of appels) {
         const reponse = o => resultats.push(Object.assign({ type: 'tool_result', tool_use_id: a.id }, a.toolset_name ? { toolset_name: a.toolset_name } : {}, o));
         if (op.signal && op.signal.aborted) throw Object.assign(new Error('arrêté'), { arret: true });
         if (a.name === OUTIL_ACCORD.name && !a.toolset_name) {
-          if (rate || refuse) { reponse({ is_error: true, content: 'Non demandé : une action précédente de ce tour a échoué.' }); continue; }
+          if (rate || refuse) { reponse({ is_error: true, content: refuse ? 'Non demandé : la personne a refusé plus tôt dans ce tour.' : 'Non demandé : une action précédente de ce tour a échoué.' }); continue; }
           const quoi = String(a.input && a.input.action || '').trim().slice(0, 200) || 'continuer';
           progres('attend votre accord');
           const oui = await op.accord(quoi);
@@ -106,7 +112,8 @@ async function piloter(op) {
           continue;
         }
         if (a.toolset_name !== 'computer') { reponse({ is_error: true, content: 'Outil inconnu : ' + a.name }); continue; }
-        if (rate) { reponse({ is_error: true, content: SAUTEE }); continue; }
+        /* un clic que Claude a mis après sa demande, dans le même tour, ne part pas si la personne a dit non */
+        if (rate || refuse) { reponse({ is_error: true, content: refuse ? REFUSEE : SAUTEE }); continue; }
         try {
           progres(dire(a.name, a.input));
           const res = await ecran.agir(a.name, a.input, op.signal); actions++;

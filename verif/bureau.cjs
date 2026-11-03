@@ -15,9 +15,9 @@
    puis les questions, sans rien envoyer), les applications permises (après
    leur carte, et pas une autre), le pilotage de l'écran avec un faux service
    de Claude (la carte d'abord, la clé jamais dans la page, chaque action et sa
-   réponse, l'accord demandé en route, la souris qui reprend la main ; sous
-   Linux, de vrais clics et une vraie frappe, par XTest, dans une fenêtre
-   d'essai). */
+   réponse, l'accord demandé en route, un « Non » qui arrête le tour, la
+   souris qui reprend la main ; sous Linux, de vrais clics et une vraie
+   frappe, par XTest, dans une fenêtre d'essai). */
 const path = require('path');
 const fs = require('fs');
 const os = require('os');
@@ -458,6 +458,31 @@ const action = (k, nom, entree) => ({ type: 'tool_use', id: 'toolu_' + k, name: 
       const pageSait = await page.evaluate(async () => { try { return JSON.stringify([await window.bureau.config(), await window.bureau.pilote.etat()]); } catch (e) { return 'absent'; } });
       chk(accord.tool_use_id === 'toolu_4' && !accord.toolset_name && /d'accord/.test(accord.content) && /formulaire est envoyé/.test(fin) && apres.halo === false && apres.fenetres === pendant.fenetres - 1 && !apres.protege && !/cle-pilote-secrete/.test(pageSait) && recus.length === envoisIA,
         'l\'accord demandé en route passe par une carte (« Oui » part à Claude) ; à la fin, il dit ce qui est fait, le halo s\'éteint, Blue revient ; la clé n\'est jamais dans la page, et rien ne part vers l\'IA de la discussion', { accord, fin, apres, envoisIA: recus.length - envoisIA });
+      /* un « Non » arrête le tour : Claude demande l'accord et met dans le même tour le clic sur « Valider », puis une
+         seconde demande ; la personne refuse : le clic n'est ni joué (la fenêtre d'essai ne le voit pas) ni noté (en
+         essai), la seconde demande n'est pas posée, et Claude reçoit pour chacun une erreur qui dit le refus */
+      await app.evaluate(() => global.essaiFenetre.webContents.executeJavaScript('window.vu = []; true'));
+      const avantNon = claude.requetes.length, notesAvantNon = await app.evaluate(() => global.blueEtat.pilote.entrees.length);
+      claude.scenario = tour => tour === 0
+        ? [{ type: 'tool_use', id: 'toolu_n1', name: 'demander_accord', input: { action: 'publier le formulaire' } }, action('n2', 'left_click', { coordinate: versCapture(geo.valider) }), { type: 'tool_use', id: 'toolu_n3', name: 'demander_accord', input: { action: 'fermer la fenêtre' } }]
+        : [{ type: 'text', text: 'Vous avez refusé : je ne publie pas le formulaire.' }];
+      r = await dire('Prends la main et valide le formulaire de la fenêtre d\'essai');
+      const carteNon = /Je prends la main sur votre écran/.test(r);
+      const okNon = await page.waitForSelector('#blueIle .blue-log > div:last-child .blue-carte [data-ok]', { timeout: 8000 }).catch(() => null);
+      if (okNon) await okNon.evaluate(b => b.click());
+      await page.waitForFunction(() => [...document.querySelectorAll('#blueIle .blue-rep')].some(x => /Je peux publier le formulaire/.test(x.textContent)), null, { timeout: 20000 }).catch(() => {});
+      const non = await page.waitForSelector('#blueIle .blue-log > div:last-child .blue-carte [data-non]', { timeout: 8000 }).catch(() => null);
+      if (non) await non.evaluate(b => b.click());
+      await page.waitForFunction(() => [...document.querySelectorAll('#blueIle .blue-rep')].some(x => /je ne publie pas le formulaire/.test(x.textContent)), null, { timeout: 15000 }).catch(() => {});
+      const finNon = await page.evaluate(() => ([...document.querySelectorAll('#blueIle .blue-rep')].pop() || {}).textContent || '');
+      const seconde = await page.evaluate(() => [...document.querySelectorAll('#blueIle .blue-rep')].some(x => /Je peux fermer la fenêtre/.test(x.textContent)));
+      const resNon = (((claude.requetes[avantNon + 1] || { corps: {} }).corps.messages || []).slice(-1)[0] || { content: [] }).content || [];
+      const [accordNon, clicNon, accord2] = ['toolu_n1', 'toolu_n2', 'toolu_n3'].map(id => (Array.isArray(resNon) && resNon.find(x => x.tool_use_id === id)) || {});
+      const vuNon = (await app.evaluate(() => global.essaiFenetre.webContents.executeJavaScript('window.vu'))) || [];
+      const notesNon = await app.evaluate(() => global.blueEtat.pilote.entrees.length) - notesAvantNon;
+      chk(carteNon && !!non && /refuse/.test(accordNon.content) && !accordNon.is_error && clicNon.is_error === true && clicNon.toolset_name === 'computer' && /^Non jouée/.test(clicNon.content) && accord2.is_error === true && /refusé/.test(accord2.content) && !seconde
+        && !vuNon.length && !notesNon && /je ne publie pas le formulaire/.test(finNon) && !/\(\d+ actions?\)/.test(finNon),
+        'un « Non » arrête le tour : le clic que Claude a mis après sa demande n\'est ni joué ni noté, une seconde demande n\'est pas posée, et chacun reçoit une erreur qui dit le refus', { carteNon, non: !!non, resultats: Array.isArray(resNon) ? resNon.map(x => [x.tool_use_id, x.toolset_name, x.is_error, x.content]) : resNon, seconde, vu: vuNon, notes: notesNon, finNon });
       /* reprendre la main : Claude attend, la personne bouge la souris (sous Linux, par XTest), la tâche s'arrête */
       const avantArret = claude.requetes.length;
       claude.scenario = () => [action(9, 'wait', { duration: 12 })];
