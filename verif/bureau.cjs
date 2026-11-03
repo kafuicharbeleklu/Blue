@@ -23,7 +23,9 @@
    de Claude (la carte d'abord, la clé jamais dans la page, chaque action et sa
    réponse, l'accord demandé en route, un « Non » qui arrête le tour, la
    souris qui reprend la main ; sous Linux, de vrais clics et une vraie
-   frappe, par XTest, dans une fenêtre d'essai). */
+   frappe, par XTest, dans une fenêtre d'essai ; le cache demandé à chaque
+   tour, les jetons additionnés et dits à la fin, avec le prix des réglages,
+   et le budget d'une tâche, d'abord dans Node seul, sur un faux écran). */
 const path = require('path');
 const fs = require('fs');
 const os = require('os');
@@ -92,19 +94,24 @@ const ICS_ESSAI = ['BEGIN:VCALENDAR', 'VERSION:2.0',
   'END:VCALENDAR'].join('\r\n');
 
 /* un faux service de Claude (le pilotage) : il joue le scénario de la tâche en cours, tour par tour, et garde chaque
-   requête (son chemin, sa clé, son corps) */
+   requête (son chemin, sa clé, ses bêtas, son corps) ; à chaque tour, ce qu'un vrai service dirait avoir consommé
+   (usage) : une conversation qui grandit et qu'il relit de son cache */
 const claude = { requetes: [], scenario: null };
+const usageDe = tour => ({ input_tokens: 1500, cache_creation_input_tokens: tour ? 2500 : 4000, cache_read_input_tokens: 60000 * tour, output_tokens: 400 });
 const fauxClaude = http.createServer((rq, rs) => {
   let b = ''; rq.on('data', c => b += c); rq.on('end', () => {
     let o = {}; try { o = JSON.parse(b); } catch (e) { }
     /* la clé : le SDK de Claude l'envoie en « Authorization: Bearer » (version 2026-10-21 de l'API) */
-    claude.requetes.push({ chemin: rq.url, cle: rq.headers['x-api-key'] || String(rq.headers.authorization || '').replace(/^Bearer /, ''), version: rq.headers['anthropic-version'] || '', corps: o });
+    claude.requetes.push({ chemin: rq.url, cle: rq.headers['x-api-key'] || String(rq.headers.authorization || '').replace(/^Bearer /, ''), version: rq.headers['anthropic-version'] || '', beta: rq.headers['anthropic-beta'] || '', corps: o });
     const tour = (o.messages || []).filter(m => m.role === 'assistant').length;
     const blocs = claude.scenario ? claude.scenario(tour, o) : [{ type: 'text', text: 'Rien à faire.' }];
     rs.writeHead(200, { 'Content-Type': 'application/json' });
-    rs.end(JSON.stringify({ id: 'msg_' + claude.requetes.length, type: 'message', role: 'assistant', model: o.model, content: blocs, stop_reason: blocs.some(x => x.type === 'tool_use') ? 'tool_use' : 'end_turn', stop_sequence: null, usage: { input_tokens: 1, output_tokens: 1 } }));
+    rs.end(JSON.stringify({ id: 'msg_' + claude.requetes.length, type: 'message', role: 'assistant', model: o.model, content: blocs, stop_reason: blocs.some(x => x.type === 'tool_use') ? 'tool_use' : 'end_turn', stop_sequence: null, usage: usageDe(tour) }));
   });
 });
+/* le cache demandé dans une requête : le point de la requête (sur le dernier bloc, il avance avec la conversation) et
+   celui du prompt système, son dernier bloc */
+const cacheDemande = c => { const s = Array.isArray(c.system) ? c.system : [], d = s[s.length - 1] || {}; return JSON.stringify(c.cache_control) === '{"type":"ephemeral"}' && d.type === 'text' && /Tu pilotes l'ordinateur/.test(d.text || '') && JSON.stringify(d.cache_control) === '{"type":"ephemeral"}'; };
 const action = (k, nom, entree) => ({ type: 'tool_use', id: 'toolu_' + k, name: nom, input: entree || {}, toolset_name: 'computer' });
 
 (async () => {
@@ -131,10 +138,50 @@ const action = (k, nom, entree) => ({ type: 'tool_use', id: 'toolu_' + k, name: 
     chk(de('Club de lecture', n3).join() === [U(2026, 11, 8, 17), U(2027, 0, 12, 17), U(2027, 1, 9, 17), U(2027, 2, 9, 17)].join() && de('Bilan du mois', n3).join() === String(U(2026, 11, 31, 9)) && marie && marie.journee && marie.debut === new Date(2027, 2, 10).getTime(),
       'le 2e mardi de chaque mois, le dernier jour du mois deux fois seulement, une fête chaque année', { club: de('Club de lecture', n3).map(t => new Date(t).toISOString()), bilan: de('Bilan du mois', n3).length, marie: !!marie });
   }
+  console.log('═══ LE PILOTAGE ÉCONOME : LE CACHE ET LE COMPTE (dans Node seul)');
+  {
+    /* la boucle du pilotage (bureau/pilote.cjs), sur un faux écran (des captures et des actions, rien n'est touché) et
+       le faux service de Claude, pris pour l'API de Claude elle-même : sans adresse, le SDK suit ANTHROPIC_BASE_URL */
+    let P = null; try { P = require(path.join(__dirname, '..', 'bureau', 'pilote.cjs')); } catch (e) { }
+    const joue = [];
+    const ecranFaux = { capturer: async () => ({ media: 'image/jpeg', data: '/9j/AAAA', w: 1280, h: 800 }), agir: async (nom, e) => { joue.push(nom); return /^(screenshot|zoom)$/.test(nom) ? { image: { media: 'image/jpeg', data: '/9j/BBBB' } } : { texte: 'OK' }; } };
+    const tacheNode = async (budget, scenario) => {
+      const n0 = claude.requetes.length; claude.scenario = scenario;
+      process.env.ANTHROPIC_BASE_URL = 'http://127.0.0.1:' + fauxClaude.address().port;
+      let res = null;
+      try { res = await P.piloter({ tache: 'essai du compte', cle: 'cle-essai', url: '', modele: 'claude-opus-5-5', effort: 'medium', budget: budget, ecran: ecranFaux, progres: () => {}, accord: async () => true }); } catch (e) { res = { fin: 'exception', texte: String(e && e.message || e) }; } finally { delete process.env.ANTHROPIC_BASE_URL; claude.scenario = null; }
+      return { res: res, rq: claude.requetes.slice(n0) };
+    };
+    if (!P) chk(false, 'le pilotage (bureau/pilote.cjs) se charge');
+    else {
+      /* trois tours : une capture et un clic, puis un zoom et une frappe, puis la fin ; un budget trop petit (5 000) */
+      const a = await tacheNode(5000, tour => tour === 0 ? [action('c1', 'screenshot'), action('c2', 'left_click', { coordinate: [10, 10] })]
+        : tour === 1 ? [action('c3', 'zoom', { region: [0, 0, 200, 100] }), action('c4', 'type', { text: 'ok' })] : [{ type: 'text', text: 'Fini.' }]);
+      const j = a.res.jetons || {}, budgets = a.rq.map(q => JSON.stringify((q.corps.output_config || {}).task_budget));
+      chk(a.rq.length === 3 && a.rq.every(q => cacheDemande(q.corps)),
+        'le cache est demandé à chaque tour : le point de la requête, qui avance avec la conversation, et celui du prompt système', a.rq.map(q => ({ requete: q.corps.cache_control, systeme: Array.isArray(q.corps.system) ? q.corps.system.map(s => s.cache_control) : typeof q.corps.system })));
+      chk(a.res.fin === 'fait' && a.res.actions === 4 && a.res.captures === 3 && joue.join() === 'screenshot,left_click,zoom,type'
+        && j.entree === 4500 && j.ecriture === 9000 && j.lecture === 180000 && j.sortie === 1200,
+        'les jetons de chaque tour sont additionnés (entrée, écriture et lecture du cache, sortie), et les captures parties vers Claude comptées : la première, celle du screenshot, celle du zoom', { fin: a.res.fin, actions: a.res.actions, captures: a.res.captures, jetons: a.res.jetons, joue });
+      chk(a.rq.every(q => q.beta.split(',').includes('server-side-fallback-2026-07-01') && q.beta.split(',').includes('task-budgets-2026-03-13') && q.corps.fallbacks === 'default' && (q.corps.output_config || {}).effort === 'medium')
+        && budgets.every(b => b === JSON.stringify({ type: 'tokens', total: 20000 })),
+        'sur l\'API de Claude, pilote.budget devient le budget de la tâche, le même à chaque tour, avec sa bêta (20 000 jetons au moins : 5 000 comptent pour 20 000)', { betas: a.rq.map(q => q.beta), budgets });
+      /* sans budget : ni sa bêta ni task_budget, seulement le repli d'un refus */
+      const b = await tacheNode(0, () => [{ type: 'text', text: 'Fini.' }]), q0 = b.rq[0] || { corps: {}, beta: '' };
+      chk(b.rq.length === 1 && cacheDemande(q0.corps) && q0.beta === 'server-side-fallback-2026-07-01' && !(q0.corps.output_config || {}).task_budget && b.res.captures === 1 && !b.res.actions,
+        'sans budget dans les réglages : ni sa bêta ni task_budget ; le cache, toujours', { beta: q0.beta, sortie: q0.corps.output_config, captures: b.res.captures });
+      /* le prix : seulement si les réglages le donnent, par million de jetons ; la lecture et l'écriture du cache, d'après l'entrée si elles manquent */
+      const px = typeof P.prixDe === 'function' && typeof P.cout === 'function' ? [P.cout(j, P.prixDe({ entree: 4, sortie: 20, lecture: 0.2, ecriture: 5 })), P.prixDe({ entree: 4, sortie: 20 }), P.prixDe({ entree: 4 }), P.prixDe(null), P.prixDe({ entree: 'beaucoup', sortie: 20 }), P.prixDe({ entree: 4, sortie: 20, devise: '€' })] : [];
+      chk(px.length === 6 && px[0] && Math.abs(px[0].montant - 0.123) < 1e-9 && px[0].devise === '$' && px[1] && px[1].lecture === 0.4 && px[1].ecriture === 5 && px[2] === null && px[3] === null && px[4] === null && px[5] && px[5].devise === '€',
+        'le prix d\'une tâche, seulement si pilote.prix le donne (l\'entrée et la sortie au moins, par million de jetons)', px);
+    }
+    /* les requêtes de l'application, plus bas, se comptent depuis zéro */
+    claude.requetes.length = 0;
+  }
   const tmp = fs.mkdtempSync(path.join(os.tmpdir(), 'blue-bureau-')), donnees = path.join(tmp, 'donnees'), docs = path.join(tmp, 'Documents');
   fs.mkdirSync(donnees); fs.mkdirSync(docs);
   /* la configuration : une destination, l'IA du poste (sans clé), deux applications ; `reglage(o)` en change une partie (l'agenda) */
-  const BASE = { destinations: [{ libelle: 'Messagerie', cible: 'https://messagerie.exemple', mots: 'messagerie courriel mail' }], ia: { url: 'http://127.0.0.1:' + faux.address().port + '/v1/chat/completions', modeles: ['llama3.2'] }, applications: [{ nom: 'Calculatrice', mots: 'calculatrice calculette', lancer: 'calc' }, { nom: 'Word', mots: 'word', lancer: 'winword' }], pilote: { url: 'http://127.0.0.1:' + fauxClaude.address().port, modele: 'claude-opus-5-5' } };
+  const BASE = { destinations: [{ libelle: 'Messagerie', cible: 'https://messagerie.exemple', mots: 'messagerie courriel mail' }], ia: { url: 'http://127.0.0.1:' + faux.address().port + '/v1/chat/completions', modeles: ['llama3.2'] }, applications: [{ nom: 'Calculatrice', mots: 'calculatrice calculette', lancer: 'calc' }, { nom: 'Word', mots: 'word', lancer: 'winword' }], pilote: { url: 'http://127.0.0.1:' + fauxClaude.address().port, modele: 'claude-opus-5-5', budget: 50000, prix: { entree: 4, sortie: 20, lecture: 0.2, ecriture: 5 } } };
   const reglage = o => fs.writeFileSync(path.join(donnees, 'blue.json'), JSON.stringify(Object.assign({}, BASE, o || {})));
   reglage();
   fs.writeFileSync(path.join(tmp, 'secret.txt'), 'hors du dossier permis');
@@ -664,12 +711,12 @@ const action = (k, nom, entree) => ({ type: 'tool_use', id: 'toolu_' + k, name: 
         return { champ: [b.x + 180, b.y + 55], valider: [b.x + 110, b.y + 142], ecran: [d.size.width, d.size.height], zone: [wa.x, wa.y, wa.width, wa.height], echelle: d.scaleFactor };
       });
       /* le scénario : cliquer dans le champ et y écrire (avec des accents), cliquer « Valider », demander l'accord
-         d'envoyer, puis finir ; les coordonnées sont celles de la capture que Claude reçoit */
+         d'envoyer et regarder l'écran, puis finir ; les coordonnées sont celles de la capture que Claude reçoit */
       let taille = null;
       const versCapture = p => [Math.round(p[0] * taille[0] / geo.ecran[0]), Math.round(p[1] * taille[1] / geo.ecran[1])];
       claude.scenario = (tour, o) => {
         if (tour === 0) { const m = /(\d+) × (\d+) pixels/.exec(JSON.stringify(o.messages[0].content)); taille = m ? [+m[1], +m[2]] : [geo.ecran[0], geo.ecran[1]]; return [{ type: 'text', text: 'Je remplis le champ.' }, action(1, 'left_click', { coordinate: versCapture(geo.champ) }), action(2, 'type', { text: 'Blue a écrit ici' }), action(3, 'left_click', { coordinate: versCapture(geo.valider) })]; }
-        if (tour === 1) return [{ type: 'tool_use', id: 'toolu_4', name: 'demander_accord', input: { action: 'envoyer le formulaire' } }];
+        if (tour === 1) return [{ type: 'tool_use', id: 'toolu_4', name: 'demander_accord', input: { action: 'envoyer le formulaire' } }, action(5, 'screenshot')];
         return [{ type: 'text', text: 'J\'ai rempli le champ et cliqué sur Valider ; le formulaire est envoyé.' }];
       };
       r = await dire('Prends la main et remplis le formulaire de la fenêtre d\'essai');
@@ -699,6 +746,17 @@ const action = (k, nom, entree) => ({ type: 'tool_use', id: 'toolu_' + k, name: 
       const pageSait = await page.evaluate(async () => { try { return JSON.stringify([await window.bureau.config(), await window.bureau.pilote.etat()]); } catch (e) { return 'absent'; } });
       chk(accord.tool_use_id === 'toolu_4' && !accord.toolset_name && /d'accord/.test(accord.content) && /formulaire est envoyé/.test(fin) && apres.halo === false && apres.fenetres === pendant.fenetres - 1 && !apres.protege && !/cle-pilote-secrete/.test(pageSait) && recus.length === envoisIA,
         'l\'accord demandé en route passe par une carte (« Oui » part à Claude) ; à la fin, il dit ce qui est fait, le halo s\'éteint, Blue revient ; la clé n\'est jamais dans la page, et rien ne part vers l\'IA de la discussion', { accord, fin, apres, envoisIA: recus.length - envoisIA });
+      /* le compte de la tâche (I27) : derrière un autre service que l'API de Claude (pilote.url), le cache est demandé à
+         chaque tour, sans bêta ni budget (pilote.budget ne vaut que sur l'API de Claude) ; la fin dit les 4 actions (la
+         capture comprise), les 2 captures parties (la première, celle du screenshot), les jetons des trois tours, et le
+         prix des réglages (pilote.prix) ; le processus principal le garde pour les essais */
+      await page.waitForFunction(() => [...document.querySelectorAll('#blueIle .blue-rep')].some(x => /formulaire est envoyé[^]*Pour cette tâche :[^]*\$\./.test(x.textContent)), null, { timeout: 10000 }).catch(() => {});
+      const finCompte = ((await reps()).filter(t => /formulaire est envoyé/.test(t)).pop() || '').replace(/\s+/g, ' ');
+      const bilans = await app.evaluate(() => (global.blueEtat.pilote.bilans || []).slice()), b0 = bilans[0] || {}, j0 = b0.jetons || {}, rqF = claude.requetes.slice(0, 3);
+      chk(rqF.length === 3 && rqF.every(q => cacheDemande(q.corps) && !q.beta && !q.corps.fallbacks && !(q.corps.output_config || {}).task_budget)
+        && b0.fin === 'fait' && b0.actions === 4 && b0.captures === 2 && j0.entree === 4500 && j0.ecriture === 9000 && j0.lecture === 180000 && j0.sortie === 1200 && b0.cout && Math.abs(b0.cout.montant - 0.123) < 1e-9 && b0.cout.devise === '$'
+        && / le formulaire est envoyé\. Pour cette tâche : 4 actions, 2 captures envoyées, environ 190 000 jetons lus, dont 180 000 en cache, et 1 200 écrits, soit environ 0,12 \$\.$/.test(finCompte),
+        'à la fin, il dit ce que la tâche a demandé (« 4 actions, 2 captures envoyées, environ 190 000 jetons lus, dont 180 000 en cache, et 1 200 écrits ») et son prix, celui des réglages ; derrière un autre service que l\'API de Claude, le cache est demandé à chaque tour, sans bêta ni budget', { finCompte, bilan: b0, cache: rqF.map(q => cacheDemande(q.corps)), betas: rqF.map(q => q.beta), budgets: rqF.map(q => (q.corps.output_config || {}).task_budget) });
       /* un « Non » arrête le tour : Claude demande l'accord et met dans le même tour le clic sur « Valider », puis une
          seconde demande ; la personne refuse : le clic n'est ni joué (la fenêtre d'essai ne le voit pas) ni noté (en
          essai), la seconde demande n'est pas posée, et Claude reçoit pour chacun une erreur qui dit le refus */
@@ -714,7 +772,8 @@ const action = (k, nom, entree) => ({ type: 'tool_use', id: 'toolu_' + k, name: 
       await page.waitForFunction(() => [...document.querySelectorAll('#blueIle .blue-rep')].some(x => /Je peux publier le formulaire/.test(x.textContent)), null, { timeout: 20000 }).catch(() => {});
       const non = await page.waitForSelector('#blueIle .blue-log > div:last-child .blue-carte [data-non]', { timeout: 8000 }).catch(() => null);
       if (non) await non.evaluate(b => b.click());
-      await page.waitForFunction(() => [...document.querySelectorAll('#blueIle .blue-rep')].some(x => /je ne publie pas le formulaire/.test(x.textContent)), null, { timeout: 15000 }).catch(() => {});
+      /* la fin en entier, son compte compris (il ne compte aucune action) */
+      await page.waitForFunction(() => [...document.querySelectorAll('#blueIle .blue-rep')].some(x => /je ne publie pas le formulaire\.[^]*Pour cette tâche :[^]*\$\./.test(x.textContent)), null, { timeout: 15000 }).catch(() => {});
       const finNon = await page.evaluate(() => ([...document.querySelectorAll('#blueIle .blue-rep')].pop() || {}).textContent || '');
       const seconde = await page.evaluate(() => [...document.querySelectorAll('#blueIle .blue-rep')].some(x => /Je peux fermer la fenêtre/.test(x.textContent)));
       const resNon = (((claude.requetes[avantNon + 1] || { corps: {} }).corps.messages || []).slice(-1)[0] || { content: [] }).content || [];
@@ -722,10 +781,12 @@ const action = (k, nom, entree) => ({ type: 'tool_use', id: 'toolu_' + k, name: 
       const vuNon = (await app.evaluate(() => global.essaiFenetre.webContents.executeJavaScript('window.vu'))) || [];
       const notesNon = await app.evaluate(() => global.blueEtat.pilote.entrees.length) - notesAvantNon;
       chk(carteNon && !!non && /refuse/.test(accordNon.content) && !accordNon.is_error && clicNon.is_error === true && clicNon.toolset_name === 'computer' && /^Non jouée/.test(clicNon.content) && accord2.is_error === true && /refusé/.test(accord2.content) && !seconde
-        && !vuNon.length && !notesNon && /je ne publie pas le formulaire/.test(finNon) && !/\(\d+ actions?\)/.test(finNon),
+        && !vuNon.length && !notesNon && /je ne publie pas le formulaire/.test(finNon) && !/\d+ actions?\b/.test(finNon),
         'un « Non » arrête le tour : le clic que Claude a mis après sa demande n\'est ni joué ni noté, une seconde demande n\'est pas posée, et chacun reçoit une erreur qui dit le refus', { carteNon, non: !!non, resultats: Array.isArray(resNon) ? resNon.map(x => [x.tool_use_id, x.toolset_name, x.is_error, x.content]) : resNon, seconde, vu: vuNon, notes: notesNon, finNon });
-      /* reprendre la main : Claude attend, la personne bouge la souris (sous Linux, par XTest), la tâche s'arrête */
+      /* reprendre la main : Claude attend, la personne bouge la souris (sous Linux, par XTest), la tâche s'arrête ; cette
+         fois, les réglages ne donnent pas de prix */
       const avantArret = claude.requetes.length;
+      reglage({ pilote: { url: BASE.pilote.url, modele: BASE.pilote.modele } });
       claude.scenario = () => [action(9, 'wait', { duration: 12 })];
       r = await dire('Prends la main et attends un moment dans la fenêtre d\'essai');
       const ok2 = await page.waitForSelector('#blueIle .blue-log > div:last-child .blue-carte [data-ok]', { timeout: 8000 }).catch(() => null);
@@ -741,6 +802,14 @@ const action = (k, nom, entree) => ({ type: 'tool_use', id: 'toolu_' + k, name: 
       const arret = await app.evaluate(() => global.blueEtat.pilote ? { arrets: global.blueEtat.pilote.arrets.slice(), halo: global.blueEtat.pilote.halo } : { arrets: [], halo: null });
       const finArret = await page.evaluate(() => { const l = [...document.querySelectorAll('#blueIle .blue-rep')].map(x => x.textContent); return l.find(t => /Vous avez repris la main/.test(t)) || l.pop() || ''; });
       chk(/Vous avez repris la main/.test(finArret) && arret.arrets.pop() === (REEL ? 'souris' : 'arreter') && arret.halo === false && claude.requetes.length === avantArret + 1, REEL ? 'la souris bougée par la personne reprend la main : la tâche s\'arrête aussitôt, sans attendre la fin de l\'action' : '« Arrêter » reprend la main : la tâche s\'arrête', { finArret, arret });
+      /* une tâche arrêtée dit aussi ce qu'elle a demandé (un tour, la première capture, aucune action) ; sans prix dans
+         les réglages, pas de prix */
+      await page.waitForFunction(() => [...document.querySelectorAll('#blueIle .blue-rep')].some(x => /Vous avez repris la main[^]*Pour cette tâche :[^]*écrits\./.test(x.textContent)), null, { timeout: 10000 }).catch(() => {});
+      const compteArret = ((await reps()).find(t => /Vous avez repris la main/.test(t)) || '').replace(/\s+/g, ' ');
+      const bArret = (await app.evaluate(() => (global.blueEtat.pilote.bilans || []).slice())).pop() || {}, jA = bArret.jetons || {};
+      chk(/^Vous avez repris la main : j'arrête\. Pour cette tâche : 1 capture envoyée, environ 5 500 jetons lus, et 400 écrits\.$/.test(compteArret)
+        && bArret.fin === 'arrete' && bArret.actions === 0 && bArret.captures === 1 && jA.entree === 1500 && jA.ecriture === 4000 && jA.lecture === 0 && jA.sortie === 400 && bArret.cout === null,
+        'une tâche arrêtée dit aussi ce qu\'elle a demandé (la première capture, les jetons de son tour) ; sans prix dans les réglages, pas de prix', { compteArret, bilan: bArret });
       await ditEnEntier(/^Rappel : poster le colis/);
       const apresTache = await reps(), reprisT = apresTache.findIndex(t => /Vous avez repris la main/.test(t)), colisT = apresTache.findIndex(t => /^Rappel : poster le colis\./.test(t));
       chk(notesTache.length === 1 && notesTache[0] === 'Un rappel : cliquez pour le voir (la tâche s\'arrêtera).' && !pendantTache && reprisT >= 0 && colisT > reprisT && !claude.requetes.some(q => /poster le colis/.test(JSON.stringify(q.corps))),

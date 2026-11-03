@@ -45,8 +45,10 @@
    mots, lancer : ce que le système sait ouvrir, ou commande et arguments }),
    agenda (des chemins de fichiers .ics), prevenir (combien de minutes avant
    un rendez-vous Blue prévient : 10 par défaut, 0 pour ne pas prévenir), pilote
-   ({ url : un service compatible avec l'API de Claude, modele, effort }),
-   raccourci, demarrage.
+   ({ url : un service compatible avec l'API de Claude, modele, effort, budget :
+   les jetons d'une tâche, sur l'API de Claude elle-même, 20 000 au moins, prix :
+   { entree, sortie, lecture, ecriture, devise } par million de jetons, pour dire
+   ce qu'une tâche a coûté }), raccourci, demarrage.
    Pour les essais : BLUE_BUREAU_DONNEES (un autre dossier de données),
    BLUE_BUREAU_RACINES (des dossiers permis, séparés par des virgules),
    BLUE_BUREAU_ESSAI=1 (rien ne s'ouvre vraiment : c'est noté dans blueEtat ;
@@ -95,7 +97,7 @@ const servir = req => new Promise(ok => {
 });
 
 /* l'état, lisible par les essais (blueEtat) */
-const etat = global.blueEtat = { traverse: true, ouverts: [], lances: [], sonnes: [], notifications: [], raccourci: false, pilote: { taches: [], entrees: [], halo: false, arrets: [] } };
+const etat = global.blueEtat = { traverse: true, ouverts: [], lances: [], sonnes: [], notifications: [], raccourci: false, pilote: { taches: [], entrees: [], halo: false, arrets: [], bilans: [] } };
 if (ESSAI) {
   /* en essai seulement : faire sonner un rappel tout de suite, sans attendre son heure */
   etat.declencher = id => { const r = rappels.find(x => x.id === id); if (r) { clearTimeout(minuteries.get(id)); sonner(r); } return !!r; };
@@ -340,16 +342,20 @@ repondre('agenda:lire', (e, de, a) => {
    Blue et ce halo ne sont pas dans les captures (setContentProtection, sous Windows et macOS) ; la fenêtre de Blue
    laisse passer les clics et ne prend pas le clavier ; Échap, Ctrl+Alt+B, la souris bougée par la personne ou
    « Arrêter » l'arrêtent. Un accord demandé en route rend la main à la page le temps qu'elle réponde (2 minutes au
-   plus : sans réponse, c'est non). */
+   plus : sans réponse, c'est non). À la fin, la page reçoit le compte de la tâche (actions, captures parties vers
+   Claude, jetons) et son prix, si blue.json le donne. */
 const { Ecran } = require('./ecran.cjs');
-const { piloter, cleDu } = require('./pilote.cjs');
+const { piloter, cleDu, prixDe, cout } = require('./pilote.cjs');
 const clePilote = () => cleDu(process.env, () => fs.readFileSync(path.join(os.homedir(), '.blue', 'pilote.cle'), 'utf8'));
-/* l'adresse du service : https, ou http seulement sur le poste (un relais local) */
+/* l'adresse du service : https, ou http seulement sur le poste (un relais local) ; le budget d'une tâche (pilote.cjs le
+   porte à 20 000 jetons au moins, et seulement sur l'API de Claude elle-même) ; le prix, s'il est donné */
 function reglagePilote() {
   const o = config().pilote && typeof config().pilote === 'object' ? config().pilote : {};
   let url = o.url ? String(o.url).trim().replace(/\/+$/, '') : '', permise = true;
   if (url) { try { const u = new URL(url); permise = u.protocol === 'https:' || (u.protocol === 'http:' && /^(127\.0\.0\.1|localhost|\[::1\])$/.test(u.hostname)); } catch (e) { permise = false; } }
-  return { url: url, permise: permise, modele: o.modele ? String(o.modele) : 'claude-opus-5-5', effort: /^(low|medium|high|xhigh|max)$/.test(o.effort) ? o.effort : 'medium' };
+  const budget = Math.round(+o.budget);
+  return { url: url, permise: permise, modele: o.modele ? String(o.modele) : 'claude-opus-5-5', effort: /^(low|medium|high|xhigh|max)$/.test(o.effort) ? o.effort : 'medium',
+    budget: typeof o.budget !== 'boolean' && Number.isFinite(budget) && budget > 0 ? budget : 0, prix: prixDe(o.prix) };
 }
 let tache = null;
 function haloPlein() {
@@ -408,7 +414,7 @@ repondre('pilote:lancer', async (e, texte) => {
   try { globalShortcut.register('Escape', echap); } catch (x) { }
   try {
     const res = await piloter({
-      tache: texte, cle: cle, url: r.url, modele: r.modele, effort: r.effort, ecran: t.ecran, signal: t.ctrl.signal,
+      tache: texte, cle: cle, url: r.url, modele: r.modele, effort: r.effort, budget: r.budget, ecran: t.ecran, signal: t.ctrl.signal,
       progres: dirEtat,
       /* un accord : la page montre sa carte ; Blue reprend sa place le temps qu'elle réponde */
       accord: action => new Promise(ok => {
@@ -421,6 +427,10 @@ repondre('pilote:lancer', async (e, texte) => {
       })
     });
     if (res.fin === 'arrete') res.pourquoi = t.pourquoi || 'arreter';
+    /* ce que la tâche a coûté : son prix, seulement si blue.json le donne ; le compte reste lisible par les essais */
+    res.cout = cout(res.jetons, r.prix);
+    etat.pilote.bilans.push({ fin: res.fin, actions: res.actions, captures: res.captures, jetons: res.jetons, cout: res.cout });
+    if (etat.pilote.bilans.length > 50) etat.pilote.bilans.shift();
     return res;
   } finally {
     t.ecran.arreter(); tache = null;

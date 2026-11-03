@@ -16,11 +16,26 @@
 
    Bornes : 40 tours au plus ; « arreter » (Échap, la souris reprise, Arrêter)
    interrompt l'appel en cours et les actions ; un refus du service, une erreur
-   ou la limite finissent la tâche en le disant. */
+   ou la limite finissent la tâche en le disant.
+
+   Économe : chaque tour renvoie toute la conversation, captures comprises ; le
+   cache des invites la fait relire bien moins cher. Deux points de cache : un
+   sur le prompt système (il garde aussi les outils, rendus avant lui), et celui
+   de la requête, que le service pose sur le dernier bloc et fait avancer avec
+   la conversation (5 minutes : un tour, une carte d'accord comprise, dure moins).
+   Rien n'est retiré de la conversation pendant une tâche : tout effacement
+   casserait le cache. Les jetons de chaque tour (r.usage) sont additionnés, et
+   les captures parties vers Claude comptées ; la tâche les rend à sa fin. Sur
+   l'API de Claude elle-même, un budget de tâche (pilote.budget) peut s'ajouter. */
 'use strict';
 const Anthropic = require('@anthropic-ai/sdk');
 
 const MAX_TOURS = 40;
+/* le budget d'une tâche (une bêta de l'API de Claude) : le modèle le voit décompter et règle son pas ; en dessous de
+   20 000 jetons, le service refuse la demande */
+const BUDGET_MIN = 20000;
+const BETA_REPLI = 'server-side-fallback-2026-07-01', BETA_BUDGET = 'task-budgets-2026-03-13';
+const CACHE = { type: 'ephemeral' };
 /* une action du tour qui n'est pas jouée : après un échec, le texte exact que donne la documentation du toolset ; après
    un « Non » de la personne, le nôtre, qui dit pourquoi (Claude ne doit pas la rejouer comme après une panne) */
 const SAUTEE = 'Not executed: an earlier computer action in this turn failed.';
@@ -63,38 +78,58 @@ function dire(nom, e) {
   }
 }
 
-/* Une tâche : op = { tache, cle, url, modele, effort, ecran, signal, progres(texte), accord(action) → Promise<bool> }
-   ; rend { fin: 'fait' | 'refus' | 'limite' | 'arrete' | 'erreur', texte, actions } */
+/* Une tâche : op = { tache, cle, url, modele, effort, budget, ecran, signal, progres(texte), accord(action) → Promise<bool> }
+   ; rend { fin: 'fait' | 'refus' | 'limite' | 'arrete' | 'erreur', texte, actions, captures, jetons }, où jetons =
+   { entree (hors cache), ecriture (du cache), lecture (du cache), sortie }, additionnés sur tous les tours */
 async function piloter(op) {
   const client = new Anthropic({ apiKey: op.cle, baseURL: op.url || undefined, maxRetries: 2, timeout: 120000 });
   const modele = op.modele || 'claude-opus-5-5';
-  /* sur l'API de Claude elle-même : si le modèle refuse, le service repasse la demande à un autre modèle (fallbacks) */
+  /* sur l'API de Claude elle-même : si le modèle refuse, le service repasse la demande à un autre modèle (fallbacks) ;
+     un budget de tâche s'y ajoute s'il est donné (20 000 jetons au moins), le même à chaque tour : le changer en route
+     casserait le cache */
   const directe = !op.url || /^https:\/\/api\.anthropic\.com(\/|$)/.test(op.url);
+  const budget = directe && typeof op.budget === 'number' && isFinite(op.budget) && op.budget > 0 ? Math.max(BUDGET_MIN, Math.round(op.budget)) : 0;
   const ecran = op.ecran, progres = op.progres || (() => {});
   let actions = 0, texte = '';
+  /* le compte : les jetons de chaque tour, et les captures parties vers Claude (la première, puis celles des screenshot
+     et des zoom) ; une capture compte quand la demande qui la porte part, pas avant */
+  const jetons = { entree: 0, ecriture: 0, lecture: 0, sortie: 0 };
+  let captures = 0, enAttente = 1;
+  const compter = u => {
+    if (!u) return;
+    const n = v => typeof v === 'number' && isFinite(v) && v > 0 ? v : 0;
+    jetons.entree += n(u.input_tokens); jetons.ecriture += n(u.cache_creation_input_tokens); jetons.lecture += n(u.cache_read_input_tokens); jetons.sortie += n(u.output_tokens);
+  };
+  const fini = (fin, t) => ({ fin: fin, texte: t, actions: actions, captures: captures, jetons: Object.assign({}, jetons) });
   const premiere = await ecran.capturer();
   const messages = [{ role: 'user', content: [
     { type: 'image', source: { type: 'base64', media_type: premiere.media, data: premiere.data } },
     { type: 'text', text: 'La tâche : ' + op.tache + '\n\n(L\'écran mesure ' + premiere.w + ' × ' + premiere.h + ' pixels dans tes captures.)' }
   ] }];
   const corps = () => Object.assign({
-    model: modele, max_tokens: 16000, system: SYSTEME,
+    model: modele, max_tokens: 16000,
+    /* le point de cache de la requête : sur le dernier bloc, il avance avec la conversation */
+    cache_control: CACHE,
+    /* le prompt système, avec son propre point : il ne change jamais, outils compris */
+    system: [{ type: 'text', text: SYSTEME, cache_control: CACHE }],
     tools: [{ type: 'computer_toolset_20260801' }, OUTIL_ACCORD],
-    output_config: { effort: op.effort || 'medium' },
+    output_config: Object.assign({ effort: op.effort || 'medium' }, budget ? { task_budget: { type: 'tokens', total: budget } } : {}),
     messages: messages
-  }, directe ? { betas: ['server-side-fallback-2026-07-01'], fallbacks: 'default' } : {});
+  }, directe ? { betas: budget ? [BETA_REPLI, BETA_BUDGET] : [BETA_REPLI], fallbacks: 'default' } : {});
   try {
     for (let tour = 0; tour < MAX_TOURS; tour++) {
       progres(tour ? 'réfléchit' : 'regarde l\'écran');
+      captures += enAttente; enAttente = 0;
       const r = directe ? await client.beta.messages.create(corps(), { signal: op.signal }) : await client.messages.create(corps(), { signal: op.signal });
+      compter(r.usage);
       const dits = r.content.filter(b => b.type === 'text').map(b => b.text.trim()).filter(Boolean);
       if (dits.length) texte = dits.join(' ');
       /* un refus du service : la tâche s'arrête là (une action coupée par un refus n'est jamais jouée) */
-      if (r.stop_reason === 'refusal') return { fin: 'refus', texte: texte, actions: actions };
+      if (r.stop_reason === 'refusal') return fini('refus', texte);
       const appels = r.content.filter(b => b.type === 'tool_use');
       if (r.stop_reason === 'pause_turn') { messages.push({ role: 'assistant', content: r.content }); continue; }
-      if (r.stop_reason === 'end_turn' || !appels.length) return { fin: 'fait', texte: texte, actions: actions };
-      if (r.stop_reason === 'max_tokens') return { fin: 'erreur', texte: 'la réponse du service a été coupée', actions: actions };
+      if (r.stop_reason === 'end_turn' || !appels.length) return fini('fait', texte);
+      if (r.stop_reason === 'max_tokens') return fini('erreur', 'la réponse du service a été coupée');
       messages.push({ role: 'assistant', content: r.content });
       /* chaque action, dans l'ordre ; après un échec ou un « Non » de la personne (une carte sans réponse en 2 minutes
          compte pour non), les suivantes de ce tour ne sont pas jouées, et Claude sait pourquoi */
@@ -117,6 +152,7 @@ async function piloter(op) {
         try {
           progres(dire(a.name, a.input));
           const res = await ecran.agir(a.name, a.input, op.signal); actions++;
+          if (res.image) enAttente++;
           reponse({ content: res.image ? [{ type: 'image', source: { type: 'base64', media_type: res.image.media, data: res.image.data } }] : (res.texte || 'OK') });
         } catch (e) {
           if (e && e.arret) throw e;
@@ -125,11 +161,28 @@ async function piloter(op) {
       }
       messages.push({ role: 'user', content: resultats });
     }
-    return { fin: 'limite', texte: texte, actions: actions };
+    return fini('limite', texte);
   } catch (e) {
-    if ((e && e.arret) || e instanceof Anthropic.APIUserAbortError || (op.signal && op.signal.aborted)) return { fin: 'arrete', texte: texte, actions: actions };
-    return { fin: 'erreur', texte: erreurLisible(e), actions: actions };
+    if ((e && e.arret) || e instanceof Anthropic.APIUserAbortError || (op.signal && op.signal.aborted)) return fini('arrete', texte);
+    return fini('erreur', erreurLisible(e));
   }
+}
+
+/* Le prix d'une tâche, seulement si blue.json le donne (pilote.prix) : { entree, sortie, lecture, ecriture, devise },
+   par million de jetons ; sans entree ou sans sortie, pas de prix. La lecture du cache vaut un dixième de l'entrée et
+   son écriture (5 minutes) 1,25 fois l'entrée, sauf si elles sont données (la lecture coûte parfois moins : un
+   vingtième de l'entrée sur claude-opus-5-5). */
+function prixDe(p) {
+  if (!p || typeof p !== 'object') return null;
+  const n = v => v === undefined || v === null || v === '' ? null : (typeof v === 'number' || typeof v === 'string') && isFinite(+v) && +v >= 0 ? +v : NaN;
+  const entree = n(p.entree), sortie = n(p.sortie), lecture = n(p.lecture), ecriture = n(p.ecriture);
+  if (entree === null || sortie === null || isNaN(entree) || isNaN(sortie) || isNaN(lecture) || isNaN(ecriture)) return null;
+  return { entree: entree, sortie: sortie, lecture: lecture === null ? entree / 10 : lecture, ecriture: ecriture === null ? entree * 1.25 : ecriture,
+    devise: typeof p.devise === 'string' && p.devise.trim() ? p.devise.trim().slice(0, 4) : '$' };
+}
+function cout(j, p) {
+  if (!j || !p) return null;
+  return { montant: (j.entree * p.entree + j.ecriture * p.ecriture + j.lecture * p.lecture + j.sortie * p.sortie) / 1e6, devise: p.devise };
 }
 
 /* une erreur du service, dite simplement (les classes du SDK, jamais le texte du message) */
@@ -145,4 +198,4 @@ function erreurLisible(e) {
   return String(e && e.message || e);
 }
 
-module.exports = { piloter, cleDu, dire, SYSTEME, OUTIL_ACCORD, MAX_TOURS };
+module.exports = { piloter, cleDu, dire, prixDe, cout, SYSTEME, OUTIL_ACCORD, MAX_TOURS, BUDGET_MIN };

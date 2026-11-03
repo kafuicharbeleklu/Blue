@@ -708,6 +708,22 @@
     return '';
   }
   let PILOTE = null;
+  /* un nombre de jetons, arrondi à deux chiffres (213 456 : 210 000) */
+  const environ = n => { n = Math.round(n); const p = n < 1000 ? 1 : Math.pow(10, String(n).length - 2); return (Math.round(n / p) * p).toLocaleString('fr-FR'); };
+  /* ce que la tâche a demandé : ses actions, les captures parties vers Claude, les jetons lus (dont ceux du cache) et
+     écrits ; le prix seulement si les réglages le donnent (pilote.prix) */
+  function bilanPilotage(r) {
+    const l = [], j = r && r.jetons || {}, n = v => typeof v === 'number' && isFinite(v) && v > 0 ? v : 0;
+    if (n(r.actions)) l.push(nb(r.actions, 'action', 'actions'));
+    if (n(r.captures)) l.push(nb(r.captures, 'capture envoyée', 'captures envoyées'));
+    const lus = n(j.entree) + n(j.ecriture) + n(j.lecture);
+    if (lus) l.push('environ ' + environ(lus) + ' jetons lus' + (n(j.lecture) ? ', dont ' + environ(j.lecture) + ' en cache' : '') + (n(j.sortie) ? ', et ' + environ(j.sortie) + ' écrits' : ''));
+    if (lus && r.cout && typeof r.cout.montant === 'number' && isFinite(r.cout.montant)) {
+      const d = ' ' + (r.cout.devise || '$');
+      l.push(r.cout.montant < 0.005 ? 'soit moins de ' + (0.01).toLocaleString('fr-FR') + d : 'soit environ ' + r.cout.montant.toLocaleString('fr-FR', { minimumFractionDigits: 2, maximumFractionDigits: 2 }) + d);
+    }
+    return l.join(', ');
+  }
   async function proposerPilotage(ctx, tache) {
     ctx.prive();
     let e; try { e = await B.pilote.etat(); } catch (x) { return echec(ctx, x); }
@@ -731,12 +747,15 @@
     /* discret ensuite seulement si une concentration court encore (elle a pu finir pendant la tâche) */
     const enCours = await enConcentration().then(l => l.some(x => x.quand > Date.now()), () => false);
     blue.ouvrir();
-    const fois = n => n ? ' (' + nb(n, 'action', 'actions') + ')' : '';
-    const dit = r.fin === 'fait' ? (r.texte || 'C\'est fait.') + fois(r.actions)
-      : r.fin === 'arrete' ? 'Vous avez repris la main : j\'arrête' + (r.actions ? ' après ' + nb(r.actions, 'action', 'actions') : '') + '.'
-      : r.fin === 'refus' ? 'Le service a refusé cette tâche' + (r.texte ? ' : ' + r.texte : '.')
-      : r.fin === 'limite' ? 'J\'arrête : la tâche demandait plus de tours que je n\'en fais d\'une traite. Dites-moi si je continue.'
-      : 'Je n\'ai pas pu piloter l\'écran : ' + (r.texte || 'une erreur') + '.';
+    /* le compte de la tâche, quelle qu'en soit l'issue : « 14 actions, 9 captures envoyées, environ 210 000 jetons lus,
+       dont 190 000 en cache, et 6 000 écrits », puis son prix si les réglages le donnent */
+    const compte = bilanPilotage(r);
+    const avec = s => compte ? s + (/[.!?…]$/.test(s) ? '' : '.') + ' Pour cette tâche : ' + compte + '.' : s;
+    const dit = r.fin === 'fait' ? avec(r.texte || 'C\'est fait.')
+      : r.fin === 'arrete' ? avec('Vous avez repris la main : j\'arrête.')
+      : r.fin === 'refus' ? avec('Le service a refusé cette tâche' + (r.texte ? ' : ' + r.texte : '.'))
+      : r.fin === 'limite' ? avec('J\'arrête : la tâche demandait plus de tours que je n\'en fais d\'une traite.') + ' Dites-moi si je continue.'
+      : avec('Je n\'ai pas pu piloter l\'écran : ' + (r.texte || 'une erreur') + '.');
     ctx.repondre(dit, { prive: true, ton: r.fin === 'fait' ? 'fait' : r.fin === 'arrete' ? 'neutre' : 'echec' });
     /* puis, après cette réponse, ce qui a attendu la fin de la tâche */
     blue.discret(enCours); relacher();
@@ -787,7 +806,7 @@
     connaissances: async () => ({
       faq: [
         { q: 'Que sais-tu faire sur le bureau ?', r: 'J\'ouvre vos applications et vos sites (« ouvre la messagerie »), je liste, lis, crée et modifie vos fichiers (« crée un fichier notes.txt avec du pain », « ajoute du lait à notes.txt », « remplace pain par riz dans notes.txt », « supprime notes.txt »), je programme des rappels (« rappelle-moi dans 10 minutes de faire une pause », « tous les lundis à 9h »), que vous reportez d\'un clic quand ils sonnent, je me fais discret le temps de votre concentration (« concentre-moi 25 minutes »), je cherche dans vos fichiers (« dans quel fichier j\'ai noté le code du portail ? »), je vous explique ce que vous avez copié (« explique ce que j\'ai copié », avec votre accord, pour cette fois), je lis votre agenda (« qu\'est-ce que j\'ai demain ? », « ma prochaine réunion », « suis-je libre demain à 15h ? ») et je vous préviens avant vos rendez-vous, j\'ouvre les applications permises (« ouvre la calculatrice »), et, avec Claude, je pilote vos applications à votre place (« dans Excel, fais la somme de la colonne B », « prends la main et remplis le formulaire »). Toute écriture, toute application lancée et toute tâche pilotée attend votre accord.' },
-        { q: 'Comment piloter mes applications ?', r: 'Dites la tâche : « dans Excel, fais la somme de la colonne B », « prends la main et enregistre ce document en PDF ». Une carte vous la montre ; à « Commencer », je vois l\'écran et j\'utilise la souris et le clavier, avec Claude : les captures d\'écran partent vers Claude le temps de la tâche, et seulement elles. Bougez la souris ou appuyez sur Échap pour reprendre la main. Avant d\'envoyer, d\'acheter, de supprimer ou de publier, je vous redemande. Il faut la clé de Claude dans .blue/pilote.cle, dans votre dossier personnel.' },
+        { q: 'Comment piloter mes applications ?', r: 'Dites la tâche : « dans Excel, fais la somme de la colonne B », « prends la main et enregistre ce document en PDF ». Une carte vous la montre ; à « Commencer », je vois l\'écran et j\'utilise la souris et le clavier, avec Claude : les captures d\'écran partent vers Claude le temps de la tâche, et seulement elles. Bougez la souris ou appuyez sur Échap pour reprendre la main. Avant d\'envoyer, d\'acheter, de supprimer ou de publier, je vous redemande. À la fin, je vous dis ce que la tâche a demandé : les actions, les captures envoyées et les jetons lus par Claude (et leur prix, si vous le donnez dans les réglages, la ligne « pilote »). Il faut la clé de Claude dans .blue/pilote.cle, dans votre dossier personnel.' },
         { q: 'Comment lire mon agenda ?', r: 'Exportez-le au format .ics (depuis Outlook, Google Agenda ou Calendrier) dans ' + dossier + ', ou donnez son chemin dans les réglages (le menu de mon icône, « Réglages… », la ligne « agenda »). Je le lis sur votre ordinateur, rien ne part ; je ne l\'écris pas. Je vous préviens 10 minutes avant chaque rendez-vous (la ligne « prevenir » des réglages, en minutes ; 0 pour ne pas être prévenu).' },
         { q: 'Quelles applications peux-tu ouvrir ?', r: 'Celles des réglages (la ligne « applications ») : ' + (APPS.map(a => a.nom).join(', ') || 'aucune pour l\'instant') + '. Chacune a un nom, des mots pour la reconnaître, et ce que le système ouvre (« lancer »). Je demande toujours votre accord avant.' },
         { q: 'Où sont les fichiers que tu touches ?', r: 'Seulement dans ' + cfg.racines.map(r => r.chemin).join(', ') + '. Une suppression va à la corbeille ; une modification garde l\'ancienne version.' },
