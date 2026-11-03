@@ -27,7 +27,10 @@
    - un programme ou un script (par son extension, ou sans extension et
      exécutable) ne s'ouvre jamais depuis un fichier : l'ouvrir le lancerait ;
    - chaque demande doit venir de la page de Blue, dans sa fenêtre (`dePage`) ;
-     la page n'obtient aucune permission du navigateur et ne navigue nulle part.
+     la page n'obtient aucune permission du navigateur et ne navigue nulle part ;
+   - la page vient de son propre protocole (blue://bureau), qui ne sert que les
+     fichiers de Blue (la page, le halo, blue.js, blue.css, les images) : sa
+     politique de sécurité n'admet aucun autre fichier du disque.
    La page montre une carte à cocher avant toute écriture.
 
    La configuration : blue.json dans le dossier des données de l'application
@@ -40,7 +43,7 @@
    BLUE_BUREAU_RACINES (des dossiers permis, séparés par des virgules),
    BLUE_BUREAU_ESSAI=1 (rien ne s'ouvre vraiment : c'est noté dans blueEtat ;
    les entrées du pilotage sont notées aussi, sauf avec BLUE_BUREAU_PILOTE=reel). */
-const { app, BrowserWindow, screen, ipcMain, shell, Notification, Tray, Menu, globalShortcut, nativeImage, clipboard } = require('electron');
+const { app, BrowserWindow, screen, ipcMain, shell, Notification, Tray, Menu, globalShortcut, nativeImage, clipboard, protocol } = require('electron');
 const path = require('path');
 const fs = require('fs');
 const os = require('os');
@@ -53,6 +56,33 @@ const ESSAI = process.env.BLUE_BUREAU_ESSAI === '1';
 if (process.env.BLUE_BUREAU_DONNEES) app.setPath('userData', path.resolve(process.env.BLUE_BUREAU_DONNEES));
 /* Linux : une fenêtre transparente demande des visuels transparents */
 if (process.platform === 'linux') app.commandLine.appendSwitch('enable-transparent-visuals');
+
+/* ---- le protocole de Blue (blue://bureau) ----
+   La page et le halo n'ouvrent plus de file:// : la politique de sécurité
+   d'une page de file:// devait admettre file:, donc n'importe quel fichier du
+   disque comme script. blue://bureau ne sert qu'une liste fermée : page.html,
+   page.js, page.css, halo.html, blue.js, blue.css et les images de Blue ; tout
+   le reste répond 404. Les chemins relatifs de la page (« ../src/blue.js »)
+   y restent valables. Le fusible GrantFileProtocolExtraPrivileges reste
+   allumé pour cette version : sans lui, une page de file:// n'a pas de
+   localStorage, et la reprise de l'ancienne origine (plus bas) en a besoin. */
+protocol.registerSchemesAsPrivileged([{ scheme: 'blue', privileges: { standard: true, secure: true } }]);
+const ORIGINE = 'blue://bureau', PAGE = ORIGINE + '/page.html', HALO = ORIGINE + '/halo.html';
+const TYPES = { '.html': 'text/html; charset=utf-8', '.js': 'text/javascript; charset=utf-8', '.css': 'text/css; charset=utf-8', '.png': 'image/png' };
+function servi(url) {
+  let u; try { u = new URL(url); } catch (e) { return null; }
+  if (u.protocol !== 'blue:' || u.host !== 'bureau') return null;
+  const p = u.pathname, im = /^\/assets\/([A-Za-z0-9-]+\.png)$/.exec(p);
+  if (['/page.html', '/page.js', '/page.css', '/halo.html'].includes(p)) return path.join(__dirname, p.slice(1));
+  if (p === '/src/blue.js' || p === '/src/blue.css') return path.join(RACINE, 'src', p.slice(5));
+  return im ? path.join(RACINE, 'assets', im[1]) : null;
+}
+/* fs.readFile lit aussi dans l'archive asar du paquet */
+const servir = req => new Promise(ok => {
+  const f = servi(req.url);
+  if (!f) return ok(new Response('', { status: 404 }));
+  fs.readFile(f, (e, b) => ok(e ? new Response('', { status: 404 }) : new Response(b, { headers: { 'content-type': TYPES[path.extname(f)] } })));
+});
 
 /* l'état, lisible par les essais (blueEtat) */
 const etat = global.blueEtat = { traverse: true, ouverts: [], lances: [], sonnes: [], raccourci: false, pilote: { taches: [], entrees: [], halo: false, arrets: [] } };
@@ -107,7 +137,7 @@ function creer() {
   /* aucune permission du navigateur : ni notification de page, ni micro, ni caméra, ni position */
   win.webContents.session.setPermissionRequestHandler((wc, permission, ok) => ok(false));
   win.webContents.session.setPermissionCheckHandler(() => false);
-  win.loadFile(path.join(__dirname, 'page.html'));
+  win.loadURL(PAGE);
   win.once('ready-to-show', () => win.showInactive());
   win.on('closed', () => { win = null; });
 }
@@ -127,9 +157,23 @@ ipcMain.on('traverser', (e, oui) => { if (!dePage(e)) return; souhait = !!oui; e
 
 /* chaque demande doit venir de la page de Blue, dans sa fenêtre, de son cadre
    principal : rien d'autre ne parle au processus principal */
-const PAGE = require('url').pathToFileURL(path.join(__dirname, 'page.html')).href;
 const dePage = e => !!win && e.sender === win.webContents && e.senderFrame === win.webContents.mainFrame && String(e.senderFrame.url).split('#')[0] === PAGE;
 const repondre = (canal, fn) => ipcMain.handle(canal, (e, ...a) => { if (!dePage(e)) throw new Error('demande refusée'); return fn(e, ...a); });
+
+/* l'ancienne origine : la page venait de file://, et ce qu'elle gardait sur le poste (ses réglages, son journal, le son
+   choisi, dans localStorage) y est resté ; une fenêtre cachée, sans pont, le lit une fois, et la page le reprend avant de
+   monter Blue, sans remplacer ce qu'elle a déjà */
+const F_REPRIS = () => path.join(DONNEES(), 'stockage-repris');
+repondre('stockage:reprise', async () => {
+  if (fs.existsSync(F_REPRIS())) return null;
+  let vieux = null;
+  const w = new BrowserWindow({ show: false, webPreferences: { contextIsolation: true, sandbox: true, nodeIntegration: false } });
+  w.webContents.setWindowOpenHandler(() => ({ action: 'deny' })); w.webContents.on('will-navigate', e => e.preventDefault());
+  try { await w.loadFile(path.join(__dirname, 'halo.html')); vieux = JSON.parse(await w.webContents.executeJavaScript('JSON.stringify(Object.assign({}, localStorage))')); } catch (e) { vieux = null; }
+  finally { w.destroy(); }
+  try { fs.mkdirSync(DONNEES(), { recursive: true }); fs.writeFileSync(F_REPRIS(), new Date().toISOString() + '\n'); } catch (e) { }
+  return vieux && typeof vieux === 'object' ? vieux : null;
+});
 
 /* ---- l'IA : le relais commun ----
    blue.json peut le régler : « ia »: { « url », « modeles » } (un service sur le
@@ -232,7 +276,7 @@ function haloPlein() {
   h.setIgnoreMouseEvents(true); h.setAlwaysOnTop(true, 'screen-saver'); h.setContentProtection(true);
   h.setVisibleOnAllWorkspaces(true, { visibleOnFullScreen: true });
   h.webContents.setWindowOpenHandler(() => ({ action: 'deny' })); h.webContents.on('will-navigate', e => e.preventDefault());
-  h.loadFile(path.join(__dirname, 'halo.html')); h.once('ready-to-show', () => h.showInactive());
+  h.loadURL(HALO); h.once('ready-to-show', () => h.showInactive());
   return h;
 }
 function dirEtat(texte) {
@@ -508,6 +552,7 @@ else {
     /* Windows n'affiche les notifications que d'une application qui porte un identifiant */
     if (process.platform === 'win32') app.setAppUserModelId('fr.blue.bureau');
     rappels = lireJson(F_RAPPELS(), []).filter(r => r && r.id && r.quand && r.texte && (!r.repete || repeteValide(r.repete))); rappels.forEach(planifier);
+    protocol.handle('blue', servir);
     creer();
     try { icone(); } catch (e) { }
     const c = config();

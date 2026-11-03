@@ -62,7 +62,8 @@ const attendre = ms => new Promise(r => setTimeout(r, ms));
       const charge = src => new Promise(r => { const im = new Image(); im.onload = () => r(im.naturalWidth > 0); im.onerror = () => r(false); im.src = src; });
       return { version: window.Blue && window.Blue.version, style: getComputedStyle(document.getElementById('blueIle')).position, corps: await charge('../assets/corps-vierge.png'), sourcil: await charge('../assets/sourcil-d.png') };
     });
-    chk(!!fichiers.version && fichiers.style === 'fixed' && fichiers.corps && fichiers.sourcil, 'blue.js, blue.css et les images sont trouvés à côté de l\'archive', fichiers);
+    fichiers.page = page.url();
+    chk(fichiers.page === 'blue://bureau/page.html' && !!fichiers.version && fichiers.style === 'fixed' && fichiers.corps && fichiers.sourcil, 'la page vient de blue://bureau ; blue.js, blue.css et les images sont trouvés à côté de l\'archive', fichiers);
 
     console.log('═══ LE PONT ET LE PROCESSUS PRINCIPAL');
     const pont = await page.evaluate(async () => {

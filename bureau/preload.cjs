@@ -7,6 +7,8 @@ const CANAUX = ['curseur', 'raccourci', 'rappel', 'nouvelle', 'pilote'];
 
 contextBridge.exposeInMainWorld('bureau', {
   config: () => appel('config'),
+  /* ce que la page gardait quand elle venait de file:// (une fois ; null ensuite) */
+  reprise: () => appel('stockage:reprise'),
   /* les clics traversent la fenêtre (vrai) ou Blue les prend (faux) */
   traverser: oui => ipcRenderer.send('traverser', !!oui),
   ia: { etat: () => appel('ia:etat'), appeler: (messages, json) => appel('ia:appeler', messages, json) },

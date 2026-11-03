@@ -471,6 +471,17 @@ const action = (k, nom, entree) => ({ type: 'tool_use', id: 'toolu_' + k, name: 
       r = await dire('Prends la main et remplis le formulaire de la fenêtre d\'essai');
       reglage();
       chk(/est refusée/.test(r) && claude.requetes.length === avantArret + 1, 'une adresse du service en http hors du poste est refusée', r);
+      /* sous Linux, un caractère absent du clavier passe par une touche libre : la fenêtre doit voir la touche posée, puis
+         lire la frappe avant qu'elle soit reprise ; sans ces attentes, un accent sur vingt se perdait ou devenait un autre,
+         quand une lettre du clavier venait juste avant (« Blue a écrit ») : jamais entre deux accents */
+      if (process.platform === 'linux' && aide) {
+        const accents = 'aéb èc àd '.repeat(30);
+        await app.evaluate(() => global.essaiFenetre.webContents.executeJavaScript('document.getElementById("champ").value = ""; true'));
+        for (const c of [{ f: 'bouger', x: geo.champ[0], y: geo.champ[1] }, { f: 'bouton', b: 1, bas: true }, { f: 'bouton', b: 1, bas: false }, { f: 'texte', t: accents }]) await aide.envoyer(c).catch(() => {});
+        await new Promise(r => setTimeout(r, 300));
+        const tape = await app.evaluate(() => global.essaiFenetre.webContents.executeJavaScript('document.getElementById("champ").value'));
+        chk(tape === accents, 'sous Linux, quatre-vingt-dix accents tapés entre des lettres, sur des touches libres, arrivent tous, chacun le bon', { lus: tape.length, voulus: accents.length, debut: tape.slice(0, 28) });
+      }
       await app.evaluate(() => { if (global.essaiFenetre) global.essaiFenetre.destroy(); });
       if (aide) aide.arreter();
     }
@@ -481,6 +492,41 @@ const action = (k, nom, entree) => ({ type: 'tool_use', id: 'toolu_' + k, name: 
     chk(ouverts.includes('https://wazuh.exemple') && /J'ouvre Wazuh/.test(r), 'ouvrir une destination de la configuration', { ouverts, r });
     const autre = await page.evaluate(async () => { try { await window.bureau.ouvrir('https://ailleurs.exemple'); return 'accepté'; } catch (e) { return 'refusé'; } });
     chk(autre === 'refusé', 'une adresse hors de la configuration est refusée', autre);
+
+    console.log('═══ LE PROTOCOLE DE BLUE');
+    /* la page vient de blue://bureau, qui ne sert que les fichiers de Blue : un script pris ailleurs sur le disque (file:)
+       ne se charge pas, et rien d'autre ne sort par ce protocole (le processus principal, le pont, le relais, ce qui
+       remonte par « .. », un autre hôte) */
+    const fuiteJs = path.join(tmp, 'fuite.js'); fs.writeFileSync(fuiteJs, 'window.FUITE = 1;');
+    const fuite = await page.evaluate(async src => {
+      const s = document.createElement('script'); s.src = src;
+      const r = await Promise.race([new Promise(ok => { s.onload = () => ok('chargé'); s.onerror = () => ok('refusé'); document.head.appendChild(s); }), new Promise(ok => setTimeout(() => ok('rien'), 3000))]);
+      return { r, fuite: window.FUITE === 1, page: location.href.split('#')[0] };
+    }, require('url').pathToFileURL(fuiteJs).href);
+    /* le refus de ce script, voulu par l'essai, n'est pas une erreur de Blue */
+    for (let i = errs.length - 1; i >= 0; i--) if (/fuite\.js/.test(errs[i])) errs.splice(i, 1);
+    const servis = await app.evaluate(async ({ net }) => {
+      const st = async u => { try { return (await net.fetch(u)).status; } catch (e) { return 'erreur'; } };
+      const o = {};
+      for (const u of ['page.html', 'src/blue.js', 'assets/oeil-d-L.png', 'main.cjs', 'preload.cjs', 'assets/../main.cjs', 'src/../relais.cjs', 'relais.cjs', 'assets/corps.png.cjs']) o[u] = await st('blue://bureau/' + u);
+      o['autre hôte'] = await st('blue://autre/page.html'); return o;
+    });
+    const servisOk = ['page.html', 'src/blue.js', 'assets/oeil-d-L.png'];
+    chk(fuite.page === 'blue://bureau/page.html' && !fuite.fuite && fuite.r !== 'chargé' && servisOk.every(k => servis[k] === 200) && Object.keys(servis).filter(k => !servisOk.includes(k)).every(k => servis[k] === 404), 'la page vient de blue://bureau, qui ne sert que les fichiers de Blue ; un script pris ailleurs sur le disque ne se charge pas', { fuite, servis });
+    /* ce que l'ancienne origine (file://) gardait sur le poste passe une fois dans la nouvelle : une fenêtre cachée y écrit
+       comme l'ancien Blue, puis la page rechargée le reprend, sans remplacer ce qu'elle a déjà */
+    await app.evaluate(async ({ BrowserWindow }, halo) => {
+      const w = new BrowserWindow({ show: false }); await w.loadFile(halo);
+      await w.webContents.executeJavaScript('localStorage.setItem("blue.bureau.essai.ancien", "repris"); localStorage.setItem("blue.bureau.essai.garde", "ancien"); true');
+      w.destroy();
+    }, path.join(__dirname, '..', 'bureau', 'halo.html'));
+    await page.evaluate(() => localStorage.setItem('blue.bureau.essai.garde', 'nouveau'));
+    fs.rmSync(path.join(donnees, 'stockage-repris'), { force: true });
+    await Promise.all([page.waitForEvent('load'), app.evaluate(({ BrowserWindow }) => BrowserWindow.getAllWindows().find(w => /page\.html/.test(w.webContents.getURL())).webContents.reload())]);
+    await page.waitForFunction(() => window.blue && document.getElementById('blueIle'), null, { timeout: 15000 });
+    const repris = await page.evaluate(() => ({ protocole: location.protocol, ancien: localStorage.getItem('blue.bureau.essai.ancien'), garde: localStorage.getItem('blue.bureau.essai.garde') }));
+    repris.marque = fs.existsSync(path.join(donnees, 'stockage-repris'));
+    chk(repris.protocole === 'blue:' && repris.ancien === 'repris' && repris.garde === 'nouveau' && repris.marque, 'ce que l\'ancienne origine (file://) gardait sur le poste passe une fois dans la nouvelle, sans remplacer ce qu\'elle a déjà', repris);
     console.log('erreurs :', errs);
     chk(!errs.length, 'aucune erreur de script', errs);
   } finally { await app.close(); faux.close(); fauxClaude.close(); fs.rmSync(tmp, { recursive: true, force: true }); }

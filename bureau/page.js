@@ -29,6 +29,9 @@
   const B = window.bureau;
   if (!B) return;
   const cfg = await B.config();
+  /* la page venait de file:// : ses réglages, son journal et le son choisi passent une fois dans cette origine
+     (blue://bureau), avant que Blue les lise ; une clé déjà écrite ici n'est pas remplacée */
+  try { const repris = await B.reprise(); if (repris) Object.keys(repris).forEach(k => { if (localStorage.getItem(k) === null) localStorage.setItem(k, String(repris[k])); }); } catch (e) { }
   const R0 = 0;
   const propre = e => String(e && e.message || e).replace(/^Error invoking remote method '[^']+': (Error: )?/, '');
   const plat = s => ' ' + String(s || '').toLowerCase().normalize('NFD').replace(/\p{M}/gu, '').replace(/[^a-z0-9]+/g, ' ').trim() + ' ';

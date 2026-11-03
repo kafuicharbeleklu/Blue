@@ -295,7 +295,9 @@ while ($null -ne ($l = [Console]::In.ReadLine())) {
 }
 `;
 /* Linux (X11) : XTest par ctypes ; un caractère sans touche sur ce clavier (un « é » sur un clavier anglais) est posé
-   un instant sur une touche libre, comme le fait xdotool */
+   un instant sur une touche libre, comme le fait xdotool. La fenêtre doit voir la touche posée avant la frappe (20 ms),
+   et avoir lu la frappe avant que la touche soit reprise (60 ms) : sans ces attentes, sous xvfb, un accent sur vingt se
+   perdait ou devenait un autre */
 const AIDE_LINUX = String.raw`
 import ctypes, json, sys, time
 try:
@@ -345,7 +347,7 @@ def frapper(ks, bas=None):
     if not kc:
         pose = libre()
         if not pose: raise Exception('aucune touche libre pour ce caractère')
-        t = (UL * 2)(ks, ks); x11.XChangeKeyboardMapping(d, pose, 2, t, 1); x11.XSync(d, 0); kc = pose
+        t = (UL * 2)(ks, ks); x11.XChangeKeyboardMapping(d, pose, 2, t, 1); x11.XSync(d, 0); kc = pose; time.sleep(0.02)
     try:
         if bas is None or bas:
             if maj: appuyer(SHIFT, True)
@@ -356,7 +358,7 @@ def frapper(ks, bas=None):
         x11.XSync(d, 0)
     finally:
         if pose:
-            time.sleep(0.03); t = (UL * 2)(0, 0); x11.XChangeKeyboardMapping(d, pose, 2, t, 1); x11.XSync(d, 0)
+            time.sleep(0.06); t = (UL * 2)(0, 0); x11.XChangeKeyboardMapping(d, pose, 2, t, 1); x11.XSync(d, 0)
 for l in sys.stdin:
     r = {'ok': True}
     try:
