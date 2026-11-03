@@ -295,11 +295,12 @@ while ($null -ne ($l = [Console]::In.ReadLine())) {
 }
 `;
 /* Linux (X11) : XTest par ctypes ; un caractère sans touche sur ce clavier (un « é » sur un clavier anglais) est posé
-   un instant sur une touche libre, comme le fait xdotool. La fenêtre doit voir la touche posée avant la frappe (20 ms),
-   et avoir lu la frappe avant que la touche soit reprise (60 ms) : sans ces attentes, sous xvfb, un accent sur vingt se
-   perdait ou devenait un autre */
+   sur une touche libre, et il y reste jusqu'à la fin de la tâche (rendre) : les caractères d'un texte sont posés d'un
+   coup, puis une attente laisse la fenêtre lire le nouveau clavier avant la première frappe. Poser et reprendre la touche
+   à chaque caractère, comme xdotool, perdait un accent sur vingt, ou en tapait un autre, quand une lettre du clavier
+   venait juste avant ; sous charge, même avec des attentes */
 const AIDE_LINUX = String.raw`
-import ctypes, json, sys, time
+import ctypes, json, signal, sys, time
 try:
     x11 = ctypes.cdll.LoadLibrary('libX11.so.6'); xt = ctypes.cdll.LoadLibrary('libXtst.so.6')
 except OSError:
@@ -337,28 +338,40 @@ def keysym(c):
     return o if 0x20 <= o <= 0x7e or 0xa0 <= o <= 0xff else 0x01000000 | o
 def appuyer(kc, bas): xt.XTestFakeKeyEvent(d, kc, 1 if bas else 0, 0)
 SHIFT = None
+POSES = {}; ORDRE = []
+def sur_clavier(ks):
+    kc = x11.XKeysymToKeycode(d, ks)
+    if kc and x11.XkbKeycodeToKeysym(d, kc, 0, 0) == ks: return kc, False
+    if kc and x11.XkbKeycodeToKeysym(d, kc, 0, 1) == ks: return kc, True
+    return 0, False
+def poser(l):
+    nouveaux = [ks for ks in dict.fromkeys(l) if ks not in POSES and not sur_clavier(ks)[0]]
+    for ks in nouveaux:
+        kc = libre()
+        if not kc:
+            if not ORDRE: raise Exception('aucune touche libre pour ce caractère')
+            kc = ORDRE.pop(0); del POSES[next(k for k, v in POSES.items() if v == kc)]; time.sleep(0.15)
+        t = (UL * 2)(ks, ks); x11.XChangeKeyboardMapping(d, kc, 2, t, 1); POSES[ks] = kc; ORDRE.append(kc)
+    if nouveaux: x11.XSync(d, 0); time.sleep(0.15)
+def rendre():
+    for kc in ORDRE: t = (UL * 2)(0, 0); x11.XChangeKeyboardMapping(d, kc, 2, t, 1)
+    if ORDRE: x11.XSync(d, 0)
+    ORDRE.clear(); POSES.clear()
 def frapper(ks, bas=None):
     global SHIFT
     if SHIFT is None: SHIFT = x11.XKeysymToKeycode(d, x11.XStringToKeysym(b'Shift_L'))
-    kc = x11.XKeysymToKeycode(d, ks); maj = False; pose = 0
-    if kc and x11.XkbKeycodeToKeysym(d, kc, 0, 0) != ks:
-        if x11.XkbKeycodeToKeysym(d, kc, 0, 1) == ks: maj = True
-        else: kc = 0
-    if not kc:
-        pose = libre()
-        if not pose: raise Exception('aucune touche libre pour ce caractère')
-        t = (UL * 2)(ks, ks); x11.XChangeKeyboardMapping(d, pose, 2, t, 1); x11.XSync(d, 0); kc = pose; time.sleep(0.02)
-    try:
-        if bas is None or bas:
-            if maj: appuyer(SHIFT, True)
-            appuyer(kc, True)
-        if bas is None or not bas:
-            appuyer(kc, False)
-            if maj: appuyer(SHIFT, False)
-        x11.XSync(d, 0)
-    finally:
-        if pose:
-            time.sleep(0.06); t = (UL * 2)(0, 0); x11.XChangeKeyboardMapping(d, pose, 2, t, 1); x11.XSync(d, 0)
+    if ks in POSES: kc, maj = POSES[ks], False
+    else:
+        kc, maj = sur_clavier(ks)
+        if not kc: poser([ks]); kc = POSES[ks]
+    if bas is None or bas:
+        if maj: appuyer(SHIFT, True)
+        appuyer(kc, True)
+    if bas is None or not bas:
+        appuyer(kc, False)
+        if maj: appuyer(SHIFT, False)
+    x11.XSync(d, 0)
+signal.signal(signal.SIGTERM, lambda *a: (rendre() if d else None, sys.exit(0)))
 for l in sys.stdin:
     r = {'ok': True}
     try:
@@ -379,7 +392,8 @@ for l in sys.stdin:
                 appuyer(kc, c['bas'])
             else: frapper(ks, c['bas'])
         elif f == 'texte':
-            for ch in c['t']: frapper(keysym(ch)); time.sleep(0.004)
+            l = [keysym(ch) for ch in c['t']]; poser(l)
+            for ks in l: frapper(ks); time.sleep(0.004)
         elif f == 'position':
             w = UL(); x, y, a, b = ctypes.c_int(), ctypes.c_int(), ctypes.c_int(), ctypes.c_int(); m = ctypes.c_uint()
             x11.XQueryPointer(d, x11.XDefaultRootWindow(d), ctypes.byref(w), ctypes.byref(w), ctypes.byref(x), ctypes.byref(y), ctypes.byref(a), ctypes.byref(b), ctypes.byref(m))
@@ -387,6 +401,7 @@ for l in sys.stdin:
         x11.XFlush(d)
     except Exception as e: r = {'ok': False, 'erreur': str(e)}
     print(json.dumps(r), flush=True)
+if d: rendre()
 `;
 /* macOS : la souris par CoreGraphics (des points), les touches spéciales par leur code, un caractère et le texte par
    System Events (qui suit la disposition du clavier) */

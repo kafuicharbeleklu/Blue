@@ -166,11 +166,16 @@ const repondre = (canal, fn) => ipcMain.handle(canal, (e, ...a) => { if (!dePage
 const F_REPRIS = () => path.join(DONNEES(), 'stockage-repris');
 repondre('stockage:reprise', async () => {
   if (fs.existsSync(F_REPRIS())) return null;
-  let vieux = null;
   const w = new BrowserWindow({ show: false, webPreferences: { contextIsolation: true, sandbox: true, nodeIntegration: false } });
   w.webContents.setWindowOpenHandler(() => ({ action: 'deny' })); w.webContents.on('will-navigate', e => e.preventDefault());
-  try { await w.loadFile(path.join(__dirname, 'halo.html')); vieux = JSON.parse(await w.webContents.executeJavaScript('JSON.stringify(Object.assign({}, localStorage))')); } catch (e) { vieux = null; }
-  finally { w.destroy(); }
+  /* bornée (la page attend la reprise pour monter Blue) ; l'étape est notée, pour les essais */
+  etat.reprise = 'chargement';
+  const lire = (async () => { await w.loadFile(path.join(__dirname, 'halo.html')); etat.reprise = 'lecture'; return JSON.parse(await w.webContents.executeJavaScript('JSON.stringify(Object.assign({}, localStorage))')); })().catch(() => null);
+  const vieux = await Promise.race([lire, new Promise(ok => setTimeout(() => ok('delai'), 4000))]);
+  w.destroy();
+  /* passé le délai, rien n'est marqué : la reprise se refera au prochain démarrage */
+  if (vieux === 'delai') { etat.reprise = 'delai:' + etat.reprise; return null; }
+  etat.reprise = 'faite';
   try { fs.mkdirSync(DONNEES(), { recursive: true }); fs.writeFileSync(F_REPRIS(), new Date().toISOString() + '\n'); } catch (e) { }
   return vieux && typeof vieux === 'object' ? vieux : null;
 });

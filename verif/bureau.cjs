@@ -143,7 +143,12 @@ const action = (k, nom, entree) => ({ type: 'tool_use', id: 'toolu_' + k, name: 
     page.on('pageerror', e => errs.push(String(e.message).slice(0, 200)));
     page.on('console', m => { if (m.type() === 'error') errs.push(m.text().slice(0, 200)); });
     page.on('dialog', d => d.accept());
-    await page.waitForFunction(() => window.blue && document.getElementById('blueIle'), null, { timeout: 15000 });
+    /* Blue monté ; sinon, où en était la reprise de l'ancienne origine (la page l'attend), et quelle page on regardait */
+    await page.waitForFunction(() => window.blue && document.getElementById('blueIle'), null, { timeout: 15000 })
+      .catch(async e => {
+        const r = await app.evaluate(() => global.blueEtat.reprise).catch(() => '?'), p = await page.evaluate(() => ({ etat: document.readyState, Blue: typeof window.Blue, pont: typeof window.bureau })).catch(x => String(x.message).slice(0, 80));
+        throw new Error(String(e.message).split('\n')[0] + ' : ' + JSON.stringify({ reprise: r, url: page.url(), page: p, erreurs: errs.slice(0, 3) }));
+      });
     await page.evaluate(() => sessionStorage.setItem('blue.bureau.coucou', '1'));
 
     console.log('═══ LA FENÊTRE');
@@ -525,7 +530,7 @@ const action = (k, nom, entree) => ({ type: 'tool_use', id: 'toolu_' + k, name: 
     await Promise.all([page.waitForEvent('load'), app.evaluate(({ BrowserWindow }) => BrowserWindow.getAllWindows().find(w => /page\.html/.test(w.webContents.getURL())).webContents.reload())]);
     await page.waitForFunction(() => window.blue && document.getElementById('blueIle'), null, { timeout: 15000 });
     const repris = await page.evaluate(() => ({ protocole: location.protocol, ancien: localStorage.getItem('blue.bureau.essai.ancien'), garde: localStorage.getItem('blue.bureau.essai.garde') }));
-    repris.marque = fs.existsSync(path.join(donnees, 'stockage-repris'));
+    repris.marque = fs.existsSync(path.join(donnees, 'stockage-repris')); repris.etape = await app.evaluate(() => global.blueEtat.reprise);
     chk(repris.protocole === 'blue:' && repris.ancien === 'repris' && repris.garde === 'nouveau' && repris.marque, 'ce que l\'ancienne origine (file://) gardait sur le poste passe une fois dans la nouvelle, sans remplacer ce qu\'elle a déjà', repris);
     console.log('erreurs :', errs);
     chk(!errs.length, 'aucune erreur de script', errs);
