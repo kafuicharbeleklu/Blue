@@ -34,7 +34,8 @@ try { pw = require('playwright'); } catch (e) {
 const NAV = String(process.env.BLUE_NAVIGATEUR || 'chrome').toLowerCase();
 const MOTEUR = { chrome: ['chromium', 'chrome'], edge: ['chromium', 'msedge'], chromium: ['chromium'], firefox: ['firefox'], webkit: ['webkit'] }[NAV];
 if (!MOTEUR) { console.error('BLUE_NAVIGATEUR inconnu : ' + NAV + ' (chrome, edge, chromium, firefox, webkit)'); process.exit(2); }
-const PORT = 8095, BASE = 'http://127.0.0.1:' + PORT + '/';
+/* BLUE_PORT : un autre port (et le suivant, pour le faux service d'IA), pour lancer deux vérifications à la fois */
+const PORT = +process.env.BLUE_PORT || 8095, BASE = 'http://127.0.0.1:' + PORT + '/';
 const code = u => new Promise(r => http.get(BASE + u, res => { res.resume(); r(res.statusCode); }).on('error', () => r(0)));
 let ok = 0, ko = 0;
 const chk = (c, lb, d) => { if (c) { ok++; console.log('  ✔ ' + lb); } else { ko++; console.log('  ✘ ' + lb + (d !== undefined ? '  → ' + JSON.stringify(d).slice(0, 300) : '')); } };

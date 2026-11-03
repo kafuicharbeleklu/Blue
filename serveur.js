@@ -13,7 +13,7 @@
    Posé à côté de n'importe quelle application, il se règle par l'environnement :
    - BLUE_HOTE : l'adresse d'écoute (127.0.0.1 par défaut, le poste seul) ;
    - BLUE_ORIGINES : les origines des applications qui ont droit au relais,
-     séparées par des virgules (« https://wazuh.exemple,https://outil.exemple ») ;
+     séparées par des virgules (« https://caisse.exemple,https://outil.exemple ») ;
      elles reçoivent les en-têtes CORS ; l'origine locale du serveur l'a toujours ;
    - BLUE_IA_URL : le service, au format « chat completions » (Mistral par
      défaut ; tout service compatible, en https, ou en http sur le poste) ;

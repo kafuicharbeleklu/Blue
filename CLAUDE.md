@@ -4,7 +4,7 @@ Guidance for Claude Code when working in this repository.
 
 ## What this is
 
-**Blue** is an animated companion agent and a product of its own, in the spirit of Mochi in Coucou: a character that hangs from the top edge of the screen, opens into an "island", chats, answers from what the host application knows about itself, and **acts on the host through tools it is given, always after a confirmation**. It is meant to be plugged into any application (a security console such as Wazuh, a register, an internal tool) and, later, onto the desktop. The owner's goal: a customisable agent that brings agentic AI to any application.
+**Blue** is an animated companion agent and a product of its own, in the spirit of Mochi in Coucou: a character that hangs from the top edge of the screen, opens into an "island", chats, answers from what the host application knows about itself, and **acts on the host through tools it is given, always after a confirmation**. It is meant to be plugged into any application (a register, a booking or inventory tool, an internal tool) and, later, onto the desktop. It is **not a cybersecurity agent and has nothing to do with Wazuh** (the owner, 03/11/2026): no security-console framing, examples or features. The owner's goal: a customisable agent that brings agentic AI to any application.
 
 **Nothing host-specific lives in this repository.** An integration (destinations, help, tools, rights, navigation) is one configuration object kept in the host's own repository; `demo/` is the reference integration, on made-up data. Blue started inside another of the owner's projects and was split out on 17/10/2026; the owner wants nothing of that project here.
 

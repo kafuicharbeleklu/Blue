@@ -14,7 +14,7 @@ let pw;
 try { pw = require('playwright'); } catch (e) { try { pw = require(process.env.BLUE_PLAYWRIGHT || 'playwright-core'); } catch (x) { console.error('Playwright est absent : npm install.'); process.exit(2); } }
 const NAV = String(process.env.BLUE_NAVIGATEUR || 'chrome').toLowerCase();
 const MOTEUR = { chrome: ['chromium', 'chrome'], edge: ['chromium', 'msedge'], chromium: ['chromium'], firefox: ['firefox'], webkit: ['webkit'] }[NAV];
-const PORT = 8100, BASE = 'http://127.0.0.1:' + PORT + '/', SEUIL = +process.argv[2] || .9;
+const PORT = (+process.env.BLUE_PORT || 8095) + 5, BASE = 'http://127.0.0.1:' + PORT + '/', SEUIL = +process.argv[2] || .9;
 const { questions } = require('./corpus.json');
 const code = u => new Promise(r => http.get(BASE + u, res => { res.resume(); r(res.statusCode); }).on('error', () => r(0)));
 
