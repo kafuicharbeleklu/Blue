@@ -634,6 +634,10 @@
          `micro` : l'écart de l'iris, en rayons de l'iris ; `saute` : un grand changement de regard déjà compté ; `vise` :
          l'île lui donne une cible à fixer (sinon, il regarde devant lui) */
       this.iris = { x: 0, y: 0 }; this.micro = { x: 0, y: 0 }; this.fixe = { x: 0, y: 0, mx: 0, my: 0, prochaine: this.now() + .6 + Math.random() * .9 }; this.saute = false; this.vise = false;
+      /* il détourne les yeux de vos mots de passe, et il écoute (I14) : `secret`, le côté vers lequel il détourne la tête
+         d'un champ secret qui a le focus (-1 vers la gauche de l'écran, 1 vers la droite ; 0 : aucun) ; `hoches` : les
+         instants de ses hochements d'écoute (gardés pour les essais), `hocheT` le dernier ; `sourcilUntil` : un « ? » tapé */
+      this.secret = 0; this.hoches = []; this.hocheT = -9; this.sourcilUntil = 0;
     }
     now() { return performance.now() / 1000 - this.t0; }
     tween(prop, chain, done) { this.tw[prop] = { chain: chain.map(k => ({ to: k[0], dur: k[1], ease: EASE[k[2] || 'out'] })), i: 0, from: this[prop], t0: performance.now(), done: done }; }
@@ -686,6 +690,16 @@
         case 'petales': this.petalesT0 = t; break;
         case 'nageoire': this.nageT0 = t; break;
         case 'saut': if (!this.tw.oy) this.tween('oy', [[-.1, 160, 'out'], [0, 320, 'back']]); break;
+        /* il écoute (I14) : un espace tapé dans son champ, un hochement minuscule (la tête descend de 0,02 à 0,03 de son
+           rayon et remonte), un par 400 ms au plus, sans couper un autre mouvement ; un « ? », un sourcil levé, comme
+           curieux. Rien sous « réduire les animations » */
+        case 'hoche':
+          if (calme() || t - this.hocheT < .4 || this.tw.oy) break;
+          this.hocheT = t; this.hoches.push(t); if (this.hoches.length > 20) this.hoches.shift();
+          this.tween('oy', [[.02 + Math.random() * .01, 110, 'out'], [0, 190, 'inOut']]); break;
+        case 'sourcil': if (!calme()) this.sourcilUntil = t + 1.4; break;
+        /* le champ secret a perdu le focus (I14) : il rouvre les yeux, et fait un petit signe de tête (pas sous « réduire les animations ») */
+        case 'rouvre': this.secret = 0; this.open = .06; this.tween('open', [[1, 220, 'out']]); if (!calme()) this.emote('approval'); break;
       }
     }
     setMorph(v) { this.tween('morph', [[v, v > .5 ? 550 : 650, 'inOut']]); }
@@ -735,6 +749,10 @@
         if (d > .8 && d < 1.3) { ty = -.55; tp = .08; } else if (d >= 1.3 && d < 1.8) { ty = .55; tp = .08; }
         else if (d >= 1.8) { this.reveilT0 = null; this.happyUntil = Math.max(this.happyUntil || 0, t + 1.2); }
       }
+      /* un champ secret a le focus (I14) : il détourne la tête, du côté opposé au champ et un peu vers le bas, quoi qu'il
+         regarde ; endormi, il ne bouge pas (ses yeux sont déjà fermés) ; sous « réduire les animations », sa tête ne bouge
+         pas, ses yeux se ferment seulement */
+      if (this.secret && !calme() && !sleeping) { ty = this.secret * .6; tp = -.28; }
       /* les yeux d'abord, la tête ensuite (I11) : l'iris rejoint sa cible en 50 ms environ, la tête en 0,25 s (avec elle le
          visage, le voile, les pétales et le corps, qui suivent yaw et pitch) ; avant, l'iris allait avec la tête, en 0,17 s */
       const kt = 1 - Math.exp(-dt / .25), ki = 1 - Math.exp(-dt / .05);
@@ -826,6 +844,8 @@
          tombe en arc, fermée, ou s'entrouvre sur les dents serrées */
       if (this.tristeUntil > t) { cb.c = -1.7; cb.o = .04; cb.l = 1.05; cb.e = .85; cb.d = 0; cs.y -= 6; cs.r = -.5; cs.x = 3; cl.a = .42; cl.s = 1; }
       if (this.curieuxUntil > t) { cb.c = .12; cb.o = .08; cb.l = .88; cs.y -= 2; cs.a = 11; }
+      /* il écoute (I14) : un « ? » tapé dans son champ lui lève un sourcil, comme curieux, sans le reste */
+      if (this.sourcilUntil > t) cs.a = Math.max(cs.a, 11);
       /* sans dents ni langue, fâché : la bouche s'ouvre sombre ; ce sont les sourcils et les paupières qui le disent */
       if (this.facheUntil > t) { cb.c = -.6; cb.o = .55; cb.l = 1.15; cb.d = 0; cb.lg = 0; cs.y += 15; cs.r = .6; cs.x = 10; cl.a = .48; cl.s = -1; }
       /* le rire et le grand sourire montrent la langue, pas de dents (le propriétaire, 30/10/2026 : « je me suis trompé avec les dents ») */
@@ -836,6 +856,10 @@
       if (this.grinUntil > t) { cb.o = 1; cb.c = .85; cb.l = 1.4; cb.d = 0; cb.lg = .9; cs.y -= 5; }
       if (this.happyUntil > t || this.state === 'finished') { cb.c = Math.max(cb.c, .5); cb.l = Math.max(cb.l, 1.12); cs.y -= 3; }
       if (this.dotUntil > t) { cb.o = .75; cb.l = .6; cb.c = 0; cs.y -= 8; }
+      /* un champ secret (I14) : quelle que soit son humeur, le visage au repos, la bouche neutre et les sourcils posés ; le
+         repas (un fichier qu'on approche, la bouche pleine), plus bas, continue, et son sommeil aussi. Sous « réduire les
+         animations », rien ne change que ses yeux, qui se ferment */
+      if (this.secret && !calme() && !sleeping) { Object.assign(cb, { o: 0, c: 0, l: 1, e: 1, d: 0, lx: 0, ly: 0, lg: 1 }); cs.y = -this.pitch * 3; cs.r = 0; cs.a = 0; cs.x = 0; cl.a = 0; paup = 1; }
       /* un fichier qu'on approche : il ouvre grand la bouche, gourmand */
       /* l'anticipation (D1, revue le 30/10/2026 : « on peut encore faire
          mieux », puis « un peu plus ouvert quand le fichier est plus près ») :
@@ -895,7 +919,8 @@
       if (this.reveilT0 != null && t - this.reveilT0 < (i === 0 ? .4 : .75)) return 'closed';
       return this.eyesKind(t);
     }
-    eyesKind(t) { if (this.dizzyUntil > t) return 'spiral'; if (this.state === 'sleeping' || this.closedUntil > t || this.savoure) return 'closed'; if (this.flatUntil > t) return 'flat'; if (this.dotUntil > t) return 'dot'; return 'pill'; }
+    /* un champ secret qui a le focus (I14) lui ferme les deux yeux avant tout : il ne regarde pas vos mots de passe */
+    eyesKind(t) { if (this.secret) return 'closed'; if (this.dizzyUntil > t) return 'spiral'; if (this.state === 'sleeping' || this.closedUntil > t || this.savoure) return 'closed'; if (this.flatUntil > t) return 'flat'; if (this.dotUntil > t) return 'dot'; return 'pill'; }
     /* Le corps : l'enveloppe est posée deux fois, derrière le corps pour les
        nageoires qui en sortent, puis devant lui, limitée à son disque, pour la
        vague qui passe devant. Quand elle traîne, c'est le corps qui recouvre la
@@ -1229,6 +1254,8 @@
     /* ce qu'il suit des yeux après une écriture : les éléments éclairés, l'un
        après l'autre (B3) ; et `face` : un moment où il regarde la personne */
     suivis: [], suivisT: 0, face: 0,
+    /* le champ secret de la page qui a le focus (I14), et le côté où il détourne la tête (-1, 1) */
+    secret: null, secretCote: 0,
     suivre(els) { this.suivis = (els || []).filter(el => el && el.getBoundingClientRect); this.suivisT = performance.now(); },
     attention() {
       const t = performance.now();
@@ -1246,6 +1273,9 @@
     },
     regarder() {
       const e = this.engine, p = this.attention(), t = performance.now();
+      /* le champ secret (I14) : retiré de la page avec le focus, sans focusout, il ne l'est plus */
+      if (this.secret && !this.secret.isConnected) this.secret = null;
+      e.secret = this.secret ? this.secretCote : 0;
       /* une cible à fixer (I11 : ses petites saccades) : ce que l'attention lui donne, ou la personne ; pas ses coups d'œil */
       e.vise = !!p || this.face > t;
       if (!p && this.face > t) { e.lookX = 0; e.lookY = 0; return; }
@@ -1549,6 +1579,47 @@
     if (island.mode === 'expanded') { if (!FSM.pinned) island.collapse(); }
     else if (island.mode === 'compact') FSM.forceHidden();
   }, true);
+  /* Il détourne les yeux de vos mots de passe (I14). Un champ secret de la
+     page prend le focus : un mot de passe, un autocomplete current-password,
+     new-password ou one-time-code, ou ce que désigne le sélecteur `secrets` de
+     l'hôte (le champ, ou ce qui le contient). Sorti, Blue tourne la tête du
+     côté opposé au champ, un peu vers le bas, et ferme ses deux yeux, la
+     bouche neutre ; le champ quitté, il les rouvre et fait un petit signe de
+     tête. Rien n'est lu du champ, ni sa valeur ni sa longueur : seulement ce
+     qu'il est (son type, son autocomplete) et où il est. Sous « réduire les
+     animations », ses yeux se ferment, et c'est tout. */
+  const AUTO_SECRET = /(^|\s)(current-password|new-password|one-time-code)(\s|$)/i;
+  function estSecret(el) {
+    if (!el || el.nodeType !== 1 || ile.contains(el)) return false;
+    if (el.tagName === 'INPUT' && el.type === 'password') return true;
+    if (AUTO_SECRET.test(el.getAttribute('autocomplete') || '')) return true;
+    try { return !!(C.secrets && el.closest(C.secrets)); } catch (x) { return false; }
+  }
+  /* ce qui a le focus, jusque dans les racines fantômes ouvertes */
+  function auFocus() { let a = document.activeElement; while (a && a.shadowRoot && a.shadowRoot.activeElement) a = a.shadowRoot.activeElement; return a; }
+  /* le côté se choisit quand le champ prend le focus (l'île qui s'ouvre ensuite ne le fait pas changer d'avis) */
+  function eviter(el) {
+    if (el !== island.secret) { const r = el.getBoundingClientRect(), b = island.rect(); island.secretCote = r.left + r.width / 2 >= b.x + island.bx.value ? -1 : 1; }
+    island.secret = el;
+  }
+  ecoute(document, 'focusin', ev => { const el = (ev.composedPath && ev.composedPath()[0]) || ev.target; if (estSecret(el)) eviter(el); });
+  /* le focus parti, il attend qu'il soit posé ailleurs : sur un autre champ secret, il garde les yeux fermés ; la fenêtre
+     quittée laisse le focus au champ, et il reste détourné */
+  ecoute(document, 'focusout', () => {
+    if (island.secret) setTimeout(() => {
+      if (DETRUIT || !island.secret || auFocus() === island.secret) return;
+      island.secret = null; if (island.mode !== 'hidden') island.engine.emote('rouvre');
+    }, 0);
+  });
+  /* un champ secret qui avait déjà le focus quand Blue arrive (autofocus) */
+  if (estSecret(auFocus())) eviter(auFocus());
+  /* il écoute (I14) : pendant qu'on tape dans son champ, un hochement minuscule à chaque espace, un sourcil levé à « ? » ;
+     il ne lit que le caractère tapé, jamais rien d'un champ de la page */
+  ecoute(R.input, 'input', ev => {
+    const d = typeof ev.data === 'string' ? ev.data : '', e = island.engine;
+    if (/\s/.test(d)) e.emote('hoche');
+    if (d.indexOf('?') >= 0) e.emote('sourcil');
+  });
   R.content.addEventListener('click', e => {
     const b = e.target.closest('[data-go],[data-act],[data-href],[data-regle]'); if (!b) return; FSM.userInteracted();
     /* « Mon fichier… » ouvre le choix d'un son s'il n'y en a pas encore, ou s'il est déjà choisi (pour le changer) */
@@ -1580,7 +1651,8 @@
     const e = island.engine, choix = ['petales', 'nageoire', 'regarde', 'saut'];
     nom = nom || choix[Math.floor(Math.random() * choix.length)];
     if (nom === 'regarde') {
-      const l = [...document.querySelectorAll('h1,h2,h3,button,a,img,input,table')].filter(el => !ile.contains(el) && !el.closest('[data-blue]')).filter(el => { const r = el.getBoundingClientRect(); return r.width > 8 && r.height > 8 && r.bottom > 0 && r.top < innerHeight && r.right > 0 && r.left < innerWidth; });
+      /* jamais un champ secret (I14) */
+      const l = [...document.querySelectorAll('h1,h2,h3,button,a,img,input,table')].filter(el => !ile.contains(el) && !el.closest('[data-blue]') && !estSecret(el)).filter(el => { const r = el.getBoundingClientRect(); return r.width > 8 && r.height > 8 && r.bottom > 0 && r.top < innerHeight && r.right > 0 && r.left < innerWidth; });
       if (!l.length) nom = 'petales'; else { island.regardeEl = l[Math.floor(Math.random() * l.length)]; island.regardeJusque = performance.now() + 1600; }
     }
     if (nom !== 'regarde') e.emote(nom);

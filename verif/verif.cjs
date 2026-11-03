@@ -625,6 +625,85 @@ const chk = (c, lb, d) => { if (c) { ok++; console.log('  ✔ ' + lb); } else { 
       'quand il fixe une cible, l\'iris fait de petites saccades, de 10 à 15 % de son rayon, toutes les 0,6 à 1,5 s, sans s\'écarter du point fixé ; sans cible, ses coups d\'œil restent seuls ; aucune sous « réduire les animations »', { vif: rv.saccades || rv, calme: rc.saccades || rc });
     chk(rv.grands >= 20 && rv.grands <= 60 && rv.petits === 0 && rc.grands === 0, 'un changement de regard de plus de la moitié de sa course le fait cligner des deux yeux, une fois sur deux ; un petit, jamais ; sous « réduire les animations », jamais', { vif: { grands: rv.grands + '/80', petits: rv.petits + '/40' }, calme: rc.grands + '/80' });
 
+    console.log('═══ IL DÉTOURNE LES YEUX DE VOS MOTS DE PASSE, ET IL ÉCOUTE (I14, horloge simulée)');
+    /* verif/essai.html : un mot de passe et un code à usage unique à droite de Blue, un champ que la page désigne par
+       `secrets` à sa gauche, un champ ordinaire. La boucle de l'île est arrêtée, ses ressorts posés sur leur cible, et
+       l'horloge simulée posée pour toute la partie : le moteur n'avance qu'à la main, l'île lui donnant son regard à chaque
+       image comme sa boucle (WebKit en CI a peu d'images), et ce que la page fait entre deux mesures (le focus qui part) se
+       passe à son heure. Il regarde la personne (`face`) : ses coups d'œil au hasard ne tournent pas sa tête ; il sourit
+       (`happyUntil`), pour voir sa bouche redevenir neutre ; ses clignements au hasard sont retirés */
+    const secrets = async options => {
+      const pg = await (await browser.newContext(Object.assign({ viewport: { width: 1440, height: 900 } }, options))).newPage(); pg.setDefaultTimeout(8000);
+      pg.on('pageerror', e => errs.push(String(e.message).slice(0, 200)));
+      try {
+        await pg.goto(BASE + 'verif/essai.html', { waitUntil: 'load' });
+        await pg.evaluate(() => { window.blue.etats.pinned = true; window.blue.ouvrir(); }); await pg.waitForTimeout(800);
+        await pg.evaluate(() => {
+          const i = window.blue.ile, e = i.engine; [i.w, i.h, i.r, i.bx, i.by, i.bs].forEach(s => s.set(s.target));
+          const image = i.frame.bind(i); i.frame = () => {}; image(performance.now());
+          const vrai = performance.now.bind(performance); let h = vrai(); window.__avance = ms => { h += ms; }; performance.now = () => h;
+          /* ce qu'il fait, noté au moment même ; et chaque lecture de la valeur ou de la sélection d'un champ secret, comptée */
+          window.__emotes = []; const em = e.emote; e.emote = function (k) { window.__emotes.push(k); return em.apply(this, arguments); };
+          window.__lu = 0; const P = HTMLInputElement.prototype;
+          ['motDePasse', 'codeUnique', 'phrase'].forEach(id => { const el = document.getElementById(id); ['value', 'selectionStart', 'selectionEnd'].forEach(k => { const d = Object.getOwnPropertyDescriptor(P, k); Object.defineProperty(el, k, { configurable: true, get() { window.__lu++; return d.get.call(this); }, set(v) { d.set.call(this, v); } }); }); });
+          i.face = Infinity; e.happyUntil = e.now() + 600; e.nextBlink = Infinity;
+        });
+        /* le focus posé sur `id`, puis n images ; `hop` : le plus haut de la tête (un signe de tête) */
+        const mesure = (id, n) => pg.evaluate(([id, n]) => {
+          const i = window.blue.ile, e = i.engine; if (id) document.getElementById(id).focus();
+          let hop = 0; for (let k = 0; k < n; k++) { window.__avance(1000 / 60); i.regarder(); e.update(1 / 60); hop = Math.min(hop, e.oy); }
+          const t = e.now(); return { yeux: e.oeil(0, t) + '/' + e.oeil(1, t), yaw: +e.yaw.toFixed(2), pitch: +e.pitch.toFixed(2), sourire: +e.bouche.c.toFixed(2), open: +e.open.toFixed(2), hop: +hop.toFixed(3), secret: !!i.secret };
+        }, [id, n]);
+        const r = {};
+        r.avant = await mesure(null, 60);
+        r.mdp = await mesure('motDePasse', 30);
+        /* ce qu'on tape dans un champ secret (ses espaces, ses « ? ») ne le fait pas réagir */
+        await pg.keyboard.type('mon mot ? de passe', { delay: 15 });
+        r.tapeMdp = await pg.evaluate(() => window.__emotes.filter(k => k === 'hoche' || k === 'sourcil').length);
+        await pg.waitForTimeout(100); r.code = await mesure('codeUnique', 30);
+        await pg.waitForTimeout(100); r.coffre = await mesure('phrase', 30);
+        await pg.waitForTimeout(150); r.entre = await pg.evaluate(() => window.__emotes.filter(k => k === 'rouvre' || k === 'approval').length);
+        /* le focus va à un champ ordinaire : il attend qu'il y soit posé (une minuterie de 0 ms, attendue en millisecondes) */
+        await mesure('ordinaire', 0); for (let k = 0; k < 40 && await pg.evaluate(() => !!window.blue.ile.secret); k++) await pg.waitForTimeout(50);
+        r.apres = await mesure(null, 30);
+        r.signe = await pg.evaluate(() => window.__emotes.filter(k => k === 'rouvre' || k === 'approval'));
+        r.lu = await pg.evaluate(() => window.__lu);
+        /* il écoute : des caractères tapés dans son champ (l'événement input, avec ce qu'il insère), entre deux images */
+        r.ecoute = await pg.evaluate(() => {
+          const i = window.blue.ile, e = i.engine, q = document.getElementById('blueQ'), n = () => (e.hoches || []).length;
+          const pas = m => { for (let k = 0; k < m; k++) { window.__avance(1000 / 60); i.regarder(); e.update(1 / 60); } };
+          const tape = c => q.dispatchEvent(new InputEvent('input', { data: c, inputType: 'insertText', bubbles: true }));
+          q.focus(); e.tw = {}; e.oy = 0; pas(30);
+          let n0 = n(), bas = 0, haut = 0; tape(' '); for (let k = 0; k < 30; k++) { pas(1); bas = Math.max(bas, e.oy); haut = Math.min(haut, e.oy); }
+          const un = n() - n0;
+          /* cinq espaces en 0,33 s, puis trois à 0,5 s l'un de l'autre */
+          n0 = n(); for (let k = 0; k < 5; k++) { tape(' '); pas(4); } const rafale = n() - n0; pas(30);
+          n0 = n(); for (let k = 0; k < 3; k++) { tape(' '); pas(30); } const espaces = n() - n0;
+          n0 = n(); tape('a'); pas(30); const lettre = n() - n0, a0 = e.sourcil.a; tape('?'); pas(20);
+          return { un, bas: +bas.toFixed(3), haut: +haut.toFixed(3), rafale, espaces, lettre, sourcil: [+a0.toFixed(1), +e.sourcil.a.toFixed(1)] };
+        });
+        /* et au clavier, pour de vrai : l'espace et le « ? » arrivent bien dans l'événement, sur chaque moteur */
+        await pg.evaluate(() => { const e = window.blue.ile.engine; e.tw = {}; e.hocheT = -9; e.sourcilUntil = 0; window.__n = (e.hoches || []).length; });
+        await pg.keyboard.type('vous ?', { delay: 20 });
+        r.clavier = await pg.evaluate(() => { const e = window.blue.ile.engine; return { hoches: (e.hoches || []).length - window.__n, sourcil: e.sourcilUntil > e.now() }; });
+        return r;
+      } catch (x) { return { erreur: String(x.message).slice(0, 200) }; } finally { await pg.context().close(); }
+    };
+    const sV = await secrets({}), sC = await secrets({ reducedMotion: 'reduce' });
+    const sVa = sV.avant || {}, sVm = sV.mdp || {}, sVp = sV.apres || {}, sVe = sV.ecoute || {}, sVk = sV.clavier || {};
+    chk(sVa.yeux === 'pill/pill' && sVa.sourire > .3 && sVm.yeux === 'closed/closed' && sVm.secret && sVm.yaw < -.4 && sVm.pitch < -.15 && Math.abs(sVm.sourire) < .1,
+      'un mot de passe prend le focus, à sa droite : en 0,5 s, il ferme les deux yeux et détourne la tête vers la gauche, un peu vers le bas, la bouche neutre', { avant: sVa, mdp: sVm, erreur: sV.erreur });
+    chk(sV.code && sV.code.yeux === 'closed/closed' && sV.code.yaw < -.4 && sV.coffre && sV.coffre.yeux === 'closed/closed' && sV.coffre.yaw > .3 && sV.entre === 0 && sV.tapeMdp === 0,
+      'd\'un champ secret à l\'autre (un code à usage unique, puis un champ que la page désigne par `secrets`, à sa gauche), ses yeux restent fermés et sa tête se détourne de chacun ; ce qu\'on tape dans un champ secret ne le fait pas réagir', { code: sV.code, coffre: sV.coffre, entre: sV.entre, tapeMdp: sV.tapeMdp });
+    chk(sVp.yeux === 'pill/pill' && !sVp.secret && sVp.open > .9 && sVp.hop < -.1 && (sV.signe || []).join() === 'rouvre,approval' && sV.lu === 0,
+      'le champ secret quitté, il rouvre les yeux et fait un petit signe de tête ; rien n\'est lu des champs secrets, ni leur valeur ni leur sélection', { apres: sVp, signe: sV.signe, lu: sV.lu });
+    chk(sVe.un === 1 && sVe.bas >= .019 && sVe.bas <= .031 && sVe.haut > -.002 && sVe.rafale === 1 && sVe.espaces === 3 && sVe.lettre === 0 && sVe.sourcil && sVe.sourcil[0] < 1 && sVe.sourcil[1] > 6 && sVk.hoches >= 1 && sVk.sourcil,
+      'il écoute : à chaque espace tapé dans son champ, un hochement minuscule (la tête descend de 0,02 à 0,03 de son rayon), un par 400 ms au plus ; une lettre, rien ; un « ? », un sourcil levé ; au clavier aussi', { ecoute: sVe, clavier: sVk });
+    const sCm = sC.mdp || {}, sCp = sC.apres || {}, sCe = sC.ecoute || {}, sCk = sC.clavier || {};
+    chk(sCm.yeux === 'closed/closed' && Math.abs(sCm.yaw) < .05 && Math.abs(sCm.pitch) < .05 && sCm.sourire > .3 && sCp.yeux === 'pill/pill' && sCp.hop > -.01 && (sC.signe || []).join() === 'rouvre' && sC.lu === 0
+      && sCe.un === 0 && sCe.rafale === 0 && sCe.espaces === 0 && sCe.sourcil && sCe.sourcil[1] < 1 && sCk.hoches === 0 && !sCk.sourcil,
+      'sous « réduire les animations », seuls ses yeux se ferment : ni tête détournée, ni bouche changée, ni signe de tête, ni hochement ou sourcil d\'écoute', { mdp: sCm, apres: sCp, signe: sC.signe, ecoute: sCe, clavier: sCk, erreur: sC.erreur });
+
     console.log('═══ PERSONNALISER (D3)');
     const perso = await (await browser.newContext({ viewport: { width: 1440, height: 900 } })).newPage(); perso.setDefaultTimeout(8000);
     perso.on('pageerror', e => errs.push(String(e.message).slice(0, 200)));
