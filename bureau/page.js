@@ -7,15 +7,19 @@
      y ajouter une ligne, y remplacer un mot, l'ouvrir, le mettre à la
      corbeille ; toute écriture passe par une carte à cocher, et ce qu'il lit
      reste sur le poste (privé) ;
-   - les rappels : « rappelle-moi dans 10 minutes de… », « à 15h30 »,
-     « demain à 9h », « tous les lundis à 9h » ; une notification du système
-     à l'heure, puis Blue le dit ;
+   - les rappels : « rappelle-moi dans 10 minutes de… », « dans une heure »,
+     « à 15h30 », « demain à 9h », « tous les lundis à 9h » ; une notification
+     du système à l'heure, puis Blue le dit, avec « Dans 10 minutes », « Dans
+     une heure », « Demain à 9h » pour le reporter (par la carte du rappel) ;
+     ceux manqués pendant une absence, en une fois ; un clic sur la
+     notification l'ouvre sur ce rappel ;
    - la concentration : « concentre-moi 25 minutes » ; Blue se fait discret,
      puis vient féliciter ;
    - chercher dans le contenu des fichiers, sur le poste ; le presse-papiers,
      compté sur le poste, et expliqué par l'IA seulement après une carte ;
    - l'agenda du poste (des fichiers .ics) : « qu'est-ce que j'ai demain ? »,
-     « ma prochaine réunion », « suis-je libre à 15h ? », lu sur le poste ;
+     « ma prochaine réunion », « suis-je libre à 15h ? », lu sur le poste ; il
+     prévient avant chaque rendez-vous (« prevenir » dans les réglages) ;
    - ouvrir les applications permises (« ouvre la calculatrice »), après une
      carte ;
    - piloter l'écran avec Claude (« dans Excel, fais la somme de la colonne
@@ -260,10 +264,11 @@
   }
 
   /* ---- les rappels ---- */
-  const DANS = /\s*dans\s+(\d+)\s*(secondes?|sec|minutes?|min|heures?|h)\b/i, A = /\s*(demain|après-demain|apres-demain)?\s*(?:à|a|vers)\s+(\d{1,2})\s*h\s*(\d{2})?/i;
+  /* « dans 10 minutes », « dans une heure » (l'unité finit le mot : « dans un hôtel » n'est pas une heure) */
+  const DANS = /\s*dans\s+(\d+|une?)\s*(secondes?|sec|minutes?|min|heures?|h)(?![\wÀ-ÿ])/i, A = /\s*(demain|après-demain|apres-demain)?\s*(?:à|a|vers)\s+(\d{1,2})\s*h\s*(\d{2})?/i;
   function quand(t) {
     let m = DANS.exec(t);
-    if (m) { const n = +m[1], u = m[2].toLowerCase(); return Date.now() + n * (/^s/.test(u) ? 1e3 : /^m/.test(u) ? 6e4 : 36e5); }
+    if (m) { const n = /^\d/.test(m[1]) ? +m[1] : 1, u = m[2].toLowerCase(); return Date.now() + n * (/^s/.test(u) ? 1e3 : /^m/.test(u) ? 6e4 : 36e5); }
     m = A.exec(t);
     if (m) { const d = new Date(), j = m[1] ? (/apr/i.test(m[1]) ? 2 : 1) : 0; d.setDate(d.getDate() + j); d.setHours(+m[2], +(m[3] || 0), 0, 0); if (!j && d.getTime() <= Date.now()) d.setDate(d.getDate() + 1); return +m[2] < 24 && +(m[3] || 0) < 60 ? d.getTime() : null; }
     return null;
@@ -293,24 +298,33 @@
   /* la fin d'une concentration (D8) est un rappel à part : il n'est ni listé ni annulé avec les autres */
   const CONC = 'concentration';
   const lesRappels = async () => (await B.rappels.lister()).filter(r => r.type !== CONC);
-  function carteRappel(ctx, q, texte, repete) {
-    const dit = repete ? lisibleRepete(repete) : lisible(q);
+  /* une carte pour un rappel, ou pour plusieurs à la même heure (des rappels manqués qu'on reporte ensemble) */
+  function carteRappel(ctx, q, textes, repete) {
+    const dit = repete ? lisibleRepete(repete) : lisible(q), un = textes.length === 1;
     return ctx.carte({
-      texte: 'Je programme ce rappel ? Une notification vous préviendra, même si je suis caché.', items: [{ id: 'r', titre: dit, detail: texte }],
-      appliquer: async (ids, c2) => { try { await B.rappels.programmer(repete ? { texte: texte, repete: repete } : { quand: q, texte: texte }); c2.repondre('C\'est noté : je vous le rappelle ' + dit + '.', { prive: true, ton: 'fait' }); } catch (e) { echec(c2, e); } }
+      texte: (un ? 'Je programme ce rappel ?' : 'Je programme ces ' + textes.length + ' rappels ?') + ' Une notification vous préviendra, même si je suis caché.', items: textes.map((x, i) => ({ id: String(i), titre: dit, detail: x })),
+      appliquer: async (ids, c2) => {
+        let n = 0, err = null;
+        for (const i of ids) { try { await B.rappels.programmer(repete ? { texte: textes[+i], repete: repete } : { quand: q, texte: textes[+i] }); n++; } catch (e) { err = e; } }
+        if (!n) return echec(c2, err || 'rien');
+        c2.repondre('C\'est noté : je vous ' + (n > 1 ? 'les' : 'le') + ' rappelle ' + dit + '.' + (err ? ' Un rappel n\'a pas pu l\'être : ' + propre(err) + '.' : ''), { prive: true, ton: 'fait' });
+      }
     });
   }
-  /* un rappel demandé : « dans 10 minutes », « à 15h30 », « demain à 9h », « tous les lundis à 9h » */
+  /* un rappel demandé : « dans 10 minutes », « à 15h30 », « demain à 9h », « tous les lundis à 9h » ; plusieurs
+     textes séparés par « ; » font plusieurs rappels à la même heure, sur une seule carte */
   function programmerDepuis(ctx, quandDit, texte) {
+    const textes = String(texte).split(/\s*;\s*/).map(x => x.replace(/^(de |d'|d’)\s*/i, '').trim()).filter(Boolean);
+    if (!textes.length) return ctx.repondre('De quoi dois-je vous rappeler ?', { prive: true });
     const jours = repetition(quandDit);
     if (jours) {
       const m = A.exec(quandDit);
       if (!m || +m[2] > 23 || +(m[3] || 0) > 59) return ctx.repondre('À quelle heure ? Dites par exemple « tous les lundis à 9h ».', { prive: true });
-      return carteRappel(ctx, null, texte, { jours: jours, h: +m[2], m: +(m[3] || 0) });
+      return carteRappel(ctx, null, textes, { jours: jours, h: +m[2], m: +(m[3] || 0) });
     }
     const q = quand(quandDit);
     if (!q) return ctx.repondre('Quand ? Dites par exemple « dans 10 minutes », « à 15h30 », « demain à 9h » ou « tous les lundis à 9h ».', { prive: true });
-    return carteRappel(ctx, q, texte);
+    return carteRappel(ctx, q, textes);
   }
   /* ce qui annonce une répétition, retiré du texte du rappel (les plus longues d'abord : « tous les jours ouvrés » avant « tous les jours ») */
   const REPETE = /\s*(?:tous les jours ouvrés|tous les jours ouvrables|tous les jours|chaque jour|tous les matins|chaque matin|tous les soirs|chaque soir|quotidiennement|en semaine|du lundi au vendredi|les jours de semaine|les jours ouvrés|les jours ouvrables|le week-end|le weekend|chaque week-end|tous les week-ends|(?:tous les|chaque)\s+(?:(?:lundi|mardi|mercredi|jeudi|vendredi|samedi|dimanche)s?(?:\s*(?:,|et)\s*)?)+)/gi;
@@ -366,9 +380,10 @@
         ctx.prive(); const l = await enConcentration();
         if (!l.length) return ctx.repondre('Aucune concentration en cours.', { prive: true, ton: 'neutre' });
         for (const r of l) await B.rappels.annuler(r.id);
-        blue.discret(false);
         const fait = Math.max(0, Math.round((l[0].duree * 6e4 - (l[0].quand - Date.now())) / 6e4));
-        return ctx.repondre('D\'accord, j\'arrête la concentration' + (fait ? ' : ' + enMinutes(fait) + ' de travail.' : '.'), { prive: true, ton: 'neutre' });
+        const dit = ctx.repondre('D\'accord, j\'arrête la concentration' + (fait ? ' : ' + enMinutes(fait) + ' de travail.' : '.'), { prive: true, ton: 'neutre' });
+        /* puis, après cette réponse, ce qui a sonné pendant ce temps (ses notifications sont déjà parties) */
+        blue.discret(false); relacher(); return dit;
       }
       if (/ (combien de temps|temps qu il reste|reste t il|il reste) /.test(P)) {
         const l = await enConcentration();
@@ -681,14 +696,15 @@
     });
   }
   async function piloterAvec(c2, tache) {
-    const etaitDiscret = blue.discret();
     PILOTE = { ctx: c2 };
     /* il se met de côté : la discussion n'est pas dans les captures, et il ne gêne pas */
     blue.discret(true);
     let r;
     try { r = await B.pilote.lancer(tache); } catch (x) { r = { fin: 'erreur', texte: propre(x) }; }
     const ctx = PILOTE.ctx; PILOTE = null;
-    blue.discret(etaitDiscret); blue.ouvrir();
+    /* discret ensuite seulement si une concentration court encore (elle a pu finir pendant la tâche) */
+    const enCours = await enConcentration().then(l => l.some(x => x.quand > Date.now()), () => false);
+    blue.ouvrir();
     const fois = n => n ? ' (' + nb(n, 'action', 'actions') + ')' : '';
     const dit = r.fin === 'fait' ? (r.texte || 'C\'est fait.') + fois(r.actions)
       : r.fin === 'arrete' ? 'Vous avez repris la main : j\'arrête' + (r.actions ? ' après ' + nb(r.actions, 'action', 'actions') : '') + '.'
@@ -696,6 +712,8 @@
       : r.fin === 'limite' ? 'J\'arrête : la tâche demandait plus de tours que je n\'en fais d\'une traite. Dites-moi si je continue.'
       : 'Je n\'ai pas pu piloter l\'écran : ' + (r.texte || 'une erreur') + '.';
     ctx.repondre(dit, { prive: true, ton: r.fin === 'fait' ? 'fait' : r.fin === 'arrete' ? 'neutre' : 'echec' });
+    /* puis, après cette réponse, ce qui a attendu la fin de la tâche */
+    blue.discret(enCours); relacher();
   }
   /* ce que le processus principal dit en route : l'état (dans le halo de l'écran), un accord à demander */
   B.sur('pilote', m => {
@@ -742,9 +760,9 @@
     accueil: () => ({ titre: 'Que voulez-vous faire ?', sousTitre: 'Un fichier, un rappel, une application : demandez-moi.' }),
     connaissances: async () => ({
       faq: [
-        { q: 'Que sais-tu faire sur le bureau ?', r: 'J\'ouvre vos applications et vos sites (« ouvre la messagerie »), je liste, lis, crée et modifie vos fichiers (« crée un fichier notes.txt avec du pain », « ajoute du lait à notes.txt », « remplace pain par riz dans notes.txt », « supprime notes.txt »), je programme des rappels (« rappelle-moi dans 10 minutes de faire une pause », « tous les lundis à 9h »), je me fais discret le temps de votre concentration (« concentre-moi 25 minutes »), je cherche dans vos fichiers (« dans quel fichier j\'ai noté le code du portail ? »), je vous explique ce que vous avez copié (« explique ce que j\'ai copié », avec votre accord, pour cette fois), je lis votre agenda (« qu\'est-ce que j\'ai demain ? », « ma prochaine réunion », « suis-je libre demain à 15h ? »), j\'ouvre les applications permises (« ouvre la calculatrice »), et, avec Claude, je pilote vos applications à votre place (« dans Excel, fais la somme de la colonne B », « prends la main et remplis le formulaire »). Toute écriture, toute application lancée et toute tâche pilotée attend votre accord.' },
+        { q: 'Que sais-tu faire sur le bureau ?', r: 'J\'ouvre vos applications et vos sites (« ouvre la messagerie »), je liste, lis, crée et modifie vos fichiers (« crée un fichier notes.txt avec du pain », « ajoute du lait à notes.txt », « remplace pain par riz dans notes.txt », « supprime notes.txt »), je programme des rappels (« rappelle-moi dans 10 minutes de faire une pause », « tous les lundis à 9h »), que vous reportez d\'un clic quand ils sonnent, je me fais discret le temps de votre concentration (« concentre-moi 25 minutes »), je cherche dans vos fichiers (« dans quel fichier j\'ai noté le code du portail ? »), je vous explique ce que vous avez copié (« explique ce que j\'ai copié », avec votre accord, pour cette fois), je lis votre agenda (« qu\'est-ce que j\'ai demain ? », « ma prochaine réunion », « suis-je libre demain à 15h ? ») et je vous préviens avant vos rendez-vous, j\'ouvre les applications permises (« ouvre la calculatrice »), et, avec Claude, je pilote vos applications à votre place (« dans Excel, fais la somme de la colonne B », « prends la main et remplis le formulaire »). Toute écriture, toute application lancée et toute tâche pilotée attend votre accord.' },
         { q: 'Comment piloter mes applications ?', r: 'Dites la tâche : « dans Excel, fais la somme de la colonne B », « prends la main et enregistre ce document en PDF ». Une carte vous la montre ; à « Commencer », je vois l\'écran et j\'utilise la souris et le clavier, avec Claude : les captures d\'écran partent vers Claude le temps de la tâche, et seulement elles. Bougez la souris ou appuyez sur Échap pour reprendre la main. Avant d\'envoyer, d\'acheter, de supprimer ou de publier, je vous redemande. Il faut la clé de Claude dans .blue/pilote.cle, dans votre dossier personnel.' },
-        { q: 'Comment lire mon agenda ?', r: 'Exportez-le au format .ics (depuis Outlook, Google Agenda ou Calendrier) dans ' + dossier + ', ou donnez son chemin dans les réglages (le menu de mon icône, « Réglages… », la ligne « agenda »). Je le lis sur votre ordinateur, rien ne part ; je ne l\'écris pas.' },
+        { q: 'Comment lire mon agenda ?', r: 'Exportez-le au format .ics (depuis Outlook, Google Agenda ou Calendrier) dans ' + dossier + ', ou donnez son chemin dans les réglages (le menu de mon icône, « Réglages… », la ligne « agenda »). Je le lis sur votre ordinateur, rien ne part ; je ne l\'écris pas. Je vous préviens 10 minutes avant chaque rendez-vous (la ligne « prevenir » des réglages, en minutes ; 0 pour ne pas être prévenu).' },
         { q: 'Quelles applications peux-tu ouvrir ?', r: 'Celles des réglages (la ligne « applications ») : ' + (APPS.map(a => a.nom).join(', ') || 'aucune pour l\'instant') + '. Chacune a un nom, des mots pour la reconnaître, et ce que le système ouvre (« lancer »). Je demande toujours votre accord avant.' },
         { q: 'Où sont les fichiers que tu touches ?', r: 'Seulement dans ' + cfg.racines.map(r => r.chemin).join(', ') + '. Une suppression va à la corbeille ; une modification garde l\'ancienne version.' },
         { q: 'Comment ajouter une application ou un site ?', r: 'Dans les réglages (le menu de mon icône, « Réglages… ») : une destination a un libellé et une cible, une adresse ou le chemin d\'une application.' }
@@ -784,16 +802,54 @@
   });
   B.sur('raccourci', () => blue.ouvrir());
   B.sur('nouvelle', () => blue.nouvelle());
-  /* un rappel : il vient le dire comme un signal (D7) : son carillon si la personne a activé les sons, il attend
-     qu'elle ait fini de taper, et le texte, à elle, reste sur le poste (il ne part pas vers l'IA avec les échanges).
-     La fin d'une concentration : il félicite d'abord, puis viennent les signaux gardés pendant qu'il était discret. */
+  /* ---- ce que les rappels et l'agenda viennent dire ----
+     Un signal (D7) : son carillon si la personne a activé les sons, il attend qu'elle ait fini de taper, et le texte,
+     à elle, reste sur le poste (il ne part pas vers l'IA avec les échanges). Pendant une concentration ou un
+     pilotage, la page le garde (la notification est déjà partie) et le confie à Blue à la fin ; un clic sur la
+     notification le dit tout de suite. Sous un rappel, de quoi le reporter : la demande passe par l'outil rappel et
+     sa carte, comme si la personne l'avait tapée. */
+  const ANNONCES = new Map();
+  const gardee = () => blue.discret() || !!PILOTE;
+  function annoncer(id, s) {
+    const a = { s: s, etat: 'gardee', t: Date.now() };
+    /* les trente dernières ; une annonce gardée ne s'oublie pas avant d'être dite */
+    ANNONCES.set(id, a); if (ANNONCES.size > 30) for (const [k, x] of ANNONCES) if (x.etat !== 'gardee') { ANNONCES.delete(k); break; }
+    if (!gardee()) confier(a);
+  }
+  function confier(a) { a.etat = 'confiee'; a.t = Date.now(); blue.signaler(a.s); }
+  /* la fin de la discrétion : ce qui a été gardé, dans l'ordre */
+  function relacher() { if (!gardee()) for (const a of ANNONCES.values()) if (a.etat === 'gardee') confier(a); }
+  /* « de » ou « d' » devant le texte d'un rappel */
+  const de = t => (/^[aàâäeéèêëiîïoôöuùûüyœh]/i.test(t) ? 'd\'' : 'de ') + t;
+  /* les reports sous un rappel dit : sa demande, comme la personne la taperait ; plusieurs rappels après « : », séparés par « ; » */
+  const REPORTS = [['Dans 10 minutes', 'dans 10 minutes'], ['Dans une heure', 'dans une heure'], ['Demain à 9h', 'demain à 9h']];
+  const reporter = textes => REPORTS.map(([libelle, q]) => [libelle, null, null, 'Rappelle-moi ' + q + (textes.length > 1 ? ' : ' + textes.join(' ; ') : ' ' + de(textes[0]))]);
+  /* l'heure d'un rappel manqué : « à 09:00 », « hier à 18:00 », « lundi 2 novembre à 18:00 » */
+  const manque = ms => (minuit(0, ms) === minuit(0) ? '' : minuit(0, ms) === minuit(-1) ? 'hier ' : dateLisible(ms) + ' ') + 'à ' + hhmm(ms);
   B.sur('rappel', r => {
+    /* la fin d'une concentration : il félicite d'abord, puis viennent les signaux gardés pendant qu'il était discret
+       (pendant un pilotage, il attend la fin de la tâche) */
     if (r.type === CONC) {
       blue.signaler({ texte: 'Bravo : ' + enMinutes(r.duree) + ' de concentration' + (r.retard ? ' (finie pendant mon absence)' : '') + '. Une petite pause ?', gestes: [{ libelle: 'Encore ' + enMinutes(r.duree), demander: 'Concentre-moi ' + r.duree + ' minutes' }], ton: 'ok', devant: true });
-      blue.discret(false); return;
+      if (!PILOTE) { blue.discret(false); relacher(); }
+      return;
     }
-    blue.signaler({ texte: 'Rappel : ' + r.texte + (r.retard ? ' (c\'était pendant mon absence)' : '') + '.' });
+    if (r.type === 'agenda') return annoncer(r.annonce, { texte: r.texte });
+    if (r.type === 'absence') return annoncer(r.annonce, { texte: 'Pendant votre absence : ' + r.rappels.map(x => x.texte + ', ' + manque(x.quand)).join(' ; ') + '.', gestes: reporter(r.rappels.map(x => x.texte)) });
+    annoncer(r.annonce, { texte: 'Rappel : ' + r.texte + (r.retard ? ' (c\'était pendant mon absence)' : '') + '.', gestes: reporter([r.texte]) });
   });
-  /* une concentration en cours au démarrage (la fenêtre rouverte) : il reste discret jusqu'à sa fin */
-  enConcentration().then(l => { if (l.some(r => r.quand > Date.now())) blue.discret(true); }, () => {});
+  /* le clic sur sa notification : Blue s'ouvre sur ce qu'elle annonce ; gardé, il le dit maintenant ; s'il l'a déjà
+     dit et que ce n'est plus la dernière chose dite (ou que la discussion a été effacée), il le redit, avec ses gestes */
+  B.sur('rappel:montrer', id => {
+    blue.ouvrir();
+    const a = ANNONCES.get(id); if (!a) return;
+    const fil = [...document.querySelectorAll('#blueIle .blue-rep')].map(x => x.textContent), dite = fil.some(x => x.startsWith(a.s.texte));
+    /* confiée il y a peu, pas encore dite : Blue la dit dès qu'il a fini (une minute au plus) */
+    if (a.etat === 'confiee' && !dite && Date.now() - a.t < 65000) return;
+    if (a.etat !== 'gardee' && fil.length && fil[fil.length - 1].startsWith(a.s.texte)) return;
+    a.etat = 'dite'; blue.dire(a.s.texte, a.s.gestes || null);
+  });
+  /* une concentration en cours au démarrage (la fenêtre rouverte) : il reste discret jusqu'à sa fin ; puis la page dit
+     qu'elle écoute, et le processus principal lui donne ce qui a sonné avant (un rappel manqué) */
+  enConcentration().then(l => { if (l.some(r => r.quand > Date.now())) blue.discret(true); }, () => {}).then(() => B.rappels.ecoute()).catch(() => {});
 })();

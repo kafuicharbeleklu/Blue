@@ -10,9 +10,12 @@
    qui la traversent sauf sur Blue, les fichiers (créer, lire, ajouter,
    remplacer, mettre à la corbeille, chacun après sa carte), les chemins qui
    sortent des dossiers permis (refusés), les rappels (programmés, puis la
-   notification et Blue qui le dit), ouvrir une destination de la
-   configuration (et pas une autre), l'agenda du poste (le lecteur .ics seul,
-   puis les questions, sans rien envoyer), les applications permises (après
+   notification et Blue qui le dit ; ceux manqués au démarrage ou pendant une
+   veille, dits ensemble ; leurs reports, par la carte du rappel ; le clic sur
+   leur notification ; gardés pendant une concentration ou un pilotage), ouvrir
+   une destination de la configuration (et pas une autre), l'agenda du poste
+   (le lecteur .ics seul, puis les questions, sans rien envoyer ; l'alerte avant
+   un rendez-vous), les applications permises (après
    leur carte, et pas une autre), le pilotage de l'écran avec un faux service
    de Claude (la carte d'abord, la clé jamais dans la page, chaque action et sa
    réponse, l'accord demandé en route, un « Non » qui arrête le tour, la
@@ -133,10 +136,14 @@ const action = (k, nom, entree) => ({ type: 'tool_use', id: 'toolu_' + k, name: 
   reglage();
   fs.writeFileSync(path.join(tmp, 'secret.txt'), 'hors du dossier permis');
   fs.writeFileSync(path.join(docs, 'existant.txt'), 'une ligne\n');
+  /* deux rappels manqués pendant que Blue était fermé : ils sonnent au démarrage, ensemble, et attendent que la page écoute */
+  const lesRappels = () => JSON.parse(fs.readFileSync(path.join(donnees, 'rappels.json'), 'utf8'));
+  fs.writeFileSync(path.join(donnees, 'rappels.json'), JSON.stringify([{ id: 'manque1', quand: Date.now() - 3 * 36e5, texte: 'arroser les plantes' }, { id: 'manque2', quand: Date.now() - 2 * 36e5, texte: 'appeler le garage' }]));
   /* le pilotage : sous Linux (un affichage virtuel, XTest) et sous Windows (SendInput), de vraies entrées ; sous macOS,
      elles sont notées (il faudrait autoriser l'accessibilité, ce que la CI ne peut pas) */
   const REEL = process.platform === 'linux' || process.platform === 'win32';
-  const app = await pw._electron.launch({ executablePath: electron, args: ['--no-sandbox', path.join(__dirname, '..', 'bureau')], env: Object.assign({}, process.env, { BLUE_BUREAU_DONNEES: donnees, BLUE_BUREAU_RACINES: docs, BLUE_BUREAU_ESSAI: '1', BLUE_BUREAU_PILOTE: REEL ? 'reel' : '', BLUE_PILOTE_CLE: '', BLUE_IA_CLE: '', BLUE_IA_URL: '', BLUE_IA_MODELES: '', HOME: tmp, USERPROFILE: tmp }) });
+  /* l'heure revue toutes les 3 s en essai (30 s sinon) */
+  const app = await pw._electron.launch({ executablePath: electron, args: ['--no-sandbox', path.join(__dirname, '..', 'bureau')], env: Object.assign({}, process.env, { BLUE_BUREAU_DONNEES: donnees, BLUE_BUREAU_RACINES: docs, BLUE_BUREAU_ESSAI: '1', BLUE_BUREAU_PILOTE: REEL ? 'reel' : '', BLUE_BUREAU_HORLOGE: '3000', BLUE_PILOTE_CLE: '', BLUE_IA_CLE: '', BLUE_IA_URL: '', BLUE_IA_MODELES: '', HOME: tmp, USERPROFILE: tmp }) });
   const errs = [];
   try {
     const page = await app.firstWindow();
@@ -150,6 +157,20 @@ const action = (k, nom, entree) => ({ type: 'tool_use', id: 'toolu_' + k, name: 
         throw new Error(String(e.message).split('\n')[0] + ' : ' + JSON.stringify({ reprise: r, url: page.url(), page: p, erreurs: errs.slice(0, 3) }));
       });
     await page.evaluate(() => sessionStorage.setItem('blue.bureau.coucou', '1'));
+    /* les notifications du système qu'il a montrées (et de quoi en cliquer une), notées en essai */
+    const notes = () => app.evaluate(() => (global.blueEtat.notifications || []).slice());
+    const reps = () => page.evaluate(() => [...document.querySelectorAll('#blueIle .blue-rep')].map(x => x.textContent));
+    /* la phrase dite en entier, et Blue de nouveau à l'écoute (le champ rendu) */
+    const ditEnEntier = async re => { await page.waitForFunction(s => [...document.querySelectorAll('#blueIle .blue-rep')].some(x => new RegExp(s).test(x.textContent)), re.source, { timeout: 10000 }).catch(() => {}); await page.waitForFunction(() => !document.getElementById('blueQ').disabled && !window.blue.ile.engine.parle, null, { timeout: 8000 }).catch(() => {}); await attendre(400); };
+
+    console.log('═══ LES RAPPELS MANQUÉS PENDANT QUE BLUE ÉTAIT FERMÉ');
+    /* au démarrage, le processus principal les garde jusqu'à ce que la page écoute (après Blue.monter), puis les
+       donne : une seule notification, un seul signal, avec de quoi les reporter */
+    await ditEnEntier(/^Pendant votre absence/);
+    const auDemarrage = (await reps()).filter(t => /arroser les plantes|appeler le garage/.test(t)), notesDemarrage = (await notes()).map(x => x.corps);
+    chk(auDemarrage.length === 1 && /^Pendant votre absence : arroser les plantes, (hier )?à \d\d:\d\d ; appeler le garage, (hier )?à \d\d:\d\d\./.test(auDemarrage[0]) && notesDemarrage.length === 1 && notesDemarrage[0] === 'Pendant votre absence : arroser les plantes ; appeler le garage' && lesRappels().length === 0,
+      'deux rappels manqués pendant que Blue était fermé : au démarrage, une seule notification, et Blue les dit en une fois, la page à l\'écoute', { auDemarrage, notesDemarrage, reste: lesRappels() });
+    await page.evaluate(() => window.blue.fermer()); await attendre(800);
 
     console.log('═══ LA FENÊTRE');
     const fen = await app.evaluate(({ BrowserWindow, screen }) => { const w = BrowserWindow.getAllWindows()[0], b = w.getBounds(), wa = screen.getPrimaryDisplay().workArea; return { fond: w.getBackgroundColor(), premierPlan: w.isAlwaysOnTop(), haut: b.y === wa.y, centre: Math.abs(b.x + b.width / 2 - (wa.x + wa.width / 2)) <= 1, traverse: global.blueEtat.traverse }; });
@@ -277,10 +298,34 @@ const action = (k, nom, entree) => ({ type: 'tool_use', id: 'toolu_' + k, name: 
     const sonne = await app.evaluate(() => global.blueEtat.sonnes.map(x => x.texte));
     const dit = await page.evaluate(() => ([...document.querySelectorAll('#blueIle .blue-rep')].pop() || {}).textContent || '');
     chk(sonne.includes('boire de l\'eau') && /Rappel : boire de l'eau/.test(dit) && JSON.parse(fs.readFileSync(path.join(donnees, 'rappels.json'), 'utf8')).length === 0, 'à l\'heure, le système notifie, Blue le dit, et le rappel est retiré', { sonne, dit });
-    /* le rappel dit est à la personne : la question suivante part vers l'IA sans lui (D7) */
+    /* sous un rappel dit, de quoi le reporter : la demande passe par l'outil rappel et sa carte, comme si la personne
+       l'avait tapée (« dans une heure » compris) */
+    await ditEnEntier(/^Rappel : boire de l'eau/);
+    const gestesDe = re => page.evaluate(s => { const r = [...document.querySelectorAll('#blueIle .blue-rep')].filter(x => new RegExp(s).test(x.textContent)).pop(); return r ? [...r.querySelectorAll('[data-demander]')].map(b => [b.textContent.replace(/\s*›$/, ''), b.dataset.demander]) : []; }, re.source);
+    const reporter = async (re, libelle) => {
+      const n = await page.evaluate(() => document.querySelectorAll('#blueIle .blue-rep').length);
+      await page.evaluate(([s, lb]) => { const r = [...document.querySelectorAll('#blueIle .blue-rep')].filter(x => new RegExp(s).test(x.textContent)).pop(); const b = r && [...r.querySelectorAll('[data-demander]')].find(x => x.textContent.startsWith(lb)); if (b) b.click(); }, [re.source, libelle]);
+      await page.waitForFunction(n => document.querySelectorAll('#blueIle .blue-rep').length > n && !document.getElementById('blueQ').disabled, n, { timeout: 8000 }).catch(() => {});
+      await attendre(700);
+      const carte = (await reps()).pop() || '';
+      return { carte: carte, apres: await confirmer() };
+    };
+    const toutAnnuler = () => page.evaluate(async () => { for (const x of await window.bureau.rappels.lister()) await window.bureau.rappels.annuler(x.id); });
+    const reportsEau = await gestesDe(/^Rappel : boire de l'eau/), uneHeure = await reporter(/^Rappel : boire de l'eau/, 'Dans une heure'), reporte = lesRappels();
+    chk(reportsEau.map(g => g[0]).join('|') === 'Dans 10 minutes|Dans une heure|Demain à 9h' && reportsEau[1][1] === 'Rappelle-moi dans une heure de boire de l\'eau' && /^Rappelle-moi demain à 9h de boire de l'eau$/.test(reportsEau[2][1])
+      && /Je programme ce rappel \?/.test(uneHeure.carte) && reporte.length === 1 && reporte[0].texte === 'boire de l\'eau' && Math.abs(reporte[0].quand - (Date.now() + 36e5)) < 12e4 && /C'est noté/.test(uneHeure.apres),
+      'sous le rappel dit : « Dans 10 minutes », « Dans une heure », « Demain à 9h » ; « Dans une heure » passe par la carte du rappel, puis il revient dans une heure', { reportsEau, uneHeure, reporte });
+    await toutAnnuler();
+    /* les rappels manqués au démarrage se reportent ensemble : une carte, une ligne par rappel */
+    const reportsAbsence = await gestesDe(/^Pendant votre absence : arroser/), dix = await reporter(/^Pendant votre absence : arroser/, 'Dans 10 minutes'), reportes = lesRappels();
+    chk(reportsAbsence.length === 3 && reportsAbsence[0][1] === 'Rappelle-moi dans 10 minutes : arroser les plantes ; appeler le garage' && /Je programme ces 2 rappels/.test(dix.carte)
+      && reportes.map(x => x.texte).sort().join('|') === 'appeler le garage|arroser les plantes' && reportes.every(x => Math.abs(x.quand - (Date.now() + 6e5)) < 12e4) && /je vous les rappelle/.test(dix.apres),
+      'les rappels manqués se reportent ensemble : « Dans 10 minutes », une carte avec une ligne pour chacun, puis chacun revient dans 10 minutes', { reportsAbsence, dix, reportes });
+    await toutAnnuler();
+    /* le rappel dit est à la personne : la question suivante part vers l'IA sans lui (D7), ni ses reports */
     const avantQuestion = recus.length; r = await dire('Quelle est la capitale du Pérou ?');
     const parti = recus.slice(avantQuestion).join('\n');
-    chk(recus.length > avantQuestion && !/boire/.test(parti), 'le rappel dit reste sur le poste : la question suivante part vers l\'IA sans lui', { appels: recus.length - avantQuestion, fuite: /boire/.test(parti), r });
+    chk(recus.length > avantQuestion && !/boire|arroser|garage/.test(parti), 'le rappel dit reste sur le poste : la question suivante part vers l\'IA sans lui', { appels: recus.length - avantQuestion, fuite: /boire|arroser|garage/.test(parti), r });
 
     console.log('═══ LES RAPPELS QUI REVIENNENT, ET LEUR LISTE (D8)');
     const lireRappels = () => JSON.parse(fs.readFileSync(path.join(donnees, 'rappels.json'), 'utf8'));
@@ -301,6 +346,30 @@ const action = (k, nom, entree) => ({ type: 'tool_use', id: 'toolu_' + k, name: 
     r = await dire('Annule le rappel'); r = await confirmer();
     chk(!!rep && !lireRappels().some(x => x.id === rep.id), 'annulé, il ne revient plus', { r, reste: lireRappels() });
 
+    console.log('═══ APRÈS UNE VEILLE');
+    /* une veille d'une heure : l'horloge avance, les minuteurs de ces rappels n'ont pas compté ce temps (sous Linux et
+       macOS) ; au réveil, ce qui est dû sonne, plusieurs rappels manqués ensemble */
+    await ditEnEntier(/Rappel : faire le point/);
+    const programmerRappels = textes => page.evaluate(async l => { const ids = []; for (const [texte, dans] of l) ids.push((await window.bureau.rappels.programmer({ quand: Date.now() + dans, texte: texte })).id); return ids; }, textes);
+    const idsVeille = await programmerRappels([['fermer les volets', 30 * 6e4], ['sortir le chien', 45 * 6e4]]);
+    const reveil = await app.evaluate(({ powerMonitor }, ids) => {
+      const e = global.blueEtat; if (!e.dormir || !e.notifications) return null;
+      const n = e.notifications.length, endormis = e.dormir(ids, 36e5); powerMonitor.emit('resume');
+      return { endormis: endormis, notes: e.notifications.slice(n).map(x => x.corps) };
+    }, idsVeille);
+    await ditEnEntier(/^Pendant votre absence : fermer les volets/);
+    const ditReveil = (await reps()).filter(t => /fermer les volets|sortir le chien/.test(t));
+    chk(reveil && reveil.endormis === 2 && reveil.notes.length === 1 && reveil.notes[0] === 'Pendant votre absence : fermer les volets ; sortir le chien' && ditReveil.length === 1 && /^Pendant votre absence : fermer les volets, (hier )?à \d\d:\d\d ; sortir le chien, (hier )?à \d\d:\d\d\./.test(ditReveil[0]) && !lireRappels().length,
+      'au réveil de l\'ordinateur, ce qui est dû pendant la veille sonne aussitôt : deux rappels manqués, une seule notification et un seul signal', { reveil, ditReveil, reste: lireRappels() });
+    /* sans réveil signalé par le système : l'heure revue toutes les 30 s (3 s en essai) fait sonner ce qu'un minuteur
+       endormi a manqué */
+    const nLinge = (await notes()).length, idsLinge = await programmerRappels([['rentrer le linge', 20 * 6e4]]);
+    const endormiLinge = await app.evaluate((e, ids) => global.blueEtat.dormir ? global.blueEtat.dormir(ids, 36e5) : 0, idsLinge);
+    await ditEnEntier(/^Rappel : rentrer le linge/);
+    const ditLinge = (await reps()).filter(t => /rentrer le linge/.test(t)), notesLinge = (await notes()).slice(nLinge).map(x => x.corps);
+    chk(endormiLinge === 1 && ditLinge.length === 1 && /^Rappel : rentrer le linge \(c'était pendant mon absence\)\./.test(ditLinge[0]) && notesLinge.join('|') === '(en retard) rentrer le linge' && !lireRappels().length,
+      'sans réveil signalé, la vérification de l\'heure fait sonner ce qu\'un minuteur endormi a manqué (en retard, dit comme tel)', { endormiLinge, ditLinge, notesLinge, reste: lireRappels() });
+
     console.log('═══ LA CONCENTRATION (D8)');
     const discretDe = () => page.evaluate(() => ({ discret: typeof window.blue.discret === 'function' ? window.blue.discret() : null, mode: window.blue.ile.mode }));
     r = await dire('Concentre-moi 25 minutes'); await attendre(3500);
@@ -313,11 +382,26 @@ const action = (k, nom, entree) => ({ type: 'tool_use', id: 'toolu_' + k, name: 
     /* un signal pendant la concentration attend ; à la fin, il félicite, puis le dit */
     await page.evaluate(() => { window.blue.fermer(); window.blue.signaler('Un message gardé pendant la concentration.'); }); await attendre(2500);
     const garde = await page.evaluate(() => [...document.querySelectorAll('#blueIle .blue-rep')].some(x => /gardé pendant la concentration/.test(x.textContent)));
+    /* deux rappels sonnent pendant la concentration : leurs notifications partent à l'heure, Blue les garde ; un clic
+       sur l'une l'ouvre et la dit tout de suite, toujours discret */
+    const nConc = (await notes()).length, idsConc = await programmerRappels([['arroser le basilic', 6e4], ['relire la lettre', 6e4]]);
+    for (const id of idsConc) await app.evaluate((e, id) => global.blueEtat.declencher(id), id);
+    await attendre(1500);
+    const notesConc = (await notes()).slice(nConc), gardesConc = (await reps()).filter(t => /arroser le basilic|relire la lettre/.test(t)).length;
+    const clicConc = await app.evaluate((e, id) => !!(global.blueEtat.cliquer && global.blueEtat.cliquer(id)), (notesConc.find(x => x.corps === 'arroser le basilic') || {}).id || '');
+    await ditEnEntier(/^Rappel : arroser le basilic/);
+    const surClic = await page.evaluate(() => { const l = [...document.querySelectorAll('#blueIle .blue-rep')], r = l.filter(x => /^Rappel : arroser le basilic/.test(x.textContent)).pop(); return { mode: window.blue.ile.mode, discret: window.blue.discret(), dit: r ? r.textContent : '', gestes: r ? r.querySelectorAll('[data-demander]').length : 0, lettre: l.some(x => /relire la lettre/.test(x.textContent)), garde: l.some(x => /gardé pendant la concentration/.test(x.textContent)) }; });
+    chk(notesConc.length === 2 && notesConc.map(x => x.corps).sort().join('|') === 'arroser le basilic|relire la lettre' && !gardesConc && clicConc && surClic.mode === 'expanded' && surClic.discret === true && /^Rappel : arroser le basilic\./.test(surClic.dit) && surClic.gestes === 3 && !surClic.lettre && !surClic.garde,
+      'pendant la concentration, les notifications des rappels partent à l\'heure et Blue les garde ; un clic sur l\'une l\'ouvre sur ce rappel, dit tout de suite avec ses reports, toujours discret', { notesConc, gardesConc, clicConc, surClic });
+    await page.evaluate(() => window.blue.fermer()); await attendre(600);
     const finie = await app.evaluate((e, id) => !!(global.blueEtat.declencher && global.blueEtat.declencher(id)), conc[0] ? conc[0].id : '');
     await page.waitForFunction(() => [...document.querySelectorAll('#blueIle .blue-rep')].some(x => /gardé pendant la concentration/.test(x.textContent)), null, { timeout: 10000 }).catch(() => {});
-    const fin = await page.evaluate(() => { const l = [...document.querySelectorAll('#blueIle .blue-rep')].map(x => x.textContent); return { bravo: l.findIndex(t => /^Bravo : 25 minutes de concentration/.test(t)), garde: l.findIndex(t => /gardé pendant la concentration/.test(t)), encore: [...document.querySelectorAll('#blueIle [data-demander]')].map(b => b.dataset.demander).pop() || '' }; });
+    const fin = await page.evaluate(() => { const l = [...document.querySelectorAll('#blueIle .blue-rep')], bravo = l.find(x => /^Bravo : 25 minutes de concentration/.test(x.textContent)); return { bravo: l.findIndex(x => x === bravo), garde: l.findIndex(x => /gardé pendant la concentration/.test(x.textContent)), encore: bravo ? [...bravo.querySelectorAll('[data-demander]')].map(b => b.dataset.demander).pop() || '' : '' }; });
     const apresConc = await discretDe();
     chk(!garde && finie && fin.bravo >= 0 && fin.garde > fin.bravo && /Concentre-moi 25 minutes/.test(fin.encore) && apresConc.discret === false && apresConc.mode === 'expanded' && !lireRappels().some(x => x.type === 'concentration'), 'à la fin, il sort et félicite (« Encore 25 minutes » à portée de clic), puis dit ce qui attendait', { garde, finie, fin, apresConc });
+    await ditEnEntier(/^Rappel : relire la lettre/);
+    const finRappels = await page.evaluate(() => { const l = [...document.querySelectorAll('#blueIle .blue-rep')].map(x => x.textContent); return { bravo: l.findIndex(t => /^Bravo : 25 minutes/.test(t)), lettre: l.findIndex(t => /^Rappel : relire la lettre/.test(t)), basilic: l.filter(t => /^Rappel : arroser le basilic/.test(t)).length, basilicAvant: l.findIndex(t => /^Rappel : arroser le basilic/.test(t)) }; });
+    chk(finRappels.bravo >= 0 && finRappels.lettre > finRappels.bravo && finRappels.basilic === 1 && finRappels.basilicAvant >= 0 && finRappels.basilicAvant < finRappels.bravo, 'à la fin, le rappel gardé vient après les félicitations ; celui dit au clic, pendant la concentration, ne revient pas', finRappels);
     r = await dire('Concentre-moi 10 minutes'); await attendre(3000);
     await page.evaluate(() => window.blue.ouvrir()); await attendre(600);
     r = await dire('Arrête la concentration');
@@ -383,6 +467,50 @@ const action = (k, nom, entree) => ({ type: 'tool_use', id: 'toolu_' + k, name: 
       const absent = await dire('Qu\'est-ce que j\'ai demain ?');
       reglage();
       chk(/18:00 à 19:00, Cours de piano/.test(perso) && !/Réunion/.test(perso) && /Je ne trouve aucun agenda/.test(absent), 'un agenda donné dans les réglages (« agenda ») remplace ceux de Documents ; introuvable, il le dit', { perso, absent });
+    }
+
+    console.log('═══ L\'AGENDA QUI PRÉVIENT');
+    {
+      /* des agendas à part, donnés dans les réglages le temps de ces essais seulement : aucun autre rendez-vous d'essai
+         ne tombe près de l'heure de la suite (ceux de Documents sont demain) */
+      const p2 = n => String(n).padStart(2, '0'), jourDe = ms => { const d = new Date(ms); return d.getFullYear() + p2(d.getMonth() + 1) + p2(d.getDate()); };
+      const local = ms => { const d = new Date(ms); return jourDe(ms) + 'T' + p2(d.getHours()) + p2(d.getMinutes()) + '00'; };
+      const ics = (nom, evts) => { const f = path.join(tmp, nom); fs.writeFileSync(f, ['BEGIN:VCALENDAR', 'VERSION:2.0'].concat(...evts.map(e => ['BEGIN:VEVENT'].concat(e, ['END:VEVENT'])), ['END:VCALENDAR']).join('\r\n')); return f; };
+      const verifier = () => app.evaluate(() => !!(global.blueEtat.verifier && (global.blueEtat.verifier(), true)));
+      const t0 = Date.now();
+      /* dans 12 minutes, un rendez-vous ; aujourd'hui, une journée entière ; dans 50 minutes, un autre, trop loin encore */
+      const demain = (d => new Date(d.getFullYear(), d.getMonth(), d.getDate() + 1).getTime())(new Date(t0));
+      const alerte = ics('alerte.ics', [['UID:v1', 'DTSTART:' + local(t0 + 12 * 6e4), 'DTEND:' + local(t0 + 42 * 6e4), 'SUMMARY:Point avec Lou', 'LOCATION:Salle C'],
+        ['UID:v2', 'DTSTART;VALUE=DATE:' + jourDe(t0), 'DTEND;VALUE=DATE:' + jourDe(demain), 'SUMMARY:Journée sans réunion'],
+        ['UID:v3', 'DTSTART:' + local(t0 + 50 * 6e4), 'SUMMARY:Revue du soir']]);
+      const avantAlerte = recus.length, nAlerte = (await notes()).length;
+      reglage({ agenda: [alerte], prevenir: 15 });
+      await verifier(); await ditEnEntier(/Point avec Lou/);
+      /* une seconde vérification ne le redit pas */
+      await verifier(); await attendre(600);
+      const notesAlerte = (await notes()).slice(nAlerte).map(x => x.corps), ditsAlerte = (await reps()).filter(t => /Point avec Lou|Journée sans réunion|Revue du soir/.test(t));
+      chk(notesAlerte.length === 1 && /^Dans 1[12] minutes : Point avec Lou à \d\d:\d\d, Salle C$/.test(notesAlerte[0]) && ditsAlerte.length === 1 && /^Dans 1[12] minutes : Point avec Lou, à \d\d:\d\d \(Salle C\)\.$/.test(ditsAlerte[0]) && recus.length === avantAlerte,
+        '« prevenir » : quinze minutes avant au plus, une notification et Blue qui le dit, une seule fois ; ni une journée entière, ni un rendez-vous plus lointain ; rien ne part vers l\'IA', { notesAlerte, ditsAlerte, envois: recus.length - avantAlerte });
+      const avantQ = recus.length; await dire('Quelle est la capitale du Pérou ?');
+      const partiAlerte = recus.slice(avantQ).join('\n');
+      chk(ditsAlerte.length === 1 && recus.length > avantQ && !/Point avec Lou|Salle C/.test(partiAlerte), 'ce que l\'agenda vient dire reste sur le poste : la question suivante part vers l\'IA sans lui', { dit: ditsAlerte.length, appels: recus.length - avantQ, fuite: /Point avec Lou|Salle C/.test(partiAlerte) });
+      /* 0 : il ne prévient pas ; sans la clé : dix minutes avant */
+      const cafe = ics('cafe.ics', [['UID:k1', 'DTSTART:' + local(Date.now() + 6 * 6e4), 'SUMMARY:Café avec Sam']]), nCafe = (await notes()).length;
+      reglage({ agenda: [cafe], prevenir: 0 }); await verifier(); await attendre(800);
+      const sansAlerte = (await notes()).slice(nCafe).length + (await reps()).filter(t => /Café avec Sam/.test(t)).length;
+      reglage({ agenda: [cafe] }); await verifier(); await ditEnEntier(/Café avec Sam/);
+      const parDefaut = (await notes()).slice(nCafe).map(x => x.corps);
+      chk(sansAlerte === 0 && parDefaut.length === 1 && /^Dans [56] minutes : Café avec Sam à \d\d:\d\d$/.test(parDefaut[0]), '« prevenir » à 0 : rien ; sans la clé, il prévient dix minutes avant', { sansAlerte, parDefaut });
+      /* pendant une concentration : la notification part à l'heure, Blue le dit à la fin */
+      r = await dire('Concentre-moi 5 minutes'); await attendre(3000);
+      const visio = ics('visio.ics', [['UID:i1', 'DTSTART:' + local(Date.now() + 9 * 6e4), 'SUMMARY:Visio avec Inès']]), nVisio = (await notes()).length;
+      reglage({ agenda: [visio], prevenir: 15 }); await verifier(); await attendre(1500);
+      const notesVisio = (await notes()).slice(nVisio).map(x => x.corps), pendantVisio = (await reps()).filter(t => /Visio avec Inès/.test(t)).length, discretVisio = await discretDe();
+      await page.evaluate(() => window.blue.ouvrir()); await attendre(600);
+      await dire('Arrête la concentration'); await ditEnEntier(/Visio avec Inès/);
+      const apresVisio = await reps(), arretVisio = apresVisio.findIndex(t => /j'arrête la concentration/.test(t)), ditVisio = apresVisio.findIndex(t => /^Dans [89] minutes : Visio avec Inès/.test(t));
+      chk(discretVisio.discret === true && notesVisio.length === 1 && /Visio avec Inès/.test(notesVisio[0]) && !pendantVisio && arretVisio >= 0 && ditVisio > arretVisio, 'pendant une concentration, seule la notification part à l\'heure ; Blue le dit quand elle s\'arrête', { discretVisio, notesVisio, pendantVisio, arretVisio, ditVisio });
+      reglage();
     }
 
     console.log('═══ LES APPLICATIONS PERMISES');
@@ -490,12 +618,20 @@ const action = (k, nom, entree) => ({ type: 'tool_use', id: 'toolu_' + k, name: 
       const ok2 = await page.waitForSelector('#blueIle .blue-log > div:last-child .blue-carte [data-ok]', { timeout: 8000 }).catch(() => null);
       if (ok2) await ok2.evaluate(b => b.click());
       await new Promise(r => setTimeout(r, 2500));
+      /* un rappel sonne pendant la tâche : l'écran part vers Claude, la notification ne dit pas ce qu'elle annonce */
+      const nTache = (await notes()).length, idsTache = await programmerRappels([['poster le colis', 6e4]]);
+      await app.evaluate((e, id) => global.blueEtat.declencher(id), idsTache[0]); await attendre(600);
+      const notesTache = (await notes()).slice(nTache).map(x => x.corps), pendantTache = (await reps()).filter(t => /poster le colis/.test(t)).length;
       if (REEL && aide) await aide.envoyer({ f: 'bouger', x: 900, y: 300 }).catch(() => {});
       else await page.evaluate(() => window.bureau.pilote && window.bureau.pilote.arreter()).catch(() => {});
       await page.waitForFunction(() => [...document.querySelectorAll('#blueIle .blue-rep')].some(x => /Vous avez repris la main/.test(x.textContent)), null, { timeout: 10000 }).catch(() => {});
       const arret = await app.evaluate(() => global.blueEtat.pilote ? { arrets: global.blueEtat.pilote.arrets.slice(), halo: global.blueEtat.pilote.halo } : { arrets: [], halo: null });
-      const finArret = await page.evaluate(() => ([...document.querySelectorAll('#blueIle .blue-rep')].pop() || {}).textContent || '');
+      const finArret = await page.evaluate(() => { const l = [...document.querySelectorAll('#blueIle .blue-rep')].map(x => x.textContent); return l.find(t => /Vous avez repris la main/.test(t)) || l.pop() || ''; });
       chk(/Vous avez repris la main/.test(finArret) && arret.arrets.pop() === (REEL ? 'souris' : 'arreter') && arret.halo === false && claude.requetes.length === avantArret + 1, REEL ? 'la souris bougée par la personne reprend la main : la tâche s\'arrête aussitôt, sans attendre la fin de l\'action' : '« Arrêter » reprend la main : la tâche s\'arrête', { finArret, arret });
+      await ditEnEntier(/^Rappel : poster le colis/);
+      const apresTache = await reps(), reprisT = apresTache.findIndex(t => /Vous avez repris la main/.test(t)), colisT = apresTache.findIndex(t => /^Rappel : poster le colis\./.test(t));
+      chk(notesTache.length === 1 && notesTache[0] === 'Un rappel : cliquez pour le voir (la tâche s\'arrêtera).' && !pendantTache && reprisT >= 0 && colisT > reprisT && !claude.requetes.some(q => /poster le colis/.test(JSON.stringify(q.corps))),
+        'un rappel pendant un pilotage : la notification part à l\'heure sans dire ce qu\'elle annonce (l\'écran part vers Claude), et Blue le dit à la fin de la tâche', { notesTache, pendantTache, reprisT, colisT });
       /* une adresse de service en http hors du poste est refusée */
       reglage({ pilote: { url: 'http://claude.exemple' } });
       r = await dire('Prends la main et remplis le formulaire de la fenêtre d\'essai');

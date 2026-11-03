@@ -15,10 +15,13 @@
      corbeille, jamais un effacement ; une modification garde l'ancienne
      version (versions/) ; lire : 200 Ko de texte au plus ;
    - les rappels : gardés dans rappels.json, une notification du système à
-     l'heure (même Blue caché), puis Blue le dit.
+     l'heure (même Blue caché), puis Blue le dit, quand la page écoute ; l'heure
+     est revue toutes les 30 s et au réveil de l'ordinateur ; un clic sur la
+     notification ouvre Blue sur ce rappel ;
    - l'agenda : les fichiers .ics de la configuration (« agenda »), ou ceux
      posés dans un dossier permis, lus ici (agenda.cjs) ; la page ne reçoit
-     que les événements d'une période (62 jours au plus) ;
+     que les événements d'une période (62 jours au plus) ; Blue prévient avant
+     chaque rendez-vous (« prevenir », en minutes) ;
    - les applications : seulement celles de la configuration (« applications »),
      lancées ici sans shell ; la page n'envoie que leur numéro et leur nom ;
    - le pilotage (Claude voit l'écran et agit, ecran.cjs et pilote.cjs) : une
@@ -37,13 +40,17 @@
    (menu de l'icône, « Réglages… ») : racines, destinations ({ libelle, cible :
    une adresse ou une application, description, mots }), applications ({ nom,
    mots, lancer : ce que le système sait ouvrir, ou commande et arguments }),
-   agenda (des chemins de fichiers .ics), pilote ({ url : un service
-   compatible avec l'API de Claude, modele, effort }), raccourci, demarrage.
+   agenda (des chemins de fichiers .ics), prevenir (combien de minutes avant
+   un rendez-vous Blue prévient : 10 par défaut, 0 pour ne pas prévenir), pilote
+   ({ url : un service compatible avec l'API de Claude, modele, effort }),
+   raccourci, demarrage.
    Pour les essais : BLUE_BUREAU_DONNEES (un autre dossier de données),
    BLUE_BUREAU_RACINES (des dossiers permis, séparés par des virgules),
    BLUE_BUREAU_ESSAI=1 (rien ne s'ouvre vraiment : c'est noté dans blueEtat ;
-   les entrées du pilotage sont notées aussi, sauf avec BLUE_BUREAU_PILOTE=reel). */
-const { app, BrowserWindow, screen, ipcMain, shell, Notification, Tray, Menu, globalShortcut, nativeImage, clipboard, protocol } = require('electron');
+   les entrées du pilotage sont notées aussi, sauf avec BLUE_BUREAU_PILOTE=reel),
+   et, en essai seulement, BLUE_BUREAU_HORLOGE (la période de la vérification de
+   l'heure, en millisecondes, 30 000 sinon). */
+const { app, BrowserWindow, screen, ipcMain, shell, Notification, Tray, Menu, globalShortcut, nativeImage, clipboard, protocol, powerMonitor } = require('electron');
 const path = require('path');
 const fs = require('fs');
 const os = require('os');
@@ -85,9 +92,18 @@ const servir = req => new Promise(ok => {
 });
 
 /* l'état, lisible par les essais (blueEtat) */
-const etat = global.blueEtat = { traverse: true, ouverts: [], lances: [], sonnes: [], raccourci: false, pilote: { taches: [], entrees: [], halo: false, arrets: [] } };
-/* en essai seulement : faire sonner un rappel tout de suite, sans attendre son heure */
-if (ESSAI) etat.declencher = id => { const r = rappels.find(x => x.id === id); if (r) { clearTimeout(minuteries.get(id)); sonner(r); } return !!r; };
+const etat = global.blueEtat = { traverse: true, ouverts: [], lances: [], sonnes: [], notifications: [], raccourci: false, pilote: { taches: [], entrees: [], halo: false, arrets: [] } };
+if (ESSAI) {
+  /* en essai seulement : faire sonner un rappel tout de suite, sans attendre son heure */
+  etat.declencher = id => { const r = rappels.find(x => x.id === id); if (r) { clearTimeout(minuteries.get(id)); sonner(r); } return !!r; };
+  /* cliquer une notification (la vraie, si le système en montre ; sinon ce que son clic ferait) */
+  etat.cliquer = id => { const x = NOTIFS.get(id); if (!x) return false; if (x.n) x.n.emit('click'); else x.clic(); return true; };
+  /* une veille : l'horloge avance de `ms` sans que les minuteurs de ces rappels ne passent (sous Linux et macOS, ils
+     ne comptent pas le temps où l'ordinateur dort) */
+  etat.dormir = (ids, ms) => { const l = rappels.filter(r => ids.includes(r.id)); l.forEach(r => { clearTimeout(minuteries.get(r.id)); minuteries.delete(r.id); r.quand -= ms; }); return l.length; };
+  /* la vérification de l'heure, tout de suite */
+  etat.verifier = () => aLHeure();
+}
 
 /* ---- la configuration ---- */
 const DONNEES = () => app.getPath('userData');
@@ -103,7 +119,7 @@ const APPLICATIONS = {
   linux: [['Calculatrice', 'calculatrice calculette', 'gnome-calculator'], ['Éditeur de texte', 'editeur', 'gnome-text-editor'], ['Gestionnaire de fichiers', 'explorateur gestionnaire', 'nautilus'], ['Firefox', 'firefox', 'firefox'], ['LibreOffice Writer', 'writer', 'libreoffice --writer'], ['LibreOffice Calc', 'tableur', 'libreoffice --calc']]
 };
 function config() {
-  const defaut = { racines: [app.getPath('documents')], destinations: [], applications: (APPLICATIONS[process.platform] || []).map(([nom, mots, lancer]) => ({ nom, mots, lancer })), agenda: [], raccourci: 'CommandOrControl+Alt+B', demarrage: false };
+  const defaut = { racines: [app.getPath('documents')], destinations: [], applications: (APPLICATIONS[process.platform] || []).map(([nom, mots, lancer]) => ({ nom, mots, lancer })), agenda: [], prevenir: 10, raccourci: 'CommandOrControl+Alt+B', demarrage: false };
   if (!fs.existsSync(F_CONFIG())) ecrireJson(F_CONFIG(), defaut);
   const c = Object.assign({}, defaut, lireJson(F_CONFIG(), {}));
   if (process.env.BLUE_BUREAU_RACINES) c.racines = process.env.BLUE_BUREAU_RACINES.split(',').map(x => x.trim()).filter(Boolean);
@@ -111,6 +127,9 @@ function config() {
   c.destinations = (Array.isArray(c.destinations) ? c.destinations : []).filter(d => d && d.libelle && d.cible).map(d => ({ libelle: String(d.libelle), cible: String(d.cible), description: d.description ? String(d.description) : '', mots: d.mots ? String(d.mots) : '' }));
   c.applications = (Array.isArray(c.applications) ? c.applications : []).filter(a => a && a.nom && (a.lancer || a.commande)).slice(0, 50).map(a => ({ nom: String(a.nom), mots: a.mots ? String(a.mots) : '', lancer: a.lancer ? String(a.lancer) : '', commande: a.commande ? String(a.commande) : '', arguments: Array.isArray(a.arguments) ? a.arguments.map(String) : [] }));
   c.agenda = (Array.isArray(c.agenda) ? c.agenda : c.agenda ? [c.agenda] : []).map(f => path.resolve(String(f).replace(/^~(?=$|[\\/])/, os.homedir()))).filter(f => /\.ics$/i.test(f)).slice(0, 10);
+  /* en minutes, de 0 (ne pas prévenir) à 240 ; false vaut 0 ; true, vide ou une valeur illisible, le défaut */
+  const p = c.prevenir === false ? 0 : c.prevenir === true || c.prevenir == null || c.prevenir === '' ? 10 : Math.round(+c.prevenir);
+  c.prevenir = Number.isFinite(p) && p >= 0 ? Math.min(240, p) : 10;
   return c;
 }
 
@@ -137,9 +156,12 @@ function creer() {
   /* aucune permission du navigateur : ni notification de page, ni micro, ni caméra, ni position */
   win.webContents.session.setPermissionRequestHandler((wc, permission, ok) => ok(false));
   win.webContents.session.setPermissionCheckHandler(() => false);
+  /* une page qui se recharge n'écoute plus : ce qui sonne attend qu'elle le redise (rappels:ecoute) */
+  win.webContents.on('did-start-loading', () => { ecoute = false; });
+  win.webContents.on('render-process-gone', () => { ecoute = false; });
   win.loadURL(PAGE);
   win.once('ready-to-show', () => win.showInactive());
-  win.on('closed', () => { win = null; });
+  win.on('closed', () => { win = null; ecoute = false; });
 }
 /* le curseur, lu ici (la fenêtre que les clics traversent ne le reçoit pas) */
 let dernier = '';
@@ -242,9 +264,8 @@ function sourcesAgenda() {
   const l = []; c.racines.forEach(r => { try { fs.readdirSync(r).filter(n => /\.ics$/i.test(n)).slice(0, 10).forEach(n => l.push(path.join(r, n))); } catch (e) { } });
   return l.slice(0, 10);
 }
-repondre('agenda:lire', (e, de, a) => {
-  de = Number(de); a = Number(a);
-  if (!isFinite(de) || !isFinite(a) || a <= de || a - de > 62 * 864e5) throw new Error('période refusée');
+/* les événements de [de, a[, de tous les agendas, triés (la journée entière avant les heures du même instant) */
+function evenements(de, a) {
   const l = []; let lus = 0;
   for (const f of sourcesAgenda()) {
     try {
@@ -254,7 +275,13 @@ repondre('agenda:lire', (e, de, a) => {
       lus++; l.push(...agenda.entre(x.e, de, a));
     } catch (x) { }
   }
-  return { sources: lus, evenements: l.sort((x, y) => x.debut - y.debut || (y.journee - x.journee)).slice(0, 300) };
+  return { sources: lus, evenements: l.sort((x, y) => x.debut - y.debut || (y.journee - x.journee)) };
+}
+repondre('agenda:lire', (e, de, a) => {
+  de = Number(de); a = Number(a);
+  if (!isFinite(de) || !isFinite(a) || a <= de || a - de > 62 * 864e5) throw new Error('période refusée');
+  const r = evenements(de, a);
+  return { sources: r.sources, evenements: r.evenements.slice(0, 300) };
 });
 
 /* ---- le pilotage : Claude voit l'écran et agit ----
@@ -479,10 +506,17 @@ repondre('depot:ouvrir', (e, abs) => { if (typeof abs !== 'string' || !path.isAb
    après sa notification, il reste, pour la prochaine fois. Manqué pendant que
    l'ordinateur dormait, il sonne une fois en retard, puis reprend son rythme.
    La fin d'une concentration (D8) est un rappel aussi : `type` « concentration »,
-   `duree` en minutes (de 1 à 240), sans répétition. */
+   `duree` en minutes (de 1 à 240), sans répétition.
+   Ce qui sonne avant que la page écoute (au démarrage : un rappel manqué) attend
+   ici, et lui est donné quand elle le dit (rappels:ecoute, après Blue.monter).
+   Un minuteur ne compte pas le temps où l'ordinateur dort (sous Linux et macOS,
+   il sonnerait des heures en retard) : l'heure est revue toutes les 30 s et au
+   réveil (powerMonitor « resume »). Plusieurs rappels manqués d'un coup font une
+   seule notification et un seul signal (« Pendant votre absence : … »). */
 const F_RAPPELS = () => path.join(DONNEES(), 'rappels.json');
 let rappels = [];
 const minuteries = new Map();
+const HORLOGE = ESSAI && +process.env.BLUE_BUREAU_HORLOGE >= 500 ? +process.env.BLUE_BUREAU_HORLOGE : 30000;
 const repeteValide = x => !!x && Array.isArray(x.jours) && x.jours.length >= 1 && x.jours.length <= 7 && x.jours.every(j => Number.isInteger(j) && j >= 0 && j <= 6) && new Set(x.jours).size === x.jours.length && Number.isInteger(x.h) && x.h >= 0 && x.h < 24 && Number.isInteger(x.m) && x.m >= 0 && x.m < 60;
 /* la prochaine fois après `apres` : le premier des jours voulus, à l'heure dite (l'heure locale, changement d'heure compris) */
 function prochaine(x, apres) {
@@ -490,19 +524,93 @@ function prochaine(x, apres) {
   for (let i = 0; i < 9; i++) { if (x.jours.includes(d.getDay()) && d.getTime() > apres) return d.getTime(); d.setDate(d.getDate() + 1); d.setHours(x.h, x.m, 0, 0); }
   return null;
 }
+/* à son heure, la vérification de l'heure le fait sonner (avec ceux qu'elle trouve dus en même temps) */
 function planifier(r) {
   clearTimeout(minuteries.get(r.id));
   const d = Math.min(Math.max(0, r.quand - Date.now()), 2147483647);
-  minuteries.set(r.id, setTimeout(() => (r.quand - Date.now() > 1000 ? planifier(r) : sonner(r)), d));
+  minuteries.set(r.id, setTimeout(() => (r.quand - Date.now() > 1000 ? planifier(r) : aLHeure()), d));
+}
+/* ce qui va à la page attend qu'elle écoute (50 messages au plus) */
+let ecoute = false;
+const aDonner = [];
+function versPage(canal, d) {
+  if (win && ecoute) { win.webContents.send(canal, d); return; }
+  aDonner.push([canal, d]); if (aDonner.length > 50) aDonner.shift();
+}
+repondre('rappels:ecoute', () => { ecoute = true; aDonner.splice(0).forEach(([c, d]) => win.webContents.send(c, d)); return true; });
+/* la notification du système, gardée : sans référence, le ramasse-miettes l'emporte, et son clic avec ; le clic ouvre
+   Blue sur ce qu'elle annonce. Pendant un pilotage, l'écran part vers Claude dans les captures : elle ne dit pas ce
+   qu'elle annonce (`masquee`), Blue le dira. */
+const NOTIFS = new Map(); let nNotifs = 0;
+function notifier(corps, masquee) {
+  const id = 'n' + (++nNotifs), dit = String(tache && masquee ? masquee : corps).slice(0, 300);
+  const clic = () => { montrer(); versPage('rappel:montrer', id); };
+  let n = null;
+  if (Notification.isSupported()) { n = new Notification({ title: 'Blue', body: dit, silent: false }); n.on('click', clic); n.show(); }
+  NOTIFS.set(id, { n: n, clic: clic }); while (NOTIFS.size > 20) NOTIFS.delete(NOTIFS.keys().next().value);
+  etat.notifications.push({ id: id, corps: dit }); if (etat.notifications.length > 100) etat.notifications.shift();
+  return id;
+}
+const PENDANT_TACHE = ' : cliquez pour le voir (la tâche s\'arrêtera).';
+/* après sa notification, un rappel qui revient attend sa prochaine fois ; un autre est retiré */
+function avancer(r) {
+  clearTimeout(minuteries.get(r.id)); minuteries.delete(r.id);
+  if (r.repete) { r.quand = prochaine(r.repete, Math.max(Date.now(), r.quand) + 1000); planifier(r); }
+  else rappels = rappels.filter(x => x.id !== r.id);
 }
 function sonner(r) {
-  const retard = Date.now() - r.quand > 60000;
-  minuteries.delete(r.id);
-  if (r.repete) { r.quand = prochaine(r.repete, Math.max(Date.now(), r.quand) + 1000); ecrireJson(F_RAPPELS(), rappels); planifier(r); }
-  else { rappels = rappels.filter(x => x.id !== r.id); ecrireJson(F_RAPPELS(), rappels); }
-  etat.sonnes.push(r);
-  if (Notification.isSupported()) new Notification({ title: 'Blue', body: (retard ? '(en retard) ' : '') + r.texte, silent: false }).show();
-  if (win) win.webContents.send('rappel', Object.assign({ retard: retard }, r));
+  const retard = Date.now() - r.quand > 60000, sonne = Object.assign({}, r);
+  avancer(r); ecrireJson(F_RAPPELS(), rappels);
+  etat.sonnes.push(sonne);
+  const annonce = notifier((retard ? '(en retard) ' : '') + sonne.texte, sonne.type === 'concentration' ? null : 'Un rappel' + PENDANT_TACHE);
+  versPage('rappel', Object.assign({ retard: retard, annonce: annonce }, sonne));
+}
+/* plusieurs rappels manqués : une notification, et Blue les dit en une fois */
+function sonnerEnsemble(l) {
+  const sonnes = l.map(r => Object.assign({}, r));
+  l.forEach(avancer); ecrireJson(F_RAPPELS(), rappels);
+  etat.sonnes.push(...sonnes);
+  const annonce = notifier('Pendant votre absence : ' + sonnes.map(r => r.texte).join(' ; '), sonnes.length + ' rappels' + PENDANT_TACHE.replace(' le ', ' les '));
+  versPage('rappel', { type: 'absence', annonce: annonce, rappels: sonnes.map(r => ({ id: r.id, quand: r.quand, texte: r.texte })) });
+}
+/* l'heure revue (toutes les 30 s, au réveil, à l'heure d'un rappel) : ce qui est dû sonne, et ce qui est manqué depuis
+   plus d'une minute sonne ensemble s'il y en a plusieurs (la fin d'une concentration garde son message) ; puis
+   l'agenda prévient */
+function aLHeure() {
+  try {
+    const t = Date.now(), dus = rappels.filter(r => r.quand <= t + 1000).sort((a, b) => a.quand - b.quand);
+    const manques = dus.filter(r => r.type !== 'concentration' && t - r.quand > 60000), ensemble = manques.length > 1;
+    if (ensemble) sonnerEnsemble(manques);
+    dus.forEach(r => { if (!(ensemble && manques.includes(r))) sonner(r); });
+  } catch (e) { console.warn('[Blue] rappels :', e.message); }
+  try { prevenir(Date.now()); } catch (e) { console.warn('[Blue] agenda :', e.message); }
+}
+
+/* ---- l'agenda qui prévient ----
+   N minutes avant chaque rendez-vous (« prevenir » dans blue.json : 10 par défaut, 0 pour ne pas prévenir), sauf
+   une journée entière : une notification, et Blue le dit (un signal privé : rien ne part). Pendant une
+   concentration ou un pilotage, la page garde le signal jusqu'à la fin ; la notification part à l'heure. Chaque
+   rendez-vous n'est dit qu'une fois ; à l'ouverture ou au réveil, s'il n'a pas commencé, il l'est en retard. */
+const PREVENUS = new Map(); let prevenirT = 0;
+const hhmm = ms => { const d = new Date(ms); return String(d.getHours()).padStart(2, '0') + ':' + String(d.getMinutes()).padStart(2, '0'); };
+const minutes = n => n + ' minute' + (n > 1 ? 's' : '');
+function prevenir(t) {
+  clearTimeout(prevenirT); prevenirT = 0;
+  const n = config().prevenir; if (!n) return;
+  for (const [k, debut] of PREVENUS) if (debut < t - 864e5) PREVENUS.delete(k);
+  const dus = []; let suivant = Infinity;
+  for (const o of evenements(t, t + (n + 1) * 6e4).evenements) {
+    const k = o.titre + '|' + o.debut;
+    if (o.journee || o.debut <= t || PREVENUS.has(k)) continue;
+    const q = o.debut - n * 6e4;
+    if (q <= t + 1000) { PREVENUS.set(k, o.debut); dus.push(o); } else suivant = Math.min(suivant, q);
+  }
+  /* l'alerte de la minute qui vient, à son heure exacte (la vérification de l'heure ne passe que toutes les 30 s) */
+  if (suivant < Infinity) prevenirT = setTimeout(aLHeure, suivant - t);
+  if (!dus.length) return;
+  const m = minutes(Math.max(1, Math.round((dus[0].debut - t) / 6e4))), dans = 'Dans ' + m + ' : ';
+  const annonce = notifier(dans + dus.map(o => o.titre + ' à ' + hhmm(o.debut) + (o.lieu ? ', ' + o.lieu : '')).join(' ; '), (dus.length > 1 ? 'Des rendez-vous dans ' + m + PENDANT_TACHE.replace(' le ', ' les ') : 'Un rendez-vous dans ' + m + PENDANT_TACHE));
+  versPage('rappel', { type: 'agenda', annonce: annonce, texte: dans + dus.map(o => o.titre + ', à ' + hhmm(o.debut) + (o.lieu ? ' (' + o.lieu + ')' : '')).join(' ; ') + '.' });
 }
 repondre('rappels:programmer', (e, r) => {
   const texte = String(r && r.texte || '').trim(), repete = r && r.repete ? { jours: r.repete.jours, h: r.repete.h, m: r.repete.m } : null;
@@ -556,7 +664,11 @@ else {
     if (process.platform === 'darwin' && app.dock) app.dock.hide();
     /* Windows n'affiche les notifications que d'une application qui porte un identifiant */
     if (process.platform === 'win32') app.setAppUserModelId('fr.blue.bureau');
-    rappels = lireJson(F_RAPPELS(), []).filter(r => r && r.id && r.quand && r.texte && (!r.repete || repeteValide(r.repete))); rappels.forEach(planifier);
+    rappels = lireJson(F_RAPPELS(), []).filter(r => r && r.id && r.quand && r.texte && (!r.repete || repeteValide(r.repete)));
+    /* ce qui a sonné pendant que Blue était fermé sonne maintenant (ensemble, s'il y en a plusieurs) et attend la page */
+    aLHeure(); rappels.forEach(planifier);
+    setInterval(aLHeure, HORLOGE);
+    powerMonitor.on('resume', aLHeure);
     protocol.handle('blue', servir);
     creer();
     try { icone(); } catch (e) { }
