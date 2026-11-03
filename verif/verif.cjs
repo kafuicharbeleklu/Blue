@@ -566,6 +566,65 @@ const chk = (c, lb, d) => { if (c) { ok++; console.log('  ✔ ' + lb); } else { 
     chk(tot === 0 && occupe.length >= 2, 'quand on l\'oublie, il s\'occupe (pétales, nageoire, regard sur la page, petit saut) ; pas avant 20 s', { tot, occupe });
     await oubli.context().close();
 
+    console.log('═══ LES YEUX D\'ABORD, LA TÊTE ENSUITE (I11, horloge simulée)');
+    /* le moteur avance image par image sur une horloge simulée, d'un coup, sans attendre d'image (WebKit en CI en a peu).
+       L'iris est lu là où il est posé : son écart à l'anneau de l'œil gauche, rapporté au rayon de l'iris (55 px sur 59
+       dans une boîte de 183 sur 185, yeux-blue.ps1) ; la tête, dans son yaw ; un clignement, dans l'ouverture des yeux,
+       sans les clignements du hasard */
+    const regard = pg => pg.evaluate(() => {
+      const i = window.blue.ile, e = i.engine, ctx = e.ctx, pose = ctx.drawImage, vrai = performance.now; let h = vrai.call(performance), f = 0; performance.now = () => h;
+      const iris = () => {
+        const v = []; ctx.drawImage = function (im) { if (arguments.length === 5 && im && im.width === 183 && im.height === 185) v.push([].slice.call(arguments, 1)); return pose.apply(this, arguments); };
+        try { e.draw(); } finally { ctx.drawImage = pose; }
+        return v.length >= 2 ? { x: (v[1][0] - v[0][0]) / (v[0][2] * 55 / 183), y: (v[1][1] - v[0][1]) / (v[0][3] * 59 / 185) } : { x: NaN, y: NaN };
+      };
+      /* `pas` : le moteur seul, sa cible posée à la main ; `ile` : l'île lui donne aussi sa cible à chaque image, comme sa boucle */
+      const pas = n => { for (let k = 0; k < n; k++) { h += 1000 / 60; f++; e.update(1 / 60); } };
+      const ile = n => { for (let k = 0; k < n; k++) { h += 1000 / 60; f++; i.regarder(); e.update(1 / 60); } };
+      try {
+        Object.assign(e, { state: 'idle', tristeUntil: 0, dizzyUntil: 0, closedUntil: 0, dotUntil: 0, curieuxUntil: 0, reveilT0: null, open: 1, nextBlink: Infinity, lookY: 0 }); e.tw = {};
+        /* la cible saute d'un bord à l'autre : le chemin fait par l'iris et par la tête en 0,1 s (6 images) */
+        e.lookX = -.8; pas(30); const o0 = iris().x, y0 = e.yaw;
+        e.lookX = .8; pas(6); const o1 = iris().x, y1 = e.yaw;
+        pas(24); const oF = iris().x; pas(150); const yF = e.yaw;
+        const saut = { iris: +((o1 - o0) / (oF - o0)).toFixed(3), tete: +((y1 - y0) / (yF - y0)).toFixed(3) };
+        /* il fixe une cible 8 s, la personne que l'île lui donne à regarder (`face`) : une saccade, c'est l'iris qui repart
+           (plus de 0,005 rayon en une image) alors que la cible ne bouge pas */
+        i.face = Infinity; f = 0; ile(30); const base = iris(), u = [];
+        for (let n = 0; n < 450; n++) { ile(1); u.push(Object.assign(iris(), { f })); }
+        const de = (a, b) => Math.hypot(a.x - b.x, a.y - b.y), elans = [];
+        for (let n = 1; n < u.length; n++) if (de(u[n], u[n - 1]) > .005 && (n < 2 || de(u[n - 1], u[n - 2]) <= .005)) elans.push(n);
+        /* la longueur d'une saccade : de l'iris posé avant à l'iris posé 0,25 s après (celles de la fin, pas encore posées, n'en ont pas) */
+        const saccades = { n: elans.length, intervalles: elans.map((n, j) => u[n].f - (j ? u[elans[j - 1]].f : 1)), sauts: elans.filter(n => n + 15 < u.length).map(n => +de(u[n + 15], u[n - 1]).toFixed(3)), ecartMax: +Math.max(0, ...u.map(p => de(p, base))).toFixed(3) };
+        /* puis 8 s sans cible : il regarde devant lui, par coups d'œil (l'île) ; entre deux, l'iris ne repart pas de lui-même */
+        i.face = 0; let cible = null, depuis = 0, prec = iris(); saccades.coupsDOeil = 0; saccades.sansCible = 0;
+        for (let n = 0; n < 480; n++) {
+          ile(1); const c = e.lookX + ',' + e.lookY, p = iris(); if (c !== cible) { if (cible !== null) saccades.coupsDOeil++; cible = c; depuis = 0; } else depuis++;
+          if (depuis > 18 && de(p, prec) > .005) saccades.sansCible++; prec = p;
+        }
+        /* 80 grands changements de regard (d'un bord à l'autre : plus de la moitié de sa course), puis 40 petits ; entre les
+           deux séries, il revient près du milieu sans compter (du bord au premier petit, c'était encore un grand) */
+        const cligne = (x, n) => { let c = 0; for (let k = 0; k < n; k++) { e.lookX = k % 2 ? x : -x; let m = 1; for (let j = 0; j < 36; j++) { pas(1); m = Math.min(m, e.open); } if (m < .3) c++; } return c; };
+        const grands = cligne(.9, 80); e.lookX = .25; pas(36);
+        return { saut, saccades, grands, petits: cligne(.25, 40) };
+      } finally { performance.now = vrai; i.face = 0; e.tw = {}; e.open = 1; e.nextBlink = e.now() + 2; }
+    });
+    const lireRegard = async options => {
+      const pg = await (await browser.newContext(Object.assign({ viewport: { width: 1440, height: 900 } }, options))).newPage(); pg.setDefaultTimeout(8000);
+      pg.on('pageerror', e => errs.push(String(e.message).slice(0, 200)));
+      try {
+        await pg.addInitScript(() => sessionStorage.setItem('atelier.blue.coucou', '1'));
+        await pg.goto(BASE + 'demo/', { waitUntil: 'load' }); await pg.evaluate(() => { window.blue.etats.pinned = true; window.blue.ouvrir(); }); await pg.waitForTimeout(800);
+        return await regard(pg);
+      } catch (x) { return { erreur: String(x.message).slice(0, 200) }; } finally { await pg.context().close(); }
+    };
+    const rv = await lireRegard({}), rc = await lireRegard({ reducedMotion: 'reduce' });
+    const sv = rv.saccades || {}, sc = rc.saccades || {};
+    chk(rv.saut && rv.saut.iris >= .8 && rv.saut.tete < .5, 'les yeux d\'abord, la tête ensuite : après un saut de la cible, l\'iris a fait 80 % du chemin en 0,1 s, la tête pas la moitié', { vif: rv.saut || rv, calme: rc.saut || rc });
+    chk(sv.n >= 4 && sv.intervalles.every(d => d >= 35 && d <= 91) && sv.sauts.every(a => a >= .095 && a <= .155) && sv.ecartMax <= .155 && sv.coupsDOeil >= 1 && sv.sansCible === 0 && sc.n === 0 && sc.ecartMax < .005 && sc.sansCible === 0,
+      'quand il fixe une cible, l\'iris fait de petites saccades, de 10 à 15 % de son rayon, toutes les 0,6 à 1,5 s, sans s\'écarter du point fixé ; sans cible, ses coups d\'œil restent seuls ; aucune sous « réduire les animations »', { vif: rv.saccades || rv, calme: rc.saccades || rc });
+    chk(rv.grands >= 20 && rv.grands <= 60 && rv.petits === 0 && rc.grands === 0, 'un changement de regard de plus de la moitié de sa course le fait cligner des deux yeux, une fois sur deux ; un petit, jamais ; sous « réduire les animations », jamais', { vif: { grands: rv.grands + '/80', petits: rv.petits + '/40' }, calme: rc.grands + '/80' });
+
     console.log('═══ PERSONNALISER (D3)');
     const perso = await (await browser.newContext({ viewport: { width: 1440, height: 900 } })).newPage(); perso.setDefaultTimeout(8000);
     perso.on('pageerror', e => errs.push(String(e.message).slice(0, 200)));
@@ -597,7 +656,7 @@ const chk = (c, lb, d) => { if (c) { ok++; console.log('  ✔ ' + lb); } else { 
     const mesurer = () => perso.evaluate(() => {
       const e = window.blue.ile.engine, c = e.c, vrai = performance.now, h = vrai.call(performance); let oeilT = []; performance.now = () => h;
       try {
-        e.tw = {}; Object.assign(e, { lookX: 0, lookY: 0, yaw: 0, pitch: 0, ox: 0, oy: 0, tilt: 0, tiltW: 0, sx: 1, sy: 1, es: 1, open: 1, paupiere: 1, respire: 0, flotte: 0, physX: 0, physY: 0, mache: 0, phaseV: 0, happyUntil: 0, grinUntil: 0, closedUntil: 0, dotUntil: 0 });
+        e.tw = {}; Object.assign(e, { lookX: 0, lookY: 0, yaw: 0, pitch: 0, iris: { x: 0, y: 0 }, micro: { x: 0, y: 0 }, ox: 0, oy: 0, tilt: 0, tiltW: 0, sx: 1, sy: 1, es: 1, open: 1, paupiere: 1, respire: 0, flotte: 0, physX: 0, physY: 0, mache: 0, phaseV: 0, happyUntil: 0, grinUntil: 0, closedUntil: 0, dotUntil: 0 });
         if (e.lid) e.lid.a = 0; if (e.penche) e.penche.x = e.penche.y = 0; if (e.soft) e.soft.x = e.soft.y = 0; if (e.nageoires) e.nageoires.g = e.nageoires.d = 0;
         /* la transformation avec laquelle chaque œil (l'anneau, puis l'iris) est posé : la même d'un moteur à l'autre, sans
            dépendre de l'anticrénelage (sur Firefox, les taches blanches des yeux variaient d'une forme à l'autre) */
@@ -632,7 +691,7 @@ const chk = (c, lb, d) => { if (c) { ok++; console.log('  ✔ ' + lb); } else { 
       const lin = c => (c /= 255) <= .04045 ? c / 12.92 : Math.pow((c + .055) / 1.055, 2.4);
       const lab = (r, g, b) => { r = lin(r); g = lin(g); b = lin(b); const l = Math.cbrt(.4122214708 * r + .5363325363 * g + .0514459929 * b), m = Math.cbrt(.2119034982 * r + .6806995451 * g + .1073969566 * b), s = Math.cbrt(.0883024619 * r + .2817188376 * g + .6299787005 * b); return [.2104542553 * l + .793617785 * m - .0040720468 * s, 1.9779984951 * l - 2.428592205 * m + .4505937099 * s, .0259040371 * l + .7827717662 * m - .808675766 * s]; };
       const dessin = () => { const e = window.blue.ile.engine, vrai = performance.now, h = vrai.call(performance); performance.now = () => h;
-        try { e.tw = {}; Object.assign(e, { lookX: 0, lookY: 0, yaw: 0, pitch: 0, ox: 0, oy: 0, tilt: 0, tiltW: 0, sx: 1, sy: 1, es: 1, open: 1, paupiere: 1, respire: 0, flotte: 0, physX: 0, physY: 0, mache: 0, phaseV: 0 }); e.c.style.width = '348px'; e.c.style.height = '340px'; e.size = 300; e.draw(); } finally { performance.now = vrai; }
+        try { e.tw = {}; Object.assign(e, { lookX: 0, lookY: 0, yaw: 0, pitch: 0, iris: { x: 0, y: 0 }, micro: { x: 0, y: 0 }, ox: 0, oy: 0, tilt: 0, tiltW: 0, sx: 1, sy: 1, es: 1, open: 1, paupiere: 1, respire: 0, flotte: 0, physX: 0, physY: 0, mache: 0, phaseV: 0 }); e.c.style.width = '348px'; e.c.style.height = '340px'; e.size = 300; e.draw(); } finally { performance.now = vrai; }
         return e.c.getContext('2d').getImageData(0, 0, e.c.width, e.c.height).data; };
       const fenetres = { jaune: [50, 108], rouge: [8, 48], vert: [122, 172] }, out = {};
       for (const c in fenetres) {
@@ -738,7 +797,7 @@ const chk = (c, lb, d) => { if (c) { ok++; console.log('  ✔ ' + lb); } else { 
       const ailleurs = md === '06-15' ? '07-15' : '06-15', pause = ms => new Promise(r => setTimeout(r, ms));
       const magenta = () => {
         const e = window.blue.ile.engine, cv = e.c, vrai = performance.now, h = vrai.call(performance); performance.now = () => h;
-        try { e.tw = {}; Object.assign(e, { lookX: 0, lookY: 0, yaw: 0, pitch: 0, ox: 0, oy: 0, tilt: 0, sx: 1, sy: 1 }); cv.style.width = '348px'; cv.style.height = '340px'; e.size = 300; e.draw(); } finally { performance.now = vrai; }
+        try { e.tw = {}; Object.assign(e, { lookX: 0, lookY: 0, yaw: 0, pitch: 0, iris: { x: 0, y: 0 }, micro: { x: 0, y: 0 }, ox: 0, oy: 0, tilt: 0, sx: 1, sy: 1 }); cv.style.width = '348px'; cv.style.height = '340px'; e.size = 300; e.draw(); } finally { performance.now = vrai; }
         const p = cv.getContext('2d').getImageData(0, 0, cv.width, cv.height).data; let n = 0; for (let k = 0; k < p.length; k += 4) if (p[k] > 200 && p[k + 1] < 70 && p[k + 2] > 200 && p[k + 3] > 200) n++; return n;
       };
       const monter = (du, au) => { window.blue.detruire(); window.blue = Blue.monter({ cle: 'essai.d4' + du, assets: '../assets/', coucou: false, accessoires: [{ image, du, au }] }); window.blue.etats.pinned = true; window.blue.ile.expand('reglages'); };

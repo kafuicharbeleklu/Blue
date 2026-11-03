@@ -629,6 +629,11 @@
       this.faim = 1; this.bouchee = 0; this.gorgeeT0 = null; this.lecheT0 = null; this.mache = 0; this.machait = false;
       /* les nageoires (d droite, g gauche : angle en radians, positif vers le haut, et leur vitesse), le flottement et la respiration */
       this.nageoires = { d: -.26, g: -.14, vd: 0, vg: 0 }; this.flotte = 0; this.respire = 0; this.entrain = 1; this.phaseV = 0;
+      /* les yeux d'abord, la tête ensuite (I11) : l'iris a son propre regard (`iris`, dans les unités de yaw et pitch), plus
+         vif que la tête ; `fixe` : le point qu'il fixe, l'instant de la prochaine petite saccade et l'écart qu'elle vise ;
+         `micro` : l'écart de l'iris, en rayons de l'iris ; `saute` : un grand changement de regard déjà compté ; `vise` :
+         l'île lui donne une cible à fixer (sinon, il regarde devant lui) */
+      this.iris = { x: 0, y: 0 }; this.micro = { x: 0, y: 0 }; this.fixe = { x: 0, y: 0, mx: 0, my: 0, prochaine: this.now() + .6 + Math.random() * .9 }; this.saute = false; this.vise = false;
     }
     now() { return performance.now() / 1000 - this.t0; }
     tween(prop, chain, done) { this.tw[prop] = { chain: chain.map(k => ({ to: k[0], dur: k[1], ease: EASE[k[2] || 'out'] })), i: 0, from: this[prop], t0: performance.now(), done: done }; }
@@ -685,6 +690,28 @@
     }
     setMorph(v) { this.tween('morph', [[v, v > .5 ? 550 : 650, 'inOut']]); }
     blink() { this.tween('open', [[.06, 70, 'inOut'], [1, 130, 'out']]); }
+    /* l'iris (I11) suit sa cible (ty, tp, dans les unités de yaw et pitch) avec son lissage (`ki`). Un changement de regard
+       de plus de la moitié de sa course (1,24 en largeur, 1 en hauteur) s'accompagne, une fois sur deux, d'un clignement
+       des deux yeux. Quand il fixe une cible (`cible` : le curseur immobile, son champ, la personne, un élément de la page ;
+       elle ne bouge pas de plus de 0,04), de petites saccades, de 10 à 15 % du rayon de l'iris, toutes les 0,6 à 1,5 s,
+       jamais à plus de 15 % du point fixé ; la cible qui bouge le ramène sur elle, et ses coups d'œil devant lui, sans
+       cible, restent ce qu'ils étaient. Les yeux fermés, ou sous « réduire les animations », ni l'un ni l'autre : rien de
+       plus qu'avant, l'iris va seulement plus vite que la tête. */
+    yeux(ty, tp, t, ki, cible) {
+      const ir = this.iris, fx = this.fixe, k = this.oeil(1, t), vifs = !calme() && (k === 'pill' || k === 'dot');
+      const ecart = Math.hypot((ty - ir.x) / 1.24, tp - ir.y);
+      if (ecart > .5) { if (!this.saute) { this.saute = true; if (vifs && !this.tw.open && Math.random() < .5) { this.blink(); this.nextBlink = Math.max(this.nextBlink, t + 1.5); } } }
+      else if (ecart < .25) this.saute = false;
+      ir.x += (ty - ir.x) * ki; ir.y += (tp - ir.y) * ki;
+      if (!vifs || !cible || Math.hypot(ty - fx.x, tp - fx.y) > .04) { fx.x = ty; fx.y = tp; fx.mx = fx.my = 0; fx.prochaine = t + .6 + Math.random() * .9; }
+      else if (t >= fx.prochaine) {
+        const a = .1 + Math.random() * .05, an = Math.random() * Math.PI * 2; let mx = fx.mx + a * Math.cos(an), my = fx.my + a * Math.sin(an);
+        /* trop loin du point fixé, la saccade y revient, de la même longueur */
+        if (Math.hypot(mx, my) > .15) { const d = Math.hypot(fx.mx, fx.my); mx = fx.mx * (1 - a / d); my = fx.my * (1 - a / d); }
+        fx.mx = mx; fx.my = my; fx.prochaine = t + .6 + Math.random() * .9;
+      }
+      this.micro.x += (fx.mx - this.micro.x) * ki; this.micro.y += (fx.my - this.micro.y) * ki;
+    }
     greet() {
       const t = this.now(); this.tween('oy', [[-.06, 220, 'out'], [0, 220, 'back']]); this.happyUntil = t + 2; this.waveT0 = t + .45; this.waveT1 = t + 1.55;
       setTimeout(() => { this.tween('sy', [[.95, 100, 'out'], [1, 260, 'back']]); this.tween('sx', [[1.04, 100, 'out'], [1, 260, 'back']]); }, 250);
@@ -708,7 +735,12 @@
         if (d > .8 && d < 1.3) { ty = -.55; tp = .08; } else if (d >= 1.3 && d < 1.8) { ty = .55; tp = .08; }
         else if (d >= 1.8) { this.reveilT0 = null; this.happyUntil = Math.max(this.happyUntil || 0, t + 1.2); }
       }
-      const k1 = 1 - Math.pow(.0025, dt); this.yaw += (ty - this.yaw) * k1; this.pitch += (tp - this.pitch) * k1;
+      /* les yeux d'abord, la tête ensuite (I11) : l'iris rejoint sa cible en 50 ms environ, la tête en 0,25 s (avec elle le
+         visage, le voile, les pétales et le corps, qui suivent yaw et pitch) ; avant, l'iris allait avec la tête, en 0,17 s */
+      const kt = 1 - Math.exp(-dt / .25), ki = 1 - Math.exp(-dt / .05);
+      this.yaw += (ty - this.yaw) * kt; this.pitch += (tp - this.pitch) * kt;
+      /* il fixe une cible quand l'île lui en donne une (`vise`) et qu'il la regarde vraiment : ni pensif, ni triste, ni endormi, ni étourdi, ni en se réveillant */
+      this.yeux(ty, tp, t, ki, this.vise && this.state !== 'thinking' && !sleeping && !dizzy && !(this.tristeUntil > t) && this.reveilT0 == null);
       /* le salut : une inclinaison balancée */
       if (this.waveT0 != null && t >= this.waveT0 && t <= this.waveT1) { const wt = t - this.waveT0; this.tiltW = -.06 + Math.sin(2 * Math.PI * 1.2 * wt) * .07; this.wave = { wt: wt }; }
       else { this.tiltW = 0; this.wave = null; if (this.waveT1 != null && t > this.waveT1) this.waveT0 = null; }
@@ -961,7 +993,8 @@
           pose(im.S);
           const ix = (e.icx - ANCRE.x) * k, iy = (e.icy - ANCRE.y) * k, irx = e.irx * k, iry = e.iry * k;
           ctx.beginPath(); ctx.ellipse(ix, iy, irx * 1.01, iry * 1.01, 0, 0, Math.PI * 2); ctx.clip();
-          const px = yaw * irx * .45, py = -pitch * iry * .4;
+          /* l'iris suit son propre regard, plus vif que la tête, avec ses petites saccades (I11) */
+          const px = (this.iris.x * .45 + this.micro.x) * irx, py = (-this.iris.y * .4 + this.micro.y) * iry;
           if (kind === 'dot') { ctx.translate(ix + px, iy + py); ctx.scale(.62, .62); ctx.translate(-ix - px, -iy - py); }
           pose(im.I, px, py);
         } else {
@@ -1213,6 +1246,8 @@
     },
     regarder() {
       const e = this.engine, p = this.attention(), t = performance.now();
+      /* une cible à fixer (I11 : ses petites saccades) : ce que l'attention lui donne, ou la personne ; pas ses coups d'œil */
+      e.vise = !!p || this.face > t;
       if (!p && this.face > t) { e.lookX = 0; e.lookY = 0; return; }
       if (p) { e.lookX = this.lookX(p); e.lookY = this.lookY(p); return; }
       const s = this.saccade;

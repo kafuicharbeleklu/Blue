@@ -41,10 +41,11 @@ const DOSSIER = process.argv[2];
       const s = [...td].sort((x, y) => x - y);
       return { images: td.length, dessin_ms_moyen: +(td.reduce((x, y) => x + y, 0) / td.length).toFixed(2), dessin_ms_p95: +s[Math.floor(s.length * .95)].toFixed(2) };
     });
-    /* le rendu figé : la boucle arrêtée, l'horloge du moteur et sa pose fixées */
+    /* le rendu figé : la boucle arrêtée, l'horloge du moteur et sa pose fixées ; les yeux aussi (I11 : l'iris a son propre
+       regard, posé sur celui de la tête comme quand il fixe, et sans petite saccade) */
     const png = await page.evaluate(() => {
       const i = window.blue.ile, e = i.engine; i.frame = () => {};
-      e.now = () => 3.2; e.tw = {}; e.particles = []; e.lookX = .3; e.lookY = .1; e.yaw = .2; e.pitch = .05; e.soft = { x: .2, y: -.1, vx: 0, vy: 0 };
+      e.now = () => 3.2; e.tw = {}; e.particles = []; e.lookX = .3; e.lookY = .1; e.yaw = .2; e.pitch = .05; e.iris = { x: .2, y: .05 }; e.micro = { x: 0, y: 0 }; e.soft = { x: .2, y: -.1, vx: 0, vy: 0 };
       e.nageoires = { d: .1, g: -.1, vd: 0, vg: 0 }; e.ox = e.oy = e.tilt = e.tiltW = e.physX = e.physY = 0; e.sx = e.sy = e.es = e.open = 1; e.blush = e.tint = e.morph = e.slot = 0; e.badge = null; e.flotte = e.respire = 0; e.size = 100;
       e.c.style.width = '148px'; e.c.style.height = '140px'; e.draw();
       return e.c.toDataURL('image/png');
