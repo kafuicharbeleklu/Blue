@@ -1,5 +1,5 @@
 {
-  "note": "Questions posées à la démo, avec la route attendue : outil:<nom>, aide (l'aide de l'hôte répond), ia (la question part vers le modèle), local (Blue répond qu'il ne sait pas ou décrit un écran). « categorie » sert au bilan. Une route attendue dit ce qui devrait se passer, pas ce qui se passe : un échec ici est un défaut à corriger ou à accepter en connaissance de cause.",
+  "note": "Questions posées à la démo, avec la route attendue : outil:<nom>, aide (l'aide de l'hôte répond), ia (la question part vers le modèle), local (Blue répond qu'il ne sait pas ou décrit un écran). « categorie » sert au bilan ; les questions « nombres » portent des dates, des heures, des prix, des quantités et des codes : ce qui part vers le modèle n'y doit rien masquer d'autre que les codes (aucun faux positif du masquage de base). Une route attendue dit ce qui devrait se passer, pas ce qui se passe : un échec ici est un défaut à corriger ou à accepter en connaissance de cause.",
   "questions": [
     ["chiffre", "Quelle est la valeur totale ?", "outil:chiffres"],
     ["chiffre", "Combien de matériels ?", "outil:chiffres"],
@@ -71,6 +71,16 @@
     ["ouverte", "Quels conseils pour bien entretenir une imprimante ?", "ia"],
     ["ouverte", "Faut-il assurer le matériel de l'atelier ?", "ia"],
     ["ouverte", "Quelle est la meilleure façon de ranger un atelier ?", "ia"],
-    ["ouverte", "Raconte-moi une blague", "ia"]
+    ["ouverte", "Raconte-moi une blague", "ia"],
+    ["nombres", "Faut-il assurer un matériel de 1 200 € acheté le 03/11/2026 ?", "ia"],
+    ["nombres", "Que prévoir pour la réunion du 12.11.2026 de 14h30 à 16 h ?", "ia"],
+    ["nombres", "Est-il raisonnable de dépenser 2 300,50 € pour 3 imprimantes en 2027 ?", "ia"],
+    ["nombres", "Que faire de PC-02, acheté 1 150 € le 2024-02-01 ?", "ia"],
+    ["nombres", "Faut-il remplacer EC-02 et ses 24 pouces après 3 ans et 2 mois ?", "ia"],
+    ["nombres", "Un budget de 12 500 € sur 12 mois avec 15 % de hausse, c'est tenable ?", "ia"],
+    ["nombres", "Le lot 01 02 03 04, la commande 2026-11-03-0042 et la version 43.7.7 : qu'en penser ?", "ia"],
+    ["nombres", "Un parc de 9 860 € pour 12 matériels et 4 lieux, est-ce beaucoup ?", "ia"],
+    ["nombres", "Le 03.11.2026 14:30 ou le 2026-11-12T09:15:00, quel moment choisir pour l'entretien ?", "ia"],
+    ["nombres", "Faut-il prévoir +120 000 000 € ou 1 000 000 de pièces pour PE-01 et CH-01 ?", "ia"]
   ]
 }

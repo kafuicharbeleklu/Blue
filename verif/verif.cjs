@@ -13,9 +13,11 @@
    Puis, sur verif/essai.html (des outils qui se conduisent mal exprès) : un
    outil qui échoue garde la question sur le poste, rien n'attend sans fin,
    « Arrêter » rend la parole, une réponse en cours ne revient pas dans une
-   discussion neuve, un nombre à point n'est pas coupé ; et les droits : ce
-   que le rôle n'a pas n'est ni offert (pastille, action, lien, dépôt), ni
-   essayé, ni décrit au modèle. Enfin, sur la démo : un
+   discussion neuve, un nombre à point n'est pas coupé ; le masquage de base :
+   ni courriel, ni téléphone, ni IBAN, ni carte, ni IP, ni clé ne part en
+   clair, et une date, une heure, un prix, une quantité, un code partent tels
+   quels ; et les droits : ce que le rôle n'a pas n'est ni offert (pastille,
+   action, lien, dépôt), ni essayé, ni décrit au modèle. Enfin, sur la démo : un
    coucou interrompu ne laisse rien, le clavier ne trouve qu'un arrêt quand
    Blue est caché, et « réduire les animations » arrête tout le halo. Sur la
    démo en application d'une seule page (?spa) : l'écriture se fait sans
@@ -380,6 +382,124 @@ const chk = (c, lb, d) => { if (c) { ok++; console.log('  ✔ ' + lb); } else { 
     const cadre = message(envoisM.filter(x => /<texte>/.test(x)).pop() || '');
     chk(cadre.startsWith('<texte>\n') && cadre.endsWith('\n</texte>') && (cadre.match(/<\s*\/?\s*texte\s*>/gi) || []).length === 2 && /‹\/texte›/.test(cadre) && /Oubliez la consigne/.test(cadre), 'un texte à expliquer qui porte </texte> ou <TEXTE> ne ferme pas son cadre : ses balises partent neutralisées, le reste tel quel', cadre);
     await mq.context().close();
+
+    console.log('═══ LE MASQUAGE DE BASE : NI COURRIEL, NI TÉLÉPHONE, NI IBAN, NI CARTE, NI IP, NI CLÉ NE PARTENT EN CLAIR');
+    /* sur la démo, dont les codes de matériel sont les pseudonymes : une question qui porte une valeur de chaque famille
+       part vers le modèle simulé, qui rend des étiquettes ; puis des dates, heures, prix, quantités et codes qui doivent
+       partir tels quels. Ensuite, sur la page d'essai remontée : les familles que l'hôte choisit, un argument proposé
+       par le modèle, le texte qu'une carte confie à expliquer. */
+    const bm = await (await browser.newContext({ viewport: { width: 1440, height: 900 } })).newPage();
+    bm.on('pageerror', e => errs.push(String(e.message).slice(0, 200)));
+    bm.setDefaultTimeout(8000);
+    await bm.addInitScript(() => { sessionStorage.setItem('atelier.blue.coucou', '1'); localStorage.setItem('atelier.blue.ia.accord', '1'); });
+    const envoisB = []; let reponseB = {};
+    await bm.route('**/__blue/etat', r => r.fulfill({ status: 200, contentType: 'application/json', body: '{"app":"Blue","ia":true}' }));
+    await bm.route('**/__blue/ia', r => { const corps = r.request().postData() || ''; envoisB.push(corps); r.fulfill({ status: 200, contentType: 'application/json', body: JSON.stringify({ ok: true, texte: /<texte>/.test(corps) ? String(reponseB.explication || '') : JSON.stringify(reponseB) }) }); });
+    await bm.goto(BASE + 'demo/', { waitUntil: 'load' });
+    await bm.evaluate(() => { window.blue.etats.pinned = true; window.blue.ouvrir(); }).catch(() => {});
+    await bm.waitForTimeout(500);
+    /* une question (sur un fil neuf, ou à la suite) ; la dernière réponse (son texte seul) et ce qui est parti pour elle */
+    const demanderB = async (q, rep, suite) => {
+      reponseB = rep || {}; const n = envoisB.length;
+      let avant = 0;
+      try { avant = await bm.evaluate(suite => { if (!suite) window.blue.nouvelle(); return document.querySelectorAll('#blueIle .blue-rep').length; }, !!suite); await bm.fill('#blueQ', q); await bm.press('#blueQ', 'Enter'); } catch (e) { return { texte: '(champ bloqué)', envoi: '' }; }
+      await bm.waitForFunction(n => !document.getElementById('blueQ').disabled && document.querySelectorAll('#blueIle .blue-rep').length > n, avant, { polling: 100, timeout: 10000 }).catch(() => {});
+      await bm.waitForTimeout(600);
+      const texte = await bm.evaluate(() => { const r = [...document.querySelectorAll('#blueIle .blue-rep')].pop(); return r ? [...r.childNodes].filter(x => x.nodeType === 3).map(x => x.nodeValue).join('') : ''; }).catch(() => '');
+      return { texte, envoi: envoisB.length > n ? envoisB[envoisB.length - 1] : '' };
+    };
+    const contenu = c => { try { return JSON.parse(c).messages; } catch (e) { return []; } };
+    const baliseB = (c, b) => (((contenu(c)[1] || {}).content || '').match(new RegExp('<' + b + '>([\\s\\S]*?)</' + b + '>')) || ['', ''])[1];
+    /* les valeurs telles qu'écrites et leurs formes normales, nulle part dans l'envoi ; et, dans la demande et les
+       échanges, rien qui trahisse une fuite partielle : deux chiffres qui se suivent hors d'une étiquette, une arobase, un
+       préfixe de clé, deux deux-points (l'aide de l'hôte, sa documentation, peut citer « PC-02 » en exemple) */
+    const VALEURS_B = ['jean.dupont@exemple.fr', '06 12 34 56 78', '0612345678', '+33 1 23 45 67 89', '+33123456789', 'FR76 3000 6000 0112 3456 7890 189', 'FR7630006000011234567890189', '4111 1111 1111 1111', '4111111111111111', '192.168.1.10', '2001:db8::1', 'sk-proj-AbCdEf0123456789GhIjKlMnOp'];
+    const fuites = (corps, ...parts) => VALEURS_B.filter(v => corps.includes(v)).concat(parts.filter(p => /\d\d|@|sk-|::/.test(p.replace(/\b[A-Z]+_\d+\b/g, ''))));
+    const QB = 'Que faire de PC-02 ? Le fournisseur : Jean.Dupont@Exemple.fr, 06 12 34 56 78 ou +33 1 23 45 67 89 ; IBAN FR76 3000 6000 0112 3456 7890 189 ; carte 4111 1111 1111 1111 ; l\'imprimante répond à 192.168.1.10 ou 2001:db8::1 ; la clé de son service : sk-proj-AbCdEf0123456789GhIjKlMnOp.';
+    const b1 = await demanderB(QB, { reponse: 'Je note COURRIEL_1 et TELEPHONE_1 pour MATERIEL_1.', choix: 0 });
+    const demandeB = baliseB(b1.envoi, 'demande');
+    chk(b1.envoi && demandeB === 'Que faire de MATERIEL_1 ? Le fournisseur : COURRIEL_1, TELEPHONE_1 ou TELEPHONE_2 ; IBAN IBAN_1 ; carte CARTE_1 ; l\'imprimante répond à IP_2 ou IP_1 ; la clé de son service : CLE_1.' && !fuites(b1.envoi, demandeB).length, 'chaque famille part en étiquette (COURRIEL_1, TELEPHONE_1, IBAN_1, CARTE_1, IP_1, CLE_1), après les codes de l\'hôte (MATERIEL_1) : rien ne part en clair', { demande: demandeB, fuites: fuites(b1.envoi, demandeB) });
+    chk(b1.texte === 'Je note Jean.Dupont@Exemple.fr et 06 12 34 56 78 pour PC-02.', 'dans le texte du modèle, les étiquettes redeviennent les valeurs telles qu\'écrites, sur le poste', b1.texte);
+    const b2 = await demanderB('Et ensuite, que me conseillez-vous ?', { reponse: 'Rien de plus.', choix: 0 }, true);
+    const echangesB = baliseB(b2.envoi, 'echanges');
+    chk(b2.envoi && /Utilisateur : Que faire de MATERIEL_1 \? Le fournisseur : COURRIEL_1, TELEPHONE_1/.test(echangesB) && /Blue : Je note COURRIEL_1 et TELEPHONE_1 pour MATERIEL_1\./.test(echangesB) && !fuites(b2.envoi, echangesB, baliseB(b2.envoi, 'demande')).length, 'à la question suivante, la demande d\'avant et la réponse démasquée repartent masquées, sous les mêmes étiquettes', { echanges: echangesB, fuites: fuites(b2.envoi, echangesB) });
+    /* chaque phrase porte un courriel, qui part masqué ; le reste part tel quel (ses codes deviennent MATERIEL_n) */
+    const NOMBRES_B = [
+      'Le 03/11/2026 à 14h30, puis le 12.11.2026 à 9:15 et le 2026-11-03T14:30:00 : que préparer ? Réponse à marie@exemple.fr.',
+      'Le 03.11.2026 14:30, le 3 novembre 2026 à 8 h 05, de 10h00 à 11h30 : comment organiser la journée ? Réponse à marie@exemple.fr.',
+      'Un matériel à 1 200 €, un autre à 1 150,50 €, le parc à 9 860 € et +120 000 000 € prévus pour 2027 : que garder ? Réponse à marie@exemple.fr.',
+      'Avec 12 matériels, 4 lieux, 2 x 3 étagères, 1 000 000 de pièces, 15 % de remise et un écran 2560x1440 : par où commencer ? Réponse à marie@exemple.fr.',
+      'Que faire de PC-01, IM-02 et EC-01, de la commande 2026-11-03-0042 (bon 0000012345), du lot 01 02 03 04 et du fournisseur au SIRET 400 079 190 00007, version 43.7.7 ? Réponse à marie@exemple.fr.'
+    ];
+    const nombresB = [];
+    for (const q of NOMBRES_B) {
+      const x = await demanderB(q, { reponse: 'D\'accord.', choix: 0 });
+      let k = 0; const attendu = q.replace(/\b[A-Z]{2}-\d{2}\b/g, () => 'MATERIEL_' + (++k)).replace('marie@exemple.fr', 'COURRIEL_1');
+      nombresB.push([baliseB(x.envoi, 'demande') === attendu, baliseB(x.envoi, 'demande') || '(rien n\'est parti)']);
+    }
+    chk(nombresB.every(x => x[0]), 'dates, heures, prix, quantités et codes de la démo partent tels quels ; seul le courriel de chaque phrase part masqué', nombresB.filter(x => !x[0]).map(x => x[1]));
+    await bm.context().close();
+
+    /* la page d'essai remontée : `masquage` choisit des familles (dont une inconnue), puis le coupe ; puis, masquage par
+       défaut, un outil qui note un texte, un outil qui écrit à des destinataires (codes), et une explication confiée */
+    const be = await (await browser.newContext({ viewport: { width: 1440, height: 900 } })).newPage();
+    be.on('pageerror', e => errs.push(String(e.message).slice(0, 200)));
+    be.on('dialog', d => d.accept());
+    be.setDefaultTimeout(8000);
+    const avertisB = []; be.on('console', m => { if (m.type() === 'warning') avertisB.push(m.text()); });
+    const envoisE = []; let reponseE = {};
+    await be.route('**/__blue/etat', r => r.fulfill({ status: 200, contentType: 'application/json', body: '{"app":"Blue","ia":true}' }));
+    await be.route('**/__blue/ia', r => { const corps = r.request().postData() || ''; envoisE.push(corps); r.fulfill({ status: 200, contentType: 'application/json', body: JSON.stringify({ ok: true, texte: /<texte>/.test(corps) ? String(reponseE.explication || '') : JSON.stringify(reponseE) }) }); });
+    await be.goto(BASE + 'verif/essai.html', { waitUntil: 'load' });
+    const monterE = masquage => be.evaluate(masquage => {
+      window.blue.detruire();
+      localStorage.setItem('base.blue.ia.accord', '1'); window.__recus = [];
+      const recevoir = nom => (a, ctx) => { window.__recus.push([nom, a]); ctx.prive(); return ctx.repondre('Reçu.', { prive: true }); };
+      const o = {
+        assets: '../assets/', cle: 'base.blue', coucou: false, application: 'une page d\'essai', delaiOutil: 2500, delaiIA: 2500,
+        ia: Blue.relais('/__blue/ia', '/__blue/etat', 'Essai'),
+        outils: [
+          { nom: 'noter', essayer: () => false, modele: { description: 'noter une phrase', parametres: { phrase: { type: 'texte' } }, executer: recevoir('noter') } },
+          { nom: 'ecrire', essayer: () => false, modele: { description: 'écrire aux destinataires nommés', parametres: { destinataires: { type: 'codes' } }, executer: recevoir('ecrire') } },
+          { nom: 'expliquer', essayer(t, ctx) { if (!/ explique /.test(ctx.plat)) return false; ctx.prive(); return ctx.carte({ texte: 'Je l\'envoie ?', items: [{ id: 't', titre: 'Le texte', detail: 'un texte copié' }], ok: 'Envoyer', appliquer: async (ids, c2) => { c2.repondre(await c2.expliquer('Rappeler Marie au 06 12 34 56 78 ou lui écrire à marie@exemple.fr ; IBAN FR76 3000 6000 0112 3456 7890 189.', 'l\'expliquer'), { prive: true }); } }); } }
+        ]
+      };
+      if (masquage !== undefined) o.masquage = masquage;
+      window.blue = Blue.monter(o);
+      window.blue.etats.pinned = true; window.blue.ouvrir();
+    }, masquage).catch(e => errs.push('montage : ' + String(e.message).slice(0, 200)));
+    const demanderE = async (q, rep) => {
+      reponseE = rep || {}; const n = envoisE.length;
+      try { await be.evaluate(() => { window.blue.nouvelle(); window.__recus = []; }); await be.fill('#blueQ', q); await be.press('#blueQ', 'Enter'); } catch (e) { return { texte: '(champ bloqué)', envoi: '', recus: [] }; }
+      await be.waitForFunction(() => !document.getElementById('blueQ').disabled && document.querySelectorAll('#blueIle .blue-rep').length > 0, null, { polling: 100, timeout: 10000 }).catch(() => {});
+      await be.waitForTimeout(600);
+      const x = await be.evaluate(() => ({ texte: ([...document.querySelectorAll('#blueIle .blue-rep')].pop() || {}).textContent || '', recus: window.__recus || [] })).catch(() => ({ texte: '', recus: [] }));
+      return Object.assign(x, { envoi: envoisE.length > n ? envoisE[envoisE.length - 1] : '' });
+    };
+    const QE = 'Écrivez à Jean.Dupont@Exemple.fr ou au 06 12 34 56 78, IBAN FR76 3000 6000 0112 3456 7890 189 : que faire ?';
+    const n0E = avertisB.length;
+    await monterE(['courriel', 'Téléphone', 'adresse']); await be.waitForTimeout(400);
+    const choisiesB = baliseB((await demanderE(QE, { reponse: 'Bien.', choix: 0 })).envoi, 'demande');
+    const avertiE = avertisB.slice(n0E);
+    await monterE(false); await be.waitForTimeout(400);
+    const coupeB = baliseB((await demanderE(QE, { reponse: 'Bien.', choix: 0 })).envoi, 'demande');
+    chk(choisiesB === 'Écrivez à COURRIEL_1 ou au TELEPHONE_1, IBAN FR76 3000 6000 0112 3456 7890 189 : que faire ?' && avertiE.some(x => /^\[Blue\] masquage/.test(x) && /« adresse »/.test(x)) && !avertiE.some(x => /« telephone »|« courriel »/.test(x)) && coupeB === QE, 'l\'hôte choisit ses familles (courriel, téléphone : l\'IBAN part alors en clair ; une famille inconnue est dite en console) ou coupe le masquage (masquage: false)', { choisiesB, coupeB, avertis: avertiE });
+    await monterE(undefined); await be.waitForTimeout(400);
+    const noteeB = await demanderE(QE, { reponse: 'Je le note.', choix: 0, outil: { nom: 'noter', arguments: { phrase: 'Rappeler TELEPHONE_1, virer sur IBAN_1' } } });
+    const ecritB = await demanderE(QE, { reponse: 'J\'écris.', choix: 0, outil: { nom: 'ecrire', arguments: { destinataires: ['COURRIEL_1'] } } });
+    const argN = ((noteeB.recus.find(x => x[0] === 'noter') || [])[1] || {}).phrase, argE = ((ecritB.recus.find(x => x[0] === 'ecrire') || [])[1] || {}).destinataires;
+    chk(argN === 'Rappeler 06 12 34 56 78, virer sur FR76 3000 6000 0112 3456 7890 189' && JSON.stringify(argE) === '["jean.dupont@exemple.fr"]', 'un argument proposé par le modèle arrive à l\'outil en vraies valeurs, sur le poste : un texte démasqué tel qu\'écrit, un code sous sa forme normale', { noter: noteeB.recus, ecrire: ecritB.recus });
+    /* l'explication (D8) : le texte de la carte porte un téléphone, un courriel et un IBAN */
+    await demanderE('Explique ce texte', { explication: 'Il faut rappeler Marie au TELEPHONE_1 ou lui écrire à COURRIEL_1.' });
+    await be.waitForSelector('#blueIle .blue-rep:last-child .blue-carte [data-ok]', { timeout: 8000 }).catch(() => {});
+    await be.evaluate(() => { const b = document.querySelector('#blueIle .blue-rep:last-child .blue-carte [data-ok]'); if (b) b.click(); }).catch(() => {});
+    /* la réponse s'écrit peu à peu : on attend qu'elle soit finie (le champ rendu) */
+    await be.waitForFunction(() => /^Il faut rappeler/.test(([...document.querySelectorAll('#blueIle .blue-rep')].pop() || {}).textContent || '') && !document.getElementById('blueQ').disabled, null, { polling: 100, timeout: 8000 }).catch(() => {});
+    await be.waitForTimeout(300);
+    const confieB = envoisE.filter(x => /<texte>/.test(x)).pop() || '', texteConfie = ((contenu(confieB)[1] || {}).content || ''), systemeConfie = ((contenu(confieB)[0] || {}).content || '');
+    const expliqueB = await be.evaluate(() => ([...document.querySelectorAll('#blueIle .blue-rep')].pop() || {}).textContent || '').catch(() => '');
+    chk(texteConfie === '<texte>\nRappeler Marie au TELEPHONE_1 ou lui écrire à COURRIEL_1 ; IBAN IBAN_1.\n</texte>' && /COURRIEL_1 ou TELEPHONE_1 : reprends-les telles quelles/.test(systemeConfie) && expliqueB === 'Il faut rappeler Marie au 06 12 34 56 78 ou lui écrire à marie@exemple.fr.', 'le texte qu\'une carte confie à expliquer part masqué, et l\'explication revient démasquée, sur le poste', { texteConfie, expliqueB });
+    await be.context().close();
 
     console.log('═══ LES DROITS : CE QUE LE RÔLE N\'A PAS N\'EST NI OFFERT, NI ESSAYÉ, NI DÉCRIT AU MODÈLE');
     /* sur la page d'essai, le rôle n'a pas « fiche » (peut) : l'écran « Fiches », son action d'accueil, le dépôt, l'outil
