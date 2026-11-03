@@ -4,8 +4,9 @@
 name: bureau
 on:
   # main à l'envoi, une branche de travail par sa pull request, et seulement quand ce que le bureau
-  # charge ou vérifie change ; les deux listes de chemins sont les mêmes. Une étiquette bureau-v*
-  # lance tout, les installateurs compris : GitHub n'évalue pas les chemins pour une étiquette.
+  # charge ou vérifie change ; les deux listes de chemins sont les mêmes. Une étiquette Git bureau-v*
+  # lance tout, les installateurs compris : GitHub n'évalue pas les chemins à l'envoi d'une étiquette
+  # Git (il les évalue pour une pull request, l'étiquette macos posée comprise).
   push:
     branches: [main]
     tags: ['bureau-v*']
@@ -19,7 +20,8 @@ on:
       - 'package*.json'
       - '.github/workflows/bureau.yml'
   pull_request:
-    # labeled : poser l'étiquette macos sur une pull request y lance macOS (une autre étiquette, rien)
+    # labeled : poser l'étiquette macos sur une pull request qui touche ces chemins y lance macOS
+    # (sur une pull request qui ne les touche pas, rien ; une autre étiquette, rien)
     types: [opened, synchronize, reopened, labeled]
     paths:
       - 'bureau/**'
