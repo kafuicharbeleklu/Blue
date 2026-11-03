@@ -1778,8 +1778,9 @@
     penser(true);
     /* D'abord les outils de l'hôte, sur le poste : une réponse attendue (un
        outil qui a posé une question), puis chaque outil dans l'ordre ; le
-       premier qui répond garde la main. Un outil qui échoue ou dépasse son
-       délai garde la question sur le poste : elle ne part pas vers l'IA. */
+       premier qui répond garde la main. Un outil réservé à un droit que le
+       rôle n'a pas (`droit`) ne s'essaie pas. Un outil qui échoue ou dépasse
+       son délai garde la question sur le poste : elle ne part pas vers l'IA. */
     const ctx = contexte(t, tour, suivi);
     let echec = null;
     try {
@@ -1791,7 +1792,7 @@
       /* « annule » et « qu'as-tu fait aujourd'hui ? » (D5) : sur le poste, avant les outils */
       if (ANNULER.test(plat(t))) { prive(); route('local'); proposerAnnuler(ctx); return; }
       if (JOURNAL_Q.test(plat(t))) { prive(); route('local'); direJournal(t); return; }
-      for (const outil of C.outils || []) { if (!vivant()) return; ctx.outil = outil && outil.nom || null; if (outil && outil.essayer && await borne(outil.essayer(t, ctx), C.delaiOutil)) { route('outil', outil.nom); return libere(); } }
+      for (const outil of C.outils || []) { if (!vivant()) return; ctx.outil = outil && outil.nom || null; if (outil && outil.essayer && peut(outil.droit) && await borne(outil.essayer(t, ctx), C.delaiOutil)) { route('outil', outil.nom); return libere(); } }
       ctx.outil = null;
     } catch (err) { echec = err; if (racine.console) console.warn('[Blue] un outil a échoué :', err); }
     if (!vivant()) return;
@@ -1920,7 +1921,8 @@
   /* ---- les outils décrits au modèle ----
      Un outil peut porter `modele` : { description, parametres, droit,
      executer(arguments, ctx) }. Le modèle reçoit la liste de ces outils (ceux
-     que le rôle permet) et peut en proposer un, avec ses arguments ; Blue les
+     que le rôle permet : le droit de l'outil, et celui de `modele` s'il en
+     porte un) et peut en proposer un, avec ses arguments ; Blue les
      vérifie contre cette liste fermée avant d'appeler `executer`, qui montre
      la carte à cocher : rien ne s'écrit avant « Confirmer ». Les paramètres :
      { type: 'codes' } (des éléments nommés dans la demande, qui partent
@@ -2020,7 +2022,9 @@
     /* la seule porte vers le modèle : une question marquée privée ne la passe pas */
     if (privee()) { const l = await local(t); if (vivant()) repondre(l.texte, l.gestes, null, 300, true); return; }
     penser(true);
-    const liste = DEST.map((a, i) => (i + 1) + '. ' + a.libelle + ' : ' + (a.description || '')).join('\n');
+    /* seuls les écrans que le rôle permet partent, chacun sous son numéro dans la liste entière : le choix que rend le
+       modèle se lit tel quel dans DEST (un numéro qu'il n'a pas reçu mène au refus du rôle, sans lien) */
+    const liste = DEST.map((a, i) => permis(a) ? (i + 1) + '. ' + a.libelle + ' : ' + (a.description || '') : '').filter(Boolean).join('\n');
     const extraits = await extraitsPour(t);
     /* rien de ce qui touche aux données (`p`) ne part avec les échanges, ni la
        question en cours, qui part une seule fois, dans <demande> */
@@ -2028,7 +2032,8 @@
     /* la demande et les échanges partent masqués */
     const masque = masqueur(), demande = await masque(t.slice(0, 400));
     const avant = (await Promise.all(hist.slice(-6).map(async e => (e.k === 'u' ? INVITE.utilisateur : C.nom + ' : ') + await masque(e.t)))).join('\n');
-    const decrits = DECRITS.filter(o => peut(o.modele.droit || o.droit));
+    /* le droit de l'outil ferme aussi sa porte du modèle ; `modele.droit` en demande un de plus pour elle */
+    const decrits = DECRITS.filter(o => peut(o.droit) && peut(o.modele.droit));
     const systeme = ((C.ia && C.ia.systeme) || SYSTEME).replace(/\{nom\}/g, C.nom).replace(/\{application\}/g, C.application) + (decrits.length ? CONSIGNE_OUTILS : '');
     const I = INVITE;
     if (!vivant()) return;
@@ -2070,10 +2075,12 @@
   }
 
   /* ---- les outils de l'hôte ----
-     Un outil : { nom, essayer(texte, ctx) } ; `essayer` rend vrai s'il a pris
+     Un outil : { nom, essayer(texte, ctx), droit } ; `essayer` rend vrai s'il a pris
      la question (et répondu par ctx), faux pour laisser la main. C'est ainsi que
      Blue lit les données de l'hôte (un chiffre, une fiche) et agit sur elles :
      toute écriture passe par une carte que la personne coche et confirme.
+     `droit` : celui qu'il faut pour que Blue l'essaie (et le décrive au modèle) ;
+     un rôle qui ne l'a pas (`peut`) ne se le voit pas offrir.
      `essayer` a `delaiOutil` pour se décider ; passé ce délai, ou s'il lève
      une erreur, la question reste sur le poste et Blue le dit.
 

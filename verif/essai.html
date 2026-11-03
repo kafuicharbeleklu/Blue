@@ -13,10 +13,20 @@
      « bloque » : il ne répond jamais ;
      « lent » : il répond après 1,5 s (pour « Arrêter ») ;
      « tout seul » : il appelle expliquer() sans passer par une carte (D8) ;
-     « par une carte » : il l'appelle après « Envoyer ».
+     « par une carte » : il l'appelle après « Envoyer » ;
+     « pose-moi une question » : il attend la réponse (attendre), qu'un « non » abandonne.
+     Les droits : le rôle de cette page n'a pas le droit « fiche » (peut).
+     Sont réservés à ce droit l'écran « Fiches », l'action d'accueil qui
+     l'ouvre, le dépôt, l'outil « réservé » (droit : ses règles locales
+     prendraient « range la fiche… », et sa porte du modèle reste fermée, même
+     sous un modele.droit permis) et l'outil « classer », décrit au modèle sous
+     « fiche » ; « Accueil », « Rapports », « noter » (décrit au modèle) et
+     « question » restent offerts.
      Les délais sont courts pour que la vérification n'attende pas. -->
 <script src="../src/blue.js"></script>
 <script>
+  /* un outil décrit au modèle note qu'il a été exécuté, et ne fait rien d'autre */
+  const executee = nom => (a, ctx) => { window.__executes = (window.__executes || []).concat(nom); ctx.prive(); return ctx.repondre('Exécuté : ' + nom + '.', { prive: true }); };
   window.blue = Blue.monter({
     assets: '../assets/',
     cle: 'essai.blue',
@@ -25,13 +35,27 @@
     delaiOutil: 2500,
     delaiIA: 1500,
     ia: Blue.relais('/__blue/ia', '/__blue/etat', 'Essai'),
+    peut: d => d !== 'fiche',
+    destinations: [
+      { libelle: 'Accueil', url: '#accueil', description: 'L\'accueil de la page d\'essai.', mots: 'accueil' },
+      { libelle: 'Fiches', url: '#fiches', droit: 'fiche', description: 'Les fiches de la page d\'essai.', mots: 'fiche*' },
+      { libelle: 'Rapports', url: '#rapports', description: 'Les rapports de la page d\'essai.', mots: 'rapport*' }
+    ],
+    raccourcis: [0, 1, 2],
+    accueil: () => ({ actions: [{ libelle: 'Ouvrir les fiches', url: '#fiches', droit: 'fiche' }, { libelle: 'Ouvrir les rapports', url: '#rapports' }] }),
+    connaissances: async () => ({ faq: [{ q: 'Comment classer une fiche ?', r: 'Ouvrez les fiches, puis classez-les.', liens: [['Les fiches', '#fiches']] }] }),
+    depot: { droit: 'fiche', refusDroit: 'Votre rôle ne permet pas de déposer une fiche.', recevoir: f => { window.__deposes = (window.__deposes || []).concat(f.name); } },
     outils: [
       { nom: 'échoue', essayer(t, ctx) { if (!/ salaire /.test(ctx.plat)) return false; ctx.prive(); throw new Error('lecture impossible'); } },
       { nom: 'privé', essayer(t, ctx) { if (!/ secret /.test(ctx.plat)) return false; ctx.prive(); return false; } },
       { nom: 'bloque', essayer(t, ctx) { return / bloque /.test(ctx.plat) ? new Promise(() => {}) : false; } },
       { nom: 'lent', essayer(t, ctx) { return / lent /.test(ctx.plat) ? new Promise(ok => setTimeout(() => ok(ctx.repondre('trop tard')), 1500)) : false; } },
       { nom: 'sans carte', async essayer(t, ctx) { if (!/ tout seul /.test(ctx.plat)) return false; ctx.prive(); try { await ctx.expliquer('un texte à ne pas envoyer', 'l\'expliquer'); return ctx.repondre('parti', { prive: true }); } catch (e) { return ctx.repondre('refusé : ' + e.message, { prive: true }); } } },
-      { nom: 'avec carte', essayer(t, ctx) { if (!/ par une carte /.test(ctx.plat)) return false; ctx.prive(); return ctx.carte({ texte: 'Je l\'envoie ?', items: [{ id: 't', titre: 'Le texte', detail: 'un texte confié' }], ok: 'Envoyer', appliquer: async (ids, c2) => { c2.repondre(await c2.expliquer('un texte confié', 'l\'expliquer'), { prive: true }); } }); } }
+      { nom: 'avec carte', essayer(t, ctx) { if (!/ par une carte /.test(ctx.plat)) return false; ctx.prive(); return ctx.carte({ texte: 'Je l\'envoie ?', items: [{ id: 't', titre: 'Le texte', detail: 'un texte confié' }], ok: 'Envoyer', appliquer: async (ids, c2) => { c2.repondre(await c2.expliquer('un texte confié', 'l\'expliquer'), { prive: true }); } }); } },
+      { nom: 'question', essayer(t, ctx) { if (!/ pose moi une question /.test(ctx.plat)) return false; ctx.prive(); ctx.attendre((r, c2) => c2.repondre('Bien reçu : ' + r, { prive: true })); return ctx.repondre('Quel nom lui donner ?', { prive: true }); } },
+      { nom: 'réservé', droit: 'fiche', essayer(t, ctx) { window.__essayes = (window.__essayes || []).concat(t); if (!/ range la fiche /.test(ctx.plat)) return false; ctx.prive(); return ctx.repondre('Rangée sans le droit.', { prive: true }); }, modele: { description: 'ranger une fiche', parametres: {}, droit: 'lecture', executer: executee('réservé') } },
+      { nom: 'classer', essayer: () => false, modele: { description: 'classer les fiches', parametres: {}, droit: 'fiche', executer: executee('classer') } },
+      { nom: 'noter', essayer: () => false, modele: { description: 'noter une phrase', parametres: { phrase: { type: 'texte' } }, executer: executee('noter') } }
     ]
   });
 </script>

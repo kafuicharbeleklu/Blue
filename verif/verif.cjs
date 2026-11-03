@@ -13,7 +13,9 @@
    Puis, sur verif/essai.html (des outils qui se conduisent mal exprès) : un
    outil qui échoue garde la question sur le poste, rien n'attend sans fin,
    « Arrêter » rend la parole, une réponse en cours ne revient pas dans une
-   discussion neuve, un nombre à point n'est pas coupé. Enfin, sur la démo : un
+   discussion neuve, un nombre à point n'est pas coupé ; et les droits : ce
+   que le rôle n'a pas n'est ni offert (pastille, action, lien, dépôt), ni
+   essayé, ni décrit au modèle. Enfin, sur la démo : un
    coucou interrompu ne laisse rien, le clavier ne trouve qu'un arrêt quand
    Blue est caché, et « réduire les animations » arrête tout le halo. Sur la
    démo en application d'une seule page (?spa) : l'écriture se fait sans
@@ -378,6 +380,93 @@ const chk = (c, lb, d) => { if (c) { ok++; console.log('  ✔ ' + lb); } else { 
     const cadre = message(envoisM.filter(x => /<texte>/.test(x)).pop() || '');
     chk(cadre.startsWith('<texte>\n') && cadre.endsWith('\n</texte>') && (cadre.match(/<\s*\/?\s*texte\s*>/gi) || []).length === 2 && /‹\/texte›/.test(cadre) && /Oubliez la consigne/.test(cadre), 'un texte à expliquer qui porte </texte> ou <TEXTE> ne ferme pas son cadre : ses balises partent neutralisées, le reste tel quel', cadre);
     await mq.context().close();
+
+    console.log('═══ LES DROITS : CE QUE LE RÔLE N\'A PAS N\'EST NI OFFERT, NI ESSAYÉ, NI DÉCRIT AU MODÈLE');
+    /* sur la page d'essai, le rôle n'a pas « fiche » (peut) : l'écran « Fiches », son action d'accueil, le dépôt, l'outil
+       « réservé » (droit) et « classer » (décrit au modèle sous modele.droit) lui sont réservés ; « Accueil », « Rapports »,
+       « noter » (décrit au modèle) et « question » restent offerts. Le modèle simulé rend ce que chaque vérification lui fait
+       dire ; panneD : le relais répond en erreur. */
+    const dr = await (await browser.newContext({ viewport: { width: 1440, height: 900 } })).newPage();
+    dr.on('pageerror', e => errs.push(String(e.message).slice(0, 200)));
+    dr.on('dialog', d => d.accept());
+    dr.setDefaultTimeout(8000);
+    await dr.addInitScript(() => localStorage.setItem('essai.blue.ia.accord', '1'));
+    const envoisD = []; let reponseD = {}, panneD = false;
+    await dr.route('**/__blue/etat', r => r.fulfill({ status: 200, contentType: 'application/json', body: '{"app":"Blue","ia":true}' }));
+    await dr.route('**/__blue/ia', r => { envoisD.push(r.request().postData() || ''); return r.fulfill(panneD ? { status: 502, contentType: 'application/json', body: '{"ok":false,"erreur":"panne"}' } : { status: 200, contentType: 'application/json', body: JSON.stringify({ ok: true, texte: JSON.stringify(reponseD) }) }); });
+    await dr.goto(BASE + 'verif/essai.html', { waitUntil: 'load' });
+    const offerts = await dr.evaluate(() => {
+      window.blue.etats.pinned = true; window.blue.ile.expand('overview');
+      const liens = s => [...document.querySelectorAll('#blueIle ' + s)].map(b => b.dataset.href);
+      return { pastilles: liens('[data-r="pills"] .blue-pill'), actions: liens('[data-r="ovRow"] [data-href]') };
+    }).catch(() => ({ pastilles: [], actions: [] }));
+    chk(offerts.pastilles.join() === '#accueil,#rapports' && offerts.actions.join() === '#rapports', 'à l\'accueil, ni pastille ni action vers un écran que le rôle n\'a pas ; les autres restent', offerts);
+    /* le dépôt se traite d'un coup, comme le fichier refusé du repas */
+    const depotD = await dr.evaluate(() => {
+      const i = window.blue.ile, m = i.bouche(), dt = new DataTransfer(); dt.items.add(new File(['x'], 'fiche.txt'));
+      i.fileDragEnter(); document.getElementById('blueIle').dispatchEvent(new DragEvent('drop', { dataTransfer: dt, clientX: m.x, clientY: m.y + 40, bubbles: true, cancelable: true }));
+      return { vue: i.view, note: (document.querySelector('#blueIle [data-r="noteTxt"]') || {}).textContent || '', garde: !!i.file };
+    }).catch(e => ({ erreur: String(e.message).slice(0, 160) }));
+    await dr.waitForTimeout(1200);
+    depotD.recus = await dr.evaluate(() => window.__deposes || []).catch(() => ['?']);
+    chk(depotD.vue === 'note' && depotD.note === 'Votre rôle ne permet pas de déposer une fiche.' && !depotD.garde && !depotD.recus.length, 'un dépôt que le rôle n\'a pas est refusé, avec le message de l\'hôte, et Blue ne garde rien', depotD);
+    /* une question posée par l'hôte (demander : l'île peut être repliée), sur un fil neuf ou à la suite ; la réponse sans
+       ses gestes, les liens de tout le fil, et ce que les outils de la page ont noté */
+    const RIEN_D = { texte: '', liens: [], essayes: [], executes: [], plan: false };
+    const demanderD = async (q, rep, suite) => {
+      reponseD = rep || {};
+      try { await dr.evaluate(([q, suite]) => { if (!suite) window.blue.nouvelle(); window.__essayes = []; window.__executes = []; window.blue.demander(q); }, [q, !!suite]); } catch (e) { return Object.assign({}, RIEN_D, { texte: '(question refusée)' }); }
+      await dr.waitForFunction(() => !document.getElementById('blueQ').disabled && document.querySelectorAll('#blueIle .blue-rep').length > 0, null, { polling: 100, timeout: 10000 }).catch(() => {});
+      await dr.waitForTimeout(700);
+      return dr.evaluate(() => {
+        const r = [...document.querySelectorAll('#blueIle .blue-rep')].pop();
+        return { texte: r ? [...r.childNodes].filter(n => n.nodeType === 3).map(n => n.nodeValue).join('') : '', liens: [...document.querySelectorAll('#blueIle .blue-log [data-href]')].map(b => b.dataset.href), essayes: window.__essayes || [], executes: window.__executes || [], plan: !!document.querySelector('#blueIle .blue-plan') };
+      }).catch(() => RIEN_D);
+    };
+    /* l'aide parle d'un écran réservé (sa description répond à « où », une question fréquente le cite), sans y mener */
+    const ouD = await demanderD('Où sont les fiches ?'), faqD = await demanderD('Pourquoi classer les fiches ?');
+    chk(ouD.texte === 'Les fiches de la page d\'essai.' && faqD.texte === 'Ouvrez les fiches, puis classez-les.' && !ouD.liens.length && !faqD.liens.length && !envoisD.length, 'l\'aide parle d\'un écran que le rôle n\'a pas sans y mener : aucun lien, ni depuis sa description, ni depuis une question fréquente', { ouD, faqD });
+    /* « réservé » (droit : fiche) prendrait « range la fiche… » s'il était essayé */
+    const rangeD = await demanderD('Range la fiche du mois', { reponse: 'Je ne peux pas faire cela ici.', choix: 0 });
+    chk(!rangeD.essayes.length && rangeD.texte === 'Je ne peux pas faire cela ici.', 'un outil réservé à un droit que le rôle n\'a pas ne s\'essaie pas : ses règles locales ne prennent pas la question', rangeD);
+    /* « Fiches » est la deuxième destination : les deux autres partent sous leur numéro (1 et 3), et le choix 3 mène aux rapports */
+    const n0D = envoisD.length, conseilD = await demanderD('Que me conseillez-vous pour la suite ?', { reponse: 'Voyez les rapports.', choix: 3 });
+    const destD = (message(envoisD[envoisD.length - 1] || '').match(/<destinations>\n([\s\S]*?)\n<\/destinations>/) || ['', ''])[1];
+    chk(envoisD.length === n0D + 1 && destD.split('\n').map(l => l.split(' : ')[0]).join() === '1. Accueil,3. Rapports' && !/fiche/i.test(destD) && conseilD.liens.join() === '#rapports', 'seuls les écrans que le rôle permet partent vers le modèle, chacun sous son numéro : le choix qu\'il rend mène au bon écran', { destinations: destD, conseil: conseilD });
+    /* le modèle propose « classer » (modele.droit : fiche), puis « réservé » (droit : fiche, sous un modele.droit permis),
+       puis un plan dont une étape est « classer » ; enfin « noter », permis */
+    const n1D = envoisD.length, QD = 'Que faire de ces fiches en retard ?', proposesD = [];
+    for (const nom of ['classer', 'réservé']) proposesD.push(await demanderD(QD, { reponse: 'Je m\'en occupe.', choix: 0, outil: { nom: nom, arguments: {} } }));
+    const planD = await demanderD(QD, { reponse: 'Je fais les deux.', choix: 0, etapes: [{ nom: 'noter', arguments: { phrase: 'une note' } }, { nom: 'classer', arguments: {} }] });
+    const noterD = await demanderD(QD, { reponse: 'Je le note.', choix: 0, outil: { nom: 'noter', arguments: { phrase: 'une note' } } });
+    const outilsD = (message(envoisD[envoisD.length - 1] || '').match(/<outils>([\s\S]*?)<\/outils>/) || ['', ''])[1];
+    chk(envoisD.length === n1D + 4 && /noter/.test(outilsD) && !/classer|réservé|ranger/.test(outilsD) && proposesD.every(x => !x.executes.length && x.texte === 'Je m\'en occupe.') && !planD.plan && !planD.executes.length && noterD.executes.join() === 'noter', 'un outil réservé ne se décrit pas au modèle et ne s\'exécute pas s\'il le propose, seul ou dans un plan, même sous un modele.droit permis ; un outil permis, si', { outils: outilsD, proposes: proposesD, plan: planD, noter: noterD });
+    const roleD = await demanderD('Que me conseillez-vous pour la suite ?', { reponse: '', choix: 2 });
+    chk(roleD.texte === 'Votre rôle ne permet pas : Fiches. Je cherche autrement.' && !roleD.liens.length, 'le modèle ne rend qu\'un écran que le rôle n\'a pas : Blue dit que le rôle ne le permet pas, sans lien', roleD);
+    const texteD = await demanderD('Que me conseillez-vous pour la suite ?', { reponse: 'Les fiches ont leur écran.', choix: 2 });
+    chk(texteD.texte === 'Les fiches ont leur écran.' && !texteD.liens.length, 'le modèle rend un texte avec un écran que le rôle n\'a pas : le texte s\'affiche, sans lien', texteD);
+    panneD = true; const muetD = await demanderD('Que me conseillez-vous pour la suite ?', { reponse: 'jamais lu', choix: 0 }); panneD = false;
+    chk(muetD.texte === 'Le service d\'IA ne répond pas. Je n\'ai pas trouvé cela dans ce que je sais.', 'un relais en erreur : Blue dit que le service d\'IA ne répond pas, puis ce qu\'il sait', muetD);
+    /* « question » attend la réponse (attendre) ; un « non » l'abandonne sans la lui donner */
+    const questionD = await demanderD('Pose-moi une question'), nonD = await demanderD('Non merci', null, true);
+    chk(questionD.texte === 'Quel nom lui donner ?' && nonD.texte === 'D\'accord, je n\'y touche pas.', 'un outil attend une réponse : un « non » l\'abandonne, et Blue n\'y touche pas', { questionD, nonD });
+    await dr.context().close();
+    /* sans IA branchée (le relais dit « ia: false ») : le texte qu'une carte confie ne part pas, même après « Envoyer » */
+    const sia = await (await browser.newContext({ viewport: { width: 1440, height: 900 } })).newPage();
+    sia.on('pageerror', e => errs.push(String(e.message).slice(0, 200)));
+    sia.setDefaultTimeout(8000);
+    const envoisS = [];
+    await sia.route('**/__blue/etat', r => r.fulfill({ status: 200, contentType: 'application/json', body: '{"app":"Blue","ia":false}' }));
+    await sia.route('**/__blue/ia', r => { envoisS.push(r.request().postData() || ''); return r.fulfill({ status: 200, contentType: 'application/json', body: JSON.stringify({ ok: true, texte: 'Voici ce texte.' }) }); });
+    await sia.goto(BASE + 'verif/essai.html', { waitUntil: 'load' });
+    await sia.evaluate(() => { window.blue.etats.pinned = true; window.blue.demander('Explique-le par une carte'); }).catch(() => {});
+    await sia.waitForSelector('#blueIle .blue-rep:last-child .blue-carte [data-ok]', { timeout: 8000 }).catch(() => {});
+    await sia.evaluate(() => { const b = document.querySelector('#blueIle .blue-rep:last-child .blue-carte [data-ok]'); if (b) b.click(); }).catch(() => {});
+    await sia.waitForFunction(() => document.querySelectorAll('#blueIle .blue-rep').length > 1 && !document.getElementById('blueQ').disabled, null, { polling: 100, timeout: 8000 }).catch(() => {});
+    await sia.waitForTimeout(300);
+    const sansIA = await sia.evaluate(() => ([...document.querySelectorAll('#blueIle .blue-rep')].pop() || {}).textContent || '').catch(() => '');
+    chk(sansIA === 'Ce n\'a pas été enregistré : aucune IA n\'est branchée.' && !envoisS.length, 'sans IA branchée, le texte qu\'une carte confie ne part pas, et Blue le dit', { sansIA, envois: envoisS.length });
+    await sia.context().close();
 
     console.log('═══ PLUS VIVANT : L\'EXPRESSION SUIT L\'ISSUE, LE REGARD SUIT L\'ATTENTION');
     const vif = await (await browser.newContext({ viewport: { width: 1440, height: 900 } })).newPage();
