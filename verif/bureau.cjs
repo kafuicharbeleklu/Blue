@@ -9,7 +9,10 @@
    fenêtre (transparente, sans bordure, toujours au premier plan), les clics
    qui la traversent sauf sur Blue, les fichiers (créer, lire, ajouter,
    remplacer, mettre à la corbeille, chacun après sa carte), les chemins qui
-   sortent des dossiers permis (refusés), les rappels (programmés, puis la
+   sortent des dossiers permis (refusés), les erreurs du système dites
+   simplement, sans chemin, avec « Réessayer » qui repasse par l'outil et sa
+   carte (une panne de fs simulée dans le processus principal, un fichier
+   disparu avant « Confirmer »), les rappels (programmés, puis la
    notification et Blue qui le dit ; ceux manqués au démarrage ou pendant une
    veille, dits ensemble ; leurs reports, par la carte du rappel ; le clic sur
    leur notification ; gardés pendant une concentration ou un pilotage), ouvrir
@@ -257,6 +260,116 @@ const action = (k, nom, entree) => ({ type: 'tool_use', id: 'toolu_' + k, name: 
     const range = fs.existsSync(path.join(docs, 'Archives', 'lettre.txt')), boutonRanger = await cliquerAnnuler();
     const horsRacine = await page.evaluate(async () => { try { await window.bureau.fichiers.deplacer({ r: 0, p: 'lettre.txt' }, { r: 7, p: '' }, false); return 'accepté'; } catch (x) { return 'refusé'; } });
     chk(range && /^Annuler/.test(boutonRanger || '') && fs.existsSync(f('lettre.txt')) && !fs.existsSync(path.join(docs, 'Archives', 'lettre.txt')) && horsRacine === 'refusé', 'ranger, puis « Annuler » : le fichier revient à sa place, à la racine du dossier permis (une racine inconnue reste refusée)', { range, boutonRanger, revenu: fs.existsSync(f('lettre.txt')), horsRacine });
+
+    console.log('═══ LES ERREURS DITES SIMPLEMENT, ET « RÉESSAYER » (I56)');
+    {
+      /* une erreur du système telle que Node la lève (son code ; son message, en anglais, avec le chemin complet), à la
+         prochaine opération `op` de fs du processus principal, une seule fois : sous Windows, un classeur ouvert dans
+         Excel bloque ainsi un rangement (EBUSY) */
+      const panne = (op, code) => app.evaluate((x, [op, code]) => {
+        const fs = process.mainModule.require('fs'), g = global.essaiPannes = global.essaiPannes || {}, vrai = g[op] = g[op] || fs[op];
+        fs[op] = function (...a) {
+          fs[op] = vrai; delete g[op];
+          /* une destination, seulement pour ce qui en a une (renommer, copier) */
+          const appel = op.replace(/Sync$/, ''), vers = /^(rename|copyFile)$/.test(appel) ? String(a[1]) : '';
+          const e = new Error(code + ': ' + ({ EBUSY: 'resource busy or locked', ENOSPC: 'no space left on device' }[code] || 'failed') + ', ' + appel + ' \'' + a[0] + '\'' + (vers ? ' -> \'' + vers + '\'' : ''));
+          throw Object.assign(e, { code: code, syscall: appel, path: String(a[0]) }, vers ? { dest: vers } : {});
+        };
+        return true;
+      }, [op, code]);
+      const retablir = () => app.evaluate(() => { const fs = process.mainModule.require('fs'), g = global.essaiPannes || {}; for (const k of Object.keys(g)) { fs[k] = g[k]; delete g[k]; } return true; });
+      /* qui a pris chaque question (blue:route), et si elle est restée privée */
+      await page.evaluate(() => { window.routesEssai = []; document.addEventListener('blue:route', e => window.routesEssai.push(e.detail)); });
+      const gestesDerniere = () => page.evaluate(() => { const r = [...document.querySelectorAll('#blueIle .blue-rep')].pop(); return r ? [...r.querySelectorAll('[data-demander]')].map(b => [b.textContent.replace(/\s*›$/, ''), b.dataset.demander]) : []; });
+      /* la dernière réponse, écrite en entier (ses gestes posés), quand elle dit `re` ; 10 s au plus */
+      const derniere = async re => {
+        await page.waitForFunction(s => { const r = [...document.querySelectorAll('#blueIle .blue-rep')].pop(); return !!r && new RegExp(s).test(r.textContent) && !window.blue.ile.engine.parle && !document.getElementById('blueQ').disabled; }, re.source, { timeout: 10000 }).catch(() => {});
+        await attendre(300); return (await reps()).pop() || '';
+      };
+      const cliquerReessayer = async () => {
+        const n = await page.evaluate(() => document.querySelectorAll('#blueIle .blue-rep').length);
+        const vu = await page.evaluate(() => { const r = [...document.querySelectorAll('#blueIle .blue-rep')].pop(), b = r && [...r.querySelectorAll('[data-demander]')].find(x => /^Réessayer/.test(x.textContent)); if (b) b.click(); return !!b; });
+        if (!vu) return '';
+        await page.waitForFunction(n => document.querySelectorAll('#blueIle .blue-rep').length > n && !document.getElementById('blueQ').disabled, n, { timeout: 10000 }).catch(() => {});
+        await attendre(700);
+        return page.evaluate(() => ([...document.querySelectorAll('#blueIle .blue-rep')].pop() || {}).textContent || '');
+      };
+      /* ni le chemin du dossier d'essai, ni le message brut de Node */
+      const sansChemin = t => !t.includes(docs) && !/blue-bureau-|[\\/]Documents[\\/]|EBUSY|ENOSPC|ENOENT|resource busy|no such file|no space left/i.test(t);
+      const avantI56 = recus.length;
+      /* un fichier ouvert ailleurs, au moment de le renommer : la raison et quoi faire, puis « Réessayer », qui repose la
+         demande telle quelle ; elle repasse par l'outil et sa carte, et reste sur le poste */
+      fs.writeFileSync(f('rapport.txt'), 'le rapport\n');
+      r = await dire('Renomme rapport.txt en bilan.txt');
+      const carteA = /Je renomme ce fichier/.test(r);
+      await panne('renameSync', 'EBUSY'); await confirmer();
+      r = await derniere(/^Ce n'a pas été fait/); await retablir();
+      const gestesA = await gestesDerniere();
+      chk(carteA && /^Ce n'a pas été fait : « rapport\.txt » est ouvert dans une autre application ; fermez-la, puis réessayez\./.test(r) && sansChemin(r) && fs.existsSync(f('rapport.txt')) && !fs.existsSync(f('bilan.txt'))
+        && gestesA.length === 1 && gestesA[0][0] === 'Réessayer' && gestesA[0][1] === 'Renomme rapport.txt en bilan.txt',
+        'un fichier ouvert dans une autre application (EBUSY) : la raison en français et quoi faire, avec le nom du fichier mais pas son chemin, et « Réessayer »', { r, gestesA });
+      const reessaiA = await cliquerReessayer();
+      const avantConfirmerA = fs.existsSync(f('rapport.txt')) && !fs.existsSync(f('bilan.txt'));
+      r = await confirmer();
+      const routesA = (await page.evaluate(() => window.routesEssai)).filter(x => x.question === 'Renomme rapport.txt en bilan.txt');
+      chk(/Je renomme ce fichier/.test(reessaiA) && avantConfirmerA && /C'est fait/.test(r) && fs.existsSync(f('bilan.txt')) && !fs.existsSync(f('rapport.txt'))
+        && routesA.length === 2 && routesA.every(x => x.route === 'outil' && x.outil === 'fichiers' && x.prive === true) && recus.length === avantI56,
+        '« Réessayer » repose la même demande : l\'outil et sa carte (rien ne bouge avant « Confirmer »), privée et sur le poste comme la première fois ; puis le fichier est renommé', { reessaiA, avantConfirmerA, r, routesA, envois: recus.length - avantI56 });
+      /* un fichier disparu entre la carte et « Confirmer » : dit simplement ; réessayer n'y changerait rien */
+      fs.writeFileSync(f('liste.txt'), 'du pain\n');
+      r = await dire('Ajoute du thé à liste.txt');
+      const carteB = /J'ajoute cette ligne/.test(r);
+      fs.rmSync(f('liste.txt')); await confirmer();
+      r = await derniere(/^Ce n'a pas été fait/);
+      const gestesB = await gestesDerniere();
+      chk(carteB && /^Ce n'a pas été fait : « liste\.txt » n'est plus là ; il a peut-être été renommé ou déplacé\./.test(r) && sansChemin(r) && !gestesB.length && !fs.existsSync(f('liste.txt')),
+        'un fichier disparu avant « Confirmer » (ENOENT) : dit simplement, sans chemin, et sans « Réessayer », qui n\'y changerait rien', { r, gestesB });
+      /* deux fichiers proposés par l'IA, l'un ouvert ailleurs : « Réessayer » repasse par l'IA (les noms masqués) et la
+         même carte, où celui déjà rangé ne se coche plus */
+      fs.writeFileSync(f('note-a.txt'), 'a\n'); fs.writeFileSync(f('note-b.txt'), 'b\n');
+      const avantC = recus.length;
+      r = await dire('Peux-tu mettre note-a.txt et note-b.txt dans Archives ?');
+      const carteC = /Je range ces fichiers dans « Archives »/.test(r);
+      await panne('renameSync', 'EBUSY'); await confirmer();
+      r = await derniere(/n'a pas pu l'être/); await retablir();
+      const gestesC = await gestesDerniere();
+      chk(carteC && /^C'est fait : 1 fichier rangé dans « Archives »\. Un fichier n'a pas pu l'être : « note-a\.txt » est ouvert dans une autre application ; fermez-la, puis réessayez\./.test(r) && sansChemin(r)
+        && fs.existsSync(f('note-a.txt')) && fs.existsSync(f('Archives/note-b.txt')) && gestesC.length === 1 && gestesC[0][1] === 'Peux-tu mettre note-a.txt et note-b.txt dans Archives ?',
+        'deux fichiers à ranger, l\'un ouvert dans une autre application : celui qui a pu l\'être, la raison pour l\'autre, et « Réessayer »', { r, gestesC });
+      const reessaiC = await cliquerReessayer();
+      const lignesC = await page.evaluate(() => { const c = [...document.querySelectorAll('#blueIle .blue-carte')].pop(); return c ? [...c.querySelectorAll('.blue-coche')].map(x => [x.textContent, x.querySelector('input').disabled, x.querySelector('input').checked]) : []; });
+      r = await confirmer();
+      const partiC = recus.slice(avantC).join('\n');
+      chk(/Je range ces fichiers/.test(reessaiC) && lignesC.length === 2 && lignesC.some(x => /note-a\.txt/.test(x[0]) && !x[1] && x[2]) && lignesC.some(x => /note-b\.txt/.test(x[0]) && /déjà dans « Archives »/.test(x[0]) && x[1] && !x[2])
+        && /^C'est fait : 1 fichier rangé dans « Archives »\./.test(r) && !/n'a pas pu/.test(r) && fs.existsSync(f('Archives/note-a.txt')) && fs.existsSync(f('Archives/note-b.txt'))
+        && recus.length === avantC + 2 && /FICHIER_1/.test(partiC) && !/note-a|note-b|Archives/.test(partiC),
+        '« Réessayer » repasse par le même chemin (l\'IA, les noms masqués) et la même carte : le fichier déjà rangé s\'y montre sans se cocher, l\'autre est rangé', { reessaiC, lignesC, r, envois: recus.length - avantC });
+      /* un disque plein au moment de garder un rappel : il n'est gardé nulle part, « Réessayer » le reprogramme une fois */
+      r = await dire('Rappelle-moi dans 2 heures de sortir les poubelles');
+      const carteD = /Je programme ce rappel/.test(r);
+      await panne('writeFileSync', 'ENOSPC'); await confirmer();
+      r = await derniere(/^Ce n'a pas été fait/); await retablir();
+      const gestesD = await gestesDerniere(), fantome = (await page.evaluate(() => window.bureau.rappels.lister())).filter(x => x.texte === 'sortir les poubelles').length;
+      chk(carteD && /^Ce n'a pas été fait : le disque est plein ; libérez de la place, puis réessayez\./.test(r) && sansChemin(r) && !fantome && gestesD.length === 1 && gestesD[0][1] === 'Rappelle-moi dans 2 heures de sortir les poubelles',
+        'un disque plein (ENOSPC) : le rappel n\'est gardé ni sur le disque ni en mémoire, Blue le dit simplement, avec « Réessayer »', { r, fantome, gestesD });
+      const reessaiD = await cliquerReessayer(); r = await confirmer();
+      const gardes = lesRappels().filter(x => x.texte === 'sortir les poubelles');
+      chk(/Je programme ce rappel/.test(reessaiD) && /C'est noté/.test(r) && gardes.length === 1 && Math.abs(gardes[0].quand - (Date.now() + 2 * 36e5)) < 12e4 && recus.length === avantC + 2,
+        '« Réessayer » : la carte du rappel, puis il est gardé, une seule fois, et rien ne part', { reessaiD, r, gardes });
+      /* l'annuler, le disque plein : il reste, sur le disque comme en mémoire ; « Réessayer » refait la carte */
+      r = await dire('Annule le rappel');
+      const carteE = /Lesquels j'annule/.test(r);
+      await panne('writeFileSync', 'ENOSPC'); await confirmer();
+      r = await derniere(/^Ce n'a pas été fait/); await retablir();
+      const gestesE = await gestesDerniere(), resteE = (await page.evaluate(() => window.bureau.rappels.lister())).filter(x => x.texte === 'sortir les poubelles').length;
+      chk(carteE && /^Ce n'a pas été fait : le disque est plein ; libérez de la place, puis réessayez\./.test(r) && sansChemin(r) && resteE === 1 && lesRappels().some(x => x.texte === 'sortir les poubelles') && gestesE.length === 1 && gestesE[0][1] === 'Annule le rappel',
+        'annuler un rappel, le disque plein : il reste programmé (sur le disque comme en mémoire), Blue le dit simplement, avec « Réessayer »', { r, resteE, gestesE });
+      const reessaiE = await cliquerReessayer(); r = await confirmer();
+      chk(/Lesquels j'annule/.test(reessaiE) && /C'est fait : 1 rappel annulé/.test(r) && !lesRappels().some(x => x.texte === 'sortir les poubelles') && !(await page.evaluate(() => window.bureau.rappels.lister())).some(x => x.texte === 'sortir les poubelles'),
+        '« Réessayer » : la carte des rappels, puis il est annulé', { reessaiE, r });
+      await page.evaluate(async () => { for (const x of await window.bureau.rappels.lister()) if (x.texte === 'sortir les poubelles') await window.bureau.rappels.annuler(x.id); });
+      await retablir();
+    }
 
     console.log('═══ UN FICHIER DÉPOSÉ : CE QU\'IL CONTIENT, CALCULÉ SUR LE POSTE (C3)');
     const classeur = zip([['xl/workbook.xml', '<workbook><sheets><sheet name="Achats" sheetId="1"/><sheet name="Ventes" sheetId="2"/></sheets></workbook>', false], ['xl/worksheets/sheet1.xml', '<worksheet><dimension ref="A1:C12"/><sheetData/></worksheet>', true]]).toString('base64');

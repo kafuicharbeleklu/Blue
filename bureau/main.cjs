@@ -33,7 +33,10 @@
      la page n'obtient aucune permission du navigateur et ne navigue nulle part ;
    - la page vient de son propre protocole (blue://bureau), qui ne sert que les
      fichiers de Blue (la page, le halo, blue.js, blue.css, les images) : sa
-     politique de sécurité n'admet aucun autre fichier du disque.
+     politique de sécurité n'admet aucun autre fichier du disque ;
+   - une erreur du système (un fichier ouvert ailleurs, un disque plein…) revient
+     à la page en une phrase en français qui dit quoi faire, avec le nom du
+     fichier, jamais son chemin (`dite`).
    La page montre une carte à cocher avant toute écriture.
 
    La configuration : blue.json dans le dossier des données de l'application
@@ -177,10 +180,52 @@ setInterval(() => {
 let souhait = true;
 ipcMain.on('traverser', (e, oui) => { if (!dePage(e)) return; souhait = !!oui; etat.traverse = souhait || !!(tache && !tache.enAccord); win.setIgnoreMouseEvents(etat.traverse); });
 
+/* ---- les erreurs dites simplement (I56) ----
+   Une erreur du système (son code, e.code de Node : ENOENT, EBUSY, EPERM…) devient une phrase en français qui dit ce
+   qu'il faut faire, avec le nom du fichier seul, jamais son chemin. Le code se perd en traversant le pont (seul le
+   message passe) : la traduction se fait donc ici, pour chaque demande de la page. Une phrase qui invite à réessayer
+   (« réessayez ») vaut un geste « Réessayer » sous la réponse (page.js). Le détail brut va à la console du processus
+   principal, et nulle part ailleurs. */
+const LECTURES = /^(fichiers:(lire|lister|chercher|dossiers|fouiller)|agenda:lire|config)$/;
+function phrase(e, lecture) {
+  const x = e.path ? '« ' + path.basename(String(e.path)) + ' »' : 'le fichier';
+  switch (e.code) {
+    case 'ENOENT': return /^spawn/.test(e.syscall || '') ? x + ' est introuvable sur ce poste' : x + ' n\'est plus là ; il a peut-être été renommé ou déplacé';
+    case 'EBUSY': return x + ' est ouvert dans une autre application ; fermez-la, puis réessayez';
+    /* sous Windows, un fichier verrouillé par une application (Excel, Word) ou en lecture seule ; ailleurs, un fichier verrouillé ou protégé */
+    case 'EPERM': return process.platform === 'win32' ? x + ' est ouvert dans une autre application, ou protégé ; fermez-la, puis réessayez' : x + ' est verrouillé ou protégé ; retirez sa protection, puis réessayez';
+    case 'EACCES': return 'je n\'ai pas le droit ' + (lecture ? 'de lire ' : 'd\'écrire ') + x + ' ; vérifiez ses droits et ceux de son dossier, puis réessayez';
+    case 'ENOSPC': return 'le disque est plein ; libérez de la place, puis réessayez';
+    case 'EDQUOT': return 'votre espace sur le disque est épuisé ; libérez de la place, puis réessayez';
+    case 'EEXIST': return (e.dest ? '« ' + path.basename(String(e.dest)) + ' »' : x) + ' existe déjà là';
+    case 'EROFS': return 'ce disque est en lecture seule ; rien ne peut s\'y écrire';
+    case 'ENAMETOOLONG': return 'le nom ou le chemin est trop long pour le système ; choisissez un nom plus court';
+    case 'EISDIR': return x + ' est un dossier, pas un fichier';
+    case 'ENOTDIR': return 'le chemin de ' + x + ' passe par un fichier, pas par un dossier';
+    case 'ENOTEMPTY': return 'le dossier ' + x + ' n\'est pas vide';
+    case 'EMFILE': case 'ENFILE': return 'trop de fichiers sont ouverts sur l\'ordinateur ; réessayez dans un instant';
+    case 'EAGAIN': case 'EWOULDBLOCK': case 'EINTR': return x + ' est occupé ; réessayez dans un instant';
+    case 'ETXTBSY': return x + ' sert à un programme en ce moment ; fermez-le, puis réessayez';
+    case 'EIO': case 'ENXIO': case 'ENODEV': return 'le disque où se trouve ' + x + ' ne répond pas ; vérifiez qu\'il est bien branché, puis réessayez';
+    case 'ETIMEDOUT': case 'EHOSTDOWN': case 'EHOSTUNREACH': case 'ENETDOWN': case 'ENETUNREACH': case 'ECONNRESET': case 'ECONNREFUSED': case 'ENOTCONN': case 'ESTALE':
+      return 'le partage réseau où se trouve ' + x + ' ne répond pas ; vérifiez la connexion, puis réessayez';
+    case 'ELOOP': return 'les liens de ' + x + ' tournent en rond';
+    case 'EFBIG': return x + ' est trop grand pour ce disque';
+    case 'ECANCELED': return 'l\'opération a été interrompue ; réessayez';
+    default: return 'le système a refusé cette opération sur ' + x + ' (' + e.code + ')';
+  }
+}
+/* un message sans code (une erreur d'Electron) : un chemin entre apostrophes n'y garde que son nom */
+const sansChemin = s => String(s).replace(/'((?:[A-Za-z]:)?[\\/][^']*)'/g, (m, p) => '« ' + path.basename(p) + ' »');
+function dite(err, canal) {
+  if (err && typeof err.code === 'string' && /^E[A-Z]+$/.test(err.code)) { console.warn('[Blue] ' + canal + ' : ' + (err.message || err.code)); return new Error(phrase(err, LECTURES.test(canal))); }
+  return new Error(sansChemin(err && err.message || err));
+}
+
 /* chaque demande doit venir de la page de Blue, dans sa fenêtre, de son cadre
-   principal : rien d'autre ne parle au processus principal */
+   principal : rien d'autre ne parle au processus principal ; ce qui échoue est dit simplement (`dite`) */
 const dePage = e => !!win && e.sender === win.webContents && e.senderFrame === win.webContents.mainFrame && String(e.senderFrame.url).split('#')[0] === PAGE;
-const repondre = (canal, fn) => ipcMain.handle(canal, (e, ...a) => { if (!dePage(e)) throw new Error('demande refusée'); return fn(e, ...a); });
+const repondre = (canal, fn) => ipcMain.handle(canal, async (e, ...a) => { if (!dePage(e)) throw new Error('demande refusée'); try { return await fn(e, ...a); } catch (err) { throw dite(err, canal); } });
 
 /* l'ancienne origine : la page venait de file://, et ce qu'elle gardait sur le poste (ses réglages, son journal, le son
    choisi, dans localStorage) y est resté ; une fenêtre cachée, sans pont, le lit une fois, et la page le reprend avant de
@@ -226,13 +271,18 @@ function ouvrirFichier(abs) {
   if (!st.isFile() || EXECUTABLE.test(abs) || (process.platform !== 'win32' && !path.extname(abs) && (st.mode & 0o111))) throw new Error('un programme ne s\'ouvre pas depuis Blue');
   return ouvrirCible(abs);
 }
-async function ouvrirCible(cible) {
+/* `nom` : ce que la phrase d'un échec en dit (le libellé d'une destination ; sinon le nom du fichier) ; l'erreur
+   d'Electron, en anglais et sans code, va à la console */
+async function ouvrirCible(cible, nom) {
   etat.ouverts.push(cible); if (ESSAI) return true;
-  if (/^https?:\/\//i.test(cible)) { await shell.openExternal(cible); return true; }
-  const r = await shell.openPath(cible); if (r) throw new Error(r); return true;
+  try {
+    if (/^https?:\/\//i.test(cible)) await shell.openExternal(cible);
+    else { const r = await shell.openPath(cible); if (r) throw new Error(r); }
+  } catch (e) { console.warn('[Blue] ouvrir : ' + (e && e.message || e)); throw new Error('le système n\'a pas su ouvrir ' + (nom || '« ' + path.basename(cible) + ' »') + ' ; aucune application ne lui est peut-être associée'); }
+  return true;
 }
 /* seulement une destination de la configuration */
-repondre('ouvrir', (e, cible) => { const d = config().destinations.find(x => x.cible === cible); if (!d) throw new Error('destination inconnue'); return ouvrirCible(d.cible); });
+repondre('ouvrir', (e, cible) => { const d = config().destinations.find(x => x.cible === cible); if (!d) throw new Error('destination inconnue'); return ouvrirCible(d.cible, '« ' + d.libelle + ' »'); });
 
 /* ---- les applications de la configuration ----
    lancées sans shell : sous Windows par Start-Process (qui trouve winword, excel…), sous macOS par « open -a », sous
@@ -496,7 +546,16 @@ repondre('fichiers:fouiller', (e, texte) => {
 });
 /* le presse-papiers (D8) : son texte, lu à la demande de la personne (4 000 caractères au plus) */
 repondre('presse:lire', () => { const t = String(clipboard.readText() || ''); return { texte: t.slice(0, 4000), coupe: t.length > 4000 }; });
-repondre('fichiers:supprimer', async (e, id) => { const abs = chemin(id); if (!fs.statSync(abs).isFile()) throw new Error('pas un fichier'); await shell.trashItem(abs); return true; });
+/* la corbeille : l'erreur d'Electron n'a pas de code ; sous Windows, un fichier ouvert dans une application ne la
+   rejoint pas, ailleurs un disque peut ne pas en avoir */
+repondre('fichiers:supprimer', async (e, id) => {
+  const abs = chemin(id); if (!fs.statSync(abs).isFile()) throw new Error('pas un fichier');
+  try { await shell.trashItem(abs); } catch (x) {
+    console.warn('[Blue] fichiers:supprimer : ' + (x && x.message || x));
+    throw new Error('je n\'ai pas pu mettre « ' + path.basename(abs) + ' » à la corbeille ; ' + (process.platform === 'win32' ? 's\'il est ouvert dans une autre application, fermez-la, puis réessayez' : 'ce disque n\'en a peut-être pas, ou le fichier est protégé'));
+  }
+  return true;
+});
 repondre('fichiers:ouvrir', (e, id) => ouvrirFichier(chemin(id)));
 /* un fichier déposé sur Blue : la personne l'a choisi, il s'ouvre avec son application */
 repondre('depot:ouvrir', (e, abs) => { if (typeof abs !== 'string' || !path.isAbsolute(abs)) throw new Error('fichier refusé'); return ouvrirFichier(abs); });
@@ -621,10 +680,11 @@ repondre('rappels:programmer', (e, r) => {
   const quand = repete ? prochaine(repete, Date.now()) : +(r && r.quand);
   if (!(quand > Date.now() - 5000 && quand < Date.now() + 366 * 864e5) || !texte || texte.length > 300) throw new Error('rappel refusé');
   const x = { id: Date.now().toString(36) + Math.random().toString(36).slice(2, 6), quand: quand, texte: texte }; if (repete) x.repete = repete; if (conc) { x.type = 'concentration'; x.duree = duree; }
-  rappels.push(x); ecrireJson(F_RAPPELS(), rappels); planifier(x); return x;
+  /* écrit d'abord : s'il ne l'est pas (un disque plein), il n'est pas gardé non plus, et « Réessayer » n'en fait pas deux */
+  const suite = rappels.concat([x]); ecrireJson(F_RAPPELS(), suite); rappels = suite; planifier(x); return x;
 });
 repondre('rappels:lister', () => rappels.slice().sort((a, b) => a.quand - b.quand));
-repondre('rappels:annuler', (e, id) => { const n = rappels.length; rappels = rappels.filter(x => x.id !== id); clearTimeout(minuteries.get(id)); minuteries.delete(id); ecrireJson(F_RAPPELS(), rappels); return n !== rappels.length; });
+repondre('rappels:annuler', (e, id) => { const reste = rappels.filter(x => x.id !== id); ecrireJson(F_RAPPELS(), reste); const n = rappels.length; rappels = reste; clearTimeout(minuteries.get(id)); minuteries.delete(id); return n !== rappels.length; });
 
 /* ---- au démarrage de la session ---- */
 function demarrage(oui) {
