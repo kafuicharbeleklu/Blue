@@ -213,8 +213,10 @@
      même angle autour du centre de la sphère ; les pétales, posés en haut à
      gauche de trois quarts, vont au sommet de la tête (`base` : leur pied dans
      l'image, `cible` : où il va) et suivent un peu la tête qui tourne. Le bord
-     qu'ils couvraient est refait dans corps-vierge.png (vierge-blue.py). */
-  const PETALES = { base: { x: 470, y: 400 }, cible: { x: 640, y: 330 } };
+     qu'ils couvraient est refait dans corps-vierge.png (vierge-blue.py). `borne` :
+     ce qu'ils pivotent au plus pour dire l'humeur (I15), avec leur jeu, en radians ;
+     au-delà, ils découvriraient le bord refait par vierge-blue.py. */
+  const PETALES = { base: { x: 470, y: 400 }, cible: { x: 640, y: 330 }, borne: .3 };
   /* L'enveloppe ondulée se compose hors écran à l'échelle de l'image, en bandes
      entières : des bandes à l'échelle de l'écran se recouvraient d'un pixel et
      rayaient le ruban translucide. */
@@ -610,6 +612,10 @@
       this.physVx = 0; this.physVy = 0; this.badge = null; this.tw = {}; this.particles = []; this.nextBlink = this.now() + 2.2 + Math.random() * 3.2; this.wave = null; this.lastZ = 0; this.size = 60;
       /* les parties molles (enveloppe, pétales) : le ressort de Mochi, raideur 60, amortissement 9 */
       this.soft = { x: 0, y: 0, vx: 0, vy: 0 }; this.pYaw = 0; this.pOy = 0;
+      /* les pétales disent l'humeur (I15) : leur pose lissée, `a` l'angle (en radians ; positif, ils se dressent ; négatif,
+         ils tombent vers l'arrière), `y` la hauteur (en px de l'image, positif vers le bas), `f` le frémissement quand il
+         est fâché (de 0 à 1) ; `fierUntil` : fier, après une écriture */
+      this.petale = { a: 0, y: 0, f: 0 }; this.fierUntil = 0;
       /* la bouche (o ouverture, c courbure, l largeur, e épaisseur des lèvres) et
          les sourcils (y monte ou s'abaisse, r pivote), lissés vers une cible par état */
       this.bouche = { o: 0, c: 0, l: 1, e: 1, d: 0, lx: 0, ly: 0, lg: 1 }; this.sourcil = { y: 0, r: 0, a: 0, x: 0 }; this.paupiere = 1;
@@ -659,7 +665,7 @@
         /* le saut joyeux de Mochi, à la place de sa roulade */
         case 'finished': this.tween('oy', [[-.3, 120, 'out'], [.03, 200, 'inOut'], [0, 160, 'back']]); this.tween('sy', [[.82, 80, 'out'], [1.18, 130, 'out'], [.88, 160, 'out'], [1, 200, 'back']]); this.tween('sx', [[1.15, 80, 'out'], [.88, 130, 'out'], [1.06, 160, 'out'], [1, 200, 'back']]); setTimeout(() => this.sparks(3), 300); this.happyUntil = t + 2.2; break;
         /* fier : il se redresse un instant, sans étincelles (le propriétaire, 18/10/2026 : « trop d'étoiles après un déplacement ») */
-        case 'proud': this.tween('tilt', [[-.14, 200, 'out'], [-.14, 900, 'out'], [0, 300, 'inOut']]); this.happyUntil = t + 1.6; break;
+        case 'proud': this.tween('tilt', [[-.14, 200, 'out'], [-.14, 900, 'out'], [0, 300, 'inOut']]); this.happyUntil = t + 1.6; this.fierUntil = t + 1.4; break;
         case 'yawn': son('baille'); this.tween('sy', [[1.12, 500, 'inOut'], [1, 500, 'inOut']]); this.tween('sx', [[.94, 500, 'inOut'], [1, 500, 'inOut']]); setTimeout(() => { this.closedUntil = this.now() + 1.2; this.zz(); this.zz(); }, 700); break;
         case 'approval': this.tween('oy', [[-.2, 150, 'out'], [0, 300, 'back']]); break;
         /* les expressions des planches du propriétaire (17/10/2026), faites avec
@@ -910,6 +916,24 @@
       for (const p in cb) this.bouche[p] += (cb[p] - this.bouche[p]) * k3;
       const k5 = 1 - Math.pow(.0002, dt); this.joues.g += (jg - this.joues.g) * k5; this.joues.d += (jd - this.joues.d) * k5; this.boucheX += (bxT - this.boucheX) * k5;
       this.sourcil.y += (cs.y - this.sourcil.y) * k4; this.sourcil.r += (cs.r - this.sourcil.r) * k4; this.sourcil.a += (cs.a - this.sourcil.a) * k4; this.paupiere += (paup - this.paupiere) * k4; this.sourcil.x += (cs.x - this.sourcil.x) * k4; this.lid.a += (cl.a - this.lid.a) * k4; if (cl.a > .01) this.lid.s = cl.s;
+      /* les pétales disent l'humeur (I15) : une pose par humeur, une cible d'angle et de hauteur lissée comme les
+         sourcils, de la plus discrète à la plus forte. Fier, ils se redressent, un peu levés ; triste, ils tombent vers
+         l'arrière et s'abaissent ; curieux, ils suivent la tête penchée, un peu levés ; fâché, ils se dressent et
+         frémissent (le frémissement fin est posé au dessin : lissé, il s'effacerait) ; endormi, ils s'abaissent
+         lentement (la moitié du chemin en une seconde), et se relèvent vite à son réveil. Un champ secret (I14) les remet au repos comme
+         son visage, sauf s'il dort. Rien sous « réduire les animations » */
+      const cp = { a: 0, y: 0, f: 0 };
+      if (!calme()) {
+        if (sleeping) { cp.a = -.2; cp.y = 9; }
+        else if (!this.secret) {
+          if (this.fierUntil > t) { cp.a = .24; cp.y = -7; }
+          if (this.tristeUntil > t) { cp.a = -.26; cp.y = 11; }
+          if (this.curieuxUntil > t) { cp.a = this.tilt * 1.2; cp.y = -6; }
+          if (this.facheUntil > t) { cp.a = .2; cp.y = -5; cp.f = 1; }
+        }
+      }
+      { const pe = this.petale, kp = sleeping ? 1 - Math.pow(.5, dt) : k4;
+        pe.a += (clamp(cp.a, -PETALES.borne, PETALES.borne) - pe.a) * kp; pe.y += (cp.y - pe.y) * kp; pe.f += (cp.f - pe.f) * k4; }
       /* les particules */
       this.particles = this.particles.filter(p => { p.age += dt; if (p.age < 0) return true; p.vy += (p.g || 0) * dt; p.x += p.vx * dt; p.y += p.vy * dt; p.vx *= Math.pow(.3, dt); return p.age < p.life; });
     }
@@ -979,6 +1003,9 @@
       let leve = 0, jeu = 0;
       if (!fige && this.ideeT0 != null) { const q = (t - this.ideeT0) / .9; if (q < 1) { leve = Math.sin(q * Math.PI) * 16; jeu += Math.sin(q * 26) * .14 * (1 - q); } }
       if (!fige && this.petalesT0 != null) { const q = (t - this.petalesT0) / 1.4; if (q < 1) jeu += Math.sin(q * 30) * .26 * (1 - q); }
+      /* l'humeur (I15) : leur pose, jamais plus de 0,3 rad avec leur jeu ; fâchés, un frémissement fin ; et leur hauteur
+         suit le ressort mou, comme leur rotation : au saut, ils restent un instant en bas, puis retombent après lui */
+      if (!fige) { const pe = this.petale; jeu = clamp(jeu + pe.a, -PETALES.borne, PETALES.borne) + pe.f * (Math.sin(t * 75) * .022 + Math.sin(t * 53) * .012); leve += s.y * 30 - pe.y; }
       if (leve) ctx.translate(0, -leve * k);
       if (!fige) { const pv = this.phaseV, en = this.entrain; ctx.rotate(-s.x * .3 + s.y * .18 + this.yaw * .1 + Math.sin(pv * 2.4) * .045 + Math.sin(pv * .8) * .06 + Math.sin(t * 11) * .012 * Math.max(0, en - 1) + jeu); }
       ctx.translate(-px + pdx, -py + pdy); couche(IMG_P, dP); ctx.restore();

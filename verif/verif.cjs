@@ -704,6 +704,73 @@ const chk = (c, lb, d) => { if (c) { ok++; console.log('  ✔ ' + lb); } else { 
       && sCe.un === 0 && sCe.rafale === 0 && sCe.espaces === 0 && sCe.sourcil && sCe.sourcil[1] < 1 && sCk.hoches === 0 && !sCk.sourcil,
       'sous « réduire les animations », seuls ses yeux se ferment : ni tête détournée, ni bouche changée, ni signe de tête, ni hochement ou sourcil d\'écoute', { mdp: sCm, apres: sCp, signe: sC.signe, ecoute: sCe, clavier: sCk, erreur: sC.erreur });
 
+    console.log('═══ LES PÉTALES DISENT L\'HUMEUR (I15, horloge simulée)');
+    /* La boucle de l'île arrêtée, le moteur avance à la main sur une horloge simulée, image par image, d'un coup (WebKit en
+       CI a peu d'images). Les pétales sont lus là où ils sont posés : la transformation de leur calque (le dernier calque à
+       la taille du cadre) rapportée à celle du corps (le dernier à cette taille avant le premier sourcil), d'où leur angle
+       et la hauteur de leur pied (470, 400 dans l'image), en px de l'image. Leur balancement, le tour de tête et le
+       hochement sont retirés le temps de les lire : il reste ce qu'ils font d'eux-mêmes. Chaque humeur part du repos et
+       y revient ; endormi, puis réveillé ; enfin, un saut (l'étonnement) */
+    const petales = async options => {
+      const pg = await (await browser.newContext(Object.assign({ viewport: { width: 1440, height: 900 } }, options))).newPage(); pg.setDefaultTimeout(8000);
+      pg.on('pageerror', e => errs.push(String(e.message).slice(0, 200)));
+      try {
+        await pg.addInitScript(() => sessionStorage.setItem('atelier.blue.coucou', '1'));
+        await pg.goto(BASE + 'demo/', { waitUntil: 'load' }); await pg.evaluate(() => { window.blue.etats.pinned = true; window.blue.ouvrir(); }); await pg.waitForTimeout(800);
+        return await pg.evaluate(() => {
+          const i = window.blue.ile, e = i.engine, ctx = e.ctx, pose = ctx.drawImage, vrai = performance.now; let h = vrai.call(performance); performance.now = () => h; i.frame = () => {};
+          const cadre = 780 / 732, sourcil = im => !!im && (im.width === 90 && im.height === 68 || im.width === 89 && im.height === 41);
+          const lire = () => {
+            const v = []; let s = -1;
+            ctx.drawImage = function (im, x, y, w, hh) { if (arguments.length === 5) { if (sourcil(im)) { if (s < 0) s = v.length; } else if (Math.abs(w / hh - cadre) < 1e-3) v.push(ctx.getTransform()); } return pose.apply(this, arguments); };
+            const garde = [e.phaseV, e.yaw, e.pitch]; e.phaseV = e.yaw = e.pitch = 0;
+            try { e.draw(); } finally { ctx.drawImage = pose; e.phaseV = garde[0]; e.yaw = garde[1]; e.pitch = garde[2]; }
+            if (s < 1 || v.length < 2) return { a: NaN, y: NaN };
+            const m = v[s - 1].inverse().multiply(v[v.length - 1]), k = e.size * .3 * 2.28 / 610, p = m.transformPoint(new DOMPoint((470 - 640) * k, (400 - 620) * k));
+            return { a: Math.atan2(m.b, m.a), y: p.y / k };
+          };
+          const pas = n => { for (let q = 0; q < n; q++) { h += 1000 / 60; e.update(1 / 60); } };
+          const r3 = x => +x.toFixed(3);
+          try {
+            Object.assign(e, { state: 'idle', tristeUntil: 0, facheUntil: 0, curieuxUntil: 0, happyUntil: 0, grinUntil: 0, dotUntil: 0, closedUntil: 0, dizzyUntil: 0, rireUntil: 0, fierUntil: 0, reveilT0: null, ideeT0: null, petalesT0: null, nextBlink: Infinity, lookX: 0, lookY: 0, open: 1 }); e.tw = {}; e.badge = null;
+            pas(120); const r0 = lire(), oys = [];
+            /* n images lues (et l'élévation de la tête à chacune), rapportées au repos */
+            const suivre = n => { const l = []; for (let q = 0; q < n; q++) { pas(1); const m = lire(); oys.push(e.oy); l.push({ a: m.a - r0.a, y: m.y - r0.y }); } return l; };
+            const fin = n => { pas(n); const m = lire(); return { a: r3(m.a - r0.a), y: r3(m.y - r0.y) }; };
+            const out = { tout: 0 };
+            const humeur = (nom, emote, n) => {
+              e.emote(emote); const l = suivre(n), as = l.map(m => m.a), ys = l.map(m => m.y);
+              out[nom] = { min: r3(Math.min(...as)), max: r3(Math.max(...as)), bas: r3(Math.max(...ys)), haut: r3(Math.min(...ys)) };
+              out.tout = Math.max(out.tout, ...as.map(Math.abs)); out[nom].fin = fin(90); return l;
+            };
+            humeur('triste', 'triste', 144);
+            /* fâché, le frémissement : de 0,5 à 1,5 s, l'écart de l'angle et ses changements de sens */
+            const ff = humeur('fache', 'fache', 108).slice(30, 90).map(m => m.a); let tours = 0; for (let q = 2; q < ff.length; q++) if ((ff[q] - ff[q - 1]) * (ff[q - 1] - ff[q - 2]) < 0) tours++;
+            out.fache.frisson = { ecart: r3(Math.max(...ff) - Math.min(...ff)), tours };
+            humeur('curieux', 'curieux', 132); humeur('fier', 'proud', 84);
+            /* endormi 6 s, lentement : où il en est à 0,4 s ; puis il se réveille, et 4,5 s plus tard ils sont au repos */
+            e.state = 'sleeping'; const ls = suivre(360); e.state = 'idle'; e.emote('reveil');
+            out.endormi = { a04: r3(ls[23].a), a6: r3(ls[359].a), y6: r3(ls[359].y), fin: fin(270) };
+            /* le saut : la hauteur des pétales pendant qu'il monte (jusqu'au plus haut de la tête), puis pendant qu'il redescend */
+            oys.length = 0; e.emote('surprised'); const lj = suivre(48), sommet = oys.indexOf(Math.min(...oys)), yj = lj.map(m => m.y);
+            const monte = Math.max(...yj.slice(0, sommet + 1)), descend = Math.min(...yj.slice(sommet));
+            out.saut = { sommet, monte: r3(monte), descend: r3(descend), ordre: yj.indexOf(monte) < yj.lastIndexOf(descend), fin: fin(120) };
+            out.tout = r3(out.tout); return out;
+          } finally { performance.now = vrai; e.tw = {}; e.nextBlink = e.now() + 2; }
+        });
+      } catch (x) { return { erreur: String(x.message).slice(0, 200) }; } finally { await pg.context().close(); }
+    };
+    const pV = await petales({}), pC = await petales({ reducedMotion: 'reduce' });
+    const revenu = f => !!f && Math.abs(f.a) < .02 && Math.abs(f.y) < .5, immobile = o => !!o && Object.keys(o).every(k => typeof o[k] === 'object' && o[k] ? immobile(o[k]) : typeof o[k] !== 'number' || k === 'sommet' || Math.abs(o[k]) < 1e-6);
+    const pt = pV.triste || {}, pf = pV.fache || {}, pq = pV.curieux || {}, pr = pV.fier || {}, pe = pV.endormi || {}, ps = pV.saut || {};
+    chk(pt.min < -.18 && pt.bas > 6 && revenu(pt.fin) && pf.max > .14 && pf.haut < -3 && pf.frisson && pf.frisson.ecart >= .03 && pf.frisson.ecart <= .1 && pf.frisson.tours >= 10 && revenu(pf.fin)
+      && pq.max > .12 && pq.haut < -3 && revenu(pq.fin) && pr.max > .12 && pr.haut < -3 && revenu(pr.fin) && pV.tout <= .3 && immobile(pC.triste) && immobile(pC.fache) && immobile(pC.curieux) && immobile(pC.fier),
+      'les pétales disent l\'humeur : triste, ils tombent vers l\'arrière et s\'abaissent ; fâché, ils se dressent et frémissent ; curieux, ils suivent la tête penchée, levés ; fier, ils se redressent ; jamais plus de 0,3 rad, et chaque fois ils reviennent au repos ; rien sous « réduire les animations »',
+      { vif: { triste: pt, fache: pf, curieux: pq, fier: pr, tout: pV.tout, erreur: pV.erreur }, calme: pC.erreur || 'immobile : ' + [immobile(pC.triste), immobile(pC.fache), immobile(pC.curieux), immobile(pC.fier)].join() });
+    chk(pe.a04 > -.1 && pe.a6 < -.15 && pe.y6 > 5 && revenu(pe.fin) && ps.monte > 4 && ps.descend < -4 && ps.ordre && revenu(ps.fin) && immobile(pC.endormi) && immobile(pC.saut),
+      'endormi, ses pétales s\'abaissent lentement, et se relèvent à son réveil ; au saut, leur hauteur suit le ressort mou : en bas pendant qu\'il monte, en haut quand il redescend, puis au repos ; rien sous « réduire les animations »',
+      { vif: { endormi: pe, saut: ps }, calme: pC.erreur || { endormi: pC.endormi, saut: pC.saut } });
+
     console.log('═══ PERSONNALISER (D3)');
     const perso = await (await browser.newContext({ viewport: { width: 1440, height: 900 } })).newPage(); perso.setDefaultTimeout(8000);
     perso.on('pageerror', e => errs.push(String(e.message).slice(0, 200)));
