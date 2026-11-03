@@ -122,6 +122,12 @@ const chk = (c, lb, d) => { if (c) { ok++; console.log('  ✔ ' + lb); } else { 
     const avecAide = (() => { try { return JSON.parse(partis[partis.length - 1]).messages[1].content; } catch (e) { return ''; } })();
     chk(partis.length === 2 && /<aide>[\s\S]*Comment déplacer un matériel/.test(avecAide) && /<demande>[\s\S]*<\/demande>/.test(avecAide), 'le modèle reçoit les extraits de l\'aide qui ressemblent à la question, balisés', avecAide.slice(0, 300));
     chk((avecAide.match(/gagner du temps/g) || []).length === 1, 'la question en cours ne part qu\'une fois (pas aussi dans les échanges)', (avecAide.match(/gagner du temps/g) || []).length);
+    /* un geste (« comment », « où ») ne tient la description d'un écran pour sa réponse sûre que si l'aide parle de tout ce
+       que la question nomme : un conseil qui ne partage que « matériel » avec l'inventaire part vers le modèle */
+    const partisAvant = partis.length;
+    await dire('Comment changer un matériel de pièce ?'); const partisPratique = partis.length;
+    await dire('Comment réduire nos dépenses de matériel ?');
+    chk(partisPratique === partisAvant && partis.length === partisAvant + 1 && /réduire nos dépenses/.test(partis[partis.length - 1] || ''), 'une question pratique que l\'aide couvre reste sur le poste ; un conseil qui ne partage qu\'un mot avec un écran part vers le modèle', { pratique: partisPratique - partisAvant, conseil: partis.length - partisPratique });
     /* chaque page se ferme quand sa partie est finie : laissées ouvertes, six d'entre elles dessinaient encore Blue à chaque
        image (île ouverte ou repliée), et sous WebKit, en CI, les dernières parties n'avaient presque plus d'images */
     await ctx.close();

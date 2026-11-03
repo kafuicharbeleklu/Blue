@@ -1816,21 +1816,33 @@
   /* les mots vides passent par la même normalisation que les questions (« vous » y devient « vou ») */
   const VIDES = new Set(plat('le la les un une des du de au aux et ou en est sont ce cet cette ces que qui quoi quel quelle quels quelles comment pourquoi quand je me mon ma mes tu te ton ta tes vous nous votre vos il elle on se sur dans par pour avec sans pas ne plus faire fais fait peut peux puis dois doit veux voudrais faut moi mais donc car bien très sert servir ça cela alors suis avez avoir être ' + C.nom).trim().split(' '));
   const jetons = s => plat(s).trim().split(' ').filter(m => m.length > 1 && !VIDES.has(m));
-  const SALUT = /^(bonjour|salut|coucou|hello|bonsoir|hey)$/, MERCI = /^(merci|super|parfait|ok|daccord|top|genial|cool|bravo)$/;
+  /* ce qu'une question pratique peut dire sans que l'aide le nomme : les gestes pour se rendre à un écran, et les possessifs
+     que VIDES garde */
+  const GESTES = new Set(plat('voir vois trouver trouve retrouver retrouve ouvrir ouvre aller acceder accede afficher affiche consulter consulte lire situe situer notre nos leur leurs').trim().split(' '));
+  /* les mots dont l'hôte parle (ses écrans, ses questions fréquentes, son vocabulaire) ; un mot de la même famille compte
+     (« déplacement » pour « déplacer » : les cinq premières lettres) */
+  const lexique = textes => {
+    const mots = new Set(), racines = new Set();
+    textes.forEach(s => jetons(s).forEach(m => { mots.add(m); if (m.length >= 5) racines.add(m.slice(0, 5)); }));
+    return m => mots.has(m) || GESTES.has(m) || (m.length >= 5 && racines.has(m.slice(0, 5)));
+  };
+  const SALUT =/^(bonjour|salut|coucou|hello|bonsoir|hey)$/, MERCI = /^(merci|super|parfait|ok|daccord|top|genial|cool|bravo)$/;
   const RENONCE = /^(non|annule\w*|laisse\w*|stop|rien|tant pi)\b/;
   const EFFACER = /^(nouvelle discussion|nouveau|efface\w*( tout| la discussion| le fil)?|recommence\w*|clear|reset)\s*[.!]?$/i;
   const CLES = DEST.map(d => String(d.mots || '').split(/\s+/).filter(Boolean).map(m => plat(m.replace(/\*$/, '')).trim() + (/\*$/.test(m) ? '*' : '')));
   /* lue une fois, dans le délai des outils ; une aide qui n'a pas pu se lire se
      relit à la question suivante */
   let SAVOIR = null;
+  const ECRANS = () => DEST.map(d => [d.libelle, d.description, String(d.mots || '').replace(/\*/g, '')].join(' '));
   function savoir() {
     if (!SAVOIR) SAVOIR = (async () => {
       const k = C.connaissances ? (await borne(C.connaissances(), C.delaiOutil)) || {} : {};
       return {
         faq: (k.faq || []).map(f => ({ q: f.q, r: f.r, liens: f.liens || [] })),
-        voc: (k.vocabulaire || []).map(v => ({ terme: v.terme, nom: v.nom || v.terme, r: v.r || v.definition || '', formes: [v.terme].concat(v.formes || []).filter(Boolean).map(plat) }))
+        voc: (k.vocabulaire || []).map(v => ({ terme: v.terme, nom: v.nom || v.terme, r: v.r || v.definition || '', formes: [v.terme].concat(v.formes || []).filter(Boolean).map(plat) })),
+        connu: lexique(ECRANS().concat((k.faq || []).map(f => f.q + ' ' + f.r), (k.vocabulaire || []).map(v => [v.terme, v.nom, v.r, v.definition].concat(v.formes || []).join(' '))))
       };
-    })().catch(() => { SAVOIR = null; return { faq: [], voc: [] }; });
+    })().catch(() => { SAVOIR = null; return { faq: [], voc: [], connu: lexique(ECRANS()) }; });
     return SAVOIR;
   }
   /* un lien d'une réponse de l'aide prend le libellé de la destination, et suit son droit */
@@ -1843,7 +1855,7 @@
     let faq = null, fScore = 0;
     S.faq.forEach(f => { const Q = new Set(jetons(f.q)), A = new Set(jetons(f.r)); const s = U.reduce((n, u) => n + (Q.has(u) ? 2 : A.has(u) ? 1 : 0), 0); if (s > fScore) { fScore = s; faq = f; } });
     if (!(U.length && fScore >= 3 && fScore / (2 * U.length) >= .4)) faq = null;
-    return { U: U, pratique: /^ ?(comment|ou est|ou sont|ou se|ou trouver|ou voir|ou lire|ou puis|ou faire|ou changer|ou )/.test(P) || / comment /.test(P), dest: dScore ? dest : -1, dScore: dScore, voc: voc, faq: faq };
+    return { U: U, pratique: /^ ?(comment|ou est|ou sont|ou se|ou trouver|ou voir|ou lire|ou puis|ou faire|ou changer|ou )/.test(P) || / comment /.test(P), couvert: U.every(u => S.connu(u)), dest: dScore ? dest : -1, dScore: dScore, voc: voc, faq: faq };
   }
   async function local(t) {
     const m = await trouver(t), toutes = jetons(t);
@@ -1851,7 +1863,10 @@
     /* `sur` : la réponse vient de l'hôte lui-même et suffit ; sinon, avec l'IA
        et l'accord, la question part */
     if (toutes.length && !m.U.length) return toutes.some(x => SALUT.test(x)) ? { texte: T.salut, sur: true, ton: 'salut' } : { texte: T.merci, sur: true, ton: 'rire' };
-    if (m.pratique && d && d.description) return { texte: d.description, gestes: lienD, sur: true };
+    /* un geste (« comment », « où ») trouve sa réponse sûre dans l'écran qui le fait, si l'aide parle de tout ce que la
+       question nomme ; « Comment réduire nos dépenses de matériel ? » ne partage que « matériel » avec l'inventaire : la
+       description reste la réponse sans IA, mais avec elle la question part */
+    if (m.pratique && d && d.description) return { texte: d.description, gestes: lienD, sur: m.couvert };
     if (m.voc) return { texte: m.voc.nom + ' : ' + m.voc.r + (d && d.description && m.dScore >= 2 ? ' ' + d.description : ''), gestes: lienD, sur: true };
     if (m.faq) { const l = m.faq.liens.map(x => lienDe(x[1], x[0])).filter(Boolean).slice(0, 1); return { texte: m.faq.r, gestes: l.length ? l : lienD, sur: true }; }
     if (d && d.description) return { texte: d.description, gestes: lienD, sur: false };
