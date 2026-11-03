@@ -1,18 +1,49 @@
-# La vérification de Blue sur les trois moteurs (Chromium, Firefox, WebKit).
+# La vérification de Blue dans le navigateur, sur les trois moteurs (Chromium, Firefox, WebKit) :
+# la démo, verif/essai.html, le relais et le corpus. Blue sur le bureau a son propre fichier
+# (bureau.yml) ; src/, assets/, relais.cjs et package*.json lancent les deux.
 name: verif
 on:
-  # une branche de travail se vérifie par sa pull request ; main et les étiquettes bureau-v* à l'envoi.
-  # Avant, chaque envoi sur la branche d'une pull request lançait tout deux fois (push et pull_request),
-  # et les minutes du compte (macOS compte dix fois) s'épuisaient.
+  # une branche de travail se vérifie par sa pull request ; main à l'envoi. Avant, chaque envoi sur la
+  # branche d'une pull request lançait tout deux fois (push et pull_request), et les minutes du compte
+  # (macOS compte dix fois) s'épuisaient. Et seulement quand ce que ces contrôles lisent change : un
+  # commit qui ne touche que la documentation ne lance rien. Les deux listes de chemins sont les mêmes.
   push:
     branches: [main]
-    tags: ['bureau-v*']
+    paths:
+      - 'src/**'
+      - 'assets/**'
+      - 'demo/**'
+      - 'serveur.js'
+      - 'relais.cjs'
+      - 'verif/verif.cjs'
+      - 'verif/essai.html'
+      - 'verif/corpus.*'
+      - 'package*.json'
+      - '.github/workflows/verif.yml'
   pull_request:
-  # à la demande (onglet Actions, « Run workflow ») : construit aussi les installateurs
+    paths:
+      - 'src/**'
+      - 'assets/**'
+      - 'demo/**'
+      - 'serveur.js'
+      - 'relais.cjs'
+      - 'verif/verif.cjs'
+      - 'verif/essai.html'
+      - 'verif/corpus.*'
+      - 'package*.json'
+      - '.github/workflows/verif.yml'
+  # à la demande (onglet Actions, « verif », « Run workflow »)
   workflow_dispatch:
+# une pull request a son groupe : un envoi plus récent annule la vérification de l'ancien, déjà
+# remplacé. Sur main ou à la demande, chaque exécution a le sien : rien ne s'annule ni n'attend.
+concurrency:
+  group: ${{ github.workflow }}-${{ github.event_name == 'pull_request' && format('pr-{0}', github.event.pull_request.number) || github.run_id }}
+  cancel-in-progress: ${{ github.event_name == 'pull_request' }}
 jobs:
   verif:
     runs-on: ubuntu-latest
+    # un blocage s'arrête là (une vérification prend de 2 à 11 minutes)
+    timeout-minutes: 15
     strategy:
       fail-fast: false
       matrix:
@@ -22,7 +53,11 @@ jobs:
       - uses: actions/setup-node@v5
         with:
           node-version: 22
-      - run: npm install
+          # le cache de npm, selon package-lock.json (pas celui des navigateurs de Playwright)
+          cache: npm
+      # les versions de package-lock.json, Playwright épinglé : une nouvelle version de Playwright
+      # et de ses navigateurs ne change la CI que par un commit
+      - run: npm ci
       - run: npx playwright install --with-deps ${{ matrix.navigateur }}
       - run: npm run verif
         env:
@@ -30,75 +65,3 @@ jobs:
       - run: npm run corpus
         env:
           BLUE_NAVIGATEUR: ${{ matrix.navigateur }}
-  # le bureau sur les trois systèmes : la corbeille, le démarrage avec la
-  # session, les chemins (C:\, \\serveur) et la fenêtre changent avec eux
-  bureau:
-    runs-on: ${{ matrix.systeme }}
-    strategy:
-      fail-fast: false
-      matrix:
-        systeme: [ubuntu-latest, windows-latest, macos-latest]
-    steps:
-      - uses: actions/checkout@v5
-      - uses: actions/setup-node@v5
-        with:
-          node-version: 22
-      - run: npm install
-      - run: npm install
-        working-directory: bureau
-      - if: runner.os == 'Linux'
-        run: xvfb-run -a npm run verif:bureau
-      - if: runner.os != 'Linux'
-        run: npm run verif:bureau
-      # l'application empaquetée (sans installateur) : ses fichiers hors de
-      # l'archive, son pont, ses fusibles (verif/paquet.cjs)
-      - run: npx electron-builder --dir --publish never
-        working-directory: bureau
-        env:
-          CSC_IDENTITY_AUTO_DISCOVERY: 'false'
-      - if: runner.os == 'Linux'
-        run: xvfb-run -a node verif/paquet.cjs
-      - if: runner.os != 'Linux'
-        run: node verif/paquet.cjs
-  # les installateurs (Windows NSIS, macOS dmg, Linux AppImage), sans
-  # signature (une décision du propriétaire : certificats payants) : à la
-  # demande, joints à l'exécution (« Artifacts ») ; sur une étiquette bureau-v*,
-  # aussi à la publication GitHub du même nom
-  installateurs:
-    if: startsWith(github.ref, 'refs/tags/bureau-v') || github.event_name == 'workflow_dispatch'
-    needs: bureau
-    runs-on: ${{ matrix.systeme }}
-    permissions:
-      contents: write
-    strategy:
-      matrix:
-        systeme: [ubuntu-latest, windows-latest, macos-latest]
-    steps:
-      - uses: actions/checkout@v5
-      - uses: actions/setup-node@v5
-        with:
-          node-version: 22
-      - run: npm install
-        working-directory: bureau
-      - run: npx electron-builder --publish never
-        working-directory: bureau
-        env:
-          CSC_IDENTITY_AUTO_DISCOVERY: 'false'
-      - uses: actions/upload-artifact@v4
-        with:
-          name: blue-bureau-${{ runner.os }}
-          path: |
-            bureau/dist/*.exe
-            bureau/dist/*.dmg
-            bureau/dist/*.AppImage
-          if-no-files-found: error
-      - if: startsWith(github.ref, 'refs/tags/bureau-v')
-        shell: bash
-        working-directory: bureau
-        env:
-          GH_TOKEN: ${{ github.token }}
-        run: |
-          shopt -s nullglob
-          fichiers=(dist/*.exe dist/*.dmg dist/*.AppImage)
-          gh release view "$GITHUB_REF_NAME" >/dev/null 2>&1 || gh release create "$GITHUB_REF_NAME" --title "Blue sur le bureau, $GITHUB_REF_NAME" --notes "Installateurs de Blue sur le bureau, sans signature : Windows et macOS demandent une confirmation au premier lancement." || true
-          gh release upload "$GITHUB_REF_NAME" "${fichiers[@]}" --clobber
