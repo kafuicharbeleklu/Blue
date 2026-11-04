@@ -123,6 +123,11 @@
   .blue-choix .blue-go{max-width:100%;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
   .blue-choix .blue-go:disabled{cursor:default;opacity:var(--blue-desactive)}
   .blue-choix .blue-go.pris{opacity:1;background:var(--blue-accent);color:var(--blue-sur-accent)}
+  /* les exemples de « que sais-tu faire ? » (I52) : côte à côte, comme les amorces ; un clic les pose dans le champ */
+  .blue-exemples{display:flex;flex-wrap:wrap;gap:6px}
+  .blue-exemples .blue-go{max-width:100%;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+  /* « Réessayer » sous un échec (I56) : il sert une fois */
+  .blue-go[data-reessayer]:disabled{cursor:default;opacity:var(--blue-desactive)}
   .blue-carte{display:flex;flex-direction:column;gap:8px;padding:8px 10px;border-radius:var(--blue-rayon-carte);background:var(--blue-survol)}
   .blue-carte-l{display:flex;flex-direction:column;gap:4px;max-height:132px;overflow:auto}
   /* le plan (D6) : ses étapes restent lisibles pendant qu'elles s'exécutent, et se cochent une à une */

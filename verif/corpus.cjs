@@ -6,7 +6,11 @@
    accord donné ; l'événement `blue:route` dit qui l'a prise (un outil, l'aide,
    le modèle, une réponse locale). Le script imprime les questions mal routées,
    le taux par catégorie et le taux total, et échoue sous le seuil (0,9 par
-   défaut). Animations réduites : les réponses s'écrivent presque aussitôt. */
+   défaut). Il lit aussi ce qui part vers le modèle : le masquage de base
+   (courriel, téléphone, IBAN, carte, IP, clé) ne doit rien prendre dans une
+   question du corpus, qui n'en porte aucun ; une étiquette de ces familles
+   est un faux positif, et le script échoue. Animations réduites : les
+   réponses s'écrivent presque aussitôt. */
 const path = require('path');
 const { spawn } = require('child_process');
 const http = require('http');
@@ -22,16 +26,18 @@ const code = u => new Promise(r => http.get(BASE + u, res => { res.resume(); r(r
   const srv = spawn(process.execPath, ['serveur.js', String(PORT)], { cwd: path.join(__dirname, '..'), stdio: 'ignore' });
   for (let i = 0; i < 50 && await code('__blue/etat') !== 200; i++) await new Promise(r => setTimeout(r, 200));
   const browser = await pw[MOTEUR[0]].launch(MOTEUR[1] ? { channel: MOTEUR[1] } : {});
-  const rate = [], parCat = {};
+  const rate = [], parCat = {}, faux = [], envois = [];
+  let partis = 0;
   try {
     const page = await (await browser.newContext({ viewport: { width: 1440, height: 900 }, reducedMotion: 'reduce' })).newPage();
     await page.addInitScript(() => { sessionStorage.setItem('atelier.blue.coucou', '1'); localStorage.setItem('atelier.blue.ia.accord', '1'); });
     await page.route('**/__blue/etat', r => r.fulfill({ status: 200, contentType: 'application/json', body: '{"app":"Blue","ia":true}' }));
-    await page.route('**/__blue/ia', r => r.fulfill({ status: 200, contentType: 'application/json', body: JSON.stringify({ ok: true, texte: '{"reponse":"Réponse simulée.","choix":0}' }) }));
+    await page.route('**/__blue/ia', r => { envois.push(r.request().postData() || ''); r.fulfill({ status: 200, contentType: 'application/json', body: JSON.stringify({ ok: true, texte: '{"reponse":"Réponse simulée.","choix":0}' }) }); });
     await page.goto(BASE + 'demo/', { waitUntil: 'load' });
     await page.evaluate(() => { window.blue.etats.pinned = true; window.blue.ouvrir(); document.addEventListener('blue:route', e => { window.__route = e.detail; }); });
     await page.waitForTimeout(500);
     for (const [cat, q, attendu] of questions) {
+      const n = envois.length;
       const obtenu = await page.evaluate(async q => {
         window.blue.nouvelle(); window.__route = null;
         window.blue.demander(q);
@@ -42,11 +48,19 @@ const code = u => new Promise(r => http.get(BASE + u, res => { res.resume(); r(r
       const juste = obtenu === attendu;
       (parCat[cat] = parCat[cat] || [0, 0])[1]++; if (juste) parCat[cat][0]++;
       if (!juste) rate.push([cat, q, attendu, obtenu]);
+      /* ce qui est parti pour elle : la demande, où seuls les codes de la démo (MATERIEL_n) sont masqués */
+      if (envois.length > n) {
+        partis++;
+        let demande = ''; try { demande = (JSON.parse(envois[envois.length - 1]).messages[1].content.match(/<demande>([\s\S]*?)<\/demande>/) || ['', ''])[1]; } catch (e) { }
+        if (/\b(?:COURRIEL|TELEPHONE|IBAN|CARTE|IP|CLE)_\d+\b/.test(demande)) faux.push([cat, q, demande]);
+      }
     }
   } finally { await browser.close(); srv.kill(); }
   const ok = questions.length - rate.length, taux = ok / questions.length;
   if (rate.length) { console.log('Mal routées :'); rate.forEach(([c, q, a, o]) => console.log('  ✘ [' + c + '] « ' + q + ' »  attendu ' + a + ', obtenu ' + o)); }
-  console.log('\nPar catégorie :'); Object.entries(parCat).forEach(([c, [b, n]]) => console.log('  ' + c.padEnd(11) + b + '/' + n));
+  console.log('\nPar catégorie :'); Object.entries(parCat).forEach(([c, [b, n]]) => console.log('  ' + c.padEnd(14) + b + '/' + n));
   console.log('\nRoutage : ' + ok + '/' + questions.length + ' (' + Math.round(taux * 100) + ' %), seuil ' + Math.round(SEUIL * 100) + ' %');
-  process.exit(taux >= SEUIL ? 0 : 1);
+  faux.forEach(([c, q, d]) => console.log('  ✘ [' + c + '] « ' + q + ' »  parti : « ' + d + ' »'));
+  console.log('Masquage de base : ' + faux.length + ' faux positif(s) sur ' + partis + ' question(s) parties vers le modèle');
+  process.exit(taux >= SEUIL && !faux.length ? 0 : 1);
 })().catch(e => { console.error('FATAL', e.message); process.exit(1); });
