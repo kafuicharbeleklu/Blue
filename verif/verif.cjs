@@ -168,6 +168,15 @@ const chk = (c, lb, d) => { if (c) { ok++; console.log('  ✔ ' + lb); } else { 
     await dire('Comment changer un matériel de pièce ?'); const partisPratique = partis.length;
     await dire('Comment réduire nos dépenses de matériel ?');
     chk(partisPratique === partisAvant && partis.length === partisAvant + 1 && /réduire nos dépenses/.test(partis[partis.length - 1] || ''), 'une question pratique que l\'aide couvre reste sur le poste ; un conseil qui ne partage qu\'un mot avec un écran part vers le modèle', { pratique: partisPratique - partisAvant, conseil: partis.length - partisPratique });
+    /* la démo ne nomme pas le service : son relais passe par celui que BLUE_IA_URL désigne, quel qu'il soit. Pendant un
+       appel (le relais simulé répond en 1,2 s), l'en-tête, relevé par la page toutes les 40 ms, dit « demande à l'IA… » */
+    const lentD = async rt => { await new Promise(x => setTimeout(x, 1200)); try { await rt.fulfill({ status: 200, contentType: 'application/json', body: JSON.stringify({ ok: true, texte: '{"reponse":"Je peux vous aider à préparer cela depuis l\'inventaire.","choix":0}' }) }); } catch (e) { /* la page a interrompu l'appel */ } };
+    await page.route('**/__blue/ia', lentD);
+    await page.evaluate(() => { window.__volD = false; document.addEventListener('blue:ia', e => { window.__volD = e.detail.etape === 'parti'; }); window.__vusD = []; window.__releveD = setInterval(() => window.__vusD.push([window.__volD ? 1 : 0, (document.querySelector('#blueIle .blue-etat') || {}).textContent || '']), 40); }).catch(() => {});
+    r = await dire('Aidez-moi à préparer la semaine prochaine');
+    const enTeteD = await page.evaluate(() => { clearInterval(window.__releveD); return window.__vusD.filter(x => x[0]).map(x => x[1]); }).catch(() => []);
+    await page.unroute('**/__blue/ia', lentD).catch(() => {});
+    chk(enTeteD.length >= 5 && enTeteD.every(x => x === 'demande à l\'IA…') && /préparer cela/.test(r), 'la démo ne nomme pas le service d\'IA (BLUE_IA_URL peut en désigner un autre) : pendant l\'appel, l\'en-tête dit « demande à l\'IA… »', { enTete: [...new Set(enTeteD)], n: enTeteD.length, r });
     /* chaque page se ferme quand sa partie est finie : laissées ouvertes, six d'entre elles dessinaient encore Blue à chaque
        image (île ouverte ou repliée), et sous WebKit, en CI, les dernières parties n'avaient presque plus d'images */
     await ctx.close();
@@ -2266,6 +2275,24 @@ const chk = (c, lb, d) => { if (c) { ok++; console.log('  ✔ ' + lb); } else { 
       const vHote = await releverV(() => demanderV('Que me conseillez-vous pour la suite ?'), 'Une réponse du modèle');
       chk(seul(enVol(vSansNom), 'demande à l\'IA…') && seul(enVol(vHote), 'consulte Essai…'),
         'sans nom de service (ou le nom par défaut de Blue.relais, « IA »), l\'en-tête dit « demande à l\'IA… » ; l\'hôte remplace ce texte (textes.demandeIA, où {ia} est le nom du service)', { sansNom: textesDe(enVol(vSansNom)), hote: textesDe(enVol(vHote)) });
+      /* les lecteurs d'écran l'entendent aussi : la zone polie où s'annoncent ses réponses dit l'en-tête une fois par
+         appel, à son départ, puis la réponse, une fois écrite. Relevé à chaque changement de la zone : un appel, puis un
+         appel interrompu par « Nouvelle discussion » et un autre (l'annonce du premier ne prend pas celle du second) */
+      await monterV('Essai'); await vu.waitForTimeout(300);
+      await vu.evaluate(() => { window.__dits = []; const z = document.querySelector('#blueIle [data-r="dire"]'); new MutationObserver(() => { if (z.textContent) window.__dits.push(z.textContent); }).observe(z, { childList: true, characterData: true, subtree: true }); }).catch(() => {});
+      retardV = 800;
+      await demanderV('Que me conseillez-vous pour la suite ?'); await attendreRepV('Une réponse du modèle');
+      const ditsUn = await vu.evaluate(() => window.__dits.splice(0)).catch(() => []);
+      retardV = 3000;
+      await demanderV('Que me conseillez-vous pour la suite ?');
+      await vu.waitForFunction(() => window.__vol, null, { polling: 20, timeout: 6000 }).catch(() => {});
+      await vu.evaluate(() => window.blue.nouvelle()).catch(() => {});
+      retardV = 800;
+      await demanderV('Et pour la semaine prochaine ?'); await attendreRepV('Une réponse du modèle');
+      retardV = 0;
+      const ditsDeux = await vu.evaluate(() => window.__dits.splice(0)).catch(() => []);
+      chk(ditsUn.join(' | ') === 'demande à Essai… | Une réponse du modèle.' && ditsDeux.join(' | ') === 'demande à Essai… | demande à Essai… | Une réponse du modèle.',
+        'aux lecteurs d\'écran, l\'en-tête s\'annonce une fois par appel, à son départ, dans la zone polie de ses réponses, puis la réponse ; un appel interrompu ne prend pas l\'annonce du suivant', { un: ditsUn, deux: ditsDeux });
       /* ses deux attentes : sur le poste, rien avant 300 ms, puis il lit (le regard baissé balaie de gauche à droite, une
          ligne après l'autre) ; la question chez le modèle, il réfléchit, le regard en haut à droite. Rien ne l'attire
          ailleurs (ni curseur, ni frappe, ni petit coup d'œil) ; sur le poste, la question et les 2,5 s de pas tiennent

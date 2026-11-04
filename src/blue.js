@@ -1878,11 +1878,17 @@
   function couper() { taire(); TOUR++; if (ENVOI) { ENVOI.abort(); appelModele(null); } island.engine.parle = false; penser(false); }
   /* l'appel au modèle part (`ac`, son AbortController) ou revient (null). Tant qu'il court, la question est hors du
      poste, et cela se voit (I16) : l'en-tête dit « demande à l'IA… », et il réfléchit, le regard en haut à droite.
+     Cela s'entend aussi : l'en-tête s'annonce une fois par appel, à son départ, dans la zone polie où s'annoncent ses
+     réponses (R.dire) ; au retour, s'il y est encore le dernier mot, la zone se vide, pour que l'appel suivant
+     s'annonce de nouveau. La réponse, elle, s'y annonce une fois écrite, comme toujours.
      Revenu, l'attente du poste reprend à zéro : il ne lit qu'au-delà de 300 ms */
+  let annonceIA = '';
   function appelModele(ac) {
-    const e = island.engine, avant = e.demandeIA;
+    const e = island.engine, avant = e.demandeIA, nouveau = !!ac && ac !== ENVOI;
     ENVOI = ac || null; e.demandeIA = !!ac;
     if (ac && !avant) e.iaDepuis = e.now(); else if (!ac && avant) e.penseDepuis = e.now();
+    if (nouveau) { annonceIA = enTeteIA(); R.dire.textContent = annonceIA; }
+    else if (!ac) { if (annonceIA && R.dire.textContent === annonceIA) R.dire.textContent = ''; annonceIA = ''; }
     island.render();
   }
   /* l'en-tête pendant l'appel : `demandeIA`, jamais vide (on doit voir que la question part), où {ia} devient `ia.nom`,

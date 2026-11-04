@@ -215,7 +215,9 @@
       recevoir: () => new Promise(r => setTimeout(r, 400)),
       ouvrir: f => { noter('fichier déposé : ' + f.name); blue.terminer('Fichier reçu : ' + f.name); return 'ici'; }
     },
-    ia: Blue.relais('/__blue/ia', '/__blue/etat', 'Mistral'),
+    /* sans nom : le relais du serveur passe par le service que BLUE_IA_URL désigne (Mistral par défaut, ou un autre),
+       et l'en-tête dit « demande à l'IA… » pendant l'appel */
+    ia: Blue.relais('/__blue/ia', '/__blue/etat'),
     aller: url => { location.hash = url; },
     annonce: m => SPA ? montrerAnnonce(m) : sessionStorage.setItem('atelier.annonce', m),
     rafraichir: SPA ? dessiner : undefined,
