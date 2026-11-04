@@ -41,7 +41,15 @@
    la réponse complète la demande ; vers le modèle, la sélection ne part qu'en
    étiquettes et en nombre, avec le numéro de l'écran, et rien d'autre ;
    selection() est appelée une fois par question, bornée, et figée pour le
-   tour. Enfin, sur la démo : un
+   tour. Ce qu'il fait se voit sur lui : pendant qu'une question part au
+   modèle (la discussion, un texte confié), et seulement alors, l'en-tête dit
+   « demande à … » (le nom du service, « l'IA », ou le texte de l'hôte), et
+   « réfléchit… » pendant qu'un outil lit sur le poste ; il y lit, passé
+   300 ms, le regard baissé, et
+   réfléchit en haut à droite quand la question est chez le modèle ; dans un
+   plan, son regard tient la ligne en cours, il fait un signe de tête à chaque
+   étape faite et secoue la tête, une fois, à celle qui échoue ; une ligne
+   qu'on coche attire son œil. Enfin, sur la démo : un
    coucou interrompu ne laisse rien, le clavier ne trouve qu'un arrêt quand
    Blue est caché, et « réduire les animations » arrête tout le halo. Sur la
    démo en application d'une seule page (?spa) : l'écriture se fait sans
@@ -1923,6 +1931,153 @@ const chk = (c, lb, d) => { if (c) { ok++; console.log('  ✔ ' + lb); } else { 
     const horsListe = await demanderPlan(Qp, { reponse: 'Deux rangements.', etapes: [{ nom: 'deplacer', arguments: { materiels: ['MATERIEL_1'], lieu: 'Réserve' } }, { nom: 'deplacer', arguments: { materiels: ['PC-03'], lieu: 'Bureau' } }] });
     chk(!horsListe.plan && /n'en propose aucune/.test(horsListe.texte) && horsListe.routes.includes('ia-plan-refuse') && await lieuP('PC-02') === 'Atelier', 'une seule étape hors de la liste fermée (un code en clair) : aucun plan, et rien ne change', horsListe);
     await plan.context().close();
+
+    console.log('═══ CE QU\'IL FAIT SE VOIT SUR LUI : L\'EN-TÊTE QUAND LA QUESTION PART AU MODÈLE, IL LIT SUR LE POSTE, IL SUIT LE PLAN (I16)');
+    {
+      /* la page d'essai remontée, face à un relais simulé qui répond après `retardV` ms, l'accord donné. Ses outils lisent
+         sur le poste (« lentement » : 1,5 s), confient un texte à expliquer après « Envoyer », montrent une carte de trois
+         lignes, ou, décrits au modèle, écrivent dans un plan (0,7 s par étape, par la carte de l'outil) ou y échouent. Les
+         mesures ne comptent pas les images : l'en-tête est relevé par la page toutes les 40 ms, avec l'état de l'appel
+         (blue:ia : parti, puis son issue) ; le regard se lit dans attention() au moment même ; le moteur avance pas à pas,
+         son horloge avec lui. */
+      const vu = await (await browser.newContext({ viewport: { width: 1440, height: 900 } })).newPage(); vu.setDefaultTimeout(8000);
+      vu.on('pageerror', e => errs.push(String(e.message).slice(0, 200)));
+      let repV = null, retardV = 0;
+      await vu.route('**/__blue/etat', r => r.fulfill({ status: 200, contentType: 'application/json', body: '{"app":"Blue","ia":true}' }));
+      await vu.route('**/__blue/ia', async r => {
+        const corps = r.request().postData() || '', x = repV, attente = retardV;
+        if (attente) await new Promise(ok => setTimeout(ok, attente));
+        const texte = x ? JSON.stringify(x) : /<texte>/.test(corps) ? 'Une explication simple.' : JSON.stringify({ reponse: 'Une réponse du modèle.', choix: 0 });
+        try { await r.fulfill({ status: 200, contentType: 'application/json', body: JSON.stringify({ ok: true, texte: texte }) }); } catch (e) { /* la page a interrompu l'appel */ }
+      });
+      await vu.addInitScript(() => localStorage.setItem('vu.blue.ia.accord', '1'));
+      await vu.goto(BASE + 'verif/essai.html', { waitUntil: 'load' });
+      /* `nom` : le nom du service (sans lui, celui de Blue.relais : « IA ») ; `textes` : ceux de l'hôte */
+      const monterV = (nom, textes) => vu.evaluate(([nom, textes]) => {
+        window.blue.detruire();
+        const attendre = ms => new Promise(r => setTimeout(r, ms));
+        window.blue = Blue.monter({
+          assets: '../assets/', cle: 'vu.blue', coucou: false, application: 'une page d\'essai', delaiOutil: 4000, delaiIA: 6000, textes: textes || {},
+          ia: nom ? Blue.relais('/__blue/ia', '/__blue/etat', nom) : Blue.relais('/__blue/ia', '/__blue/etat'),
+          destinations: [{ libelle: 'Accueil', url: '#accueil', description: 'L\'accueil.', mots: 'accueil' }],
+          outils: [
+            { nom: 'lent', essayer(t, ctx) { if (!/ lentement /.test(ctx.plat)) return false; ctx.prive(); return attendre(1500).then(() => ctx.repondre('Lu sur le poste.', { prive: true })); } },
+            { nom: 'confier', essayer(t, ctx) { if (!/ explique le texte /.test(ctx.plat)) return false; ctx.prive(); return ctx.carte({ texte: 'Je l\'envoie ?', items: [{ id: 't', titre: 'Le texte', detail: 'un texte confié' }], ok: 'Envoyer', appliquer: async (ids, c2) => { c2.repondre(await c2.expliquer('un texte confié', 'l\'expliquer'), { prive: true }); } }); } },
+            { nom: 'cocher', essayer(t, ctx) { if (!/ coche /.test(ctx.plat)) return false; ctx.prive(); return ctx.carte({ texte: 'Lesquelles ?', items: [{ id: 'a', titre: 'A', detail: 'la première' }, { id: 'b', titre: 'B', detail: 'la deuxième' }, { id: 'c', titre: 'C', detail: 'la troisième' }], appliquer: () => {} }); } },
+            { nom: 'ecrire', essayer: () => false, modele: { description: 'écrire une note', parametres: {}, executer: (a, ctx) => { ctx.prive(); return ctx.carte({ texte: 'J\'écris ?', items: [{ id: 'n', titre: 'La note' }], appliquer: () => attendre(700) }); } } },
+            { nom: 'rater', essayer: () => false, modele: { description: 'une étape qui échoue', parametres: {}, executer: () => attendre(500).then(() => { throw new Error('impossible'); }) } }
+          ]
+        });
+        window.blue.etats.pinned = true; window.blue.ouvrir();
+        if (!window.__ecouteVol) { window.__ecouteVol = true; window.__vol = false; document.addEventListener('blue:ia', e => { window.__vol = e.detail.etape === 'parti'; }); }
+      }, [nom || null, textes || null]).catch(e => errs.push('montage : ' + String(e.message).slice(0, 200)));
+      const demanderV = q => vu.evaluate(q => { window.blue.nouvelle(); window.blue.demander(q); }, q).catch(() => {});
+      const cliquerV = sel => vu.evaluate(sel => { const b = [...document.querySelectorAll(sel)].pop(); if (!b || b.disabled) return false; b.click(); return true; }, sel).catch(() => false);
+      /* la dernière réponse, écrite en entier, et le champ rendu */
+      const attendreRepV = motif => vu.waitForFunction(m => new RegExp(m).test(([...document.querySelectorAll('#blueIle .blue-rep')].pop() || {}).textContent || '') && !document.getElementById('blueQ').disabled, motif, { polling: 50, timeout: 10000 }).then(() => true, () => false);
+      /* l'en-tête, relevé pendant `agir()` puis jusqu'à la réponse `motif` : [l'appel au modèle est en vol (1) ou non (0), son texte] */
+      const releverV = async (agir, motif) => {
+        await vu.evaluate(() => { const vus = window.__vus = []; window.__lire = () => vus.push([window.__vol ? 1 : 0, (document.querySelector('#blueIle .blue-etat') || {}).textContent || '']); clearInterval(window.__releve); window.__releve = setInterval(window.__lire, 40); window.__lire(); }).catch(() => {});
+        await agir(); await attendreRepV(motif);
+        return vu.evaluate(() => { clearInterval(window.__releve); window.__lire(); return window.__vus; }).catch(() => []);
+      };
+      const enVol = v => v.filter(x => x[0]).map(x => x[1]), horsVol = v => v.filter(x => !x[0]).map(x => x[1]), seul = (l, t) => l.length >= 5 && l.every(x => x === t), textesDe = l => [...new Set(l)];
+      await monterV('Essai'); await vu.waitForTimeout(300);
+      /* la question part au modèle (1,2 s), puis un outil lit sur le poste (1,5 s), puis un texte confié part, après « Envoyer » */
+      retardV = 1200;
+      const vIA = await releverV(() => demanderV('Que me conseillez-vous pour la suite ?'), 'Une réponse du modèle');
+      const vOutil = await releverV(() => demanderV('Lis-le lentement'), 'Lu sur le poste');
+      const vExplique = await releverV(async () => { await demanderV('Explique le texte'); await vu.waitForSelector('#blueIle .blue-rep:last-child .blue-carte [data-ok]', { timeout: 6000 }).catch(() => {}); await cliquerV('#blueIle .blue-carte [data-ok]'); }, 'Une explication simple');
+      /* `iaHors`, `expliqueHors` : ce que l'en-tête dit avant le départ et après le retour, jamais « demande à… » */
+      const enTete = { ia: textesDe(enVol(vIA)), nIA: enVol(vIA).length, iaHors: textesDe(horsVol(vIA)), outil: textesDe(vOutil.map(x => x[1])), outilVol: vOutil.some(x => x[0]), explique: textesDe(enVol(vExplique)), nExplique: enVol(vExplique).length, expliqueHors: textesDe(horsVol(vExplique)) };
+      const ditDemande = l => l.some(x => /demande/.test(x));
+      chk(seul(enVol(vIA), 'demande à Essai…') && !ditDemande(enTete.iaHors) && !enTete.outilVol && enTete.outil.includes('réfléchit…') && !ditDemande(enTete.outil) && seul(enVol(vExplique), 'demande à Essai…') && !ditDemande(enTete.expliqueHors),
+        'pendant qu\'une question part au modèle (la discussion, puis un texte confié après « Envoyer »), l\'en-tête dit « demande à Essai… », du départ au retour, et seulement alors ; pendant qu\'un outil lit sur le poste, « réfléchit… », jamais « demande à… »', enTete);
+      /* sans nom (le nom par défaut de Blue.relais, « IA »), puis le texte de l'hôte */
+      await monterV(null); await vu.waitForTimeout(300);
+      const vSansNom = await releverV(() => demanderV('Que me conseillez-vous pour la suite ?'), 'Une réponse du modèle');
+      await monterV('Essai', { demandeIA: 'consulte {ia}…' }); await vu.waitForTimeout(300);
+      const vHote = await releverV(() => demanderV('Que me conseillez-vous pour la suite ?'), 'Une réponse du modèle');
+      chk(seul(enVol(vSansNom), 'demande à l\'IA…') && seul(enVol(vHote), 'consulte Essai…'),
+        'sans nom de service (ou le nom par défaut de Blue.relais, « IA »), l\'en-tête dit « demande à l\'IA… » ; l\'hôte remplace ce texte (textes.demandeIA, où {ia} est le nom du service)', { sansNom: textesDe(enVol(vSansNom)), hote: textesDe(enVol(vHote)) });
+      /* ses deux attentes : sur le poste, rien avant 300 ms, puis il lit (le regard baissé balaie de gauche à droite, une
+         ligne après l'autre) ; la question chez le modèle, il réfléchit, le regard en haut à droite. Rien ne l'attire
+         ailleurs (ni curseur, ni frappe, ni petit coup d'œil) ; sur le poste, la question et les 2,5 s de pas tiennent
+         dans le même aller-retour vers la page, et chez le modèle les pas suivent son départ : le temps du navigateur
+         n'y entre pas */
+      await monterV('Essai'); await vu.waitForTimeout(300);
+      const pasV = vol => vu.evaluate(([q, vol]) => {
+        const i = window.blue.ile, e = i.engine;
+        if (!vol) { window.blue.nouvelle(); window.blue.demander(q); }
+        i.mouse = { x: -1e4, y: -1e4 }; i.frappe = -1e9; i.regardeEl = null; i.suivis = []; i.face = 0; i.saccade = { x: 0, y: 0, t: performance.now() + 1e7 };
+        e.yaw = 0; e.pitch = 0; const r = [];
+        for (let k = 0; k < 150; k++) { e.t0 -= 1 / 60; i.regarder(); e.update(1 / 60); r.push([e.yaw, e.pitch]); }
+        return { etat: e.state, ia: !!e.demandeIA, r: r };
+      }, ['Lis-le lentement', vol]).catch(() => ({ r: [] }));
+      const lu = await pasV(false); await attendreRepV('Lu sur le poste');
+      retardV = 3000; await demanderV('Que me conseillez-vous pour la suite ?');
+      await vu.waitForFunction(() => window.__vol, null, { polling: 20, timeout: 6000 }).catch(() => {});
+      const pense = await pasV(true); await attendreRepV('Une réponse du modèle'); retardV = 0;
+      const moy = (l, j) => l.length ? l.reduce((s, x) => s + x[j], 0) / l.length : 0;
+      const avantL = lu.r.slice(0, 15), lecture = lu.r.slice(30);
+      let retours = 0, hausses = 0, baisses = 0;
+      for (let k = 0; k + 12 < lecture.length; k++) if (lecture[k][0] - lecture[k + 12][0] > .2) { retours++; k += 30; }
+      for (let k = 1; k < lecture.length; k++) { const d = lecture[k][0] - lecture[k - 1][0]; if (d > .003) hausses++; else if (d < -.003) baisses++; }
+      const deux = { local: { etat: lu.etat, ia: lu.ia, avant: +Math.max(0, ...avantL.map(x => Math.max(Math.abs(x[0]), Math.abs(x[1])))).toFixed(3), baisse: +moy(lecture, 1).toFixed(2), etendue: lecture.length ? +(Math.max(...lecture.map(x => x[0])) - Math.min(...lecture.map(x => x[0]))).toFixed(2) : 0, retours, hausses, baisses },
+        modele: { etat: pense.etat, ia: pense.ia, droite: +moy(pense.r.slice(45, 90), 0).toFixed(2), haut: +moy(pense.r.slice(45, 90), 1).toFixed(2) } };
+      chk(lu.etat === 'thinking' && !lu.ia && avantL.length === 15 && deux.local.avant < .02 && deux.local.baisse < -.15 && deux.local.etendue > .3 && retours >= 2 && hausses > baisses
+        && pense.etat === 'thinking' && pense.ia && deux.modele.droite > .35 && deux.modele.haut > .35,
+        'ses deux attentes : sur le poste (un outil), rien avant 300 ms, puis il lit, le regard baissé qui balaie de gauche à droite, une ligne après l\'autre ; la question chez le modèle, il réfléchit, le regard en haut à droite', deux);
+      /* un plan de trois étapes, dont la dernière échoue : son regard tient la ligne en cours ; un petit signe de tête à
+         « Confirmer », puis à chaque étape faite ; il secoue la tête à celle qui échoue, une fois (la phrase qui suit n'en
+         ajoute pas) ; puis il rend son regard. Relevé par la page, toutes les 40 ms, au moment même */
+      repV = { reponse: 'Trois étapes.', etapes: [{ nom: 'ecrire', arguments: {} }, { nom: 'ecrire', arguments: {} }, { nom: 'rater', arguments: {} }] };
+      await demanderV('Que faire ensuite ?');
+      const planVu = await vu.waitForSelector('#blueIle .blue-rep:last-child .blue-plan [data-ok]', { timeout: 8000 }).then(() => true, () => false);
+      repV = null;
+      await vu.evaluate(() => {
+        const i = window.blue.ile, e = i.engine, boite = [...document.querySelectorAll('#blueIle .blue-plan')].pop(), lignes = boite ? [...boite.querySelectorAll('.blue-coche')] : [];
+        const etats = () => lignes.map(l => l.classList.contains('rate') ? 'r' : l.classList.contains('fait') ? 'f' : l.classList.contains('en-cours') ? 'c' : '-').join('');
+        const centre = l => { const r = l.getBoundingClientRect(); return { x: r.left + r.width / 2, y: r.top + r.height / 2 }; };
+        const P = window.__plan = { emotes: [], poses: [], fini: false, centres: () => lignes.map(centre) };
+        const em = e.emote; e.emote = function (k) { P.emotes.push(k + ':' + etats()); return em.apply(this, arguments); };
+        i.mouse = { x: -1e4, y: -1e4 }; i.frappe = -1e9; i.regardeEl = null;
+        P.iv = setInterval(() => { const k = lignes.findIndex(l => l.classList.contains('en-cours')); if (k < 0) return; const p = i.attention(), c = centre(lignes[k]); P.poses.push([k, !!p && Math.abs(p.x - c.x) < 1 && Math.abs(p.y - c.y) < 1]); }, 40);
+        document.addEventListener('blue:plan', () => { P.fini = true; }, { once: true });
+      }).catch(() => {});
+      await cliquerV('#blueIle .blue-plan [data-ok]');
+      await vu.waitForFunction(() => window.__plan && window.__plan.fini, null, { polling: 50, timeout: 10000 }).catch(() => {});
+      await attendreRepV('arrêté après 2');
+      const planV = await vu.evaluate(() => {
+        const P = window.__plan, i = window.blue.ile; clearInterval(P.iv); delete i.engine.emote; i.regardeEl = null;
+        const p = i.attention(), libre = !p || P.centres().every(c => Math.abs(p.x - c.x) >= 1 || Math.abs(p.y - c.y) >= 1);
+        const parLigne = [0, 1, 2].map(k => { const l = P.poses.filter(x => x[0] === k); return l.length && l.every(x => x[1]) ? l.length : -l.length; });
+        return { emotes: P.emotes.filter(x => /^(approval|error):/.test(x)), parLigne: parLigne, libre: libre };
+      }).catch(() => ({ emotes: [], parLigne: [], libre: false }));
+      chk(planVu && planV.parLigne.length === 3 && planV.parLigne.every(n => n > 0) && JSON.stringify(planV.emotes) === JSON.stringify(['approval:---', 'approval:f--', 'approval:ff-', 'error:ffr']) && planV.libre,
+        'dans un plan, son regard tient la ligne en cours le temps de son étape ; un signe de tête à chaque étape faite, il secoue la tête, une fois, à celle qui échoue ; puis il rend son regard', planV);
+      /* une ligne qu'on coche ou décoche, à la souris puis au clavier, attire son œil un instant (0,9 s) : relevé au moment
+         même du changement, par la page, puis une seconde plus tard */
+      await demanderV('Coche les lignes');
+      const carteVu = await vu.waitForSelector('#blueIle .blue-rep:last-child .blue-carte [data-ok]', { timeout: 8000 }).then(() => true, () => false);
+      const coche = await vu.evaluate(() => {
+        const i = window.blue.ile, lignes = [...document.querySelectorAll('#blueIle .blue-rep:last-child .blue-coche')];
+        const sur = window.__sur = l => { const p = i.attention(), r = l.getBoundingClientRect(); return !!p && Math.abs(p.x - (r.left + r.width / 2)) < 1 && Math.abs(p.y - (r.top + r.height / 2)) < 1; };
+        i.mouse = { x: -1e4, y: -1e4 }; i.frappe = -1e9; i.regardeEl = null; i.suivis = [];
+        window.__auChangement = [];
+        document.addEventListener('change', e => { const l = e.target.closest('.blue-coche'); if (l) window.__auChangement.push([lignes.indexOf(l), sur(l), e.target.checked]); });
+        const avant = lignes.length === 3 && sur(lignes[2]);
+        if (lignes[2]) lignes[2].querySelector('input').click();
+        return { n: lignes.length, avant };
+      }).catch(() => ({}));
+      await vu.waitForTimeout(1000);
+      coche.plusTard = await vu.evaluate(() => { const l = [...document.querySelectorAll('#blueIle .blue-rep:last-child .blue-coche')]; if (l[1]) l[1].querySelector('input').focus(); return l[2] && window.__sur ? window.__sur(l[2]) : null; }).catch(() => null);
+      await vu.keyboard.press('Space').catch(() => {});
+      const changes = await vu.evaluate(() => window.__auChangement || []).catch(() => []);
+      chk(carteVu && coche.n === 3 && !coche.avant && coche.plusTard === false && JSON.stringify(changes) === JSON.stringify([[2, true, false], [1, true, false]]),
+        'une ligne qu\'on coche ou décoche dans une carte, à la souris ou au clavier, attire son œil un instant', { coche, changes });
+      await vu.context().close();
+    }
 
     console.log('═══ BLUE PROACTIF (D7)');
     const pro = await (await browser.newContext({ viewport: { width: 1440, height: 900 } })).newPage(); pro.setDefaultTimeout(8000);

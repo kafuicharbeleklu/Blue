@@ -38,6 +38,11 @@
     attente: 'Je réfléchis…',
     reflechit: 'réfléchit…',
     patience: 'encore un instant…',
+    /* pendant qu'une question part au modèle (guider, expliquer), l'en-tête le dit, de l'envoi au retour (I16) : on voit
+       quand elle quitte le poste. {ia} devient le nom du service (`ia.nom`), ou `lIA` s'il n'en a pas, ou s'il ne
+       s'appelle que « IA » (le nom par défaut de Blue.relais) */
+    demandeIA: 'demande à {ia}…',
+    lIA: 'l\'IA',
     dort: 'dort',
     agit: 'agit…',
     ouvre: 'ouvre l\'écran…',
@@ -672,6 +677,10 @@
          se dressent), concentré pendant qu'il agit, et ce qu'il fait quand on
          l'oublie (`occupations`, gardées pour les essais) */
       this.reveilT0 = null; this.ideeT0 = null; this.concentre = false; this.petalesT0 = null; this.nageT0 = null; this.occupations = [];
+      /* ses deux attentes (I16) : `demandeIA`, la question est chez le modèle, depuis `iaDepuis` (il pense, le regard en
+         haut à droite) ; sinon il attend sur le poste (un outil, l'aide) et, passé 300 ms, il lit. `secoueT` : quand il a
+         secoué la tête pour la dernière fois (une étape de plan qui échoue, puis la phrase qui le dit : une seule fois) */
+      this.demandeIA = false; this.iaDepuis = 0; this.secoueT = null;
       this.vers = { x: 0, y: 0 }; this.penche = { x: 0, y: 0 };
       this.faim = 1; this.bouchee = 0; this.gorgeeT0 = null; this.lecheT0 = null; this.mache = 0; this.machait = false;
       /* les nageoires (d droite, g gauche : angle en radians, positif vers le haut, et leur vitesse), le flottement et la respiration */
@@ -705,7 +714,7 @@
            d'yeux en cœur (retirés à sa demande) */
         /* l'échec : il secoue la tête, puis il est triste (sourcils relevés au
            centre, bouche qui tombe, regard vers le bas) */
-        case 'error': this.tween('ox', [[.08, 50, 'out'], [-.08, 70, 'inOut'], [.05, 70, 'inOut'], [0, 90, 'out']]); this.tristeUntil = t + 2.2; break;
+        case 'error': this.tween('ox', [[.08, 50, 'out'], [-.08, 70, 'inOut'], [.05, 70, 'inOut'], [0, 90, 'out']]); this.tristeUntil = t + 2.2; this.secoueT = t; break;
         case 'triste': this.tristeUntil = t + 2.4; this.tween('oy', [[.05, 300, 'out'], [0, 700, 'inOut']]); break;
         /* curieux : la tête penchée, un sourcil levé, les yeux un peu plus grands */
         case 'curieux': this.curieuxUntil = t + 2.2; this.tween('tilt', [[.12, 240, 'out'], [.12, 1500, 'out'], [0, 420, 'inOut']]); this.tween('es', [[1.08, 200, 'out'], [1.08, 1500, 'out'], [1, 400, 'inOut']]); break;
@@ -746,10 +755,16 @@
       for (const p in this.tw) { const w = this.tw[p], k = w.chain[w.i], q = clamp((now - w.t0) / k.dur, 0, 1); this[p] = w.from + (k.to - w.from) * k.ease(q); if (q >= 1) { w.i++; if (w.i >= w.chain.length) { delete this.tw[p]; if (w.done) w.done(); } else { w.from = this[p]; w.t0 = now; } } }
       /* le regard */
       let ty = this.lookX * .62, tp = this.lookY * .5; const dizzy = this.dizzyUntil > t, sleeping = this.state === 'sleeping';
-      /* il réfléchit en regardant en haut à droite ; au-delà de 3 s, il revient
-         de temps en temps vers la personne, comme pour dire « je suis là » */
+      /* ses deux attentes (I16). La question chez le modèle, il réfléchit en
+         regardant en haut à droite ; au-delà de 3 s, il revient de temps en
+         temps vers la personne, comme pour dire « je suis là ». Sur le poste
+         (un outil, l'aide), passé 300 ms, il lit (`lecture`) : avant, il
+         garde ce qu'il regardait (une réponse rapide ne le fait pas bouger) */
       if (this.tristeUntil > t) { ty *= .3; tp = -.45; }
-      if (this.state === 'thinking') { const d = t - (this.penseDepuis || t); if (d > 3 && d % 4 < 1.1) { ty *= .5; tp *= .5; } else { ty = ty * .35 + .55; tp = tp * .3 + .55; } } else if (sleeping) { ty = 0; tp = -.14; } else if (dizzy) ty = Math.sin(9 * t) * .25;
+      if (this.state === 'thinking') {
+        if (this.demandeIA) { const d = t - (this.iaDepuis || t); if (d > 3 && d % 4 < 1.1) { ty *= .5; tp *= .5; } else { ty = ty * .35 + .55; tp = tp * .3 + .55; } }
+        else { const d = t - (this.penseDepuis || t); if (d > .3) { const l = this.lecture(d - .3); ty = ty * .15 + l.x; tp = tp * .15 + l.y; } }
+      } else if (sleeping) { ty = 0; tp = -.14; } else if (dizzy) ty = Math.sin(9 * t) * .25;
       if (this.reveilT0 != null) {
         const d = t - this.reveilT0;
         if (d > .8 && d < 1.3) { ty = -.55; tp = .08; } else if (d >= 1.3 && d < 1.8) { ty = .55; tp = .08; }
@@ -828,8 +843,9 @@
       /* la bouche et les sourcils : une cible par état, de la plus discrète à la
          plus forte, puis un lissage ; ils suivent aussi le regard et le clignement */
       const cb = { o: 0, c: 0, l: 1, e: 1, d: 0, lx: 0, ly: 0, lg: 1 }, cs = { y: -this.pitch * 3, r: 0, a: 0, x: 0 }, cl = { a: 0, s: this.lid.s }; let paup = 1;
-      /* pensif : un sourcil plus haut que l'autre, la bouche petite */
-      if (this.state === 'thinking') { cb.c = -.08; cb.l = .8; cs.y -= 2; cs.r = .04; cs.a = 4; }
+      /* la bouche petite ; pensif, la question chez le modèle : un sourcil plus haut que l'autre ; il lit, sur le poste :
+         les sourcils droits, un peu baissés (I16) */
+      if (this.state === 'thinking') { cb.c = -.08; cb.l = .8; if (this.demandeIA) { cs.y -= 2; cs.r = .04; cs.a = 4; } else cs.y += 1.5; }
       else if (sleeping) { cb.c = .1; cb.l = .85; cb.o = .08; cs.y += 3; }
       /* concentré pendant qu'il agit (le halo) : sourcils un peu baissés et rapprochés, paupières plissées, lèvres serrées */
       if (this.concentre && !sleeping) { cb.c = .05; cb.l = .72; cb.e = 1.2; cb.o = 0; cs.y += 5; cs.x = Math.max(cs.x, 3); paup = Math.min(paup, .84); }
@@ -903,6 +919,14 @@
       this.sourcil.y += (cs.y - this.sourcil.y) * k4; this.sourcil.r += (cs.r - this.sourcil.r) * k4; this.sourcil.a += (cs.a - this.sourcil.a) * k4; this.paupiere += (paup - this.paupiere) * k4; this.sourcil.x += (cs.x - this.sourcil.x) * k4; this.lid.a += (cl.a - this.lid.a) * k4; if (cl.a > .01) this.lid.s = cl.s;
       /* les particules */
       this.particles = this.particles.filter(p => { p.age += dt; if (p.age < 0) return true; p.vy += (p.g || 0) * dt; p.x += p.vx * dt; p.y += p.vy * dt; p.vx *= Math.pow(.3, dt); return p.age < p.life; });
+    }
+    /* il lit (I16), `d` secondes après le début : trois arrêts par ligne, de gauche à droite (0,26 s chacun), puis le
+       retour au début de la ligne suivante, un peu plus bas ; après trois lignes, il reprend en haut. Animations
+       réduites : il regarde vers le bas, sans balayer */
+    lecture(d) {
+      if (calme()) return { x: 0, y: -.3 };
+      const n = Math.floor(d / .26), ligne = Math.floor(n / 3) % 3;
+      return { x: -.3 + .3 * (n % 3), y: -.2 - .1 * ligne };
     }
     /* l'œil i (0 gauche, 1 droit) : au réveil, le gauche s'ouvre à 0,4 s, le droit à 0,75 s. Plus de clin d'œil (le
        propriétaire, 31/10/2026 : « retire le clin d'œil ») : ses deux yeux s'ouvrent et se ferment ensemble */
@@ -1228,7 +1252,8 @@
       if (R.reglages) { R.reglages.tabIndex = ouvert ? 0 : -1; R.reglages.setAttribute('aria-pressed', this.view === 'reglages' ? 'true' : 'false'); }
       ile.classList.toggle('ouverte', ouvert); ile.classList.toggle('repliee', this.mode === 'compact'); ile.classList.toggle('cachee', this.mode === 'hidden');
       R.content.querySelectorAll('.blue-v').forEach(v => { const on = ouvert && v.dataset.v === this.view; v.classList.toggle('on', on); v.inert = !on; });
-      R.etat.textContent = agitTxt || (this.engine.state === 'thinking' ? (this.patience ? T.patience : T.reflechit) : this.engine.state === 'sleeping' ? T.dort : '');
+      /* la question chez le modèle passe avant tout le reste : on voit quand elle quitte le poste (I16) */
+      R.etat.textContent = this.engine.demandeIA ? enTeteIA() : agitTxt || (this.engine.state === 'thinking' ? (this.patience ? T.patience : T.reflechit) : this.engine.state === 'sleeping' ? T.dort : '');
       R.drop.classList.toggle('over', !!this.fileOver);
       if (this.view === 'overview') remplir();
       sauver();
@@ -1244,12 +1269,17 @@
        après l'autre (B3) ; et `face` : un moment où il regarde la personne */
     suivis: [], suivisT: 0, face: 0,
     suivre(els) { this.suivis = (els || []).filter(el => el && el.getBoundingClientRect); this.suivisT = performance.now(); },
+    /* ce qu'il tient des yeux jusqu'à nouvel ordre : la ligne du plan en cours, le temps de son étape (I16) ; tenir(null)
+       le rend. Un élément qui a quitté la page ne compte plus (une discussion recommencée pendant le plan) */
+    tenu: null,
+    tenir(el) { this.tenu = el && el.getBoundingClientRect ? el : null; },
     attention() {
       const t = performance.now();
       if (this.suivis.length) {
         const i = Math.floor((t - this.suivisT) / 700);
         if (i < this.suivis.length) { const r = this.suivis[i].getBoundingClientRect(); if (r.width || r.height) return { x: r.left + r.width / 2, y: r.top + r.height / 2 }; }
       }
+      if (this.tenu && this.tenu.isConnected) { const r = this.tenu.getBoundingClientRect(); if (r.width || r.height) return { x: r.left + r.width / 2, y: r.top + r.height / 2 }; }
       if (document.activeElement === R.input && t - this.frappe < 1500) { const r = R.input.getBoundingClientRect(); return { x: r.left + Math.min(r.width - 8, 6.5 * R.input.value.length), y: r.top + r.height / 2 }; }
       /* il lit (D2) : pendant que la réponse s'écrit, ses yeux suivent la fin du
          texte, mot après mot, et reviennent au début de la ligne suivante */
@@ -1707,7 +1737,22 @@
      ENVOI : l'appel au modèle en cours, qu'on peut interrompre. */
   let TOUR = 0, ENVOI = null;
   const prendre = () => { taire(); return ++TOUR; };
-  function couper() { taire(); TOUR++; if (ENVOI) { ENVOI.abort(); ENVOI = null; } island.engine.parle = false; penser(false); }
+  function couper() { taire(); TOUR++; if (ENVOI) { ENVOI.abort(); appelModele(null); } island.engine.parle = false; penser(false); }
+  /* l'appel au modèle part (`ac`, son AbortController) ou revient (null). Tant qu'il court, la question est hors du
+     poste, et cela se voit (I16) : l'en-tête dit « demande à l'IA… », et il réfléchit, le regard en haut à droite.
+     Revenu, l'attente du poste reprend à zéro : il ne lit qu'au-delà de 300 ms */
+  function appelModele(ac) {
+    const e = island.engine, avant = e.demandeIA;
+    ENVOI = ac || null; e.demandeIA = !!ac;
+    if (ac && !avant) e.iaDepuis = e.now(); else if (!ac && avant) e.penseDepuis = e.now();
+    island.render();
+  }
+  /* l'en-tête pendant l'appel : `demandeIA`, jamais vide (on doit voir que la question part), où {ia} devient `ia.nom`,
+     sauf rien ou le nom par défaut de Blue.relais (« IA »), qui disent `lIA` (« l'IA ») */
+  function enTeteIA() {
+    const n = C.ia && typeof C.ia.nom === 'string' ? C.ia.nom.trim() : '', nom = n && !/^(l['’]\s*)?ia$/i.test(n) ? n.slice(0, 40) : String(T.lIA || TEXTES.lIA);
+    return String(T.demandeIA || TEXTES.demandeIA).replace(/\{ia\}/g, () => nom);
+  }
   /* une ligne de Blue posée sans être écrite mot à mot, gardée hors des échanges envoyés */
   function ligne(t) { reponseDom(t); R.dire.textContent = t; JOURNAL.push({ k: 'a', t: t, g: [], p: 1 }); R.log.scrollTop = R.log.scrollHeight; island.updateTargets(); sauver(); }
   function arreter() { couper(); ligne(T.arrete); }
@@ -1808,7 +1853,8 @@
      `neutre` (rien). */
   function exprimer(ton) {
     const e = island.engine, badge = b => { e.badge = b; setTimeout(() => { if (e.badge === b) e.badge = null; }, 1800); };
-    if (ton === 'echec') { e.emote('error'); badge('bang'); }
+    /* l'échec : il secoue la tête, sauf s'il vient de le faire (à l'étape d'un plan qui a échoué, I16) : il reste triste */
+    if (ton === 'echec') { if (e.secoueT != null && e.now() - e.secoueT < 2) e.tristeUntil = Math.max(e.tristeUntil || 0, e.now() + 2.2); else e.emote('error'); badge('bang'); }
     else if (ton === 'question') { e.emote('curieux'); badge('q'); }
     else if (ton === 'fait') e.emote('proud');
     else if (ton === 'rire') e.emote('rire');
@@ -2445,7 +2491,7 @@
       { role: 'system', content: EXPLIQUER.replace(/\{nom\}/g, C.nom).replace(/\{application\}/g, C.application).replace(/\{consigne\}/g, () => String(consigne || 'l\'expliquer simplement')) + (masque.table.size ? CONSIGNE_ETIQUETTES : '') },
       { role: 'user', content: '<texte>\n' + horsCadre(donnee) + '\n</texte>' }
     ];
-    const tour = TOUR, envoi = ENVOI = new AbortController(); penser(true);
+    const tour = TOUR, envoi = new AbortController(); penser(true); appelModele(envoi);
     /* pour l'hôte : l'appel part par la porte de l'explication, puis son issue (I8) */
     const appel = partir('explication', messages, masque.table); let revenuDit = false;
     try {
@@ -2454,7 +2500,7 @@
       const t = typeof r === 'string' ? r : r && typeof r.reponse === 'string' ? r.reponse : '';
       return borneTexte(masque.demasquer(sansChiffres(t.split(CADRATIN).map(x => x.trim()).join(', ').replace(/\*+/g, ''))), 900);
     } catch (err) { if (!revenuDit) revenu(appel, err, tour !== TOUR); envoi.abort(); if (err && typeof err === 'object' && Object.isExtensible(err) && !REESSAYABLE.has(raisonIA(err))) err.reessayer = false; throw err; }
-    finally { if (ENVOI === envoi) ENVOI = null; if (tour === TOUR) penser(false); }
+    finally { if (ENVOI === envoi) appelModele(null); if (tour === TOUR) penser(false); }
   }
 
   /* Une panne du modèle se dit selon sa raison (I56) : celle que l'appel donne
@@ -2546,15 +2592,16 @@
     ];
     if (!vivant()) return;
     let r = null, erreur = null;
-    const envoi = ENVOI = new AbortController();
-    /* elle part, sans être privée : « Réessayer » pourra la reposer au modèle, telle qu'elle est partie */
+    /* elle part, et l'en-tête le dit jusqu'au retour (I16) ; sans être privée : « Réessayer » pourra la reposer au
+       modèle, telle qu'elle est partie */
+    const envoi = new AbortController(); appelModele(envoi);
     if (q) q.parti = true;
     /* pour l'hôte : l'appel part par la porte de la discussion, puis son issue (I8) */
     const appel = partir('discussion', messages, masque.table, Object.assign({ echanges: joints.length, passages: passages.length }, avecSelection ? { selection: masque.selection.length } : {}));
     try {
       r = await borne(C.ia.appeler(messages, { json: true, quoi: C.nom + ' · discussion', signal: envoi.signal }), C.delaiIA);
     } catch (err) { erreur = err; envoi.abort(); }
-    if (ENVOI === envoi) ENVOI = null;
+    if (ENVOI === envoi) appelModele(null);
     revenu(appel, erreur, !vivant());
     if (!vivant()) return;
     /* le détail brut d'une panne va à la console, et au journal de l'hôte ; la personne lit une phrase simple (plus bas) */
@@ -2847,6 +2894,13 @@
     return true;
   }
   function fige(boite, txt) { boite.querySelectorAll('input,button').forEach(x => { x.disabled = true; }); const row = boite.querySelector('.blue-row'); if (row) { const m = document.createElement('div'); m.className = 'blue-carte-m'; m.textContent = txt; row.replaceWith(m); } }
+  /* une ligne qu'on coche ou décoche (à la souris ou au clavier) attire son œil un instant (I16), sauf sous « réduire
+     les animations » ; ni « Confirmer » ni « Annuler » ne le font */
+  R.log.addEventListener('change', e => {
+    const x = e.target, l = x && x.type === 'checkbox' && x.closest('.blue-carte') ? x.closest('.blue-coche') || x : null;
+    if (!l || calme()) return;
+    island.regardeEl = l; island.regardeJusque = performance.now() + 900; island.reveiller();
+  });
   R.log.addEventListener('click', async e => {
     const c = e.target.closest('[data-choix]');
     if (c) {
@@ -2975,17 +3029,22 @@
     const fin = { ids: [], annulables: [], recharger: false, annonce: '' }; let faites = 0, arret = '';
     const t0 = performance.now();
     lignes.forEach(l => { const x = l.querySelector('input'); if (x) x.checked = false; });
+    /* le plan se suit sur son visage (I16) : son regard tient la ligne en cours le temps de son étape (sauf sous
+       « réduire les animations »), un petit signe de tête à chaque étape faite, il secoue la tête à celle qui échoue ; à
+       la fin, il rend son regard (une étape qui lève ne sort pas de la boucle : elle est ratée) */
     for (const i of ordre) {
       const e = etapes[i], l = lignes[i], etat = { ok: false, rate: false, dit: '', attente: null, ids: fin.ids, annulables: fin.annulables, recharger: false, annonce: '' };
-      if (l) l.classList.add('en-cours');
+      if (l) { l.classList.add('en-cours'); if (!calme()) { island.tenir(l); island.reveiller(); } }
       try { const pris = await borne(e.o.modele.executer(e.args, enPlan(e.o.nom, etat)), C.delaiOutil); if (etat.attente) await borne(etat.attente, C.delaiOutil); if (pris === false) etat.ok = false; }
       catch (err) { etat.ok = false; etat.dit = String(err && err.message || err); }
       if (etat.rate) etat.ok = false;
       if (etat.recharger) fin.recharger = true; if (etat.annonce) fin.annonce = etat.annonce;
       if (l) { l.classList.remove('en-cours'); l.classList.add(etat.ok ? 'fait' : 'rate'); const x = l.querySelector('input'); if (x) x.checked = etat.ok; }
+      island.engine.emote(etat.ok ? 'approval' : 'error');
       if (!etat.ok) { arret = etat.dit; break; }
       faites++;
     }
+    island.tenir(null);
     if (fin.annulables.length) offrirAnnulerPlan(fin.annulables);
     const tout = faites === ordre.length, bilan = tout ? T.planFait.replace('{n}', faites) : T.planArrete.replace('{n}', faites).replace('{m}', ordre.length) + (arret ? ' ' + arret : '');
     emettre('plan', { carte: numero, etapes: ordre.length, faites: faites, arret: !tout, outils: ordre.map(i => etapes[i] ? etapes[i].o.nom : null), duree: Math.round(performance.now() - t0) });
