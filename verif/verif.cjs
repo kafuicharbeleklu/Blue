@@ -426,16 +426,19 @@ const chk = (c, lb, d) => { if (c) { ok++; console.log('  ✔ ' + lb); } else { 
     chk(faim.pres > faim.loin + .25 && faim.pres > 1.2 && faim.dents > .5 && faim.penche < -.2 && faim.lPres > faim.lLoin + .05 && faim.langue > .5, 'quand on traîne un fichier, sa bouche s\'ouvre plus grand et plus large à mesure qu\'il approche, les dents de devant paraissent, la langue reste, et il se penche vers lui', faim);
     /* les dents (le propriétaire, 30/10/2026 : « je me suis trompé avec les dents, trouve quelque chose de plus convenable ») :
        tout près, deux dents de devant, côte à côte au milieu, arrondies au bout ; ni en souriant, ni en riant, ni fâché.
-       Blue dessiné grand, d'un coup ; les dents sont les taches blanches sous les yeux (les reflets des yeux sont au-dessus) */
+       Blue dessiné grand, d'un coup ; les dents sont les taches blanches sous les yeux (les reflets des yeux sont au-dessus).
+       Sans clignement : un clignement du hasard attrapé au dessin fermait les yeux, et les deux dents passaient pour eux
+       (une fois sur trente environ, sur chaque moteur) */
     const dentsDe = pose => repas.evaluate(pose => {
       const i = window.blue.ile, e = i.engine, c = e.c, vrai = performance.now; let h = vrai.call(performance); performance.now = () => h;
+      e.blink = () => {}; delete e.tw.open; e.open = 1;
       try {
         e.lookX = 0; e.lookY = 0;
         if (pose === 'faim') { const m = i.bouche(); i.fileDragEnter(); i.onCursor(m.x + 30, m.y + 20); }
         else e.emote(pose === 'sourire' ? 'slap' : pose);
         for (let n = 0; n < (pose === 'faim' ? 80 : 24); n++) { h += 1000 / 60; if (pose === 'faim' && i.affame) i.affame(); e.update(1 / 60); }
         c.style.width = '548px'; c.style.height = '540px'; e.size = 500; e.draw();
-      } finally { performance.now = vrai; if (pose === 'faim') i.fileDragLeave(); }
+      } finally { performance.now = vrai; delete e.blink; if (pose === 'faim') i.fileDragLeave(); }
       const W = c.width, H = c.height, d = c.getContext('2d').getImageData(0, 0, W, H).data, blanc = new Uint8Array(W * H), vus = new Uint8Array(W * H), taches = [];
       for (let k = 0; k < W * H; k++) { const o = k * 4; if (d[o] > 225 && d[o + 1] > 225 && d[o + 2] > 225 && d[o + 3] > 200) blanc[k] = 1; }
       for (let k = 0; k < W * H; k++) {
@@ -668,6 +671,12 @@ const chk = (c, lb, d) => { if (c) { ok++; console.log('  ✔ ' + lb); } else { 
         r.apres = await mesure(null, 30);
         r.signe = await pg.evaluate(() => window.__emotes.filter(k => k === 'rouvre' || k === 'approval'));
         r.lu = await pg.evaluate(() => window.__lu);
+        /* endormi, un champ secret pris puis quitté : ses yeux restent fermés et il ne bouge pas (il faisait son signe de
+           tête en dormant) ; puis il est de nouveau éveillé */
+        const n0 = await pg.evaluate(() => { window.blue.ile.engine.state = 'sleeping'; return window.__emotes.length; });
+        await mesure('motDePasse', 30); await mesure('ordinaire', 0); for (let k = 0; k < 40 && await pg.evaluate(() => !!window.blue.ile.secret); k++) await pg.waitForTimeout(50);
+        r.dort = await mesure(null, 30); r.dort.emotes = await pg.evaluate(n0 => window.__emotes.slice(n0), n0);
+        await pg.evaluate(() => { window.blue.ile.engine.state = 'idle'; });
         /* il écoute : des caractères tapés dans son champ (l'événement input, avec ce qu'il insère), entre deux images */
         r.ecoute = await pg.evaluate(() => {
           const i = window.blue.ile, e = i.engine, q = document.getElementById('blueQ'), n = () => (e.hoches || []).length;
@@ -697,6 +706,9 @@ const chk = (c, lb, d) => { if (c) { ok++; console.log('  ✔ ' + lb); } else { 
       'd\'un champ secret à l\'autre (un code à usage unique, puis un champ que la page désigne par `secrets`, à sa gauche), ses yeux restent fermés et sa tête se détourne de chacun ; ce qu\'on tape dans un champ secret ne le fait pas réagir', { code: sV.code, coffre: sV.coffre, entre: sV.entre, tapeMdp: sV.tapeMdp });
     chk(sVp.yeux === 'pill/pill' && !sVp.secret && sVp.open > .9 && sVp.hop < -.1 && (sV.signe || []).join() === 'rouvre,approval' && sV.lu === 0,
       'le champ secret quitté, il rouvre les yeux et fait un petit signe de tête ; rien n\'est lu des champs secrets, ni leur valeur ni leur sélection', { apres: sVp, signe: sV.signe, lu: sV.lu });
+    const sVd = sV.dort || {}, sCd = sC.dort || {};
+    chk(sVd.yeux === 'closed/closed' && !sVd.secret && sVd.hop > -.01 && (sVd.emotes || []).join() === 'rouvre' && sCd.yeux === 'closed/closed' && sCd.hop > -.01 && (sCd.emotes || []).join() === 'rouvre',
+      'endormi, un champ secret pris puis quitté : ses yeux restent fermés et il ne bouge pas, sans signe de tête ; sous « réduire les animations » non plus', { vif: sV.dort, calme: sC.dort });
     chk(sVe.un === 1 && sVe.bas >= .019 && sVe.bas <= .031 && sVe.haut > -.002 && sVe.rafale === 1 && sVe.espaces === 3 && sVe.lettre === 0 && sVe.sourcil && sVe.sourcil[0] < 1 && sVe.sourcil[1] > 6 && sVk.hoches >= 1 && sVk.sourcil,
       'il écoute : à chaque espace tapé dans son champ, un hochement minuscule (la tête descend de 0,02 à 0,03 de son rayon), un par 400 ms au plus ; une lettre, rien ; un « ? », un sourcil levé ; au clavier aussi', { ecoute: sVe, clavier: sVk });
     const sCm = sC.mdp || {}, sCp = sC.apres || {}, sCe = sC.ecoute || {}, sCk = sC.clavier || {};
@@ -755,6 +767,12 @@ const chk = (c, lb, d) => { if (c) { ok++; console.log('  ✔ ' + lb); } else { 
             oys.length = 0; e.emote('surprised'); const lj = suivre(48), sommet = oys.indexOf(Math.min(...oys)), yj = lj.map(m => m.y);
             const monte = Math.max(...yj.slice(0, sommet + 1)), descend = Math.min(...yj.slice(sommet));
             out.saut = { sommet, monte: r3(monte), descend: r3(descend), ordre: yj.indexOf(monte) < yj.lastIndexOf(descend), fin: fin(120) };
+            /* fâché pendant qu'ils jouent (l'occupation « petales », deux fois) : leur pose, leur jeu et leur frémissement
+               ensemble, lus sans le ressort mou ni l'entrain (il ne reste qu'eux), ne passent jamais la borne */
+            const seuls = () => { const s = e.soft, g = [s.x, s.y, e.entrain]; s.x = s.y = 0; e.entrain = 1; try { return lire().a; } finally { s.x = g[0]; s.y = g[1]; e.entrain = g[2]; } };
+            let plus = 0;
+            for (let fois = 0; fois < 2; fois++) { pas(120); e.emote('fache'); pas(40); e.emote('petales'); for (let q = 0; q < 84; q++) { pas(1); plus = Math.max(plus, Math.abs(seuls())); } }
+            out.ensemble = { max: r3(plus), fin: fin(120) };
             out.tout = r3(out.tout); return out;
           } finally { performance.now = vrai; e.tw = {}; e.nextBlink = e.now() + 2; }
         });
@@ -770,6 +788,10 @@ const chk = (c, lb, d) => { if (c) { ok++; console.log('  ✔ ' + lb); } else { 
     chk(pe.a04 > -.1 && pe.a6 < -.15 && pe.y6 > 5 && revenu(pe.fin) && ps.monte > 4 && ps.descend < -4 && ps.ordre && revenu(ps.fin) && immobile(pC.endormi) && immobile(pC.saut),
       'endormi, ses pétales s\'abaissent lentement, et se relèvent à son réveil ; au saut, leur hauteur suit le ressort mou : en bas pendant qu\'il monte, en haut quand il redescend, puis au repos ; rien sous « réduire les animations »',
       { vif: { endormi: pe, saut: ps }, calme: pC.erreur || { endormi: pC.endormi, saut: pC.saut } });
+    const pa = pV.ensemble || {};
+    chk(pa.max > .25 && pa.max <= .301 && revenu(pa.fin) && immobile(pC.ensemble),
+      'fâché pendant que ses pétales jouent : leur pose, leur jeu et leur frémissement ensemble ne passent jamais 0,3 rad (le bord refait par vierge-blue.py reste couvert), puis ils reviennent au repos ; rien sous « réduire les animations »',
+      { vif: pV.ensemble || pV.erreur, calme: pC.ensemble || pC.erreur });
 
     console.log('═══ PERSONNALISER (D3)');
     const perso = await (await browser.newContext({ viewport: { width: 1440, height: 900 } })).newPage(); perso.setDefaultTimeout(8000);

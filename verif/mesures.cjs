@@ -1,6 +1,6 @@
 /* Ce que Blue coûte, mesuré sur la démo.
 
-   node verif/mesures.cjs [dossier]        (Playwright ; BLUE_NAVIGATEUR comme verif.cjs, Chromium seulement)
+   node verif/mesures.cjs [dossier]        (Playwright ; BLUE_NAVIGATEUR et BLUE_PORT comme verif.cjs, Chromium seulement)
 
    - caché, au repos : le temps pris au fil principal et les recalculs de style
      sur 5 s (métriques du protocole de Chrome) ;
@@ -16,7 +16,9 @@ const http = require('http');
 let pw;
 try { pw = require('playwright'); } catch (e) { try { pw = require(process.env.BLUE_PLAYWRIGHT || 'playwright-core'); } catch (x) { console.error('Playwright est absent : npm install.'); process.exit(2); } }
 const NAV = String(process.env.BLUE_NAVIGATEUR || 'chrome').toLowerCase();
-const PORT = 8099, BASE = 'http://127.0.0.1:' + PORT + '/';
+/* le port suit BLUE_PORT, comme verif.cjs (ce port et les quatre suivants) et le corpus (le cinquième) : 8099, fixe,
+   était aussi celui d'un relais de verif.cjs, et deux mesures lancées à la fois mesuraient le même serveur */
+const PORT = (+process.env.BLUE_PORT || 8095) + 6, BASE = 'http://127.0.0.1:' + PORT + '/';
 const code = u => new Promise(r => http.get(BASE + u, res => { res.resume(); r(res.statusCode); }).on('error', () => r(0)));
 const DOSSIER = process.argv[2];
 

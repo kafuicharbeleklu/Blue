@@ -214,8 +214,9 @@
      gauche de trois quarts, vont au sommet de la tête (`base` : leur pied dans
      l'image, `cible` : où il va) et suivent un peu la tête qui tourne. Le bord
      qu'ils couvraient est refait dans corps-vierge.png (vierge-blue.py). `borne` :
-     ce qu'ils pivotent au plus pour dire l'humeur (I15), avec leur jeu, en radians ;
-     au-delà, ils découvriraient le bord refait par vierge-blue.py. */
+     ce qu'ils pivotent au plus pour dire l'humeur (I15), avec leur jeu et leur
+     frémissement, en radians ; au-delà, ils découvriraient le bord refait par
+     vierge-blue.py. */
   const PETALES = { base: { x: 470, y: 400 }, cible: { x: 640, y: 330 }, borne: .3 };
   /* L'enveloppe ondulée se compose hors écran à l'échelle de l'image, en bandes
      entières : des bandes à l'échelle de l'écran se recouvraient d'un pixel et
@@ -704,8 +705,9 @@
           this.hocheT = t; this.hoches.push(t); if (this.hoches.length > 20) this.hoches.shift();
           this.tween('oy', [[.02 + Math.random() * .01, 110, 'out'], [0, 190, 'inOut']]); break;
         case 'sourcil': if (!calme()) this.sourcilUntil = t + 1.4; break;
-        /* le champ secret a perdu le focus (I14) : il rouvre les yeux, et fait un petit signe de tête (pas sous « réduire les animations ») */
-        case 'rouvre': this.secret = 0; this.open = .06; this.tween('open', [[1, 220, 'out']]); if (!calme()) this.emote('approval'); break;
+        /* le champ secret a perdu le focus (I14) : il rouvre les yeux, et fait un petit signe de tête (pas sous « réduire les
+           animations ») ; endormi, ses yeux restent fermés et il ne bouge pas (il faisait son signe de tête en dormant) */
+        case 'rouvre': this.secret = 0; if (this.state === 'sleeping') break; this.open = .06; this.tween('open', [[1, 220, 'out']]); if (!calme()) this.emote('approval'); break;
       }
     }
     setMorph(v) { this.tween('morph', [[v, v > .5 ? 550 : 650, 'inOut']]); }
@@ -1003,9 +1005,11 @@
       let leve = 0, jeu = 0;
       if (!fige && this.ideeT0 != null) { const q = (t - this.ideeT0) / .9; if (q < 1) { leve = Math.sin(q * Math.PI) * 16; jeu += Math.sin(q * 26) * .14 * (1 - q); } }
       if (!fige && this.petalesT0 != null) { const q = (t - this.petalesT0) / 1.4; if (q < 1) jeu += Math.sin(q * 30) * .26 * (1 - q); }
-      /* l'humeur (I15) : leur pose, jamais plus de 0,3 rad avec leur jeu ; fâchés, un frémissement fin ; et leur hauteur
-         suit le ressort mou, comme leur rotation : au saut, ils restent un instant en bas, puis retombent après lui */
-      if (!fige) { const pe = this.petale; jeu = clamp(jeu + pe.a, -PETALES.borne, PETALES.borne) + pe.f * (Math.sin(t * 75) * .022 + Math.sin(t * 53) * .012); leve += s.y * 30 - pe.y; }
+      /* l'humeur (I15) : leur pose, jamais plus de 0,3 rad avec leur jeu et leur frémissement : fâchés, ils frémissent
+         finement (0,034 rad au plus), et la pose et le jeu s'arrêtent d'autant avant la borne (fâché pendant qu'ils
+         jouaient, le frémissement la dépassait) ; et leur hauteur suit le ressort mou, comme leur rotation : au saut, ils
+         restent un instant en bas, puis retombent après lui */
+      if (!fige) { const pe = this.petale, b = PETALES.borne - pe.f * .034; jeu = clamp(jeu + pe.a, -b, b) + pe.f * (Math.sin(t * 75) * .022 + Math.sin(t * 53) * .012); leve += s.y * 30 - pe.y; }
       if (leve) ctx.translate(0, -leve * k);
       if (!fige) { const pv = this.phaseV, en = this.entrain; ctx.rotate(-s.x * .3 + s.y * .18 + this.yaw * .1 + Math.sin(pv * 2.4) * .045 + Math.sin(pv * .8) * .06 + Math.sin(t * 11) * .012 * Math.max(0, en - 1) + jeu); }
       ctx.translate(-px + pdx, -py + pdy); couche(IMG_P, dP); ctx.restore();
