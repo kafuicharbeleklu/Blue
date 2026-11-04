@@ -35,13 +35,16 @@
    partent numérotés, et la source citée se lit dans la liste envoyée, jamais
    une adresse du modèle ; un document réservé n'est ni montré ni envoyé, un
    passage ne ferme pas les balises de l'invite, et les plafonds (caractères,
-   passages, documents) tiennent. L'écran et la sélection de l'hôte : sur la
+   passages, documents) tiennent ; les extraits de l'aide se choisissent,
+   comme les passages, sur la demande masquée. L'écran et la sélection de l'hôte : sur la
    démo, « déplace ceux-ci vers la réserve » montre la carte des lignes
    cochées, et Blue les regarde ; rien de coché, il demande « Lesquels ? », et
    la réponse complète la demande ; vers le modèle, la sélection ne part qu'en
    étiquettes et en nombre, avec le numéro de l'écran, et rien d'autre ;
    selection() est appelée une fois par question, bornée, et figée pour le
-   tour. Ce qu'il fait se voit sur lui : pendant qu'une question part au
+   tour ; la valeur d'un élément sélectionné écrite dans une question reste
+   masquée jusqu'à la fin de la discussion, avec les échanges comme par
+   « Réessayer ». Ce qu'il fait se voit sur lui : pendant qu'une question part au
    modèle (la discussion, un texte confié), et seulement alors, l'en-tête dit
    « demande à … » (le nom du service, « l'IA », ou le texte de l'hôte), et
    « réfléchit… » pendant qu'un outil lit sur le poste ; il y lit, passé
@@ -1561,6 +1564,12 @@ const chk = (c, lb, d) => { if (c) { ok++; console.log('  ✔ ' + lb); } else { 
     chk(sur1.route === 'aide' && sur1.texte.startsWith('La durée d\'un prêt') && envoisSur === 0 && versDoc.route === 'ia' && lignesAide.length === 1 && lignesAide[0].startsWith('[1] Entretien du matériel › L\'imprimante 3D : Après chaque impression') && !/La perceuse/.test(lignesAide[0]) && /"source"/.test(versDoc.parti.systeme) && iaVers && iaVers.passages === 1
       && semaine.route === 'ia' && !!semaine.parti && !lignesDoc(semaine).length && chauffe.route === 'ia' && lignesChauffe.length === 1 && lignesChauffe[0].startsWith('[1] Entretien du matériel › L\'imprimante 3D : ') && !!chauffe.parti && /<demande>MATERIEL_1 chauffe/.test(chauffe.parti.demande) && !/PC-03/.test(chauffe.parti.demande),
       'avec l\'IA, une question que la documentation couvre reste sur le poste ; une autre part avec ses passages les plus proches, numérotés dans <aide> (celui de l\'imprimante, seul), la consigne de citer sa source, et blue:ia compte les passages ; une question qui ne partage qu\'un mot avec elle (« la semaine ») part sans passage, et une autre ne reçoit pas un passage pour le code qu\'elle nomme (il part masqué ; le passage des codes le dirait en clair)', { sur: [sur1.route, sur1.texte.slice(0, 40)], envois: envoisSur, semaine: aideDe(semaine).slice(0, 120), chauffe: lignesChauffe.map(l => l.slice(0, 80)), route: versDoc.route, aide: lignesAide, consigne: versDoc.parti && /"source"/.test(versDoc.parti.systeme), ia: iaVers });
+    /* les extraits de l'aide (la FAQ, le vocabulaire) se choisissent aussi sur la demande masquée : la question nomme PC-02,
+       et la question fréquente « Comment déplacer un matériel ? » cite PC-02 en exemple ; elle n'est pas choisie pour cela
+       (avant, elle partait, et disait PC-02 en clair à côté de MATERIEL_1) */
+    const bruit = await demanderDoc(d1, 'PC-02 fait un bruit étrange : que faire ?');
+    chk(bruit.route === 'ia' && !!bruit.parti && /<demande>MATERIEL_1 fait un bruit étrange/.test(bruit.parti.demande) && !/PC-02|déplace PC/.test(bruit.parti.demande),
+      'un extrait de l\'aide se choisit aussi sur la demande masquée : une question qui nomme PC-02 ne reçoit pas la question fréquente qui le cite en exemple (elle le dirait en clair à côté de MATERIEL_1)', { route: bruit.route, demande: bruit.parti ? (bruit.parti.demande.match(/<demande>[\s\S]*<\/demande>/) || [''])[0] : null, aide: aideDe(bruit).slice(0, 200) });
     /* la source citée : un numéro de la liste envoyée ; son titre et son adresse viennent de cette liste */
     const SOURCE = ['Source : Entretien du matériel ›', '#aide'];
     const sources = { bonne: versDoc.gestes };
@@ -1741,9 +1750,10 @@ const chk = (c, lb, d) => { if (c) { ok++; console.log('  ✔ ' + lb); } else { 
       const es = await (await browser.newContext({ viewport: { width: 1440, height: 900 }, reducedMotion: 'reduce' })).newPage(); es.setDefaultTimeout(8000);
       es.on('pageerror', e => errs.push(String(e.message).slice(0, 200)));
       const avertisS = []; es.on('console', m => { if (m.type() === 'warning') avertisS.push(m.text()); });
-      const envoisE2 = []; let repE2 = { reponse: 'D\'accord.', choix: 0 };
+      /* `panneE2` : le relais répond en panne de quota (429), pour « Réessayer » */
+      const envoisE2 = []; let repE2 = { reponse: 'D\'accord.', choix: 0 }, panneE2 = false;
       await es.route('**/__blue/etat', r => r.fulfill({ status: 200, contentType: 'application/json', body: '{"app":"Blue","ia":true}' }));
-      await es.route('**/__blue/ia', r => { envoisE2.push(r.request().postData() || ''); r.fulfill({ status: 200, contentType: 'application/json', body: JSON.stringify({ ok: true, texte: JSON.stringify(repE2) }) }); });
+      await es.route('**/__blue/ia', r => { envoisE2.push(r.request().postData() || ''); r.fulfill(panneE2 ? { status: 429, contentType: 'application/json', body: '{"ok":false,"erreur":"quota atteint"}' } : { status: 200, contentType: 'application/json', body: JSON.stringify({ ok: true, texte: JSON.stringify(repE2) }) }); });
       await es.goto(BASE + 'verif/essai.html', { waitUntil: 'load' });
       await es.evaluate(() => {
         window.blue.detruire();
@@ -1873,6 +1883,35 @@ const chk = (c, lb, d) => { if (c) { ok++; console.log('  ✔ ' + lb); } else { 
       const h2 = await demanderE('Et ensuite ?', true, { reponse: 'Rien de plus.', choix: 0 });
       chk(h1.texte === 'Dossier Zorglub est le plus ancien des trois.' && !!h2.envoi && !/Zorglub/.test(h2.envoi) && /^Utilisateur : Que faire de ceux-ci \?$/.test(baliseS(h2.envoi, 'echanges') || ''),
         'une réponse du modèle qui nomme un élément sélectionné se rend en clair à la personne, et reste sur le poste : elle ne repart pas avec les échanges, même quand la sélection a changé', { h1: h1.texte, echanges: baliseS(h2.envoi, 'echanges') });
+      /* la question qui écrit la valeur d'un élément sélectionné part masquée, et le reste quand la sélection a changé :
+         elle repart avec les échanges sous son étiquette (avant, « Dossier Zorglub » repartait en clair : cet hôte n'a pas
+         de pseudonymes) ; un élément dont l'hôte donne le vrai en objet reste masqué de même, et son étiquette ne sert
+         d'argument à aucun outil */
+      await reglerE({ __sel: { ecran: '#rapports', items: SEL_E } });
+      const v1 = await demanderE('Que faire du Dossier Zorglub ?', false, { reponse: 'Archivez-le.', choix: 0 });
+      await reglerE({ __sel: { ecran: '#rapports', items: [] } });
+      const v2 = await demanderE('Et ensuite ?', true, { reponse: 'Rien de plus.', choix: 0 });
+      await reglerE({ __sel: { ecran: '#rapports', items: [{ valeur: 'Dossier Objet', vrai: { id: 9 }, type: 'dossier' }] } });
+      const v3 = await demanderE('Que faire du Dossier Objet ?', false, { reponse: 'Archivez-le.', choix: 0 });
+      await reglerE({ __sel: { ecran: '#rapports', items: [] } });
+      const rV = (await etatE()).recus.length;
+      const v4 = await demanderE('Et maintenant ?', true, { reponse: 'Je le range.', choix: 0, outil: { nom: 'ranger', arguments: { elements: ['DOSSIER_1'] } } });
+      const recusV = (await etatE()).recus.slice(rV);
+      chk(baliseS(v1.envoi, 'demande') === 'Que faire du DOSSIER_1 ?' && !!v2.envoi && !/Zorglub/.test(v2.envoi) && baliseS(v2.envoi, 'echanges') === 'Utilisateur : Que faire du DOSSIER_1 ?\nBlue : Archivez-le.'
+        && baliseS(v3.envoi, 'demande') === 'Que faire du DOSSIER_1 ?' && !!v4.envoi && !/Objet/.test(v4.envoi) && /^Utilisateur : Que faire du DOSSIER_1 \?/.test(baliseS(v4.envoi, 'echanges') || '') && !recusV.length,
+        'une question qui écrit la valeur d\'un élément sélectionné part masquée, et le reste quand la sélection a changé : elle repart avec les échanges sous son étiquette ; un élément dont l\'hôte donne le vrai en objet reste masqué de même, sans servir d\'argument à un outil', { v1: baliseS(v1.envoi, 'demande'), v2: baliseS(v2.envoi, 'echanges'), v3: baliseS(v3.envoi, 'demande'), v4: baliseS(v4.envoi, 'echanges'), recus: recusV });
+      /* « Réessayer » repose une telle question telle qu'elle était partie : masquée, même quand la sélection a changé
+         entre-temps (avant, elle repartait en clair) */
+      await reglerE({ __sel: { ecran: '#rapports', items: SEL_E } }); panneE2 = true;
+      const w1 = await demanderE('Que faire du Dossier Zorglub ?', false, { reponse: 'jamais lu', choix: 0 });
+      panneE2 = false; repE2 = { reponse: 'Archivez-le.', choix: 0 }; await reglerE({ __sel: { ecran: '#rapports', items: [] } });
+      const n0W = envoisE2.length;
+      const cliqueW = await es.evaluate(() => { const b = [...document.querySelectorAll('#blueIle .blue-rep [data-reessayer]')].pop(); if (!b || b.disabled) return -1; const n = document.querySelectorAll('#blueIle .blue-rep').length; b.click(); return n; }).catch(() => -1);
+      if (cliqueW >= 0) await es.waitForFunction(n => document.querySelectorAll('#blueIle .blue-rep').length > n && !document.getElementById('blueQ').disabled, cliqueW, { polling: 100, timeout: 8000 }).catch(() => {});
+      await es.waitForTimeout(200);
+      const w2 = envoisE2.length > n0W ? envoisE2[envoisE2.length - 1] : '';
+      chk(/quota/.test(w1.texte) && baliseS(w1.envoi, 'demande') === 'Que faire du DOSSIER_1 ?' && cliqueW >= 0 && !!w2 && baliseS(w2, 'demande') === 'Que faire du DOSSIER_1 ?' && !/Zorglub/.test(w2),
+        '« Réessayer » repose une question qui nomme un élément sélectionné telle qu\'elle était partie : masquée, même quand la sélection a changé entre-temps', { w1: [w1.texte.slice(0, 60), baliseS(w1.envoi, 'demande')], clic: cliqueW, w2: baliseS(w2, 'demande') });
       await reglerE({ __sel: { ecran: '#fiches', items: SEL_E } }); const p2 = await demanderE('Que faire de ceux-ci ?', false, { reponse: 'D\'accord.', choix: 0 });
       await reglerE({ __sel: { ecran: 'Écran secret wombat', items: [] } }); const p3 = await demanderE('Que faire de ceux-ci ?');
       await reglerE({ __sel: { ecran: '#accueil', items: [] } }); const p4 = await demanderE('Que faire de ceux-ci ?');

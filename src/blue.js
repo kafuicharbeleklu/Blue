@@ -2337,7 +2337,11 @@
       prendre: v => {
         const g = v.split(/[ \u00A0\u202F\-]/);
         if (estCarte(g.join(''))) return ['', v, g.join('')];
-        for (let n = g.length - 1; n >= 1; n--) for (let i = 0; i + n <= g.length; i++) {
+        /* cinq groupes au plus (4-4-4-4-3, 19 chiffres), et seulement ceux qui font la longueur d'une carte : une longue
+           suite de chiffres séparés (« 0-0-0-0… ») ne se relit pas en toutes ses parties, ce qui figeait la page */
+        for (let n = Math.min(g.length - 1, 5); n >= 1; n--) for (let i = 0; i + n <= g.length; i++) {
+          let long = 0; for (let k = i; k < i + n; k++) long += g[k].length;
+          if (!IIN[long]) continue;
           const t = g.slice(i, i + n).map(x => x.length), d = g.slice(i, i + n).join('');
           if (!(n === 1 || t.slice(0, -1).every(x => x === 4) && t[n - 1] <= 4 || n === 3 && t[0] === 4 && t[1] === 6 && t[2] >= 4 && t[2] <= 5) || !estCarte(d)) continue;
           const debut = g.slice(0, i).reduce((s, x) => s + x.length + 1, 0);
@@ -2383,17 +2387,22 @@
     }
     return sortie + s.slice(fin);
   }
-  /* une valeur en mots entiers (ni lettre, ni chiffre, ni « _ » juste avant ou juste après) devient son étiquette */
+  /* une valeur en mots entiers (ni lettre, ni chiffre, ni « _ » juste avant ou juste après) devient son étiquette
+     (`tok` : l'étiquette, ou ce qui la donne, appelé à chaque valeur trouvée) */
   const MOT_ENTIER = /[\p{L}\p{N}_]/u;
   const enMotsEntiers = (s, v, tok) => {
     let r = '', i = 0, j;
-    while ((j = s.indexOf(v, i)) >= 0) { const seul = (j === 0 || !MOT_ENTIER.test(s[j - 1])) && (j + v.length >= s.length || !MOT_ENTIER.test(s[j + v.length])); r += s.slice(i, j) + (seul ? tok : v); i = j + v.length; }
+    while ((j = s.indexOf(v, i)) >= 0) { const seul = (j === 0 || !MOT_ENTIER.test(s[j - 1])) && (j + v.length >= s.length || !MOT_ENTIER.test(s[j + v.length])); r += s.slice(i, j) + (seul ? (typeof tok === 'function' ? tok() : tok) : v); i = j + v.length; }
     return r + s.slice(i);
   };
   /* `hote: false` : le masquage de base seul (le texte qu'une carte a confié à expliquer) ; `selection` : les éléments
      que la personne a sélectionnés (I1), qui entrent dans la table avant la demande, chacun sous son étiquette
      (`masquer.selection` : leurs étiquettes, dans l'ordre) ; leurs valeurs, écrites telles quelles en mots entiers dans un
-     texte qui part, deviennent cette étiquette */
+     texte qui part, deviennent cette étiquette. `nommes` : les éléments dont une question de la discussion a écrit la
+     valeur quand ils étaient sélectionnés ; leurs valeurs se masquent de même jusqu'à la fin de la discussion, même
+     quand la sélection a changé (ils ne prennent une étiquette que là où un texte qui part les écrit, et ne partent pas
+     dans <selection>). `masquer(s, vus)` ajoute à `vus` chaque élément dont la valeur, écrite dans s, est devenue son
+     étiquette : { valeur, vrai, type } */
   function masqueur(op) {
     const table = new Map(), compte = {}, hote = !(op && op.hote === false);
     const nouvelle = ty => { compte[ty] = (compte[ty] || 0) + 1; return ty + '_' + compte[ty]; };
@@ -2402,14 +2411,20 @@
       const t = [...table].find(([, d]) => d.famille === D.famille && d.vrai === vrai); if (t) return t[0];
       const tok = nouvelle(D.etiquette); table.set(tok, { vrai: vrai, texte: texte, famille: D.famille }); return tok;
     };
+    /* l'étiquette d'un élément de l'hôte, la même pour le même `vrai`. Un élément nommé plus tôt dont le `vrai` n'a pas
+       pu se garder (un objet, `vrai` null dans le fil) se reconnaît à sa valeur, et ne sert d'argument à aucun outil
+       (`sansVrai`) ; `nomme` : il vient d'un message d'avant */
+    const etiquetteDe = (x, nomme) => {
+      const sans = x.vrai == null, t = [...table].find(([, d]) => sans ? d.sansVrai && d.texte === x.valeur : !d.sansVrai && d.vrai === x.vrai); if (t) return t[0];
+      const tok = nouvelle(typeDe(x.type)); table.set(tok, Object.assign({ vrai: sans ? x.valeur : x.vrai, texte: x.valeur, type: x.type }, sans ? { sansVrai: true } : {}, nomme ? { nomme: true } : {})); return tok;
+    };
     const choisis = [];
-    ((op && op.selection) || []).forEach(x => {
-      let tok = [...table].find(([, d]) => d.vrai === x.vrai); tok = tok && tok[0];
-      if (!tok) { tok = nouvelle(typeDe(x.type)); table.set(tok, { vrai: x.vrai, texte: x.valeur }); }
-      if (!choisis.includes(tok)) choisis.push(tok);
-    });
-    const valeursChoisies = choisis.map(k => [table.get(k).texte, k]).filter(x => x[0].length >= 2).sort((a, b) => b[0].length - a[0].length);
-    const masquer = async s => {
+    ((op && op.selection) || []).forEach(x => { const tok = etiquetteDe(x); if (!choisis.includes(tok)) choisis.push(tok); });
+    /* les valeurs à masquer en mots entiers, les plus longues d'abord : celles de la sélection, puis celles des messages
+       d'avant */
+    const valeursChoisies = ((op && op.selection) || []).map(x => [x, false]).concat(((op && op.nommes) || []).map(x => [x, true]))
+      .filter(([x]) => x && typeof x.valeur === 'string' && x.valeur.length >= 2).sort((a, b) => b[0].valeur.length - a[0].valeur.length);
+    const masquer = async (s, vus) => {
       let trouves = []; try { trouves = (hote && C.pseudonymes ? await C.pseudonymes(s) : []) || []; } catch (e) { }
       trouves.filter(x => x && x.valeur).sort((a, b) => String(b.valeur).length - String(a.valeur).length).forEach(x => {
         const v = String(x.valeur), vrai = x.vrai == null ? v : x.vrai;
@@ -2417,9 +2432,13 @@
         if (!tok) { tok = nouvelle(typeDe(x.type)); table.set(tok, { vrai: vrai, texte: v }); }
         s = s.split(v).join(tok);
       });
-      /* puis les valeurs de la sélection, puis les détecteurs, chacun hors des étiquettes déjà posées */
+      /* puis les valeurs de la sélection et celles nommées plus tôt, puis les détecteurs, chacun hors des étiquettes déjà
+         posées */
       const horsEtiquettes = f => { s = s.split(/(\b[A-Z]+_\d+\b)/).map((x, i) => i % 2 ? x : f(x)).join(''); };
-      valeursChoisies.forEach(([v, tok]) => horsEtiquettes(x => enMotsEntiers(x, v, tok)));
+      valeursChoisies.forEach(([x, nomme]) => horsEtiquettes(y => enMotsEntiers(y, x.valeur, () => {
+        if (vus && !vus.some(v => v.valeur === x.valeur && v.vrai === x.vrai)) vus.push({ valeur: x.valeur, vrai: x.vrai, type: x.type });
+        return etiquetteDe(x, nomme);
+      })));
       MASQUAGE.forEach(D => horsEtiquettes(x => remplacer(x, D, deBase)));
       return s;
     };
@@ -2445,7 +2464,8 @@
     for (const k of Object.keys(P)) {
       const d = P[k] || {}, v = A[k];
       if (v == null || v === '' || (Array.isArray(v) && !v.length)) { if (d.facultatif) continue; return non('manquant', k); }
-      if (d.type === 'codes') { const l = (Array.isArray(v) ? v : [v]).map(x => table.get(String(x).trim())); if (l.some(x => !x)) return non('codes', k); args[k] = [...new Set(l.map(x => x.vrai))]; }
+      /* une étiquette de la table, dont le vrai s'est gardé (pas celle d'un élément nommé plus tôt, dont l'hôte avait donné un objet) */
+      if (d.type === 'codes') { const l = (Array.isArray(v) ? v : [v]).map(x => table.get(String(x).trim())); if (l.some(x => !x || x.sansVrai)) return non('codes', k); args[k] = [...new Set(l.map(x => x.vrai))]; }
       else if (d.type === 'liste') { const x = (d.valeurs || []).find(w => plat(w).trim() === plat(String(v)).trim()); if (x == null) return non('liste', k); args[k] = x; }
       else if (d.type === 'texte') { if (typeof v !== 'string' || v.length > 200) return non('texte', k); args[k] = demasquer(v, table); }
       else return non('type', k);
@@ -2560,21 +2580,29 @@
     /* seuls les écrans que le rôle permet partent, chacun sous son numéro dans la liste entière : le choix que rend le
        modèle se lit tel quel dans DEST (un numéro qu'il n'a pas reçu mène au refus du rôle, sans lien) */
     const liste = DEST.map((a, i) => permis(a) ? (i + 1) + '. ' + a.libelle + ' : ' + (a.description || '') : '').filter(Boolean).join('\n');
-    const extraits = await extraitsPour(t);
     /* rien de ce qui touche aux données (`p`) ne part avec les échanges, ni la
        question en cours, qui part une seule fois, dans <demande> ; ni sa
        tentative d'avant, quand « Réessayer » la repose (ce qu'il a dit de la
        panne reste sur le poste) : elle repart telle qu'elle était partie */
     const hist = JOURNAL.filter(e => !e.p); while (hist.length && hist[hist.length - 1].k === 'u' && hist[hist.length - 1].t === t) hist.pop();
     /* la demande et les échanges partent masqués ; les éléments que la personne a sélectionnés (I1) entrent dans la table
-       avant la demande (MATERIEL_1… d'abord), 50 au plus */
+       avant la demande (MATERIEL_1… d'abord), 50 au plus. Ceux dont une question de la discussion a écrit la valeur
+       (son `n`, privée ou non : « Réessayer » la repose) restent masqués, même quand la sélection a changé : sinon la
+       question repartirait en clair avec les échanges, ou par « Réessayer » */
     const sel = (q && q.selection) || SELECTION_VIDE, partants = sel.items.slice(0, PLAFOND_SELECTION);
-    const masque = masqueur({ selection: partants }), demande = await masque(t.slice(0, 400)), joints = hist.slice(-6);
-    /* l'aide : ses extraits proches (plus haut), puis les meilleurs passages de la documentation, numérotés (I19),
-       choisis sur la demande masquée, sans ses étiquettes : un passage qui nomme ce que la personne a nommé (un code qui
-       part en MATERIEL_1) n'est pas choisi pour cela, il le dirait en clair ; `passages` est la liste dans laquelle se
-       lira la source que le modèle citera */
-    const passages = (await documentation(demande.replace(/\b[A-Z]+_\d+\b/g, ' '))).meilleurs, aide = extraits.concat(passages.map(extraitDoc));
+    const nommes = JOURNAL.reduce((l, e) => e && Array.isArray(e.n) ? l.concat(e.n) : l, []), vus = [];
+    const masque = masqueur({ selection: partants, nommes: nommes }), demande = await masque(t.slice(0, 400), vus), joints = hist.slice(-6);
+    /* la question garde ce qu'elle nomme de la sélection ; un `vrai` qui ne se garde pas en texte (un objet) est oublié :
+       la valeur reste masquée, sans servir d'argument à un outil */
+    const garde = v => typeof v === 'string' || typeof v === 'boolean' || (typeof v === 'number' && isFinite(v));
+    if (q && q.e && vus.length) q.e.n = vus.map(x => ({ valeur: x.valeur, vrai: garde(x.vrai) ? x.vrai : null, type: x.type || 'donnee' }));
+    /* l'aide : ses extraits proches, puis les meilleurs passages de la documentation, numérotés (I19), choisis les uns et
+       les autres sur la demande masquée, sans ses étiquettes : un extrait ou un passage qui nomme ce que la personne a
+       nommé (un code qui part en MATERIEL_1, comme l'exemple « déplace PC-02 » de la FAQ de la démo) n'est pas choisi
+       pour cela, il le dirait en clair ; `passages` est la liste dans laquelle se lira la source que le modèle citera */
+    const sansEtiquettes = demande.replace(/\b[A-Z]+_\d+\b/g, ' ');
+    const extraits = await extraitsPour(sansEtiquettes);
+    const passages = (await documentation(sansEtiquettes)).meilleurs, aide = extraits.concat(passages.map(extraitDoc));
     const avant = (await Promise.all(joints.map(async e => (e.k === 'u' ? INVITE.utilisateur : C.nom + ' : ') + await masque(e.t)))).join('\n');
     /* le droit de l'outil ferme aussi sa porte du modèle ; `modele.droit` en demande un de plus pour elle */
     const decrits = DECRITS.filter(o => peut(o.droit) && peut(o.modele.droit));
@@ -2635,9 +2663,10 @@
        de cette liste, jamais de lui ; un écran qui mène à la même page cède la place à la source */
     const ns = !erreur && r && r.source != null ? /^\s*\[?\s*(\d{1,2})\s*\]?\s*$/.exec(String(r.source)) : null, cite = ns && +ns[1] >= 1 && +ns[1] <= passages.length ? passages[+ns[1] - 1] : null;
     const lienSource = cite ? lienDoc(cite, T.source.replace('{titre}', () => cite.doc.titre || T.documentation)) : null;
-    /* une réponse qui nomme un élément sélectionné (I1) se rend en clair à la personne, et reste sur le poste : rien ne
-       saurait la masquer de nouveau à la question suivante, quand la sélection aura changé */
-    const nommeSelection = !!texte && (String(r.reponse).match(/\b[A-Z]+_\d+\b/g) || []).some(m => masque.selection.includes(m));
+    /* une réponse qui nomme un élément sélectionné (I1), ou nommé plus tôt dans la discussion, se rend en clair à la
+       personne, et reste sur le poste : rien ne saurait la masquer de nouveau à la question suivante, quand la sélection
+       aura changé */
+    const nommeSelection = !!texte && (String(r.reponse).match(/\b[A-Z]+_\d+\b/g) || []).some(m => masque.selection.includes(m) || !!(masque.table.get(m) || {}).nomme);
     if (texte) { const g = (a && permis(a) && !(lienSource && lienSource[1] === a.url) ? [[a.libelle, a.url]] : []).concat(lienSource ? [lienSource] : []); repondre(texte, g.length ? g : null, null, null, nommeSelection); return; }
     if (a) {
       if (!permis(a)) { repondre(T.roleRefuse.replace('{x}', a.libelle), null, () => chercher(t), null, false, 'echec'); return; }
