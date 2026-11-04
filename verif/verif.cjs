@@ -426,16 +426,19 @@ const chk = (c, lb, d) => { if (c) { ok++; console.log('  ✔ ' + lb); } else { 
     chk(faim.pres > faim.loin + .25 && faim.pres > 1.2 && faim.dents > .5 && faim.penche < -.2 && faim.lPres > faim.lLoin + .05 && faim.langue > .5, 'quand on traîne un fichier, sa bouche s\'ouvre plus grand et plus large à mesure qu\'il approche, les dents de devant paraissent, la langue reste, et il se penche vers lui', faim);
     /* les dents (le propriétaire, 30/10/2026 : « je me suis trompé avec les dents, trouve quelque chose de plus convenable ») :
        tout près, deux dents de devant, côte à côte au milieu, arrondies au bout ; ni en souriant, ni en riant, ni fâché.
-       Blue dessiné grand, d'un coup ; les dents sont les taches blanches sous les yeux (les reflets des yeux sont au-dessus) */
+       Blue dessiné grand, d'un coup ; les dents sont les taches blanches sous les yeux (les reflets des yeux sont au-dessus).
+       Sans clignement : un clignement du hasard attrapé au dessin fermait les yeux, et les deux dents passaient pour eux
+       (une fois sur trente environ, sur chaque moteur) */
     const dentsDe = pose => repas.evaluate(pose => {
       const i = window.blue.ile, e = i.engine, c = e.c, vrai = performance.now; let h = vrai.call(performance); performance.now = () => h;
+      e.blink = () => {}; delete e.tw.open; e.open = 1;
       try {
         e.lookX = 0; e.lookY = 0;
         if (pose === 'faim') { const m = i.bouche(); i.fileDragEnter(); i.onCursor(m.x + 30, m.y + 20); }
         else e.emote(pose === 'sourire' ? 'slap' : pose);
         for (let n = 0; n < (pose === 'faim' ? 80 : 24); n++) { h += 1000 / 60; if (pose === 'faim' && i.affame) i.affame(); e.update(1 / 60); }
         c.style.width = '548px'; c.style.height = '540px'; e.size = 500; e.draw();
-      } finally { performance.now = vrai; if (pose === 'faim') i.fileDragLeave(); }
+      } finally { performance.now = vrai; delete e.blink; if (pose === 'faim') i.fileDragLeave(); }
       const W = c.width, H = c.height, d = c.getContext('2d').getImageData(0, 0, W, H).data, blanc = new Uint8Array(W * H), vus = new Uint8Array(W * H), taches = [];
       for (let k = 0; k < W * H; k++) { const o = k * 4; if (d[o] > 225 && d[o + 1] > 225 && d[o + 2] > 225 && d[o + 3] > 200) blanc[k] = 1; }
       for (let k = 0; k < W * H; k++) {
@@ -566,6 +569,230 @@ const chk = (c, lb, d) => { if (c) { ok++; console.log('  ✔ ' + lb); } else { 
     chk(tot === 0 && occupe.length >= 2, 'quand on l\'oublie, il s\'occupe (pétales, nageoire, regard sur la page, petit saut) ; pas avant 20 s', { tot, occupe });
     await oubli.context().close();
 
+    console.log('═══ LES YEUX D\'ABORD, LA TÊTE ENSUITE (I11, horloge simulée)');
+    /* le moteur avance image par image sur une horloge simulée, d'un coup, sans attendre d'image (WebKit en CI en a peu).
+       L'iris est lu là où il est posé : son écart à l'anneau de l'œil gauche, rapporté au rayon de l'iris (55 px sur 59
+       dans une boîte de 183 sur 185, yeux-blue.ps1) ; la tête, dans son yaw ; un clignement, dans l'ouverture des yeux,
+       sans les clignements du hasard */
+    const regard = pg => pg.evaluate(() => {
+      const i = window.blue.ile, e = i.engine, ctx = e.ctx, pose = ctx.drawImage, vrai = performance.now; let h = vrai.call(performance), f = 0; performance.now = () => h;
+      const iris = () => {
+        const v = []; ctx.drawImage = function (im) { if (arguments.length === 5 && im && im.width === 183 && im.height === 185) v.push([].slice.call(arguments, 1)); return pose.apply(this, arguments); };
+        try { e.draw(); } finally { ctx.drawImage = pose; }
+        return v.length >= 2 ? { x: (v[1][0] - v[0][0]) / (v[0][2] * 55 / 183), y: (v[1][1] - v[0][1]) / (v[0][3] * 59 / 185) } : { x: NaN, y: NaN };
+      };
+      /* `pas` : le moteur seul, sa cible posée à la main ; `ile` : l'île lui donne aussi sa cible à chaque image, comme sa boucle */
+      const pas = n => { for (let k = 0; k < n; k++) { h += 1000 / 60; f++; e.update(1 / 60); } };
+      const ile = n => { for (let k = 0; k < n; k++) { h += 1000 / 60; f++; i.regarder(); e.update(1 / 60); } };
+      try {
+        Object.assign(e, { state: 'idle', tristeUntil: 0, dizzyUntil: 0, closedUntil: 0, dotUntil: 0, curieuxUntil: 0, reveilT0: null, open: 1, nextBlink: Infinity, lookY: 0 }); e.tw = {};
+        /* la cible saute d'un bord à l'autre : le chemin fait par l'iris et par la tête en 0,1 s (6 images) */
+        e.lookX = -.8; pas(30); const o0 = iris().x, y0 = e.yaw;
+        e.lookX = .8; pas(6); const o1 = iris().x, y1 = e.yaw;
+        pas(24); const oF = iris().x; pas(150); const yF = e.yaw;
+        const saut = { iris: +((o1 - o0) / (oF - o0)).toFixed(3), tete: +((y1 - y0) / (yF - y0)).toFixed(3) };
+        /* il fixe une cible 8 s, la personne que l'île lui donne à regarder (`face`) : une saccade, c'est l'iris qui repart
+           (plus de 0,005 rayon en une image) alors que la cible ne bouge pas */
+        i.face = Infinity; f = 0; ile(30); const base = iris(), u = [];
+        for (let n = 0; n < 450; n++) { ile(1); u.push(Object.assign(iris(), { f })); }
+        const de = (a, b) => Math.hypot(a.x - b.x, a.y - b.y), elans = [];
+        for (let n = 1; n < u.length; n++) if (de(u[n], u[n - 1]) > .005 && (n < 2 || de(u[n - 1], u[n - 2]) <= .005)) elans.push(n);
+        /* la longueur d'une saccade : de l'iris posé avant à l'iris posé 0,25 s après (celles de la fin, pas encore posées, n'en ont pas) */
+        const saccades = { n: elans.length, intervalles: elans.map((n, j) => u[n].f - (j ? u[elans[j - 1]].f : 1)), sauts: elans.filter(n => n + 15 < u.length).map(n => +de(u[n + 15], u[n - 1]).toFixed(3)), ecartMax: +Math.max(0, ...u.map(p => de(p, base))).toFixed(3) };
+        /* puis 8 s sans cible : il regarde devant lui, par coups d'œil (l'île) ; entre deux, l'iris ne repart pas de lui-même */
+        i.face = 0; let cible = null, depuis = 0, prec = iris(); saccades.coupsDOeil = 0; saccades.sansCible = 0;
+        for (let n = 0; n < 480; n++) {
+          ile(1); const c = e.lookX + ',' + e.lookY, p = iris(); if (c !== cible) { if (cible !== null) saccades.coupsDOeil++; cible = c; depuis = 0; } else depuis++;
+          if (depuis > 18 && de(p, prec) > .005) saccades.sansCible++; prec = p;
+        }
+        /* 80 grands changements de regard (d'un bord à l'autre : plus de la moitié de sa course), puis 40 petits ; entre les
+           deux séries, il revient près du milieu sans compter (du bord au premier petit, c'était encore un grand) */
+        const cligne = (x, n) => { let c = 0; for (let k = 0; k < n; k++) { e.lookX = k % 2 ? x : -x; let m = 1; for (let j = 0; j < 36; j++) { pas(1); m = Math.min(m, e.open); } if (m < .3) c++; } return c; };
+        const grands = cligne(.9, 80); e.lookX = .25; pas(36);
+        return { saut, saccades, grands, petits: cligne(.25, 40) };
+      } finally { performance.now = vrai; i.face = 0; e.tw = {}; e.open = 1; e.nextBlink = e.now() + 2; }
+    });
+    const lireRegard = async options => {
+      const pg = await (await browser.newContext(Object.assign({ viewport: { width: 1440, height: 900 } }, options))).newPage(); pg.setDefaultTimeout(8000);
+      pg.on('pageerror', e => errs.push(String(e.message).slice(0, 200)));
+      try {
+        await pg.addInitScript(() => sessionStorage.setItem('atelier.blue.coucou', '1'));
+        await pg.goto(BASE + 'demo/', { waitUntil: 'load' }); await pg.evaluate(() => { window.blue.etats.pinned = true; window.blue.ouvrir(); }); await pg.waitForTimeout(800);
+        return await regard(pg);
+      } catch (x) { return { erreur: String(x.message).slice(0, 200) }; } finally { await pg.context().close(); }
+    };
+    const rv = await lireRegard({}), rc = await lireRegard({ reducedMotion: 'reduce' });
+    const sv = rv.saccades || {}, sc = rc.saccades || {};
+    chk(rv.saut && rv.saut.iris >= .8 && rv.saut.tete < .5, 'les yeux d\'abord, la tête ensuite : après un saut de la cible, l\'iris a fait 80 % du chemin en 0,1 s, la tête pas la moitié', { vif: rv.saut || rv, calme: rc.saut || rc });
+    chk(sv.n >= 4 && sv.intervalles.every(d => d >= 35 && d <= 91) && sv.sauts.every(a => a >= .095 && a <= .155) && sv.ecartMax <= .155 && sv.coupsDOeil >= 1 && sv.sansCible === 0 && sc.n === 0 && sc.ecartMax < .005 && sc.sansCible === 0,
+      'quand il fixe une cible, l\'iris fait de petites saccades, de 10 à 15 % de son rayon, toutes les 0,6 à 1,5 s, sans s\'écarter du point fixé ; sans cible, ses coups d\'œil restent seuls ; aucune sous « réduire les animations »', { vif: rv.saccades || rv, calme: rc.saccades || rc });
+    chk(rv.grands >= 20 && rv.grands <= 60 && rv.petits === 0 && rc.grands === 0, 'un changement de regard de plus de la moitié de sa course le fait cligner des deux yeux, une fois sur deux ; un petit, jamais ; sous « réduire les animations », jamais', { vif: { grands: rv.grands + '/80', petits: rv.petits + '/40' }, calme: rc.grands + '/80' });
+
+    console.log('═══ IL DÉTOURNE LES YEUX DE VOS MOTS DE PASSE, ET IL ÉCOUTE (I14, horloge simulée)');
+    /* verif/essai.html : un mot de passe et un code à usage unique à droite de Blue, un champ que la page désigne par
+       `secrets` à sa gauche, un champ ordinaire. La boucle de l'île est arrêtée, ses ressorts posés sur leur cible, et
+       l'horloge simulée posée pour toute la partie : le moteur n'avance qu'à la main, l'île lui donnant son regard à chaque
+       image comme sa boucle (WebKit en CI a peu d'images), et ce que la page fait entre deux mesures (le focus qui part) se
+       passe à son heure. Il regarde la personne (`face`) : ses coups d'œil au hasard ne tournent pas sa tête ; il sourit
+       (`happyUntil`), pour voir sa bouche redevenir neutre ; ses clignements au hasard sont retirés */
+    const secrets = async options => {
+      const pg = await (await browser.newContext(Object.assign({ viewport: { width: 1440, height: 900 } }, options))).newPage(); pg.setDefaultTimeout(8000);
+      pg.on('pageerror', e => errs.push(String(e.message).slice(0, 200)));
+      try {
+        await pg.goto(BASE + 'verif/essai.html', { waitUntil: 'load' });
+        await pg.evaluate(() => { window.blue.etats.pinned = true; window.blue.ouvrir(); }); await pg.waitForTimeout(800);
+        await pg.evaluate(() => {
+          const i = window.blue.ile, e = i.engine; [i.w, i.h, i.r, i.bx, i.by, i.bs].forEach(s => s.set(s.target));
+          const image = i.frame.bind(i); i.frame = () => {}; image(performance.now());
+          const vrai = performance.now.bind(performance); let h = vrai(); window.__avance = ms => { h += ms; }; performance.now = () => h;
+          /* ce qu'il fait, noté au moment même ; et chaque lecture de la valeur ou de la sélection d'un champ secret, comptée */
+          window.__emotes = []; const em = e.emote; e.emote = function (k) { window.__emotes.push(k); return em.apply(this, arguments); };
+          window.__lu = 0; const P = HTMLInputElement.prototype;
+          ['motDePasse', 'codeUnique', 'phrase'].forEach(id => { const el = document.getElementById(id); ['value', 'selectionStart', 'selectionEnd'].forEach(k => { const d = Object.getOwnPropertyDescriptor(P, k); Object.defineProperty(el, k, { configurable: true, get() { window.__lu++; return d.get.call(this); }, set(v) { d.set.call(this, v); } }); }); });
+          i.face = Infinity; e.happyUntil = e.now() + 600; e.nextBlink = Infinity;
+        });
+        /* le focus posé sur `id`, puis n images ; `hop` : le plus haut de la tête (un signe de tête) */
+        const mesure = (id, n) => pg.evaluate(([id, n]) => {
+          const i = window.blue.ile, e = i.engine; if (id) document.getElementById(id).focus();
+          let hop = 0; for (let k = 0; k < n; k++) { window.__avance(1000 / 60); i.regarder(); e.update(1 / 60); hop = Math.min(hop, e.oy); }
+          const t = e.now(); return { yeux: e.oeil(0, t) + '/' + e.oeil(1, t), yaw: +e.yaw.toFixed(2), pitch: +e.pitch.toFixed(2), sourire: +e.bouche.c.toFixed(2), open: +e.open.toFixed(2), hop: +hop.toFixed(3), secret: !!i.secret };
+        }, [id, n]);
+        const r = {};
+        r.avant = await mesure(null, 60);
+        r.mdp = await mesure('motDePasse', 30);
+        /* ce qu'on tape dans un champ secret (ses espaces, ses « ? ») ne le fait pas réagir */
+        await pg.keyboard.type('mon mot ? de passe', { delay: 15 });
+        r.tapeMdp = await pg.evaluate(() => window.__emotes.filter(k => k === 'hoche' || k === 'sourcil').length);
+        await pg.waitForTimeout(100); r.code = await mesure('codeUnique', 30);
+        await pg.waitForTimeout(100); r.coffre = await mesure('phrase', 30);
+        await pg.waitForTimeout(150); r.entre = await pg.evaluate(() => window.__emotes.filter(k => k === 'rouvre' || k === 'approval').length);
+        /* le focus va à un champ ordinaire : il attend qu'il y soit posé (une minuterie de 0 ms, attendue en millisecondes) */
+        await mesure('ordinaire', 0); for (let k = 0; k < 40 && await pg.evaluate(() => !!window.blue.ile.secret); k++) await pg.waitForTimeout(50);
+        r.apres = await mesure(null, 30);
+        r.signe = await pg.evaluate(() => window.__emotes.filter(k => k === 'rouvre' || k === 'approval'));
+        r.lu = await pg.evaluate(() => window.__lu);
+        /* endormi, un champ secret pris puis quitté : ses yeux restent fermés et il ne bouge pas (il faisait son signe de
+           tête en dormant) ; puis il est de nouveau éveillé */
+        const n0 = await pg.evaluate(() => { window.blue.ile.engine.state = 'sleeping'; return window.__emotes.length; });
+        await mesure('motDePasse', 30); await mesure('ordinaire', 0); for (let k = 0; k < 40 && await pg.evaluate(() => !!window.blue.ile.secret); k++) await pg.waitForTimeout(50);
+        r.dort = await mesure(null, 30); r.dort.emotes = await pg.evaluate(n0 => window.__emotes.slice(n0), n0);
+        await pg.evaluate(() => { window.blue.ile.engine.state = 'idle'; });
+        /* il écoute : des caractères tapés dans son champ (l'événement input, avec ce qu'il insère), entre deux images */
+        r.ecoute = await pg.evaluate(() => {
+          const i = window.blue.ile, e = i.engine, q = document.getElementById('blueQ'), n = () => (e.hoches || []).length;
+          const pas = m => { for (let k = 0; k < m; k++) { window.__avance(1000 / 60); i.regarder(); e.update(1 / 60); } };
+          const tape = c => q.dispatchEvent(new InputEvent('input', { data: c, inputType: 'insertText', bubbles: true }));
+          q.focus(); e.tw = {}; e.oy = 0; pas(30);
+          let n0 = n(), bas = 0, haut = 0; tape(' '); for (let k = 0; k < 30; k++) { pas(1); bas = Math.max(bas, e.oy); haut = Math.min(haut, e.oy); }
+          const un = n() - n0;
+          /* cinq espaces en 0,33 s, puis trois à 0,5 s l'un de l'autre */
+          n0 = n(); for (let k = 0; k < 5; k++) { tape(' '); pas(4); } const rafale = n() - n0; pas(30);
+          n0 = n(); for (let k = 0; k < 3; k++) { tape(' '); pas(30); } const espaces = n() - n0;
+          n0 = n(); tape('a'); pas(30); const lettre = n() - n0, a0 = e.sourcil.a; tape('?'); pas(20);
+          return { un, bas: +bas.toFixed(3), haut: +haut.toFixed(3), rafale, espaces, lettre, sourcil: [+a0.toFixed(1), +e.sourcil.a.toFixed(1)] };
+        });
+        /* et au clavier, pour de vrai : l'espace et le « ? » arrivent bien dans l'événement, sur chaque moteur */
+        await pg.evaluate(() => { const e = window.blue.ile.engine; e.tw = {}; e.hocheT = -9; e.sourcilUntil = 0; window.__n = (e.hoches || []).length; });
+        await pg.keyboard.type('vous ?', { delay: 20 });
+        r.clavier = await pg.evaluate(() => { const e = window.blue.ile.engine; return { hoches: (e.hoches || []).length - window.__n, sourcil: e.sourcilUntil > e.now() }; });
+        return r;
+      } catch (x) { return { erreur: String(x.message).slice(0, 200) }; } finally { await pg.context().close(); }
+    };
+    const sV = await secrets({}), sC = await secrets({ reducedMotion: 'reduce' });
+    const sVa = sV.avant || {}, sVm = sV.mdp || {}, sVp = sV.apres || {}, sVe = sV.ecoute || {}, sVk = sV.clavier || {};
+    chk(sVa.yeux === 'pill/pill' && sVa.sourire > .3 && sVm.yeux === 'closed/closed' && sVm.secret && sVm.yaw < -.4 && sVm.pitch < -.15 && Math.abs(sVm.sourire) < .1,
+      'un mot de passe prend le focus, à sa droite : en 0,5 s, il ferme les deux yeux et détourne la tête vers la gauche, un peu vers le bas, la bouche neutre', { avant: sVa, mdp: sVm, erreur: sV.erreur });
+    chk(sV.code && sV.code.yeux === 'closed/closed' && sV.code.yaw < -.4 && sV.coffre && sV.coffre.yeux === 'closed/closed' && sV.coffre.yaw > .3 && sV.entre === 0 && sV.tapeMdp === 0,
+      'd\'un champ secret à l\'autre (un code à usage unique, puis un champ que la page désigne par `secrets`, à sa gauche), ses yeux restent fermés et sa tête se détourne de chacun ; ce qu\'on tape dans un champ secret ne le fait pas réagir', { code: sV.code, coffre: sV.coffre, entre: sV.entre, tapeMdp: sV.tapeMdp });
+    chk(sVp.yeux === 'pill/pill' && !sVp.secret && sVp.open > .9 && sVp.hop < -.1 && (sV.signe || []).join() === 'rouvre,approval' && sV.lu === 0,
+      'le champ secret quitté, il rouvre les yeux et fait un petit signe de tête ; rien n\'est lu des champs secrets, ni leur valeur ni leur sélection', { apres: sVp, signe: sV.signe, lu: sV.lu });
+    const sVd = sV.dort || {}, sCd = sC.dort || {};
+    chk(sVd.yeux === 'closed/closed' && !sVd.secret && sVd.hop > -.01 && (sVd.emotes || []).join() === 'rouvre' && sCd.yeux === 'closed/closed' && sCd.hop > -.01 && (sCd.emotes || []).join() === 'rouvre',
+      'endormi, un champ secret pris puis quitté : ses yeux restent fermés et il ne bouge pas, sans signe de tête ; sous « réduire les animations » non plus', { vif: sV.dort, calme: sC.dort });
+    chk(sVe.un === 1 && sVe.bas >= .019 && sVe.bas <= .031 && sVe.haut > -.002 && sVe.rafale === 1 && sVe.espaces === 3 && sVe.lettre === 0 && sVe.sourcil && sVe.sourcil[0] < 1 && sVe.sourcil[1] > 6 && sVk.hoches >= 1 && sVk.sourcil,
+      'il écoute : à chaque espace tapé dans son champ, un hochement minuscule (la tête descend de 0,02 à 0,03 de son rayon), un par 400 ms au plus ; une lettre, rien ; un « ? », un sourcil levé ; au clavier aussi', { ecoute: sVe, clavier: sVk });
+    const sCm = sC.mdp || {}, sCp = sC.apres || {}, sCe = sC.ecoute || {}, sCk = sC.clavier || {};
+    chk(sCm.yeux === 'closed/closed' && Math.abs(sCm.yaw) < .05 && Math.abs(sCm.pitch) < .05 && sCm.sourire > .3 && sCp.yeux === 'pill/pill' && sCp.hop > -.01 && (sC.signe || []).join() === 'rouvre' && sC.lu === 0
+      && sCe.un === 0 && sCe.rafale === 0 && sCe.espaces === 0 && sCe.sourcil && sCe.sourcil[1] < 1 && sCk.hoches === 0 && !sCk.sourcil,
+      'sous « réduire les animations », seuls ses yeux se ferment : ni tête détournée, ni bouche changée, ni signe de tête, ni hochement ou sourcil d\'écoute', { mdp: sCm, apres: sCp, signe: sC.signe, ecoute: sCe, clavier: sCk, erreur: sC.erreur });
+
+    console.log('═══ LES PÉTALES DISENT L\'HUMEUR (I15, horloge simulée)');
+    /* La boucle de l'île arrêtée, le moteur avance à la main sur une horloge simulée, image par image, d'un coup (WebKit en
+       CI a peu d'images). Les pétales sont lus là où ils sont posés : la transformation de leur calque (le dernier calque à
+       la taille du cadre) rapportée à celle du corps (le dernier à cette taille avant le premier sourcil), d'où leur angle
+       et la hauteur de leur pied (470, 400 dans l'image), en px de l'image. Leur balancement, le tour de tête et le
+       hochement sont retirés le temps de les lire : il reste ce qu'ils font d'eux-mêmes. Chaque humeur part du repos et
+       y revient ; endormi, puis réveillé ; enfin, un saut (l'étonnement) */
+    const petales = async options => {
+      const pg = await (await browser.newContext(Object.assign({ viewport: { width: 1440, height: 900 } }, options))).newPage(); pg.setDefaultTimeout(8000);
+      pg.on('pageerror', e => errs.push(String(e.message).slice(0, 200)));
+      try {
+        await pg.addInitScript(() => sessionStorage.setItem('atelier.blue.coucou', '1'));
+        await pg.goto(BASE + 'demo/', { waitUntil: 'load' }); await pg.evaluate(() => { window.blue.etats.pinned = true; window.blue.ouvrir(); }); await pg.waitForTimeout(800);
+        return await pg.evaluate(() => {
+          const i = window.blue.ile, e = i.engine, ctx = e.ctx, pose = ctx.drawImage, vrai = performance.now; let h = vrai.call(performance); performance.now = () => h; i.frame = () => {};
+          const cadre = 780 / 732, sourcil = im => !!im && (im.width === 90 && im.height === 68 || im.width === 89 && im.height === 41);
+          const lire = () => {
+            const v = []; let s = -1;
+            ctx.drawImage = function (im, x, y, w, hh) { if (arguments.length === 5) { if (sourcil(im)) { if (s < 0) s = v.length; } else if (Math.abs(w / hh - cadre) < 1e-3) v.push(ctx.getTransform()); } return pose.apply(this, arguments); };
+            const garde = [e.phaseV, e.yaw, e.pitch]; e.phaseV = e.yaw = e.pitch = 0;
+            try { e.draw(); } finally { ctx.drawImage = pose; e.phaseV = garde[0]; e.yaw = garde[1]; e.pitch = garde[2]; }
+            if (s < 1 || v.length < 2) return { a: NaN, y: NaN };
+            const m = v[s - 1].inverse().multiply(v[v.length - 1]), k = e.size * .3 * 2.28 / 610, p = m.transformPoint(new DOMPoint((470 - 640) * k, (400 - 620) * k));
+            return { a: Math.atan2(m.b, m.a), y: p.y / k };
+          };
+          const pas = n => { for (let q = 0; q < n; q++) { h += 1000 / 60; e.update(1 / 60); } };
+          const r3 = x => +x.toFixed(3);
+          try {
+            Object.assign(e, { state: 'idle', tristeUntil: 0, facheUntil: 0, curieuxUntil: 0, happyUntil: 0, grinUntil: 0, dotUntil: 0, closedUntil: 0, dizzyUntil: 0, rireUntil: 0, fierUntil: 0, reveilT0: null, ideeT0: null, petalesT0: null, nextBlink: Infinity, lookX: 0, lookY: 0, open: 1 }); e.tw = {}; e.badge = null;
+            pas(120); const r0 = lire(), oys = [];
+            /* n images lues (et l'élévation de la tête à chacune), rapportées au repos */
+            const suivre = n => { const l = []; for (let q = 0; q < n; q++) { pas(1); const m = lire(); oys.push(e.oy); l.push({ a: m.a - r0.a, y: m.y - r0.y }); } return l; };
+            const fin = n => { pas(n); const m = lire(); return { a: r3(m.a - r0.a), y: r3(m.y - r0.y) }; };
+            const out = { tout: 0 };
+            const humeur = (nom, emote, n) => {
+              e.emote(emote); const l = suivre(n), as = l.map(m => m.a), ys = l.map(m => m.y);
+              out[nom] = { min: r3(Math.min(...as)), max: r3(Math.max(...as)), bas: r3(Math.max(...ys)), haut: r3(Math.min(...ys)) };
+              out.tout = Math.max(out.tout, ...as.map(Math.abs)); out[nom].fin = fin(90); return l;
+            };
+            humeur('triste', 'triste', 144);
+            /* fâché, le frémissement : de 0,5 à 1,5 s, l'écart de l'angle et ses changements de sens */
+            const ff = humeur('fache', 'fache', 108).slice(30, 90).map(m => m.a); let tours = 0; for (let q = 2; q < ff.length; q++) if ((ff[q] - ff[q - 1]) * (ff[q - 1] - ff[q - 2]) < 0) tours++;
+            out.fache.frisson = { ecart: r3(Math.max(...ff) - Math.min(...ff)), tours };
+            humeur('curieux', 'curieux', 132); humeur('fier', 'proud', 84);
+            /* endormi 6 s, lentement : où il en est à 0,4 s ; puis il se réveille, et 4,5 s plus tard ils sont au repos */
+            e.state = 'sleeping'; const ls = suivre(360); e.state = 'idle'; e.emote('reveil');
+            out.endormi = { a04: r3(ls[23].a), a6: r3(ls[359].a), y6: r3(ls[359].y), fin: fin(270) };
+            /* le saut : la hauteur des pétales pendant qu'il monte (jusqu'au plus haut de la tête), puis pendant qu'il redescend */
+            oys.length = 0; e.emote('surprised'); const lj = suivre(48), sommet = oys.indexOf(Math.min(...oys)), yj = lj.map(m => m.y);
+            const monte = Math.max(...yj.slice(0, sommet + 1)), descend = Math.min(...yj.slice(sommet));
+            out.saut = { sommet, monte: r3(monte), descend: r3(descend), ordre: yj.indexOf(monte) < yj.lastIndexOf(descend), fin: fin(120) };
+            /* fâché pendant qu'ils jouent (l'occupation « petales », deux fois) : leur pose, leur jeu et leur frémissement
+               ensemble, lus sans le ressort mou ni l'entrain (il ne reste qu'eux), ne passent jamais la borne */
+            const seuls = () => { const s = e.soft, g = [s.x, s.y, e.entrain]; s.x = s.y = 0; e.entrain = 1; try { return lire().a; } finally { s.x = g[0]; s.y = g[1]; e.entrain = g[2]; } };
+            let plus = 0;
+            for (let fois = 0; fois < 2; fois++) { pas(120); e.emote('fache'); pas(40); e.emote('petales'); for (let q = 0; q < 84; q++) { pas(1); plus = Math.max(plus, Math.abs(seuls())); } }
+            out.ensemble = { max: r3(plus), fin: fin(120) };
+            out.tout = r3(out.tout); return out;
+          } finally { performance.now = vrai; e.tw = {}; e.nextBlink = e.now() + 2; }
+        });
+      } catch (x) { return { erreur: String(x.message).slice(0, 200) }; } finally { await pg.context().close(); }
+    };
+    const pV = await petales({}), pC = await petales({ reducedMotion: 'reduce' });
+    const revenu = f => !!f && Math.abs(f.a) < .02 && Math.abs(f.y) < .5, immobile = o => !!o && Object.keys(o).every(k => typeof o[k] === 'object' && o[k] ? immobile(o[k]) : typeof o[k] !== 'number' || k === 'sommet' || Math.abs(o[k]) < 1e-6);
+    const pt = pV.triste || {}, pf = pV.fache || {}, pq = pV.curieux || {}, pr = pV.fier || {}, pe = pV.endormi || {}, ps = pV.saut || {};
+    chk(pt.min < -.18 && pt.bas > 6 && revenu(pt.fin) && pf.max > .14 && pf.haut < -3 && pf.frisson && pf.frisson.ecart >= .03 && pf.frisson.ecart <= .1 && pf.frisson.tours >= 10 && revenu(pf.fin)
+      && pq.max > .12 && pq.haut < -3 && revenu(pq.fin) && pr.max > .12 && pr.haut < -3 && revenu(pr.fin) && pV.tout <= .3 && immobile(pC.triste) && immobile(pC.fache) && immobile(pC.curieux) && immobile(pC.fier),
+      'les pétales disent l\'humeur : triste, ils tombent vers l\'arrière et s\'abaissent ; fâché, ils se dressent et frémissent ; curieux, ils suivent la tête penchée, levés ; fier, ils se redressent ; jamais plus de 0,3 rad, et chaque fois ils reviennent au repos ; rien sous « réduire les animations »',
+      { vif: { triste: pt, fache: pf, curieux: pq, fier: pr, tout: pV.tout, erreur: pV.erreur }, calme: pC.erreur || 'immobile : ' + [immobile(pC.triste), immobile(pC.fache), immobile(pC.curieux), immobile(pC.fier)].join() });
+    chk(pe.a04 > -.1 && pe.a6 < -.15 && pe.y6 > 5 && revenu(pe.fin) && ps.monte > 4 && ps.descend < -4 && ps.ordre && revenu(ps.fin) && immobile(pC.endormi) && immobile(pC.saut),
+      'endormi, ses pétales s\'abaissent lentement, et se relèvent à son réveil ; au saut, leur hauteur suit le ressort mou : en bas pendant qu\'il monte, en haut quand il redescend, puis au repos ; rien sous « réduire les animations »',
+      { vif: { endormi: pe, saut: ps }, calme: pC.erreur || { endormi: pC.endormi, saut: pC.saut } });
+    const pa = pV.ensemble || {};
+    chk(pa.max > .25 && pa.max <= .301 && revenu(pa.fin) && immobile(pC.ensemble),
+      'fâché pendant que ses pétales jouent : leur pose, leur jeu et leur frémissement ensemble ne passent jamais 0,3 rad (le bord refait par vierge-blue.py reste couvert), puis ils reviennent au repos ; rien sous « réduire les animations »',
+      { vif: pV.ensemble || pV.erreur, calme: pC.ensemble || pC.erreur });
+
     console.log('═══ PERSONNALISER (D3)');
     const perso = await (await browser.newContext({ viewport: { width: 1440, height: 900 } })).newPage(); perso.setDefaultTimeout(8000);
     perso.on('pageerror', e => errs.push(String(e.message).slice(0, 200)));
@@ -597,7 +824,7 @@ const chk = (c, lb, d) => { if (c) { ok++; console.log('  ✔ ' + lb); } else { 
     const mesurer = () => perso.evaluate(() => {
       const e = window.blue.ile.engine, c = e.c, vrai = performance.now, h = vrai.call(performance); let oeilT = []; performance.now = () => h;
       try {
-        e.tw = {}; Object.assign(e, { lookX: 0, lookY: 0, yaw: 0, pitch: 0, ox: 0, oy: 0, tilt: 0, tiltW: 0, sx: 1, sy: 1, es: 1, open: 1, paupiere: 1, respire: 0, flotte: 0, physX: 0, physY: 0, mache: 0, phaseV: 0, happyUntil: 0, grinUntil: 0, closedUntil: 0, dotUntil: 0 });
+        e.tw = {}; Object.assign(e, { lookX: 0, lookY: 0, yaw: 0, pitch: 0, iris: { x: 0, y: 0 }, micro: { x: 0, y: 0 }, ox: 0, oy: 0, tilt: 0, tiltW: 0, sx: 1, sy: 1, es: 1, open: 1, paupiere: 1, respire: 0, flotte: 0, physX: 0, physY: 0, mache: 0, phaseV: 0, happyUntil: 0, grinUntil: 0, closedUntil: 0, dotUntil: 0 });
         if (e.lid) e.lid.a = 0; if (e.penche) e.penche.x = e.penche.y = 0; if (e.soft) e.soft.x = e.soft.y = 0; if (e.nageoires) e.nageoires.g = e.nageoires.d = 0;
         /* la transformation avec laquelle chaque œil (l'anneau, puis l'iris) est posé : la même d'un moteur à l'autre, sans
            dépendre de l'anticrénelage (sur Firefox, les taches blanches des yeux variaient d'une forme à l'autre) */
@@ -632,7 +859,7 @@ const chk = (c, lb, d) => { if (c) { ok++; console.log('  ✔ ' + lb); } else { 
       const lin = c => (c /= 255) <= .04045 ? c / 12.92 : Math.pow((c + .055) / 1.055, 2.4);
       const lab = (r, g, b) => { r = lin(r); g = lin(g); b = lin(b); const l = Math.cbrt(.4122214708 * r + .5363325363 * g + .0514459929 * b), m = Math.cbrt(.2119034982 * r + .6806995451 * g + .1073969566 * b), s = Math.cbrt(.0883024619 * r + .2817188376 * g + .6299787005 * b); return [.2104542553 * l + .793617785 * m - .0040720468 * s, 1.9779984951 * l - 2.428592205 * m + .4505937099 * s, .0259040371 * l + .7827717662 * m - .808675766 * s]; };
       const dessin = () => { const e = window.blue.ile.engine, vrai = performance.now, h = vrai.call(performance); performance.now = () => h;
-        try { e.tw = {}; Object.assign(e, { lookX: 0, lookY: 0, yaw: 0, pitch: 0, ox: 0, oy: 0, tilt: 0, tiltW: 0, sx: 1, sy: 1, es: 1, open: 1, paupiere: 1, respire: 0, flotte: 0, physX: 0, physY: 0, mache: 0, phaseV: 0 }); e.c.style.width = '348px'; e.c.style.height = '340px'; e.size = 300; e.draw(); } finally { performance.now = vrai; }
+        try { e.tw = {}; Object.assign(e, { lookX: 0, lookY: 0, yaw: 0, pitch: 0, iris: { x: 0, y: 0 }, micro: { x: 0, y: 0 }, ox: 0, oy: 0, tilt: 0, tiltW: 0, sx: 1, sy: 1, es: 1, open: 1, paupiere: 1, respire: 0, flotte: 0, physX: 0, physY: 0, mache: 0, phaseV: 0 }); e.c.style.width = '348px'; e.c.style.height = '340px'; e.size = 300; e.draw(); } finally { performance.now = vrai; }
         return e.c.getContext('2d').getImageData(0, 0, e.c.width, e.c.height).data; };
       const fenetres = { jaune: [50, 108], rouge: [8, 48], vert: [122, 172] }, out = {};
       for (const c in fenetres) {
@@ -738,7 +965,7 @@ const chk = (c, lb, d) => { if (c) { ok++; console.log('  ✔ ' + lb); } else { 
       const ailleurs = md === '06-15' ? '07-15' : '06-15', pause = ms => new Promise(r => setTimeout(r, ms));
       const magenta = () => {
         const e = window.blue.ile.engine, cv = e.c, vrai = performance.now, h = vrai.call(performance); performance.now = () => h;
-        try { e.tw = {}; Object.assign(e, { lookX: 0, lookY: 0, yaw: 0, pitch: 0, ox: 0, oy: 0, tilt: 0, sx: 1, sy: 1 }); cv.style.width = '348px'; cv.style.height = '340px'; e.size = 300; e.draw(); } finally { performance.now = vrai; }
+        try { e.tw = {}; Object.assign(e, { lookX: 0, lookY: 0, yaw: 0, pitch: 0, iris: { x: 0, y: 0 }, micro: { x: 0, y: 0 }, ox: 0, oy: 0, tilt: 0, sx: 1, sy: 1 }); cv.style.width = '348px'; cv.style.height = '340px'; e.size = 300; e.draw(); } finally { performance.now = vrai; }
         const p = cv.getContext('2d').getImageData(0, 0, cv.width, cv.height).data; let n = 0; for (let k = 0; k < p.length; k += 4) if (p[k] > 200 && p[k + 1] < 70 && p[k + 2] > 200 && p[k + 3] > 200) n++; return n;
       };
       const monter = (du, au) => { window.blue.detruire(); window.blue = Blue.monter({ cle: 'essai.d4' + du, assets: '../assets/', coucou: false, accessoires: [{ image, du, au }] }); window.blue.etats.pinned = true; window.blue.ile.expand('reglages'); };

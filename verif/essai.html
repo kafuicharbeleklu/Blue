@@ -14,7 +14,16 @@
      « lent » : il répond après 1,5 s (pour « Arrêter ») ;
      « tout seul » : il appelle expliquer() sans passer par une carte (D8) ;
      « par une carte » : il l'appelle après « Envoyer ».
-     Les délais sont courts pour que la vérification n'attende pas. -->
+     Les délais sont courts pour que la vérification n'attende pas.
+     Des champs secrets (I14) : à droite de Blue, un mot de passe et un code à
+     usage unique (son autocomplete) ; à sa gauche, un champ que la page
+     désigne par `secrets` ; et un champ ordinaire. -->
+<form id="connexion" style="position:absolute;left:1080px;top:380px;display:grid;gap:8px" onsubmit="return false">
+  <input id="motDePasse" type="password" autocomplete="current-password" aria-label="Mot de passe">
+  <input id="codeUnique" type="text" inputmode="numeric" autocomplete="one-time-code" aria-label="Code reçu">
+  <input id="ordinaire" type="text" autocomplete="off" aria-label="Un champ ordinaire">
+</form>
+<div class="coffre" style="position:absolute;left:40px;top:380px"><input id="phrase" type="text" autocomplete="off" aria-label="Phrase du coffre"></div>
 <script src="../src/blue.js"></script>
 <script>
   window.blue = Blue.monter({
@@ -24,6 +33,7 @@
     application: 'une page d\'essai',
     delaiOutil: 2500,
     delaiIA: 1500,
+    secrets: '.coffre',
     ia: Blue.relais('/__blue/ia', '/__blue/etat', 'Essai'),
     outils: [
       { nom: 'échoue', essayer(t, ctx) { if (!/ salaire /.test(ctx.plat)) return false; ctx.prive(); throw new Error('lecture impossible'); } },
