@@ -14,7 +14,14 @@
      processus principal lit, sur le poste, au moment de coller). Un accord
      par adresse et par tâche : un site pour une adresse web (sans « www. »),
      l'adresse entière pour un courriel. Une adresse que la personne a lue
-     dans une carte d'accord acceptée (demander_accord) compte comme accordée.
+     dans une carte d'accord acceptée (demander_accord) compte comme accordée ;
+   - une action d'entrée (un clic, un glisser, un défilement, une frappe, une
+     touche) qui irait à une application d'une liste fermée par système : les
+     terminaux, les gestionnaires de mots de passe, les réglages du système et
+     l'éditeur du registre. Le clavier va à l'application au premier plan, la
+     souris à celle de la fenêtre sous le point visé : cibles() dit quoi lire,
+     ecran.cjs le lit par son processus d'aide. Un accord par application et
+     par tâche.
    Un refus vaut pour toute la tâche : le même geste, plus tard, est refusé
    sans redemander (pas d'usure à force de cartes).
 
@@ -125,6 +132,158 @@ function adresses(texte) {
   return l.sort((a, b) => a.i - b.i).map(x => ({ cle: x.cle, vu: x.vu, genre: x.genre }));
 }
 
+/* ---- les applications ----
+   Une liste fermée par système : [son nom dit à la personne, sa famille, les noms qui la reconnaissent]. Les noms sont
+   ceux que le processus d'aide d'ecran.cjs lit, en minuscules : sous Windows, le nom du processus (sans « .exe ») ou la
+   classe de sa fenêtre ; sous Linux (X11), sa classe de fenêtre (WM_CLASS, l'une ou l'autre de ses deux parties) ; sous
+   macOS, l'identifiant de l'application ou le nom de son processus. */
+const FAMILLES = {
+  terminal: { quoi: 'un terminal, qui lance des commandes', nature: 'un terminal' },
+  motsdepasse: { quoi: 'un gestionnaire de mots de passe', nature: 'un gestionnaire de mots de passe' },
+  reglages: { quoi: 'où se règle le système', nature: 'les réglages du système' },
+  registre: { quoi: 'qui règle Windows en profondeur', nature: 'l\'éditeur du registre' }
+};
+const APPLICATIONS = {
+  win32: [
+    ['l\'invite de commandes', 'terminal', 'cmd'],
+    ['PowerShell', 'terminal', 'powershell|pwsh|powershell_ise'],
+    ['Windows Terminal', 'terminal', 'windowsterminal|openconsole|cascadia_hosting_window_class'],
+    ['la console de Windows', 'terminal', 'conhost|consolewindowclass'],
+    ['le sous-système Linux (WSL)', 'terminal', 'wsl|wslhost|bash'],
+    ['Git Bash', 'terminal', 'mintty|git-bash'],
+    ['Alacritty', 'terminal', 'alacritty'],
+    ['WezTerm', 'terminal', 'wezterm|wezterm-gui'],
+    ['Hyper', 'terminal', 'hyper'],
+    ['Tabby', 'terminal', 'tabby'],
+    ['ConEmu', 'terminal', 'conemu|conemu64|cmder'],
+    ['PuTTY', 'terminal', 'putty|kitty'],
+    ['MobaXterm', 'terminal', 'mobaxterm'],
+    ['KeePass', 'motsdepasse', 'keepass'],
+    ['KeePassXC', 'motsdepasse', 'keepassxc'],
+    ['Bitwarden', 'motsdepasse', 'bitwarden'],
+    ['1Password', 'motsdepasse', '1password'],
+    ['Dashlane', 'motsdepasse', 'dashlane'],
+    ['NordPass', 'motsdepasse', 'nordpass'],
+    ['RoboForm', 'motsdepasse', 'roboform'],
+    ['Enpass', 'motsdepasse', 'enpass'],
+    ['Keeper', 'motsdepasse', 'keeper|keeperpasswordmanager|keeper password manager'],
+    ['Proton Pass', 'motsdepasse', 'proton pass|protonpass'],
+    ['LastPass', 'motsdepasse', 'lastpass'],
+    /* les Paramètres sont une application du Store : le processus d'aide lit celui de la fenêtre enfant (SystemSettings) */
+    ['les Paramètres de Windows', 'reglages', 'systemsettings|systemsettingsadminflows'],
+    ['le Panneau de configuration', 'reglages', 'control|rundll32'],
+    ['la console de gestion de Windows', 'reglages', 'mmc'],
+    ['la configuration du système', 'reglages', 'msconfig'],
+    ['les propriétés du système', 'reglages', 'systempropertiesadvanced|systempropertiescomputername|systempropertieshardware|systempropertiesperformance|systempropertiesprotection|systempropertiesremote|systempropertiesdataexecutionprevention'],
+    ['les réglages du contrôle de compte', 'reglages', 'useraccountcontrolsettings'],
+    ['les comptes d\'utilisateurs', 'reglages', 'netplwiz'],
+    ['les fonctionnalités de Windows', 'reglages', 'optionalfeatures'],
+    ['Sécurité Windows', 'reglages', 'sechealthui|securityhealthhost'],
+    ['l\'Éditeur du Registre', 'registre', 'regedit|regedt32']
+  ],
+  linux: [
+    ['le Terminal de GNOME', 'terminal', 'gnome-terminal|gnome-terminal-server|org.gnome.terminal'],
+    ['la Console de GNOME', 'terminal', 'kgx|org.gnome.console'],
+    ['Ptyxis', 'terminal', 'ptyxis|org.gnome.ptyxis'],
+    ['Konsole', 'terminal', 'konsole|org.kde.konsole'],
+    ['xterm', 'terminal', 'xterm|uxterm'],
+    ['URxvt', 'terminal', 'urxvt|rxvt|rxvt-unicode'],
+    ['le Terminal de Xfce', 'terminal', 'xfce4-terminal'],
+    ['le Terminal de MATE', 'terminal', 'mate-terminal'],
+    ['LXTerminal', 'terminal', 'lxterminal'],
+    ['QTerminal', 'terminal', 'qterminal'],
+    ['Terminator', 'terminal', 'terminator'],
+    ['Tilix', 'terminal', 'tilix|com.gexperts.tilix'],
+    ['Alacritty', 'terminal', 'alacritty'],
+    ['kitty', 'terminal', 'kitty'],
+    ['WezTerm', 'terminal', 'wezterm|org.wezfurlong.wezterm'],
+    ['st', 'terminal', 'st|st-256color'],
+    ['Guake', 'terminal', 'guake'],
+    ['Yakuake', 'terminal', 'yakuake'],
+    ['Terminology', 'terminal', 'terminology'],
+    ['Sakura', 'terminal', 'sakura'],
+    ['le Terminal de Deepin', 'terminal', 'deepin-terminal'],
+    ['le Terminal d\'elementary', 'terminal', 'io.elementary.terminal|pantheon-terminal'],
+    ['cool-retro-term', 'terminal', 'cool-retro-term'],
+    ['Hyper', 'terminal', 'hyper'],
+    ['Tabby', 'terminal', 'tabby'],
+    ['Warp', 'terminal', 'warp|dev.warp.warp'],
+    ['Black Box', 'terminal', 'blackbox|com.raggesilver.blackbox'],
+    ['Ghostty', 'terminal', 'ghostty|com.mitchellh.ghostty'],
+    ['le Terminal de COSMIC', 'terminal', 'cosmic-term|com.system76.cosmicterm'],
+    ['KeePassXC', 'motsdepasse', 'keepassxc|org.keepassxc.keepassxc'],
+    ['KeePass', 'motsdepasse', 'keepass|keepass2'],
+    ['Bitwarden', 'motsdepasse', 'bitwarden'],
+    ['1Password', 'motsdepasse', '1password'],
+    ['Mots de passe et clés', 'motsdepasse', 'seahorse|org.gnome.seahorse|org.gnome.seahorse.application'],
+    ['KWalletManager', 'motsdepasse', 'kwalletmanager|kwalletmanager5|org.kde.kwalletmanager|org.kde.kwalletmanager5'],
+    ['Secrets', 'motsdepasse', 'secrets|org.gnome.world.secrets|gnome-passwordsafe|org.gnome.passwordsafe'],
+    ['Enpass', 'motsdepasse', 'enpass'],
+    ['NordPass', 'motsdepasse', 'nordpass'],
+    ['Proton Pass', 'motsdepasse', 'proton pass|proton-pass'],
+    ['QtPass', 'motsdepasse', 'qtpass'],
+    ['Buttercup', 'motsdepasse', 'buttercup'],
+    ['Password Safe', 'motsdepasse', 'pwsafe'],
+    ['les Paramètres de GNOME', 'reglages', 'gnome-control-center|org.gnome.settings'],
+    ['la Configuration du système de KDE', 'reglages', 'systemsettings|systemsettings5|org.kde.systemsettings|kcmshell5|kcmshell6'],
+    ['les Paramètres de Xfce', 'reglages', 'xfce4-settings-manager'],
+    ['les Paramètres de Cinnamon', 'reglages', 'cinnamon-settings'],
+    ['le Centre de contrôle de MATE', 'reglages', 'mate-control-center'],
+    ['les Paramètres de Budgie', 'reglages', 'budgie-control-center'],
+    ['les Paramètres d\'Unity', 'reglages', 'unity-control-center'],
+    ['la Configuration de LXQt', 'reglages', 'lxqt-config'],
+    ['les Paramètres de COSMIC', 'reglages', 'cosmic-settings|com.system76.cosmicsettings'],
+    ['Ajustements', 'reglages', 'gnome-tweaks|org.gnome.tweaks'],
+    ['l\'Éditeur dconf', 'reglages', 'dconf-editor|ca.desrt.dconf-editor'],
+    ['YaST', 'reglages', 'yast|yast2|y2controlcenter']
+  ],
+  darwin: [
+    ['le Terminal', 'terminal', 'com.apple.terminal|terminal'],
+    ['iTerm', 'terminal', 'com.googlecode.iterm2|iterm2|iterm'],
+    ['Warp', 'terminal', 'dev.warp.warp-stable|dev.warp.warp|warp'],
+    ['Alacritty', 'terminal', 'org.alacritty|io.alacritty|alacritty'],
+    ['kitty', 'terminal', 'net.kovidgoyal.kitty|kitty'],
+    ['WezTerm', 'terminal', 'com.github.wez.wezterm|wezterm|wezterm-gui'],
+    ['Hyper', 'terminal', 'co.zeit.hyper|hyper'],
+    ['Tabby', 'terminal', 'org.tabby|tabby'],
+    ['Ghostty', 'terminal', 'com.mitchellh.ghostty|ghostty'],
+    ['le Trousseau d\'accès', 'motsdepasse', 'com.apple.keychainaccess|keychain access|trousseau d\'accès'],
+    ['Mots de passe', 'motsdepasse', 'com.apple.passwords|passwords|mots de passe'],
+    ['1Password', 'motsdepasse', 'com.1password.1password|com.agilebits.onepassword7|com.agilebits.onepassword-osx|1password|1password 7'],
+    ['Bitwarden', 'motsdepasse', 'com.bitwarden.desktop|bitwarden'],
+    ['KeePassXC', 'motsdepasse', 'org.keepassxc.keepassxc|keepassxc'],
+    ['MacPass', 'motsdepasse', 'com.hicknhacksoftware.macpass|macpass'],
+    ['Strongbox', 'motsdepasse', 'com.markmcguill.strongbox.mac|com.markmcguill.strongbox|strongbox'],
+    ['Enpass', 'motsdepasse', 'in.sinew.enpass-desktop|enpass'],
+    ['NordPass', 'motsdepasse', 'com.nordsec.nordpass|nordpass'],
+    ['Proton Pass', 'motsdepasse', 'me.proton.pass.electron|proton pass'],
+    ['Dashlane', 'motsdepasse', 'com.dashlane.dashlanephonefinal|com.dashlane.dashlane|dashlane'],
+    ['les Réglages Système', 'reglages', 'com.apple.systempreferences|com.apple.settings|system settings|system preferences|réglages système|préférences système']
+  ]
+};
+const RECONNUES = {};
+for (const p of Object.keys(APPLICATIONS)) RECONNUES[p] = APPLICATIONS[p].map(([libelle, famille, noms]) => ({ libelle: libelle, famille: famille, noms: new Set(noms.split('|')) }));
+const enMinuscules = s => String(s == null ? '' : s).normalize('NFC').trim().toLowerCase().replace(/\.exe$/, '');
+/* l'application de la liste fermée qu'est celle-ci ({ nom, classe }, lue par ecran.cjs), sur ce système, ou null */
+function application(app, plateforme) {
+  if (!app || typeof app !== 'object') return null;
+  const n = enMinuscules(app.nom), c = enMinuscules(app.classe);
+  return (RECONNUES[plateforme] || []).find(x => (n && x.noms.has(n)) || (c && x.noms.has(c))) || null;
+}
+/* ce qui recevrait une action d'entrée : le clavier va à l'application au premier plan ; un geste de la souris, à la
+   fenêtre sous le point visé (le curseur, sans coordonnée) ; un glisser, aux deux bouts. Rien à lire pour le reste
+   (regarder, attendre, bouger la souris sans cliquer). */
+const CLAVIER = new Set(['type', 'key', 'hold_key']);
+const SOURIS = new Set(['left_click', 'right_click', 'middle_click', 'double_click', 'triple_click', 'left_mouse_down', 'left_mouse_up', 'scroll']);
+function cibles(nom, e) {
+  e = e || {};
+  if (CLAVIER.has(nom)) return [{ clavier: true }];
+  if (nom === 'left_click_drag') return [{ point: e.start_coordinate || null }, { point: e.coordinate || null }];
+  if (SOURIS.has(nom)) return [{ point: e.coordinate || null }];
+  return [];
+}
+const AILLEURS = 'Pour agir ailleurs, clique d\'abord dans une autre fenêtre ; sinon, termine en le disant.';
+
 /* « « a », « b » et 2 autres » */
 function liste(l) {
   const v = l.slice(0, 3).map(x => '« ' + x + ' »'), reste = l.length - v.length;
@@ -135,8 +294,9 @@ function lesAdresses(l) {
   return l.length > 1 ? 'les adresses ' + liste(l.map(x => x.vu)) : (l[0].genre === 'courriel' ? 'l\'adresse de courriel ' : 'l\'adresse ') + liste([l[0].vu]);
 }
 
-/* La garde d'une tâche : op = { tache, plateforme } ; examiner() avant chaque action, repondre() après la carte,
-   jouee() une fois l'action jouée (null si elle a échoué), apprendre() après un « Oui » à demander_accord */
+/* La garde d'une tâche : op = { tache, plateforme } ; applications() puis examiner() avant chaque action, repondre()
+   après la carte, jouee() une fois l'action jouée (null si elle a échoué), apprendre() après un « Oui » à
+   demander_accord */
 function nouvelleGarde(op) {
   op = op || {};
   const plateforme = op.plateforme || process.platform;
@@ -185,14 +345,27 @@ function nouvelleGarde(op) {
     if (/^(screenshot|zoom|wait|cursor_position|mouse_move|scroll)$/.test(nom)) return { champ: champ };
     return { champ: '' };
   }
+  /* les applications qui recevraient l'action (lues par ecran.cjs d'après cibles() ; null s'il n'y en a pas, undefined
+     si elle n'a pas pu se lire) : une de la liste fermée attend l'accord, une fois par application et par tâche ; une
+     refusée l'est pour toute la tâche. Une carte à la fois : après un « Oui », on redemande, pour la suivante */
+  function applications(apps) {
+    const l = (Array.isArray(apps) ? apps : []).map(a => application(a, plateforme)).filter(Boolean);
+    const deja = l.find(x => refusees.has('application:' + x.libelle));
+    if (deja) return { refus: 'Non jouée : la personne a déjà refusé que tu agisses dans ' + deja.libelle + ' dans cette tâche. ' + AILLEURS };
+    const x = l.find(y => !accordees.has('application:' + y.libelle));
+    if (!x) return {};
+    return { demande: { cles: ['application:' + x.libelle], garder: true, action: 'agir dans ' + x.libelle + ', ' + FAMILLES[x.famille].quoi,
+      erreur: 'Non jouée : la personne refuse que tu agisses dans ' + x.libelle + ' (' + FAMILLES[x.famille].nature + '). N\'y fais rien dans cette tâche. ' + AILLEURS } };
+  }
   return {
     examiner: examiner,
-    /* la réponse de la personne : un « Oui » à une adresse vaut pour la tâche ; à un raccourci, pour cette fois ; un
-       « Non », pour la tâche */
+    applications: applications,
+    /* la réponse de la personne : un « Oui » à une adresse ou à une application vaut pour la tâche ; à un raccourci,
+       pour cette fois ; un « Non », pour la tâche */
     repondre(v, oui) { if (!v || !v.demande) return; for (const k of v.demande.cles) { if (!oui) refusees.add(k); else if (v.demande.garder) accordees.add(k); } },
     jouee(v) { champ = v ? v.champ : ''; },
     apprendre(t) { for (const x of adresses(t)) accordees.add(x.cle); }
   };
 }
 
-module.exports = { nouvelleGarde, adresses, raccourci, RACCOURCIS };
+module.exports = { nouvelleGarde, adresses, raccourci, application, cibles, RACCOURCIS, APPLICATIONS };

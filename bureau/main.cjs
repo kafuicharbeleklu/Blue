@@ -52,7 +52,8 @@
    Pour les essais : BLUE_BUREAU_DONNEES (un autre dossier de données),
    BLUE_BUREAU_RACINES (des dossiers permis, séparés par des virgules),
    BLUE_BUREAU_ESSAI=1 (rien ne s'ouvre vraiment : c'est noté dans blueEtat ;
-   les entrées du pilotage sont notées aussi, sauf avec BLUE_BUREAU_PILOTE=reel),
+   les entrées du pilotage sont notées aussi, sauf avec BLUE_BUREAU_PILOTE=reel ;
+   blueEtat.pilote.premierPlan simule l'application au premier plan),
    et, en essai seulement, BLUE_BUREAU_HORLOGE (la période de la vérification de
    l'heure, en millisecondes, 30 000 sinon). */
 const { app, BrowserWindow, screen, ipcMain, shell, Notification, Tray, Menu, globalShortcut, nativeImage, clipboard, protocol, powerMonitor } = require('electron');
@@ -343,8 +344,9 @@ repondre('agenda:lire', (e, de, a) => {
    laisse passer les clics et ne prend pas le clavier ; Échap, Ctrl+Alt+B, la souris bougée par la personne ou
    « Arrêter » l'arrêtent. Un accord demandé en route rend la main à la page le temps qu'elle réponde (2 minutes au
    plus : sans réponse, c'est non). Les garde-fous (garde.cjs) passent par la même carte ; pour un collage, ils lisent le
-   presse-papiers ici, au moment de coller, et rien n'en part. À la fin, la page reçoit le compte de la tâche (actions,
-   captures parties vers Claude, jetons) et son prix, si blue.json le donne. */
+   presse-papiers ici, au moment de coller, et rien n'en part ; avant une action d'entrée, l'application qui la recevrait
+   (ecran.cjs la lit ; en essai, blueEtat.pilote.premierPlan la simule). À la fin, la page reçoit le compte de la tâche
+   (actions, captures parties vers Claude, jetons) et son prix, si blue.json le donne. */
 const { Ecran } = require('./ecran.cjs');
 const { piloter, cleDu, prixDe, cout } = require('./pilote.cjs');
 const clePilote = () => cleDu(process.env, () => fs.readFileSync(path.join(os.homedir(), '.blue', 'pilote.cle'), 'utf8'));
@@ -404,6 +406,8 @@ repondre('pilote:lancer', async (e, texte) => {
   etat.pilote.taches.push(texte);
   t.ecran = new Ecran({
     noter: note ? c => etat.pilote.entrees.push(c) : null,
+    /* en essai : l'application au premier plan, simulée si blueEtat.pilote.premierPlan est posé ({ app, sous }) */
+    premier: ESSAI ? () => etat.pilote.premierPlan : null,
     /* un geste de la souris : il traverse Blue, et la reprise en main attend qu'il soit fini */
     avant: () => { t.repit = Date.now() + 10000; if (win) win.setIgnoreMouseEvents(true); },
     apres: p => { t.repit = Date.now() + 300; if (p) t.attendu = p; },

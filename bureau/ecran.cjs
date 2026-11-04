@@ -16,12 +16,24 @@
                  faut autoriser Blue dans Réglages, Confidentialité :
                  Accessibilité et Enregistrement de l'écran.
    Les noms de touches sont ceux de xdotool (« Return », « ctrl+s »), comme
-   Claude les donne. */
+   Claude les donne.
+   - destinataires(cibles) : avant une action d'entrée, l'application qui la
+     recevrait, pour les garde-fous (garde.cjs) : celle du premier plan pour
+     le clavier, celle de la fenêtre sous le point visé pour la souris. Le même
+     processus d'aide la lit : sous Windows, GetForegroundWindow et
+     WindowFromPoint, le nom du processus et la classe de la fenêtre ; sous
+     Linux, _NET_ACTIVE_WINDOW (ou le focus, sans gestionnaire de fenêtres) et
+     la pile des fenêtres, leur WM_CLASS, sans celles que les clics traversent
+     (leur forme d'entrée) ; sous macOS, le processus au premier plan par
+     System Events, et les fenêtres de CoreGraphics. La lecture est bornée
+     (LIMITE_LECTURE) ; en essai, blueEtat la simule. */
 'use strict';
 const { desktopCapturer, screen } = require('electron');
 const { spawn } = require('child_process');
 
 const MAX_L = 1280, MAX_H = 800, QUALITE = 85;
+/* le temps que le processus d'aide a pour dire l'application au premier plan (System Events peut être lent à démarrer) */
+const LIMITE_LECTURE = 3000;
 const pause = (ms, signal) => new Promise((ok, ko) => {
   if (signal && signal.aborted) return ko(arret());
   const t = setTimeout(() => { if (signal) signal.removeEventListener('abort', fin); ok(); }, ms);
@@ -29,6 +41,15 @@ const pause = (ms, signal) => new Promise((ok, ko) => {
   if (signal) signal.addEventListener('abort', fin, { once: true });
 });
 const arret = () => Object.assign(new Error('arrêté'), { arret: true });
+/* une promesse, ou null passé `ms` (ou si elle échoue) ; l'arrêt (signal) la coupe */
+const borne = (p, ms, signal) => new Promise((ok, ko) => {
+  if (signal && signal.aborted) return ko(arret());
+  const fin = () => { clearTimeout(t); if (signal) signal.removeEventListener('abort', stop); };
+  const stop = () => { fin(); ko(arret()); };
+  const t = setTimeout(() => { fin(); ok(null); }, ms);
+  if (signal) signal.addEventListener('abort', stop, { once: true });
+  p.then(v => { fin(); ok(v); }, () => { fin(); ok(null); });
+});
 
 /* l'écran principal : sa place et sa taille dans l'espace des entrées (des pixels réels sous Windows et Linux, des
    points sous macOS), et la taille de la capture qui en tient dans 1280 × 800 */
@@ -55,6 +76,9 @@ class Ecran {
     /* autour de chaque geste de la souris, et de chaque touche : le processus principal y laisse passer les clics à
        travers Blue, note où le curseur doit être, et lâche Échap le temps que Blue s'en serve lui-même */
     this.avant = op.avant || (() => {}); this.apres = op.apres || (() => {}); this.avantTouche = op.avantTouche || (() => {});
+    /* essai : l'application au premier plan simulée, { app, sous } (undefined : la vraie lecture) ; ce processus, dont
+       les fenêtres (Blue, le halo) ne comptent pas sous le point sous macOS */
+    this.simule = op.premier || null; this.soi = op.soi || process.pid;
   }
   /* un point de l'espace des entrées, dans celui de l'écran d'Electron (pour le comparer au curseur réel) */
   versDip(p) { const g = geometrie(), f = process.platform === 'darwin' ? 1 : g.d.scaleFactor; return { x: p.x / f, y: p.y / f }; }
@@ -104,6 +128,12 @@ class Ecran {
     a.on('error', () => mort(p === 'linux' ? 'il faut python3 sur ce poste' : 'le processus d\'aide ne démarre pas'));
     a.on('exit', () => mort('le processus d\'aide s\'est arrêté' + (erreurs.trim() ? ' : ' + erreurs.trim().split('\n').pop() : '')));
   }
+  /* le processus d'aide démarré et prêt (PowerShell compile d'abord son C#) */
+  async prete() {
+    this.demarrer();
+    await Promise.race([this.pret, pause(20000).then(() => { throw new Error('le processus d\'aide ne répond pas'); })]);
+    if (!this.aide) throw new Error('le processus d\'aide s\'est arrêté');
+  }
   recevoir(l) {
     let o; try { o = JSON.parse(l); } catch (e) { return; }
     if (o.pret) { if (this.surPret) this.surPret(); this.surPret = this.surEchec = null; return; }
@@ -113,15 +143,41 @@ class Ecran {
   /* une commande au processus d'aide ; le JSON part en ASCII (\uXXXX), quel que soit l'encodage de la console */
   async envoyer(c) {
     if (this.noter) { this.noter(c); return c.f === 'position' ? { ok: true, p: this.curseur ? this.curseur.x + ',' + this.curseur.y : '0,0' } : { ok: true }; }
-    this.demarrer();
-    await Promise.race([this.pret, pause(20000).then(() => { throw new Error('le processus d\'aide ne répond pas'); })]);
-    if (!this.aide) throw new Error('le processus d\'aide s\'est arrêté');
+    await this.prete();
     return new Promise((ok, ko) => {
       this.attente.push({ ok: ok, ko: ko });
       this.aide.stdin.write(JSON.stringify(c).replace(/[\u007f-￿]/g, ch => '\\u' + ch.charCodeAt(0).toString(16).padStart(4, '0')) + '\n');
     });
   }
   arreter() { if (this.aide) { try { this.aide.stdin.end(); this.aide.kill(); } catch (e) { } this.aide = null; } }
+
+  /* ---- l'application qui recevrait une action (les garde-fous) ----
+     `cibles` vient de garde.cjs : { clavier: true } pour le clavier, { point } pour la souris (des coordonnées de la
+     capture, ou null : là où est le curseur). Pour chacune : { nom, classe } d'une application, null s'il n'y en a pas,
+     undefined si la lecture n'a pas abouti à temps (processus d'aide arrêté ou lent, Wayland). Une réponse qui arrive
+     après la borne est lue et laissée : les réponses suivent l'ordre des commandes. */
+  async destinataires(cibles, signal) {
+    const l = [];
+    for (const c of cibles || []) l.push(await this.destinataire(c || {}, signal));
+    return l;
+  }
+  async destinataire(c, signal) {
+    const s = this.simule ? this.simule() : undefined;
+    if (s !== undefined) return !s ? null : c.clavier || !('sous' in s) ? s.app : s.sous;
+    if (this.noter) return undefined;
+    const cmd = { f: 'premier', soi: this.soi };
+    if (!c.clavier) {
+      let p = null;
+      try { p = c.point ? this.versEcran(c.point) : this.curseur; } catch (e) { return undefined; }
+      cmd.sous = true; if (p) { cmd.x = p.x; cmd.y = p.y; }
+    }
+    /* le démarrage du processus d'aide (la première action d'une tâche) ne compte pas dans la borne de la lecture */
+    if (!(await borne(this.prete().then(() => true), 20000, signal))) return undefined;
+    const r = await borne(this.envoyer(cmd), LIMITE_LECTURE, signal);
+    if (!r) return undefined;
+    /* sous le point ; à défaut (une lecture que ce système n'a pas faite), l'application au premier plan */
+    return c.clavier ? r.app : r.sous !== undefined ? r.sous : r.app;
+  }
 
   /* ---- les gestes élémentaires ---- */
   async bouger(c) { const p = this.versEcran(c); this.avant(); try { await this.envoyer({ f: 'bouger', x: p.x, y: p.y }); this.curseur = p; } finally { this.apres(p); } }
@@ -274,6 +330,35 @@ public static class BlueEntrees {
   public static void Car(char c, bool haut) { short r = VkKeyScanW(c); if (r == -1) throw new Exception("touche introuvable sur ce clavier : " + c); Vk(r & 0xff, haut, false); }
   public static void Texte(string t) { foreach (char c in t) { Envoyer(new IN[] { Touche(0, c, 4u), Touche(0, c, 6u) }); System.Threading.Thread.Sleep(3); } }
   public static string Position() { PT p; GetCursorPos(out p); return p.x + "," + p.y; }
+  [DllImport("user32.dll")] static extern IntPtr GetForegroundWindow();
+  [DllImport("user32.dll")] static extern IntPtr WindowFromPoint(PT p);
+  [DllImport("user32.dll")] static extern IntPtr GetAncestor(IntPtr h, uint quoi);
+  [DllImport("user32.dll")] static extern uint GetWindowThreadProcessId(IntPtr h, out uint pid);
+  [DllImport("user32.dll", CharSet = CharSet.Unicode)] static extern int GetClassNameW(IntPtr h, System.Text.StringBuilder s, int n);
+  [DllImport("user32.dll", CharSet = CharSet.Unicode)] static extern IntPtr FindWindowExW(IntPtr parent, IntPtr apres, string classe, string titre);
+  static string Chaine(string s) {
+    var b = new System.Text.StringBuilder("\"");
+    foreach (char c in s ?? "") { if (c == '"' || c == '\\') { b.Append('\\'); b.Append(c); } else if (c < ' ' || c > '~') b.Append("\\u" + ((int)c).ToString("x4")); else b.Append(c); }
+    return b.Append('"').ToString();
+  }
+  /* l'application d'une fenêtre : le nom de son processus et la classe de sa fenêtre principale ; une application du
+     Store (les Paramètres) est tenue par ApplicationFrameHost : la sienne est dans la fenêtre enfant CoreWindow */
+  static string Appli(IntPtr h) {
+    if (h == IntPtr.Zero) return "null";
+    IntPtr r = GetAncestor(h, 2); if (r != IntPtr.Zero) h = r;
+    var s = new System.Text.StringBuilder(256); GetClassNameW(h, s, s.Capacity); string classe = s.ToString();
+    uint pid = 0; GetWindowThreadProcessId(h, out pid);
+    if (classe == "ApplicationFrameWindow") {
+      IntPtr e = FindWindowExW(h, IntPtr.Zero, "Windows.UI.Core.CoreWindow", null);
+      if (e != IntPtr.Zero) { uint p2 = 0; GetWindowThreadProcessId(e, out p2); if (p2 != 0) pid = p2; }
+    }
+    string nom = "";
+    try { nom = System.Diagnostics.Process.GetProcessById((int)pid).ProcessName; } catch { }
+    return "{\"nom\":" + Chaine(nom) + ",\"classe\":" + Chaine(classe) + "}";
+  }
+  public static string Premier() { return Appli(GetForegroundWindow()); }
+  public static string Sous(int x, int y) { PT p; p.x = x; p.y = y; return Appli(WindowFromPoint(p)); }
+  public static string SousCurseur() { PT p; GetCursorPos(out p); return Appli(WindowFromPoint(p)); }
 }
 '@
 [BlueEntrees]::Conscient()
@@ -289,6 +374,11 @@ while ($null -ne ($l = [Console]::In.ReadLine())) {
       'car' { [BlueEntrees]::Car([char][string]$c.c, [bool]$c.haut) }
       'texte' { [BlueEntrees]::Texte([string]$c.t) }
       'position' { $r = '{"ok":true,"p":"' + [BlueEntrees]::Position() + '"}' }
+      'premier' {
+        $s = ''
+        if ($c.sous) { if ($null -ne $c.x) { $s = ',"sous":' + [BlueEntrees]::Sous([int]$c.x, [int]$c.y) } else { $s = ',"sous":' + [BlueEntrees]::SousCurseur() } }
+        $r = '{"ok":true,"app":' + [BlueEntrees]::Premier() + $s + '}'
+      }
     }
   } catch { $r = '{"ok":false,"erreur":' + (ConvertTo-Json -Compress ([string]$_.Exception.Message)) + '}' }
   [Console]::Out.WriteLine($r)
@@ -321,8 +411,111 @@ x11.XQueryPointer.argtypes = [V, UL, ctypes.POINTER(UL), ctypes.POINTER(UL), cty
 xt.XTestFakeMotionEvent.argtypes = [V, ctypes.c_int, ctypes.c_int, ctypes.c_int, UL]
 xt.XTestFakeButtonEvent.argtypes = [V, ctypes.c_uint, ctypes.c_int, UL]
 xt.XTestFakeKeyEvent.argtypes = [V, ctypes.c_uint, ctypes.c_int, UL]
+# l'application au premier plan et celle sous un point (les garde-fous) : la classe des fenêtres (WM_CLASS), leur pile,
+# leur forme d'entrée (libXext, que libXtst demande déjà)
+class CLASSE(ctypes.Structure): _fields_ = [('res_name', V), ('res_class', V)]
+class ATTRIBUTS(ctypes.Structure): _fields_ = [('x', ctypes.c_int), ('y', ctypes.c_int), ('width', ctypes.c_int), ('height', ctypes.c_int), ('border_width', ctypes.c_int), ('depth', ctypes.c_int), ('visual', V), ('root', UL), ('c_class', ctypes.c_int), ('bit_gravity', ctypes.c_int), ('win_gravity', ctypes.c_int), ('backing_store', ctypes.c_int), ('backing_planes', UL), ('backing_pixel', UL), ('save_under', ctypes.c_int), ('colormap', UL), ('map_installed', ctypes.c_int), ('map_state', ctypes.c_int), ('all_event_masks', ctypes.c_long), ('your_event_mask', ctypes.c_long), ('do_not_propagate_mask', ctypes.c_long), ('override_redirect', ctypes.c_int), ('screen', V)]
+class RECT(ctypes.Structure): _fields_ = [('x', ctypes.c_short), ('y', ctypes.c_short), ('width', ctypes.c_ushort), ('height', ctypes.c_ushort)]
+x11.XInternAtom.argtypes = [V, ctypes.c_char_p, ctypes.c_int]; x11.XInternAtom.restype = UL
+x11.XGetWindowProperty.argtypes = [V, UL, UL, ctypes.c_long, ctypes.c_long, ctypes.c_int, UL, ctypes.POINTER(UL), ctypes.POINTER(ctypes.c_int), ctypes.POINTER(UL), ctypes.POINTER(UL), ctypes.POINTER(V)]
+x11.XGetClassHint.argtypes = [V, UL, ctypes.POINTER(CLASSE)]
+x11.XQueryTree.argtypes = [V, UL, ctypes.POINTER(UL), ctypes.POINTER(UL), ctypes.POINTER(ctypes.POINTER(UL)), ctypes.POINTER(ctypes.c_uint)]
+x11.XGetInputFocus.argtypes = [V, ctypes.POINTER(UL), ctypes.POINTER(ctypes.c_int)]
+x11.XTranslateCoordinates.argtypes = [V, UL, UL, ctypes.c_int, ctypes.c_int, ctypes.POINTER(ctypes.c_int), ctypes.POINTER(ctypes.c_int), ctypes.POINTER(UL)]
+x11.XGetWindowAttributes.argtypes = [V, UL, ctypes.POINTER(ATTRIBUTS)]
+x11.XSetErrorHandler.argtypes = [V]; x11.XSetErrorHandler.restype = V
+# une fenêtre peut disparaître pendant qu'on la lit : ses erreurs sont ignorées le temps de la lecture (sinon Xlib
+# arrêterait ce processus)
+IGNORER = ctypes.CFUNCTYPE(ctypes.c_int, V, V)(lambda a, b: 0); IGNORER_P = ctypes.cast(IGNORER, V)
+try:
+    xe = ctypes.cdll.LoadLibrary('libXext.so.6')
+    xe.XShapeGetRectangles.argtypes = [V, UL, ctypes.c_int, ctypes.POINTER(ctypes.c_int), ctypes.POINTER(ctypes.c_int)]; xe.XShapeGetRectangles.restype = ctypes.POINTER(RECT)
+except OSError: xe = None
 d = x11.XOpenDisplay(None)
 print(json.dumps({'pret': True}), flush=True)
+def propriete(w, nom, n):
+    a = x11.XInternAtom(d, nom, 1)
+    if not a: return None
+    t, f, k, r, p = UL(), ctypes.c_int(), UL(), UL(), V()
+    if x11.XGetWindowProperty(d, w, a, 0, n, 0, 0, ctypes.byref(t), ctypes.byref(f), ctypes.byref(k), ctypes.byref(r), ctypes.byref(p)) != 0: return None
+    try: return [ctypes.cast(p, ctypes.POINTER(UL))[i] for i in range(k.value)] if p.value and f.value == 32 else None
+    finally:
+        if p.value: x11.XFree(p)
+def classe(w):
+    h = CLASSE()
+    if not x11.XGetClassHint(d, w, ctypes.byref(h)): return None
+    lire = lambda v: ctypes.string_at(v).decode('utf-8', 'replace') if v else ''
+    try: n, c = lire(h.res_name), lire(h.res_class)
+    finally:
+        for v in (h.res_name, h.res_class):
+            if v: x11.XFree(v)
+    return {'nom': n, 'classe': c} if n or c else None
+def arbre(w):
+    r, p, e, n = UL(), UL(), ctypes.POINTER(UL)(), ctypes.c_uint()
+    if not x11.XQueryTree(d, w, ctypes.byref(r), ctypes.byref(p), ctypes.byref(e), ctypes.byref(n)): return 0, []
+    try: return p.value, [e[i] for i in range(n.value)]
+    finally:
+        if e: x11.XFree(e)
+# la fenêtre qui porte une classe : elle-même, ou dans son cadre (le gestionnaire de fenêtres l'y a mise)
+def dedans(w, prof=3):
+    c = classe(w)
+    if c: return w, c
+    if prof:
+        for e in reversed(arbre(w)[1]):
+            r = dedans(e, prof - 1)
+            if r: return r
+    return None
+def vers_haut(w):
+    racine = x11.XDefaultRootWindow(d)
+    for i in range(40):
+        if w in (0, racine): return None
+        c = classe(w)
+        if c: return c
+        w = arbre(w)[0]
+    return None
+# une fenêtre que les clics traversent en ce point (Blue, le halo : Electron leur laisse un seul pixel en haut à gauche)
+def traversee(w, x, y):
+    if not xe: return False
+    n, o = ctypes.c_int(), ctypes.c_int()
+    l = xe.XShapeGetRectangles(d, w, 2, ctypes.byref(n), ctypes.byref(o))
+    if not l: return True
+    try:
+        r = [(l[i].x, l[i].y, l[i].width, l[i].height) for i in range(n.value)]
+        return r == [(0, 0, 1, 1)] or not any(a <= x < a + c and b <= y < b + e for a, b, c, e in r)
+    finally: x11.XFree(l)
+def pointeur():
+    w = UL(); x, y, a, b = ctypes.c_int(), ctypes.c_int(), ctypes.c_int(), ctypes.c_int(); m = ctypes.c_uint()
+    x11.XQueryPointer(d, x11.XDefaultRootWindow(d), ctypes.byref(w), ctypes.byref(w), ctypes.byref(x), ctypes.byref(y), ctypes.byref(a), ctypes.byref(b), ctypes.byref(m))
+    return x.value, y.value
+# la fenêtre la plus haute qui prend les clics en ce point, et sa classe ; None s'il n'y en a pas
+def sous(x, y):
+    racine = x11.XDefaultRootWindow(d)
+    for w in reversed(arbre(racine)[1]):
+        a = ATTRIBUTS()
+        if not x11.XGetWindowAttributes(d, w, ctypes.byref(a)) or a.map_state != 2: continue
+        if not (a.x <= x < a.x + a.width + 2 * a.border_width and a.y <= y < a.y + a.height + 2 * a.border_width): continue
+        r = dedans(w)
+        if not r: continue
+        ox, oy, e = ctypes.c_int(), ctypes.c_int(), UL()
+        if not x11.XTranslateCoordinates(d, r[0], racine, 0, 0, ctypes.byref(ox), ctypes.byref(oy), ctypes.byref(e)): continue
+        if traversee(r[0], x - ox.value, y - oy.value): continue
+        return r[1]
+    return None
+# le premier plan : la fenêtre active du gestionnaire de fenêtres (_NET_ACTIVE_WINDOW) ; sans lui, celle du focus, ou
+# celle sous le pointeur quand le focus suit le pointeur (la racine, PointerRoot)
+def premier():
+    racine = x11.XDefaultRootWindow(d)
+    actif = propriete(racine, b'_NET_ACTIVE_WINDOW', 1)
+    if actif is not None:
+        r = dedans(actif[0]) if actif and actif[0] else None
+        return r[1] if r else None
+    f, m = UL(), ctypes.c_int(); x11.XGetInputFocus(d, ctypes.byref(f), ctypes.byref(m))
+    if f.value in (1, racine): return sous(*pointeur())
+    if not f.value: return None
+    c = vers_haut(f.value)
+    if c: return c
+    r = dedans(f.value)
+    return r[1] if r else None
 def libre():
     a, b = ctypes.c_int(), ctypes.c_int(); x11.XDisplayKeycodes(d, ctypes.byref(a), ctypes.byref(b))
     n = ctypes.c_int(); m = x11.XGetKeyboardMapping(d, a.value, b.value - a.value + 1, ctypes.byref(n))
@@ -398,6 +591,12 @@ for l in sys.stdin:
             w = UL(); x, y, a, b = ctypes.c_int(), ctypes.c_int(), ctypes.c_int(), ctypes.c_int(); m = ctypes.c_uint()
             x11.XQueryPointer(d, x11.XDefaultRootWindow(d), ctypes.byref(w), ctypes.byref(w), ctypes.byref(x), ctypes.byref(y), ctypes.byref(a), ctypes.byref(b), ctypes.byref(m))
             r['p'] = '%d,%d' % (x.value, y.value)
+        elif f == 'premier':
+            x11.XSync(d, 0); avant = x11.XSetErrorHandler(IGNORER_P)
+            try:
+                r['app'] = premier()
+                if c.get('sous'): r['sous'] = sous(int(c['x']), int(c['y'])) if 'x' in c else sous(*pointeur())
+            finally: x11.XSync(d, 0); x11.XSetErrorHandler(avant)
         x11.XFlush(d)
     except Exception as e: r = {'ok': False, 'erreur': str(e)}
     print(json.dumps(r), flush=True)
@@ -416,6 +615,29 @@ const drapeaux = () => [...mods].reduce((a, k) => a | (FLAGS[k] || 0), 0);
 const souris = (type, bouton, n) => { const e = $.CGEventCreateMouseEvent($(), type, $.CGPointMake(pos.x, pos.y), bouton); if (n) $.CGEventSetIntegerValueField(e, 1, n); $.CGEventSetFlags(e, drapeaux()); $.CGEventPost(0, e); };
 const nomsMods = () => [...mods].map(k => ({ 55: 'command down', 56: 'shift down', 58: 'option down', 59: 'control down' })[k]).filter(Boolean);
 let clics = 0, dernier = 0;
+/* les garde-fous : l'application au premier plan (System Events ; à défaut, celle de la fenêtre la plus en avant), et
+   celle de la fenêtre sous un point (CoreGraphics : les fenêtres à l'écran, de la plus en avant à la plus en arrière,
+   sans le bureau ; 17 = kCGWindowListOptionOnScreenOnly | kCGWindowListExcludeDesktopElements), sans celles de Blue
+   (soi) ; une application : son nom et son identifiant (bundle) */
+const fenetres = () => { try { return ObjC.deepUnwrap(ObjC.castRefToObject($.CGWindowListCopyWindowInfo(17, 0))) || []; } catch (e) { return []; } };
+const ident = pid => { try { const a = $.NSRunningApplication.runningApplicationWithProcessIdentifier(pid); return a && !a.isNil() ? String(ObjC.unwrap(a.bundleIdentifier) || '') : ''; } catch (e) { return ''; } };
+const deFenetre = w => ({ nom: String(w.kCGWindowOwnerName || ''), classe: ident(w.kCGWindowOwnerPID) });
+function devant(soi) {
+  try {
+    const l = SE.processes.whose({ frontmost: true })();
+    if (!l.length) return null;
+    let id = ''; try { id = String(l[0].bundleIdentifier() || ''); } catch (e) { }
+    return { nom: String(l[0].name() || ''), classe: id };
+  } catch (e) {
+    const w = fenetres().find(f => f.kCGWindowLayer === 0 && f.kCGWindowOwnerPID !== soi);
+    return w ? deFenetre(w) : undefined;
+  }
+}
+function dessous(x, y, soi) {
+  const l = fenetres(); if (!l.length) return undefined;
+  const w = l.find(f => { const b = f.kCGWindowBounds || {}; return f.kCGWindowOwnerPID !== soi && f.kCGWindowLayer >= 0 && f.kCGWindowLayer < 1000 && f.kCGWindowAlpha !== 0 && x >= b.X && x < b.X + b.Width && y >= b.Y && y < b.Y + b.Height; });
+  return w ? deFenetre(w) : null;
+}
 ecrire({ pret: true });
 let tampon = '';
 for (;;) {
@@ -442,6 +664,10 @@ for (;;) {
       else if (c.f === 'car') { if (c.bas) SE.keystroke(c.c, { using: nomsMods() }); }
       else if (c.f === 'texte') SE.keystroke(c.t);
       else if (c.f === 'position') { const p = $.CGEventGetLocation($.CGEventCreate($())); r.p = Math.round(p.x) + ',' + Math.round(p.y); }
+      else if (c.f === 'premier') {
+        const a = devant(c.soi); if (a !== undefined) r.app = a;
+        if (c.sous) { const p = typeof c.x === 'number' ? c : $.CGEventGetLocation($.CGEventCreate($())); const s = dessous(p.x, p.y, c.soi); if (s !== undefined) r.sous = s; }
+      }
     } catch (e) { r = { ok: false, erreur: String(e && e.message || e) }; }
     ecrire(r);
   }
