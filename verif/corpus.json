@@ -1,5 +1,5 @@
 {
-  "note": "Questions posées à la démo, avec la route attendue : outil:<nom>, aide (l'aide de l'hôte répond : un écran, sa FAQ, son vocabulaire ou un passage de sa documentation), ia (la question part vers le modèle), local (Blue répond sur le poste : ce qu'il sait faire, tiré de sa configuration, ce qu'il ne sait pas, ou un écran). « categorie » sert au bilan ; les questions « nombres » portent des dates, des heures, des prix, des quantités et des codes : ce qui part vers le modèle n'y doit rien masquer d'autre que les codes (aucun faux positif du masquage de base). Une route attendue dit ce qui devrait se passer, pas ce qui se passe : un échec ici est un défaut à corriger ou à accepter en connaissance de cause. Les questions « documentation » portent sur la documentation inventée de la démo : celles qu'un passage couvre en entier ont leur réponse sur le poste (aide), les autres partent avec les passages les plus proches (ia).",
+  "note": "Questions posées à la démo, avec la route attendue : outil:<nom>, aide (l'aide de l'hôte répond : un écran, sa FAQ, son vocabulaire ou un passage de sa documentation), ia (la question part vers le modèle), local (Blue répond sur le poste : ce qu'il sait faire, tiré de sa configuration, ce qu'il ne sait pas, ou un écran). « categorie » sert au bilan ; les questions « nombres » portent des dates, des heures, des prix, des quantités et des codes : ce qui part vers le modèle n'y doit rien masquer d'autre que les codes (aucun faux positif du masquage de base). Une route attendue dit ce qui devrait se passer, pas ce qui se passe : un échec ici est un défaut à corriger ou à accepter en connaissance de cause. Les questions « documentation » portent sur la documentation inventée de la démo : celles qu'un passage couvre en entier ont leur réponse sur le poste (aide), les autres partent avec les passages les plus proches (ia). Les questions « selection » désignent ce que la personne a sous les yeux (« ceux-ci », « la sélection », « ces matériels ») : rien n'est coché pendant le corpus, l'outil qui les prend demande « Lesquels ? », et celles qu'aucun outil ne prend partent vers le modèle avec le numéro de l'écran et une sélection vide (ia).",
   "questions": [
     ["chiffre", "Quelle est la valeur totale ?", "outil:chiffres"],
     ["chiffre", "Combien de matériels ?", "outil:chiffres"],
@@ -97,6 +97,16 @@
     ["documentation", "Comment signaler un matériel absent de son emplacement ?", "aide"],
     ["documentation", "Comment nettoyer le plateau de l'imprimante 3D ?", "aide"],
     ["documentation", "Quelle imprimante choisir pour des étiquettes plus résistantes ?", "ia"],
-    ["documentation", "Où rendre un vidéoprojecteur emprunté ?", "ia"]
+    ["documentation", "Où rendre un vidéoprojecteur emprunté ?", "ia"],
+    ["selection", "Déplace ceux-ci vers la réserve", "outil:déplacer"],
+    ["selection", "Range celui-ci à l'atelier", "outil:déplacer"],
+    ["selection", "Mets la sélection au bureau", "outil:déplacer"],
+    ["selection", "Ces matériels doivent aller en réserve", "outil:déplacer"],
+    ["selection", "La sélection doit aller au bureau", "outil:déplacer"],
+    ["selection", "Les lignes cochées doivent passer à l'atelier", "outil:déplacer"],
+    ["selection", "Combien valent ceux-ci ?", "outil:chiffres"],
+    ["selection", "Quelle est la valeur de celui-ci ?", "outil:chiffres"],
+    ["selection", "Que faire de ceux-ci ?", "ia"],
+    ["selection", "Je ne comprends pas cette ligne", "ia"]
   ]
 }

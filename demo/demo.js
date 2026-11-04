@@ -1,8 +1,9 @@
 /* L'hôte de démonstration : un inventaire de matériel inventé, gardé dans le
    navigateur, et Blue branché dessus. C'est le modèle d'un branchement : des
    destinations, une aide et sa documentation, deux outils (un chiffre, un
-   geste avec carte), un dépôt de fichier, le relais d'IA du serveur s'il a une
-   clé. */
+   geste avec carte), ce que la personne a sous les yeux (l'écran, les lignes
+   cochées de l'inventaire), un dépôt de fichier, le relais d'IA du serveur
+   s'il a une clé. */
 (function () {
   'use strict';
   const CLE = 'atelier.materiel', JOURNAL = 'atelier.journal';
@@ -36,6 +37,9 @@
     }
   ];
   const lire = () => { try { return JSON.parse(localStorage.getItem(CLE)) || DEPART; } catch (e) { return DEPART; } };
+  /* les lignes cochées de l'inventaire, gardées le temps de la session (elles survivent au rechargement qui suit une écriture) */
+  const COCHES = new Set((() => { try { return JSON.parse(sessionStorage.getItem('atelier.coches')) || []; } catch (e) { return []; } })());
+  const garderCoches = () => { try { sessionStorage.setItem('atelier.coches', JSON.stringify([...COCHES])); } catch (e) { } };
   const ecrire = l => localStorage.setItem(CLE, JSON.stringify(l));
   const journal = () => { try { return JSON.parse(localStorage.getItem(JOURNAL)) || []; } catch (e) { return []; } };
   const noter = t => localStorage.setItem(JOURNAL, JSON.stringify([new Date().toLocaleString('fr-FR') + ' · ' + t].concat(journal()).slice(0, 20)));
@@ -54,9 +58,19 @@
     document.getElementById('kN').textContent = l.length;
     document.getElementById('kV').textContent = euros(l.reduce((s, x) => s + x.valeur, 0));
     document.getElementById('kL').textContent = new Set(l.map(x => x.lieu)).size;
-    document.getElementById('tb').innerHTML = l.map(x => '<tr data-id="' + E(x.id) + '"><td><code>' + E(x.id) + '</code></td><td>' + E(x.nom) + '</td><td>' + E(x.lieu) + '</td><td class="n">' + euros(x.valeur) + '</td></tr>').join('');
+    document.getElementById('tb').innerHTML = l.map(x => '<tr data-id="' + E(x.id) + '"><td class="c"><input type="checkbox" data-coche="' + E(x.id) + '" aria-label="Cocher ' + E(x.id) + '"></td><td><code>' + E(x.id) + '</code></td><td>' + E(x.nom) + '</td><td>' + E(x.lieu) + '</td><td class="n">' + euros(x.valeur) + '</td></tr>').join('');
     document.getElementById('journal').innerHTML = '<b>Journal</b><br>' + (journal().map(E).join('<br>') || 'aucun geste');
+    majCoches();
   }
+  /* les cases suivent COCHES, la case d'en-tête dit tout, rien ou une partie, et l'astuce compte les lignes cochées */
+  function majCoches() {
+    const l = lire(), n = l.filter(x => COCHES.has(x.id)).length, tout = document.getElementById('tout');
+    document.querySelectorAll('#tb tr[data-id]').forEach(tr => { const c = COCHES.has(tr.dataset.id); tr.classList.toggle('coche', c); tr.querySelector('input').checked = c; });
+    tout.checked = n > 0 && n === l.length; tout.indeterminate = n > 0 && n < l.length;
+    document.getElementById('astuce').textContent = n ? n + ' ligne' + (n > 1 ? 's cochées' : ' cochée') + ' : demandez à Blue « déplace ceux-ci vers la réserve ».' : 'Cochez des lignes, puis demandez à Blue « déplace ceux-ci vers la réserve ».';
+  }
+  document.getElementById('tb').addEventListener('change', e => { const c = e.target.closest('[data-coche]'); if (!c) return; if (c.checked) COCHES.add(c.dataset.coche); else COCHES.delete(c.dataset.coche); garderCoches(); majCoches(); });
+  document.getElementById('tout').addEventListener('change', e => { COCHES.clear(); if (e.target.checked) lire().forEach(x => COCHES.add(x.id)); garderCoches(); majCoches(); });
   addEventListener('hashchange', dessiner);
   dessiner();
   /* l'écran Aide montre la documentation : chaque page, ses sections et leurs paragraphes */
@@ -71,6 +85,8 @@
   /* ---- les outils de Blue ---- */
   const codesDans = t => { const l = lire(); return [...new Set((t.toUpperCase().match(/\b[A-Z]{2}-\d{2}\b/g) || []))].map(c => l.find(x => x.id === c)).filter(Boolean); };
   const lieuDans = (ctx, t) => { const P = ctx.aplatir(t); return LIEUX.find(l => P.includes(ctx.aplatir(l))); };
+  /* les noms qui, après « ce », « ces », « cette », désignent aussi les lignes cochées (« ces matériels », I1) */
+  const NOMS = ['matériel', 'équipement'];
 
   /* un chiffre : la valeur, le nombre de matériels, du parc ou d'un lieu */
   const chiffres = {
@@ -80,9 +96,16 @@
     async essayer(t, ctx) {
       const P = ctx.plat;
       if (!/ (valeur|combien|nombre|total)/.test(P) || / (c est quoi|que veut dire|definition)/.test(P)) return false;
-      const lieu = lieuDans(ctx, t), l = lire().filter(x => !lieu || x.lieu === lieu), v = l.reduce((s, x) => s + x.valeur, 0);
+      /* des matériels nommés par leur code, ou désignés à l'écran (« combien valent ceux-ci ? » : les lignes cochées,
+         I1 ; rien de coché, Blue demande « Lesquels ? », et l'outil a pris la question) ; sinon un lieu, ou tout le parc */
+      const lieu = lieuDans(ctx, t), codes = codesDans(t), d = lieu || codes.length ? null : ctx.designe({ noms: NOMS });
+      if (d && !d.length) return true;
+      const choisis = codes.length ? codes : d ? lire().filter(x => d.includes(x.id)) : null;
+      const l = choisis || lire().filter(x => !lieu || x.lieu === lieu), v = l.reduce((s, x) => s + x.valeur, 0);
       ctx.prive();
-      return ctx.repondre((lieu ? 'À l\'endroit « ' + lieu + ' », ' : 'Dans tout l\'inventaire, ') + l.length + ' matériel' + (l.length > 1 ? 's' : '') + ', pour ' + euros(v) + '.', { gestes: [['Ouvrir l\'inventaire', '#inventaire']], prive: true });
+      const gestes = [['Ouvrir l\'inventaire', '#inventaire']];
+      if (choisis) return ctx.repondre(!l.length ? 'Ces matériels ne sont plus dans l\'inventaire.' : l.length > 1 ? 'Ces ' + l.length + ' matériels valent ' + euros(v) + ' en tout.' : l[0].id + ' (' + l[0].nom + ') vaut ' + euros(v) + '.', { gestes: gestes, prive: true });
+      return ctx.repondre((lieu ? 'À l\'endroit « ' + lieu + ' », ' : 'Dans tout l\'inventaire, ') + l.length + ' matériel' + (l.length > 1 ? 's' : '') + ', pour ' + euros(v) + '.', { gestes: gestes, prive: true });
     }
   };
   /* un geste : déplacer des matériels, après une carte à cocher */
@@ -98,11 +121,17 @@
          une phrase où le verbe parle d'autre chose (« la meilleure façon de
          ranger un atelier ») */
       const VERBE = '(deplace\\w*|met|mets|mettre|range|ranger|transfere\\w*|change|changer|bouge\\w*|envoie\\w*|envoyer|aller|va|passe\\w*)';
-      const items = codesDans(t), lieu = lieuDans(ctx, t.replace(/.*\b(vers|dans|au|à|en)\b/i, '')), verbe = new RegExp(' ' + VERBE + ' ').test(P);
+      let items = codesDans(t);
+      const lieu = lieuDans(ctx, t.replace(/.*\b(vers|dans|au|à|en)\b/i, '')), verbe = new RegExp(' ' + VERBE + ' ').test(P);
       if (/^ (comment|ou|pourquoi|quand|est ce|c est quoi|que veut dire) /.test(P)) return false;
+      /* sans code écrit, « déplace ceux-ci », « mets la sélection », « ces matériels doivent aller… » : les lignes cochées
+         de l'inventaire (I1) ; rien de coché, Blue demande « Lesquels ? », et la réponse complète la demande */
+      const d = !items.length && verbe ? ctx.designe({ noms: NOMS }) : null;
+      if (d && !d.length) return true;
+      if (d) items = lire().filter(x => d.includes(x.id));
       if (!(items.length && verbe || new RegExp('^ (je voudrai\\w* |peu\\w* tu |pourrai\\w* tu )?' + VERBE + ' ').test(P))) return false;
       ctx.prive();
-      if (!items.length) return ctx.repondre('Quels matériels ? Donnez leurs codes, par exemple PC-02, IM-01.', { prive: true });
+      if (!items.length) return ctx.repondre('Quels matériels ? Cochez-les dans l\'inventaire, ou donnez leurs codes, par exemple PC-02, IM-01.', { prive: true });
       if (!lieu) return ctx.choix({ texte: 'Vers quel lieu ?', options: LIEUX, choisir: (l, i, c2) => carte(c2, items, l) });
       return carte(ctx, items, lieu);
     },
@@ -176,6 +205,9 @@
     }),
     outils: [deplacer, chiffres],
     pseudonymes: pseudonymes,
+    /* ce que la personne a sous les yeux (I1) : l'écran, et les lignes cochées quand l'inventaire est montré ; vers le
+       modèle, Blue n'en dit que des étiquettes (MATERIEL_1) et leur nombre */
+    selection: () => { const v = location.hash || '#accueil'; return { ecran: v, items: v === '#inventaire' ? lire().filter(x => COCHES.has(x.id)).map(x => ({ valeur: x.id, vrai: x.id, type: 'materiel' })) : [] }; },
     depot: {
       aide: 'recevoir un fichier .csv ou .xlsx que vous déposez sur moi',
       accepte: f => /\.(csv|xlsx)$/i.test(f.name) ? '' : 'Seul un fichier .csv ou .xlsx se dépose ici.',
