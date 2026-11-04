@@ -7,15 +7,19 @@
      y ajouter une ligne, y remplacer un mot, l'ouvrir, le mettre à la
      corbeille ; toute écriture passe par une carte à cocher, et ce qu'il lit
      reste sur le poste (privé) ;
-   - les rappels : « rappelle-moi dans 10 minutes de… », « à 15h30 »,
-     « demain à 9h », « tous les lundis à 9h » ; une notification du système
-     à l'heure, puis Blue le dit ;
+   - les rappels : « rappelle-moi dans 10 minutes de… », « dans une heure »,
+     « à 15h30 », « demain à 9h », « tous les lundis à 9h » ; une notification
+     du système à l'heure, puis Blue le dit, avec « Dans 10 minutes », « Dans
+     une heure », « Demain à 9h » pour le reporter (par la carte du rappel) ;
+     ceux manqués pendant une absence, en une fois ; un clic sur la
+     notification l'ouvre sur ce rappel ;
    - la concentration : « concentre-moi 25 minutes » ; Blue se fait discret,
      puis vient féliciter ;
    - chercher dans le contenu des fichiers, sur le poste ; le presse-papiers,
      compté sur le poste, et expliqué par l'IA seulement après une carte ;
    - l'agenda du poste (des fichiers .ics) : « qu'est-ce que j'ai demain ? »,
-     « ma prochaine réunion », « suis-je libre à 15h ? », lu sur le poste ;
+     « ma prochaine réunion », « suis-je libre à 15h ? », lu sur le poste ; il
+     prévient avant chaque rendez-vous (« prevenir » dans les réglages) ;
    - ouvrir les applications permises (« ouvre la calculatrice »), après une
      carte ;
    - piloter l'écran avec Claude (« dans Excel, fais la somme de la colonne
@@ -23,7 +27,10 @@
      la main, et il redemande avant ce qui engage ;
    - un fichier déposé sur lui s'ouvre avec son application ;
    - discuter, avec l'IA si une clé est posée (le relais du processus
-     principal) ; les noms de fichiers partent masqués. */
+     principal) ; les noms de fichiers partent masqués ;
+   - une écriture ratée est dite simplement (le processus principal traduit
+     l'erreur du système, avec le nom du fichier, jamais son chemin) ; quand
+     la phrase invite à réessayer, « Réessayer » repose la demande. */
 (async function () {
   'use strict';
   const B = window.bureau;
@@ -33,6 +40,8 @@
      (blue://bureau), avant que Blue les lise ; une clé déjà écrite ici n'est pas remplacée */
   try { const repris = await Promise.race([B.reprise(), new Promise(ok => setTimeout(() => ok(null), 6000))]); if (repris)Object.keys(repris).forEach(k => { if (localStorage.getItem(k) === null) localStorage.setItem(k, String(repris[k])); }); } catch (e) { }
   const R0 = 0;
+  /* la raison d'un échec : le processus principal l'a déjà dite en français, sans chemin (I56) ; il reste à ôter ce
+     qu'Electron met devant */
   const propre = e => String(e && e.message || e).replace(/^Error invoking remote method '[^']+': (Error: )?/, '');
   const plat = s => ' ' + String(s || '').toLowerCase().normalize('NFD').replace(/\p{M}/gu, '').replace(/[^a-z0-9]+/g, ' ').trim() + ' ';
   const dossier = cfg.racines[R0] ? cfg.racines[R0].nom : 'vos documents';
@@ -49,8 +58,13 @@
     if (l.length === 1) return suite(l[0], ctx);
     return ctx.choix({ texte: 'Plusieurs fichiers répondent à « ' + nom + ' ». Lequel ?', options: l.slice(0, 6).map(f => f.dossier + '/' + f.nom), choisir: (x, i, c2) => suite(l[i], c2) });
   }
-  const ecrit = (c, texte, f) => { c.agir(''); c.repondre(texte, { prive: true, ton: 'fait', gestes: f ? [['Ouvrir', lien(f.id)]] : null }); };
-  const echec = (c, e) => { c.agir(''); c.repondre('Ce n\'a pas été fait : ' + propre(e) + '.', { prive: true, ton: 'echec' }); };
+  /* « Réessayer » (I56), quand la raison y invite (« fermez-la, puis réessayez ») : la demande de la personne, telle
+     qu'elle l'a dite, reposée comme si elle la tapait ; elle repasse par l'outil et sa carte (rien ne s'écrit avant
+     « Confirmer »), et par le même chemin : une demande restée sur le poste y reste. Sans demande (une étape d'un
+     plan, « Annuler »), rien. */
+  const reessayer = (pourquoi, demande) => demande && /réessayez/.test(pourquoi) ? [['Réessayer', null, null, demande]] : null;
+  const ecrit = (c, texte, f, plus) => { const g = (f ? [['Ouvrir', lien(f.id)]] : []).concat(plus || []); c.agir(''); c.repondre(texte, { prive: true, ton: 'fait', gestes: g.length ? g : null }); };
+  const echec = (c, e, demande) => { const p = propre(e); c.agir(''); c.repondre('Ce n\'a pas été fait : ' + p + '.', { prive: true, ton: 'echec', gestes: reessayer(p, demande) }); };
   /* défaire (D5), pendant les 30 s où Blue l'offre : renommer à l'envers, remettre un fichier rangé à sa place,
      mettre à la corbeille un fichier créé, rendre à un fichier modifié son contenu d'avant (gardé dans la session,
      sur le poste). Ce qui est parti à la corbeille ne revient pas par Blue. */
@@ -89,13 +103,13 @@
          masqués (C2) */
       if (/^ (supprime|efface|jette|detrui|retire|mets a la corbeille)/.test(P)) return fichier(ctx, nom, (f, c) => c.carte({
         texte: 'Je mets ce fichier à la corbeille ? Vous pourrez l\'en ressortir.', items: [{ id: 'f', titre: f.nom, detail: f.dossier }],
-        appliquer: async (ids, c2) => { c2.agir('met à la corbeille…'); try { await B.fichiers.supprimer(f.id); ecrit(c2, 'C\'est fait : « ' + f.nom + ' » est à la corbeille.'); } catch (e) { echec(c2, e); } }
+        appliquer: async (ids, c2) => { c2.agir('met à la corbeille…'); try { await B.fichiers.supprimer(f.id); ecrit(c2, 'C\'est fait : « ' + f.nom + ' » est à la corbeille.'); } catch (e) { echec(c2, e, t); } }
       }));
       if (/^ (cree|creer|nouveau fichier|fais un fichier|ecris un fichier|ecris un nouveau)/.test(P)) {
         ctx.prive(); const apres = t.slice(t.indexOf(nom) + nom.length), m = /^[\s»"]*(?:avec|contenant|qui contient|:)\s*([\s\S]*)$/i.exec(apres), contenu = m ? m[1].trim().replace(/^[«"]\s*|\s*[»"]$/g, '') : '';
         return ctx.carte({
           texte: 'Je crée ce fichier dans ' + dossier + ' ? Rien ne s\'écrit avant « Confirmer ».', items: [{ id: 'f', titre: nom, detail: contenu ? '« ' + contenu.slice(0, 120) + (contenu.length > 120 ? '…' : '') + ' »' : '(vide)' }],
-          appliquer: async (ids, c2) => { c2.agir('crée le fichier…'); try { const f = await B.fichiers.creer(R0, nom, contenu ? contenu + '\n' : ''); c2.annulable({ type: 'creer', id: f.id, dit: '« ' + nom + ' » est à la corbeille' }, '« ' + nom + ' » créé'); ecrit(c2, 'C\'est fait : « ' + nom + ' » est créé dans ' + dossier + '.', f); } catch (e) { echec(c2, e); } }
+          appliquer: async (ids, c2) => { c2.agir('crée le fichier…'); try { const f = await B.fichiers.creer(R0, nom, contenu ? contenu + '\n' : ''); c2.annulable({ type: 'creer', id: f.id, dit: '« ' + nom + ' » est à la corbeille' }, '« ' + nom + ' » créé'); ecrit(c2, 'C\'est fait : « ' + nom + ' » est créé dans ' + dossier + '.', f); } catch (e) { echec(c2, e, t); } }
         });
       }
       let m = /^\s*(?:ajoute|ajouter|écris|ecris|note)\s+(?:la ligne\s+)?([\s\S]+?)\s+(?:à la fin de|a la fin de|dans|à|a|au)\s+(?:le fichier\s+)?[«"]?\s*\S/i.exec(t);
@@ -103,7 +117,7 @@
         const ligne = m[1].trim().replace(/^[«"]\s*|\s*[»"]$/g, '');
         return fichier(ctx, nom, (f, c) => c.carte({
           texte: 'J\'ajoute cette ligne à la fin du fichier ? L\'ancienne version est gardée.', items: [{ id: 'f', titre: f.nom, detail: '+ « ' + ligne.slice(0, 160) + ' »' }],
-          appliquer: async (ids, c2) => { c2.agir('modifie le fichier…'); try { const avant = await B.fichiers.lire(f.id); await B.fichiers.ecrire(f.id, avant + (avant && !avant.endsWith('\n') ? '\n' : '') + ligne + '\n'); c2.annulable({ type: 'ecrire', id: f.id, avant: avant, dit: '« ' + f.nom + ' » a retrouvé son contenu d\'avant' }, 'une ligne ajoutée à « ' + f.nom + ' »'); ecrit(c2, 'C\'est fait : la ligne est ajoutée à « ' + f.nom + ' ».', f); } catch (e) { echec(c2, e); } }
+          appliquer: async (ids, c2) => { c2.agir('modifie le fichier…'); try { const avant = await B.fichiers.lire(f.id); await B.fichiers.ecrire(f.id, avant + (avant && !avant.endsWith('\n') ? '\n' : '') + ligne + '\n'); c2.annulable({ type: 'ecrire', id: f.id, avant: avant, dit: '« ' + f.nom + ' » a retrouvé son contenu d\'avant' }, 'une ligne ajoutée à « ' + f.nom + ' »'); ecrit(c2, 'C\'est fait : la ligne est ajoutée à « ' + f.nom + ' ».', f); } catch (e) { echec(c2, e, t); } }
         }));
       }
       m = /remplace\w*\s+[«"]?([\s\S]+?)[»"]?\s+par\s+[«"]?([\s\S]*?)[»"]?\s+dans\s+(?:le fichier\s+)?/i.exec(t);
@@ -115,7 +129,7 @@
           if (!n) return c.repondre('Je ne trouve pas « ' + de + ' » dans « ' + f.nom + ' ».', { prive: true, ton: 'neutre' });
           return c.carte({
             texte: 'Je remplace « ' + de + ' » par « ' + par + ' » (' + n + ' fois) ? L\'ancienne version est gardée.', items: [{ id: 'f', titre: f.nom, detail: n + ' remplacement' + (n > 1 ? 's' : '') }],
-            appliquer: async (ids, c2) => { c2.agir('modifie le fichier…'); try { await B.fichiers.ecrire(f.id, texte.split(de).join(par)); c2.annulable({ type: 'ecrire', id: f.id, avant: texte, dit: '« ' + f.nom + ' » a retrouvé son contenu d\'avant' }, '« ' + de + ' » remplacé par « ' + par + ' » dans « ' + f.nom + ' »'); ecrit(c2, 'C\'est fait : ' + n + ' remplacement' + (n > 1 ? 's' : '') + ' dans « ' + f.nom + ' ».', f); } catch (e) { echec(c2, e); } }
+            appliquer: async (ids, c2) => { c2.agir('modifie le fichier…'); try { await B.fichiers.ecrire(f.id, texte.split(de).join(par)); c2.annulable({ type: 'ecrire', id: f.id, avant: texte, dit: '« ' + f.nom + ' » a retrouvé son contenu d\'avant' }, '« ' + de + ' » remplacé par « ' + par + ' » dans « ' + f.nom + ' »'); ecrit(c2, 'C\'est fait : ' + n + ' remplacement' + (n > 1 ? 's' : '') + ' dans « ' + f.nom + ' ».', f); } catch (e) { echec(c2, e, t); } }
           });
         });
       }
@@ -143,19 +157,25 @@
   const nomDe = d => d.p.split('/').pop();
   async function dossierNomme(nom) { const n = plat(nom).trim(); const l = await B.fichiers.dossiers(); return l.find(d => plat(d.nom).trim() === n || plat(d.p).trim() === n) || null; }
   async function trouver(nom) { const l = await B.fichiers.chercher(nom); return l.find(f => f.nom === nom) || (l.length === 1 ? l[0] : null); }
-  async function carteFichiers(ctx, noms, texte, quoi, faire, fini, annulable) {
+  /* `deja(f)` : ce qui dit qu'un fichier n'a plus rien à faire (« déjà dans « Archives » »), ou rien ; sa ligne se
+     montre sans se cocher, et quand tout est déjà fait, Blue le dit sans carte (après « Réessayer », ce qui avait
+     marché ne se refait pas) */
+  async function carteFichiers(ctx, noms, texte, quoi, faire, fini, annulable, deja) {
     ctx.prive();
-    const l = [], absents = [];
+    const demande = ctx.texte, l = [], absents = [];
     for (const n of noms) { const f = await trouver(n); if (f && !l.some(x => x.id.r === f.id.r && x.id.p === f.id.p)) l.push(f); else if (!f) absents.push(n); }
     if (!l.length) return ctx.repondre('Je ne trouve pas ' + noms.map(n => '« ' + n + ' »').join(', ') + ' dans ' + cfg.racines.map(r => r.nom).join(', ') + '.', { prive: true, ton: 'neutre' });
+    const notes = l.map(f => deja ? deja(f) : '');
+    if (notes.every(Boolean)) return ctx.repondre('Rien à faire : ' + l.map(f => '« ' + f.nom + ' »').join(', ') + (l.length > 1 ? ' sont ' : ' est ') + notes[0] + '.', { prive: true, ton: 'neutre' });
     return ctx.carte({
-      texte: texte + (absents.length ? ' Introuvable : ' + absents.map(n => '« ' + n + ' »').join(', ') + '.' : ''), items: l.map((f, i) => ({ id: String(i), titre: f.nom, detail: f.dossier })),
+      texte: texte + (absents.length ? ' Introuvable : ' + absents.map(n => '« ' + n + ' »').join(', ') + '.' : ''), items: l.map((f, i) => notes[i] ? { id: String(i), titre: f.nom, detail: '', note: notes[i], desactive: true } : { id: String(i), titre: f.nom, detail: f.dossier }),
       appliquer: async (ids, c2) => {
         c2.agir(quoi); let n = 0, err = null; const faits = [];
         for (const i of ids) { try { faits.push({ avant: l[+i], apres: await faire(l[+i]) }); n++; } catch (e) { err = e; } }
-        if (!n) return echec(c2, err || 'rien');
+        if (!n) return echec(c2, err || 'rien', demande);
         if (annulable) annulable(c2, faits);
-        ecrit(c2, fini(n) + (err ? ' Un fichier n\'a pas pu l\'être : ' + propre(err) + '.' : ''));
+        const rates = ids.length - n, pourquoi = err ? propre(err) : '';
+        ecrit(c2, fini(n) + (rates ? ' ' + (rates > 1 ? rates + ' fichiers n\'ont pas pu l\'être' : 'Un fichier n\'a pas pu l\'être') + ' : ' + pourquoi + '.' : ''), null, rates ? reessayer(pourquoi, demande) : null);
       }
     });
   }
@@ -165,13 +185,15 @@
     if (!cible.p) return ctx.repondre('Dans quel dossier ?', { prive: true });
     return carteFichiers(ctx, noms, 'Je range ' + (noms.length > 1 ? 'ces fichiers' : 'ce fichier') + ' dans « ' + nomDe(cible) + ' »' + (d ? '' : ', un nouveau dossier de ' + dossier) + ' ? Rien n\'est écrasé.', 'range les fichiers…',
       f => B.fichiers.deplacer(f.id, cible, !d), n => 'C\'est fait : ' + pluriel(n, 'fichier rangé', 'fichiers rangés') + ' dans « ' + nomDe(cible) + ' ».',
-      (c2, faits) => c2.annulable({ type: 'ranger', items: faits.filter(x => x.apres && x.apres.id).map(x => ({ id: x.apres.id, vers: { r: x.avant.id.r, p: dossierDu(x.avant.id.p) } })), dit: pluriel(faits.length, 'fichier est revenu à sa place', 'fichiers sont revenus à leur place') }, faits.map(x => x.avant.nom).join(', ') + ' → « ' + nomDe(cible) + ' »'));
+      (c2, faits) => c2.annulable({ type: 'ranger', items: faits.filter(x => x.apres && x.apres.id).map(x => ({ id: x.apres.id, vers: { r: x.avant.id.r, p: dossierDu(x.avant.id.p) } })), dit: pluriel(faits.length, 'fichier est revenu à sa place', 'fichiers sont revenus à leur place') }, faits.map(x => x.avant.nom).join(', ') + ' → « ' + nomDe(cible) + ' »'),
+      f => f.id.r === cible.r && dossierDu(f.id.p) === cible.p ? 'déjà dans « ' + nomDe(cible) + ' »' : '');
   }
   function carteRenommer(ctx, de, vers) {
     ctx.prive();
+    const demande = ctx.texte;
     return fichier(ctx, de, (f, c) => c.carte({
       texte: 'Je renomme ce fichier ? Son contenu ne change pas.', items: [{ id: 'f', titre: f.nom, detail: '→ ' + vers }],
-      appliquer: async (ids, c2) => { c2.agir('renomme le fichier…'); try { const g = await B.fichiers.renommer(f.id, vers); c2.annulable({ type: 'renommer', id: g.id, nom: f.nom, dit: '« ' + g.nom + ' » s\'appelle de nouveau « ' + f.nom + ' »' }, '« ' + f.nom + ' » renommé « ' + g.nom + ' »'); ecrit(c2, 'C\'est fait : « ' + f.nom + ' » s\'appelle maintenant « ' + g.nom + ' ».', g); } catch (e) { echec(c2, e); } }
+      appliquer: async (ids, c2) => { c2.agir('renomme le fichier…'); try { const g = await B.fichiers.renommer(f.id, vers); c2.annulable({ type: 'renommer', id: g.id, nom: f.nom, dit: '« ' + g.nom + ' » s\'appelle de nouveau « ' + f.nom + ' »' }, '« ' + f.nom + ' » renommé « ' + g.nom + ' »'); ecrit(c2, 'C\'est fait : « ' + f.nom + ' » s\'appelle maintenant « ' + g.nom + ' ».', g); } catch (e) { echec(c2, e, demande); } }
     }));
   }
   /* chaque outil : rien à essayer seul (les règles de `fichiers` s'en chargent), un modèle pour l'IA */
@@ -179,11 +201,11 @@
   const premier = v => Array.isArray(v) ? v[0] : v;
   const outilsFichiers = [
     decrit('creer_fichier', { description: 'créer un nouveau fichier texte dans ' + dossier, parametres: { nom: { type: 'codes', description: 'le nom du nouveau fichier, avec son extension' }, contenu: { type: 'texte', description: 'ce qu\'il contient', facultatif: true } },
-      executer: (a, ctx) => { ctx.prive(); const nom = premier(a.nom), contenu = a.contenu || ''; return ctx.carte({ texte: 'Je crée ce fichier dans ' + dossier + ' ? Rien ne s\'écrit avant « Confirmer ».', items: [{ id: 'f', titre: nom, detail: contenu ? '« ' + contenu.slice(0, 120) + ' »' : '(vide)' }],
-        appliquer: async (ids, c2) => { c2.agir('crée le fichier…'); try { const f = await B.fichiers.creer(R0, nom, contenu ? contenu + '\n' : ''); c2.annulable({ type: 'creer', id: f.id, dit: '« ' + nom + ' » est à la corbeille' }, '« ' + nom + ' » créé'); ecrit(c2, 'C\'est fait : « ' + nom + ' » est créé dans ' + dossier + '.', f); } catch (e) { echec(c2, e); } } }); } }),
+      executer: (a, ctx) => { ctx.prive(); const nom = premier(a.nom), contenu = a.contenu || '', demande = ctx.texte; return ctx.carte({ texte: 'Je crée ce fichier dans ' + dossier + ' ? Rien ne s\'écrit avant « Confirmer ».', items: [{ id: 'f', titre: nom, detail: contenu ? '« ' + contenu.slice(0, 120) + ' »' : '(vide)' }],
+        appliquer: async (ids, c2) => { c2.agir('crée le fichier…'); try { const f = await B.fichiers.creer(R0, nom, contenu ? contenu + '\n' : ''); c2.annulable({ type: 'creer', id: f.id, dit: '« ' + nom + ' » est à la corbeille' }, '« ' + nom + ' » créé'); ecrit(c2, 'C\'est fait : « ' + nom + ' » est créé dans ' + dossier + '.', f); } catch (e) { echec(c2, e, demande); } } }); } }),
     decrit('ajouter_ligne', { description: 'ajouter une ligne à la fin d\'un fichier texte', parametres: { fichier: { type: 'codes' }, ligne: { type: 'texte', description: 'la ligne à ajouter' } },
-      executer: (a, ctx) => { ctx.prive(); return fichier(ctx, premier(a.fichier), (f, c) => c.carte({ texte: 'J\'ajoute cette ligne à la fin du fichier ? L\'ancienne version est gardée.', items: [{ id: 'f', titre: f.nom, detail: '+ « ' + a.ligne.slice(0, 160) + ' »' }],
-        appliquer: async (ids, c2) => { c2.agir('modifie le fichier…'); try { const avant = await B.fichiers.lire(f.id); await B.fichiers.ecrire(f.id, avant + (avant && !avant.endsWith('\n') ? '\n' : '') + a.ligne + '\n'); c2.annulable({ type: 'ecrire', id: f.id, avant: avant, dit: '« ' + f.nom + ' » a retrouvé son contenu d\'avant' }, 'une ligne ajoutée à « ' + f.nom + ' »'); ecrit(c2, 'C\'est fait : la ligne est ajoutée à « ' + f.nom + ' ».', f); } catch (e) { echec(c2, e); } } })); } }),
+      executer: (a, ctx) => { ctx.prive(); const demande = ctx.texte; return fichier(ctx, premier(a.fichier), (f, c) => c.carte({ texte: 'J\'ajoute cette ligne à la fin du fichier ? L\'ancienne version est gardée.', items: [{ id: 'f', titre: f.nom, detail: '+ « ' + a.ligne.slice(0, 160) + ' »' }],
+        appliquer: async (ids, c2) => { c2.agir('modifie le fichier…'); try { const avant = await B.fichiers.lire(f.id); await B.fichiers.ecrire(f.id, avant + (avant && !avant.endsWith('\n') ? '\n' : '') + a.ligne + '\n'); c2.annulable({ type: 'ecrire', id: f.id, avant: avant, dit: '« ' + f.nom + ' » a retrouvé son contenu d\'avant' }, 'une ligne ajoutée à « ' + f.nom + ' »'); ecrit(c2, 'C\'est fait : la ligne est ajoutée à « ' + f.nom + ' ».', f); } catch (e) { echec(c2, e, demande); } } })); } }),
     decrit('renommer_fichier', { description: 'renommer un fichier', parametres: { fichier: { type: 'codes', description: 'le fichier à renommer' }, nouveau_nom: { type: 'codes', description: 'son nouveau nom, pris dans la demande' } },
       executer: (a, ctx) => carteRenommer(ctx, premier(a.fichier), premier(a.nouveau_nom)) }),
     decrit('ranger_fichiers', { description: 'ranger un ou plusieurs fichiers nommés dans un dossier, existant ou nouveau', parametres: { fichiers: { type: 'codes' }, dossier: { type: 'codes', description: 'un dossier existant, masqué dans la demande', facultatif: true }, nouveau_dossier: { type: 'texte', description: 'le nom d\'un dossier à créer, s\'il n\'existe pas', facultatif: true } },
@@ -260,10 +282,11 @@
   }
 
   /* ---- les rappels ---- */
-  const DANS = /\s*dans\s+(\d+)\s*(secondes?|sec|minutes?|min|heures?|h)\b/i, A = /\s*(demain|après-demain|apres-demain)?\s*(?:à|a|vers)\s+(\d{1,2})\s*h\s*(\d{2})?/i;
+  /* « dans 10 minutes », « dans une heure » (l'unité finit le mot : « dans un hôtel » n'est pas une heure) */
+  const DANS = /\s*dans\s+(\d+|une?)\s*(secondes?|sec|minutes?|min|heures?|h)(?![\wÀ-ÿ])/i, A = /\s*(demain|après-demain|apres-demain)?\s*(?:à|a|vers)\s+(\d{1,2})\s*h\s*(\d{2})?/i;
   function quand(t) {
     let m = DANS.exec(t);
-    if (m) { const n = +m[1], u = m[2].toLowerCase(); return Date.now() + n * (/^s/.test(u) ? 1e3 : /^m/.test(u) ? 6e4 : 36e5); }
+    if (m) { const n = /^\d/.test(m[1]) ? +m[1] : 1, u = m[2].toLowerCase(); return Date.now() + n * (/^s/.test(u) ? 1e3 : /^m/.test(u) ? 6e4 : 36e5); }
     m = A.exec(t);
     if (m) { const d = new Date(), j = m[1] ? (/apr/i.test(m[1]) ? 2 : 1) : 0; d.setDate(d.getDate() + j); d.setHours(+m[2], +(m[3] || 0), 0, 0); if (!j && d.getTime() <= Date.now()) d.setDate(d.getDate() + 1); return +m[2] < 24 && +(m[3] || 0) < 60 ? d.getTime() : null; }
     return null;
@@ -293,24 +316,34 @@
   /* la fin d'une concentration (D8) est un rappel à part : il n'est ni listé ni annulé avec les autres */
   const CONC = 'concentration';
   const lesRappels = async () => (await B.rappels.lister()).filter(r => r.type !== CONC);
-  function carteRappel(ctx, q, texte, repete) {
-    const dit = repete ? lisibleRepete(repete) : lisible(q);
+  /* une carte pour un rappel, ou pour plusieurs à la même heure (des rappels manqués qu'on reporte ensemble) ; si aucun
+     n'a pu être gardé, « Réessayer » repose la demande (une partie gardée ne se reprogramme pas : rien ne la reconnaîtrait) */
+  function carteRappel(ctx, q, textes, repete) {
+    const dit = repete ? lisibleRepete(repete) : lisible(q), un = textes.length === 1, demande = ctx.texte;
     return ctx.carte({
-      texte: 'Je programme ce rappel ? Une notification vous préviendra, même si je suis caché.', items: [{ id: 'r', titre: dit, detail: texte }],
-      appliquer: async (ids, c2) => { try { await B.rappels.programmer(repete ? { texte: texte, repete: repete } : { quand: q, texte: texte }); c2.repondre('C\'est noté : je vous le rappelle ' + dit + '.', { prive: true, ton: 'fait' }); } catch (e) { echec(c2, e); } }
+      texte: (un ? 'Je programme ce rappel ?' : 'Je programme ces ' + textes.length + ' rappels ?') + ' Une notification vous préviendra, même si je suis caché.', items: textes.map((x, i) => ({ id: String(i), titre: dit, detail: x })),
+      appliquer: async (ids, c2) => {
+        let n = 0, err = null;
+        for (const i of ids) { try { await B.rappels.programmer(repete ? { texte: textes[+i], repete: repete } : { quand: q, texte: textes[+i] }); n++; } catch (e) { err = e; } }
+        if (!n) return echec(c2, err || 'rien', demande);
+        c2.repondre('C\'est noté : je vous ' + (n > 1 ? 'les' : 'le') + ' rappelle ' + dit + '.' + (err ? ' Un rappel n\'a pas pu l\'être : ' + propre(err) + '.' : ''), { prive: true, ton: 'fait' });
+      }
     });
   }
-  /* un rappel demandé : « dans 10 minutes », « à 15h30 », « demain à 9h », « tous les lundis à 9h » */
+  /* un rappel demandé : « dans 10 minutes », « à 15h30 », « demain à 9h », « tous les lundis à 9h » ; plusieurs
+     textes séparés par « ; » font plusieurs rappels à la même heure, sur une seule carte */
   function programmerDepuis(ctx, quandDit, texte) {
+    const textes = String(texte).split(/\s*;\s*/).map(x => x.replace(/^(de |d'|d’)\s*/i, '').trim()).filter(Boolean);
+    if (!textes.length) return ctx.repondre('De quoi dois-je vous rappeler ?', { prive: true });
     const jours = repetition(quandDit);
     if (jours) {
       const m = A.exec(quandDit);
       if (!m || +m[2] > 23 || +(m[3] || 0) > 59) return ctx.repondre('À quelle heure ? Dites par exemple « tous les lundis à 9h ».', { prive: true });
-      return carteRappel(ctx, null, texte, { jours: jours, h: +m[2], m: +(m[3] || 0) });
+      return carteRappel(ctx, null, textes, { jours: jours, h: +m[2], m: +(m[3] || 0) });
     }
     const q = quand(quandDit);
     if (!q) return ctx.repondre('Quand ? Dites par exemple « dans 10 minutes », « à 15h30 », « demain à 9h » ou « tous les lundis à 9h ».', { prive: true });
-    return carteRappel(ctx, q, texte);
+    return carteRappel(ctx, q, textes);
   }
   /* ce qui annonce une répétition, retiré du texte du rappel (les plus longues d'abord : « tous les jours ouvrés » avant « tous les jours ») */
   const REPETE = /\s*(?:tous les jours ouvrés|tous les jours ouvrables|tous les jours|chaque jour|tous les matins|chaque matin|tous les soirs|chaque soir|quotidiennement|en semaine|du lundi au vendredi|les jours de semaine|les jours ouvrés|les jours ouvrables|le week-end|le weekend|chaque week-end|tous les week-ends|(?:tous les|chaque)\s+(?:(?:lundi|mardi|mercredi|jeudi|vendredi|samedi|dimanche)s?(?:\s*(?:,|et)\s*)?)+)/gi;
@@ -327,7 +360,14 @@
         ctx.prive(); const l = await lesRappels();
         if (!l.length) return ctx.repondre('Vous n\'avez aucun rappel à annuler.', { prive: true, ton: 'neutre' });
         return ctx.carte({ texte: 'Lesquels j\'annule ?', items: l.map(r => ({ id: r.id, titre: quandLisible(r), detail: r.texte, coche: l.length === 1 })),
-          appliquer: async (ids, c2) => { for (const id of ids) await B.rappels.annuler(id); c2.repondre('C\'est fait : ' + ids.length + ' rappel' + (ids.length > 1 ? 's annulés' : ' annulé') + '.', { prive: true, ton: 'fait' }); } });
+          /* « Réessayer » refait la carte avec les rappels qui restent : un rappel déjà annulé n'y revient pas */
+          appliquer: async (ids, c2) => {
+            let n = 0, err = null;
+            for (const id of ids) { try { await B.rappels.annuler(id); n++; } catch (e) { err = e; } }
+            if (!n) return echec(c2, err, t);
+            const rates = ids.length - n, pourquoi = err ? propre(err) : '';
+            c2.repondre('C\'est fait : ' + n + ' rappel' + (n > 1 ? 's annulés' : ' annulé') + '.' + (rates ? ' ' + (rates > 1 ? rates + ' autres n\'ont pas pu l\'être' : 'Un autre n\'a pas pu l\'être') + ' : ' + pourquoi + '.' : ''), { prive: true, ton: 'fait', gestes: rates ? reessayer(pourquoi, t) : null });
+          } });
       }
       if (!/^ (rappelle moi|rappelle nous|rappel|pense a me rappeler|n oublie pas de me rappeler|previens moi)/.test(P)) return false;
       ctx.prive();
@@ -366,9 +406,10 @@
         ctx.prive(); const l = await enConcentration();
         if (!l.length) return ctx.repondre('Aucune concentration en cours.', { prive: true, ton: 'neutre' });
         for (const r of l) await B.rappels.annuler(r.id);
-        blue.discret(false);
         const fait = Math.max(0, Math.round((l[0].duree * 6e4 - (l[0].quand - Date.now())) / 6e4));
-        return ctx.repondre('D\'accord, j\'arrête la concentration' + (fait ? ' : ' + enMinutes(fait) + ' de travail.' : '.'), { prive: true, ton: 'neutre' });
+        const dit = ctx.repondre('D\'accord, j\'arrête la concentration' + (fait ? ' : ' + enMinutes(fait) + ' de travail.' : '.'), { prive: true, ton: 'neutre' });
+        /* puis, après cette réponse, ce qui a sonné pendant ce temps (ses notifications sont déjà parties) */
+        blue.discret(false); relacher(); return dit;
       }
       if (/ (combien de temps|temps qu il reste|reste t il|il reste) /.test(P)) {
         const l = await enConcentration();
@@ -379,7 +420,7 @@
       ctx.prive();
       const n = dureeDite(t);
       for (const r of await enConcentration()) await B.rappels.annuler(r.id);
-      try { await B.rappels.programmer({ quand: Date.now() + n * 6e4, texte: 'Fin de la concentration (' + enMinutes(n) + ')', type: CONC, duree: n }); } catch (e) { return echec(ctx, e); }
+      try { await B.rappels.programmer({ quand: Date.now() + n * 6e4, texte: 'Fin de la concentration (' + enMinutes(n) + ')', type: CONC, duree: n }); } catch (e) { return echec(ctx, e, t); }
       return ctx.repondre('Je me fais discret pendant ' + enMinutes(n) + '. Bon travail !', { prive: true, ton: 'ok', apres: () => setTimeout(() => blue.discret(true), 1800) });
     }
   };
@@ -654,7 +695,8 @@
      principal (pilote.cjs), pour une tâche que la personne accepte par une carte. Pendant la tâche, Blue se met de
      côté ; les captures d'écran partent vers Claude, et seulement elles ; la souris bougée, Échap ou Ctrl+Alt+B
      rendent la main. Avant ce qui engage (envoyer, acheter, supprimer, publier), Claude demande : une carte, et rien
-     avant « Oui ». La réponse finale reste sur le poste (privée). */
+     avant « Oui ». Les garde-fous du processus principal (garde.cjs) passent par la même carte. La réponse finale
+     reste sur le poste (privée). */
   const APPLIS_CONNUES = ['excel', 'word', 'powerpoint', 'outlook', 'paint', 'chrome', 'edge', 'firefox', 'safari', 'navigateur', 'explorateur', 'bloc notes', 'calculatrice', 'teams', 'notes', 'textedit', 'finder', 'libreoffice', 'writer', 'calc', 'gimp', 'thunderbird', 'vlc', 'spotify', 'acrobat', 'onenote'];
   const ACTION_ECRAN = / (fais|fait|faire|mets|mettre|ecris|ecrire|tape|taper|cree|creer|ajoute|ajouter|remplis|remplir|clique|cliquer|calcule|calculer|trie|trier|copie|copier|colle|coller|enregistre|enregistrer|insere|inserer|souligne|surligne|selectionne|selectionner|change|changer|modifie|modifier|renomme|cherche|chercher|imprime|exporte|exporter|dessine|dessiner|ecrit|redige|rediger|envoie|envoyer|reponds|repondre|supprime|range|deplace|ferme|fermer|applique|colorie|mettre en forme|met en forme|somme|graphique|tableau) /;
   const PREFIXE_ECRAN = /^\s*(?:pilote(?:r)?(?: l'écran| l'ecran)?|prends? la main(?: sur l'écran| sur l'ecran)?(?: (?:pour|et))?|prends? le contrôle(?: de l'écran)?(?: (?:pour|et))?|fais[- ]le (?:pour moi|à ma place|a ma place)|à ma place|a ma place|sur l'écran|sur l'ecran)\s*[,:]?\s*/i;
@@ -667,6 +709,22 @@
     return '';
   }
   let PILOTE = null;
+  /* un nombre de jetons, arrondi à deux chiffres (213 456 : 210 000) */
+  const environ = n => { n = Math.round(n); const p = n < 1000 ? 1 : Math.pow(10, String(n).length - 2); return (Math.round(n / p) * p).toLocaleString('fr-FR'); };
+  /* ce que la tâche a demandé : ses actions, les captures parties vers Claude, les jetons lus (dont ceux du cache) et
+     écrits ; le prix seulement si les réglages le donnent (pilote.prix) */
+  function bilanPilotage(r) {
+    const l = [], j = r && r.jetons || {}, n = v => typeof v === 'number' && isFinite(v) && v > 0 ? v : 0;
+    if (n(r.actions)) l.push(nb(r.actions, 'action', 'actions'));
+    if (n(r.captures)) l.push(nb(r.captures, 'capture envoyée', 'captures envoyées'));
+    const lus = n(j.entree) + n(j.ecriture) + n(j.lecture);
+    if (lus) l.push('environ ' + environ(lus) + ' jetons lus' + (n(j.lecture) ? ', dont ' + environ(j.lecture) + ' en cache' : '') + (n(j.sortie) ? ', et ' + environ(j.sortie) + ' écrits' : ''));
+    if (lus && r.cout && typeof r.cout.montant === 'number' && isFinite(r.cout.montant)) {
+      const d = ' ' + (r.cout.devise || '$');
+      l.push(r.cout.montant < 0.005 ? 'soit moins de ' + (0.01).toLocaleString('fr-FR') + d : 'soit environ ' + r.cout.montant.toLocaleString('fr-FR', { minimumFractionDigits: 2, maximumFractionDigits: 2 }) + d);
+    }
+    return l.join(', ');
+  }
   async function proposerPilotage(ctx, tache) {
     ctx.prive();
     let e; try { e = await B.pilote.etat(); } catch (x) { return echec(ctx, x); }
@@ -674,28 +732,34 @@
     if (!e.permise) return ctx.repondre('L\'adresse du service de Claude, dans les réglages (« pilote »), est refusée : il faut https, ou http seulement sur cet ordinateur.', { prive: true, ton: 'echec' });
     if (e.occupe) return ctx.repondre('Je pilote déjà une tâche. Bougez la souris ou appuyez sur Échap pour l\'arrêter.', { prive: true, ton: 'neutre' });
     return ctx.carte({
-      texte: 'Je prends la main sur votre écran pour cette tâche ? Je verrai l\'écran et j\'utiliserai la souris et le clavier. Pendant la tâche, les captures d\'écran partent vers Claude (' + e.service + '), et seulement elles. Bougez la souris ou appuyez sur Échap pour reprendre la main ; je vous redemanderai avant d\'envoyer, d\'acheter, de supprimer ou de publier.',
+      texte: 'Je prends la main sur votre écran pour cette tâche ? Je verrai l\'écran et j\'utiliserai la souris et le clavier. Pendant la tâche, les captures d\'écran partent vers Claude (' + e.service + '), et seulement elles. Bougez la souris ou appuyez sur Échap pour reprendre la main ; je vous redemanderai avant d\'envoyer, d\'acheter, de supprimer ou de publier, et toujours avant d\'ouvrir une invite de commande, d\'écrire une adresse que vous n\'avez pas donnée, ou d\'agir dans un terminal, un gestionnaire de mots de passe ou les réglages du système.',
       items: [{ id: 't', titre: tache, detail: '', coche: true }],
       ok: 'Commencer', resume: 'le pilotage de l\'écran : ' + tache,
       appliquer: (ids, c2) => piloterAvec(c2, tache)
     });
   }
   async function piloterAvec(c2, tache) {
-    const etaitDiscret = blue.discret();
     PILOTE = { ctx: c2 };
     /* il se met de côté : la discussion n'est pas dans les captures, et il ne gêne pas */
     blue.discret(true);
     let r;
     try { r = await B.pilote.lancer(tache); } catch (x) { r = { fin: 'erreur', texte: propre(x) }; }
     const ctx = PILOTE.ctx; PILOTE = null;
-    blue.discret(etaitDiscret); blue.ouvrir();
-    const fois = n => n ? ' (' + nb(n, 'action', 'actions') + ')' : '';
-    const dit = r.fin === 'fait' ? (r.texte || 'C\'est fait.') + fois(r.actions)
-      : r.fin === 'arrete' ? 'Vous avez repris la main : j\'arrête' + (r.actions ? ' après ' + nb(r.actions, 'action', 'actions') : '') + '.'
-      : r.fin === 'refus' ? 'Le service a refusé cette tâche' + (r.texte ? ' : ' + r.texte : '.')
-      : r.fin === 'limite' ? 'J\'arrête : la tâche demandait plus de tours que je n\'en fais d\'une traite. Dites-moi si je continue.'
-      : 'Je n\'ai pas pu piloter l\'écran : ' + (r.texte || 'une erreur') + '.';
+    /* discret ensuite seulement si une concentration court encore (elle a pu finir pendant la tâche) */
+    const enCours = await enConcentration().then(l => l.some(x => x.quand > Date.now()), () => false);
+    blue.ouvrir();
+    /* le compte de la tâche, quelle qu'en soit l'issue : « 14 actions, 9 captures envoyées, environ 210 000 jetons lus,
+       dont 190 000 en cache, et 6 000 écrits », puis son prix si les réglages le donnent */
+    const compte = bilanPilotage(r);
+    const avec = s => compte ? s + (/[.!?…]$/.test(s) ? '' : '.') + ' Pour cette tâche : ' + compte + '.' : s;
+    const dit = r.fin === 'fait' ? avec(r.texte || 'C\'est fait.')
+      : r.fin === 'arrete' ? avec('Vous avez repris la main : j\'arrête.')
+      : r.fin === 'refus' ? avec('Le service a refusé cette tâche' + (r.texte ? ' : ' + r.texte : '.'))
+      : r.fin === 'limite' ? avec('J\'arrête : la tâche demandait plus de tours que je n\'en fais d\'une traite.') + ' Dites-moi si je continue.'
+      : avec('Je n\'ai pas pu piloter l\'écran : ' + (r.texte || 'une erreur') + '.');
     ctx.repondre(dit, { prive: true, ton: r.fin === 'fait' ? 'fait' : r.fin === 'arrete' ? 'neutre' : 'echec' });
+    /* puis, après cette réponse, ce qui a attendu la fin de la tâche */
+    blue.discret(enCours); relacher();
   }
   /* ce que le processus principal dit en route : l'état (dans le halo de l'écran), un accord à demander */
   B.sur('pilote', m => {
@@ -742,9 +806,9 @@
     accueil: () => ({ titre: 'Que voulez-vous faire ?', sousTitre: 'Un fichier, un rappel, une application : demandez-moi.' }),
     connaissances: async () => ({
       faq: [
-        { q: 'Que sais-tu faire sur le bureau ?', r: 'J\'ouvre vos applications et vos sites (« ouvre la messagerie »), je liste, lis, crée et modifie vos fichiers (« crée un fichier notes.txt avec du pain », « ajoute du lait à notes.txt », « remplace pain par riz dans notes.txt », « supprime notes.txt »), je programme des rappels (« rappelle-moi dans 10 minutes de faire une pause », « tous les lundis à 9h »), je me fais discret le temps de votre concentration (« concentre-moi 25 minutes »), je cherche dans vos fichiers (« dans quel fichier j\'ai noté le code du portail ? »), je vous explique ce que vous avez copié (« explique ce que j\'ai copié », avec votre accord, pour cette fois), je lis votre agenda (« qu\'est-ce que j\'ai demain ? », « ma prochaine réunion », « suis-je libre demain à 15h ? »), j\'ouvre les applications permises (« ouvre la calculatrice »), et, avec Claude, je pilote vos applications à votre place (« dans Excel, fais la somme de la colonne B », « prends la main et remplis le formulaire »). Toute écriture, toute application lancée et toute tâche pilotée attend votre accord.' },
-        { q: 'Comment piloter mes applications ?', r: 'Dites la tâche : « dans Excel, fais la somme de la colonne B », « prends la main et enregistre ce document en PDF ». Une carte vous la montre ; à « Commencer », je vois l\'écran et j\'utilise la souris et le clavier, avec Claude : les captures d\'écran partent vers Claude le temps de la tâche, et seulement elles. Bougez la souris ou appuyez sur Échap pour reprendre la main. Avant d\'envoyer, d\'acheter, de supprimer ou de publier, je vous redemande. Il faut la clé de Claude dans .blue/pilote.cle, dans votre dossier personnel.' },
-        { q: 'Comment lire mon agenda ?', r: 'Exportez-le au format .ics (depuis Outlook, Google Agenda ou Calendrier) dans ' + dossier + ', ou donnez son chemin dans les réglages (le menu de mon icône, « Réglages… », la ligne « agenda »). Je le lis sur votre ordinateur, rien ne part ; je ne l\'écris pas.' },
+        { q: 'Que sais-tu faire sur le bureau ?', r: 'J\'ouvre vos applications et vos sites (« ouvre la messagerie »), je liste, lis, crée et modifie vos fichiers (« crée un fichier notes.txt avec du pain », « ajoute du lait à notes.txt », « remplace pain par riz dans notes.txt », « supprime notes.txt »), je programme des rappels (« rappelle-moi dans 10 minutes de faire une pause », « tous les lundis à 9h »), que vous reportez d\'un clic quand ils sonnent, je me fais discret le temps de votre concentration (« concentre-moi 25 minutes »), je cherche dans vos fichiers (« dans quel fichier j\'ai noté le code du portail ? »), je vous explique ce que vous avez copié (« explique ce que j\'ai copié », avec votre accord, pour cette fois), je lis votre agenda (« qu\'est-ce que j\'ai demain ? », « ma prochaine réunion », « suis-je libre demain à 15h ? ») et je vous préviens avant vos rendez-vous, j\'ouvre les applications permises (« ouvre la calculatrice »), et, avec Claude, je pilote vos applications à votre place (« dans Excel, fais la somme de la colonne B », « prends la main et remplis le formulaire »). Toute écriture, toute application lancée et toute tâche pilotée attend votre accord.' },
+        { q: 'Comment piloter mes applications ?', r: 'Dites la tâche : « dans Excel, fais la somme de la colonne B », « prends la main et enregistre ce document en PDF ». Une carte vous la montre ; à « Commencer », je vois l\'écran et j\'utilise la souris et le clavier, avec Claude : les captures d\'écran partent vers Claude le temps de la tâche, et seulement elles. Bougez la souris ou appuyez sur Échap pour reprendre la main. Avant d\'envoyer, d\'acheter, de supprimer ou de publier, je vous redemande ; et toujours avant un raccourci qui ouvre une invite de commande ou un terminal, avant d\'écrire une adresse web ou de courriel que votre tâche ne donne pas, et avant d\'agir dans un terminal, un gestionnaire de mots de passe, les réglages du système ou l\'éditeur du registre (une fois par application ; un refus vaut pour toute la tâche). À la fin, je vous dis ce que la tâche a demandé : les actions, les captures envoyées et les jetons lus par Claude (et leur prix, si vous le donnez dans les réglages, la ligne « pilote »). Il faut la clé de Claude dans .blue/pilote.cle, dans votre dossier personnel.' },
+        { q: 'Comment lire mon agenda ?', r: 'Exportez-le au format .ics (depuis Outlook, Google Agenda ou Calendrier) dans ' + dossier + ', ou donnez son chemin dans les réglages (le menu de mon icône, « Réglages… », la ligne « agenda »). Je le lis sur votre ordinateur, rien ne part ; je ne l\'écris pas. Je vous préviens 10 minutes avant chaque rendez-vous (la ligne « prevenir » des réglages, en minutes ; 0 pour ne pas être prévenu).' },
         { q: 'Quelles applications peux-tu ouvrir ?', r: 'Celles des réglages (la ligne « applications ») : ' + (APPS.map(a => a.nom).join(', ') || 'aucune pour l\'instant') + '. Chacune a un nom, des mots pour la reconnaître, et ce que le système ouvre (« lancer »). Je demande toujours votre accord avant.' },
         { q: 'Où sont les fichiers que tu touches ?', r: 'Seulement dans ' + cfg.racines.map(r => r.chemin).join(', ') + '. Une suppression va à la corbeille ; une modification garde l\'ancienne version.' },
         { q: 'Comment ajouter une application ou un site ?', r: 'Dans les réglages (le menu de mon icône, « Réglages… ») : une destination a un libellé et une cible, une adresse ou le chemin d\'une application.' }
@@ -784,16 +848,56 @@
   });
   B.sur('raccourci', () => blue.ouvrir());
   B.sur('nouvelle', () => blue.nouvelle());
-  /* un rappel : il vient le dire comme un signal (D7) : son carillon si la personne a activé les sons, il attend
-     qu'elle ait fini de taper, et le texte, à elle, reste sur le poste (il ne part pas vers l'IA avec les échanges).
-     La fin d'une concentration : il félicite d'abord, puis viennent les signaux gardés pendant qu'il était discret. */
+  /* ---- ce que les rappels et l'agenda viennent dire ----
+     Un signal (D7) : son carillon si la personne a activé les sons, il attend qu'elle ait fini de taper, et le texte,
+     à elle, reste sur le poste (il ne part pas vers l'IA avec les échanges). Pendant une concentration ou un
+     pilotage, la page le garde (la notification est déjà partie) et le confie à Blue à la fin ; un clic sur la
+     notification le dit tout de suite. Sous un rappel, de quoi le reporter : la demande passe par l'outil rappel et
+     sa carte, comme si la personne l'avait tapée. */
+  const ANNONCES = new Map();
+  const gardee = () => blue.discret() || !!PILOTE;
+  function annoncer(id, s) {
+    const a = { s: s, etat: 'gardee', t: Date.now() };
+    /* les trente dernières ; une annonce gardée ne s'oublie pas avant d'être dite */
+    ANNONCES.set(id, a); if (ANNONCES.size > 30) for (const [k, x] of ANNONCES) if (x.etat !== 'gardee') { ANNONCES.delete(k); break; }
+    if (!gardee()) confier(a);
+  }
+  function confier(a) { a.etat = 'confiee'; a.t = Date.now(); blue.signaler(a.s); }
+  /* la fin de la discrétion : ce qui a été gardé, dans l'ordre */
+  function relacher() { if (!gardee()) for (const a of ANNONCES.values()) if (a.etat === 'gardee') confier(a); }
+  /* « de » ou « d' » devant le texte d'un rappel */
+  const de = t => (/^[aàâäeéèêëiîïoôöuùûüyœh]/i.test(t) ? 'd\'' : 'de ') + t;
+  /* les reports sous un rappel dit : sa demande, comme la personne la taperait ; plusieurs rappels après « : », séparés par « ; » */
+  const REPORTS = [['Dans 10 minutes', 'dans 10 minutes'], ['Dans une heure', 'dans une heure'], ['Demain à 9h', 'demain à 9h']];
+  const reporter = textes => REPORTS.map(([libelle, q]) => [libelle, null, null, 'Rappelle-moi ' + q + (textes.length > 1 ? ' : ' + textes.join(' ; ') : ' ' + de(textes[0]))]);
+  /* l'heure d'un rappel manqué : « à 09:00 », « hier à 18:00 », « lundi 2 novembre à 18:00 » */
+  const manque = ms => (minuit(0, ms) === minuit(0) ? '' : minuit(0, ms) === minuit(-1) ? 'hier ' : dateLisible(ms) + ' ') + 'à ' + hhmm(ms);
   B.sur('rappel', r => {
+    /* la fin d'une concentration : il félicite d'abord, puis viennent les signaux gardés pendant qu'il était discret.
+       Pendant un pilotage, les félicitations sont gardées avec le reste jusqu'à la fin de la tâche : confiées à Blue,
+       elles viendraient au milieu, dès qu'une carte d'accord le fait sortir */
     if (r.type === CONC) {
-      blue.signaler({ texte: 'Bravo : ' + enMinutes(r.duree) + ' de concentration' + (r.retard ? ' (finie pendant mon absence)' : '') + '. Une petite pause ?', gestes: [{ libelle: 'Encore ' + enMinutes(r.duree), demander: 'Concentre-moi ' + r.duree + ' minutes' }], ton: 'ok', devant: true });
-      blue.discret(false); return;
+      const bravo = { texte: 'Bravo : ' + enMinutes(r.duree) + ' de concentration' + (r.retard ? ' (finie pendant mon absence)' : '') + '. Une petite pause ?', gestes: [['Encore ' + enMinutes(r.duree), null, null, 'Concentre-moi ' + r.duree + ' minutes']], ton: 'ok', devant: true };
+      if (PILOTE) return annoncer(r.annonce, bravo);
+      blue.signaler(bravo); blue.discret(false); relacher();
+      return;
     }
-    blue.signaler({ texte: 'Rappel : ' + r.texte + (r.retard ? ' (c\'était pendant mon absence)' : '') + '.' });
+    if (r.type === 'agenda') return annoncer(r.annonce, { texte: r.texte });
+    if (r.type === 'absence') return annoncer(r.annonce, { texte: 'Pendant votre absence : ' + r.rappels.map(x => x.texte + ', ' + manque(x.quand)).join(' ; ') + '.', gestes: reporter(r.rappels.map(x => x.texte)) });
+    annoncer(r.annonce, { texte: 'Rappel : ' + r.texte + (r.retard ? ' (c\'était pendant mon absence)' : '') + '.', gestes: reporter([r.texte]) });
   });
-  /* une concentration en cours au démarrage (la fenêtre rouverte) : il reste discret jusqu'à sa fin */
-  enConcentration().then(l => { if (l.some(r => r.quand > Date.now())) blue.discret(true); }, () => {});
+  /* le clic sur sa notification : Blue s'ouvre sur ce qu'elle annonce ; gardé, il le dit maintenant ; s'il l'a déjà
+     dit et que ce n'est plus la dernière chose dite (ou que la discussion a été effacée), il le redit, avec ses gestes */
+  B.sur('rappel:montrer', id => {
+    blue.ouvrir();
+    const a = ANNONCES.get(id); if (!a) return;
+    const fil = [...document.querySelectorAll('#blueIle .blue-rep')].map(x => x.textContent), dite = fil.some(x => x.startsWith(a.s.texte));
+    /* confiée il y a peu, pas encore dite : Blue la dit dès qu'il a fini (une minute au plus) */
+    if (a.etat === 'confiee' && !dite && Date.now() - a.t < 65000) return;
+    if (a.etat !== 'gardee' && fil.length && fil[fil.length - 1].startsWith(a.s.texte)) return;
+    a.etat = 'dite'; blue.dire(a.s.texte, a.s.gestes || null);
+  });
+  /* une concentration en cours au démarrage (la fenêtre rouverte) : il reste discret jusqu'à sa fin ; puis la page dit
+     qu'elle écoute, et le processus principal lui donne ce qui a sonné avant (un rappel manqué) */
+  enConcentration().then(l => { if (l.some(r => r.quand > Date.now())) blue.discret(true); }, () => {}).then(() => B.rappels.ecoute()).catch(() => {});
 })();

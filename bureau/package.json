@@ -25,6 +25,7 @@
       "main.cjs",
       "agenda.cjs",
       "ecran.cjs",
+      "garde.cjs",
       "pilote.cjs",
       "halo.html",
       "preload.cjs",

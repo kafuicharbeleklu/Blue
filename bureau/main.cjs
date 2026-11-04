@@ -15,10 +15,13 @@
      corbeille, jamais un effacement ; une modification garde l'ancienne
      version (versions/) ; lire : 200 Ko de texte au plus ;
    - les rappels : gardés dans rappels.json, une notification du système à
-     l'heure (même Blue caché), puis Blue le dit.
+     l'heure (même Blue caché), puis Blue le dit, quand la page écoute ; l'heure
+     est revue toutes les 30 s et au réveil de l'ordinateur ; un clic sur la
+     notification ouvre Blue sur ce rappel ;
    - l'agenda : les fichiers .ics de la configuration (« agenda »), ou ceux
      posés dans un dossier permis, lus ici (agenda.cjs) ; la page ne reçoit
-     que les événements d'une période (62 jours au plus) ;
+     que les événements d'une période (62 jours au plus) ; Blue prévient avant
+     chaque rendez-vous (« prevenir », en minutes) ;
    - les applications : seulement celles de la configuration (« applications »),
      lancées ici sans shell ; la page n'envoie que leur numéro et leur nom ;
    - le pilotage (Claude voit l'écran et agit, ecran.cjs et pilote.cjs) : une
@@ -30,20 +33,30 @@
      la page n'obtient aucune permission du navigateur et ne navigue nulle part ;
    - la page vient de son propre protocole (blue://bureau), qui ne sert que les
      fichiers de Blue (la page, le halo, blue.js, blue.css, les images) : sa
-     politique de sécurité n'admet aucun autre fichier du disque.
+     politique de sécurité n'admet aucun autre fichier du disque ;
+   - une erreur du système (un fichier ouvert ailleurs, un disque plein…) revient
+     à la page en une phrase en français qui dit quoi faire, avec le nom du
+     fichier, jamais son chemin (`dite`).
    La page montre une carte à cocher avant toute écriture.
 
    La configuration : blue.json dans le dossier des données de l'application
    (menu de l'icône, « Réglages… ») : racines, destinations ({ libelle, cible :
    une adresse ou une application, description, mots }), applications ({ nom,
    mots, lancer : ce que le système sait ouvrir, ou commande et arguments }),
-   agenda (des chemins de fichiers .ics), pilote ({ url : un service
-   compatible avec l'API de Claude, modele, effort }), raccourci, demarrage.
+   agenda (des chemins de fichiers .ics), prevenir (combien de minutes avant
+   un rendez-vous Blue prévient : 10 par défaut, 0 pour ne pas prévenir), pilote
+   ({ url : un service compatible avec l'API de Claude, modele, effort, budget :
+   les jetons d'une tâche, sur l'API de Claude elle-même, 20 000 au moins, prix :
+   { entree, sortie, lecture, ecriture, devise } par million de jetons, pour dire
+   ce qu'une tâche a coûté }), raccourci, demarrage.
    Pour les essais : BLUE_BUREAU_DONNEES (un autre dossier de données),
    BLUE_BUREAU_RACINES (des dossiers permis, séparés par des virgules),
    BLUE_BUREAU_ESSAI=1 (rien ne s'ouvre vraiment : c'est noté dans blueEtat ;
-   les entrées du pilotage sont notées aussi, sauf avec BLUE_BUREAU_PILOTE=reel). */
-const { app, BrowserWindow, screen, ipcMain, shell, Notification, Tray, Menu, globalShortcut, nativeImage, clipboard, protocol } = require('electron');
+   les entrées du pilotage sont notées aussi, sauf avec BLUE_BUREAU_PILOTE=reel ;
+   blueEtat.pilote.premierPlan simule l'application au premier plan),
+   et, en essai seulement, BLUE_BUREAU_HORLOGE (la période de la vérification de
+   l'heure, en millisecondes, 30 000 sinon). */
+const { app, BrowserWindow, screen, ipcMain, shell, Notification, Tray, Menu, globalShortcut, nativeImage, clipboard, protocol, powerMonitor } = require('electron');
 const path = require('path');
 const fs = require('fs');
 const os = require('os');
@@ -85,9 +98,18 @@ const servir = req => new Promise(ok => {
 });
 
 /* l'état, lisible par les essais (blueEtat) */
-const etat = global.blueEtat = { traverse: true, ouverts: [], lances: [], sonnes: [], raccourci: false, pilote: { taches: [], entrees: [], halo: false, arrets: [] } };
-/* en essai seulement : faire sonner un rappel tout de suite, sans attendre son heure */
-if (ESSAI) etat.declencher = id => { const r = rappels.find(x => x.id === id); if (r) { clearTimeout(minuteries.get(id)); sonner(r); } return !!r; };
+const etat = global.blueEtat = { traverse: true, ouverts: [], lances: [], sonnes: [], notifications: [], raccourci: false, pilote: { taches: [], entrees: [], halo: false, arrets: [], bilans: [] } };
+if (ESSAI) {
+  /* en essai seulement : faire sonner un rappel tout de suite, sans attendre son heure */
+  etat.declencher = id => { const r = rappels.find(x => x.id === id); if (r) { clearTimeout(minuteries.get(id)); sonner(r); } return !!r; };
+  /* cliquer une notification (la vraie, si le système en montre ; sinon ce que son clic ferait) */
+  etat.cliquer = id => { const x = NOTIFS.get(id); if (!x) return false; if (x.n) x.n.emit('click'); else x.clic(); return true; };
+  /* une veille : l'horloge avance de `ms` sans que les minuteurs de ces rappels ne passent (sous Linux et macOS, ils
+     ne comptent pas le temps où l'ordinateur dort) */
+  etat.dormir = (ids, ms) => { const l = rappels.filter(r => ids.includes(r.id)); l.forEach(r => { clearTimeout(minuteries.get(r.id)); minuteries.delete(r.id); r.quand -= ms; }); return l.length; };
+  /* la vérification de l'heure, tout de suite */
+  etat.verifier = () => aLHeure();
+}
 
 /* ---- la configuration ---- */
 const DONNEES = () => app.getPath('userData');
@@ -103,7 +125,7 @@ const APPLICATIONS = {
   linux: [['Calculatrice', 'calculatrice calculette', 'gnome-calculator'], ['Éditeur de texte', 'editeur', 'gnome-text-editor'], ['Gestionnaire de fichiers', 'explorateur gestionnaire', 'nautilus'], ['Firefox', 'firefox', 'firefox'], ['LibreOffice Writer', 'writer', 'libreoffice --writer'], ['LibreOffice Calc', 'tableur', 'libreoffice --calc']]
 };
 function config() {
-  const defaut = { racines: [app.getPath('documents')], destinations: [], applications: (APPLICATIONS[process.platform] || []).map(([nom, mots, lancer]) => ({ nom, mots, lancer })), agenda: [], raccourci: 'CommandOrControl+Alt+B', demarrage: false };
+  const defaut = { racines: [app.getPath('documents')], destinations: [], applications: (APPLICATIONS[process.platform] || []).map(([nom, mots, lancer]) => ({ nom, mots, lancer })), agenda: [], prevenir: 10, raccourci: 'CommandOrControl+Alt+B', demarrage: false };
   if (!fs.existsSync(F_CONFIG())) ecrireJson(F_CONFIG(), defaut);
   const c = Object.assign({}, defaut, lireJson(F_CONFIG(), {}));
   if (process.env.BLUE_BUREAU_RACINES) c.racines = process.env.BLUE_BUREAU_RACINES.split(',').map(x => x.trim()).filter(Boolean);
@@ -111,6 +133,9 @@ function config() {
   c.destinations = (Array.isArray(c.destinations) ? c.destinations : []).filter(d => d && d.libelle && d.cible).map(d => ({ libelle: String(d.libelle), cible: String(d.cible), description: d.description ? String(d.description) : '', mots: d.mots ? String(d.mots) : '' }));
   c.applications = (Array.isArray(c.applications) ? c.applications : []).filter(a => a && a.nom && (a.lancer || a.commande)).slice(0, 50).map(a => ({ nom: String(a.nom), mots: a.mots ? String(a.mots) : '', lancer: a.lancer ? String(a.lancer) : '', commande: a.commande ? String(a.commande) : '', arguments: Array.isArray(a.arguments) ? a.arguments.map(String) : [] }));
   c.agenda = (Array.isArray(c.agenda) ? c.agenda : c.agenda ? [c.agenda] : []).map(f => path.resolve(String(f).replace(/^~(?=$|[\\/])/, os.homedir()))).filter(f => /\.ics$/i.test(f)).slice(0, 10);
+  /* en minutes, de 0 (ne pas prévenir) à 240 ; false vaut 0 ; true, vide ou une valeur illisible, le défaut */
+  const p = c.prevenir === false ? 0 : c.prevenir === true || c.prevenir == null || c.prevenir === '' ? 10 : Math.round(+c.prevenir);
+  c.prevenir = Number.isFinite(p) && p >= 0 ? Math.min(240, p) : 10;
   return c;
 }
 
@@ -137,9 +162,12 @@ function creer() {
   /* aucune permission du navigateur : ni notification de page, ni micro, ni caméra, ni position */
   win.webContents.session.setPermissionRequestHandler((wc, permission, ok) => ok(false));
   win.webContents.session.setPermissionCheckHandler(() => false);
+  /* une page qui se recharge n'écoute plus : ce qui sonne attend qu'elle le redise (rappels:ecoute) */
+  win.webContents.on('did-start-loading', () => { ecoute = false; });
+  win.webContents.on('render-process-gone', () => { ecoute = false; });
   win.loadURL(PAGE);
   win.once('ready-to-show', () => win.showInactive());
-  win.on('closed', () => { win = null; });
+  win.on('closed', () => { win = null; ecoute = false; });
 }
 /* le curseur, lu ici (la fenêtre que les clics traversent ne le reçoit pas) */
 let dernier = '';
@@ -155,10 +183,52 @@ setInterval(() => {
 let souhait = true;
 ipcMain.on('traverser', (e, oui) => { if (!dePage(e)) return; souhait = !!oui; etat.traverse = souhait || !!(tache && !tache.enAccord); win.setIgnoreMouseEvents(etat.traverse); });
 
+/* ---- les erreurs dites simplement (I56) ----
+   Une erreur du système (son code, e.code de Node : ENOENT, EBUSY, EPERM…) devient une phrase en français qui dit ce
+   qu'il faut faire, avec le nom du fichier seul, jamais son chemin. Le code se perd en traversant le pont (seul le
+   message passe) : la traduction se fait donc ici, pour chaque demande de la page. Une phrase qui invite à réessayer
+   (« réessayez ») vaut un geste « Réessayer » sous la réponse (page.js). Le détail brut va à la console du processus
+   principal, et nulle part ailleurs. */
+const LECTURES = /^(fichiers:(lire|lister|chercher|dossiers|fouiller)|agenda:lire|config)$/;
+function phrase(e, lecture) {
+  const x = e.path ? '« ' + path.basename(String(e.path)) + ' »' : 'le fichier';
+  switch (e.code) {
+    case 'ENOENT': return /^spawn/.test(e.syscall || '') ? x + ' est introuvable sur ce poste' : x + ' n\'est plus là ; il a peut-être été renommé ou déplacé';
+    case 'EBUSY': return x + ' est ouvert dans une autre application ; fermez-la, puis réessayez';
+    /* sous Windows, un fichier verrouillé par une application (Excel, Word) ou en lecture seule ; ailleurs, un fichier verrouillé ou protégé */
+    case 'EPERM': return process.platform === 'win32' ? x + ' est ouvert dans une autre application, ou protégé ; fermez-la, puis réessayez' : x + ' est verrouillé ou protégé ; retirez sa protection, puis réessayez';
+    case 'EACCES': return 'je n\'ai pas le droit ' + (lecture ? 'de lire ' : 'd\'écrire ') + x + ' ; vérifiez ses droits et ceux de son dossier, puis réessayez';
+    case 'ENOSPC': return 'le disque est plein ; libérez de la place, puis réessayez';
+    case 'EDQUOT': return 'votre espace sur le disque est épuisé ; libérez de la place, puis réessayez';
+    case 'EEXIST': return (e.dest ? '« ' + path.basename(String(e.dest)) + ' »' : x) + ' existe déjà là';
+    case 'EROFS': return 'ce disque est en lecture seule ; rien ne peut s\'y écrire';
+    case 'ENAMETOOLONG': return 'le nom ou le chemin est trop long pour le système ; choisissez un nom plus court';
+    case 'EISDIR': return x + ' est un dossier, pas un fichier';
+    case 'ENOTDIR': return 'le chemin de ' + x + ' passe par un fichier, pas par un dossier';
+    case 'ENOTEMPTY': return 'le dossier ' + x + ' n\'est pas vide';
+    case 'EMFILE': case 'ENFILE': return 'trop de fichiers sont ouverts sur l\'ordinateur ; réessayez dans un instant';
+    case 'EAGAIN': case 'EWOULDBLOCK': case 'EINTR': return x + ' est occupé ; réessayez dans un instant';
+    case 'ETXTBSY': return x + ' sert à un programme en ce moment ; fermez-le, puis réessayez';
+    case 'EIO': case 'ENXIO': case 'ENODEV': return 'le disque où se trouve ' + x + ' ne répond pas ; vérifiez qu\'il est bien branché, puis réessayez';
+    case 'ETIMEDOUT': case 'EHOSTDOWN': case 'EHOSTUNREACH': case 'ENETDOWN': case 'ENETUNREACH': case 'ECONNRESET': case 'ECONNREFUSED': case 'ENOTCONN': case 'ESTALE':
+      return 'le partage réseau où se trouve ' + x + ' ne répond pas ; vérifiez la connexion, puis réessayez';
+    case 'ELOOP': return 'les liens de ' + x + ' tournent en rond';
+    case 'EFBIG': return x + ' est trop grand pour ce disque';
+    case 'ECANCELED': return 'l\'opération a été interrompue ; réessayez';
+    default: return 'le système a refusé cette opération sur ' + x + ' (' + e.code + ')';
+  }
+}
+/* un message sans code (une erreur d'Electron) : un chemin entre apostrophes n'y garde que son nom */
+const sansChemin = s => String(s).replace(/'((?:[A-Za-z]:)?[\\/][^']*)'/g, (m, p) => '« ' + path.basename(p) + ' »');
+function dite(err, canal) {
+  if (err && typeof err.code === 'string' && /^E[A-Z]+$/.test(err.code)) { console.warn('[Blue] ' + canal + ' : ' + (err.message || err.code)); return new Error(phrase(err, LECTURES.test(canal))); }
+  return new Error(sansChemin(err && err.message || err));
+}
+
 /* chaque demande doit venir de la page de Blue, dans sa fenêtre, de son cadre
-   principal : rien d'autre ne parle au processus principal */
+   principal : rien d'autre ne parle au processus principal ; ce qui échoue est dit simplement (`dite`) */
 const dePage = e => !!win && e.sender === win.webContents && e.senderFrame === win.webContents.mainFrame && String(e.senderFrame.url).split('#')[0] === PAGE;
-const repondre = (canal, fn) => ipcMain.handle(canal, (e, ...a) => { if (!dePage(e)) throw new Error('demande refusée'); return fn(e, ...a); });
+const repondre = (canal, fn) => ipcMain.handle(canal, async (e, ...a) => { if (!dePage(e)) throw new Error('demande refusée'); try { return await fn(e, ...a); } catch (err) { throw dite(err, canal); } });
 
 /* l'ancienne origine : la page venait de file://, et ce qu'elle gardait sur le poste (ses réglages, son journal, le son
    choisi, dans localStorage) y est resté ; une fenêtre cachée, sans pont, le lit une fois, et la page le reprend avant de
@@ -204,13 +274,18 @@ function ouvrirFichier(abs) {
   if (!st.isFile() || EXECUTABLE.test(abs) || (process.platform !== 'win32' && !path.extname(abs) && (st.mode & 0o111))) throw new Error('un programme ne s\'ouvre pas depuis Blue');
   return ouvrirCible(abs);
 }
-async function ouvrirCible(cible) {
+/* `nom` : ce que la phrase d'un échec en dit (le libellé d'une destination ; sinon le nom du fichier) ; l'erreur
+   d'Electron, en anglais et sans code, va à la console */
+async function ouvrirCible(cible, nom) {
   etat.ouverts.push(cible); if (ESSAI) return true;
-  if (/^https?:\/\//i.test(cible)) { await shell.openExternal(cible); return true; }
-  const r = await shell.openPath(cible); if (r) throw new Error(r); return true;
+  try {
+    if (/^https?:\/\//i.test(cible)) await shell.openExternal(cible);
+    else { const r = await shell.openPath(cible); if (r) throw new Error(r); }
+  } catch (e) { console.warn('[Blue] ouvrir : ' + (e && e.message || e)); throw new Error('le système n\'a pas su ouvrir ' + (nom || '« ' + path.basename(cible) + ' »') + ' ; aucune application ne lui est peut-être associée'); }
+  return true;
 }
 /* seulement une destination de la configuration */
-repondre('ouvrir', (e, cible) => { const d = config().destinations.find(x => x.cible === cible); if (!d) throw new Error('destination inconnue'); return ouvrirCible(d.cible); });
+repondre('ouvrir', (e, cible) => { const d = config().destinations.find(x => x.cible === cible); if (!d) throw new Error('destination inconnue'); return ouvrirCible(d.cible, '« ' + d.libelle + ' »'); });
 
 /* ---- les applications de la configuration ----
    lancées sans shell : sous Windows par Start-Process (qui trouve winword, excel…), sous macOS par « open -a », sous
@@ -242,9 +317,8 @@ function sourcesAgenda() {
   const l = []; c.racines.forEach(r => { try { fs.readdirSync(r).filter(n => /\.ics$/i.test(n)).slice(0, 10).forEach(n => l.push(path.join(r, n))); } catch (e) { } });
   return l.slice(0, 10);
 }
-repondre('agenda:lire', (e, de, a) => {
-  de = Number(de); a = Number(a);
-  if (!isFinite(de) || !isFinite(a) || a <= de || a - de > 62 * 864e5) throw new Error('période refusée');
+/* les événements de [de, a[, de tous les agendas, triés (la journée entière avant les heures du même instant) */
+function evenements(de, a) {
   const l = []; let lus = 0;
   for (const f of sourcesAgenda()) {
     try {
@@ -254,7 +328,13 @@ repondre('agenda:lire', (e, de, a) => {
       lus++; l.push(...agenda.entre(x.e, de, a));
     } catch (x) { }
   }
-  return { sources: lus, evenements: l.sort((x, y) => x.debut - y.debut || (y.journee - x.journee)).slice(0, 300) };
+  return { sources: lus, evenements: l.sort((x, y) => x.debut - y.debut || (y.journee - x.journee)) };
+}
+repondre('agenda:lire', (e, de, a) => {
+  de = Number(de); a = Number(a);
+  if (!isFinite(de) || !isFinite(a) || a <= de || a - de > 62 * 864e5) throw new Error('période refusée');
+  const r = evenements(de, a);
+  return { sources: r.sources, evenements: r.evenements.slice(0, 300) };
 });
 
 /* ---- le pilotage : Claude voit l'écran et agit ----
@@ -263,16 +343,22 @@ repondre('agenda:lire', (e, de, a) => {
    Blue et ce halo ne sont pas dans les captures (setContentProtection, sous Windows et macOS) ; la fenêtre de Blue
    laisse passer les clics et ne prend pas le clavier ; Échap, Ctrl+Alt+B, la souris bougée par la personne ou
    « Arrêter » l'arrêtent. Un accord demandé en route rend la main à la page le temps qu'elle réponde (2 minutes au
-   plus : sans réponse, c'est non). */
+   plus : sans réponse, c'est non). Les garde-fous (garde.cjs) passent par la même carte ; pour un collage, ils lisent le
+   presse-papiers ici, au moment de coller, et rien n'en part ; avant une action d'entrée, l'application qui la recevrait
+   (ecran.cjs la lit ; en essai, blueEtat.pilote.premierPlan la simule). À la fin, la page reçoit le compte de la tâche
+   (actions, captures parties vers Claude, jetons) et son prix, si blue.json le donne. */
 const { Ecran } = require('./ecran.cjs');
-const { piloter, cleDu } = require('./pilote.cjs');
+const { piloter, cleDu, prixDe, cout } = require('./pilote.cjs');
 const clePilote = () => cleDu(process.env, () => fs.readFileSync(path.join(os.homedir(), '.blue', 'pilote.cle'), 'utf8'));
-/* l'adresse du service : https, ou http seulement sur le poste (un relais local) */
+/* l'adresse du service : https, ou http seulement sur le poste (un relais local) ; le budget d'une tâche (pilote.cjs le
+   porte à 20 000 jetons au moins, et seulement sur l'API de Claude elle-même) ; le prix, s'il est donné */
 function reglagePilote() {
   const o = config().pilote && typeof config().pilote === 'object' ? config().pilote : {};
   let url = o.url ? String(o.url).trim().replace(/\/+$/, '') : '', permise = true;
   if (url) { try { const u = new URL(url); permise = u.protocol === 'https:' || (u.protocol === 'http:' && /^(127\.0\.0\.1|localhost|\[::1\])$/.test(u.hostname)); } catch (e) { permise = false; } }
-  return { url: url, permise: permise, modele: o.modele ? String(o.modele) : 'claude-opus-5-5', effort: /^(low|medium|high|xhigh|max)$/.test(o.effort) ? o.effort : 'medium' };
+  const budget = Math.round(+o.budget);
+  return { url: url, permise: permise, modele: o.modele ? String(o.modele) : 'claude-opus-5-5', effort: /^(low|medium|high|xhigh|max)$/.test(o.effort) ? o.effort : 'medium',
+    budget: typeof o.budget !== 'boolean' && Number.isFinite(budget) && budget > 0 ? budget : 0, prix: prixDe(o.prix) };
 }
 let tache = null;
 function haloPlein() {
@@ -320,6 +406,8 @@ repondre('pilote:lancer', async (e, texte) => {
   etat.pilote.taches.push(texte);
   t.ecran = new Ecran({
     noter: note ? c => etat.pilote.entrees.push(c) : null,
+    /* en essai : l'application au premier plan, simulée si blueEtat.pilote.premierPlan est posé ({ app, sous }) */
+    premier: ESSAI ? () => etat.pilote.premierPlan : null,
     /* un geste de la souris : il traverse Blue, et la reprise en main attend qu'il soit fini */
     avant: () => { t.repit = Date.now() + 10000; if (win) win.setIgnoreMouseEvents(true); },
     apres: p => { t.repit = Date.now() + 300; if (p) t.attendu = p; },
@@ -331,8 +419,10 @@ repondre('pilote:lancer', async (e, texte) => {
   try { globalShortcut.register('Escape', echap); } catch (x) { }
   try {
     const res = await piloter({
-      tache: texte, cle: cle, url: r.url, modele: r.modele, effort: r.effort, ecran: t.ecran, signal: t.ctrl.signal,
+      tache: texte, cle: cle, url: r.url, modele: r.modele, effort: r.effort, budget: r.budget, ecran: t.ecran, signal: t.ctrl.signal,
       progres: dirEtat,
+      /* ce que Claude collerait : la garde y cherche une adresse absente de la tâche */
+      presse: () => String(clipboard.readText() || ''),
       /* un accord : la page montre sa carte ; Blue reprend sa place le temps qu'elle réponde */
       accord: action => new Promise(ok => {
         const id = 'a' + (++t.n);
@@ -344,6 +434,10 @@ repondre('pilote:lancer', async (e, texte) => {
       })
     });
     if (res.fin === 'arrete') res.pourquoi = t.pourquoi || 'arreter';
+    /* ce que la tâche a coûté : son prix, seulement si blue.json le donne ; le compte reste lisible par les essais */
+    res.cout = cout(res.jetons, r.prix);
+    etat.pilote.bilans.push({ fin: res.fin, actions: res.actions, captures: res.captures, jetons: res.jetons, cout: res.cout });
+    if (etat.pilote.bilans.length > 50) etat.pilote.bilans.shift();
     return res;
   } finally {
     t.ecran.arreter(); tache = null;
@@ -469,7 +563,16 @@ repondre('fichiers:fouiller', (e, texte) => {
 });
 /* le presse-papiers (D8) : son texte, lu à la demande de la personne (4 000 caractères au plus) */
 repondre('presse:lire', () => { const t = String(clipboard.readText() || ''); return { texte: t.slice(0, 4000), coupe: t.length > 4000 }; });
-repondre('fichiers:supprimer', async (e, id) => { const abs = chemin(id); if (!fs.statSync(abs).isFile()) throw new Error('pas un fichier'); await shell.trashItem(abs); return true; });
+/* la corbeille : l'erreur d'Electron n'a pas de code ; sous Windows, un fichier ouvert dans une application ne la
+   rejoint pas, ailleurs un disque peut ne pas en avoir */
+repondre('fichiers:supprimer', async (e, id) => {
+  const abs = chemin(id); if (!fs.statSync(abs).isFile()) throw new Error('pas un fichier');
+  try { await shell.trashItem(abs); } catch (x) {
+    console.warn('[Blue] fichiers:supprimer : ' + (x && x.message || x));
+    throw new Error('je n\'ai pas pu mettre « ' + path.basename(abs) + ' » à la corbeille ; ' + (process.platform === 'win32' ? 's\'il est ouvert dans une autre application, fermez-la, puis réessayez' : 'ce disque n\'en a peut-être pas, ou le fichier est protégé'));
+  }
+  return true;
+});
 repondre('fichiers:ouvrir', (e, id) => ouvrirFichier(chemin(id)));
 /* un fichier déposé sur Blue : la personne l'a choisi, il s'ouvre avec son application */
 repondre('depot:ouvrir', (e, abs) => { if (typeof abs !== 'string' || !path.isAbsolute(abs)) throw new Error('fichier refusé'); return ouvrirFichier(abs); });
@@ -479,10 +582,17 @@ repondre('depot:ouvrir', (e, abs) => { if (typeof abs !== 'string' || !path.isAb
    après sa notification, il reste, pour la prochaine fois. Manqué pendant que
    l'ordinateur dormait, il sonne une fois en retard, puis reprend son rythme.
    La fin d'une concentration (D8) est un rappel aussi : `type` « concentration »,
-   `duree` en minutes (de 1 à 240), sans répétition. */
+   `duree` en minutes (de 1 à 240), sans répétition.
+   Ce qui sonne avant que la page écoute (au démarrage : un rappel manqué) attend
+   ici, et lui est donné quand elle le dit (rappels:ecoute, après Blue.monter).
+   Un minuteur ne compte pas le temps où l'ordinateur dort (sous Linux et macOS,
+   il sonnerait des heures en retard) : l'heure est revue toutes les 30 s et au
+   réveil (powerMonitor « resume »). Plusieurs rappels manqués d'un coup font une
+   seule notification et un seul signal (« Pendant votre absence : … »). */
 const F_RAPPELS = () => path.join(DONNEES(), 'rappels.json');
 let rappels = [];
 const minuteries = new Map();
+const HORLOGE = ESSAI && +process.env.BLUE_BUREAU_HORLOGE >= 500 ? +process.env.BLUE_BUREAU_HORLOGE : 30000;
 const repeteValide = x => !!x && Array.isArray(x.jours) && x.jours.length >= 1 && x.jours.length <= 7 && x.jours.every(j => Number.isInteger(j) && j >= 0 && j <= 6) && new Set(x.jours).size === x.jours.length && Number.isInteger(x.h) && x.h >= 0 && x.h < 24 && Number.isInteger(x.m) && x.m >= 0 && x.m < 60;
 /* la prochaine fois après `apres` : le premier des jours voulus, à l'heure dite (l'heure locale, changement d'heure compris) */
 function prochaine(x, apres) {
@@ -490,19 +600,98 @@ function prochaine(x, apres) {
   for (let i = 0; i < 9; i++) { if (x.jours.includes(d.getDay()) && d.getTime() > apres) return d.getTime(); d.setDate(d.getDate() + 1); d.setHours(x.h, x.m, 0, 0); }
   return null;
 }
+/* à son heure, la vérification de l'heure le fait sonner (avec ceux qu'elle trouve dus en même temps) */
 function planifier(r) {
   clearTimeout(minuteries.get(r.id));
   const d = Math.min(Math.max(0, r.quand - Date.now()), 2147483647);
-  minuteries.set(r.id, setTimeout(() => (r.quand - Date.now() > 1000 ? planifier(r) : sonner(r)), d));
+  minuteries.set(r.id, setTimeout(() => (r.quand - Date.now() > 1000 ? planifier(r) : aLHeure()), d));
+}
+/* ce qui va à la page attend qu'elle écoute (50 messages au plus) */
+let ecoute = false;
+const aDonner = [];
+function versPage(canal, d) {
+  if (win && ecoute) { win.webContents.send(canal, d); return; }
+  aDonner.push([canal, d]); if (aDonner.length > 50) aDonner.shift();
+}
+repondre('rappels:ecoute', () => { ecoute = true; aDonner.splice(0).forEach(([c, d]) => win.webContents.send(c, d)); return true; });
+/* la notification du système, gardée : sans référence, le ramasse-miettes l'emporte, et son clic avec ; le clic ouvre
+   Blue sur ce qu'elle annonce. Pendant un pilotage, l'écran part vers Claude dans les captures : elle ne dit pas ce
+   qu'elle annonce (`masquee`), Blue le dira. */
+const NOTIFS = new Map(); let nNotifs = 0;
+function notifier(corps, masquee) {
+  const id = 'n' + (++nNotifs), dit = String(tache && masquee ? masquee : corps).slice(0, 300);
+  const clic = () => { montrer(); versPage('rappel:montrer', id); };
+  let n = null;
+  if (Notification.isSupported()) { n = new Notification({ title: 'Blue', body: dit, silent: false }); n.on('click', clic); n.show(); }
+  NOTIFS.set(id, { n: n, clic: clic }); while (NOTIFS.size > 20) NOTIFS.delete(NOTIFS.keys().next().value);
+  etat.notifications.push({ id: id, corps: dit }); if (etat.notifications.length > 100) etat.notifications.shift();
+  return id;
+}
+const PENDANT_TACHE = ' : cliquez pour le voir (la tâche s\'arrêtera).';
+/* après sa notification, un rappel qui revient attend sa prochaine fois ; un autre est retiré */
+function avancer(r) {
+  clearTimeout(minuteries.get(r.id)); minuteries.delete(r.id);
+  if (r.repete) { r.quand = prochaine(r.repete, Math.max(Date.now(), r.quand) + 1000); planifier(r); }
+  else rappels = rappels.filter(x => x.id !== r.id);
+}
+/* ce qui reste à sonner, écrit après qu'un rappel a sonné ; un disque plein n'empêche pas sa notification (le rappel,
+   resté sur le disque, sonnera encore au prochain démarrage, en retard, plutôt que jamais) */
+function garderRappels() {
+  try { ecrireJson(F_RAPPELS(), rappels); } catch (e) { console.warn('[Blue] rappels.json : ' + (e && e.message || e)); }
 }
 function sonner(r) {
-  const retard = Date.now() - r.quand > 60000;
-  minuteries.delete(r.id);
-  if (r.repete) { r.quand = prochaine(r.repete, Math.max(Date.now(), r.quand) + 1000); ecrireJson(F_RAPPELS(), rappels); planifier(r); }
-  else { rappels = rappels.filter(x => x.id !== r.id); ecrireJson(F_RAPPELS(), rappels); }
-  etat.sonnes.push(r);
-  if (Notification.isSupported()) new Notification({ title: 'Blue', body: (retard ? '(en retard) ' : '') + r.texte, silent: false }).show();
-  if (win) win.webContents.send('rappel', Object.assign({ retard: retard }, r));
+  const retard = Date.now() - r.quand > 60000, sonne = Object.assign({}, r);
+  avancer(r); garderRappels();
+  etat.sonnes.push(sonne);
+  const annonce = notifier((retard ? '(en retard) ' : '') + sonne.texte, sonne.type === 'concentration' ? null : 'Un rappel' + PENDANT_TACHE);
+  versPage('rappel', Object.assign({ retard: retard, annonce: annonce }, sonne));
+}
+/* plusieurs rappels manqués : une notification, et Blue les dit en une fois */
+function sonnerEnsemble(l) {
+  const sonnes = l.map(r => Object.assign({}, r));
+  l.forEach(avancer); garderRappels();
+  etat.sonnes.push(...sonnes);
+  const annonce = notifier('Pendant votre absence : ' + sonnes.map(r => r.texte).join(' ; '), sonnes.length + ' rappels' + PENDANT_TACHE.replace(' le ', ' les '));
+  versPage('rappel', { type: 'absence', annonce: annonce, rappels: sonnes.map(r => ({ id: r.id, quand: r.quand, texte: r.texte })) });
+}
+/* l'heure revue (toutes les 30 s, au réveil, à l'heure d'un rappel) : ce qui est dû sonne, et ce qui est manqué depuis
+   plus d'une minute sonne ensemble s'il y en a plusieurs (la fin d'une concentration garde son message) ; puis
+   l'agenda prévient */
+function aLHeure() {
+  try {
+    const t = Date.now(), dus = rappels.filter(r => r.quand <= t + 1000).sort((a, b) => a.quand - b.quand);
+    const manques = dus.filter(r => r.type !== 'concentration' && t - r.quand > 60000), ensemble = manques.length > 1;
+    if (ensemble) sonnerEnsemble(manques);
+    dus.forEach(r => { if (!(ensemble && manques.includes(r))) sonner(r); });
+  } catch (e) { console.warn('[Blue] rappels :', e.message); }
+  try { prevenir(Date.now()); } catch (e) { console.warn('[Blue] agenda :', e.message); }
+}
+
+/* ---- l'agenda qui prévient ----
+   N minutes avant chaque rendez-vous (« prevenir » dans blue.json : 10 par défaut, 0 pour ne pas prévenir), sauf
+   une journée entière : une notification, et Blue le dit (un signal privé : rien ne part). Pendant une
+   concentration ou un pilotage, la page garde le signal jusqu'à la fin ; la notification part à l'heure. Chaque
+   rendez-vous n'est dit qu'une fois ; à l'ouverture ou au réveil, s'il n'a pas commencé, il l'est en retard. */
+const PREVENUS = new Map(); let prevenirT = 0;
+const hhmm = ms => { const d = new Date(ms); return String(d.getHours()).padStart(2, '0') + ':' + String(d.getMinutes()).padStart(2, '0'); };
+const minutes = n => n + ' minute' + (n > 1 ? 's' : '');
+function prevenir(t) {
+  clearTimeout(prevenirT); prevenirT = 0;
+  const n = config().prevenir; if (!n) return;
+  for (const [k, debut] of PREVENUS) if (debut < t - 864e5) PREVENUS.delete(k);
+  const dus = []; let suivant = Infinity;
+  for (const o of evenements(t, t + (n + 1) * 6e4).evenements) {
+    const k = o.titre + '|' + o.debut;
+    if (o.journee || o.debut <= t || PREVENUS.has(k)) continue;
+    const q = o.debut - n * 6e4;
+    if (q <= t + 1000) { PREVENUS.set(k, o.debut); dus.push(o); } else suivant = Math.min(suivant, q);
+  }
+  /* l'alerte de la minute qui vient, à son heure exacte (la vérification de l'heure ne passe que toutes les 30 s) */
+  if (suivant < Infinity) prevenirT = setTimeout(aLHeure, suivant - t);
+  if (!dus.length) return;
+  const m = minutes(Math.max(1, Math.round((dus[0].debut - t) / 6e4))), dans = 'Dans ' + m + ' : ';
+  const annonce = notifier(dans + dus.map(o => o.titre + ' à ' + hhmm(o.debut) + (o.lieu ? ', ' + o.lieu : '')).join(' ; '), (dus.length > 1 ? 'Des rendez-vous dans ' + m + PENDANT_TACHE.replace(' le ', ' les ') : 'Un rendez-vous dans ' + m + PENDANT_TACHE));
+  versPage('rappel', { type: 'agenda', annonce: annonce, texte: dans + dus.map(o => o.titre + ', à ' + hhmm(o.debut) + (o.lieu ? ' (' + o.lieu + ')' : '')).join(' ; ') + '.' });
 }
 repondre('rappels:programmer', (e, r) => {
   const texte = String(r && r.texte || '').trim(), repete = r && r.repete ? { jours: r.repete.jours, h: r.repete.h, m: r.repete.m } : null;
@@ -513,10 +702,11 @@ repondre('rappels:programmer', (e, r) => {
   const quand = repete ? prochaine(repete, Date.now()) : +(r && r.quand);
   if (!(quand > Date.now() - 5000 && quand < Date.now() + 366 * 864e5) || !texte || texte.length > 300) throw new Error('rappel refusé');
   const x = { id: Date.now().toString(36) + Math.random().toString(36).slice(2, 6), quand: quand, texte: texte }; if (repete) x.repete = repete; if (conc) { x.type = 'concentration'; x.duree = duree; }
-  rappels.push(x); ecrireJson(F_RAPPELS(), rappels); planifier(x); return x;
+  /* écrit d'abord : s'il ne l'est pas (un disque plein), il n'est pas gardé non plus, et « Réessayer » n'en fait pas deux */
+  const suite = rappels.concat([x]); ecrireJson(F_RAPPELS(), suite); rappels = suite; planifier(x); return x;
 });
 repondre('rappels:lister', () => rappels.slice().sort((a, b) => a.quand - b.quand));
-repondre('rappels:annuler', (e, id) => { const n = rappels.length; rappels = rappels.filter(x => x.id !== id); clearTimeout(minuteries.get(id)); minuteries.delete(id); ecrireJson(F_RAPPELS(), rappels); return n !== rappels.length; });
+repondre('rappels:annuler', (e, id) => { const reste = rappels.filter(x => x.id !== id); ecrireJson(F_RAPPELS(), reste); const n = rappels.length; rappels = reste; clearTimeout(minuteries.get(id)); minuteries.delete(id); return n !== rappels.length; });
 
 /* ---- au démarrage de la session ---- */
 function demarrage(oui) {
@@ -556,7 +746,11 @@ else {
     if (process.platform === 'darwin' && app.dock) app.dock.hide();
     /* Windows n'affiche les notifications que d'une application qui porte un identifiant */
     if (process.platform === 'win32') app.setAppUserModelId('fr.blue.bureau');
-    rappels = lireJson(F_RAPPELS(), []).filter(r => r && r.id && r.quand && r.texte && (!r.repete || repeteValide(r.repete))); rappels.forEach(planifier);
+    rappels = lireJson(F_RAPPELS(), []).filter(r => r && r.id && r.quand && r.texte && (!r.repete || repeteValide(r.repete)));
+    /* ce qui a sonné pendant que Blue était fermé sonne maintenant (ensemble, s'il y en a plusieurs) et attend la page */
+    aLHeure(); rappels.forEach(planifier);
+    setInterval(aLHeure, HORLOGE);
+    powerMonitor.on('resume', aLHeure);
     protocol.handle('blue', servir);
     creer();
     try { icone(); } catch (e) { }

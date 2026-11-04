@@ -3,7 +3,7 @@
    processus principal (main.cjs) vérifie chaque demande de son côté. */
 const { contextBridge, ipcRenderer, webUtils } = require('electron');
 const appel = (canal, ...a) => ipcRenderer.invoke(canal, ...a);
-const CANAUX = ['curseur', 'raccourci', 'rappel', 'nouvelle', 'pilote'];
+const CANAUX = ['curseur', 'raccourci', 'rappel', 'rappel:montrer', 'nouvelle', 'pilote'];
 
 contextBridge.exposeInMainWorld('bureau', {
   config: () => appel('config'),
@@ -33,7 +33,8 @@ contextBridge.exposeInMainWorld('bureau', {
     fouiller: texte => appel('fichiers:fouiller', texte),
     ouvrir: id => appel('fichiers:ouvrir', id)
   },
-  rappels: { programmer: r => appel('rappels:programmer', r), lister: () => appel('rappels:lister'), annuler: id => appel('rappels:annuler', id) },
+  /* `ecoute` : la page est prête à recevoir ce qui sonne (après Blue.monter) ; avant, le processus principal le garde */
+  rappels: { programmer: r => appel('rappels:programmer', r), lister: () => appel('rappels:lister'), annuler: id => appel('rappels:annuler', id), ecoute: () => appel('rappels:ecoute') },
   presse: { lire: () => appel('presse:lire') },
   /* un fichier déposé : son chemin, lu ici, puis ouvert avec son application */
   deposer: fichier => appel('depot:ouvrir', webUtils.getPathForFile(fichier)),
