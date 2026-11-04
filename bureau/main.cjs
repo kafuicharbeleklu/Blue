@@ -634,9 +634,14 @@ function avancer(r) {
   if (r.repete) { r.quand = prochaine(r.repete, Math.max(Date.now(), r.quand) + 1000); planifier(r); }
   else rappels = rappels.filter(x => x.id !== r.id);
 }
+/* ce qui reste à sonner, écrit après qu'un rappel a sonné ; un disque plein n'empêche pas sa notification (le rappel,
+   resté sur le disque, sonnera encore au prochain démarrage, en retard, plutôt que jamais) */
+function garderRappels() {
+  try { ecrireJson(F_RAPPELS(), rappels); } catch (e) { console.warn('[Blue] rappels.json : ' + (e && e.message || e)); }
+}
 function sonner(r) {
   const retard = Date.now() - r.quand > 60000, sonne = Object.assign({}, r);
-  avancer(r); ecrireJson(F_RAPPELS(), rappels);
+  avancer(r); garderRappels();
   etat.sonnes.push(sonne);
   const annonce = notifier((retard ? '(en retard) ' : '') + sonne.texte, sonne.type === 'concentration' ? null : 'Un rappel' + PENDANT_TACHE);
   versPage('rappel', Object.assign({ retard: retard, annonce: annonce }, sonne));
@@ -644,7 +649,7 @@ function sonner(r) {
 /* plusieurs rappels manqués : une notification, et Blue les dit en une fois */
 function sonnerEnsemble(l) {
   const sonnes = l.map(r => Object.assign({}, r));
-  l.forEach(avancer); ecrireJson(F_RAPPELS(), rappels);
+  l.forEach(avancer); garderRappels();
   etat.sonnes.push(...sonnes);
   const annonce = notifier('Pendant votre absence : ' + sonnes.map(r => r.texte).join(' ; '), sonnes.length + ' rappels' + PENDANT_TACHE.replace(' le ', ' les '));
   versPage('rappel', { type: 'absence', annonce: annonce, rappels: sonnes.map(r => ({ id: r.id, quand: r.quand, texte: r.texte })) });

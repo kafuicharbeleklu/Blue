@@ -11,10 +11,11 @@
      pour cette fois : le même raccourci, plus tard, le redemande ;
    - une adresse web ou de courriel absente de la tâche (la phrase de la
      personne), dans un texte à taper, ou à coller (le presse-papiers que le
-     processus principal lit, sur le poste, au moment de coller). Un accord
-     par adresse et par tâche : un site pour une adresse web (sans « www. »),
-     l'adresse entière pour un courriel. Une adresse que la personne a lue
-     dans une carte d'accord acceptée (demander_accord) compte comme accordée ;
+     processus principal lit, sur le poste, au moment de coller ; la carte le
+     montre, l'erreur que reçoit Claude ne le cite pas). Un accord par adresse
+     et par tâche : un site pour une adresse web (sans « www. »), l'adresse
+     entière pour un courriel. Une adresse que la personne a lue dans une carte
+     d'accord acceptée (demander_accord) compte comme accordée ;
    - une action d'entrée (un clic, un glisser, un défilement, une frappe, une
      touche) qui irait à une application d'une liste fermée par système : les
      terminaux, les gestionnaires de mots de passe, les réglages du système et
@@ -302,17 +303,21 @@ function nouvelleGarde(op) {
   const plateforme = op.plateforme || process.platform;
   const connues = new Set(adresses(op.tache).map(x => x.cle)), accordees = new Set(), refusees = new Set();
   let champ = '';
-  /* ce qu'un texte écrit dans le champ demande : rien, un refus (une adresse déjà refusée), ou une carte */
+  /* ce qu'un texte écrit dans le champ demande : rien, un refus (une adresse déjà refusée), ou une carte. Coller, c'est
+     le presse-papiers, que Claude n'a peut-être jamais vu : la carte le montre à la personne, mais l'erreur que reçoit
+     Claude ne cite pas ce qu'il contient (rien n'en part) */
   function texte(plein, verbe, suite) {
-    const l = adresses(plein), deja = l.find(x => refusees.has(x.cle));
-    if (deja) return { champ: suite, refus: 'Non jouée : la personne a déjà refusé ' + lesAdresses([deja]) + ' dans cette tâche. Continue sans, ou termine en le disant.' };
+    const l = adresses(plein), deja = l.find(x => refusees.has(x.cle)), colle = verbe === 'coller';
+    if (deja) return { champ: suite, refus: colle ? 'Non jouée : le presse-papiers contient une adresse que la personne a déjà refusée dans cette tâche. Ne le colle pas : continue sans, ou termine en le disant.'
+      : 'Non jouée : la personne a déjà refusé ' + lesAdresses([deja]) + ' dans cette tâche. Continue sans, ou termine en le disant.' };
     const nouvelles = l.filter(x => !connues.has(x.cle) && !accordees.has(x.cle));
     if (!nouvelles.length) return { champ: suite };
     const une = nouvelles.length === 1;
     return { champ: suite, demande: {
       cles: nouvelles.map(x => x.cle), garder: true,
       action: verbe + ' ' + lesAdresses(nouvelles) + (une ? ', qui n\'est pas dans votre tâche' : ', qui ne sont pas dans votre tâche'),
-      erreur: 'Non jouée : la personne refuse que tu ' + (verbe === 'coller' ? 'colles ' : 'tapes ') + lesAdresses(nouvelles) + (une ? ', absente' : ', absentes') + ' de sa tâche. N\'écris pas ' + (une ? 'cette adresse' : 'ces adresses') + ' dans cette tâche : continue sans, ou termine en le disant.'
+      erreur: colle ? 'Non jouée : la personne refuse que tu colles le presse-papiers, qui contient ' + (une ? 'une adresse absente' : 'des adresses absentes') + ' de sa tâche. Ne le colle pas dans cette tâche : continue sans, ou termine en le disant.'
+        : 'Non jouée : la personne refuse que tu tapes ' + lesAdresses(nouvelles) + (une ? ', absente' : ', absentes') + ' de sa tâche. N\'écris pas ' + (une ? 'cette adresse' : 'ces adresses') + ' dans cette tâche : continue sans, ou termine en le disant.'
     } };
   }
   /* le champ après un texte écrit : ce qui suit la dernière Entrée ou tabulation, ses 1 000 derniers caractères */

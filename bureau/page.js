@@ -873,11 +873,13 @@
   /* l'heure d'un rappel manqué : « à 09:00 », « hier à 18:00 », « lundi 2 novembre à 18:00 » */
   const manque = ms => (minuit(0, ms) === minuit(0) ? '' : minuit(0, ms) === minuit(-1) ? 'hier ' : dateLisible(ms) + ' ') + 'à ' + hhmm(ms);
   B.sur('rappel', r => {
-    /* la fin d'une concentration : il félicite d'abord, puis viennent les signaux gardés pendant qu'il était discret
-       (pendant un pilotage, il attend la fin de la tâche) */
+    /* la fin d'une concentration : il félicite d'abord, puis viennent les signaux gardés pendant qu'il était discret.
+       Pendant un pilotage, les félicitations sont gardées avec le reste jusqu'à la fin de la tâche : confiées à Blue,
+       elles viendraient au milieu, dès qu'une carte d'accord le fait sortir */
     if (r.type === CONC) {
-      blue.signaler({ texte: 'Bravo : ' + enMinutes(r.duree) + ' de concentration' + (r.retard ? ' (finie pendant mon absence)' : '') + '. Une petite pause ?', gestes: [{ libelle: 'Encore ' + enMinutes(r.duree), demander: 'Concentre-moi ' + r.duree + ' minutes' }], ton: 'ok', devant: true });
-      if (!PILOTE) { blue.discret(false); relacher(); }
+      const bravo = { texte: 'Bravo : ' + enMinutes(r.duree) + ' de concentration' + (r.retard ? ' (finie pendant mon absence)' : '') + '. Une petite pause ?', gestes: [['Encore ' + enMinutes(r.duree), null, null, 'Concentre-moi ' + r.duree + ' minutes']], ton: 'ok', devant: true };
+      if (PILOTE) return annoncer(r.annonce, bravo);
+      blue.signaler(bravo); blue.discret(false); relacher();
       return;
     }
     if (r.type === 'agenda') return annoncer(r.annonce, { texte: r.texte });
