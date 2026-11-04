@@ -174,6 +174,24 @@
     const cle = n => C.cle + '.' + n;
     const peut = d => !d || !C.peut || !!C.peut(d);
     const journal = (k, x) => { try { if (C.journal) C.journal(k, x); } catch (e) { } };
+    /* Ce que Blue fait, l'hôte le sait (I8) : un événement nommé sur le
+       document (blue:carte, blue:applique, blue:annule, blue:plan, blue:ia,
+       blue:accord, blue:signal, blue:refus), au contenu fixé et versionné
+       (`v` : 1 ; `t` : son heure, en millisecondes), pour que l'hôte trace qui
+       a confirmé quoi et quand, et ce qui est parti vers l'IA. Le crochet
+       `journal(type, detail)` de l'hôte reçoit le même objet, figé, sous le
+       nom de l'événement. Il porte des noms d'outils, des identifiants, des
+       issues, des durées et des comptes : jamais le texte de la personne, un
+       texte de réponse, ni ce qu'un outil a lu. */
+    const geler = o => { if (o && typeof o === 'object' && !Object.isFrozen(o)) { Object.keys(o).forEach(k => geler(o[k])); Object.freeze(o); } return o; };
+    const emettre = (type, d) => {
+      const detail = geler(Object.assign({ v: 1, t: Date.now() }, d));
+      try { document.dispatchEvent(new CustomEvent('blue:' + type, { detail: detail })); } catch (e) { }
+      journal('blue:' + type, detail);
+    };
+    /* l'identifiant d'une ligne de carte, tel que l'outil l'a donné : un texte (200 caractères au plus) ou un nombre ;
+       toute autre valeur (un objet, qui pourrait porter ce que l'outil a lu) devient null */
+    const ident = x => typeof x === 'number' && isFinite(x) ? x : typeof x === 'string' ? x.slice(0, 200) : null;
     /* ce que Blue pose sur la page hors de son île (écouteurs du document et de
        la fenêtre, minuteries répétées) est noté pour que `detruire()` l'enlève */
     const NETTOYER = []; let DETRUIT = false;
@@ -1584,7 +1602,7 @@
     const e = island.engine; e.emote('surprised'); island.face = performance.now() + 2600; island.reveiller();
   });
   /* ---- Blue proactif (D7) ----
-     L'hôte signale un événement (`blue.signaler({ texte, gestes, prive, ton })`) :
+     L'hôte signale un événement (`blue.signaler({ texte, gestes, prive, ton, id })`) :
      Blue sort, sonne si la personne a activé les sons, et le dit, avec des
      gestes qu'elle choisit (`{ libelle, url }` un écran, `{ libelle, demander }`
      une demande à lui faire, qui passe par ses outils et leurs cartes) ; il ne
@@ -1593,8 +1611,11 @@
      occupée (elle tape, dans la page ou dans son champ, choisit quoi faire d'un
      fichier, le personnalise) ou s'il agit, il attend une minute au plus. Un
      signal est privé par défaut (des données de l'hôte) : il ne part pas vers
-     l'IA avec les échanges. */
-  const SIGNAUX = []; let signalT = 0;
+     l'IA avec les échanges. Pour l'hôte (I8), `blue:signal` dit qu'il est
+     montré (son numéro dans la page, l'`id` que l'hôte lui a donné, le nombre
+     de gestes), puis le geste choisi (son rang, et s'il mène à un écran ou
+     pose une demande) : jamais son texte ni le libellé d'un geste. */
+  const SIGNAUX = []; let signalT = 0, nSignaux = 0;
   const aLaParole = () => { const e = island.engine; return DISCRET || FSM.state === 'coucou' || e.parle || e.state === 'thinking' || R.send.classList.contains('arret') || (island.mode === 'expanded' && island.view === 'uploading'); };
   const occupee = () => {
     const a = document.activeElement;
@@ -1604,15 +1625,18 @@
     o = typeof o === 'string' ? { texte: o } : (o || {}); const texte = String(o.texte || '').trim(); if (!texte || DETRUIT) return false;
     const gestes = (Array.isArray(o.gestes) ? o.gestes : []).map(g => Array.isArray(g) ? g : g && [g.libelle, g.url || null, null, g.demander || null]).filter(g => g && g[0]);
     /* `devant` : il passe avant ceux qui attendent (la fin d'une concentration, avant ce qu'elle a gardé) */
-    SIGNAUX[o.devant ? 'unshift' : 'push']({ texte: texte.slice(0, 600), gestes: gestes, prive: o.prive !== false, ton: o.ton || null, t: Date.now() });
+    SIGNAUX[o.devant ? 'unshift' : 'push']({ texte: texte.slice(0, 600), gestes: gestes, prive: o.prive !== false, ton: o.ton || null, t: Date.now(), id: o.id == null ? null : String(o.id).slice(0, 100) });
     if (!signalT) livrer(); return true;
   }
   function livrer() {
     clearTimeout(signalT); signalT = 0;
     if (!SIGNAUX.length || DETRUIT) return;
     if (aLaParole() || (occupee() && Date.now() - SIGNAUX[0].t < 60000)) { signalT = setTimeout(livrer, 1000); return; }
-    const s = SIGNAUX.shift(); sonner(); island.expand('prompt');
-    repondre(s.texte, s.gestes.length ? s.gestes : null, null, 200, s.prive, s.ton || (/\?\s*$/.test(s.texte) ? 'question' : 'neutre'));
+    const s = SIGNAUX.shift(), n = ++nSignaux; sonner(); island.expand('prompt');
+    /* chaque geste garde de quel signal il vient (son huitième élément), même après un rechargement */
+    const gestes = s.gestes.map((g, i) => { const c = g.slice(0, 7); c[7] = { signal: n, id: s.id, geste: i }; return c; });
+    emettre('signal', { etape: 'montre', signal: n, id: s.id, gestes: gestes.length, prive: s.prive });
+    repondre(s.texte, gestes.length ? gestes : null, null, 200, s.prive, s.ton || (/\?\s*$/.test(s.texte) ? 'question' : 'neutre'));
     if (SIGNAUX.length) signalT = setTimeout(livrer, 2500);
   }
   NETTOYER.push(() => clearTimeout(signalT));
@@ -1703,7 +1727,7 @@
      [libellé, null, null, null, texte] pose le texte dans le champ, sans l'envoyer, comme une amorce (un
      exemple de « que sais-tu faire ? », I52) : ces exemples se rangent côte à côte ;
      [libellé, null, null, null, null, question, privée] la repose (« Réessayer », I56) : privée, elle repart
-     privée */
+     privée ; le huitième élément, { signal, id, geste }, dit de quel signal de l'hôte vient un geste (I8) */
   function poserGestes(r, gestes) {
     let exemples = null;
     (gestes || []).forEach(g => {
@@ -1715,6 +1739,7 @@
       }
       b.textContent = g[0] + ' ›'; if (g[1]) b.dataset.href = g[1]; if (g[2]) b.dataset.q = g[2]; if (g[3]) b.dataset.demander = g[3];
       if (g[5]) { b.dataset.reessayer = g[5]; if (g[6]) b.dataset.prive = '1'; }
+      if (g[7] && typeof g[7] === 'object') { b.dataset.signal = String(g[7].signal); b.dataset.geste = String(g[7].geste); if (g[7].id != null) b.dataset.signalId = String(g[7].id); }
       r.appendChild(b);
     });
   }
@@ -1806,6 +1831,8 @@
      cartes), un exemple à poser dans le champ (la personne l'envoie, ou le complète), ou une question à reposer */
   R.log.addEventListener('click', e => {
     const b = e.target.closest('.blue-go'); if (!b || b.dataset.choix) return;
+    /* le geste d'un signal de l'hôte : son rang et ce qu'il fait, jamais son libellé (I8) */
+    if (b.dataset.signal) emettre('signal', { etape: 'geste', signal: +b.dataset.signal, id: b.dataset.signalId == null ? null : b.dataset.signalId, rang: +b.dataset.geste, quoi: b.dataset.href ? 'ecran' : b.dataset.demander ? 'demande' : b.dataset.q ? 'cherche' : null });
     if (b.dataset.href) aller(b.dataset.href); else if (b.dataset.q) chercher(b.dataset.q);
     else if (b.dataset.demander) { island.expand('prompt'); R.input.value = b.dataset.demander; R.form.requestSubmit(); }
     else if (b.dataset.poser) { FSM.userInteracted(); island.expand('prompt'); R.input.value = b.dataset.poser; R.input.focus(); }
@@ -1962,6 +1989,8 @@
     try { if (localStorage.getItem(cle('ia.accord')) === '1') return true; } catch (e) { }
     const ok = !!(await confirmer({ surtitre: T.accordSurtitre, titre: T.accordTitre, corps: T.accordCorps, ok: T.accordOk, annuler: T.accordNon }));
     if (ok) { try { localStorage.setItem(cle('ia.accord'), '1'); } catch (e) { } journal('ia', 'accord donné pour ' + C.nom); }
+    /* la réponse de la personne, pour l'hôte (I8) ; l'accord que l'hôte tient lui-même (`ia.accord`), il le sait déjà */
+    emettre('accord', { issue: ok ? 'donne' : 'refuse', service: (C.ia && C.ia.nom) || null });
     return ok;
   }
   /* Avec l'IA, Blue discute : le modèle répond en texte, dans son rôle, sans
@@ -2170,18 +2199,24 @@
   /* la proposition du modèle, vérifiée : un outil de la liste, permis, et des
      arguments pris dans ce qui est permis ; sinon rien. Un texte proposé est
      démasqué ici, sur le poste : `executer` reçoit les vraies valeurs (un
-     rappel, une ligne ajoutée ne gardent pas « FICHIER_1 »). */
-  function valider(prop, decrits, table) {
-    if (!prop || typeof prop !== 'object') return null;
-    const o = decrits.find(x => plat(x.nom).trim() === plat(String(prop.nom || '')).trim()); if (!o) return null;
+     rappel, une ligne ajoutée ne gardent pas « FICHIER_1 »). Un refus remplit
+     `refus` (le premier seulement, pour l'hôte, I8) : sa raison (forme, outil :
+     inconnu ou que le rôle n'a pas, manquant, codes, liste, texte, type),
+     l'outil s'il est de la liste et le paramètre en cause ; jamais ce que le
+     modèle a proposé (un nom d'outil inconnu est son texte). */
+  function valider(prop, decrits, table, refus) {
+    let o = null;
+    const non = (raison, parametre) => { if (refus && !refus.raison) Object.assign(refus, { raison: raison, outil: o ? o.nom : null, parametre: parametre || null }); return null; };
+    if (!prop || typeof prop !== 'object') return non('forme');
+    o = decrits.find(x => plat(x.nom).trim() === plat(String(prop.nom || '')).trim()) || null; if (!o) return non('outil');
     const P = o.modele.parametres || {}, A = prop.arguments && typeof prop.arguments === 'object' ? prop.arguments : {}, args = {};
     for (const k of Object.keys(P)) {
       const d = P[k] || {}, v = A[k];
-      if (v == null || v === '' || (Array.isArray(v) && !v.length)) { if (d.facultatif) continue; return null; }
-      if (d.type === 'codes') { const l = (Array.isArray(v) ? v : [v]).map(x => table.get(String(x).trim())); if (l.some(x => !x)) return null; args[k] = [...new Set(l.map(x => x.vrai))]; }
-      else if (d.type === 'liste') { const x = (d.valeurs || []).find(w => plat(w).trim() === plat(String(v)).trim()); if (x == null) return null; args[k] = x; }
-      else if (d.type === 'texte') { if (typeof v !== 'string' || v.length > 200) return null; args[k] = demasquer(v, table); }
-      else return null;
+      if (v == null || v === '' || (Array.isArray(v) && !v.length)) { if (d.facultatif) continue; return non('manquant', k); }
+      if (d.type === 'codes') { const l = (Array.isArray(v) ? v : [v]).map(x => table.get(String(x).trim())); if (l.some(x => !x)) return non('codes', k); args[k] = [...new Set(l.map(x => x.vrai))]; }
+      else if (d.type === 'liste') { const x = (d.valeurs || []).find(w => plat(w).trim() === plat(String(v)).trim()); if (x == null) return non('liste', k); args[k] = x; }
+      else if (d.type === 'texte') { if (typeof v !== 'string' || v.length > 200) return non('texte', k); args[k] = demasquer(v, table); }
+      else return non('type', k);
     }
     return { o: o, args: args };
   }
@@ -2217,15 +2252,19 @@
     if (!(await iaPrete())) throw definitive(T.sansIA);
     if (C.ia.accord && !(await C.ia.accord())) throw definitive(T.sansAccord);
     const masque = masqueur({ hote: false }), donnee = await masque(String(texte || '').slice(0, 4000));
+    const messages = [
+      { role: 'system', content: EXPLIQUER.replace(/\{nom\}/g, C.nom).replace(/\{application\}/g, C.application).replace(/\{consigne\}/g, () => String(consigne || 'l\'expliquer simplement')) + (masque.table.size ? CONSIGNE_ETIQUETTES : '') },
+      { role: 'user', content: '<texte>\n' + horsCadre(donnee) + '\n</texte>' }
+    ];
     const tour = TOUR, envoi = ENVOI = new AbortController(); penser(true);
+    /* pour l'hôte : l'appel part par la porte de l'explication, puis son issue (I8) */
+    const appel = partir('explication', messages, masque.table); let revenuDit = false;
     try {
-      const r = await borne(C.ia.appeler([
-        { role: 'system', content: EXPLIQUER.replace(/\{nom\}/g, C.nom).replace(/\{application\}/g, C.application).replace(/\{consigne\}/g, () => String(consigne || 'l\'expliquer simplement')) + (masque.table.size ? CONSIGNE_ETIQUETTES : '') },
-        { role: 'user', content: '<texte>\n' + horsCadre(donnee) + '\n</texte>' }
-      ], { json: false, quoi: C.nom + ' · explication', signal: envoi.signal }), C.delaiIA);
+      const r = await borne(C.ia.appeler(messages, { json: false, quoi: C.nom + ' · explication', signal: envoi.signal }), C.delaiIA);
+      revenuDit = true; revenu(appel, null, tour !== TOUR);
       const t = typeof r === 'string' ? r : r && typeof r.reponse === 'string' ? r.reponse : '';
       return borneTexte(masque.demasquer(sansChiffres(t.split(CADRATIN).map(x => x.trim()).join(', ').replace(/\*+/g, ''))), 900);
-    } catch (err) { envoi.abort(); if (err && typeof err === 'object' && Object.isExtensible(err) && !REESSAYABLE.has(raisonIA(err))) err.reessayer = false; throw err; }
+    } catch (err) { if (!revenuDit) revenu(appel, err, tour !== TOUR); envoi.abort(); if (err && typeof err === 'object' && Object.isExtensible(err) && !REESSAYABLE.has(raisonIA(err))) err.reessayer = false; throw err; }
     finally { if (ENVOI === envoi) ENVOI = null; if (tour === TOUR) penser(false); }
   }
 
@@ -2252,6 +2291,30 @@
     return s === 401 ? 'cle' : s === 403 || s === 404 ? 'reglage' : s === 413 ? 'longue' : s === 429 ? 'quota' : s >= 500 && s < 600 ? 'panne' : '';
   }
 
+  /* Ce qui part vers le modèle, pour l'hôte (I8) : `blue:ia` dit qu'un appel
+     part (son numéro dans la page, la porte : discussion ou explication, le
+     service, la taille de chaque message en caractères, le nombre
+     d'étiquettes par type, et pour la discussion le nombre d'échanges
+     joints), puis son issue, avec sa durée : `repondu`, `echoue` (sa raison :
+     quota, cle, panne, injoignable, reglage, longue ou inconnue, et le code
+     HTTP), `delai` ou `arrete` (« Arrêter », « Nouvelle discussion », un
+     autre geste qui a repris la parole : la réponse ne sert plus). Jamais le
+     texte d'un message, masqué ou non, ni celui de la réponse. */
+  let nAppels = 0;
+  function partir(porte, messages, table, plus) {
+    const tailles = {}, etiquettes = {};
+    messages.forEach(m => { const k = m.role === 'system' ? 'systeme' : 'utilisateur'; tailles[k] = (tailles[k] || 0) + String(m.content).length; });
+    [...table.keys()].forEach(k => { const ty = k.replace(/_\d+$/, ''); etiquettes[ty] = (etiquettes[ty] || 0) + 1; });
+    const appel = { n: ++nAppels, porte: porte, t0: performance.now() };
+    emettre('ia', Object.assign({ etape: 'parti', appel: appel.n, porte: porte, service: (C.ia && C.ia.nom) || null, tailles: tailles, etiquettes: etiquettes }, plus || {}));
+    return appel;
+  }
+  function revenu(appel, err, arrete) {
+    const raison = err && !arrete ? raisonIA(err) : '';
+    const etape = arrete ? 'arrete' : !err ? 'repondu' : raison === 'lente' ? 'delai' : 'echoue';
+    emettre('ia', Object.assign({ etape: etape, appel: appel.n, porte: appel.porte, duree: Math.round(performance.now() - appel.t0) }, etape === 'echoue' ? { raison: raison || 'inconnue', statut: +err.statut || null } : {}));
+  }
+
   async function guider(t, tour, q) {
     const vivant = () => tour === TOUR;
     /* la seule porte vers le modèle : une question marquée privée ne la passe pas */
@@ -2267,36 +2330,45 @@
        panne reste sur le poste) : elle repart telle qu'elle était partie */
     const hist = JOURNAL.filter(e => !e.p); while (hist.length && hist[hist.length - 1].k === 'u' && hist[hist.length - 1].t === t) hist.pop();
     /* la demande et les échanges partent masqués */
-    const masque = masqueur(), demande = await masque(t.slice(0, 400));
-    const avant = (await Promise.all(hist.slice(-6).map(async e => (e.k === 'u' ? INVITE.utilisateur : C.nom + ' : ') + await masque(e.t)))).join('\n');
+    const masque = masqueur(), demande = await masque(t.slice(0, 400)), joints = hist.slice(-6);
+    const avant = (await Promise.all(joints.map(async e => (e.k === 'u' ? INVITE.utilisateur : C.nom + ' : ') + await masque(e.t)))).join('\n');
     /* le droit de l'outil ferme aussi sa porte du modèle ; `modele.droit` en demande un de plus pour elle */
     const decrits = DECRITS.filter(o => peut(o.droit) && peut(o.modele.droit));
     const systeme = ((C.ia && C.ia.systeme) || SYSTEME).replace(/\{nom\}/g, C.nom).replace(/\{application\}/g, C.application) + (decrits.length ? CONSIGNE_OUTILS : masque.table.size ? CONSIGNE_ETIQUETTES : '');
     const I = INVITE;
+    const messages = [
+      { role: 'system', content: systeme },
+      { role: 'user', content: I.destinations + '\n<destinations>\n' + liste + '\n</destinations>' + (extraits.length ? '\n\n' + I.aide + '\n<aide>\n' + extraits.join('\n') + '\n</aide>' : '') + (decrits.length ? '\n\n' + I.outils + '\n<outils>\n' + decrits.map(descriptionOutil).join('\n') + '\n</outils>' : '') + (avant ? '\n\n' + I.echanges + '\n<echanges>\n' + avant + '\n</echanges>' : '') + '\n\n' + I.demande + '\n<demande>' + demande + '</demande>' }
+    ];
     if (!vivant()) return;
     let r = null, erreur = null;
     const envoi = ENVOI = new AbortController();
     /* elle part, sans être privée : « Réessayer » pourra la reposer au modèle, telle qu'elle est partie */
     if (q) q.parti = true;
+    /* pour l'hôte : l'appel part par la porte de la discussion, puis son issue (I8) */
+    const appel = partir('discussion', messages, masque.table, { echanges: joints.length });
     try {
-      r = await borne(C.ia.appeler([
-        { role: 'system', content: systeme },
-        { role: 'user', content: I.destinations + '\n<destinations>\n' + liste + '\n</destinations>' + (extraits.length ? '\n\n' + I.aide + '\n<aide>\n' + extraits.join('\n') + '\n</aide>' : '') + (decrits.length ? '\n\n' + I.outils + '\n<outils>\n' + decrits.map(descriptionOutil).join('\n') + '\n</outils>' : '') + (avant ? '\n\n' + I.echanges + '\n<echanges>\n' + avant + '\n</echanges>' : '') + '\n\n' + I.demande + '\n<demande>' + demande + '</demande>' }
-      ], { json: true, quoi: C.nom + ' · discussion', signal: envoi.signal }), C.delaiIA);
+      r = await borne(C.ia.appeler(messages, { json: true, quoi: C.nom + ' · discussion', signal: envoi.signal }), C.delaiIA);
     } catch (err) { erreur = err; envoi.abort(); }
     if (ENVOI === envoi) ENVOI = null;
+    revenu(appel, erreur, !vivant());
     if (!vivant()) return;
     /* le détail brut d'une panne va à la console, et au journal de l'hôte ; la personne lit une phrase simple (plus bas) */
     if (erreur) { if (racine.console) console.warn('[Blue] le service d\'IA a échoué :', erreur); journal('ia', ('échec : ' + String(erreur && erreur.message || erreur) + (erreur && erreur.statut ? ' (' + erreur.statut + ')' : '')).slice(0, 300)); }
     /* plusieurs étapes (D6) : chacune vérifiée sur la liste fermée ; une seule refusée, et aucune n'est proposée ;
-       sinon tout le plan dans une seule carte */
+       sinon tout le plan dans une seule carte. Un refus se dit à l'hôte (`blue:refus`, I8) : le rang de la première
+       étape refusée (à partir de 0), sa raison, l'outil et le paramètre en cause, jamais une valeur proposée */
     if (!erreur && r && Array.isArray(r.etapes) && r.etapes.length >= 2) {
-      const etapes = r.etapes.length <= 5 ? r.etapes.map(x => valider(x, decrits, masque.table)) : [null];
+      const refusPlan = r.etapes.length <= 5 ? {} : { raison: 'etapes' };
+      const etapes = r.etapes.length <= 5 ? r.etapes.map((x, i) => { const v = valider(x, decrits, masque.table, refusPlan); if (!v && refusPlan.rang == null) refusPlan.rang = i; return v; }) : [null];
       if (etapes.every(Boolean)) { signalerRoute(t, 'ia-plan', etapes.map(x => x.o.nom).join(',')); prive(); proposerPlan(t, tour, etapes); return; }
+      emettre('refus', { quoi: 'plan', etapes: r.etapes.length, rang: refusPlan.rang == null ? null : refusPlan.rang, raison: refusPlan.raison, outil: refusPlan.outil || null, parametre: refusPlan.parametre || null });
       signalerRoute(t, 'ia-plan-refuse'); repondre(T.planRefuse, null, null, 200, false, 'neutre'); return;
     }
-    /* un outil proposé, vérifié : il montre sa carte ; rien ne s'écrit avant « Confirmer » */
-    const prop = !erreur && r ? valider(r.outil, decrits, masque.table) : null;
+    /* un outil proposé, vérifié : il montre sa carte ; rien ne s'écrit avant « Confirmer ». Proposé et refusé, il se
+       dit à l'hôte (I8) */
+    const refusOutil = {}, prop = !erreur && r ? valider(r.outil, decrits, masque.table, refusOutil) : null;
+    if (!prop && !erreur && r && r.outil) emettre('refus', { quoi: 'outil', raison: refusOutil.raison, outil: refusOutil.outil || null, parametre: refusOutil.parametre || null });
     if (prop) {
       signalerRoute(t, 'ia-outil', prop.o.nom); const suivi = {};
       try { const cm = contexte(t, tour, suivi, q); cm.outil = prop.o.nom || null; const pris = await borne(prop.o.modele.executer(prop.args, cm), C.delaiOutil); if (pris !== false) { if (vivant() && !suivi.repondu) penser(false); return; } }
@@ -2410,7 +2482,13 @@
     return true;
   }
   /* la carte : des lignes à cocher, chacune avec ce qu'elle porte ; rien ne
-     s'applique avant « Confirmer » */
+     s'applique avant « Confirmer ». Pour l'hôte (I8), `blue:carte` dit
+     qu'elle est montrée (son numéro dans la page, l'outil, les identifiants
+     de ses lignes ; d'un plan, les outils de ses étapes), confirmée (les
+     identifiants cochés) ou annulée ; puis `blue:applique`, l'issue de
+     l'écriture et sa durée. Jamais son texte, ni le titre ou le détail d'une
+     ligne : ce que l'outil a lu. */
+  const carteDe = (k, op) => ({ carte: +k.slice(1), outil: op.outil || null, plan: !!op.plan });
   function carte(op) {
     const k = 'c' + (++nCartes); CARTES.set(k, op);
     repondre(op.texte, null, r => {
@@ -2418,6 +2496,7 @@
       d.innerHTML = '<div class="blue-carte-l">' + (op.items || []).map((x, i) => '<label class="blue-coche"><input type="checkbox" data-i="' + i + '"' + (x.desactive ? ' disabled' : x.coche === false ? '' : ' checked') + '><span><b>' + E(x.titre) + '</b> ' + E(x.detail || '') + (x.note ? '<em>' + E(x.note) + '</em>' : '') + '</span></label>').join('') + '</div>'
         + '<div class="blue-row"><button type="button" class="blue-btn blue-pri" data-ok="' + k + '">' + E(op.ok || T.confirmer) + '</button><button type="button" class="blue-btn blue-sec" data-non="' + k + '">' + E(op.annuler || T.annuler) + '</button></div>';
       r.appendChild(d); R.log.scrollTop = R.log.scrollHeight;
+      emettre('carte', Object.assign({ etape: 'montree' }, carteDe(k, op), { ids: (op.items || []).map(x => ident(x && x.id)) }, op.plan && Array.isArray(op.outils) ? { outils: op.outils.slice() } : {}));
     }, op.attente || 300, op.prive !== false, 'question');
     return true;
   }
@@ -2436,21 +2515,26 @@
     const b = e.target.closest('[data-ok],[data-non]'); if (!b) return; FSM.userInteracted();
     const k = b.dataset.ok || b.dataset.non, op = CARTES.get(k), boite = b.closest('.blue-carte'); if (!op || !boite) return;
     /* « Annuler » : rien ne s'applique ; un outil qui attend la réponse (un accord demandé en route) l'apprend par `non` */
-    if (b.dataset.non) { CARTES.delete(k); fige(boite, T.annule); JOURNAL.push({ k: 'a', t: T.annule, g: [], p: 1 }); sauver(); if (typeof op.non === 'function') { try { op.non(); } catch (err) { } } return; }
+    if (b.dataset.non) { CARTES.delete(k); fige(boite, T.annule); JOURNAL.push({ k: 'a', t: T.annule, g: [], p: 1 }); sauver(); emettre('carte', Object.assign({ etape: 'annulee' }, carteDe(k, op))); if (typeof op.non === 'function') { try { op.non(); } catch (err) { } } return; }
     const ids = [...boite.querySelectorAll('input[type=checkbox]:checked')].map(x => op.items[+x.dataset.i].id);
     if (!ids.length) { repondre(T.cocher, null, null, 80, true, 'neutre'); return; }
     /* « Confirmer » : il approuve d'un signe de tête */
     CARTES.delete(k); fige(boite, T.enregistrement); island.engine.emote('approval');
+    emettre('carte', Object.assign({ etape: 'confirmee' }, carteDe(k, op), { ids: ids.map(ident) }));
     /* le journal des actions (D5) : ce qui est appliqué y entre, sous le libellé que l'outil donne (annulable), ou ses lignes cochées */
     /* une écriture ratée : « Réessayer » repose la question de la personne (privée si elle était restée sur le poste),
        et l'écriture repasse par sa carte ; une erreur qui porte `reessayer: false` ne l'offre pas (I56) */
     const c2 = contexte('', prendre(), null, op.question); c2.outil = op.outil || null; c2.journalise = false; c2.boite = boite; c2.accord = true;
     const titres = ids.map(id => { const x = (op.items || []).find(it => it.id === id); return x ? x.titre : id; }).join(', ');
+    const t0 = performance.now(); let issue = 'echoue';
     try {
-      await op.appliquer(ids, c2);
+      /* un plan rend faux quand une étape a échoué et arrêté la suite : son écriture n'a pas réussi */
+      const rendu = await op.appliquer(ids, c2); issue = op.plan && rendu === false ? 'echoue' : 'reussi';
       if (!c2.journalise && !op.sansJournal) journaliser(op.resume || titres, op.outil);
       const m = boite.querySelector('.blue-carte-m'); if (m && m.textContent === T.enregistrement) m.textContent = T.enregistre;
     } catch (err) { agit(''); repondre(T.echec + (err && err.message || err) + '.', err && err.reessayer === false ? null : reessai(op.question), null, 120, true, 'echec'); }
+    /* l'issue de l'écriture, pour l'hôte : jamais le message d'une erreur (I8) */
+    emettre('applique', Object.assign({ issue: issue }, carteDe(k, op), { duree: Math.round(performance.now() - t0) }));
   });
 
   /* ---- Annuler, et le journal de ses actions (D5) ----
@@ -2491,16 +2575,21 @@
     maj(); if (lireAnnulable()) annulerT = setInterval(maj, 1000);
   }
   NETTOYER.push(() => clearInterval(annulerT));
-  async function annuler() {
+  /* `par` : le bouton « Annuler · N s », ou la carte de « annule » tapé ; pour l'hôte (I8), `blue:annule` dit l'outil
+     (d'un plan, ceux de ses étapes et combien sont défaites), l'issue (reussi, echoue ; rien : le temps de défaire était
+     passé) et la durée, jamais le libellé de l'action */
+  async function annuler(par) {
     const a = lireAnnulable(); effacerAnnulable(); FSM.userInteracted();
-    if (a && Array.isArray(a.plan)) { journaliser(T.annuleJournal + a.libelle, ''); return annulerPlan(a); }
+    if (a && Array.isArray(a.plan)) { journaliser(T.annuleJournal + a.libelle, ''); return annulerPlan(a, par); }
     const o = a && (C.outils || []).find(x => x && x.nom === a.outil);
-    if (!o || typeof o.defaire !== 'function') { repondre(T.rienAnnuler, null, null, 120, true, 'neutre'); return; }
+    if (!o || typeof o.defaire !== 'function') { emettre('annule', { par: par || null, outil: null, plan: false, issue: 'rien', duree: 0 }); repondre(T.rienAnnuler, null, null, 120, true, 'neutre'); return; }
     const c = contexte('', prendre()); c.outil = o.nom; c.journalise = true;
     journaliser(T.annuleJournal + a.libelle, a.outil);
-    try { await borne(o.defaire(a.donnees, c), C.delaiOutil); } catch (err) { agit(''); repondre(T.echec + (err && err.message || err) + '.', null, null, 120, true, 'echec'); }
+    const t0 = performance.now(); let issue = 'echoue';
+    try { await borne(o.defaire(a.donnees, c), C.delaiOutil); issue = 'reussi'; } catch (err) { agit(''); repondre(T.echec + (err && err.message || err) + '.', null, null, 120, true, 'echec'); }
+    emettre('annule', { par: par || null, outil: o.nom || null, plan: false, issue: issue, duree: Math.round(performance.now() - t0) });
   }
-  R.log.addEventListener('click', e => { if (e.target.closest('[data-annuler]')) annuler(); });
+  R.log.addEventListener('click', e => { if (e.target.closest('[data-annuler]')) annuler('bouton'); });
   /* ---- les tâches en plusieurs étapes (D6) ----
      Le plan du modèle, vérifié étape par étape, dans une seule carte ; à
      « Confirmer », chaque étape s'exécute dans l'ordre et se coche en direct.
@@ -2524,15 +2613,21 @@
   function proposerPlan(t, tour, etapes) {
     const valeur = v => Array.isArray(v) ? v.join(', ') : String(v);
     const resume = e => (e.o.modele.resume ? e.o.modele.resume(e.args) : (e.o.modele.description || e.o.nom) + ' : ' + Object.keys(e.args).map(k => valeur(e.args[k])).join(' → '));
+    /* le numéro de sa carte, pour l'hôte (I8) : carte() le donne aussitôt */
+    let numero = null;
     contexte(t, tour).carte({
-      texte: T.planTexte.replace('{n}', etapes.length), plan: true, sansJournal: true,
+      texte: T.planTexte.replace('{n}', etapes.length), plan: true, sansJournal: true, outils: etapes.map(e => e.o.nom),
       items: etapes.map((e, i) => ({ id: String(i), titre: (i + 1) + '.', detail: resume(e) })),
-      appliquer: (ids, c2) => executerPlan(etapes, ids, c2)
+      appliquer: (ids, c2) => executerPlan(etapes, ids, c2, numero)
     });
+    numero = nCartes;
   }
-  async function executerPlan(etapes, ids, c2) {
+  /* pour l'hôte (I8), `blue:plan` dit, à la fin, combien d'étapes étaient cochées et combien sont faites, si la première
+     qui a échoué a arrêté la suite, les outils des étapes cochées et la durée */
+  async function executerPlan(etapes, ids, c2, numero) {
     const lignes = c2.boite ? [...c2.boite.querySelectorAll('.blue-coche')] : [], ordre = ids.map(Number).sort((a, b) => a - b);
     const fin = { ids: [], annulables: [], recharger: false, annonce: '' }; let faites = 0, arret = '';
+    const t0 = performance.now();
     lignes.forEach(l => { const x = l.querySelector('input'); if (x) x.checked = false; });
     for (const i of ordre) {
       const e = etapes[i], l = lignes[i], etat = { ok: false, rate: false, dit: '', attente: null, ids: fin.ids, annulables: fin.annulables, recharger: false, annonce: '' };
@@ -2547,21 +2642,25 @@
     }
     if (fin.annulables.length) offrirAnnulerPlan(fin.annulables);
     const tout = faites === ordre.length, bilan = tout ? T.planFait.replace('{n}', faites) : T.planArrete.replace('{n}', faites).replace('{m}', ordre.length) + (arret ? ' ' + arret : '');
+    emettre('plan', { carte: numero, etapes: ordre.length, faites: faites, arret: !tout, outils: ordre.map(i => etapes[i] ? etapes[i].o.nom : null), duree: Math.round(performance.now() - t0) });
     if (fin.recharger) { c2.noter(bilan, []); c2.recharger({ ids: fin.ids, annonce: fin.annonce }); }
     else { agit(''); c2.repondre(bilan, { prive: true, ton: tout ? 'fait' : 'echec' }); }
+    return tout;
   }
   function offrirAnnulerPlan(l) {
     if (l.some(x => { const o = (C.outils || []).find(y => y && y.nom === x.outil); return !o || typeof o.defaire !== 'function'; })) return false;
     try { sessionStorage.setItem(cle('annuler'), JSON.stringify({ plan: l, libelle: T.planLibelle.replace('{n}', l.length), fin: Date.now() + DUREE_ANNULER })); } catch (e) { return false; }
     montrerAnnuler(); return true;
   }
-  async function annulerPlan(a) {
+  async function annulerPlan(a, par) {
     const tour = prendre(), fin = { ids: [], annulables: [], recharger: false }; let n = 0;
+    const t0 = performance.now();
     for (let k = a.plan.length - 1; k >= 0; k--) {
       const x = a.plan[k], o = (C.outils || []).find(y => y && y.nom === x.outil), etat = { ok: false, rate: false, dit: '', ids: fin.ids, annulables: fin.annulables, recharger: false };
       try { await borne(o.defaire(x.donnees, enPlan(x.outil, etat)), C.delaiOutil); } catch (err) { break; }
       if (etat.rate) break; if (etat.recharger) fin.recharger = true; n++;
     }
+    emettre('annule', { par: par || null, outil: null, plan: true, outils: a.plan.map(x => x && typeof x.outil === 'string' ? x.outil : null), etapes: a.plan.length, defaites: n, issue: n === a.plan.length ? 'reussi' : 'echoue', duree: Math.round(performance.now() - t0) });
     const c = contexte('', tour), bilan = n === a.plan.length ? T.planAnnule.replace('{n}', n) : T.planArrete.replace('{n}', n).replace('{m}', a.plan.length);
     if (fin.recharger) { c.noter(bilan, []); c.recharger({ ids: fin.ids }); } else { agit(''); c.repondre(bilan, { prive: true, ton: n === a.plan.length ? 'fait' : 'echec' }); }
   }
@@ -2570,7 +2669,7 @@
   function proposerAnnuler(ctx) {
     const a = lireAnnulable(); prive();
     if (!a) { repondre(T.rienAnnuler, null, null, 120, true, 'neutre'); return; }
-    ctx.carte({ texte: T.annulerCarte, items: [{ id: 'annuler', titre: a.libelle || a.outil, detail: '' }], sansJournal: true, appliquer: () => annuler() });
+    ctx.carte({ texte: T.annulerCarte, items: [{ id: 'annuler', titre: a.libelle || a.outil, detail: '' }], sansJournal: true, appliquer: () => annuler('carte') });
   }
   /* « qu'as-tu fait aujourd'hui ? » (hier, cette semaine) : le journal, lu sur le poste */
   const JOURNAL_Q = / (qu ?est ce que tu as fait|qu as tu fait|tu as fait quoi|t as fait quoi|tes (derniere )?action|ton historique|historique de tes action|ce que tu as fait) /;

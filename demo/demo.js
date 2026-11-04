@@ -16,6 +16,10 @@
   const ecrire = l => localStorage.setItem(CLE, JSON.stringify(l));
   const journal = () => { try { return JSON.parse(localStorage.getItem(JOURNAL)) || []; } catch (e) { return []; } };
   const noter = t => localStorage.setItem(JOURNAL, JSON.stringify([new Date().toLocaleString('fr-FR') + ' · ' + t].concat(journal()).slice(0, 20)));
+  /* ce que Blue fait (ses événements blue:…, un objet versionné) en une ligne du journal : ses champs, sauf la version et
+     l'heure (le journal a la sienne), et sauf ce qui est vide ; le reste du journal de Blue est un texte */
+  const valeurDe = x => Array.isArray(x) ? x.join(', ') : x && typeof x === 'object' ? Object.keys(x).map(k => k + ' ' + x[k]).join(', ') : String(x);
+  const evenement = d => Object.keys(d).filter(k => k !== 'v' && k !== 't' && d[k] !== null && d[k] !== false && valeurDe(d[k]) !== '').map(k => k + ' ' + valeurDe(d[k])).join(' · ');
   const euros = n => n.toLocaleString('fr-FR') + ' €';
   const E = s => String(s).replace(/[&<>"]/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;' }[c]));
 
@@ -155,7 +159,8 @@
     aller: url => { location.hash = url; },
     annonce: m => SPA ? montrerAnnonce(m) : sessionStorage.setItem('atelier.annonce', m),
     rafraichir: SPA ? dessiner : undefined,
-    journal: (k, x) => noter(k + ' · ' + x),
+    /* qui a confirmé quoi et quand, ce qui est parti vers l'IA : les événements de Blue arrivent aussi ici (I8) */
+    journal: (k, x) => noter(k + ' · ' + (x && typeof x === 'object' ? evenement(x) : x)),
     eclairer: ids => ids.map(id => document.querySelector('#tb tr[data-id="' + CSS.escape(id) + '"]')).filter(Boolean)
   });
   window.blue = blue;

@@ -20,7 +20,12 @@
    action, lien, dépôt), ni essayé, ni décrit au modèle. Une panne de l'IA se
    dit selon la raison que le relais donne, et « Réessayer » repose la question
    par le même chemin : restée sur le poste, elle y reste ; une écriture repasse
-   par sa carte ; une question déjà partie repart telle quelle. « Que sais-tu faire ? »
+   par sa carte ; une question déjà partie repart telle quelle. Ce que Blue fait,
+   l'hôte le sait : ses événements (la carte montrée, confirmée ou annulée,
+   l'écriture, « Annuler », le plan, chaque appel au modèle et son issue,
+   l'accord, le signal, la proposition refusée) arrivent sur le document et au
+   journal de l'hôte, versionnés, et aucun ne porte le texte de la personne, un
+   texte de réponse ni ce qu'un outil a lu. « Que sais-tu faire ? »
    reçoit une réponse calculée sur le poste, même sans IA, et rien ne part :
    l'aide des outils, le dépôt et les écrans que le rôle permet (jamais ce qu'il
    n'a pas), « à régler » pour ce qui n'est pas prêt, des exemples qui se posent
@@ -694,6 +699,185 @@ const chk = (c, lb, d) => { if (c) { ok++; console.log('  ✔ ' + lb); } else { 
     chk(/rien n'est parti/.test(echecE.texte) && !!echecE.reessayer && !echecE.reessayer[2] && repriseE.clic && envoisR.length === nE + 2 && !!messageR(nE) && messageR(nE) === messageR(nE + 1) && appelsE === 2 && repriseE.texte === 'Rangée.',
       'un outil proposé par le modèle échoue : « Réessayer » repose au modèle la question déjà partie, telle quelle (rien de plus ne part), et l\'outil proposé de nouveau répond', { echec: echecE, reprise: repriseE, envois: envoisR.length - nE, appels: appelsE });
     await rp.context().close();
+
+    console.log('═══ CE QUE BLUE FAIT, L\'HÔTE LE SAIT : SES ÉVÉNEMENTS, VERSIONNÉS, SANS AUCUN TEXTE (I8)');
+    /* la page d'essai remontée, animations réduites (une réponse s'écrit presque aussitôt), face à un relais simulé ; un
+       hôte écoute blue:carte, blue:applique, blue:annule, blue:plan, blue:ia, blue:accord, blue:signal et blue:refus, et son
+       crochet journal(type, detail) les reçoit aussi. Chaque texte de cette partie porte un mot à lui, qui se montre ou part
+       et qu'aucun événement ne doit porter : la personne (zéphyr, son téléphone), le modèle (quetzal, jusque dans le nom
+       d'un outil qu'il invente), ce qu'un outil lit et répond (ornithorynque), le texte d'une carte (axolotl), le message
+       d'une écriture ratée (pangolin), le libellé d'une action (narval), ce que l'hôte signale (capybara), le texte confié à
+       expliquer (tapir, et son courriel) et son explication (okapi). */
+    const au = await (await browser.newContext({ viewport: { width: 1440, height: 900 }, reducedMotion: 'reduce' })).newPage(); au.setDefaultTimeout(8000);
+    au.on('pageerror', e => errs.push(String(e.message).slice(0, 200)));
+    const envoisA = []; let repA = null, retardA = 0;
+    const modeleA = o => ({ status: 200, corps: { ok: true, texte: JSON.stringify(o) } });
+    await au.route('**/__blue/etat', r => r.fulfill({ status: 200, contentType: 'application/json', body: '{"app":"Blue","ia":true}' }));
+    await au.route('**/__blue/ia', async r => {
+      const corps = r.request().postData() || '', x = repA, attente = retardA; envoisA.push(corps);
+      if (attente) await new Promise(ok => setTimeout(ok, attente));
+      const rep = x || { status: 200, corps: { ok: true, texte: /<texte>/.test(corps) ? 'Une explication simple, okapi.' : JSON.stringify({ reponse: 'Une réponse du modèle, quetzal.', choix: 0 }) } };
+      try { await r.fulfill({ status: rep.status, contentType: 'application/json', body: JSON.stringify(rep.corps) }); } catch (e) { /* la page a interrompu l'appel */ }
+    });
+    await au.goto(BASE + 'verif/essai.html', { waitUntil: 'load' });
+    await au.evaluate(() => {
+      window.blue.detruire();
+      window.__evts = []; window.__journalA = []; window.__accordOui = false; window.__rate = 0; window.__vus = '';
+      ['carte', 'applique', 'annule', 'plan', 'ia', 'accord', 'signal', 'refus'].forEach(n => document.addEventListener('blue:' + n, e => window.__evts.push([e.type, e.detail])));
+      const lu = 'lu dans la fiche, ornithorynque';
+      const carteRanger = (ctx, fiches) => ctx.carte({
+        texte: 'Je range ces fiches, axolotl ?',
+        items: fiches.map(f => ({ id: f, titre: f + ' (ornithorynque)', detail: lu })),
+        appliquer: async (ids, c2) => {
+          if (window.__rate > 0) { window.__rate--; throw new Error('le classeur est plein, pangolin'); }
+          c2.annulable({ ids: ids }, 'fiches rangées, narval');
+          c2.repondre('Rangées, ornithorynque.', { prive: true, ton: 'fait' });
+        }
+      });
+      const confie = 'Le texte confié, tapir : écrire à tapir@exemple.fr.';
+      window.blue = Blue.monter({
+        assets: '../assets/', cle: 'audit.blue', coucou: false, application: 'une page d\'essai', delaiOutil: 1500, delaiIA: 3000,
+        ia: Blue.relais('/__blue/ia', '/__blue/etat', 'Essai'),
+        confirmer: () => window.__accordOui,
+        journal: (k, x) => window.__journalA.push([k, x]),
+        pseudonymes: t => (String(t).match(/\bF-\d+\b/g) || []).map(v => ({ valeur: v, type: 'fiche' })),
+        destinations: [{ libelle: 'Accueil', url: '#accueil', description: 'L\'accueil.', mots: 'accueil' }],
+        aller: url => { window.__alle = url; },
+        outils: [
+          {
+            nom: 'ranger',
+            essayer(t, ctx) { if (!/ range la fiche /.test(ctx.plat)) return false; ctx.prive(); return carteRanger(ctx, t.match(/\bF-\d+\b/g) || []); },
+            modele: { description: 'ranger des fiches', parametres: { fiches: { type: 'codes' } }, executer: (a, ctx) => { ctx.prive(); return carteRanger(ctx, a.fiches); } },
+            defaire: (d, ctx) => { ctx.repondre('Remises en place, ornithorynque.', { prive: true, ton: 'fait' }); return true; }
+          },
+          { nom: 'noter', essayer: () => false, modele: { description: 'noter une phrase', parametres: { phrase: { type: 'texte' } }, executer: (a, ctx) => { ctx.prive(); return ctx.repondre('Noté.', { prive: true }); } } },
+          { nom: 'expliquer', essayer(t, ctx) { if (!/ explique le texte /.test(ctx.plat)) return false; ctx.prive(); return ctx.carte({ texte: 'Je l\'envoie, axolotl ?', items: [{ id: 't', titre: 'Le texte', detail: confie }], ok: 'Envoyer', appliquer: async (ids, c2) => { c2.repondre(await c2.expliquer(confie, 'l\'expliquer'), { prive: true }); } }); } }
+        ]
+      });
+      /* tout ce qui s'écrit dans le fil, pour montrer que chaque mot s'est bien montré */
+      new MutationObserver(ms => ms.forEach(m => m.addedNodes.forEach(n => { window.__vus += ' ' + (n.textContent || ''); }))).observe(document.querySelector('#blueIle .blue-log'), { childList: true, subtree: true });
+      window.blue.etats.pinned = true; window.blue.ouvrir();
+    }).catch(e => errs.push('montage : ' + String(e.message).slice(0, 200)));
+    await au.waitForTimeout(400);
+    const compteA = () => au.evaluate(() => window.__evts.length).catch(() => 0);
+    /* un événement de ce type (et de cette étape ou issue) après les `n` premiers, attendu 8 s au plus ; un événement
+       arrive aussitôt ou pas du tout : après une première attente vaine, les suivantes durent une seconde, et une partie
+       qui ne reçoit rien finit vite en ✘ */
+    let vaineA = false;
+    const attendreA = (n, type, quoi) => au.waitForFunction(([n, type, quoi]) => window.__evts.slice(n).some(e => e[0] === type && (!quoi || e[1].etape === quoi || e[1].issue === quoi)), [n, type, quoi], { polling: 100, timeout: vaineA ? 1000 : 8000 }).then(() => true, () => { vaineA = true; return false; });
+    /* une question posée par l'hôte, sur un fil neuf ou à la suite, puis sa réponse écrite et le champ rendu ; `rep` : ce que le relais rendra */
+    const demanderAu = async (q, rep, suite) => {
+      repA = rep || null;
+      const n = await au.evaluate(([q, suite]) => { if (!suite) window.blue.nouvelle(); const n = document.querySelectorAll('#blueIle .blue-rep').length; window.blue.demander(q); return n; }, [q, !!suite]).catch(() => -1);
+      if (n >= 0) await au.waitForFunction(n => document.querySelectorAll('#blueIle .blue-rep').length > n && !document.getElementById('blueQ').disabled, n, { polling: 100, timeout: 10000 }).catch(() => {});
+      await au.waitForTimeout(200);
+    };
+    /* un clic sur le dernier bouton qui répond au sélecteur, s'il est là et libre */
+    const cliquerA = sel => au.evaluate(sel => { const b = [...document.querySelectorAll(sel)].pop(); if (!b || b.disabled) return false; b.click(); return true; }, sel).catch(() => false);
+    const QA = 'Que me conseillez-vous pour la suite, zéphyr ?';
+    /* l'accord demandé à la personne : refusé, puis donné ; la discussion part masquée, puis repart avec ses échanges, en panne de quota */
+    let nA = await compteA(); await demanderAu(QA); await attendreA(nA, 'blue:accord', 'refuse');
+    await au.evaluate(() => { window.__accordOui = true; }).catch(() => {});
+    nA = await compteA(); await demanderAu('Que faire de F-1 et F-2, zéphyr ? Appelez-moi au 06 12 34 56 78.'); await attendreA(nA, 'blue:ia', 'repondu');
+    nA = await compteA(); await demanderAu(QA, { status: 429, corps: { ok: false, erreur: 'quota atteint' } }, true); await attendreA(nA, 'blue:ia', 'echoue');
+    /* un outil proposé par le modèle : sa carte, une ligne décochée, « Confirmer », puis « Annuler » par le bouton */
+    nA = await compteA(); await demanderAu('Que faire de F-1 et F-2, zéphyr ?', modeleA({ reponse: 'Je les range, quetzal.', choix: 0, outil: { nom: 'ranger', arguments: { fiches: ['FICHE_1', 'FICHE_2'] } } }));
+    await attendreA(nA, 'blue:carte', 'montree');
+    await au.evaluate(() => { const x = [...document.querySelectorAll('#blueIle .blue-carte input[type=checkbox]')].pop(); if (x) x.checked = false; }).catch(() => {});
+    await cliquerA('#blueIle .blue-carte [data-ok]'); await attendreA(nA, 'blue:applique', 'reussi');
+    nA = await compteA(); await cliquerA('#blueIle [data-annuler]'); await attendreA(nA, 'blue:annule', 'reussi');
+    /* une écriture qui échoue, une carte annulée, puis « annule » tapé, par sa carte */
+    await au.evaluate(() => { window.__rate = 1; }).catch(() => {});
+    nA = await compteA(); await demanderAu('Range la fiche F-3, zéphyr'); await attendreA(nA, 'blue:carte', 'montree'); await cliquerA('#blueIle .blue-carte [data-ok]'); await attendreA(nA, 'blue:applique', 'echoue');
+    await au.waitForFunction(() => /pangolin/.test(([...document.querySelectorAll('#blueIle .blue-rep')].pop() || {}).textContent || ''), null, { polling: 100, timeout: 8000 }).catch(() => {});
+    nA = await compteA(); await demanderAu('Range la fiche F-4, zéphyr'); await attendreA(nA, 'blue:carte', 'montree'); await cliquerA('#blueIle .blue-carte [data-non]'); await attendreA(nA, 'blue:carte', 'annulee');
+    nA = await compteA(); await demanderAu('Range la fiche F-5, zéphyr'); await attendreA(nA, 'blue:carte', 'montree'); await cliquerA('#blueIle .blue-carte [data-ok]'); await attendreA(nA, 'blue:applique', 'reussi');
+    nA = await compteA(); await demanderAu('annule', null, true); await attendreA(nA, 'blue:carte', 'montree'); await cliquerA('#blueIle .blue-carte [data-ok]'); await attendreA(nA, 'blue:annule', 'reussi');
+    /* un plan de deux étapes : sa carte, « Confirmer », puis « Annuler » le défait en entier */
+    nA = await compteA(); await demanderAu('Que faire de F-6 et F-7, zéphyr ?', modeleA({ reponse: 'Deux rangements, quetzal.', etapes: [{ nom: 'ranger', arguments: { fiches: ['FICHE_1'] } }, { nom: 'ranger', arguments: { fiches: ['FICHE_2'] } }] }));
+    await attendreA(nA, 'blue:carte', 'montree'); await cliquerA('#blueIle .blue-plan [data-ok]'); await attendreA(nA, 'blue:plan'); await attendreA(nA, 'blue:applique', 'reussi');
+    await au.waitForSelector('#blueIle [data-annuler]', { timeout: 4000 }).catch(() => {});
+    nA = await compteA(); await cliquerA('#blueIle [data-annuler]'); await attendreA(nA, 'blue:annule', 'reussi');
+    /* un plan dont la première étape échoue : la suite s'arrête, et son écriture n'a pas réussi */
+    await au.evaluate(() => { window.__rate = 1; }).catch(() => {});
+    nA = await compteA(); await demanderAu('Que faire de F-12 et F-13, zéphyr ?', modeleA({ reponse: 'Deux rangements, quetzal.', etapes: [{ nom: 'ranger', arguments: { fiches: ['FICHE_1'] } }, { nom: 'ranger', arguments: { fiches: ['FICHE_2'] } }] }));
+    await attendreA(nA, 'blue:carte', 'montree'); await cliquerA('#blueIle .blue-plan [data-ok]'); await attendreA(nA, 'blue:applique', 'echoue');
+    /* « annule » tapé, puis le temps de défaire passe avant « Confirmer » : rien n'est défait */
+    nA = await compteA(); await demanderAu('Range la fiche F-11, zéphyr'); await attendreA(nA, 'blue:carte', 'montree'); await cliquerA('#blueIle .blue-carte [data-ok]'); await attendreA(nA, 'blue:applique', 'reussi');
+    nA = await compteA(); await demanderAu('annule', null, true); await attendreA(nA, 'blue:carte', 'montree');
+    await au.evaluate(() => sessionStorage.removeItem('audit.blue.annuler')).catch(() => {});
+    await cliquerA('#blueIle .blue-carte [data-ok]'); await attendreA(nA, 'blue:annule', 'rien');
+    /* quatre propositions que valider() refuse : un outil inventé, un code en clair, un texte trop long, une étape d'un plan */
+    nA = await compteA();
+    await demanderAu('Que faire de F-8, zéphyr ?', modeleA({ reponse: 'Je supprime, quetzal.', choix: 0, outil: { nom: 'supprimer quetzal', arguments: {} } }));
+    await demanderAu('Que faire de F-8, zéphyr ?', modeleA({ reponse: 'Je range, quetzal.', choix: 0, outil: { nom: 'ranger', arguments: { fiches: ['F-9'] } } }));
+    await demanderAu('Que faire de F-8, zéphyr ?', modeleA({ reponse: 'Je note, quetzal.', choix: 0, outil: { nom: 'noter', arguments: { phrase: 'quetzal '.repeat(40) } } }));
+    await demanderAu('Que faire de F-8 et F-9, zéphyr ?', modeleA({ reponse: 'Deux étapes, quetzal.', etapes: [{ nom: 'ranger', arguments: { fiches: ['FICHE_1'] } }, { nom: 'ranger', arguments: { fiches: ['F-9'] } }] }));
+    await au.waitForFunction(n => window.__evts.slice(n).filter(e => e[0] === 'blue:refus').length >= 4, nA, { polling: 100, timeout: vaineA ? 1000 : 8000 }).catch(() => {});
+    /* un modèle trop lent (délai), puis « Arrêter » pendant qu'il répond : il rendrait sa réponse 2,5 s plus tard, bien
+       après le clic (sous WebKit, en CI, un aller-retour vers la page peut prendre une demi-seconde) */
+    retardA = 4000; nA = await compteA(); await demanderAu(QA); await attendreA(nA, 'blue:ia', 'delai');
+    retardA = 2500; repA = null; nA = await compteA();
+    await au.evaluate(q => { window.blue.nouvelle(); window.blue.demander(q); }, QA).catch(() => {});
+    await attendreA(nA, 'blue:ia', 'parti'); await cliquerA('#blueIle .blue-send.arret'); await attendreA(nA, 'blue:ia', 'arrete');
+    retardA = 0;
+    /* l'explication d'un texte confié, après « Envoyer » */
+    nA = await compteA(); await demanderAu('Explique le texte, zéphyr'); await attendreA(nA, 'blue:carte', 'montree'); await cliquerA('#blueIle .blue-carte [data-ok]'); await attendreA(nA, 'blue:ia', 'repondu');
+    await au.waitForFunction(() => /okapi/.test(([...document.querySelectorAll('#blueIle .blue-rep')].pop() || {}).textContent || ''), null, { polling: 100, timeout: 8000 }).catch(() => {});
+    /* un signal de l'hôte, puis son geste vers un écran */
+    nA = await compteA();
+    await au.evaluate(() => { window.blue.nouvelle(); window.blue.signaler({ id: 'alerte-1', texte: 'Une alerte de l\'hôte, capybara.', gestes: [{ libelle: 'Voir le capybara', url: '#accueil' }, { libelle: 'Ranger le capybara', demander: 'range la fiche F-10, zéphyr' }] }); }).catch(() => {});
+    await attendreA(nA, 'blue:signal', 'montre');
+    await au.waitForSelector('#blueIle .blue-rep [data-signal][data-href]', { timeout: vaineA ? 1000 : 8000 }).catch(() => {});
+    await cliquerA('#blueIle .blue-rep [data-signal][data-href]'); await attendreA(nA, 'blue:signal', 'geste');
+    const A8 = await au.evaluate(() => {
+      const ev = window.__evts, jo = window.__journalA.filter(x => /^blue:/.test(x[0]));
+      const fige = o => Object.isFrozen(o) && Object.keys(o).every(k => !o[k] || typeof o[k] !== 'object' || fige(o[k]));
+      return { evts: ev, memes: jo.length === ev.length && jo.every((x, i) => x[0] === ev[i][0] && x[1] === ev[i][1]), figes: ev.every(e => fige(e[1])), journal: JSON.stringify(window.__journalA), vus: window.__vus, alle: window.__alle || null };
+    }).catch(() => ({ evts: [], memes: false, figes: false, journal: '', vus: '', alle: null }));
+    const E8 = A8.evts.map(e => Object.assign({ type: e[0] }, e[1])), de = (type, f) => E8.filter(e => e.type === type && (!f || f(e)));
+    const pareil = (a, b) => JSON.stringify(a) === JSON.stringify(b), compteType = o => JSON.stringify(Object.entries(o || {}).sort());
+    chk(de('blue:accord').length === 2 && de('blue:accord')[0].issue === 'refuse' && de('blue:accord')[1].issue === 'donne' && de('blue:accord').every(e => e.service === 'Essai'),
+      'blue:accord : l\'accord que Blue demande à la personne, refusé puis donné, avec le service', de('blue:accord'));
+    /* chaque appel qui part (dans l'ordre des envois) : ses tailles sont celles de ses messages, ses étiquettes celles de sa demande */
+    const messagesA = envoisA.map(c => { try { return JSON.parse(c).messages; } catch (e) { return []; } });
+    const etiquettesA = m => { const vues = [...new Set(String((m[1] || {}).content || '').match(/\b[A-Z]+_\d+\b/g) || [])], c = {}; vues.forEach(x => { const ty = x.replace(/_\d+$/, ''); c[ty] = (c[ty] || 0) + 1; }); return c; };
+    const partisA = de('blue:ia', e => e.etape === 'parti'), issuesA = de('blue:ia', e => e.etape !== 'parti');
+    const mesuresA = partisA.length === messagesA.length && partisA.every((e, i) => e.tailles && e.tailles.systeme === String((messagesA[i][0] || {}).content || '').length && e.tailles.utilisateur === String((messagesA[i][1] || {}).content || '').length && compteType(e.etiquettes) === compteType(etiquettesA(messagesA[i])));
+    chk(partisA.length >= 10 && mesuresA && partisA.every(e => e.service === 'Essai' && typeof e.appel === 'number' && issuesA.filter(x => x.appel === e.appel && x.porte === e.porte).length === 1) && issuesA.every(e => typeof e.duree === 'number' && e.duree >= 0)
+      && partisA.some(e => e.porte === 'discussion' && e.echanges === 0 && compteType(e.etiquettes) === compteType({ FICHE: 2, TELEPHONE: 1 })) && partisA.some(e => e.porte === 'discussion' && e.echanges === 2),
+      'blue:ia : chaque appel qui part dit sa porte, le service, la taille exacte de chaque message, le nombre d\'étiquettes par type (FICHE 2, TELEPHONE 1) et d\'échanges joints, puis une seule issue, avec sa durée', { partis: partisA.slice(0, 3), n: partisA.length, envois: messagesA.map(m => m.map(x => String(x.content || '').length)) });
+    chk(de('blue:ia', e => e.etape === 'repondu' && e.porte === 'discussion').length >= 4 && de('blue:ia', e => e.etape === 'echoue' && e.raison === 'quota' && e.statut === 429).length === 1 && de('blue:ia', e => e.etape === 'delai').length === 1 && de('blue:ia', e => e.etape === 'arrete').length === 1
+      && de('blue:ia', e => e.porte === 'explication' && e.etape === 'repondu').length === 1 && partisA.some(e => e.porte === 'explication' && compteType(e.etiquettes) === compteType({ COURRIEL: 1 })),
+      'blue:ia : son issue (répondu ; échoué, avec sa raison et son code HTTP ; délai ; arrêté) ; la porte de l\'explication, son courriel compté et jamais écrit', issuesA);
+    const refusA = de('blue:refus');
+    chk(refusA.length === 4 && refusA.some(e => e.quoi === 'outil' && e.raison === 'outil' && e.outil === null) && refusA.some(e => e.quoi === 'outil' && e.raison === 'codes' && e.outil === 'ranger' && e.parametre === 'fiches') && refusA.some(e => e.quoi === 'outil' && e.raison === 'texte' && e.outil === 'noter' && e.parametre === 'phrase') && refusA.some(e => e.quoi === 'plan' && e.etapes === 2 && e.rang === 1 && e.raison === 'codes' && e.outil === 'ranger'),
+      'blue:refus : chaque proposition du modèle que valider() refuse (un outil inventé, un code en clair, un texte trop long, une étape d\'un plan), avec sa raison, l\'outil de la liste et le paramètre en cause', refusA);
+    /* chaque carte, par son numéro : ses étapes, puis l'issue de son écriture */
+    const cartesA = de('blue:carte'), appliqueA = de('blue:applique'), montreesA = cartesA.filter(e => e.etape === 'montree');
+    const suiteA = ids => { const m = Array.isArray(ids) ? montreesA.find(e => pareil(e.ids, ids)) : ids; return m ? cartesA.filter(e => e.carte === m.carte).map(e => e.etape + (e.etape === 'confirmee' ? ':' + e.ids.join('+') : '')).join(',') + '|' + appliqueA.filter(e => e.carte === m.carte).map(e => e.issue).join(',') + '|' + (m.outil || '-') : null; };
+    const plansA = montreesA.filter(e => e.plan), planCarte = plansA[0] || {};
+    const parcoursA = { propose: suiteA(['F-1', 'F-2']), rate: suiteA(['F-3']), annulee: suiteA(['F-4']), faite: suiteA(['F-5']), annule: suiteA(['annuler']), plan: suiteA(plansA[0]), planArrete: suiteA(plansA[1]), explique: suiteA(['t']) };
+    chk(pareil(parcoursA, { propose: 'montree,confirmee:F-1|reussi|ranger', rate: 'montree,confirmee:F-3|echoue|ranger', annulee: 'montree,annulee||ranger', faite: 'montree,confirmee:F-5|reussi|ranger', annule: 'montree,confirmee:annuler|reussi|-', plan: 'montree,confirmee:0+1|reussi|-', planArrete: 'montree,confirmee:0+1|echoue|-', explique: 'montree,confirmee:t|reussi|expliquer' })
+      && plansA.length === 2 && plansA.every(e => pareil(e.outils, ['ranger', 'ranger'])) && appliqueA.every(e => typeof e.duree === 'number' && e.duree >= 0 && typeof e.carte === 'number'),
+      'blue:carte et blue:applique : chaque carte montrée (son outil, les identifiants de ses lignes ; d\'un plan, les outils de ses étapes), confirmée avec les identifiants cochés ou annulée, puis l\'issue de l\'écriture, réussie ou échouée, avec sa durée', { parcours: parcoursA, plan: planCarte });
+    const annuleA = de('blue:annule'), planA = de('blue:plan');
+    chk(annuleA.length === 4 && annuleA.some(e => e.par === 'bouton' && e.outil === 'ranger' && !e.plan && e.issue === 'reussi') && annuleA.some(e => e.par === 'carte' && e.outil === 'ranger' && e.issue === 'reussi') && annuleA.some(e => e.par === 'bouton' && e.plan && e.etapes === 2 && e.defaites === 2 && pareil(e.outils, ['ranger', 'ranger']) && e.issue === 'reussi') && annuleA.some(e => e.par === 'carte' && e.outil === null && e.issue === 'rien') && annuleA.every(e => typeof e.duree === 'number')
+      && planA.length === 2 && planA[0].etapes === 2 && planA[0].faites === 2 && planA[0].arret === false && pareil(planA[0].outils, ['ranger', 'ranger']) && planA[0].carte === planCarte.carte && planA[1].etapes === 2 && planA[1].faites === 0 && planA[1].arret === true && planA[1].carte === (plansA[1] || {}).carte && planA.every(e => typeof e.duree === 'number'),
+      'blue:annule (par le bouton ou par la carte, une action ou un plan entier ; rien, le temps de défaire passé) et blue:plan (les étapes faites, puis un plan arrêté par une étape qui échoue)', { annule: annuleA, plan: planA });
+    const signalA = de('blue:signal');
+    chk(signalA.length === 2 && signalA[0].etape === 'montre' && signalA[0].id === 'alerte-1' && signalA[0].gestes === 2 && signalA[0].prive === true && signalA[1].etape === 'geste' && signalA[1].signal === signalA[0].signal && signalA[1].id === 'alerte-1' && signalA[1].rang === 0 && signalA[1].quoi === 'ecran' && A8.alle === '#accueil',
+      'blue:signal : le signal de l\'hôte montré (son id, le nombre de gestes), puis le geste choisi (son rang, vers un écran)', signalA);
+    chk(E8.length >= 40 && E8.every(e => e.v === 1 && typeof e.t === 'number' && Math.abs(e.t - Date.now()) < 600000) && A8.memes && A8.figes,
+      'chaque événement est versionné (v: 1), horodaté et figé, et le crochet journal(type, detail) de l\'hôte reçoit les mêmes objets, dans le même ordre', { n: E8.length, memes: A8.memes, figes: A8.figes });
+    /* aucun mot d'un texte de la personne, du modèle, d'un outil, d'une carte ou de l'hôte, alors que chacun s'est montré */
+    const platA = s => String(s).normalize('NFD').replace(/\p{M}/gu, '').toLowerCase();
+    const MOTS_A = ['zephyr', '06 12 34 56 78', 'quetzal', 'ornithorynque', 'axolotl', 'pangolin', 'narval', 'capybara', 'tapir', 'tapir@exemple.fr', 'okapi'];
+    const portesA = platA(JSON.stringify(A8.evts) + A8.journal), vusA = platA(A8.vus);
+    const fuitesA = MOTS_A.filter(m => portesA.includes(m)), absentsA = MOTS_A.filter(m => !vusA.includes(m));
+    chk(E8.length >= 40 && !fuitesA.length && !absentsA.length,
+      'aucun événement ne porte le texte de la personne, un texte de réponse ni ce qu\'un outil a lu : ni sa question ou son téléphone, ni la réponse du modèle ou un nom d\'outil qu\'il invente, ni ce qu\'un outil lit et répond, ni le texte d\'une carte, ni l\'erreur d\'une écriture, ni le libellé d\'une action, ni le signal de l\'hôte, ni le texte confié à expliquer ou son explication (chacun s\'est pourtant montré)', { fuites: fuitesA, absents: absentsA, n: E8.length });
+    await au.context().close();
 
     console.log('═══ PLUS VIVANT : L\'EXPRESSION SUIT L\'ISSUE, LE REGARD SUIT L\'ATTENTION');
     const vif = await (await browser.newContext({ viewport: { width: 1440, height: 900 } })).newPage();
