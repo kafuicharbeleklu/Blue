@@ -758,7 +758,10 @@
       texte: 'Je prends la main sur votre écran pour cette tâche ? Je verrai l\'écran et j\'utiliserai la souris et le clavier. Pendant la tâche, les captures d\'écran partent vers Claude (' + e.service + '), et seulement elles. Bougez la souris ou appuyez sur Échap pour reprendre la main ; je vous redemanderai avant d\'envoyer, d\'acheter, de supprimer ou de publier, et toujours avant d\'ouvrir une invite de commande, d\'écrire une adresse que vous n\'avez pas donnée, ou d\'agir dans un terminal, un gestionnaire de mots de passe ou les réglages du système.',
       items: [{ id: 't', titre: tache, detail: '', coche: true }],
       ok: 'Commencer', resume: 'le pilotage de l\'écran : ' + tache,
-      appliquer: (ids, c2) => piloterAvec(c2, tache)
+      /* la tâche court d'elle-même, bornée par ses garde-fous (40 tours au plus ; Échap, la souris ou Ctrl+Alt+B rendent la
+         main) : la carte ne l'attend pas (sa borne, delaiOutil, lui couperait la parole), et sa fin se dit par le contexte de
+         la carte, ou par celui du dernier accord */
+      appliquer: (ids, c2) => { piloterAvec(c2, tache).catch(x => { PILOTE = null; blue.discret(false); c2.repondre('Je n\'ai pas pu piloter l\'écran : ' + propre(x) + '.', { prive: true, ton: 'echec' }); }); }
     });
   }
   async function piloterAvec(c2, tache) {

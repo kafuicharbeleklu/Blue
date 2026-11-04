@@ -221,6 +221,45 @@ const chk = (c, lb, d) => { if (c) { ok++; console.log('  ✔ ' + lb); } else { 
     await essai.waitForTimeout(2000);
     x = await essai.evaluate(() => ({ fil: [...document.querySelectorAll('#blueIle .blue-rep')].map(r => r.textContent), libre: !document.getElementById('blueQ').disabled, bouton: document.querySelector('#blueIle .blue-send').getAttribute('aria-label') }));
     chk(/j'arrête/.test(x.fil[x.fil.length - 1] || '') && !x.fil.some(t => /trop tard/.test(t)) && x.libre && x.bouton === 'Envoyer', '« Arrêter » rend la parole, et la réponse tardive de l\'outil ne s\'écrit pas', x);
+    /* une carte dont l'écriture ne finit jamais : après « Confirmer », la parole est à elle (le champ attend, l'envoi
+       devient « Arrêter ») ; passé delaiOutil (2,5 s), Blue rend la parole et le dit, sans « Réessayer » (ce qu'il a
+       commencé peut encore aboutir), et la carte, figée, ne se confirme pas une seconde fois ; rien ne part. Relevé par la
+       page, au moment même, toutes les 50 ms */
+    const envoisFin = envois.length;
+    x = await poser('Écris sans fin');
+    /* ses boutons n'arrivent qu'une fois sa phrase écrite */
+    await essai.waitForSelector('#blueIle .blue-rep:last-child .blue-carte [data-ok]', { timeout: 4000 }).catch(() => {});
+    const sansFin = await essai.evaluate(() => new Promise(ok => {
+      const b = document.querySelector('#blueIle .blue-rep:last-child .blue-carte [data-ok]'); if (!b) return ok({ carte: false });
+      const t0 = performance.now(); b.click();
+      const arret = !!document.querySelector('#blueIle .blue-send.arret'), attend = document.getElementById('blueQ').disabled;
+      const guette = () => {
+        const r = [...document.querySelectorAll('#blueIle .blue-rep')].pop(), dit = !!r && /trop de temps/.test(r.textContent);
+        if (dit && !document.getElementById('blueQ').disabled) return ok({ carte: true, arret, attend, apres: Math.round(performance.now() - t0), texte: r.textContent, reessayer: !!r.querySelector('[data-reessayer]'), libre: !document.querySelector('#blueIle .blue-send.arret') });
+        if (performance.now() - t0 > 9000) return ok({ carte: true, arret, attend, apres: null, texte: r ? r.textContent : '' });
+        setTimeout(guette, 50);
+      };
+      guette();
+    })).catch(e => ({ erreur: String(e.message).slice(0, 160) }));
+    sansFin.ensuite = await essai.evaluate(() => { const b = [...document.querySelectorAll('#blueIle .blue-carte [data-ok]')].pop(); if (b) b.click(); return { bouton: !!b, ecritures: window.__sansFin }; }).catch(() => ({}));
+    chk(/J'écris sans fin/.test(x.rep) && sansFin.carte && sansFin.arret && sansFin.attend && sansFin.apres >= 2300 && sansFin.apres <= 7000 && sansFin.texte === 'Cela prend trop de temps : je vous rends la main. Ce que j\'ai commencé peut encore aboutir ; vérifiez avant de le redemander.'
+      && !sansFin.reessayer && sansFin.libre && !sansFin.ensuite.bouton && sansFin.ensuite.ecritures === 1 && envois.length === envoisFin,
+      'une carte dont l\'écriture ne finit jamais : « Arrêter » pendant qu\'elle attend, puis, passé delaiOutil, Blue rend la parole et le dit, sans « Réessayer » ; la carte ne se confirme pas deux fois, rien ne part', { carte: x.rep, sansFin });
+    /* « Arrêter » pendant une écriture de 4 s : il rend la parole et le dit ; l'écriture se fait quand même (ce que l'outil
+       fait arrive), ce qu'il dirait ensuite est laissé, et la carte dit « Enregistré. » */
+    x = await poser('Écris longuement');
+    await essai.waitForSelector('#blueIle .blue-rep:last-child .blue-carte [data-ok]', { timeout: 4000 }).catch(() => {});
+    const longue = await essai.evaluate(() => new Promise(ok => {
+      const b = document.querySelector('#blueIle .blue-rep:last-child .blue-carte [data-ok]'); if (!b) return ok({ carte: false });
+      b.click();
+      setTimeout(() => {
+        const s = document.querySelector('#blueIle .blue-send.arret'); if (s) s.click();
+        const fil = () => [...document.querySelectorAll('#blueIle .blue-rep')].map(r => r.textContent), dit = fil().pop();
+        setTimeout(() => ok({ carte: true, arret: !!s, dit, fil: fil().slice(-2), ecritures: window.__longue, statut: ([...document.querySelectorAll('#blueIle .blue-carte-m')].pop() || {}).textContent, libre: !document.getElementById('blueQ').disabled }), 5000);
+      }, 600);
+    })).catch(e => ({ erreur: String(e.message).slice(0, 160) }));
+    chk(/J'écris longuement/.test(x.rep) && longue.carte && longue.arret && longue.dit === 'D\'accord, je vous rends la main. Ce que j\'ai commencé peut encore aboutir ; vérifiez avant de le redemander.' && longue.ecritures === 1 && !longue.fil.some(t => /Écrit longuement/.test(t)) && longue.statut === 'Enregistré.' && longue.libre,
+      '« Arrêter » pendant l\'écriture d\'une carte : il rend la parole et le dit ; l\'écriture aboutit quand même, la carte le montre, et ce que l\'outil dirait ensuite est laissé', longue);
 
     reponseIA = Array.from({ length: 40 }, () => 'une réponse longue').join(' ') + '.';
     await essai.fill('#blueQ', 'Expliquez-moi encore autre chose').then(() => essai.press('#blueQ', 'Enter')).catch(() => {});
@@ -2265,12 +2304,12 @@ const chk = (c, lb, d) => { if (c) { ok++; console.log('  ✔ ' + lb); } else { 
       });
       await vu.addInitScript(() => localStorage.setItem('vu.blue.ia.accord', '1'));
       await vu.goto(BASE + 'verif/essai.html', { waitUntil: 'load' });
-      /* `nom` : le nom du service (sans lui, celui de Blue.relais : « IA ») ; `textes` : ceux de l'hôte */
-      const monterV = (nom, textes) => vu.evaluate(([nom, textes]) => {
+      /* `nom` : le nom du service (sans lui, celui de Blue.relais : « IA ») ; `textes` : ceux de l'hôte ; `delai` : delaiOutil */
+      const monterV = (nom, textes, delai) => vu.evaluate(([nom, textes, delai]) => {
         window.blue.detruire();
         const attendre = ms => new Promise(r => setTimeout(r, ms));
         window.blue = Blue.monter({
-          assets: '../assets/', cle: 'vu.blue', coucou: false, application: 'une page d\'essai', delaiOutil: 4000, delaiIA: 6000, textes: textes || {},
+          assets: '../assets/', cle: 'vu.blue', coucou: false, application: 'une page d\'essai', delaiOutil: delai || 4000, delaiIA: 6000, textes: textes || {},
           ia: nom ? Blue.relais('/__blue/ia', '/__blue/etat', nom) : Blue.relais('/__blue/ia', '/__blue/etat'),
           destinations: [{ libelle: 'Accueil', url: '#accueil', description: 'L\'accueil.', mots: 'accueil' }],
           outils: [
@@ -2283,7 +2322,7 @@ const chk = (c, lb, d) => { if (c) { ok++; console.log('  ✔ ' + lb); } else { 
         });
         window.blue.etats.pinned = true; window.blue.ouvrir();
         if (!window.__ecouteVol) { window.__ecouteVol = true; window.__vol = false; document.addEventListener('blue:ia', e => { window.__vol = e.detail.etape === 'parti'; }); }
-      }, [nom || null, textes || null]).catch(e => errs.push('montage : ' + String(e.message).slice(0, 200)));
+      }, [nom || null, textes || null, delai || 0]).catch(e => errs.push('montage : ' + String(e.message).slice(0, 200)));
       const demanderV = q => vu.evaluate(q => { window.blue.nouvelle(); window.blue.demander(q); }, q).catch(() => {});
       const cliquerV = sel => vu.evaluate(sel => { const b = [...document.querySelectorAll(sel)].pop(); if (!b || b.disabled) return false; b.click(); return true; }, sel).catch(() => false);
       /* la dernière réponse, écrite en entier, et le champ rendu */
@@ -2387,6 +2426,34 @@ const chk = (c, lb, d) => { if (c) { ok++; console.log('  ✔ ' + lb); } else { 
       }).catch(() => ({ emotes: [], parLigne: [], libre: false }));
       chk(planVu && planV.parLigne.length === 3 && planV.parLigne.every(n => n > 0) && JSON.stringify(planV.emotes) === JSON.stringify(['approval:---', 'approval:f--', 'approval:ff-', 'error:ffr']) && planV.libre,
         'dans un plan, son regard tient la ligne en cours le temps de son étape ; un signe de tête à chaque étape faite, il secoue la tête, une fois, à celle qui échoue ; puis il rend son regard', planV);
+      /* un plan n'est pas borné en entier, chacune de ses étapes l'est : trois étapes de 0,7 s passent un délai de 1 s ;
+         « Arrêter » pendant un plan : l'étape en cours peut encore aboutir, les suivantes ne commencent pas, et il rend la
+         parole et le dit, sans le bilan d'un tour passé. Relevé par la page, au moment même */
+      await monterV('Essai', null, 1000); await vu.waitForTimeout(300);
+      const planTrois = { reponse: 'Trois étapes.', etapes: [{ nom: 'ecrire', arguments: {} }, { nom: 'ecrire', arguments: {} }, { nom: 'ecrire', arguments: {} }] };
+      const suivrePlan = async arreter => {
+        repV = planTrois; await demanderV('Que faire ensuite ?');
+        const vue = await vu.waitForSelector('#blueIle .blue-rep:last-child .blue-plan [data-ok]', { timeout: 8000 }).then(() => true, () => false);
+        repV = null;
+        return Object.assign({ vue }, await vu.evaluate(arreter => new Promise(ok => {
+          const boite = [...document.querySelectorAll('#blueIle .blue-plan')].pop(), lignes = boite ? [...boite.querySelectorAll('.blue-coche')] : [];
+          const etats = () => lignes.map(l => l.classList.contains('rate') ? 'r' : l.classList.contains('fait') ? 'f' : l.classList.contains('en-cours') ? 'c' : '-').join('');
+          const textes = () => [...document.querySelectorAll('#blueIle .blue-rep')].map(r => [...r.childNodes].filter(n => n.nodeType === 3).map(n => n.nodeValue).join('')).slice(-2);
+          let plan = null; document.addEventListener('blue:plan', e => { plan = { etapes: e.detail.etapes, faites: e.detail.faites, arret: e.detail.arret }; }, { once: true });
+          const b = boite && boite.querySelector('[data-ok]'); if (!b) return ok({ carte: false });
+          b.click(); const t0 = performance.now();
+          let pendant = '', arret = null;
+          if (arreter) setTimeout(() => { pendant = etats(); const s = document.querySelector('#blueIle .blue-send.arret'); arret = !!s; if (s) s.click(); }, 300);
+          const guette = () => { if ((plan || performance.now() - t0 > 7000) && performance.now() - t0 > 2800) return ok({ carte: true, pendant, arret, apres: etats(), plan, fil: textes(), libre: !document.getElementById('blueQ').disabled }); setTimeout(guette, 50); };
+          guette();
+        }), arreter).catch(e => ({ erreur: String(e.message).slice(0, 160) })));
+      };
+      const planLong = await suivrePlan(false), planArret = await suivrePlan(true);
+      await monterV('Essai'); await vu.waitForTimeout(300);
+      chk(planLong.vue && planLong.apres === 'fff' && !!planLong.plan && planLong.plan.faites === 3 && planLong.fil[planLong.fil.length - 1] === 'C\'est fait : les 3 étapes.'
+        && planArret.vue && planArret.arret === true && planArret.pendant === 'c--' && planArret.apres === 'f--' && !!planArret.plan && planArret.plan.etapes === 3 && planArret.plan.faites === 1 && planArret.plan.arret === true
+        && planArret.fil[planArret.fil.length - 1] === 'D\'accord, je vous rends la main. Ce que j\'ai commencé peut encore aboutir ; vérifiez avant de le redemander.' && planArret.libre,
+        'un plan n\'est pas borné en entier (trois étapes de 0,7 s passent un délai de 1 s) ; « Arrêter » pendant un plan : l\'étape en cours aboutit, les suivantes ne commencent pas, il rend la parole et le dit, sans le bilan d\'un tour passé', { long: planLong, arret: planArret });
       /* une ligne qu'on coche ou décoche, à la souris puis au clavier, attire son œil un instant (0,9 s) : relevé au moment
          même du changement, par la page, puis une seconde plus tard */
       await demanderV('Coche les lignes');

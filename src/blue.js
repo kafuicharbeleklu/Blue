@@ -70,7 +70,13 @@
     cocher: 'Cochez au moins une ligne, ou « Annuler ».',
     enregistrement: 'Enregistrement…',
     enregistre: 'Enregistré.',
+    nonEnregistre: 'Non enregistré.',
     echec: 'Ce n\'a pas été enregistré : ',
+    /* une carte qui s'applique : le champ attend ; passé delaiOutil, ou à « Arrêter », il rend la main, et ce qu'il a
+       commencé peut encore aboutir : rien ne se refait tout seul */
+    patienter: 'Un instant…',
+    carteLongue: 'Cela prend trop de temps : je vous rends la main. Ce que j\'ai commencé peut encore aboutir ; vérifiez avant de le redemander.',
+    arreteCarte: 'D\'accord, je vous rends la main. Ce que j\'ai commencé peut encore aboutir ; vérifiez avant de le redemander.',
     deposer: 'Déposez-le ici.',
     deposerSous: 'Je le lis sur le poste ; rien ne part.',
     pret: 'est prêt.',
@@ -1874,6 +1880,8 @@
      pas ; ce qu'un outil a fait (agir, noter, recharger) se dit toujours.
      ENVOI : l'appel au modèle en cours, qu'on peut interrompre. */
   let TOUR = 0, ENVOI = null;
+  /* APPLIQUE : le tour d'une carte qui s'applique (après « Confirmer »), le temps de son écriture */
+  let APPLIQUE = 0;
   const prendre = () => { taire(); return ++TOUR; };
   function couper() { taire(); TOUR++; if (ENVOI) { ENVOI.abort(); appelModele(null); } island.engine.parle = false; penser(false); }
   /* l'appel au modèle part (`ac`, son AbortController) ou revient (null). Tant qu'il court, la question est hors du
@@ -1899,7 +1907,9 @@
   }
   /* une ligne de Blue posée sans être écrite mot à mot, gardée hors des échanges envoyés */
   function ligne(t) { reponseDom(t); R.dire.textContent = t; JOURNAL.push({ k: 'a', t: t, g: [], p: 1 }); R.log.scrollTop = R.log.scrollHeight; island.updateTargets(); sauver(); }
-  function arreter() { couper(); ligne(T.arrete); }
+  /* « Arrêter » pendant qu'une carte s'applique (hors de l'appel au modèle d'une explication, que l'arrêt interrompt
+     vraiment) : ce qu'il a commencé peut encore aboutir, il le dit */
+  function arreter() { const carte = !!APPLIQUE && APPLIQUE === TOUR && !ENVOI; couper(); ligne(carte ? T.arreteCarte : T.arrete); }
   /* une question dans le fil ; rend son entrée du fil (`p` : privée dès son entrée, une question restée sur le poste
      que « Réessayer » repose, I56) */
   function bulle(t, muet, p) {
@@ -1984,6 +1994,15 @@
     R.send.disabled = R.input.disabled && !oui;
     if (R.send.classList.contains('arret') === oui) return;
     R.send.classList.toggle('arret', oui); R.send.innerHTML = oui ? CARRE : FLECHE; R.send.setAttribute('aria-label', oui ? T.arreter : T.envoyer);
+  }
+  /* pendant qu'une carte s'applique (son écriture, une explication, un plan), la parole est à elle : le champ attend et
+     l'envoi devient « Arrêter » ; son visage reste celui de ce qu'il fait (concentré quand il agit, le regard sur la ligne
+     du plan), sans le regard de l'attente */
+  function patienter(oui) {
+    R.input.disabled = oui; R.input.placeholder = oui ? T.patienter : T.placeholder;
+    arretable(oui);
+    if (oui) FSM.cancel(); else if (!island.inside && FSM.state === 'home') FSM.after(FSM.homeDelay, 'petit');
+    island.render();
   }
   R.send.addEventListener('click', e => { if (!R.send.classList.contains('arret')) return; e.preventDefault(); FSM.userInteracted(); arreter(); });
   /* la réponse s'écrit mot à mot ; pendant l'attente, une seule animation, celle
@@ -2661,7 +2680,8 @@
       { role: 'system', content: EXPLIQUER.replace(/\{nom\}/g, C.nom).replace(/\{application\}/g, C.application).replace(/\{consigne\}/g, () => String(consigne || 'l\'expliquer simplement')) + (masque.table.size ? CONSIGNE_ETIQUETTES : '') },
       { role: 'user', content: '<texte>\n' + horsCadre(donnee) + '\n</texte>' }
     ];
-    const tour = TOUR, envoi = new AbortController(); penser(true); appelModele(envoi);
+    /* la borne de sa carte se suspend le temps de l'appel, qui a la sienne (delaiIA) ; elle reprend au retour */
+    const tour = TOUR, envoi = new AbortController(), suspendre = BORNES.get(ctx); penser(true); appelModele(envoi); if (suspendre) suspendre(true);
     /* pour l'hôte : l'appel part par la porte de l'explication, puis son issue (I8) */
     const appel = partir('explication', messages, masque.table); let revenuDit = false;
     try {
@@ -2680,7 +2700,8 @@
       journal('ia', ('échec : ' + String(err && err.message || err) + (err && err.statut ? ' (' + err.statut + ')' : '')).slice(0, 300));
       throw Object.assign(new Error(String(T[PHRASES_IA[raison] || 'iaMuette'] || '').trim()), { dite: true, raison: raison || 'inconnue', delai: !!(err && err.delai), statut: err && +err.statut || null }, REESSAYABLE.has(raison) ? {} : { reessayer: false });
     }
-    finally { if (ENVOI === envoi) appelModele(null); if (tour === TOUR) penser(false); }
+    /* revenu, la parole reste à la carte, s'il en a une : la suite de son écriture */
+    finally { if (suspendre) suspendre(false); if (ENVOI === envoi) appelModele(null); if (tour === TOUR) { penser(false); if (suspendre) patienter(true); } }
   }
 
   /* Une panne du modèle se dit selon sa raison (I56) : celle que l'appel donne
@@ -3009,6 +3030,8 @@
      reposer (la réponse qu'un outil attendait) */
   function contexte(t, tour, suivi, q, sel) {
     const vivant = () => tour === TOUR, dit = () => { if (suivi) suivi.repondu = true; return vivant(); };
+    /* il écrit (une réponse, un choix, une carte) : la fin de ce qu'il écrit rendra la parole (`suivi.ecrit`) */
+    const parle = () => { if (suivi) suivi.ecrit = true; return dit(); };
     const selection = sel || (q && q.selection) || SELECTION_VIDE;
     const ctx = {
       texte: t, plat: plat(t), mots: jetons(t), nom: C.nom, textes: T,
@@ -3020,12 +3043,12 @@
       /* la normalisation de Blue, pour qu'un outil lise une phrase comme lui :
          minuscules, sans accents, sans pluriel ; et ses mots pleins */
       aplatir: plat, motsPleins: jetons, vides: VIDES,
-      repondre: (texte, op) => { if (!dit()) return true; op = op || {}; repondre(texte, op.reessayer ? reessai(q).concat(op.gestes || []) : op.gestes, op.apres, op.attente == null ? 300 : op.attente, !!op.prive, op.ton); return true; },
+      repondre: (texte, op) => { if (!parle()) return true; op = op || {}; repondre(texte, op.reessayer ? reessai(q).concat(op.gestes || []) : op.gestes, op.apres, op.attente == null ? 300 : op.attente, !!op.prive, op.ton); return true; },
       prive: prive,
       peut: peut,
       attendre: fn => { if (vivant()) ATTENTE = fn; },
-      choix: op => dit() ? choix(Object.assign(op, { outil: op.outil || ctx.outil, question: q, selection: selection })) : true,
-      carte: op => dit() ? carte(Object.assign(op, { outil: op.outil || ctx.outil, question: q, selection: selection })) : true,
+      choix: op => parle() ? choix(Object.assign(op, { outil: op.outil || ctx.outil, question: q, selection: selection })) : true,
+      carte: op => parle() ? carte(Object.assign(op, { outil: op.outil || ctx.outil, question: q, selection: selection })) : true,
       /* ce que l'outil vient de faire peut se défaire pendant 30 s : `donnees` (de quoi revenir en arrière, en
          JSON) iront à son `defaire(donnees, ctx)` ; `libelle` dit l'action, dans le journal et sur le bouton (D5) */
       annulable: (donnees, libelle) => { ctx.journalise = true; return offrirAnnuler(ctx.outil, donnees, libelle); },
@@ -3110,22 +3133,42 @@
     /* « Confirmer » : il approuve d'un signe de tête */
     CARTES.delete(k); fige(boite, T.enregistrement); island.engine.emote('approval');
     emettre('carte', Object.assign({ etape: 'confirmee' }, carteDe(k, op), { ids: ids.map(ident) }));
-    /* le journal des actions (D5) : ce qui est appliqué y entre, sous le libellé que l'outil donne (annulable), ou ses lignes cochées */
-    /* une écriture ratée : « Réessayer » repose la question de la personne (privée si elle était restée sur le poste),
-       et l'écriture repasse par sa carte ; une erreur qui porte `reessayer: false` ne l'offre pas (I56). Une erreur déjà
-       dite simplement (`dite` : une panne de l'explication) est affichée telle quelle */
-    const c2 = contexte('', prendre(), null, op.question, op.selection); c2.outil = op.outil || null; c2.journalise = false; c2.boite = boite; c2.accord = true;
+    /* L'écriture a la parole (son tour, `prendre`) : le champ attend et l'envoi devient « Arrêter » (patienter). Elle est
+       bornée comme un outil, par delaiOutil ; un plan borne chacune de ses étapes, et l'appel au modèle d'une explication
+       a son propre délai (delaiIA) : la borne de la carte se suspend le temps de l'appel (BORNES). Passé le délai, ou à
+       « Arrêter », Blue rend la parole et le dit ; ce que l'outil dirait ensuite est laissé (son tour est passé), ce qu'il
+       fait arrive encore (agir, noter, recharger, annulable, l'issue sur la carte et pour l'hôte), et rien ne se refait de
+       soi-même (ni « Réessayer », ni la carte, figée) : ce qu'il a commencé peut encore aboutir.
+       Le journal des actions (D5) : ce qui est appliqué y entre, sous le libellé que l'outil donne (annulable), ou ses
+       lignes cochées. Une écriture ratée : « Réessayer » repose la question de la personne (privée si elle était restée
+       sur le poste), et l'écriture repasse par sa carte ; une erreur qui porte `reessayer: false` ne l'offre pas (I56).
+       Une erreur déjà dite simplement (`dite` : une panne de l'explication) est affichée telle quelle. */
+    const tour = prendre(), vivant = () => tour === TOUR, suivi = {};
+    const c2 = contexte('', tour, suivi, op.question, op.selection); c2.outil = op.outil || null; c2.journalise = false; c2.boite = boite; c2.accord = true;
     const titres = ids.map(id => { const x = (op.items || []).find(it => it.id === id); return x ? x.titre : id; }).join(', ');
-    const t0 = performance.now(); let issue = 'echoue';
+    const t0 = performance.now(), limite = op.plan ? 0 : C.delaiOutil; let issue = 'echoue', minuterie = 0, fini = false;
+    /* passé le délai, s'il n'a encore rien dit : il rend la parole, et le dit */
+    const armer = ms => { clearTimeout(minuterie); minuterie = !fini && ms > 0 ? setTimeout(() => { if (vivant() && !suivi.ecrit) { couper(); repondre(T.carteLongue, null, null, 120, true, 'echec'); } }, ms) : 0; };
+    const statut = t => { const m = boite.querySelector('.blue-carte-m'); if (m && m.textContent === T.enregistrement) m.textContent = t; };
+    BORNES.set(c2, attendModele => armer(attendModele ? 0 : limite));
+    APPLIQUE = tour; patienter(true); armer(limite);
     try {
       /* un plan rend faux quand une étape a échoué et arrêté la suite : son écriture n'a pas réussi */
       const rendu = await op.appliquer(ids, c2); issue = op.plan && rendu === false ? 'echoue' : 'reussi';
       if (!c2.journalise && !op.sansJournal) journaliser(op.resume || titres, op.outil);
-      const m = boite.querySelector('.blue-carte-m'); if (m && m.textContent === T.enregistrement) m.textContent = T.enregistre;
-    } catch (err) { agit(''); repondre(err && err.dite ? String(err.message) : T.echec + (err && err.message || err) + '.', err && err.reessayer === false ? null : reessai(op.question), null, 120, true, 'echec'); }
+      statut(T.enregistre);
+      /* fini sans rien dire (il a seulement agi, ou rafraîchi l'écran) : il rend la parole */
+      if (vivant() && !suivi.ecrit) patienter(false);
+    } catch (err) {
+      /* un échec dans son tour se dit ; après le délai ou « Arrêter », seule la carte le montre */
+      if (vivant()) { agit(''); repondre(err && err.dite ? String(err.message) : T.echec + (err && err.message || err) + '.', err && err.reessayer === false ? null : reessai(op.question), null, 120, true, 'echec'); }
+      else statut(T.nonEnregistre);
+    } finally { fini = true; clearTimeout(minuterie); BORNES.delete(c2); if (APPLIQUE === tour) APPLIQUE = 0; }
     /* l'issue de l'écriture, pour l'hôte : jamais le message d'une erreur (I8) */
     emettre('applique', Object.assign({ issue: issue }, carteDe(k, op), { duree: Math.round(performance.now() - t0) }));
   });
+  /* la borne d'une carte qui s'applique, que son contexte retrouve : suspendue le temps d'un appel au modèle (expliquer) */
+  const BORNES = new WeakMap();
 
   /* ---- Annuler, et le journal de ses actions (D5) ----
      Après une action qu'un outil sait défaire (`ctx.annulable(donnees,
@@ -3167,16 +3210,17 @@
   NETTOYER.push(() => clearInterval(annulerT));
   /* `par` : le bouton « Annuler · N s », ou la carte de « annule » tapé ; pour l'hôte (I8), `blue:annule` dit l'outil
      (d'un plan, ceux de ses étapes et combien sont défaites), l'issue (reussi, echoue ; rien : le temps de défaire était
-     passé) et la durée, jamais le libellé de l'action */
-  async function annuler(par) {
+     passé) et la durée, jamais le libellé de l'action. `depuis` : le contexte de la carte de « annule » tapé, qui a déjà
+     la parole (sa borne, « Arrêter ») : défaire est sa suite, et ce qu'il en dit lui appartient */
+  async function annuler(par, depuis) {
     const a = lireAnnulable(); effacerAnnulable(); FSM.userInteracted();
-    if (a && Array.isArray(a.plan)) { journaliser(T.annuleJournal + a.libelle, ''); return annulerPlan(a, par); }
+    if (a && Array.isArray(a.plan)) { journaliser(T.annuleJournal + a.libelle, ''); return annulerPlan(a, par, depuis); }
     const o = a && (C.outils || []).find(x => x && x.nom === a.outil);
-    if (!o || typeof o.defaire !== 'function') { emettre('annule', { par: par || null, outil: null, plan: false, issue: 'rien', duree: 0 }); repondre(T.rienAnnuler, null, null, 120, true, 'neutre'); return; }
-    const c = contexte('', prendre()); c.outil = o.nom; c.journalise = true;
+    if (!o || typeof o.defaire !== 'function') { emettre('annule', { par: par || null, outil: null, plan: false, issue: 'rien', duree: 0 }); if (depuis) depuis.repondre(T.rienAnnuler, { prive: true, ton: 'neutre', attente: 120 }); else repondre(T.rienAnnuler, null, null, 120, true, 'neutre'); return; }
+    const c = depuis || contexte('', prendre()); c.outil = o.nom; c.journalise = true;
     journaliser(T.annuleJournal + a.libelle, a.outil);
     const t0 = performance.now(); let issue = 'echoue';
-    try { await borne(o.defaire(a.donnees, c), C.delaiOutil); issue = 'reussi'; } catch (err) { agit(''); repondre(T.echec + (err && err.message || err) + '.', null, null, 120, true, 'echec'); }
+    try { await borne(o.defaire(a.donnees, c), C.delaiOutil); issue = 'reussi'; } catch (err) { c.agir(''); c.repondre(T.echec + (err && err.message || err) + '.', { prive: true, ton: 'echec', attente: 120 }); }
     emettre('annule', { par: par || null, outil: o.nom || null, plan: false, issue: issue, duree: Math.round(performance.now() - t0) });
   }
   R.log.addEventListener('click', e => { if (e.target.closest('[data-annuler]')) annuler('bouton'); });
@@ -3215,6 +3259,9 @@
   /* pour l'hôte (I8), `blue:plan` dit, à la fin, combien d'étapes étaient cochées et combien sont faites, si la première
      qui a échoué a arrêté la suite, les outils des étapes cochées et la durée */
   async function executerPlan(etapes, ids, c2, numero) {
+    /* le tour de sa carte : « Arrêter » (ou une autre demande qui prend la parole) arrête le plan avant l'étape suivante ;
+       celle en cours peut encore aboutir */
+    const tour = TOUR;
     const lignes = c2.boite ? [...c2.boite.querySelectorAll('.blue-coche')] : [], ordre = ids.map(Number).sort((a, b) => a - b);
     const fin = { ids: [], annulables: [], recharger: false, annonce: '' }; let faites = 0, arret = '';
     const t0 = performance.now();
@@ -3223,6 +3270,7 @@
        « réduire les animations »), un petit signe de tête à chaque étape faite, il secoue la tête à celle qui échoue ; à
        la fin, il rend son regard (une étape qui lève ne sort pas de la boucle : elle est ratée) */
     for (const i of ordre) {
+      if (tour !== TOUR) break;
       const e = etapes[i], l = lignes[i], etat = { ok: false, rate: false, dit: '', attente: null, ids: fin.ids, annulables: fin.annulables, recharger: false, annonce: '' };
       if (l) { l.classList.add('en-cours'); if (!calme()) { island.tenir(l); island.reveiller(); } }
       try { const pris = await borne(e.o.modele.executer(e.args, enPlan(e.o.nom, etat)), C.delaiOutil); if (etat.attente) await borne(etat.attente, C.delaiOutil); if (pris === false) etat.ok = false; }
@@ -3247,16 +3295,18 @@
     try { sessionStorage.setItem(cle('annuler'), JSON.stringify({ plan: l, libelle: T.planLibelle.replace('{n}', l.length), fin: Date.now() + DUREE_ANNULER })); } catch (e) { return false; }
     montrerAnnuler(); return true;
   }
-  async function annulerPlan(a, par) {
-    const tour = prendre(), fin = { ids: [], annulables: [], recharger: false }; let n = 0;
+  async function annulerPlan(a, par, depuis) {
+    const tour = depuis ? TOUR : prendre(), fin = { ids: [], annulables: [], recharger: false }; let n = 0;
     const t0 = performance.now();
     for (let k = a.plan.length - 1; k >= 0; k--) {
+      /* « Arrêter » (ou une autre demande) arrête aussi le plan qui se défait, avant l'étape suivante */
+      if (tour !== TOUR) break;
       const x = a.plan[k], o = (C.outils || []).find(y => y && y.nom === x.outil), etat = { ok: false, rate: false, dit: '', ids: fin.ids, annulables: fin.annulables, recharger: false };
       try { await borne(o.defaire(x.donnees, enPlan(x.outil, etat)), C.delaiOutil); } catch (err) { break; }
       if (etat.rate) break; if (etat.recharger) fin.recharger = true; n++;
     }
     emettre('annule', { par: par || null, outil: null, plan: true, outils: a.plan.map(x => x && typeof x.outil === 'string' ? x.outil : null), etapes: a.plan.length, defaites: n, issue: n === a.plan.length ? 'reussi' : 'echoue', duree: Math.round(performance.now() - t0) });
-    const c = contexte('', tour), bilan = n === a.plan.length ? T.planAnnule.replace('{n}', n) : T.planArrete.replace('{n}', n).replace('{m}', a.plan.length);
+    const c = depuis || contexte('', tour), bilan = n === a.plan.length ? T.planAnnule.replace('{n}', n) : T.planArrete.replace('{n}', n).replace('{m}', a.plan.length);
     if (fin.recharger) { c.noter(bilan, []); c.recharger({ ids: fin.ids }); } else { agit(''); c.repondre(bilan, { prive: true, ton: n === a.plan.length ? 'fait' : 'echec' }); }
   }
   /* « annule », tapé : une carte d'abord, comme toute écriture */
@@ -3264,7 +3314,7 @@
   function proposerAnnuler(ctx) {
     const a = lireAnnulable(); prive();
     if (!a) { repondre(T.rienAnnuler, null, null, 120, true, 'neutre'); return; }
-    ctx.carte({ texte: T.annulerCarte, items: [{ id: 'annuler', titre: a.libelle || a.outil, detail: '' }], sansJournal: true, appliquer: () => annuler('carte') });
+    ctx.carte({ texte: T.annulerCarte, items: [{ id: 'annuler', titre: a.libelle || a.outil, detail: '' }], sansJournal: true, appliquer: (ids, c2) => annuler('carte', c2) });
   }
   /* « qu'as-tu fait aujourd'hui ? » (hier, cette semaine) : le journal, lu sur le poste */
   const JOURNAL_Q = / (qu ?est ce que tu as fait|qu as tu fait|tu as fait quoi|t as fait quoi|tes (derniere )?action|ton historique|historique de tes action|ce que tu as fait) /;

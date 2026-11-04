@@ -14,7 +14,9 @@
      « lent » : il répond après 1,5 s (pour « Arrêter ») ;
      « tout seul » : il appelle expliquer() sans passer par une carte (D8) ;
      « par une carte » : il l'appelle après « Envoyer » ;
-     « pose-moi une question » : il attend la réponse (attendre), qu'un « non » abandonne.
+     « pose-moi une question » : il attend la réponse (attendre), qu'un « non » abandonne ;
+     « écris sans fin » : une carte dont l'écriture ne finit jamais ;
+     « écris longuement » : une carte dont l'écriture prend 4 s, puis le dit (pour « Arrêter »).
      Les droits : le rôle de cette page n'a pas le droit « fiche » (peut).
      Sont réservés à ce droit l'écran « Fiches », l'action d'accueil qui
      l'ouvre, le dépôt, l'outil « réservé » (droit : ses règles locales
@@ -63,6 +65,8 @@
       { nom: 'sans carte', async essayer(t, ctx) { if (!/ tout seul /.test(ctx.plat)) return false; ctx.prive(); try { await ctx.expliquer('un texte à ne pas envoyer', 'l\'expliquer'); return ctx.repondre('parti', { prive: true }); } catch (e) { return ctx.repondre('refusé : ' + e.message, { prive: true }); } } },
       { nom: 'avec carte', essayer(t, ctx) { if (!/ par une carte /.test(ctx.plat)) return false; ctx.prive(); return ctx.carte({ texte: 'Je l\'envoie ?', items: [{ id: 't', titre: 'Le texte', detail: 'un texte confié' }], ok: 'Envoyer', appliquer: async (ids, c2) => { c2.repondre(await c2.expliquer('un texte confié', 'l\'expliquer'), { prive: true }); } }); } },
       { nom: 'question', essayer(t, ctx) { if (!/ pose moi une question /.test(ctx.plat)) return false; ctx.prive(); ctx.attendre((r, c2) => c2.repondre('Bien reçu : ' + r, { prive: true })); return ctx.repondre('Quel nom lui donner ?', { prive: true }); } },
+      { nom: 'sans fin', essayer(t, ctx) { if (!/ ecri san fin /.test(ctx.plat)) return false; ctx.prive(); return ctx.carte({ texte: 'J\'écris sans fin ?', items: [{ id: 'x', titre: 'Une écriture', detail: 'qui ne finit jamais' }], appliquer: (ids, c2) => { window.__sansFin = (window.__sansFin || 0) + 1; c2.agir('écrit sans fin…'); return new Promise(() => {}); } }); } },
+      { nom: 'longue', essayer(t, ctx) { if (!/ ecri longuement /.test(ctx.plat)) return false; ctx.prive(); return ctx.carte({ texte: 'J\'écris longuement ?', items: [{ id: 'x', titre: 'Une écriture', detail: 'de quatre secondes' }], appliquer: (ids, c2) => new Promise(ok => setTimeout(() => { window.__longue = (window.__longue || 0) + 1; c2.repondre('Écrit longuement.', { prive: true, ton: 'fait' }); ok(); }, 4000)) }); } },
       { nom: 'réservé', droit: 'fiche', essayer(t, ctx) { window.__essayes = (window.__essayes || []).concat(t); if (!/ range la fiche /.test(ctx.plat)) return false; ctx.prive(); return ctx.repondre('Rangée sans le droit.', { prive: true }); }, modele: { description: 'ranger une fiche', parametres: {}, droit: 'lecture', executer: executee('réservé') } },
       { nom: 'classer', essayer: () => false, modele: { description: 'classer les fiches', parametres: {}, droit: 'fiche', executer: executee('classer') } },
       { nom: 'noter', essayer: () => false, modele: { description: 'noter une phrase', parametres: { phrase: { type: 'texte' } }, executer: executee('noter') } }
