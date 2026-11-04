@@ -3072,11 +3072,17 @@
   };
   const PREFIXE_CLE = /^(?:(?:sk|pk|rk)[-_][\w\-]{16,}|gh[pousr]_[A-Za-z0-9]{30,}|github_pat_\w{30,}|glpat-[\w\-]{20,}|xox[abposr]-[A-Za-z0-9\-]{10,}|(?:AKIA|ASIA)[A-Z0-9]{16}|AIza[\w\-]{35}|hf_[A-Za-z0-9]{30,}|npm_[A-Za-z0-9]{36}|secret_[A-Za-z0-9]{32,}|key-[A-Za-z0-9]{32})$/;
   const H6 = '[0-9a-fA-F]{1,4}', OCTET = '(?:25[0-5]|2[0-4]\\d|1\\d\\d|[1-9]?\\d)';
-  /* un téléphone : ses séparateurs, sa fin (ni lettre, ni chiffre qui le prolonge), dix chiffres qui commencent par 0 ;
-     deux numéros à la suite, séparés d'une espace, se prennent l'un après l'autre */
+  /* un téléphone : ses séparateurs, sa fin (ni lettre, ni chiffre qui le prolonge), dix chiffres qui commencent par 0 */
   const SEP_TEL = '[ \\u00A0\\u202F.\\-]', FIN_TEL = '(?![\\p{L}\\p{N}_]|' + SEP_TEL + '?\\d)', DIX_TEL = '0\\d(?:' + SEP_TEL + '?\\d){8}';
   /* pas un montant : « +120 000 000 € », « 4.223.193.139 € » */
   const MONTANT = '(?![ \\u00A0\\u202F]?(?:[€$£%]|euros?\\b|EUR\\b|USD\\b|CHF\\b))';
+  /* des numéros à la suite, séparés d'une espace, se prennent chacun, pourvu que ce qui le suit ait la forme de numéros
+     (dix chiffres) jusqu'au bout de la suite (`fin` : après un indicatif, ce bout n'est pas un montant) ou jusqu'à un
+     numéro en 00, ou qu'il en suive au moins huit : trois numéros ne laissent plus le premier en clair, et le début d'un
+     groupement plus long (« 01 23 45 67 89 12 ») n'en est toujours pas un. Chaque numéro ne se lit que d'une façon, et
+     jamais plus de huit numéros plus loin : une longue suite de chiffres se lit toujours vite */
+  const SUIVI_TEL = '(?:' + SEP_TEL + DIX_TEL + ')';
+  const suiteTel = fin => '(?=' + SUIVI_TEL + '{8}|' + SUIVI_TEL + '{1,7}' + fin + '|' + SUIVI_TEL + '{0,7}' + SEP_TEL + '00[1-9](?:' + SEP_TEL + '?\\d){8})';
   const IPV6 = ['(?:H:){7}H', '(?:H:){1,7}:', '(?:H:){1,6}:H', '(?:H:){1,5}(?::H){1,2}', '(?:H:){1,4}(?::H){1,3}', '(?:H:){1,3}(?::H){1,4}', '(?:H:){1,2}(?::H){1,5}', 'H:(?::H){1,6}', ':(?:(?::H){1,7}|:)'].join('|').replace(/H/g, H6);
   /* dans l'ordre : le courriel d'abord (sa partie locale ressemble à tout), la clé avant les nombres qu'elle porte,
      l'IBAN avant la carte (ses chiffres en feraient une), l'IPv6 avant l'IPv4 (« ::ffff:192.0.2.1 ») */
@@ -3125,7 +3131,7 @@
     },
     {
       famille: 'telephone', etiquette: 'TELEPHONE',
-      re: new RegExp('(^|[^\\p{L}\\p{N}_+])((?:\\+|00)[1-9]\\d{0,2}(?:' + SEP_TEL + '?\\(0\\))?(?:' + SEP_TEL + '?(?:\\(\\d{1,4}\\)|\\d{1,4})){2,6}' + FIN_TEL + MONTANT + '|' + DIX_TEL + '(?:' + FIN_TEL + '|(?=' + SEP_TEL + DIX_TEL + FIN_TEL + ')))', 'gu'),
+      re: new RegExp('(^|[^\\p{L}\\p{N}_+])((?:\\+|00)[1-9]\\d{0,2}(?:' + SEP_TEL + '?\\(0\\))?(?:' + SEP_TEL + '?(?:\\(\\d{1,4}\\)|\\d{1,4})){2,6}(?:' + FIN_TEL + MONTANT + '|' + suiteTel(FIN_TEL + MONTANT) + ')|' + DIX_TEL + '(?:' + FIN_TEL + '|' + suiteTel(FIN_TEL) + '))', 'gu'),
       /* avec l'indicatif (+33, 0033) : 9 à 15 chiffres, et pas un montant (« +120 000 000 € ») ; sinon dix chiffres
          0X XX XX XX XX, les séparateurs tous là ou tous absents (pas « 03.11.2026 14 », une date et une heure), ou
          0XX XXX XX XX, 0XXX XX XX XX (Suisse, Belgique) */
@@ -3150,23 +3156,24 @@
     return DETECTEURS.filter(D => voulues.includes(D.famille));
   })();
   /* ce qu'un détecteur prend dans s devient une étiquette ; une candidate refusée ne mange rien (la lecture reprend un
-     caractère plus loin : « 03.11.2026 06 12 34 56 78 » garde son téléphone) */
+     caractère plus loin : « 03.11.2026 06 12 34 56 78 » garde son téléphone). Rend les morceaux de s : du texte, une
+     étiquette, du texte… (le premier et le dernier sont du texte, vide au besoin) */
   function remplacer(s, D, etiquette) {
-    let fin = 0, sortie = '', m; D.re.lastIndex = 0;
+    const morceaux = []; let fin = 0, m; D.re.lastIndex = 0;
     while ((m = D.re.exec(s))) {
       const debut = m.index + m[1].length, p = D.prendre(m[2]);
       if (!p) { D.re.lastIndex = debut + 1; continue; }
-      sortie += s.slice(fin, debut) + p[0] + etiquette(D, p[1], p[2]); fin = D.re.lastIndex = debut + p[0].length + p[1].length;
+      morceaux.push(s.slice(fin, debut) + p[0], etiquette(D, p[1], p[2])); fin = D.re.lastIndex = debut + p[0].length + p[1].length;
     }
-    return sortie + s.slice(fin);
+    return morceaux.concat(s.slice(fin));
   }
   /* une valeur en mots entiers (ni lettre, ni chiffre, ni « _ » juste avant ou juste après) devient son étiquette
-     (`tok` : l'étiquette, ou ce qui la donne, appelé à chaque valeur trouvée) */
+     (`tok` : l'étiquette, ou ce qui la donne, appelé à chaque valeur trouvée) ; rend les morceaux de s, comme `remplacer` */
   const MOT_ENTIER = /[\p{L}\p{N}_]/u;
   const enMotsEntiers = (s, v, tok) => {
-    let r = '', i = 0, j;
-    while ((j = s.indexOf(v, i)) >= 0) { const seul = (j === 0 || !MOT_ENTIER.test(s[j - 1])) && (j + v.length >= s.length || !MOT_ENTIER.test(s[j + v.length])); r += s.slice(i, j) + (seul ? (typeof tok === 'function' ? tok() : tok) : v); i = j + v.length; }
-    return r + s.slice(i);
+    const morceaux = []; let r = '', i = 0, j;
+    while ((j = s.indexOf(v, i)) >= 0) { const seul = (j === 0 || !MOT_ENTIER.test(s[j - 1])) && (j + v.length >= s.length || !MOT_ENTIER.test(s[j + v.length])); if (seul) { morceaux.push(r + s.slice(i, j), typeof tok === 'function' ? tok() : tok); r = ''; } else r += s.slice(i, j) + v; i = j + v.length; }
+    return morceaux.concat(r + s.slice(i));
   };
   /* `hote: false` : le masquage de base seul (le texte qu'une carte a confié à expliquer) ; `selection` : les éléments
      que la personne a sélectionnés (I1), qui entrent dans la table avant la demande, chacun sous son étiquette
@@ -3202,21 +3209,26 @@
          (rien, null : aucun), `masquer` rejette, et rien ne part (ce que la personne nomme partirait en clair) */
       const trouves = (hote && C.pseudonymes ? await borne(Promise.resolve().then(() => C.pseudonymes(s)), C.delaiOutil) : null) || [];
       if (!Array.isArray(trouves)) throw new Error('pseudonymes : une liste est attendue');
+      /* le texte en morceaux : les pairs restent à lire, les impairs sont les étiquettes que ce masqueur a posées, et
+         chaque valeur, puis chaque détecteur, ne lit que les premiers. Une étiquette n'est jamais relue ni réécrite : une
+         valeur courte de l'hôte (le dossier « HIER ») ne se retrouve pas dans FICHIER_1, aucune ne chevauche une
+         étiquette, et ce que la personne écrit en forme d'étiquette (LOT_12, ADMIN_2@exemple.fr) se lit comme le reste */
+      let morceaux = [s];
+      const horsEtiquettes = f => { const l = []; morceaux.forEach((x, i) => { if (i % 2) l.push(x); else for (const y of f(x)) l.push(y); }); morceaux = l; };
+      /* les valeurs de l'hôte, les plus longues d'abord */
       trouves.filter(x => x && x.valeur).sort((a, b) => String(b.valeur).length - String(a.valeur).length).forEach(x => {
         const v = String(x.valeur), vrai = x.vrai == null ? v : x.vrai;
         let tok = [...table].find(([, d]) => d.vrai === vrai); tok = tok && tok[0];
         if (!tok) { tok = nouvelle(typeDe(x.type)); table.set(tok, { vrai: vrai, texte: v }); }
-        s = s.split(v).join(tok);
+        horsEtiquettes(y => y.split(v).reduce((l, z, k) => { if (k) l.push(tok); l.push(z); return l; }, []));
       });
-      /* puis les valeurs de la sélection et celles nommées plus tôt, puis les détecteurs, chacun hors des étiquettes déjà
-         posées */
-      const horsEtiquettes = f => { s = s.split(/(\b[A-Z]+_\d+\b)/).map((x, i) => i % 2 ? x : f(x)).join(''); };
+      /* puis les valeurs de la sélection et celles nommées plus tôt, puis les détecteurs */
       valeursChoisies.forEach(([x, nomme]) => horsEtiquettes(y => enMotsEntiers(y, x.valeur, () => {
         if (vus && !vus.some(v => v.valeur === x.valeur && v.vrai === x.vrai)) vus.push({ valeur: x.valeur, vrai: x.vrai, type: x.type });
         return etiquetteDe(x, nomme);
       })));
       MASQUAGE.forEach(D => horsEtiquettes(x => remplacer(x, D, deBase)));
-      return s;
+      return morceaux.join('');
     };
     masquer.table = table;
     masquer.selection = choisis;
