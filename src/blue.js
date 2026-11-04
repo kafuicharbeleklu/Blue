@@ -3802,34 +3802,48 @@
        Une erreur déjà dite simplement (`dite` : une panne de l'explication) est affichée telle quelle.
        L'issue réelle, sur la carte (« Enregistré. », « Non enregistré. »), dans le journal des actions et pour l'hôte
        (`blue:applique`) : l'écriture a échoué si elle lève, si un plan rend faux, ou si l'outil dit lui-même son échec
-       (sa réponse au ton `echec`, `suivi.echec`) ; ce qui a échoué n'entre pas dans le journal. */
+       (sa réponse au ton `echec`, `suivi.echec`) ; ce qui a échoué n'entre pas dans le journal. Cette parole et sa borne
+       (garderParole, plus bas) sont aussi celles du bouton « Annuler » (D5). */
     const tour = prendre(), vivant = () => tour === TOUR, suivi = {};
     const c2 = contexte('', tour, suivi, op.question, op.selection); c2.outil = op.outil || null; c2.journalise = false; c2.boite = boite; c2.accord = true;
     const titres = ids.map(id => { const x = (op.items || []).find(it => it.id === id); return x ? x.titre : id; }).join(', ');
-    const t0 = performance.now(), limite = op.plan ? 0 : C.delaiOutil; let issue = 'echoue', minuterie = 0, fini = false;
-    /* passé le délai, s'il n'a encore rien dit : il rend la parole, et le dit */
-    const armer = ms => { clearTimeout(minuterie); minuterie = !fini && ms > 0 ? setTimeout(() => { if (vivant() && !suivi.ecrit) { couper(); repondre(T.carteLongue, null, null, 120, true, 'echec'); } }, ms) : 0; };
+    const t0 = performance.now(); let issue = 'echoue';
     const statut = t => { const m = boite.querySelector('.blue-carte-m'); if (m && m.textContent === enCours) m.textContent = t; };
-    BORNES.set(c2, attendModele => armer(attendModele ? 0 : limite));
-    APPLIQUE = tour; patienter(true); armer(limite);
     try {
-      /* un plan rend faux quand une étape a échoué et arrêté la suite : son écriture n'a pas réussi */
-      const rendu = await op.appliquer(ids, c2), rate = (op.plan && rendu === false) || !!suivi.echec; issue = rate ? 'echoue' : 'reussi';
+      /* un plan rend faux quand une étape a échoué et arrêté la suite, « annule » tapé quand il n'a pas tout défait (D5) :
+         son écriture n'a pas réussi */
+      const rendu = await garderParole(tour, suivi, c2, op.plan ? 0 : C.delaiOutil, () => op.appliquer(ids, c2)), rate = ((op.plan || op.annulation) && rendu === false) || !!suivi.echec; issue = rate ? 'echoue' : 'reussi';
       if (!rate && !c2.journalise && !op.sansJournal) journaliser(op.resume || titres, op.outil);
       statut(rate ? rateTxt : faitTxt);
-      /* fini, il rend la parole, sauf s'il écrit encore (une réponse, un choix, une carte : sa fin la rendra) ; après un
-         appel au modèle (expliquer), la parole lui était revenue, même s'il avait parlé avant */
-      if (vivant() && !island.engine.parle && island.engine.state !== 'thinking') patienter(false);
     } catch (err) {
       /* un échec dans son tour se dit ; après le délai ou « Arrêter », seule la carte le montre */
       statut(rateTxt);
       if (vivant()) { agit(''); repondre(err && err.dite ? String(err.message) : T.echec + (err && err.message || err) + '.', err && err.reessayer === false ? null : reessai(op.question), null, 120, true, 'echec'); }
-    } finally { fini = true; clearTimeout(minuterie); BORNES.delete(c2); if (APPLIQUE === tour) APPLIQUE = 0; }
+    }
     /* l'issue de l'écriture, pour l'hôte : jamais le message d'une erreur (I8) */
     emettre('applique', Object.assign({ issue: issue }, carteDe(k, op), { duree: Math.round(performance.now() - t0) }));
   });
-  /* la borne d'une carte qui s'applique, que son contexte retrouve : suspendue le temps d'un appel au modèle (expliquer) */
+  /* la borne d'une écriture qui a la parole, que son contexte retrouve : suspendue le temps d'un appel au modèle
+     (expliquer), ou d'un plan qui se défait (chacune de ses étapes a la sienne) */
   const BORNES = new WeakMap();
+  /* Une écriture garde la parole le temps de `faire()` : celle d'une carte après « Confirmer », ou ce que défait le
+     bouton « Annuler » (D5). Son tour est pris (`tour`) ; le champ attend et l'envoi devient « Arrêter » (patienter ;
+     APPLIQUE, pour qu'« Arrêter » dise arreteCarte). Bornée par `limite` (delaiOutil ; 0 : un plan, qui borne ses
+     étapes), suspendue par son contexte `c` (BORNES). Passé le délai, s'il n'a encore rien dit (`suivi.ecrit`), il rend
+     la parole, et le dit (carteLongue) : ce qu'il a commencé peut encore aboutir. Fini, il rend la parole, sauf s'il
+     écrit encore (une réponse, un choix, une carte : sa fin la rendra) ; après un appel au modèle (expliquer), la
+     parole lui était revenue, même s'il avait parlé avant. Rend ce que `faire()` rend, à sa fin réelle (ou lève). */
+  async function garderParole(tour, suivi, c, limite, faire) {
+    let minuterie = 0, fini = false;
+    const armer = ms => { clearTimeout(minuterie); minuterie = !fini && ms > 0 ? setTimeout(() => { if (tour === TOUR && !suivi.ecrit) { couper(); repondre(T.carteLongue, null, null, 120, true, 'echec'); } }, ms) : 0; };
+    BORNES.set(c, suspendue => armer(suspendue ? 0 : limite));
+    APPLIQUE = tour; patienter(true); armer(limite);
+    try {
+      const rendu = await faire();
+      if (tour === TOUR && !island.engine.parle && island.engine.state !== 'thinking') patienter(false);
+      return rendu;
+    } finally { fini = true; clearTimeout(minuterie); BORNES.delete(c); if (APPLIQUE === tour) APPLIQUE = 0; }
+  }
 
   /* ---- Annuler, et le journal de ses actions (D5) ----
      Après une action qu'un outil sait défaire (`ctx.annulable(donnees,
@@ -3871,18 +3885,28 @@
   NETTOYER.push(() => clearInterval(annulerT));
   /* `par` : le bouton « Annuler · N s », ou la carte de « annule » tapé ; pour l'hôte (I8), `blue:annule` dit l'outil
      (d'un plan, ceux de ses étapes et combien sont défaites), l'issue (reussi, echoue ; rien : le temps de défaire était
-     passé) et la durée, jamais le libellé de l'action. `depuis` : le contexte de la carte de « annule » tapé, qui a déjà
-     la parole (sa borne, « Arrêter ») : défaire est sa suite, et ce qu'il en dit lui appartient */
+     passé) et la durée, jamais le libellé de l'action ; il part à la fin réelle de défaire. `depuis` : le contexte de la
+     carte de « annule » tapé, qui a déjà la parole (sa borne, « Arrêter ») : défaire est sa suite, et ce qu'il en dit lui
+     appartient ; rien à défaire, ou un plan défait en partie, est une écriture qui n'a pas abouti (« Non enregistré. »).
+     Le bouton n'a pas de carte : défaire y garde la parole de la même façon (garderParole) ; passé delaiOutil, ou à
+     « Arrêter », il rend la main et le dit, ce que l'outil fait arrive encore, et rien ne se propose de nouveau. Rend
+     vrai si tout est défait. */
   async function annuler(par, depuis) {
     const a = lireAnnulable(); effacerAnnulable(); FSM.userInteracted();
-    if (a && Array.isArray(a.plan)) { journaliser(T.annuleJournal + a.libelle, ''); return annulerPlan(a, par, depuis); }
-    const o = a && (C.outils || []).find(x => x && x.nom === a.outil);
-    if (!o || typeof o.defaire !== 'function') { emettre('annule', { par: par || null, outil: null, plan: false, issue: 'rien', duree: 0 }); if (depuis) depuis.repondre(T.rienAnnuler, { prive: true, ton: 'neutre', attente: 120 }); else repondre(T.rienAnnuler, null, null, 120, true, 'neutre'); return; }
-    const c = depuis || contexte('', prendre()); c.outil = o.nom; c.journalise = true;
-    journaliser(T.annuleJournal + a.libelle, a.outil);
-    const t0 = performance.now(); let issue = 'echoue';
-    try { await borne(o.defaire(a.donnees, c), C.delaiOutil); issue = 'reussi'; } catch (err) { c.agir(''); c.repondre(T.echec + (err && err.message || err) + '.', { prive: true, ton: 'echec', attente: 120 }); }
-    emettre('annule', { par: par || null, outil: o.nom || null, plan: false, issue: issue, duree: Math.round(performance.now() - t0) });
+    const plan = !!a && Array.isArray(a.plan), o = a && !plan ? (C.outils || []).find(x => x && x.nom === a.outil) : null;
+    if (!plan && (!o || typeof o.defaire !== 'function')) { emettre('annule', { par: par || null, outil: null, plan: false, issue: 'rien', duree: 0 }); if (depuis) depuis.repondre(T.rienAnnuler, { prive: true, ton: 'echec', attente: 120 }); else repondre(T.rienAnnuler, null, null, 120, true, 'neutre'); return false; }
+    /* défaire, sous le contexte qui a la parole ; borné par elle, il rend son issue à sa fin réelle, et n'entre au journal
+       des actions que s'il a défait (une écriture ratée n'y entre pas) */
+    const defaire = plan ? c => annulerPlan(a, par, c) : async c => {
+      c.outil = o.nom; c.journalise = true;
+      const t0 = performance.now(); let issue = 'echoue';
+      try { await o.defaire(a.donnees, c); issue = 'reussi'; journaliser(T.annuleJournal + a.libelle, a.outil); } catch (err) { c.agir(''); c.repondre(T.echec + (err && err.message || err) + '.', { prive: true, ton: 'echec', attente: 120 }); }
+      emettre('annule', { par: par || null, outil: o.nom || null, plan: false, issue: issue, duree: Math.round(performance.now() - t0) });
+      return issue === 'reussi';
+    };
+    if (depuis) return defaire(depuis);
+    const tour = prendre(), suivi = {}, c = contexte('', tour, suivi);
+    return garderParole(tour, suivi, c, C.delaiOutil, () => defaire(c));
   }
   R.log.addEventListener('click', e => { if (e.target.closest('[data-annuler]')) annuler('bouton'); });
   /* ---- les tâches en plusieurs étapes (D6) ----
@@ -3960,8 +3984,12 @@
     try { sessionStorage.setItem(cle('annuler'), JSON.stringify({ plan: l, libelle: T.planLibelle.replace('{n}', l.length), fin: Date.now() + DUREE_ANNULER })); } catch (e) { return false; }
     montrerAnnuler(); return true;
   }
-  async function annulerPlan(a, par, depuis) {
-    const tour = depuis ? TOUR : prendre(), fin = { ids: [], annulables: [], recharger: false }; let n = 0;
+  /* `c` : le contexte qui a la parole (la carte de « annule » tapé, ou le bouton), et son tour. Comme un plan, il n'est
+     pas borné en entier (sa borne se suspend) : chacune de ses étapes l'est. Rend vrai si tout est défait ; défait en
+     partie, il n'a pas abouti, même quand l'écran se relit (sa carte dit « Non enregistré. ») et n'entre pas au journal */
+  async function annulerPlan(a, par, c) {
+    const tour = TOUR, fin = { ids: [], annulables: [], recharger: false }, suspendre = BORNES.get(c); let n = 0;
+    if (suspendre) suspendre(true);
     const t0 = performance.now();
     for (let k = a.plan.length - 1; k >= 0; k--) {
       /* « Arrêter » (ou une autre demande) arrête aussi le plan qui se défait, avant l'étape suivante */
@@ -3970,16 +3998,18 @@
       try { await borne(o.defaire(x.donnees, enPlan(x.outil, etat)), C.delaiOutil); } catch (err) { break; }
       if (etat.rate) break; if (etat.recharger) fin.recharger = true; n++;
     }
-    emettre('annule', { par: par || null, outil: null, plan: true, outils: a.plan.map(x => x && typeof x.outil === 'string' ? x.outil : null), etapes: a.plan.length, defaites: n, issue: n === a.plan.length ? 'reussi' : 'echoue', duree: Math.round(performance.now() - t0) });
-    const c = depuis || contexte('', tour), bilan = n === a.plan.length ? T.planAnnule.replace('{n}', n) : T.planArrete.replace('{n}', n).replace('{m}', a.plan.length);
-    if (fin.recharger) { c.noter(bilan, []); c.recharger({ ids: fin.ids }); } else { agit(''); c.repondre(bilan, { prive: true, ton: n === a.plan.length ? 'fait' : 'echec' }); }
+    const tout = n === a.plan.length; if (tout) journaliser(T.annuleJournal + a.libelle, '');
+    emettre('annule', { par: par || null, outil: null, plan: true, outils: a.plan.map(x => x && typeof x.outil === 'string' ? x.outil : null), etapes: a.plan.length, defaites: n, issue: tout ? 'reussi' : 'echoue', duree: Math.round(performance.now() - t0) });
+    const bilan = tout ? T.planAnnule.replace('{n}', n) : T.planArrete.replace('{n}', n).replace('{m}', a.plan.length);
+    if (fin.recharger) { c.noter(bilan, []); c.recharger({ ids: fin.ids }); } else { agit(''); c.repondre(bilan, { prive: true, ton: tout ? 'fait' : 'echec' }); }
+    return tout;
   }
   /* « annule », tapé : une carte d'abord, comme toute écriture */
   const ANNULER = /^ (annule|annuler|annule ca|annule cela|annule le dernier|annule la derniere action|defai\w*|revien\w* en arriere|retour en arriere) $/;
   function proposerAnnuler(ctx) {
     const a = lireAnnulable(); prive();
     if (!a) { repondre(T.rienAnnuler, null, null, 120, true, 'neutre'); return; }
-    ctx.carte({ texte: T.annulerCarte, items: [{ id: 'annuler', titre: a.libelle || a.outil, detail: '' }], sansJournal: true, appliquer: (ids, c2) => annuler('carte', c2) });
+    ctx.carte({ texte: T.annulerCarte, items: [{ id: 'annuler', titre: a.libelle || a.outil, detail: '' }], sansJournal: true, annulation: true, appliquer: (ids, c2) => annuler('carte', c2) });
   }
   /* « qu'as-tu fait aujourd'hui ? » (hier, cette semaine) : le journal, lu sur le poste */
   const JOURNAL_Q = / (qu ?est ce que tu as fait|qu as tu fait|tu as fait quoi|t as fait quoi|tes (derniere )?action|ton historique|historique de tes action|ce que tu as fait) /;
