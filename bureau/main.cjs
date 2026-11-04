@@ -342,8 +342,9 @@ repondre('agenda:lire', (e, de, a) => {
    Blue et ce halo ne sont pas dans les captures (setContentProtection, sous Windows et macOS) ; la fenêtre de Blue
    laisse passer les clics et ne prend pas le clavier ; Échap, Ctrl+Alt+B, la souris bougée par la personne ou
    « Arrêter » l'arrêtent. Un accord demandé en route rend la main à la page le temps qu'elle réponde (2 minutes au
-   plus : sans réponse, c'est non). À la fin, la page reçoit le compte de la tâche (actions, captures parties vers
-   Claude, jetons) et son prix, si blue.json le donne. */
+   plus : sans réponse, c'est non). Les garde-fous (garde.cjs) passent par la même carte ; pour un collage, ils lisent le
+   presse-papiers ici, au moment de coller, et rien n'en part. À la fin, la page reçoit le compte de la tâche (actions,
+   captures parties vers Claude, jetons) et son prix, si blue.json le donne. */
 const { Ecran } = require('./ecran.cjs');
 const { piloter, cleDu, prixDe, cout } = require('./pilote.cjs');
 const clePilote = () => cleDu(process.env, () => fs.readFileSync(path.join(os.homedir(), '.blue', 'pilote.cle'), 'utf8'));
@@ -416,6 +417,8 @@ repondre('pilote:lancer', async (e, texte) => {
     const res = await piloter({
       tache: texte, cle: cle, url: r.url, modele: r.modele, effort: r.effort, budget: r.budget, ecran: t.ecran, signal: t.ctrl.signal,
       progres: dirEtat,
+      /* ce que Claude collerait : la garde y cherche une adresse absente de la tâche */
+      presse: () => String(clipboard.readText() || ''),
       /* un accord : la page montre sa carte ; Blue reprend sa place le temps qu'elle réponde */
       accord: action => new Promise(ok => {
         const id = 'a' + (++t.n);
