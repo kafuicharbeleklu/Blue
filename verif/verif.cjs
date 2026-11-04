@@ -20,7 +20,11 @@
    action, lien, dépôt), ni essayé, ni décrit au modèle. Une panne de l'IA se
    dit selon la raison que le relais donne, et « Réessayer » repose la question
    par le même chemin : restée sur le poste, elle y reste ; une écriture repasse
-   par sa carte ; une question déjà partie repart telle quelle. Ce que Blue fait,
+   par sa carte ; une question déjà partie repart telle quelle. Une carte qui
+   s'applique : après « Arrêter » ou son délai, son texte ne part plus vers
+   l'IA, son délai attend l'accord de l'hôte, la parole revient à la fin de son
+   écriture, et elle dit son issue réelle (un échec n'entre pas au journal) ;
+   des pseudonymes de l'hôte en panne ne laissent rien partir. Ce que Blue fait,
    l'hôte le sait : ses événements (la carte montrée, confirmée ou annulée,
    l'écriture, « Annuler », le plan, chaque appel au modèle et son issue,
    l'accord, le signal, la proposition refusée) arrivent sur le document et au
@@ -800,6 +804,129 @@ const chk = (c, lb, d) => { if (c) { ok++; console.log('  ✔ ' + lb); } else { 
       && repriseG.clic && recarteG && avantEnvoiG === nG + 1 && cleG.texte === 'La clé du service d\'IA est refusée : à signaler à qui gère Blue.' && !cleG.reessayer && envoisR.length === nG + 2 && consoleR.length >= consoleG + 2,
       'une panne de l\'explication, sous une carte : la phrase simple de la discussion (quota, clé refusée), pas le message du relais ; « Réessayer » là où il peut servir, qui refait la carte sans rien envoyer avant « Envoyer »', { quota: quotaG, carte: recarteG, cle: cleG, envois: envoisR.length - nG, console: consoleR.length - consoleG });
     await rp.context().close();
+
+    console.log('═══ UNE CARTE QUI S\'APPLIQUE : RIEN NE PART APRÈS SON TOUR, LA PAROLE RENDUE, SON ISSUE RÉELLE ; DES PSEUDONYMES EN PANNE NE LAISSENT RIEN PARTIR');
+    {
+      /* la page d'essai remontée, animations réduites, delaiOutil 1,2 s, face à un relais simulé qui note chaque envoi.
+         « en différé » attend 0,9 s avant d'appeler expliquer() ; « explique le texte » l'appelle aussitôt, derrière l'accord
+         de l'hôte (ia.accord), qui prend le temps voulu ; « annonce le texte » dit qu'il l'envoie, l'explique, puis se tait ;
+         « range le classeur » dit lui-même son échec (le ton echec) ; « vide le classeur » lève ; « etape », décrit au
+         modèle, rate sa deuxième exécution. Les pseudonymes de l'hôte lèvent quand la question dit « zébu », et ne rendent
+         jamais rien quand elle dit « gnou » */
+      const cx = await (await browser.newContext({ viewport: { width: 1440, height: 900 }, reducedMotion: 'reduce' })).newPage(); cx.setDefaultTimeout(8000);
+      cx.on('pageerror', e => errs.push(String(e.message).slice(0, 200)));
+      const envoisX = []; let repX = null;
+      await cx.route('**/__blue/etat', r => r.fulfill({ status: 200, contentType: 'application/json', body: '{"app":"Blue","ia":true}' }));
+      await cx.route('**/__blue/ia', async r => {
+        const corps = r.request().postData() || ''; envoisX.push(corps);
+        const texte = /<texte>/.test(corps) ? 'Une explication simple.' : JSON.stringify(repX || { reponse: 'Une réponse du modèle.', choix: 0 });
+        try { await r.fulfill({ status: 200, contentType: 'application/json', body: JSON.stringify({ ok: true, texte: texte }) }); } catch (e) { /* la page a interrompu l'appel */ }
+      });
+      await cx.addInitScript(() => localStorage.setItem('carte.blue.ia.accord', '1'));
+      await cx.goto(BASE + 'verif/essai.html', { waitUntil: 'load' });
+      await cx.evaluate(() => {
+        window.blue.detruire();
+        window.__applique = []; window.__accordHote = 0; window.__etapes = 0;
+        document.addEventListener('blue:applique', e => window.__applique.push(e.detail));
+        const carte = (ctx, texte, titre, appliquer) => { ctx.prive(); return ctx.carte({ texte: texte, items: [{ id: 'x', titre: titre }], appliquer: appliquer }); };
+        const pause = ms => new Promise(r => setTimeout(r, ms));
+        window.blue = Blue.monter({
+          assets: '../assets/', cle: 'carte.blue', coucou: false, application: 'une page d\'essai', delaiOutil: 1200, delaiIA: 3000,
+          ia: Object.assign({}, Blue.relais('/__blue/ia', '/__blue/etat', 'Essai'), { accord: () => pause(window.__accordHote).then(() => true) }),
+          pseudonymes: t => { if (/zébu/.test(t)) throw new Error('index indisponible'); if (/gnou/.test(t)) return new Promise(() => {}); return (String(t).match(/\bF-\d+\b/g) || []).map(v => ({ valeur: v, type: 'fiche' })); },
+          destinations: [{ libelle: 'Accueil', url: '#accueil', description: 'L\'accueil.', mots: 'accueil' }],
+          outils: [
+            { nom: 'différé', essayer(t, ctx) { if (!/ en differe /.test(ctx.plat)) return false; return carte(ctx, 'Je l\'envoie en différé ?', 'Le texte différé', async (ids, c2) => { await pause(900); c2.repondre(await c2.expliquer('un texte différé', 'l\'expliquer'), { prive: true }); }); } },
+            { nom: 'confier', essayer(t, ctx) { if (!/ explique le texte /.test(ctx.plat)) return false; return carte(ctx, 'Je l\'envoie ?', 'Le texte confié', async (ids, c2) => { c2.repondre(await c2.expliquer('un texte confié', 'l\'expliquer'), { prive: true }); }); } },
+            { nom: 'annonce', essayer(t, ctx) { if (!/ annonce le texte /.test(ctx.plat)) return false; return carte(ctx, 'Je l\'envoie en le disant ?', 'Le texte annoncé', async (ids, c2) => { c2.repondre('J\'envoie le texte.', { prive: true }); await pause(400); c2.noter(await c2.expliquer('un texte annoncé', 'l\'expliquer')); }); } },
+            { nom: 'rater', essayer(t, ctx) { if (!/ range le classeur /.test(ctx.plat)) return false; return carte(ctx, 'Je range le classeur ?', 'Le classeur rangé', async (ids, c2) => { c2.repondre('Ce n\'a pas été fait : le classeur est plein.', { prive: true, ton: 'echec' }); }); } },
+            { nom: 'lever', essayer(t, ctx) { if (!/ vide le classeur /.test(ctx.plat)) return false; return carte(ctx, 'Je vide le classeur ?', 'Le classeur vidé', async () => { throw new Error('le classeur est verrouillé'); }); } },
+            { nom: 'etape', essayer: () => false, modele: { description: 'faire une étape', parametres: {}, executer: (a, ctx) => { ctx.prive(); return ctx.carte({ texte: 'Une étape ?', items: [{ id: 'e', titre: 'Une étape' }], appliquer: async (ids, c2) => { if (++window.__etapes === 2) c2.repondre('Étape ratée.', { prive: true, ton: 'echec' }); } }); } } }
+          ]
+        });
+        window.blue.etats.pinned = true; window.blue.ouvrir();
+      }).catch(e => errs.push('montage : ' + String(e.message).slice(0, 200)));
+      await cx.waitForTimeout(400);
+      /* une question posée par l'hôte sur un fil neuf, sa réponse écrite ; puis, pour une carte, ses boutons (ils n'arrivent
+         qu'une fois sa phrase écrite) */
+      const demanderX = async (q, carte) => {
+        const n = await cx.evaluate(q => { window.blue.nouvelle(); const n = document.querySelectorAll('#blueIle .blue-rep').length; window.blue.demander(q); return n; }, q).catch(() => -1);
+        await cx.waitForFunction(n => document.querySelectorAll('#blueIle .blue-rep').length > n && !window.blue.ile.engine.parle, n, { polling: 100, timeout: 8000 }).catch(() => {});
+        return carte ? cx.waitForSelector('#blueIle .blue-rep:last-child .blue-carte [data-ok]', { timeout: 4000 }).then(() => true, () => false) : true;
+      };
+      const confirmerX = () => cx.evaluate(() => { const b = document.querySelector('#blueIle .blue-rep:last-child .blue-carte [data-ok]'); if (b) b.click(); return !!b; }).catch(() => false);
+      /* la dernière réponse écrite qui dit `re`, le champ rendu ; 8 s au plus */
+      const finX = re => cx.waitForFunction(s => { const r = [...document.querySelectorAll('#blueIle .blue-rep')].pop(); return !!r && new RegExp(s).test(r.textContent) && !window.blue.ile.engine.parle && !document.getElementById('blueQ').disabled; }, re.source, { polling: 100, timeout: 8000 }).then(() => true, () => false);
+      /* ce que la page montre : les réponses (leur texte seul), le statut de la dernière carte, la parole (le champ libre,
+         l'envoi qui n'est pas « Arrêter »), l'en-tête de l'appel au modèle, les « Réessayer » */
+      const etatX = () => cx.evaluate(() => ({
+        fil: [...document.querySelectorAll('#blueIle .blue-rep')].map(r => [...r.childNodes].filter(n => n.nodeType === 3).map(n => n.nodeValue).join('')),
+        statut: ([...document.querySelectorAll('#blueIle .blue-carte-m')].pop() || {}).textContent || '',
+        libre: !document.getElementById('blueQ').disabled && !document.querySelector('#blueIle .blue-send.arret'),
+        demandeIA: !!window.blue.ile.engine.demandeIA,
+        reessayer: [...document.querySelectorAll('#blueIle .blue-rep [data-reessayer]')].map(b => b.dataset.reessayer)
+      })).catch(() => ({ fil: [], statut: '', libre: false, demandeIA: null, reessayer: [] }));
+      const dernierX = x => x.fil[x.fil.length - 1] || '';
+      /* « Arrêter » 0,3 s après « Confirmer », avant que la carte appelle expliquer() (à 0,9 s) : le texte ne part pas,
+         même ensuite ; il partait, la parole revenue, et le champ restait sur « Un instant… » */
+      const okA = await demanderX('Explique-le en différé', true), nA = envoisX.length;
+      await cx.evaluate(() => new Promise(ok => { const b = document.querySelector('#blueIle .blue-rep:last-child .blue-carte [data-ok]'); if (b) b.click(); setTimeout(() => { const s = document.querySelector('#blueIle .blue-send.arret'); if (s) s.click(); ok(); }, 300); })).catch(() => {});
+      /* la fin de son écriture (blue:applique), puis un instant */
+      const finiX = outil => cx.waitForFunction(o => window.__applique.some(x => x.outil === o), outil, { polling: 100, timeout: 8000 }).then(() => cx.waitForTimeout(300), () => {});
+      await finiX('différé');
+      const A = await etatX();
+      chk(okA && envoisX.length === nA && dernierX(A) === 'D\'accord, je vous rends la main. Ce que j\'ai commencé peut encore aboutir ; vérifiez avant de le redemander.' && A.statut === 'Non enregistré.' && A.libre && !A.demandeIA,
+        '« Arrêter » avant que la carte appelle expliquer() : rien ne part, même ensuite ; la carte dit « Non enregistré. », et la parole est rendue', { carte: okA, envois: envoisX.length - nA, A });
+      /* l'accord de l'hôte (ia.accord) prend 2 s, plus que delaiOutil : c'est le temps de la personne, la borne de la carte
+         l'attend (elle disait « trop de temps », puis le texte partait quand même) ; puis le texte part, une fois, et son
+         explication s'écrit */
+      await cx.evaluate(() => { window.__accordHote = 2000; }).catch(() => {});
+      const okB = await demanderX('Explique le texte', true), nB = envoisX.length;
+      await confirmerX(); const finB = await finX(/^Une explication simple/);
+      await cx.evaluate(() => { window.__accordHote = 0; }).catch(() => {});
+      const B = await etatX(), envoiB = (() => { try { return JSON.parse(envoisX[envoisX.length - 1]).messages[1].content; } catch (e) { return ''; } })();
+      chk(okB && finB && envoisX.length === nB + 1 && envoiB === '<texte>\nun texte confié\n</texte>' && !B.fil.some(t => /trop de temps/.test(t)) && dernierX(B) === 'Une explication simple.' && B.statut === 'Enregistré.' && B.libre,
+        'l\'accord de l\'hôte (ia.accord) prend plus que delaiOutil : la borne de la carte l\'attend ; puis le texte part, une fois, et son explication s\'écrit', { carte: okB, envois: envoisX.length - nB, envoi: envoiB, B });
+      /* une carte qui dit qu'elle envoie, explique, puis se tait (elle note l'explication) : à la fin, la parole est rendue ;
+         le champ restait sur « Un instant… », l'envoi sur « Arrêter », jusqu'à un clic */
+      const okC = await demanderX('Annonce le texte', true), nC = envoisX.length;
+      await confirmerX(); await finiX('annonce');
+      const C = await etatX();
+      chk(okC && envoisX.length === nC + 1 && C.fil.includes('J\'envoie le texte.') && C.statut === 'Enregistré.' && C.libre && !C.demandeIA,
+        'une carte qui parle, puis explique et se tait : à la fin de son écriture, la parole est rendue', { carte: okC, envois: envoisX.length - nC, C });
+      /* l'issue réelle d'une écriture : un outil qui dit lui-même son échec (le ton echec) l'a ratée : sa carte dit « Non
+         enregistré. » (elle disait « Enregistré. »), blue:applique « echoue », et le journal des actions ne la compte pas ;
+         une écriture qui lève, de même (sa carte restait sur « Enregistrement… ») ; un plan qu'une étape arrête le dit sur
+         sa carte */
+      const okD1 = await demanderX('Range le classeur', true); await confirmerX(); await finX(/^Ce n'a pas été fait/); const D1 = await etatX();
+      const okD2 = await demanderX('Vide le classeur', true); await confirmerX(); await finX(/^Ce n'a pas été enregistré/); const D2 = await etatX();
+      repX = { reponse: 'Trois étapes.', choix: 0, etapes: [{ nom: 'etape', arguments: {} }, { nom: 'etape', arguments: {} }, { nom: 'etape', arguments: {} }] };
+      await cx.evaluate(() => { window.__etapes = 0; }).catch(() => {});
+      await demanderX('Que faire ensuite, pas à pas ?');
+      const okD3 = await cx.waitForSelector('#blueIle .blue-rep:last-child .blue-plan [data-ok]', { timeout: 4000 }).then(() => true, () => false);
+      repX = null;
+      await confirmerX(); await finX(/^Je me suis arrêté/); const D3 = await etatX();
+      const journalD = await cx.evaluate(() => JSON.parse(localStorage.getItem('carte.blue.actions') || '[]').map(x => x.libelle)).catch(() => null);
+      const appliqueD = await cx.evaluate(() => window.__applique.map(x => x.issue + ':' + (x.outil || '-'))).catch(() => []);
+      chk(okD1 && dernierX(D1) === 'Ce n\'a pas été fait : le classeur est plein.' && D1.statut === 'Non enregistré.' && okD2 && /^Ce n'a pas été enregistré : le classeur est verrouillé\./.test(dernierX(D2)) && D2.statut === 'Non enregistré.'
+        && okD3 && /^Je me suis arrêté après 1 étape\(s\) sur 3\./.test(dernierX(D3)) && D3.statut === 'Je me suis arrêté après 1 étape(s) sur 3.'
+        && Array.isArray(journalD) && !journalD.some(x => /classeur/.test(x)) && ['echoue:rater', 'echoue:lever', 'echoue:-'].every(x => appliqueD.includes(x)) && !appliqueD.some(x => /^reussi:(rater|lever)$/.test(x)),
+        'l\'issue réelle d\'une écriture : un échec que l\'outil dit lui-même, ou une erreur levée, et sa carte dit « Non enregistré. », blue:applique « echoue », le journal des actions ne la compte pas ; un plan arrêté le dit sur sa carte', { D1: [dernierX(D1), D1.statut], D2: [dernierX(D2), D2.statut], D3: [dernierX(D3), D3.statut], journal: journalD, applique: appliqueD });
+      /* des pseudonymes de l'hôte qui lèvent : rien ne part (F-1 partait en clair, et « zébu » avec lui), Blue le dit, avec
+         « Réessayer » ; qui ne rendent jamais rien : passé delaiOutil, rien ne part non plus, et la parole est rendue (il
+         attendait sans fin) ; quand ils répondent, la question part masquée */
+      const nE = envoisX.length;
+      await demanderX('Que faire de F-1, zébu ?'); await finX(/rien n'est parti/); const E1 = await etatX();
+      await demanderX('Que faire de F-2, gnou ?'); await finX(/rien n'est parti/); const E2 = await etatX();
+      const nE2 = envoisX.length;
+      await demanderX('Que faire de F-3 ?'); await finX(/Une réponse du modèle/);
+      const partisE = envoisX.slice(nE).join('\n');
+      chk(dernierX(E1) === 'Je n\'ai pas pu lire cela sur le poste, et rien n\'est parti. Réessayez, ou demandez autrement.' && E1.reessayer.includes('Que faire de F-1, zébu ?')
+        && dernierX(E2) === 'Cela prend trop de temps : j\'arrête là, et rien n\'est parti. Réessayez dans un instant.' && E2.libre
+        && nE2 === nE && envoisX.length === nE + 1 && /FICHE_1/.test(partisE) && !/F-1|F-2|F-3|zébu|gnou/.test(partisE),
+        'des pseudonymes de l\'hôte qui lèvent ou ne répondent jamais : rien ne part (bornés par delaiOutil), Blue le dit, avec « Réessayer » ; quand ils répondent, la question part masquée', { E1: [dernierX(E1), E1.reessayer], E2: [dernierX(E2), E2.libre], envois: envoisX.length - nE, partis: partisE.slice(0, 300) });
+      await cx.context().close();
+    }
 
     console.log('═══ CE QUE BLUE FAIT, L\'HÔTE LE SAIT : SES ÉVÉNEMENTS, VERSIONNÉS, SANS AUCUN TEXTE (I8)');
     /* la page d'essai remontée, animations réduites (une réponse s'écrit presque aussitôt), face à un relais simulé ; un

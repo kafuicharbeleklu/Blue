@@ -393,7 +393,7 @@ function arreterTache(pourquoi) { if (!tache || tache.ctrl.signal.aborted) retur
 function echap() { if (tache && Date.now() > tache.echapLibre) arreterTache('echap'); }
 repondre('pilote:etat', () => { const r = reglagePilote(); return { pret: !!clePilote() && r.permise, cle: !!clePilote(), permise: r.permise, modele: r.modele, service: r.url ? new URL(r.url).host : 'Claude (Anthropic)', occupe: !!tache }; });
 repondre('pilote:arreter', () => { arreterTache('arreter'); return true; });
-repondre('pilote:accorder', (e, id, oui) => { const f = tache && tache.accords.get(id); if (!f) return false; f(!!oui); return true; });
+repondre('pilote:accorder', (e, id, oui) => { const f = tache && tache.accords.get(id); if (!f) return false; f(!!oui, true); return true; });
 repondre('pilote:lancer', async (e, texte) => {
   texte = String(texte || '').replace(/\s+/g, ' ').trim().slice(0, 2000);
   if (!texte) throw new Error('la tâche est vide');
@@ -426,8 +426,11 @@ repondre('pilote:lancer', async (e, texte) => {
       /* un accord : la page montre sa carte ; Blue reprend sa place le temps qu'elle réponde */
       accord: action => new Promise(ok => {
         const id = 'a' + (++t.n);
-        const fin = oui => { clearTimeout(minuterie); t.accords.delete(id); t.enAccord = false; deCote(true); t.repit = Date.now() + 1500; { const c = screen.getCursorScreenPoint(), f = process.platform === 'darwin' ? 1 : screen.getPrimaryDisplay().scaleFactor; t.attendu = { x: Math.round(c.x * f), y: Math.round(c.y * f) }; } ok(oui); };
-        const minuterie = setTimeout(() => fin(false), 120000);
+        /* `page` : la page a répondu ; sinon (2 minutes sans réponse, la tâche arrêtée), elle l'apprend : sa carte ne vaut
+           plus, et Blue se remet de côté si la tâche continue (sous Linux, rien d'autre ne le tient hors des captures) */
+        const fin = (oui, page) => { clearTimeout(minuterie); t.accords.delete(id); t.enAccord = false; deCote(true); t.repit = Date.now() + 1500; { const c = screen.getCursorScreenPoint(), f = process.platform === 'darwin' ? 1 : screen.getPrimaryDisplay().scaleFactor; t.attendu = { x: Math.round(c.x * f), y: Math.round(c.y * f) }; } if (!page && win && !win.isDestroyed()) win.webContents.send('pilote', { type: 'accord-fini', id: id }); ok(oui); };
+        /* en essai, blueEtat.pilote.attenteAccord raccourcit l'attente */
+        const minuterie = setTimeout(() => fin(false), ESSAI && etat.pilote.attenteAccord > 0 ? etat.pilote.attenteAccord : 120000);
         t.accords.set(id, fin); t.enAccord = true; deCote(false);
         t.ctrl.signal.addEventListener('abort', () => { if (t.accords.has(id)) fin(false); }, { once: true });
         if (win) win.webContents.send('pilote', { type: 'accord', id: id, action: action });

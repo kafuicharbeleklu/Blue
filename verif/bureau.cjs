@@ -12,7 +12,8 @@
    sortent des dossiers permis (refusés), les erreurs du système dites
    simplement, sans chemin, avec « Réessayer » qui repasse par l'outil et sa
    carte (une panne de fs simulée dans le processus principal, un fichier
-   disparu avant « Confirmer »), les rappels (programmés, puis la
+   disparu avant « Confirmer »), et dont la carte dit « Non enregistré. »,
+   hors du journal des actions, les rappels (programmés, puis la
    notification et Blue qui le dit ; ceux manqués au démarrage ou pendant une
    veille, dits ensemble ; leurs reports, par la carte du rappel ; le clic sur
    leur notification ; gardés pendant une concentration ou un pilotage, les
@@ -23,8 +24,8 @@
    un rendez-vous), les applications permises (après
    leur carte, et pas une autre), le pilotage de l'écran avec un faux service
    de Claude (la carte d'abord, la clé jamais dans la page, chaque action et sa
-   réponse, l'accord demandé en route, un « Non » qui arrête le tour, la
-   souris qui reprend la main ; sous Linux, de vrais clics et une vraie
+   réponse, l'accord demandé en route, un « Non » qui arrête le tour, un
+   accord resté sans réponse, la souris qui reprend la main ; sous Linux, de vrais clics et une vraie
    frappe, par XTest, dans une fenêtre d'essai ; le cache demandé à chaque
    tour, les jetons additionnés et dits à la fin, avec le prix des réglages,
    et le budget d'une tâche, d'abord dans Node seul, sur un faux écran ; les
@@ -572,6 +573,12 @@ while True:
       chk(carteA && /^Ce n'a pas été fait : « rapport\.txt » est ouvert dans une autre application ; fermez-la, puis réessayez\./.test(r) && sansChemin(r) && fs.existsSync(f('rapport.txt')) && !fs.existsSync(f('bilan.txt'))
         && gestesA.length === 1 && gestesA[0][0] === 'Réessayer' && gestesA[0][1] === 'Renomme rapport.txt en bilan.txt' && gestesA[0][2] === true,
         'un fichier ouvert dans une autre application (EBUSY) : la raison en français et quoi faire, avec le nom du fichier mais pas son chemin, et « Réessayer »', { r, gestesA });
+      /* son issue réelle : la page dit elle-même l'échec (le ton echec), le cœur en tire l'issue de l'écriture ; la carte
+         dit « Non enregistré. » (elle disait « Enregistré. »), et le journal des actions (« qu'as-tu fait aujourd'hui ? »)
+         ne la compte pas */
+      const issueA = await page.evaluate(() => ({ statut: ([...document.querySelectorAll('#blueIle .blue-carte-m')].pop() || {}).textContent || '', journal: JSON.parse(localStorage.getItem('blue.bureau.actions') || '[]').map(x => x.libelle) }));
+      chk(issueA.statut === 'Non enregistré.' && !issueA.journal.includes('rapport.txt'),
+        'une écriture que le bureau dit ratée l\'est aussi pour le cœur : sa carte dit « Non enregistré. », et le journal des actions ne la compte pas', issueA);
       const reessaiA = await cliquerReessayer();
       const avantConfirmerA = fs.existsSync(f('rapport.txt')) && !fs.existsSync(f('bilan.txt'));
       r = await confirmer();
@@ -1236,6 +1243,34 @@ while True:
       chk(!!concP && finieB && ouiB && !pendantB && finB >= 0 && bravoB > finB && apresB.filter(t => /^Bravo : 25 minutes/.test(t)).length === 1 && claude.requetes.length === avantB + 2
         && encoreB.length === 1 && encoreB[0][1] === 'Concentre-moi 25 minutes' && etatB.discret === false && !lireRappels().some(x => x.type === 'concentration'),
         'une concentration qui finit pendant un pilotage : ses félicitations attendent la fin de la tâche, même quand une carte d\'accord fait sortir Blue', { concP: !!concP, finieB, ouiB, pendantB, finB, bravoB, n: claude.requetes.length - avantB, encoreB, etatB, reps: apresB.map(t => t.slice(0, 60)) });
+      /* un accord resté sans réponse (l'attente raccourcie en essai à 1,5 s, blueEtat.pilote.attenteAccord) : la tâche
+         continue sans lui, et Blue se remet aussitôt de côté (sous Linux, rien d'autre ne le tient hors des captures) ; il
+         restait sorti, le fil à l'écran. Puis sa carte, restée dans le fil, ne change plus rien : « Oui » dit qu'il est
+         trop tard (la carte, « Non enregistré. »), et Blue n'en devient pas discret (il le devenait, sans tâche, jusqu'au
+         redémarrage) */
+      await app.evaluate(() => { global.blueEtat.pilote.attenteAccord = 1500; });
+      const repsAvantS = (await reps()).length, avantS = claude.requetes.length, reS = /^Je peux imprimer le document \?/;
+      claude.scenario = tour => tour === 0 ? [{ type: 'tool_use', id: 'toolu_s1', name: 'demander_accord', input: { action: 'imprimer le document' } }]
+        : tour === 1 ? [action('s2', 'wait', { duration: 3 })]
+        : [{ type: 'text', text: 'Je n\'ai rien imprimé.' }];
+      r = await dire('Prends la main et imprime le document de la fenêtre d\'essai');
+      const okS = await page.waitForSelector('#blueIle .blue-log > div:last-child .blue-carte [data-ok]', { timeout: 8000 }).catch(() => null);
+      if (okS) await okS.evaluate(b => b.click());
+      await attendreCarte(reS, repsAvantS);
+      /* personne ne répond : passé l'attente, la tâche reprend (sa deuxième requête), et Claude attend 3 s */
+      for (let i = 0; i < 100 && claude.requetes.length < avantS + 2; i++) await attendre(100);
+      await attendre(400);
+      const pendantS = await discretDe(), tacheS = await app.evaluate(() => !!(global.blueEtat.pilote && global.blueEtat.pilote.halo));
+      await page.waitForFunction(() => [...document.querySelectorAll('#blueIle .blue-rep')].some(x => /Je n'ai rien imprimé\.[^]*Pour cette tâche :/.test(x.textContent)), null, { timeout: 15000 }).catch(() => {});
+      await page.waitForFunction(() => !window.blue.ile.engine.parle, null, { timeout: 8000 }).catch(() => {}); await attendre(400);
+      const ouiS = await page.evaluate(s => { const c = [...document.querySelectorAll('#blueIle .blue-rep')].filter(x => new RegExp(s).test(x.textContent)).pop(), b = c && c.querySelector('.blue-carte [data-ok]'); if (!b || b.disabled) return false; b.click(); return true; }, reS.source);
+      await page.waitForFunction(() => /^Trop tard/.test(([...document.querySelectorAll('#blueIle .blue-rep')].pop() || {}).textContent || '') && !window.blue.ile.engine.parle, null, { timeout: 8000 }).catch(() => {});
+      await attendre(600);
+      const apresS = await discretDe(), finS = await page.evaluate(n => [...document.querySelectorAll('#blueIle .blue-rep')].slice(n).map(r => [...r.childNodes].filter(x => x.nodeType === 3).map(x => x.nodeValue).join('')), repsAvantS);
+      const statutS = await page.evaluate(s => { const c = [...document.querySelectorAll('#blueIle .blue-rep')].filter(x => new RegExp(s).test(x.textContent)).pop(), m = c && c.querySelector('.blue-carte-m'); return m ? m.textContent : ''; }, reS.source);
+      await app.evaluate(() => { delete global.blueEtat.pilote.attenteAccord; });
+      chk(!!okS && tacheS && pendantS.discret === true && ouiS && finS[finS.length - 1] === 'Trop tard : cette demande n\'attend plus de réponse.' && statutS === 'Non enregistré.' && apresS.discret === false && claude.requetes.length === avantS + 3,
+        'un accord resté sans réponse : la tâche continue sans lui, et Blue se remet aussitôt de côté ; sa carte, restée dans le fil, ne change plus rien (« Oui » dit qu\'il est trop tard), et Blue n\'en devient pas discret', { carte: !!okS, tacheS, pendantS, ouiS, statutS, apresS, n: claude.requetes.length - avantS, fin: finS.map(t => t.slice(0, 70)) });
       /* sous Linux, un caractère absent du clavier passe par une touche libre : la fenêtre doit voir la touche posée, puis
          lire la frappe avant qu'elle soit reprise ; sans ces attentes, un accent sur vingt se perdait ou devenait un autre,
          quand une lettre du clavier venait juste avant (« Blue a écrit ») : jamais entre deux accents */

@@ -761,7 +761,7 @@
       /* la tâche court d'elle-même, bornée par ses garde-fous (40 tours au plus ; Échap, la souris ou Ctrl+Alt+B rendent la
          main) : la carte ne l'attend pas (sa borne, delaiOutil, lui couperait la parole), et sa fin se dit par le contexte de
          la carte, ou par celui du dernier accord */
-      appliquer: (ids, c2) => { piloterAvec(c2, tache).catch(x => { PILOTE = null; blue.discret(false); c2.repondre('Je n\'ai pas pu piloter l\'écran : ' + propre(x) + '.', { prive: true, ton: 'echec' }); }); }
+      appliquer: (ids, c2) => { piloterAvec(c2, tache).catch(x => { PILOTE = null; ACCORDS.clear(); blue.discret(false); c2.repondre('Je n\'ai pas pu piloter l\'écran : ' + propre(x) + '.', { prive: true, ton: 'echec' }); }); }
     });
   }
   async function piloterAvec(c2, tache) {
@@ -770,7 +770,8 @@
     blue.discret(true);
     let r;
     try { r = await B.pilote.lancer(tache); } catch (x) { r = { fin: 'erreur', texte: propre(x) }; }
-    const ctx = PILOTE.ctx; PILOTE = null;
+    /* la tâche finie, aucun accord n'attend plus : une carte restée dans le fil ne change plus rien */
+    const ctx = PILOTE.ctx; PILOTE = null; ACCORDS.clear();
     /* discret ensuite seulement si une concentration court encore (elle a pu finir pendant la tâche) */
     const enCours = await enConcentration().then(l => l.some(x => x.quand > Date.now()), () => false);
     blue.ouvrir();
@@ -787,18 +788,29 @@
     /* puis, après cette réponse, ce qui a attendu la fin de la tâche */
     blue.discret(enCours); relacher();
   }
-  /* ce que le processus principal dit en route : l'état (dans le halo de l'écran), un accord à demander */
+  /* ce que le processus principal dit en route : l'état (dans le halo de l'écran), un accord à demander, ou la fin d'un
+     accord sans réponse de la page (2 minutes passées, la tâche arrêtée). Les accords qui attendent leur réponse sont dans
+     ACCORDS : une carte restée dans le fil après sa fin ne change plus rien (ni la tâche, ni sa discrétion) ; sans
+     réponse, la tâche continue sans lui, et Blue se remet de côté (sous Linux, rien d'autre ne le tient hors des
+     captures qui partent vers Claude) */
+  const ACCORDS = new Set();
   B.sur('pilote', m => {
     if (!m || !PILOTE) return;
+    if (m.type === 'accord-fini') { if (ACCORDS.delete(m.id)) blue.discret(true); return; }
     if (m.type !== 'accord') return;
+    ACCORDS.add(m.id);
     blue.discret(false); blue.ouvrir();
     const repondu = oui => { B.pilote.accorder(m.id, oui).catch(() => {}); };
     PILOTE.ctx.carte({
       texte: 'Je peux ' + m.action + ' ?', items: [{ id: 'a', titre: m.action, detail: '', coche: true }], ok: 'Oui, allez-y', annuler: 'Non',
       resume: 'accord pendant le pilotage : ' + m.action, sansJournal: false,
-      /* la carte confirmée prend la parole : la fin de la tâche se dira dans ce nouveau tour */
-      appliquer: async (ids, c3) => { if (PILOTE) PILOTE.ctx = c3; repondu(true); blue.discret(true); },
-      non: () => { repondu(false); blue.discret(true); }
+      /* la carte confirmée prend la parole : la fin de la tâche se dira dans ce nouveau tour ; trop tard, elle le dit, et
+         l'accord ne compte pas (ni dans le journal, ni pour l'hôte) */
+      appliquer: async (ids, c3) => {
+        if (!ACCORDS.delete(m.id)) return c3.repondre('Trop tard : cette demande n\'attend plus de réponse.', { prive: true, ton: 'echec' });
+        if (PILOTE) PILOTE.ctx = c3; repondu(true); blue.discret(true);
+      },
+      non: () => { if (!ACCORDS.delete(m.id)) return; repondu(false); blue.discret(true); }
     });
   });
   const piloterOutil = {

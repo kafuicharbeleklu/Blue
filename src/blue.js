@@ -2591,7 +2591,10 @@
     const valeursChoisies = ((op && op.selection) || []).map(x => [x, false]).concat(((op && op.nommes) || []).map(x => [x, true]))
       .filter(([x]) => x && typeof x.valeur === 'string' && x.valeur.length >= 2).sort((a, b) => b[0].valeur.length - a[0].valeur.length);
     const masquer = async (s, vus) => {
-      let trouves = []; try { trouves = (hote && C.pseudonymes ? await C.pseudonymes(s) : []) || []; } catch (e) { }
+      /* les pseudonymes de l'hôte, bornés par delaiOutil : s'ils lèvent, tardent ou rendent autre chose qu'une liste
+         (rien, null : aucun), `masquer` rejette, et rien ne part (ce que la personne nomme partirait en clair) */
+      const trouves = (hote && C.pseudonymes ? await borne(Promise.resolve().then(() => C.pseudonymes(s)), C.delaiOutil) : null) || [];
+      if (!Array.isArray(trouves)) throw new Error('pseudonymes : une liste est attendue');
       trouves.filter(x => x && x.valeur).sort((a, b) => String(b.valeur).length - String(a.valeur).length).forEach(x => {
         const v = String(x.valeur), vrai = x.vrai == null ? v : x.vrai;
         let tok = [...table].find(([, d]) => d.vrai === vrai); tok = tok && tok[0];
@@ -2670,38 +2673,48 @@
      (un texte copié n'importe où), en capitales, espacé ou l'oblique échappée,
      perd ses chevrons et devient ‹texte›, ‹/texte› ; le reste part tel quel */
   const horsCadre = s => s.replace(/<([\s\/\\\u200B-\u200D\u2060]*texte\b[^<>]{0,40})(>?)/gi, (m, x, f) => '‹' + x + (f ? '›' : ''));
-  async function expliquer(ctx, texte, consigne) {
+  async function expliquer(ctx, texte, consigne, tour) {
     const definitive = m => Object.assign(new Error(m), { reessayer: false });
     if (!ctx.accord) throw definitive(T.sansAccord);
-    if (!(await iaPrete())) throw definitive(T.sansIA);
-    if (C.ia.accord && !(await C.ia.accord())) throw definitive(T.sansAccord);
-    const masque = masqueur({ hote: false }), donnee = await masque(String(texte || '').slice(0, 4000));
-    const messages = [
-      { role: 'system', content: EXPLIQUER.replace(/\{nom\}/g, C.nom).replace(/\{application\}/g, C.application).replace(/\{consigne\}/g, () => String(consigne || 'l\'expliquer simplement')) + (masque.table.size ? CONSIGNE_ETIQUETTES : '') },
-      { role: 'user', content: '<texte>\n' + horsCadre(donnee) + '\n</texte>' }
-    ];
-    /* la borne de sa carte se suspend le temps de l'appel, qui a la sienne (delaiIA) ; elle reprend au retour */
-    const tour = TOUR, envoi = new AbortController(), suspendre = BORNES.get(ctx); penser(true); appelModele(envoi); if (suspendre) suspendre(true);
-    /* pour l'hôte : l'appel part par la porte de l'explication, puis son issue (I8) */
-    const appel = partir('explication', messages, masque.table); let revenuDit = false;
+    /* `tour` : celui de sa carte. Passé (« Arrêter », le délai de la carte, une autre demande qui a pris la parole), rien
+       ne part, même quand ce qu'il attendait avant l'appel (l'IA, l'accord de l'hôte) revient ensuite. La borne de la
+       carte se suspend dès ici : l'accord que l'hôte demande (`ia.accord`) est le temps de la personne, et l'appel a son
+       propre délai (delaiIA) ; elle repart à zéro au retour */
+    const passe = () => tour !== TOUR, interrompue = () => Object.assign(new Error('explication interrompue'), { name: 'AbortError', arrete: true, reessayer: false });
+    if (passe()) throw interrompue();
+    const suspendre = BORNES.get(ctx); if (suspendre) suspendre(true);
+    let envoi = null;
     try {
-      const r = await borne(C.ia.appeler(messages, { json: false, quoi: C.nom + ' · explication', signal: envoi.signal }), C.delaiIA);
-      revenuDit = true; revenu(appel, null, tour !== TOUR);
-      const t = typeof r === 'string' ? r : r && typeof r.reponse === 'string' ? r.reponse : '';
-      return borneTexte(masque.demasquer(sansChiffres(t.split(CADRATIN).map(x => x.trim()).join(', ').replace(/\*+/g, ''))), 900);
-    } catch (err) {
-      if (!revenuDit) revenu(appel, err, tour !== TOUR); envoi.abort();
-      /* interrompu (« Arrêter », une autre question) : personne ne le lira */
-      if (tour !== TOUR) throw err;
-      /* une panne se dit comme dans la discussion (I56) : sa phrase simple, qui est tout le message (`dite`), et
-         « Réessayer » seulement là où réessayer peut servir ; le détail brut va à la console et au journal de l'hôte */
-      const raison = raisonIA(err);
-      if (racine.console) console.warn('[Blue] le service d\'IA a échoué :', err);
-      journal('ia', ('échec : ' + String(err && err.message || err) + (err && err.statut ? ' (' + err.statut + ')' : '')).slice(0, 300));
-      throw Object.assign(new Error(String(T[PHRASES_IA[raison] || 'iaMuette'] || '').trim()), { dite: true, raison: raison || 'inconnue', delai: !!(err && err.delai), statut: err && +err.statut || null }, REESSAYABLE.has(raison) ? {} : { reessayer: false });
+      if (!(await iaPrete())) throw definitive(T.sansIA);
+      if (C.ia.accord && !(await C.ia.accord())) throw definitive(T.sansAccord);
+      const masque = masqueur({ hote: false }), donnee = await masque(String(texte || '').slice(0, 4000));
+      if (passe()) throw interrompue();
+      const messages = [
+        { role: 'system', content: EXPLIQUER.replace(/\{nom\}/g, C.nom).replace(/\{application\}/g, C.application).replace(/\{consigne\}/g, () => String(consigne || 'l\'expliquer simplement')) + (masque.table.size ? CONSIGNE_ETIQUETTES : '') },
+        { role: 'user', content: '<texte>\n' + horsCadre(donnee) + '\n</texte>' }
+      ];
+      envoi = new AbortController(); penser(true); appelModele(envoi);
+      /* pour l'hôte : l'appel part par la porte de l'explication, puis son issue (I8) */
+      const appel = partir('explication', messages, masque.table); let revenuDit = false;
+      try {
+        const r = await borne(C.ia.appeler(messages, { json: false, quoi: C.nom + ' · explication', signal: envoi.signal }), C.delaiIA);
+        revenuDit = true; revenu(appel, null, passe());
+        const t = typeof r === 'string' ? r : r && typeof r.reponse === 'string' ? r.reponse : '';
+        return borneTexte(masque.demasquer(sansChiffres(t.split(CADRATIN).map(x => x.trim()).join(', ').replace(/\*+/g, ''))), 900);
+      } catch (err) {
+        if (!revenuDit) revenu(appel, err, passe()); envoi.abort();
+        /* interrompu (« Arrêter », une autre question) : personne ne le lira */
+        if (passe()) throw err;
+        /* une panne se dit comme dans la discussion (I56) : sa phrase simple, qui est tout le message (`dite`), et
+           « Réessayer » seulement là où réessayer peut servir ; le détail brut va à la console et au journal de l'hôte */
+        const raison = raisonIA(err);
+        if (racine.console) console.warn('[Blue] le service d\'IA a échoué :', err);
+        journal('ia', ('échec : ' + String(err && err.message || err) + (err && err.statut ? ' (' + err.statut + ')' : '')).slice(0, 300));
+        throw Object.assign(new Error(String(T[PHRASES_IA[raison] || 'iaMuette'] || '').trim()), { dite: true, raison: raison || 'inconnue', delai: !!(err && err.delai), statut: err && +err.statut || null }, REESSAYABLE.has(raison) ? {} : { reessayer: false });
+      }
     }
     /* revenu, la parole reste à la carte, s'il en a une : la suite de son écriture */
-    finally { if (suspendre) suspendre(false); if (ENVOI === envoi) appelModele(null); if (tour === TOUR) { penser(false); if (suspendre) patienter(true); } }
+    finally { if (suspendre) suspendre(false); if (envoi && ENVOI === envoi) appelModele(null); if (envoi && !passe()) { penser(false); if (suspendre) patienter(true); } }
   }
 
   /* Une panne du modèle se dit selon sa raison (I56) : celle que l'appel donne
@@ -2772,7 +2785,18 @@
        question repartirait en clair avec les échanges, ou par « Réessayer » */
     const sel = (q && q.selection) || SELECTION_VIDE, partants = sel.items.slice(0, PLAFOND_SELECTION);
     const nommes = JOURNAL.reduce((l, e) => e && Array.isArray(e.n) ? l.concat(e.n) : l, []), vus = [];
-    const masque = masqueur({ selection: partants, nommes: nommes }), demande = await masque(t.slice(0, 400), vus), joints = hist.slice(-6);
+    const masque = masqueur({ selection: partants, nommes: nommes }), joints = hist.slice(-6);
+    /* la demande d'abord (ses étiquettes viennent les premières), puis les échanges. Des pseudonymes de l'hôte qui lèvent
+       ou tardent (delaiOutil) : rien ne part, la question reste sur le poste, et « Réessayer » la repose */
+    let demande, avant;
+    try {
+      demande = await masque(t.slice(0, 400), vus);
+      avant = (await Promise.all(joints.map(async e => (e.k === 'u' ? INVITE.utilisateur : C.nom + ' : ') + await masque(e.t)))).join('\n');
+    } catch (err) {
+      if (racine.console) console.warn('[Blue] les pseudonymes de l\'hôte ont échoué : rien ne part vers le modèle', err);
+      if (vivant()) repondre(err && err.delai ? T.tropLong : T.outilEchec, reessai(q), null, 200, true, 'echec');
+      return;
+    }
     /* la question garde ce qu'elle nomme de la sélection ; un `vrai` qui ne se garde pas en texte (un objet) est oublié :
        la valeur reste masquée, sans servir d'argument à un outil */
     const garde = v => typeof v === 'string' || typeof v === 'boolean' || (typeof v === 'number' && isFinite(v));
@@ -2784,7 +2808,6 @@
     const sansEtiquettes = demande.replace(/\b[A-Z]+_\d+\b/g, ' ');
     const extraits = await extraitsPour(sansEtiquettes);
     const passages = (await documentation(sansEtiquettes)).meilleurs, aide = extraits.concat(passages.map(extraitDoc));
-    const avant = (await Promise.all(joints.map(async e => (e.k === 'u' ? INVITE.utilisateur : C.nom + ' : ') + await masque(e.t)))).join('\n');
     /* le droit de l'outil ferme aussi sa porte du modèle ; `modele.droit` en demande un de plus pour elle */
     const decrits = DECRITS.filter(o => peut(o.droit) && peut(o.modele.droit));
     /* ce que la personne a sous les yeux (I1), seulement chez un hôte qui le dit : l'écran, par son numéro dans la liste
@@ -3030,7 +3053,9 @@
      reposer (la réponse qu'un outil attendait) */
   function contexte(t, tour, suivi, q, sel) {
     const vivant = () => tour === TOUR, dit = () => { if (suivi) suivi.repondu = true; return vivant(); };
-    /* il écrit (une réponse, un choix, une carte) : la fin de ce qu'il écrit rendra la parole (`suivi.ecrit`) */
+    /* il écrit (une réponse, un choix, une carte) : la fin de ce qu'il écrit rendra la parole (`suivi.ecrit`) ; un échec
+       qu'il dit lui-même (le ton `echec`, comme une étape de plan ratée) est l'issue de son écriture (`suivi.echec`),
+       même dit après son tour */
     const parle = () => { if (suivi) suivi.ecrit = true; return dit(); };
     const selection = sel || (q && q.selection) || SELECTION_VIDE;
     const ctx = {
@@ -3043,7 +3068,7 @@
       /* la normalisation de Blue, pour qu'un outil lise une phrase comme lui :
          minuscules, sans accents, sans pluriel ; et ses mots pleins */
       aplatir: plat, motsPleins: jetons, vides: VIDES,
-      repondre: (texte, op) => { if (!parle()) return true; op = op || {}; repondre(texte, op.reessayer ? reessai(q).concat(op.gestes || []) : op.gestes, op.apres, op.attente == null ? 300 : op.attente, !!op.prive, op.ton); return true; },
+      repondre: (texte, op) => { op = op || {}; if (suivi && op.ton === 'echec') suivi.echec = true; if (!parle()) return true; repondre(texte, op.reessayer ? reessai(q).concat(op.gestes || []) : op.gestes, op.apres, op.attente == null ? 300 : op.attente, !!op.prive, op.ton); return true; },
       prive: prive,
       peut: peut,
       attendre: fn => { if (vivant()) ATTENTE = fn; },
@@ -3054,8 +3079,9 @@
       annulable: (donnees, libelle) => { ctx.journalise = true; return offrirAnnuler(ctx.outil, donnees, libelle); },
       /* l'IA est-elle là ? (pour n'offrir « l'expliquer » qu'avec elle, D8) */
       ia: () => iaPrete(),
-      /* après « Confirmer » seulement : ce que la carte a montré part vers le modèle, cette fois (D8) */
-      expliquer: (texte, consigne) => expliquer(ctx, texte, consigne),
+      /* après « Confirmer » seulement : ce que la carte a montré part vers le modèle, cette fois (D8), et seulement tant que
+         la carte a la parole (son tour) */
+      expliquer: (texte, consigne) => expliquer(ctx, texte, consigne, tour),
       agir: (quoi, s) => agit(quoi, s),
       noter: (texte, gestes) => { JOURNAL.push({ k: 'a', t: texte, g: gestes || [], p: 1 }); NOTES.push([texte, gestes || []]); sauver(); },
       /* l'écran se relit : rechargé par défaut (l'île et ce qui est noté se
@@ -3142,7 +3168,10 @@
        Le journal des actions (D5) : ce qui est appliqué y entre, sous le libellé que l'outil donne (annulable), ou ses
        lignes cochées. Une écriture ratée : « Réessayer » repose la question de la personne (privée si elle était restée
        sur le poste), et l'écriture repasse par sa carte ; une erreur qui porte `reessayer: false` ne l'offre pas (I56).
-       Une erreur déjà dite simplement (`dite` : une panne de l'explication) est affichée telle quelle. */
+       Une erreur déjà dite simplement (`dite` : une panne de l'explication) est affichée telle quelle.
+       L'issue réelle, sur la carte (« Enregistré. », « Non enregistré. »), dans le journal des actions et pour l'hôte
+       (`blue:applique`) : l'écriture a échoué si elle lève, si un plan rend faux, ou si l'outil dit lui-même son échec
+       (sa réponse au ton `echec`, `suivi.echec`) ; ce qui a échoué n'entre pas dans le journal. */
     const tour = prendre(), vivant = () => tour === TOUR, suivi = {};
     const c2 = contexte('', tour, suivi, op.question, op.selection); c2.outil = op.outil || null; c2.journalise = false; c2.boite = boite; c2.accord = true;
     const titres = ids.map(id => { const x = (op.items || []).find(it => it.id === id); return x ? x.titre : id; }).join(', ');
@@ -3154,15 +3183,16 @@
     APPLIQUE = tour; patienter(true); armer(limite);
     try {
       /* un plan rend faux quand une étape a échoué et arrêté la suite : son écriture n'a pas réussi */
-      const rendu = await op.appliquer(ids, c2); issue = op.plan && rendu === false ? 'echoue' : 'reussi';
-      if (!c2.journalise && !op.sansJournal) journaliser(op.resume || titres, op.outil);
-      statut(T.enregistre);
-      /* fini sans rien dire (il a seulement agi, ou rafraîchi l'écran) : il rend la parole */
-      if (vivant() && !suivi.ecrit) patienter(false);
+      const rendu = await op.appliquer(ids, c2), rate = (op.plan && rendu === false) || !!suivi.echec; issue = rate ? 'echoue' : 'reussi';
+      if (!rate && !c2.journalise && !op.sansJournal) journaliser(op.resume || titres, op.outil);
+      statut(rate ? T.nonEnregistre : T.enregistre);
+      /* fini, il rend la parole, sauf s'il écrit encore (une réponse, un choix, une carte : sa fin la rendra) ; après un
+         appel au modèle (expliquer), la parole lui était revenue, même s'il avait parlé avant */
+      if (vivant() && !island.engine.parle && island.engine.state !== 'thinking') patienter(false);
     } catch (err) {
       /* un échec dans son tour se dit ; après le délai ou « Arrêter », seule la carte le montre */
+      statut(T.nonEnregistre);
       if (vivant()) { agit(''); repondre(err && err.dite ? String(err.message) : T.echec + (err && err.message || err) + '.', err && err.reessayer === false ? null : reessai(op.question), null, 120, true, 'echec'); }
-      else statut(T.nonEnregistre);
     } finally { fini = true; clearTimeout(minuterie); BORNES.delete(c2); if (APPLIQUE === tour) APPLIQUE = 0; }
     /* l'issue de l'écriture, pour l'hôte : jamais le message d'une erreur (I8) */
     emettre('applique', Object.assign({ issue: issue }, carteDe(k, op), { duree: Math.round(performance.now() - t0) }));
@@ -3285,6 +3315,10 @@
     island.tenir(null);
     if (fin.annulables.length) offrirAnnulerPlan(fin.annulables);
     const tout = faites === ordre.length, bilan = tout ? T.planFait.replace('{n}', faites) : T.planArrete.replace('{n}', faites).replace('{m}', ordre.length) + (arret ? ' ' + arret : '');
+    /* sa carte dit l'issue réelle : un plan arrêté le dit sur elle, même après « Arrêter » (ses lignes disent lesquelles
+       sont faites), au lieu de « Enregistré. » */
+    const statutPlan = !tout && c2.boite ? c2.boite.querySelector('.blue-carte-m') : null;
+    if (statutPlan && statutPlan.textContent === T.enregistrement) statutPlan.textContent = T.planArrete.replace('{n}', faites).replace('{m}', ordre.length);
     emettre('plan', { carte: numero, etapes: ordre.length, faites: faites, arret: !tout, outils: ordre.map(i => etapes[i] ? etapes[i].o.nom : null), duree: Math.round(performance.now() - t0) });
     if (fin.recharger) { c2.noter(bilan, []); c2.recharger({ ids: fin.ids, annonce: fin.annonce }); }
     else { agit(''); c2.repondre(bilan, { prive: true, ton: tout ? 'fait' : 'echec' }); }
