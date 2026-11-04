@@ -13,7 +13,8 @@ contextBridge.exposeInMainWorld('bureau', {
   traverser: oui => ipcRenderer.send('traverser', !!oui),
   /* le fil lumineux quand il agit, au bord de tout l'écran (une fenêtre à part, que les clics traversent) */
   halo: oui => appel('halo', !!oui),
-  ia: { etat: () => appel('ia:etat'), appeler: (messages, json) => appel('ia:appeler', messages, json) },
+  /* l'IA : chaque appel porte le numéro que la page lui donne, par lequel « Arrêter » l'interrompt dans le processus principal */
+  ia: { etat: () => appel('ia:etat'), appeler: (messages, json, id) => appel('ia:appeler', messages, json, id), arreter: id => appel('ia:arreter', id) },
   ouvrir: cible => appel('ouvrir', cible),
   /* une application de la configuration : son numéro et son nom, rien d'autre */
   applications: { lancer: (i, nom) => appel('applications:lancer', i, nom) },

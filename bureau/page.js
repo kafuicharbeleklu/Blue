@@ -52,8 +52,11 @@
   const et = l => l.length > 1 ? l.slice(0, -1).join(', ') + ' et ' + l[l.length - 1] : l.join('');
   const lien = id => 'fichier:' + JSON.stringify(id);
 
-  /* ---- les noms de fichiers dans une phrase : entre guillemets, ou un mot avec son extension ---- */
-  const NOM = /«\s*([^»]+?)\s*»|"([^"]+)"|\b([\p{L}\p{N}_\-]+\.[A-Za-z0-9]{1,6})\b/u;
+  /* ---- les noms de fichiers dans une phrase : entre guillemets, ou un mot avec son extension ----
+     Des nombres séparés par des points n'en sont pas un : une date (03.11, 03.11.2026), une heure (12.30), un nombre
+     (3.5) partent tels quels, et les règles du poste n'y cherchent pas de fichier ; notes.001, v1.2 ou 03.11.txt
+     restent des noms (masquer un mot de trop ne fait rien partir) */
+  const NOM = /«\s*([^»]+?)\s*»|"([^"]+)"|\b(?!\p{N}+(?:\.\d+)+\b(?!\.[A-Za-z0-9]))([\p{L}\p{N}_\-]+\.[A-Za-z0-9]{1,6})\b/u;
   /* une adresse de courriel n'est pas un nom de fichier : « exemple.fr » ou « jean.dupont » y ressemblent. Prise pour
      un fichier, son domaine partait sous une étiquette de fichier et son début en clair (« awa@FICHIER_1 ») ; effacée
      ici, l'adresse entière part masquée par le masquage de base (COURRIEL_1) */
@@ -503,8 +506,9 @@
     for (const re of FOUILLE) {
       const m = re.exec(t); if (!m) continue;
       const x = m[1].trim().replace(/^[«"]\s*|\s*[»"]$/g, '').replace(/^(le |la |les |l'|un |une |des )(?=\S)/i, '').trim();
-      /* un nom de fichier (notes.txt) se cherche par son nom, pas dans le contenu */
-      return x && !/^[\p{L}\p{N}_\-]+\.[A-Za-z0-9]{1,6}$/u.test(x) ? x : '';
+      /* un nom de fichier (notes.txt) se cherche par son nom, pas dans le contenu ; une heure (12.30) ou une date n'en
+         est pas un (NOM) */
+      return x && !/^(?!\p{N}+\.\d+$)[\p{L}\p{N}_\-]+\.[A-Za-z0-9]{1,6}$/u.test(x) ? x : '';
     }
     return '';
   }
@@ -2091,7 +2095,8 @@
   }
   async function piloterAvec(c2, tache) {
     PILOTE = { ctx: c2 };
-    /* il se met de côté : la discussion n'est pas dans les captures, et il ne gêne pas */
+    /* il se met de côté : la discussion n'est pas dans les captures, et il ne gêne pas ; ouvert pendant une concentration
+       (déjà discret), il se cache aussi */
     blue.discret(true);
     let r;
     try { r = await B.pilote.lancer(tache); } catch (x) { r = { fin: 'erreur', texte: propre(x) }; }
@@ -2110,21 +2115,25 @@
       : r.fin === 'limite' ? avec('J\'arrête : la tâche demandait plus de tours que je n\'en fais d\'une traite.') + ' Dites-moi si je continue.'
       : avec('Je n\'ai pas pu piloter l\'écran : ' + (r.texte || 'une erreur') + '.');
     ctx.repondre(dit, { prive: true, ton: r.fin === 'fait' ? 'fait' : r.fin === 'arrete' ? 'neutre' : 'echec' });
-    /* puis, après cette réponse, ce qui a attendu la fin de la tâche */
-    blue.discret(enCours); relacher();
+    /* puis, après cette réponse, ce qui a attendu la fin de la tâche ; encore discret pour une concentration, il le reste
+       sans se cacher de nouveau (discret(true) le cacherait avant qu'on lise cette réponse) */
+    if (blue.discret() !== enCours) blue.discret(enCours);
+    relacher();
   }
   /* ce que le processus principal dit en route : l'état (dans le halo de l'écran), un accord à demander, ou la fin d'un
-     accord sans réponse de la page (2 minutes passées, la tâche arrêtée). Les accords qui attendent leur réponse sont dans
-     ACCORDS : une carte restée dans le fil après sa fin ne change plus rien (ni la tâche, ni sa discrétion) ; sans
-     réponse, la tâche continue sans lui, et Blue se remet de côté (sous Linux, rien d'autre ne le tient hors des
-     captures qui partent vers Claude) */
+     accord sans réponse de la page (2 minutes passées, la tâche arrêtée). Pour la carte d'un accord, Blue sort sans
+     cesser d'être discret : ce que le cœur garde (un signal qu'il attendait de dire quand la tâche a commencé) attend
+     toujours la fin de la tâche, au lieu de venir sous la carte ; la carte répondue, discret(true) le cache de nouveau.
+     Les accords qui attendent leur réponse sont dans ACCORDS : une carte restée dans le fil après sa fin ne change plus
+     rien (ni la tâche, ni sa discrétion) ; sans réponse, la tâche continue sans lui, et Blue se remet de côté (sous
+     Linux, rien d'autre ne le tient hors des captures qui partent vers Claude) */
   const ACCORDS = new Set();
   B.sur('pilote', m => {
     if (!m || !PILOTE) return;
     if (m.type === 'accord-fini') { if (ACCORDS.delete(m.id)) blue.discret(true); return; }
     if (m.type !== 'accord') return;
     ACCORDS.add(m.id);
-    blue.discret(false); blue.ouvrir();
+    blue.ouvrir();
     const repondu = oui => { B.pilote.accorder(m.id, oui).catch(() => {}); };
     PILOTE.ctx.carte({
       texte: 'Je peux ' + m.action + ' ?', items: [{ id: 'a', titre: m.action, detail: '', coche: true }], ok: 'Oui, allez-y', annuler: 'Non', fait: 'Accordé.', rate: 'Non accordé.',
@@ -2183,6 +2192,8 @@
     }
   };
 
+  /* les appels au modèle, numérotés : le processus principal en interrompt un par son numéro */
+  let nIA = 0;
   const blue = Blue.monter({
     nom: 'Blue',
     assets: '../assets/',
@@ -2237,8 +2248,17 @@
     ia: {
       nom: 'IA',
       dispo: async () => !!(await B.ia.etat()).ia,
+      /* « Arrêter » ou le délai du cœur (delaiIA) interrompt aussi l'appel dans le processus principal, par son numéro
+         (ia.arreter), qui ferme la requête au service ; interrompu, il le reste (AbortError), comme celui de Blue.relais :
+         le cœur dit « D'accord, j'arrête. ». Un appel déjà interrompu n'envoie rien */
       appeler: async (messages, op) => {
-        const r = await B.ia.appeler(messages, !!(op && op.json));
+        const signal = op && op.signal, interrompu = () => Object.assign(new Error('appel interrompu'), { name: 'AbortError' });
+        if (signal && signal.aborted) throw interrompu();
+        const id = 'ia' + (++nIA); let arret = null;
+        const r = await new Promise((ok, ko) => {
+          B.ia.appeler(messages, !!(op && op.json), id).then(ok, ko);
+          if (signal) signal.addEventListener('abort', arret = () => { B.ia.arreter(id).catch(() => {}); ko(interrompu()); }, { once: true });
+        }).finally(() => { if (arret) signal.removeEventListener('abort', arret); });
         /* ce que le relais écrit (« quota atteint »), et son code HTTP : le cœur en tire la phrase simple (I56) */
         if (!r || !r.ok) throw Object.assign(new Error((r && r.erreur) || 'relais'), { statut: r && +r.code || 0 });
         if (!(op && op.json)) return r.texte;

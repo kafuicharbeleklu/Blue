@@ -24,7 +24,8 @@
    relais(texte, fini, abandon) : `texte` est le corps JSON reçu de la page
    ({ messages, json }), ou null s'il dépassait 48 Ko ; `fini(code, objet)`
    rend la réponse ; `abandon(stop)` donne de quoi interrompre l'appel quand
-   la page part. Seuls les messages « system » et « user » passent (6 au plus) ;
+   la page part (ou, sur le bureau, à « Arrêter » ; `fini` n'est alors plus
+   appelé). Seuls les messages « system » et « user » passent (6 au plus) ;
    modèles, température et longueur sont fixés ici. Un modèle que la clé
    n'ouvre pas (quota à 0), saturé ou en panne est écarté et le suivant essayé. */
 const http = require('http');

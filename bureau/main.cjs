@@ -8,7 +8,8 @@
 
    Ce que la page peut demander passe par preload.cjs et les gestionnaires
    ci-dessous, qui vérifient tout de leur côté :
-   - l'IA : le relais commun (../relais.cjs), la clé reste ici ;
+   - l'IA : le relais commun (../relais.cjs), la clé reste ici ; « Arrêter »
+     interrompt aussi l'appel ici, la requête au service fermée ;
    - ouvrir une destination : seulement celles de la configuration ;
    - les fichiers : seulement dans les dossiers permis (`racines`), chemins
      vérifiés ici (ni « .. », ni lien qui sort) ; une suppression va à la
@@ -177,8 +178,9 @@ function creer() {
   /* aucune permission du navigateur : ni notification de page, ni micro, ni caméra, ni position */
   win.webContents.session.setPermissionRequestHandler((wc, permission, ok) => ok(false));
   win.webContents.session.setPermissionCheckHandler(() => false);
-  /* une page qui se recharge n'écoute plus : ce qui sonne attend qu'elle le redise (rappels:ecoute) */
-  win.webContents.on('did-start-loading', () => { ecoute = false; });
+  /* une page qui se recharge n'écoute plus : ce qui sonne attend qu'elle le redise (rappels:ecoute) ; ses appels à l'IA
+     ne servent plus */
+  win.webContents.on('did-start-loading', () => { ecoute = false; lacherAppels(); });
   win.webContents.on('render-process-gone', () => { ecoute = false; });
   win.loadURL(PAGE);
   win.once('ready-to-show', () => win.showInactive());
@@ -291,7 +293,19 @@ function iaReglee() {
 }
 repondre('halo', (e, oui) => haloAgit(oui));
 repondre('ia:etat', () => { iaReglee(); return { ia: pret() }; });
-repondre('ia:appeler', (e, messages, json) => { iaReglee(); return new Promise(ok => relais(JSON.stringify({ messages: messages, json: !!json }), (code, o) => ok(Object.assign({ code: code }, o)), () => {})); });
+/* chaque appel porte le numéro que la page lui donne : « Arrêter » ou le délai du cœur (delaiIA) l'interrompent ici aussi
+   (ia:arreter), par l'abandon du relais, qui ferme la requête au service ; sa demande se règle alors (`interrompu`), rien
+   n'attend plus. Un numéro mal formé ou déjà pris : l'appel part, sans pouvoir s'interrompre. Une page qui se recharge
+   interrompt les siens (lacherAppels) */
+const APPELS = new Map();
+const lacherAppels = () => [...APPELS.values()].forEach(f => f());
+repondre('ia:appeler', (e, messages, json, id) => {
+  iaReglee();
+  const n = typeof id === 'string' && /^[\w.-]{1,64}$/.test(id) && !APPELS.has(id) ? id : '';
+  return new Promise(ok => relais(JSON.stringify({ messages: messages, json: !!json }), (code, o) => { if (n) APPELS.delete(n); ok(Object.assign({ code: code }, o)); },
+    stop => { if (n) APPELS.set(n, () => { APPELS.delete(n); stop(); ok({ code: 0, interrompu: true }); }); }));
+});
+repondre('ia:arreter', (e, id) => { const f = typeof id === 'string' ? APPELS.get(id) : null; if (f) f(); return !!f; });
 
 /* ---- ouvrir ---- */
 repondre('config', () => { const c = config(); return { destinations: c.destinations, applications: c.applications.map(a => ({ nom: a.nom, mots: a.mots })), racines: c.racines.map(r => ({ nom: path.basename(r), chemin: r })), reunions: c.reunions, journee: c.journee, microsoft: !!microsoft.reglage(c.microsoft), bureau: BUREAU() ? c.racines.indexOf(BUREAU()) : -1, plateforme: process.platform }; });

@@ -2280,11 +2280,13 @@
   /* discret (D8) : le temps d'une concentration, l'hôte le fait se cacher ; il
      ne cogne plus derrière le bord, ne sort plus au retour sur l'onglet, et les
      signaux attendent la fin (ils viennent alors, l'un après l'autre). La
-     personne peut toujours l'ouvrir et lui parler. */
+     personne peut toujours l'ouvrir et lui parler, l'hôte aussi (la carte d'un
+     accord, sur le bureau) sans qu'il cesse d'être discret ; redit discret, il
+     se tait et se cache de nouveau. */
   let DISCRET = false;
   function discret(oui) {
     if (oui === undefined) return DISCRET;
-    oui = !!oui; if (oui === DISCRET || DETRUIT) return DISCRET;
+    oui = !!oui; if (DETRUIT || (!oui && !DISCRET)) return DISCRET;
     DISCRET = oui;
     if (oui) { taire(); FSM.forceHidden(); }
     else if (SIGNAUX.length && !signalT) livrer();

@@ -9,7 +9,10 @@
    fenêtre (transparente, sans bordure, toujours au premier plan), les clics
    qui la traversent sauf sur Blue, les fichiers (créer, lire, ajouter,
    remplacer, mettre à la corbeille, chacun après sa carte), les chemins qui
-   sortent des dossiers permis (refusés), les erreurs du système dites
+   sortent des dossiers permis (refusés), ce que l'IA du poste reçoit (des
+   étiquettes pour les noms de fichiers, une date ou une heure telles quelles),
+   « Arrêter » pendant son appel (la requête au service fermée aussitôt, par le
+   pont), les erreurs du système dites
    simplement, sans chemin, avec « Réessayer » qui repasse par l'outil et sa
    carte (une panne de fs simulée dans le processus principal, un fichier
    disparu avant « Confirmer »), et dont la carte dit « Non enregistré. »,
@@ -25,7 +28,8 @@
    leur carte, et pas une autre), le pilotage de l'écran avec un faux service
    de Claude (la carte d'abord, la clé jamais dans la page, chaque action et sa
    réponse, l'accord demandé en route, un « Non » qui arrête le tour, un
-   accord resté sans réponse, la souris qui reprend la main ; sous Linux, de vrais clics et une vraie
+   accord resté sans réponse, un signal gardé d'avant la tâche qui attend sous
+   la carte d'un accord, la souris qui reprend la main ; sous Linux, de vrais clics et une vraie
    frappe, par XTest, dans une fenêtre d'essai ; le cache demandé à chaque
    tour, les jetons additionnés et dits à la fin, avec le prix des réglages,
    et le budget d'une tâche, d'abord dans Node seul, sur un faux écran ; les
@@ -94,6 +98,9 @@ function bienForme(x) {
   return !pile.length;
 }
 const MARKDOWN_ESSAI = ['# Compte rendu du comité', '', 'Réunion du 13 novembre, salle B.', '', '## Décisions', '', '- Le budget du **premier semestre** est validé.', '- Le recrutement démarre en *janvier*.', '  - un profil confirmé', '', '## Prochaines étapes', '', '1. Envoyer le compte rendu.', '2. Préparer l\'appel d\'offres.', '', '## Budget', '', '| Poste | Prévu |', '|---|---|', '| Matériel | 40 000 € |', '| Formation | 8 000 € |', '', 'Des caractères à protéger : <balise> & « guillemets ».'].join('\n');
+/* une demande qui dit « longuement » reste ouverte, sans réponse : `tenue` note son arrivée, et quand le relais l'a
+   fermée (`coupee`) ; sans cela, elle répond au bout de 20 s, pour que rien n'attende toujours */
+let tenue = null;
 const proposer = d => {
   if (/donner/.test(d)) return { nom: 'renommer_fichier', arguments: { fichier: 'FICHIER_1', nouveau_nom: 'FICHIER_2' } };
   if (/factures/.test(d)) return { nom: 'ranger_par_motif', arguments: { motif: 'facture', nouveau_dossier: 'Mars' } };
@@ -111,6 +118,11 @@ const faux = http.createServer((rq, rs) => {
       rs.writeHead(200, { 'Content-Type': 'application/json' }); return rs.end(JSON.stringify({ choices: [{ message: { content: 'Ce texte parle d\'un rendez-vous chez le dentiste.' } }] }));
     }
     try { cles.push({ cle: rq.headers.authorization || '', modele: JSON.parse(b).model }); const m = JSON.parse(b).messages || []; d = (/<demande>([\s\S]*?)<\/demande>/.exec((m.filter(x => x.role === 'user').pop() || {}).content || '') || [])[1] || ''; } catch (e) { }
+    if (/longuement/.test(d)) {
+      const x = tenue = { t0: Date.now(), coupee: 0 };
+      rs.on('close', () => { if (!rs.writableEnded && !x.coupee) x.coupee = Date.now(); });
+      return setTimeout(() => { if (!rs.writableEnded && !rs.destroyed) { rs.writeHead(200, { 'Content-Type': 'application/json' }); rs.end(JSON.stringify({ choices: [{ message: { content: JSON.stringify({ reponse: 'J\'ai fini de réfléchir.', choix: 0 }) } }] })); } }, 20000).unref();
+    }
     const outil = proposer(d), r = { reponse: outil ? 'Voici ce que je propose.' : 'D\'accord.', choix: 0 }; if (outil) r.outil = outil;
     rs.writeHead(200, { 'Content-Type': 'application/json' }); rs.end(JSON.stringify({ choices: [{ message: { content: JSON.stringify(r) } }] }));
   });
@@ -941,6 +953,44 @@ while True:
       for (const e of essais) { try { await e(); out.push('accepté'); } catch (x) { out.push('refusé'); } } return out;
     });
     chk(refus[0] === 'refusé' && refus[1] === 'refusé' && refus[2] === 'refusé' && refus[3] === 'refusé' && !fs.existsSync(path.join(tmp, 'dehors')), 'renommer en programme, sortir du dossier permis, écraser : refusés par le processus principal', refus);
+    /* deux nombres de part et d'autre d'un point ne sont pas un nom de fichier : une date, une heure, un nombre partent
+       tels quels (le modèle recevait FICHIER_3 au lieu de la date) ; un nom, même à l'extension en chiffres, part masqué */
+    const demandeDe = b => { try { const m = JSON.parse(b).messages || []; return (/<demande>([\s\S]*?)<\/demande>/.exec((m.filter(x => x.role === 'user').pop() || {}).content || '') || [])[1] || ''; } catch (e) { return ''; } };
+    const avantNoms = recus.length;
+    r = await dire('Peux-tu envoyer rapport.txt et notes.001 (3.5 Mo) à Paul le 03.11 à 12.30 ?');
+    const demandeNoms = recus.length > avantNoms ? demandeDe(recus[recus.length - 1]) : '';
+    chk(recus.length === avantNoms + 1 && ['03.11', '12.30', '(3.5 Mo)'].every(x => demandeNoms.includes(x)) && /FICHIER_1 et FICHIER_2/.test(demandeNoms) && !/FICHIER_3/.test(demandeNoms) && !/rapport\.txt|notes\.001/.test(recus.slice(avantNoms).join('\n')),
+      'une date (03.11), une heure (12.30) ou un nombre (3.5) ne sont pas des noms de fichiers : ils partent tels quels vers le modèle ; rapport.txt et notes.001 partent masqués', { demande: demandeNoms, appels: recus.length - avantNoms, r });
+    r = await dire('Ouvre le rapport du 03.11');
+    chk(!/Je ne trouve pas « 03\.11 »/.test(r), 'les règles du poste non plus : « ouvre le rapport du 03.11 » ne cherche pas un fichier « 03.11 »', r);
+    /* « Arrêter » pendant un appel au modèle : la page interrompt aussi l'appel dans le processus principal (ia.arreter),
+       dont le relais ferme aussitôt la requête au service (elle restait ouverte jusqu'à sa réponse) ; Blue dit « D'accord,
+       j'arrête. ». Le faux service tient ouverte une demande qui dit « longuement » */
+    tenue = null;
+    const nArret = (await reps()).length;
+    await page.fill('#blueQ', 'Réfléchis longuement : quelle est la capitale du Chili ?'); await page.press('#blueQ', 'Enter');
+    for (let i = 0; i < 100 && !tenue; i++) await attendre(100);
+    const arretVu = await page.evaluate(() => { const b = document.querySelector('#blueIle [data-r="send"]'), a = !!b && b.classList.contains('arret'); if (a) b.click(); return a; });
+    const tArret = Date.now();
+    for (let i = 0; i < 30 && tenue && !tenue.coupee; i++) await attendre(100);
+    /* les phrases seules, sans le bouton « Annuler · N s » qui suit la dernière réponse */
+    const phrasesDepuis = n => page.evaluate(n => [...document.querySelectorAll('#blueIle .blue-rep')].slice(n).map(r => [...r.childNodes].filter(x => x.nodeType === 3).map(x => x.nodeValue).join('')), n);
+    for (let i = 0; i < 50 && !(await phrasesDepuis(nArret)).length; i++) await attendre(100);
+    await attendre(500);
+    const apresArret = await phrasesDepuis(nArret), coupee = tenue && tenue.coupee ? tenue.coupee - tArret : null;
+    chk(!!tenue && arretVu && coupee !== null && coupee < 1500 && apresArret.join('|') === 'D\'accord, j\'arrête.',
+      '« Arrêter » pendant un appel au modèle : il s\'interrompt aussi dans le processus principal, la requête au service fermée aussitôt (moins d\'une seconde et demie), et Blue dit « D\'accord, j\'arrête. »', { recue: !!tenue, arretVu, coupee, apresArret });
+    /* le pont lui-même : un appel interrompu par son numéro se règle aussitôt (rien n'attend plus dans la page), sa requête
+       fermée ; un numéro inconnu ou mal formé, ou déjà servi, n'interrompt rien */
+    tenue = null;
+    await page.evaluate(() => { window.reponsePont = null; window.bureau.ia.appeler([{ role: 'user', content: '<demande>Réfléchis longuement</demande>' }], true, 'essai-pont').then(x => { window.reponsePont = x; }, e => { window.reponsePont = { erreur: String(e && e.message || e) }; }); });
+    for (let i = 0; i < 100 && !tenue; i++) await attendre(100);
+    const tPont = Date.now();
+    const pontIA = await page.evaluate(async () => { const b = window.bureau.ia; if (typeof b.arreter !== 'function') return { absent: true }; const inconnu = await b.arreter('inconnu'), mal = await b.arreter({ id: 'essai-pont' }), vu = await b.arreter('essai-pont'), encore = await b.arreter('essai-pont'); return { inconnu, mal, vu, encore }; });
+    for (let i = 0; i < 30 && !(await page.evaluate(() => !!window.reponsePont)); i++) await attendre(100);
+    const reponsePont = await page.evaluate(() => window.reponsePont), coupeePont = tenue && tenue.coupee ? tenue.coupee - tPont : null;
+    chk(!!tenue && pontIA.inconnu === false && pontIA.mal === false && pontIA.vu === true && pontIA.encore === false && !!reponsePont && reponsePont.interrompu === true && coupeePont !== null && coupeePont < 1500,
+      'le pont : un appel interrompu par son numéro (ia.arreter) se règle aussitôt, sa requête au service fermée ; un numéro inconnu, mal formé ou déjà servi n\'interrompt rien', { recue: !!tenue, pont: pontIA, reponsePont, coupeePont });
 
     console.log('═══ ANNULER (D5)');
     /* « Annuler », offert 30 s sous « C'est fait » : renommer à l'envers, remettre un fichier rangé à sa place */
@@ -1303,6 +1353,9 @@ while True:
       'plusieurs fichiers trouvés : « Ouvrir » au bout de chacun, et le clic ouvre le sien', { r, lf, ouvertZeb });
     r = await dire('Cherche « hors du dossier permis » dans mes fichiers');
     chk(/Je ne trouve/.test(r) && recus.length === avantFouille, 'hors des dossiers permis, rien ; et ni la recherche ni ce qu\'il trouve ne part vers l\'IA', { r, envois: recus.length - avantFouille });
+    /* une heure n'est pas un nom de fichier (qui, lui, se cherche par son nom) : elle se cherche dans le contenu, sur le poste */
+    const avantHeure = recus.length; r = await dire('Dans quel fichier j\'ai noté 12.30 ?');
+    chk(/^Je ne trouve « 12\.30 » dans aucun fichier/.test(r) && recus.length === avantHeure, '« dans quel fichier j\'ai noté 12.30 ? » : une heure n\'est pas un nom de fichier, elle se cherche dans le contenu, sur le poste', { r, envois: recus.length - avantHeure });
 
     console.log('═══ LE PRESSE-PAPIERS (D8)');
     await app.evaluate(({ clipboard }) => clipboard.writeText('Rendez-vous chez le dentiste mardi\nApporter la carte vitale'));
@@ -1797,6 +1850,42 @@ while True:
       await app.evaluate(() => { delete global.blueEtat.pilote.attenteAccord; });
       chk(!!okS && tacheS && pendantS.discret === true && ouiS && finS[finS.length - 1] === 'Trop tard : cette demande n\'attend plus de réponse.' && statutS === 'Non accordé.' && apresS.discret === false && claude.requetes.length === avantS + 3,
         'un accord resté sans réponse : la tâche continue sans lui, et Blue se remet aussitôt de côté ; sa carte, restée dans le fil, ne change plus rien (« Oui » dit qu\'il est trop tard), et Blue n\'en devient pas discret', { carte: !!okS, tacheS, pendantS, ouiS, statutS, apresS, n: claude.requetes.length - avantS, fin: finS.map(t => t.slice(0, 70)) });
+      {
+        /* un signal que le cœur garde avant la tâche : confié pendant que la personne tape dans son champ, il attend
+           qu'elle ait fini ; la tâche commence, Blue discret, il attend encore. La carte d'un accord fait sortir Blue, qui
+           reste discret : le signal attend toujours (il venait sous la carte, au milieu de la tâche), et la carte sert ;
+           après « Oui », Blue se cache de nouveau, et le signal vient après la réponse de la fin de la tâche */
+        const avantSg = (await reps()).length, avantClaude = claude.requetes.length, reSg = /^Je peux ranger le bureau \?/, sig = /^Un signal gardé avant la tâche\./;
+        claude.scenario = tour => tour === 0 ? [{ type: 'tool_use', id: 'toolu_g1', name: 'demander_accord', input: { action: 'ranger le bureau' } }]
+          : tour === 1 ? [action('g2', 'wait', { duration: 2 })]
+          : [{ type: 'text', text: 'Le bureau est rangé.' }];
+        r = await dire('Prends la main et range le bureau de la fenêtre d\'essai');
+        await page.waitForSelector('#blueIle .blue-log > div:last-child .blue-carte [data-ok]', { timeout: 8000 }).catch(() => null);
+        const confie = await page.evaluate(() => {
+          window.montresSg = 0; document.addEventListener('blue:signal', e => { if (e.detail && e.detail.etape === 'montre') window.montresSg++; });
+          const q = document.getElementById('blueQ'), ok = document.querySelector('#blueIle .blue-log > div:last-child .blue-carte [data-ok]');
+          q.focus(); q.dispatchEvent(new KeyboardEvent('keydown', { key: 'e', bubbles: true }));
+          window.blue.signaler('Un signal gardé avant la tâche.');
+          const garde = window.montresSg === 0;
+          if (ok) ok.click();
+          return { ok: !!ok, garde: garde };
+        });
+        /* la carte de l'accord, écrite en entier ; puis le temps qu'un signal confié à Blue vienne (3 s après le geste) */
+        await attendreCarte(reSg, avantSg);
+        await page.waitForFunction(() => !window.blue.ile.engine.parle, null, { timeout: 8000 }).catch(() => {}); await attendre(4500);
+        const pendantSg = await page.evaluate(s => ({ vu: [...document.querySelectorAll('#blueIle .blue-rep')].some(x => new RegExp(s).test(x.textContent)), montres: window.montresSg, discret: window.blue.discret(), mode: window.blue.ile.mode }), sig.source);
+        const ouiSg = await page.evaluate(s => { const c = [...document.querySelectorAll('#blueIle .blue-rep')].filter(x => new RegExp(s).test(x.textContent)).pop(), b = c && c.querySelector('.blue-carte [data-ok]'); if (!b || b.disabled) return false; b.click(); return true; }, reSg.source);
+        /* « Oui » : la tâche reprend (Claude attend 2 s), Blue caché de nouveau */
+        let cacheSg = null;
+        for (let i = 0; i < 30 && !(cacheSg && cacheSg.mode === 'hidden'); i++) { await attendre(100); cacheSg = await page.evaluate(() => ({ mode: window.blue.ile.mode, discret: window.blue.discret() })); cacheSg.tache = await app.evaluate(() => !!(global.blueEtat.pilote && global.blueEtat.pilote.halo)); }
+        await page.waitForFunction(() => [...document.querySelectorAll('#blueIle .blue-rep')].some(x => /Le bureau est rangé\.[^]*Pour cette tâche :/.test(x.textContent)), null, { timeout: 20000 }).catch(() => {});
+        await page.waitForFunction(([s, n]) => [...document.querySelectorAll('#blueIle .blue-rep')].slice(n).some(x => new RegExp(s).test(x.textContent)), [sig.source, avantSg], { timeout: 15000 }).catch(() => {});
+        await page.waitForFunction(() => !document.getElementById('blueQ').disabled && !window.blue.ile.engine.parle, null, { timeout: 8000 }).catch(() => {}); await attendre(400);
+        const apresSg = (await reps()).slice(avantSg), finSg = apresSg.findIndex(t => /^Le bureau est rangé\./.test(t)), vientSg = apresSg.findIndex(t => sig.test(t)), etatSg = await discretDe();
+        chk(confie.ok && confie.garde && !pendantSg.vu && pendantSg.montres === 0 && pendantSg.discret === true && pendantSg.mode === 'expanded' && ouiSg
+          && !!cacheSg && cacheSg.mode === 'hidden' && cacheSg.discret === true && cacheSg.tache && finSg >= 0 && vientSg > finSg && apresSg.filter(t => sig.test(t)).length === 1 && claude.requetes.length === avantClaude + 3 && etatSg.discret === false,
+          'un signal que Blue attendait de dire quand la tâche commence attend encore pendant la carte d\'un accord, où Blue sort sans cesser d\'être discret ; « Oui » sert, il se cache de nouveau, et le signal vient après la fin de la tâche', { confie, pendantSg, ouiSg, cacheSg, finSg, vientSg, n: claude.requetes.length - avantClaude, etatSg, reps: apresSg.map(t => t.slice(0, 60)) });
+      }
       /* sous Linux, un caractère absent du clavier passe par une touche libre : la fenêtre doit voir la touche posée, puis
          lire la frappe avant qu'elle soit reprise ; sans ces attentes, un accent sur vingt se perdait ou devenait un autre,
          quand une lettre du clavier venait juste avant (« Blue a écrit ») : jamais entre deux accents */

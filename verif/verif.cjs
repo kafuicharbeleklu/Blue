@@ -3245,6 +3245,10 @@ const chk = (c, lb, d) => { if (c) { ok++; console.log('  ✔ ' + lb); } else { 
     await dis.evaluate(() => { if (typeof window.blue.discret === 'function') window.blue.discret(false); }); await dis.clock.runFor(4000);
     const dis4 = await dis.evaluate(() => ({ mode: window.blue.ile.mode, vu: [...document.querySelectorAll('#blueIle .blue-rep')].some(x => /Pendant la discrétion/.test(x.textContent)) }));
     chk(dis1.ok && dis4.vu && dis4.mode === 'expanded', 'puis, la discrétion finie, le signal gardé vient', dis4);
+    /* discret, puis ouvert (par la personne, ou par l'hôte pour une carte), il le reste ; redit discret, il se cache de
+       nouveau (il restait ouvert : le bureau ne pouvait plus le remettre de côté après la carte d'un accord) */
+    const dis5 = await dis.evaluate(() => { const b = window.blue; if (typeof b.discret !== 'function') return {}; b.discret(true); b.ouvrir(); const ouvert = { mode: b.ile.mode, discret: b.discret() }; b.discret(true); return { ouvert, mode: b.ile.mode, etat: b.etats.state, discret: b.discret() }; });
+    chk(dis1.ok && !!dis5.ouvert && dis5.ouvert.mode === 'expanded' && dis5.ouvert.discret === true && dis5.mode === 'hidden' && dis5.etat === 'hidden' && dis5.discret === true, 'discret et ouvert entre-temps, il reste discret ; redit discret, il se cache de nouveau', dis5);
     await dis.context().close();
 
     console.log('═══ LA VOIX (D8)');
