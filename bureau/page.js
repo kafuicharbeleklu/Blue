@@ -490,9 +490,11 @@
         texte: 'Je l\'envoie à l\'IA pour ' + quoi + ' ? Seulement ce texte, et seulement cette fois.',
         items: [{ id: 't', titre: 'Le texte copié (' + compte + ')', detail: '« ' + debut + ' »', coche: true }],
         ok: 'Envoyer', resume: 'le texte copié, envoyé à l\'IA pour ' + quoi,
+        /* une panne du service est déjà dite simplement par le cœur (`dite`, la phrase de la discussion, avec
+           « Réessayer » là où il peut servir) : elle remonte à la carte, qui l'affiche telle quelle */
         appliquer: async (ids, c2) => {
           try { const r = await c2.expliquer(texte, quoi); c2.repondre(r || 'L\'IA n\'a rien répondu.', { prive: true }); }
-          catch (e) { echec(c2, e && e.delai ? 'l\'IA a mis trop de temps' : e); }
+          catch (e) { if (e && e.dite) throw e; echec(c2, e); }
         }
       });
     }
@@ -829,7 +831,8 @@
       dispo: async () => !!(await B.ia.etat()).ia,
       appeler: async (messages, op) => {
         const r = await B.ia.appeler(messages, !!(op && op.json));
-        if (!r || !r.ok) throw new Error((r && r.erreur) || 'relais');
+        /* ce que le relais écrit (« quota atteint »), et son code HTTP : le cœur en tire la phrase simple (I56) */
+        if (!r || !r.ok) throw Object.assign(new Error((r && r.erreur) || 'relais'), { statut: r && +r.code || 0 });
         if (!(op && op.json)) return r.texte;
         try { return JSON.parse(r.texte); } catch (e) { const x = /\{[\s\S]*\}/.exec(r.texte || ''); return x ? JSON.parse(x[0]) : null; }
       }

@@ -650,7 +650,9 @@ const chk = (c, lb, d) => { if (c) { ok++; console.log('  ✔ ' + lb); } else { 
     });
     await rp.addInitScript(() => localStorage.setItem('reprise.blue.ia.accord', '1'));
     await rp.goto(BASE + 'verif/essai.html', { waitUntil: 'load' });
-    await rp.evaluate(() => {
+    /* « confier » confie un texte à expliquer, après « Envoyer » ; remontée après un rechargement, l'île retrouve son fil
+       (la même clé de session) */
+    const monterR = () => rp.evaluate(() => {
       window.blue.detruire();
       window.__journal = []; window.__routes = []; window.__appels = {}; window.__ecritures = 0;
       const compte = n => (window.__appels[n] = (window.__appels[n] || 0) + 1);
@@ -664,11 +666,13 @@ const chk = (c, lb, d) => { if (c) { ok++; console.log('  ✔ ' + lb); } else { 
           { nom: 'relevé', essayer(t, ctx) { if (!/ releve /.test(ctx.plat)) return false; if (compte('relevé') === 1) { ctx.prive(); throw new Error('lecture impossible'); } return false; } },
           { nom: 'note', essayer(t, ctx) { if (!/ enregistre la note /.test(ctx.plat)) return false; ctx.prive(); compte('note'); return ctx.carte({ texte: 'J\'enregistre la note ?', items: [{ id: 'n', titre: 'La note' }], appliquer: async (ids, c2) => { if (++window.__ecritures === 1) throw new Error('le disque est plein'); c2.repondre('Enregistrée.', { prive: true, ton: 'fait' }); } }); } },
           { nom: 'copie', essayer(t, ctx) { if (!/ copie la fiche /.test(ctx.plat)) return false; ctx.prive(); return compte('copie') === 1 ? ctx.repondre('La copie a échoué : le dossier est verrouillé.', { prive: true, ton: 'echec', reessayer: true }) : ctx.repondre('Copiée.', { prive: true, ton: 'fait' }); } },
-          { nom: 'ranger', essayer: () => false, modele: { description: 'ranger une note', parametres: {}, executer: (a, ctx) => { if (compte('ranger') === 1) throw new Error('lecture impossible'); ctx.prive(); return ctx.repondre('Rangée.', { prive: true, ton: 'fait' }); } } }
+          { nom: 'ranger', essayer: () => false, modele: { description: 'ranger une note', parametres: {}, executer: (a, ctx) => { if (compte('ranger') === 1) throw new Error('lecture impossible'); ctx.prive(); return ctx.repondre('Rangée.', { prive: true, ton: 'fait' }); } } },
+          { nom: 'confier', essayer(t, ctx) { if (!/ explique le texte /.test(ctx.plat)) return false; ctx.prive(); return ctx.carte({ texte: 'Je l\'envoie ?', items: [{ id: 't', titre: 'Le texte', detail: 'un texte confié' }], ok: 'Envoyer', appliquer: async (ids, c2) => { c2.repondre(await c2.expliquer('un texte confié', 'l\'expliquer'), { prive: true }); } }); } }
         ]
       });
       window.blue.etats.pinned = true; window.blue.ouvrir();
     }).catch(e => errs.push('montage : ' + String(e.message).slice(0, 200)));
+    await monterR();
     /* la dernière réponse : son texte (sans ses gestes), son « Réessayer » ([libellé, question, privée, servi]), les bulles du fil */
     const lireR = () => rp.evaluate(() => {
       const r = [...document.querySelectorAll('#blueIle .blue-rep')].pop(), b = r && r.querySelector('[data-reessayer]');
@@ -707,6 +711,21 @@ const chk = (c, lb, d) => { if (c) { ok++; console.log('  ✔ ' + lb); } else { 
     const avantB = messageR(nB), apresB = messageR(nB + 1), serviB = await rp.evaluate(() => [...document.querySelectorAll('#blueIle [data-reessayer]')].map(b => b.disabled)).catch(() => []);
     chk(!!panneB.reessayer && repriseB.clic && envoisR.length === nB + 2 && !!avantB && avantB === apresB && /<echanges>\nUtilisateur : Bonjour\n/.test(apresB) && (apresB.match(/pour la suite \?/g) || []).length === 1 && repriseB.texte === 'Voyez l\'accueil.' && repriseB.bulles.filter(x => x === QR).length === 2 && serviB.join() === 'true',
       '« Réessayer » après une panne : la même question repart, telle qu\'elle était partie (les mêmes échanges, sans ce qu\'il a dit de la panne, une seule fois), la réponse s\'affiche, et le bouton a servi', { avant: avantB.slice(-160), apres: apresB.slice(-160), envois: envoisR.length - nB, reprise: repriseB, servi: serviB });
+    /* il sert une fois, même d'un écran à l'autre : après un rechargement, le fil revient de la session avec son bouton
+       déjà servi, et un clic ne repose rien (ni bulle, ni envoi) */
+    await rp.reload({ waitUntil: 'load' }).catch(() => {}); await monterR(); await rp.waitForTimeout(400);
+    const nF = envoisR.length;
+    const rechargeF = await rp.evaluate(() => {
+      const l = [...document.querySelectorAll('#blueIle [data-reessayer]')], bulles = () => document.querySelectorAll('#blueIle .blue-bulle').length, avant = bulles();
+      /* l'état de chaque bouton tel que le fil le rend, avant le clic */
+      const boutons = l.map(b => [b.dataset.reessayer, b.disabled]);
+      l.forEach(b => b.click());
+      return { boutons: boutons, avant: avant, apres: bulles(), fil: document.querySelectorAll('#blueIle .blue-rep').length };
+    }).catch(e => ({ erreur: String(e.message).slice(0, 160) }));
+    await rp.waitForTimeout(1200);
+    rechargeF.envois = envoisR.length - nF; rechargeF.bullesEnsuite = await rp.evaluate(() => document.querySelectorAll('#blueIle .blue-bulle').length).catch(() => -1);
+    chk(rechargeF.fil >= 3 && rechargeF.boutons && rechargeF.boutons.length === 1 && rechargeF.boutons[0][0] === QR && rechargeF.boutons[0][1] === true && rechargeF.apres === rechargeF.avant && rechargeF.bullesEnsuite === rechargeF.avant && !rechargeF.envois,
+      '« Réessayer » sert une fois, même après un rechargement : le fil revient avec son bouton déjà servi, et un clic ne repose rien', rechargeF);
     /* « Réessayer » après un outil en échec : la question repart privée et repasse par les outils ; l'outil, cette fois,
        laisse la main sans la marquer, et elle ne part pas pour autant vers le modèle */
     const nC = envoisR.length, echecC = await demanderR('Relève le compteur de la salle');
@@ -730,6 +749,17 @@ const chk = (c, lb, d) => { if (c) { ok++; console.log('  ✔ ' + lb); } else { 
     const nE = envoisR.length, echecE = await demanderR(QRange, proposeE), repriseE = await reessayerR(proposeE), appelsE = await rp.evaluate(() => window.__appels.ranger).catch(() => 0);
     chk(/rien n'est parti/.test(echecE.texte) && !!echecE.reessayer && !echecE.reessayer[2] && repriseE.clic && envoisR.length === nE + 2 && !!messageR(nE) && messageR(nE) === messageR(nE + 1) && appelsE === 2 && repriseE.texte === 'Rangée.',
       'un outil proposé par le modèle échoue : « Réessayer » repose au modèle la question déjà partie, telle quelle (rien de plus ne part), et l\'outil proposé de nouveau répond', { echec: echecE, reprise: repriseE, envois: envoisR.length - nE, appels: appelsE });
+    /* une panne de l'explication, sous une carte (D8) : la phrase simple de la discussion, pas ce que le relais écrit ; le
+       détail brut va à la console ; « Réessayer » là où réessayer peut servir (le quota), qui refait la carte sans rien
+       envoyer avant « Envoyer » ; pas pour une clé refusée */
+    const nG = envoisR.length, consoleG = consoleR.length;
+    await demanderR('Explique le texte confié'); const carteG = await carteR();
+    const quotaG = await cliquerR('#blueIle .blue-carte [data-ok]', rendu({ ok: false, erreur: 'quota atteint' }, 429));
+    const repriseG = await reessayerR(), recarteG = await carteR(), avantEnvoiG = envoisR.length;
+    const cleG = await cliquerR('#blueIle .blue-carte [data-ok]', rendu({ ok: false, erreur: 'clé refusée' }, 401));
+    chk(carteG && quotaG.texte === 'Le service d\'IA a atteint son quota : réessayez dans une minute.' && !!quotaG.reessayer && quotaG.reessayer[1] === 'Explique le texte confié' && quotaG.reessayer[2]
+      && repriseG.clic && recarteG && avantEnvoiG === nG + 1 && cleG.texte === 'La clé du service d\'IA est refusée : à signaler à qui gère Blue.' && !cleG.reessayer && envoisR.length === nG + 2 && consoleR.length >= consoleG + 2,
+      'une panne de l\'explication, sous une carte : la phrase simple de la discussion (quota, clé refusée), pas le message du relais ; « Réessayer » là où il peut servir, qui refait la carte sans rien envoyer avant « Envoyer »', { quota: quotaG, carte: recarteG, cle: cleG, envois: envoisR.length - nG, console: consoleR.length - consoleG });
     await rp.context().close();
 
     console.log('═══ CE QUE BLUE FAIT, L\'HÔTE LE SAIT : SES ÉVÉNEMENTS, VERSIONNÉS, SANS AUCUN TEXTE (I8)');
@@ -1671,8 +1701,7 @@ const chk = (c, lb, d) => { if (c) { ok++; console.log('  ✔ ' + lb); } else { 
        dépôt lui sont réservés ; un outil se tait (aide: false) ; « noter » n'a que sa description au modèle ; « trier » est
        prêt si l'IA est là (c.ia()) ; « message » donne sa marche à suivre, « imprimer » n'est pas prêt, « exporter » lève,
        « patienter » n'en finit pas (delaiOutil : 1,5 s) */
-    const envoisSE = [], se = await pageSF('verif/essai.html', true, envoisSE);
-    await se.evaluate(() => {
+    const monterSE = p => p.evaluate(() => {
       window.blue.detruire();
       const rien = () => false;
       window.blue = Blue.monter({
@@ -1700,7 +1729,8 @@ const chk = (c, lb, d) => { if (c) { ok++; console.log('  ✔ ' + lb); } else { 
         ]
       });
     }).catch(e => errs.push('montage : ' + String(e.message).slice(0, 200)));
-    await ouvrirSF(se); await se.waitForTimeout(400);
+    const envoisSE = [], se = await pageSF('verif/essai.html', true, envoisSE);
+    await monterSE(se); await ouvrirSF(se); await se.waitForTimeout(400);
     const se1 = await demanderSF(se, 'Que sais-tu faire ?'), vuSE = se1.texte + ' ' + se1.exemples.map(x => x.join(' ')).join(' ');
     chk(/^Voici ce que je sais faire ici : compter les rapports ; noter une phrase ; trier les rapports ; vous emmener à un écran \(Accueil et Rapports\) ; répondre à vos questions sur un terme ou un geste\./.test(se1.texte) && !['ranger une fiche', 'Range la fiche', 'archiver', 'Archive', 'nettoyer en coulisse', 'classer les fiches', 'Fiches', 'déposer une fiche'].some(x => vuSE.includes(x)),
       'ce que le rôle n\'a pas n\'est jamais cité (l\'outil, son aide, sa description au modèle sous un modele.droit refusé, l\'écran, le dépôt) ; aide: false le tait ; sans aide, la description au modèle le dit', { texte: se1.texte, exemples: se1.exemples });
@@ -1723,6 +1753,14 @@ const chk = (c, lb, d) => { if (c) { ok++; console.log('  ✔ ' + lb); } else { 
     })).catch(e => ({ erreur: String(e.message).slice(0, 160) }));
     chk(stopSE.route && stopSE.route.route === 'local' && stopSE.fil && stopSE.fil.join(' | ') === 'D\'accord, j\'arrête.' && stopSE.libre, '« Arrêter » pendant qu\'il attend un dispo() : il rend la parole, et la liste qui arrive ensuite ne s\'écrit pas', stopSE);
     await se.context().close();
+    /* la même page, sans IA (le relais dit « ia: false ») : « noter », qui n'a que sa description au modèle, ne sert que par
+       lui et n'est pas cité ; « trier », prêt seulement avec l'IA (c.ia()), est à régler ; rien ne part */
+    const envoisSE0 = [], se0 = await pageSF('verif/essai.html', false, envoisSE0);
+    await monterSE(se0); await ouvrirSF(se0); await se0.waitForTimeout(400);
+    const sansIASE = await demanderSF(se0, 'Que sais-tu faire ?');
+    chk(/^Voici ce que je sais faire ici : compter les rapports ; vous emmener à un écran \(Accueil et Rapports\) ; répondre à vos questions sur un terme ou un geste\. À régler sur ce poste : trier les rapports ; envoyer un message /.test(sansIASE.texte) && !/noter/.test(sansIASE.texte) && sansIASE.route && sansIASE.route.route === 'local' && !envoisSE0.length,
+      'sans IA, un outil qui n\'a que sa description au modèle (il ne sert que par lui) n\'est pas cité ; un outil prêt seulement avec l\'IA est à régler ; rien ne part', { texte: sansIASE.texte, route: sansIASE.route, envois: envoisSE0.length });
+    await se0.context().close();
 
     console.log('═══ LA DOCUMENTATION DE L\'HÔTE, CHERCHÉE SUR LE POSTE ET CITÉE (I19)');
     /* la démo a une petite documentation inventée (trois pages, connaissances().documents) : sans IA, puis face à un relais

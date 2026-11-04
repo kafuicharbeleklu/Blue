@@ -67,6 +67,8 @@ function zip(entrees) {
    des fichiers ne partent ; il tient le rôle d'une IA du poste (Ollama, D7),
    réglée dans blue.json, sans clé : il note la clé et le modèle de chaque appel */
 const recus = [], cles = [];
+/* la prochaine explication demandée échoue : le service rend 429, son quota atteint */
+let panneTexte = 0;
 const proposer = d => {
   if (/donner/.test(d)) return { nom: 'renommer_fichier', arguments: { fichier: 'FICHIER_1', nouveau_nom: 'FICHIER_2' } };
   if (/factures/.test(d)) return { nom: 'ranger_par_motif', arguments: { motif: 'facture', nouveau_dossier: 'Mars' } };
@@ -78,7 +80,10 @@ const faux = http.createServer((rq, rs) => {
   let b = ''; rq.on('data', c => b += c); rq.on('end', () => {
     recus.push(b); let d = '';
     /* une explication (D8, le presse-papiers) : du texte, pas du JSON */
-    if (/<texte>/.test(b)) { rs.writeHead(200, { 'Content-Type': 'application/json' }); return rs.end(JSON.stringify({ choices: [{ message: { content: 'Ce texte parle d\'un rendez-vous chez le dentiste.' } }] })); }
+    if (/<texte>/.test(b)) {
+      if (panneTexte > 0) { panneTexte--; rs.writeHead(429, { 'Content-Type': 'application/json' }); return rs.end(JSON.stringify({ error: { message: 'trop de demandes' } })); }
+      rs.writeHead(200, { 'Content-Type': 'application/json' }); return rs.end(JSON.stringify({ choices: [{ message: { content: 'Ce texte parle d\'un rendez-vous chez le dentiste.' } }] }));
+    }
     try { cles.push({ cle: rq.headers.authorization || '', modele: JSON.parse(b).model }); const m = JSON.parse(b).messages || []; d = (/<demande>([\s\S]*?)<\/demande>/.exec((m.filter(x => x.role === 'user').pop() || {}).content || '') || [])[1] || ''; } catch (e) { }
     const outil = proposer(d), r = { reponse: outil ? 'Voici ce que je propose.' : 'D\'accord.', choix: 0 }; if (outil) r.outil = outil;
     rs.writeHead(200, { 'Content-Type': 'application/json' }); rs.end(JSON.stringify({ choices: [{ message: { content: JSON.stringify(r) } }] }));
@@ -824,6 +829,21 @@ while True:
     const apresNon = recus.length; r = await dire('Quelle est la capitale du Pérou ?');
     const suivante = recus.slice(apresNon).join('\n');
     chk(/pour le résumer/.test(rResume) && nonP && apresNon === avantNon && recus.length > apresNon && !/dentiste|vitale/.test(suivante), '« Annuler » : rien ne part ; et la question suivante part sans le texte copié ni son explication', { rResume, nonP, envois: apresNon - avantNon, fuite: /dentiste|vitale/.test(suivante) });
+    /* le service en panne pendant l'explication (son quota) : la phrase simple de la discussion (I56), pas ce que le relais
+       écrit ; « Réessayer », privé, refait la carte (rien ne part avant « Envoyer »), puis l'IA l'explique */
+    const repFinie = re => page.waitForFunction(s => { const x = [...document.querySelectorAll('#blueIle .blue-rep')].pop(); return !!x && new RegExp(s).test(x.textContent) && !window.blue.ile.engine.parle && !document.getElementById('blueQ').disabled; }, re.source, { polling: 100, timeout: 10000 }).then(() => true, () => false);
+    panneTexte = 1;
+    r = await dire('Explique ce que j\'ai copié'); const carteQ = /Je l'envoie à l'IA/.test(r), avantQ = recus.length;
+    await confirmer(); await repFinie(/quota|pas été/);
+    const quotaQ = await page.evaluate(() => { const x = [...document.querySelectorAll('#blueIle .blue-rep')].pop(); return x ? { texte: [...x.childNodes].filter(n => n.nodeType === 3).map(n => n.nodeValue).join(''), reessayer: [...x.querySelectorAll('[data-reessayer]')].map(b => [b.dataset.reessayer, b.dataset.prive === '1']) } : {}; });
+    const repriseQ = await page.evaluate(() => { const b = [...document.querySelectorAll('#blueIle .blue-rep [data-reessayer]')].pop(); if (b) b.click(); return !!b; });
+    await page.waitForSelector('#blueIle .blue-log > div:last-child .blue-carte [data-ok]', { timeout: 8000 }).catch(() => {});
+    const avantEnvoiQ = recus.length; r = await confirmer(); await repFinie(/dentiste/);
+    r = ((await reps()).pop() || '');
+    chk(carteQ && quotaQ.texte === 'Le service d\'IA a atteint son quota : réessayez dans une minute.' && quotaQ.reessayer.length === 1 && quotaQ.reessayer[0][0] === 'Explique ce que j\'ai copié' && quotaQ.reessayer[0][1]
+      && repriseQ && avantEnvoiQ === avantQ + 1 && recus.length === avantQ + 2 && /rendez-vous chez le dentiste/i.test(r),
+      'le service en panne pendant l\'explication : la phrase simple de la discussion, pas ce que le relais écrit ; « Réessayer » refait la carte, rien ne part avant « Envoyer », puis l\'IA l\'explique', { quotaQ, repriseQ, envois: recus.length - avantQ, r });
+    panneTexte = 0;
 
     console.log('═══ L\'AGENDA DU POSTE');
     {
