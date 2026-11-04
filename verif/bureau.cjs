@@ -543,7 +543,8 @@ while True:
       const retablir = () => app.evaluate(() => { const fs = process.mainModule.require('fs'), g = global.essaiPannes || {}; for (const k of Object.keys(g)) { fs[k] = g[k]; delete g[k]; } return true; });
       /* qui a pris chaque question (blue:route), et si elle est restée privée */
       await page.evaluate(() => { window.routesEssai = []; document.addEventListener('blue:route', e => window.routesEssai.push(e.detail)); });
-      const gestesDerniere = () => page.evaluate(() => { const r = [...document.querySelectorAll('#blueIle .blue-rep')].pop(); return r ? [...r.querySelectorAll('[data-demander]')].map(b => [b.textContent.replace(/\s*›$/, ''), b.dataset.demander]) : []; });
+      /* les « Réessayer » de la dernière réponse, ceux du cœur : [libellé, la question reposée, privée, servi] */
+      const gestesDerniere = () => page.evaluate(() => { const r = [...document.querySelectorAll('#blueIle .blue-rep')].pop(); return r ? [...r.querySelectorAll('[data-reessayer]')].map(b => [b.textContent.replace(/\s*›$/, ''), b.dataset.reessayer, b.dataset.prive === '1', b.disabled]) : []; });
       /* la dernière réponse, écrite en entier (ses gestes posés), quand elle dit `re` ; 10 s au plus */
       const derniere = async re => {
         await page.waitForFunction(s => { const r = [...document.querySelectorAll('#blueIle .blue-rep')].pop(); return !!r && new RegExp(s).test(r.textContent) && !window.blue.ile.engine.parle && !document.getElementById('blueQ').disabled; }, re.source, { timeout: 10000 }).catch(() => {});
@@ -551,7 +552,7 @@ while True:
       };
       const cliquerReessayer = async () => {
         const n = await page.evaluate(() => document.querySelectorAll('#blueIle .blue-rep').length);
-        const vu = await page.evaluate(() => { const r = [...document.querySelectorAll('#blueIle .blue-rep')].pop(), b = r && [...r.querySelectorAll('[data-demander]')].find(x => /^Réessayer/.test(x.textContent)); if (b) b.click(); return !!b; });
+        const vu = await page.evaluate(() => { const r = [...document.querySelectorAll('#blueIle .blue-rep')].pop(), b = r && r.querySelector('[data-reessayer]'); if (b) b.click(); return !!b; });
         if (!vu) return '';
         await page.waitForFunction(n => document.querySelectorAll('#blueIle .blue-rep').length > n && !document.getElementById('blueQ').disabled, n, { timeout: 10000 }).catch(() => {});
         await attendre(700);
@@ -569,7 +570,7 @@ while True:
       r = await derniere(/^Ce n'a pas été fait/); await retablir();
       const gestesA = await gestesDerniere();
       chk(carteA && /^Ce n'a pas été fait : « rapport\.txt » est ouvert dans une autre application ; fermez-la, puis réessayez\./.test(r) && sansChemin(r) && fs.existsSync(f('rapport.txt')) && !fs.existsSync(f('bilan.txt'))
-        && gestesA.length === 1 && gestesA[0][0] === 'Réessayer' && gestesA[0][1] === 'Renomme rapport.txt en bilan.txt',
+        && gestesA.length === 1 && gestesA[0][0] === 'Réessayer' && gestesA[0][1] === 'Renomme rapport.txt en bilan.txt' && gestesA[0][2] === true,
         'un fichier ouvert dans une autre application (EBUSY) : la raison en français et quoi faire, avec le nom du fichier mais pas son chemin, et « Réessayer »', { r, gestesA });
       const reessaiA = await cliquerReessayer();
       const avantConfirmerA = fs.existsSync(f('rapport.txt')) && !fs.existsSync(f('bilan.txt'));
@@ -578,6 +579,19 @@ while True:
       chk(/Je renomme ce fichier/.test(reessaiA) && avantConfirmerA && /C'est fait/.test(r) && fs.existsSync(f('bilan.txt')) && !fs.existsSync(f('rapport.txt'))
         && routesA.length === 2 && routesA.every(x => x.route === 'outil' && x.outil === 'fichiers' && x.prive === true) && recus.length === avantI56,
         '« Réessayer » repose la même demande : l\'outil et sa carte (rien ne bouge avant « Confirmer »), privée et sur le poste comme la première fois ; puis le fichier est renommé', { reessaiA, avantConfirmerA, r, routesA, envois: recus.length - avantI56 });
+      /* c'est celui du cœur : la question restée sur le poste repart privée dès son entrée dans le fil (le bouton le porte :
+         même si plus aucun outil ne la prenait, elle ne partirait pas vers le modèle), et il sert une fois ; un second clic
+         sur le même bouton ne repose rien */
+      const secondA = await page.evaluate(() => {
+        const b = [...document.querySelectorAll('#blueIle [data-reessayer]')].find(x => x.dataset.reessayer === 'Renomme rapport.txt en bilan.txt'), bulles = () => [...document.querySelectorAll('#blueIle .blue-bulle')].filter(x => x.textContent === 'Renomme rapport.txt en bilan.txt').length, n = bulles();
+        /* tel que le fil le montre, avant le second clic */
+        const vu = { bouton: !!b, prive: !!b && b.dataset.prive === '1', servi: !!b && b.disabled, demander: !!b && !!b.dataset.demander, bulles: n };
+        if (b) b.click();
+        return Object.assign(vu, { apres: bulles() });
+      });
+      await attendre(600);
+      chk(secondA.bouton && secondA.prive && secondA.servi && !secondA.demander && secondA.bulles === 2 && secondA.apres === 2 && recus.length === avantI56,
+        'le « Réessayer » du bureau est celui du cœur : la question restée sur le poste repart privée dès son entrée dans le fil ; il sert une fois, et un second clic ne repose rien', secondA);
       /* un fichier disparu entre la carte et « Confirmer » : dit simplement ; réessayer n'y changerait rien */
       fs.writeFileSync(f('liste.txt'), 'du pain\n');
       r = await dire('Ajoute du thé à liste.txt');
@@ -597,7 +611,7 @@ while True:
       r = await derniere(/n'a pas pu l'être/); await retablir();
       const gestesC = await gestesDerniere();
       chk(carteC && /^C'est fait : 1 fichier rangé dans « Archives »\. Un fichier n'a pas pu l'être : « note-a\.txt » est ouvert dans une autre application ; fermez-la, puis réessayez\./.test(r) && sansChemin(r)
-        && fs.existsSync(f('note-a.txt')) && fs.existsSync(f('Archives/note-b.txt')) && gestesC.length === 1 && gestesC[0][1] === 'Peux-tu mettre note-a.txt et note-b.txt dans Archives ?',
+        && fs.existsSync(f('note-a.txt')) && fs.existsSync(f('Archives/note-b.txt')) && gestesC.length === 1 && gestesC[0][1] === 'Peux-tu mettre note-a.txt et note-b.txt dans Archives ?' && gestesC[0][2] === false,
         'deux fichiers à ranger, l\'un ouvert dans une autre application : celui qui a pu l\'être, la raison pour l\'autre, et « Réessayer »', { r, gestesC });
       const reessaiC = await cliquerReessayer();
       const lignesC = await page.evaluate(() => { const c = [...document.querySelectorAll('#blueIle .blue-carte')].pop(); return c ? [...c.querySelectorAll('.blue-coche')].map(x => [x.textContent, x.querySelector('input').disabled, x.querySelector('input').checked]) : []; });
@@ -613,7 +627,7 @@ while True:
       await panne('writeFileSync', 'ENOSPC'); await confirmer();
       r = await derniere(/^Ce n'a pas été fait/); await retablir();
       const gestesD = await gestesDerniere(), fantome = (await page.evaluate(() => window.bureau.rappels.lister())).filter(x => x.texte === 'sortir les poubelles').length;
-      chk(carteD && /^Ce n'a pas été fait : le disque est plein ; libérez de la place, puis réessayez\./.test(r) && sansChemin(r) && !fantome && gestesD.length === 1 && gestesD[0][1] === 'Rappelle-moi dans 2 heures de sortir les poubelles',
+      chk(carteD && /^Ce n'a pas été fait : le disque est plein ; libérez de la place, puis réessayez\./.test(r) && sansChemin(r) && !fantome && gestesD.length === 1 && gestesD[0][1] === 'Rappelle-moi dans 2 heures de sortir les poubelles' && gestesD[0][2] === true,
         'un disque plein (ENOSPC) : le rappel n\'est gardé ni sur le disque ni en mémoire, Blue le dit simplement, avec « Réessayer »', { r, fantome, gestesD });
       const reessaiD = await cliquerReessayer(); r = await confirmer();
       const gardes = lesRappels().filter(x => x.texte === 'sortir les poubelles');
@@ -625,7 +639,7 @@ while True:
       await panne('writeFileSync', 'ENOSPC'); await confirmer();
       r = await derniere(/^Ce n'a pas été fait/); await retablir();
       const gestesE = await gestesDerniere(), resteE = (await page.evaluate(() => window.bureau.rappels.lister())).filter(x => x.texte === 'sortir les poubelles').length;
-      chk(carteE && /^Ce n'a pas été fait : le disque est plein ; libérez de la place, puis réessayez\./.test(r) && sansChemin(r) && resteE === 1 && lesRappels().some(x => x.texte === 'sortir les poubelles') && gestesE.length === 1 && gestesE[0][1] === 'Annule le rappel',
+      chk(carteE && /^Ce n'a pas été fait : le disque est plein ; libérez de la place, puis réessayez\./.test(r) && sansChemin(r) && resteE === 1 && lesRappels().some(x => x.texte === 'sortir les poubelles') && gestesE.length === 1 && gestesE[0][1] === 'Annule le rappel' && gestesE[0][2] === true,
         'annuler un rappel, le disque plein : il reste programmé (sur le disque comme en mémoire), Blue le dit simplement, avec « Réessayer »', { r, resteE, gestesE });
       const reessaiE = await cliquerReessayer(); r = await confirmer();
       chk(/Lesquels j'annule/.test(reessaiE) && /C'est fait : 1 rappel annulé/.test(r) && !lesRappels().some(x => x.texte === 'sortir les poubelles') && !(await page.evaluate(() => window.bureau.rappels.lister())).some(x => x.texte === 'sortir les poubelles'),
@@ -933,6 +947,34 @@ while True:
     const pont = await page.evaluate(async () => { const out = []; for (const [i, nom] of [[0, 'Word'], [7, 'Calculatrice'], [0, 'notepad']]) { try { await window.bureau.applications.lancer(i, nom); out.push('accepté'); } catch (e) { out.push('refusé'); } } return out; });
     const toujours = await app.evaluate(() => (global.blueEtat.lances || []).slice());
     chk(pont.every(x => x === 'refusé') && toujours.join() === 'Calculatrice', 'le processus principal refuse une application hors des réglages, ou dont le numéro et le nom ne vont pas ensemble', { pont, toujours });
+
+    console.log('═══ « QUE SAIS-TU FAIRE ? » SUR LE BUREAU (I52)');
+    {
+      /* calculé sur le poste, depuis l'aide de chaque outil du bureau : ce qui est permis ici (les applications et les
+         destinations des réglages, rien d'autre), ce qui est prêt (l'agenda posé dans Documents), et le pilotage « à
+         régler », avec la marche à suivre : sans clé de Claude, puis aussi avec une adresse refusée dans les réglages ; ni
+         les outils décrits au seul modèle, ni la question fréquente écrite à la main ; rien ne part, ni vers l'IA, ni vers
+         Claude */
+      await page.evaluate(() => { window.__routeSF = null; document.addEventListener('blue:route', e => { window.__routeSF = e.detail; }); });
+      const avantSF = recus.length, claudeSF = claude.requetes.length;
+      const savoir = async () => {
+        await dire('Que sais-tu faire ?');
+        return page.evaluate(() => { const x = [...document.querySelectorAll('#blueIle .blue-rep')].pop(); return { texte: x ? [...x.childNodes].filter(n => n.nodeType === 3).map(n => n.nodeValue).join('') : '', exemples: x ? [...x.querySelectorAll('[data-poser]')].map(b => b.textContent) : [], route: window.__routeSF }; });
+      };
+      const sf = await savoir();
+      reglage({ pilote: Object.assign({}, BASE.pilote, { url: 'http://exemple.com' }) });
+      const sfAdresse = await savoir();
+      reglage();
+      const titresSF = ['chercher un mot dans le contenu de vos fichiers', 'dire ce que vous avez copié', 'lire vos fichiers (dans Documents)', 'programmer des rappels', 'me faire discret le temps de votre concentration', 'ouvrir les applications permises (Calculatrice et Word), après votre accord', 'lire votre agenda', 'ouvrir vos sites et raccourcis (Messagerie)'];
+      const jamaisSF = ['Excel', 'Paint', 'Bloc-notes', 'PowerPoint', 'Outlook', 'Firefox', 'LibreOffice', 'Éditeur de texte', 'nouveau fichier texte', 'ajouter une ligne', 'renommer un fichier', 'un ou plusieurs fichiers', 'en voyant l\'écran', 'de la personne', 'J\'ouvre vos applications et vos sites'];
+      chk(/^Voici ce que je sais faire ici : /.test(sf.texte) && titresSF.every(t => sf.texte.includes(t)) && !jamaisSF.some(t => sf.texte.includes(t))
+        && / À régler sur ce poste : piloter vos applications à votre place avec Claude, une tâche à la fois, après votre accord \(posez la clé de Claude dans le fichier \.blue\/pilote\.cle de votre dossier personnel, ou dans la variable BLUE_PILOTE_CLE\)\. /.test(sf.texte)
+        && sf.exemples.join(' | ') === 'Chercher dans mes fichiers | Mes fichiers | Me rappeler quelque chose | Concentre-moi 25 minutes | Quelles applications peux-tu ouvrir ? | Qu\'est-ce que j\'ai demain ?'
+        && !!sf.route && sf.route.route === 'local' && sf.route.prive === true
+        && /\(posez la clé de Claude [^)]*, et l'adresse du service, à la ligne « pilote » des réglages, doit être en https, ou en http sur cet ordinateur\)/.test(sfAdresse.texte)
+        && recus.length === avantSF && claude.requetes.length === claudeSF,
+        '« que sais-tu faire ? » sur le bureau : la réponse vient du poste, depuis l\'aide de chaque outil, avec ce qui est permis ici seulement, ses exemples, et le pilotage à régler (sans clé, puis avec une adresse refusée) ; rien ne part', { sf, adresse: sfAdresse.texte, envois: recus.length - avantSF, claude: claude.requetes.length - claudeSF });
+    }
 
     console.log('═══ LE PILOTAGE DE L\'ÉCRAN (CLAUDE)');
     {

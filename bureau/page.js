@@ -30,7 +30,10 @@
      principal) ; les noms de fichiers partent masqués ;
    - une écriture ratée est dite simplement (le processus principal traduit
      l'erreur du système, avec le nom du fichier, jamais son chemin) ; quand
-     la phrase invite à réessayer, « Réessayer » repose la demande. */
+     la phrase invite à réessayer, le « Réessayer » du cœur repose la
+     question, sur le poste si elle y était restée ;
+   - « que sais-tu faire ? » : chaque outil dit ce qu'il fait (`aide`), et
+     ce qui n'est pas prêt ici (le pilotage sans clé) est dit « à régler ». */
 (async function () {
   'use strict';
   const B = window.bureau;
@@ -45,6 +48,8 @@
   const propre = e => String(e && e.message || e).replace(/^Error invoking remote method '[^']+': (Error: )?/, '');
   const plat = s => ' ' + String(s || '').toLowerCase().normalize('NFD').replace(/\p{M}/gu, '').replace(/[^a-z0-9]+/g, ' ').trim() + ' ';
   const dossier = cfg.racines[R0] ? cfg.racines[R0].nom : 'vos documents';
+  /* « A », « A et B », « A, B et C » */
+  const et = l => l.length > 1 ? l.slice(0, -1).join(', ') + ' et ' + l[l.length - 1] : l.join('');
   const lien = id => 'fichier:' + JSON.stringify(id);
 
   /* ---- les noms de fichiers dans une phrase : entre guillemets, ou un mot avec son extension ---- */
@@ -58,13 +63,15 @@
     if (l.length === 1) return suite(l[0], ctx);
     return ctx.choix({ texte: 'Plusieurs fichiers répondent à « ' + nom + ' ». Lequel ?', options: l.slice(0, 6).map(f => f.dossier + '/' + f.nom), choisir: (x, i, c2) => suite(l[i], c2) });
   }
-  /* « Réessayer » (I56), quand la raison y invite (« fermez-la, puis réessayez ») : la demande de la personne, telle
-     qu'elle l'a dite, reposée comme si elle la tapait ; elle repasse par l'outil et sa carte (rien ne s'écrit avant
-     « Confirmer »), et par le même chemin : une demande restée sur le poste y reste. Sans demande (une étape d'un
-     plan, « Annuler »), rien. */
-  const reessayer = (pourquoi, demande) => demande && /réessayez/.test(pourquoi) ? [['Réessayer', null, null, demande]] : null;
-  const ecrit = (c, texte, f, plus) => { const g = (f ? [['Ouvrir', lien(f.id)]] : []).concat(plus || []); c.agir(''); c.repondre(texte, { prive: true, ton: 'fait', gestes: g.length ? g : null }); };
-  const echec = (c, e, demande) => { const p = propre(e); c.agir(''); c.repondre('Ce n\'a pas été fait : ' + p + '.', { prive: true, ton: 'echec', gestes: reessayer(p, demande) }); };
+  /* « Réessayer » (I56), quand la raison y invite (« fermez-la, puis réessayez ») : celui du cœur
+     (ctx.repondre(texte, { reessayer: true })), qui repose la question de la personne par le même chemin. Restée sur
+     le poste, elle y reste : privée dès son entrée dans le fil, elle ne partirait pas vers le modèle même si plus aucun
+     outil ne la prenait ; partie vers l'IA (masquée), elle peut y repartir, telle qu'elle était partie. Elle repasse
+     par l'outil et sa carte (rien ne s'écrit avant « Confirmer ») ; le bouton sert une fois. Sans question (une étape
+     d'un plan, « Annuler »), rien. `reessayable` : l'écriture peut se reprendre (pas une lecture, ni défaire) */
+  const invite = pourquoi => /réessayez/.test(pourquoi);
+  const ecrit = (c, texte, f, reessayer) => { c.agir(''); c.repondre(texte, { prive: true, ton: 'fait', gestes: f ? [['Ouvrir', lien(f.id)]] : null, reessayer: !!reessayer }); };
+  const echec = (c, e, reessayable) => { const p = propre(e); c.agir(''); c.repondre('Ce n\'a pas été fait : ' + p + '.', { prive: true, ton: 'echec', reessayer: !!reessayable && invite(p) }); };
   /* défaire (D5), pendant les 30 s où Blue l'offre : renommer à l'envers, remettre un fichier rangé à sa place,
      mettre à la corbeille un fichier créé, rendre à un fichier modifié son contenu d'avant (gardé dans la session,
      sur le poste). Ce qui est parti à la corbeille ne revient pas par Blue. */
@@ -87,6 +94,9 @@
   const fichiers = {
     nom: 'fichiers',
     defaire: defaireFichiers,
+    /* ce qu'il dit de lui à « que sais-tu faire ? » (I52) : ses règles, et les outils décrits au modèle pour plusieurs
+       fichiers, qui se taisent (plus bas) */
+    aide: { titre: 'lire vos fichiers (dans ' + et(cfg.racines.map(r => r.nom)) + '), et les créer, modifier, renommer, ranger ou mettre à la corbeille après votre accord', exemples: ['Mes fichiers', ['Créer un fichier', 'Crée un fichier notes.txt avec ']] },
     async essayer(t, ctx) {
       const P = ctx.plat, nom = nomDans(t);
       if (!nom) {
@@ -103,13 +113,13 @@
          masqués (C2) */
       if (/^ (supprime|efface|jette|detrui|retire|mets a la corbeille)/.test(P)) return fichier(ctx, nom, (f, c) => c.carte({
         texte: 'Je mets ce fichier à la corbeille ? Vous pourrez l\'en ressortir.', items: [{ id: 'f', titre: f.nom, detail: f.dossier }],
-        appliquer: async (ids, c2) => { c2.agir('met à la corbeille…'); try { await B.fichiers.supprimer(f.id); ecrit(c2, 'C\'est fait : « ' + f.nom + ' » est à la corbeille.'); } catch (e) { echec(c2, e, t); } }
+        appliquer: async (ids, c2) => { c2.agir('met à la corbeille…'); try { await B.fichiers.supprimer(f.id); ecrit(c2, 'C\'est fait : « ' + f.nom + ' » est à la corbeille.'); } catch (e) { echec(c2, e, true); } }
       }));
       if (/^ (cree|creer|nouveau fichier|fais un fichier|ecris un fichier|ecris un nouveau)/.test(P)) {
         ctx.prive(); const apres = t.slice(t.indexOf(nom) + nom.length), m = /^[\s»"]*(?:avec|contenant|qui contient|:)\s*([\s\S]*)$/i.exec(apres), contenu = m ? m[1].trim().replace(/^[«"]\s*|\s*[»"]$/g, '') : '';
         return ctx.carte({
           texte: 'Je crée ce fichier dans ' + dossier + ' ? Rien ne s\'écrit avant « Confirmer ».', items: [{ id: 'f', titre: nom, detail: contenu ? '« ' + contenu.slice(0, 120) + (contenu.length > 120 ? '…' : '') + ' »' : '(vide)' }],
-          appliquer: async (ids, c2) => { c2.agir('crée le fichier…'); try { const f = await B.fichiers.creer(R0, nom, contenu ? contenu + '\n' : ''); c2.annulable({ type: 'creer', id: f.id, dit: '« ' + nom + ' » est à la corbeille' }, '« ' + nom + ' » créé'); ecrit(c2, 'C\'est fait : « ' + nom + ' » est créé dans ' + dossier + '.', f); } catch (e) { echec(c2, e, t); } }
+          appliquer: async (ids, c2) => { c2.agir('crée le fichier…'); try { const f = await B.fichiers.creer(R0, nom, contenu ? contenu + '\n' : ''); c2.annulable({ type: 'creer', id: f.id, dit: '« ' + nom + ' » est à la corbeille' }, '« ' + nom + ' » créé'); ecrit(c2, 'C\'est fait : « ' + nom + ' » est créé dans ' + dossier + '.', f); } catch (e) { echec(c2, e, true); } }
         });
       }
       let m = /^\s*(?:ajoute|ajouter|écris|ecris|note)\s+(?:la ligne\s+)?([\s\S]+?)\s+(?:à la fin de|a la fin de|dans|à|a|au)\s+(?:le fichier\s+)?[«"]?\s*\S/i.exec(t);
@@ -117,7 +127,7 @@
         const ligne = m[1].trim().replace(/^[«"]\s*|\s*[»"]$/g, '');
         return fichier(ctx, nom, (f, c) => c.carte({
           texte: 'J\'ajoute cette ligne à la fin du fichier ? L\'ancienne version est gardée.', items: [{ id: 'f', titre: f.nom, detail: '+ « ' + ligne.slice(0, 160) + ' »' }],
-          appliquer: async (ids, c2) => { c2.agir('modifie le fichier…'); try { const avant = await B.fichiers.lire(f.id); await B.fichiers.ecrire(f.id, avant + (avant && !avant.endsWith('\n') ? '\n' : '') + ligne + '\n'); c2.annulable({ type: 'ecrire', id: f.id, avant: avant, dit: '« ' + f.nom + ' » a retrouvé son contenu d\'avant' }, 'une ligne ajoutée à « ' + f.nom + ' »'); ecrit(c2, 'C\'est fait : la ligne est ajoutée à « ' + f.nom + ' ».', f); } catch (e) { echec(c2, e, t); } }
+          appliquer: async (ids, c2) => { c2.agir('modifie le fichier…'); try { const avant = await B.fichiers.lire(f.id); await B.fichiers.ecrire(f.id, avant + (avant && !avant.endsWith('\n') ? '\n' : '') + ligne + '\n'); c2.annulable({ type: 'ecrire', id: f.id, avant: avant, dit: '« ' + f.nom + ' » a retrouvé son contenu d\'avant' }, 'une ligne ajoutée à « ' + f.nom + ' »'); ecrit(c2, 'C\'est fait : la ligne est ajoutée à « ' + f.nom + ' ».', f); } catch (e) { echec(c2, e, true); } }
         }));
       }
       m = /remplace\w*\s+[«"]?([\s\S]+?)[»"]?\s+par\s+[«"]?([\s\S]*?)[»"]?\s+dans\s+(?:le fichier\s+)?/i.exec(t);
@@ -129,7 +139,7 @@
           if (!n) return c.repondre('Je ne trouve pas « ' + de + ' » dans « ' + f.nom + ' ».', { prive: true, ton: 'neutre' });
           return c.carte({
             texte: 'Je remplace « ' + de + ' » par « ' + par + ' » (' + n + ' fois) ? L\'ancienne version est gardée.', items: [{ id: 'f', titre: f.nom, detail: n + ' remplacement' + (n > 1 ? 's' : '') }],
-            appliquer: async (ids, c2) => { c2.agir('modifie le fichier…'); try { await B.fichiers.ecrire(f.id, texte.split(de).join(par)); c2.annulable({ type: 'ecrire', id: f.id, avant: texte, dit: '« ' + f.nom + ' » a retrouvé son contenu d\'avant' }, '« ' + de + ' » remplacé par « ' + par + ' » dans « ' + f.nom + ' »'); ecrit(c2, 'C\'est fait : ' + n + ' remplacement' + (n > 1 ? 's' : '') + ' dans « ' + f.nom + ' ».', f); } catch (e) { echec(c2, e, t); } }
+            appliquer: async (ids, c2) => { c2.agir('modifie le fichier…'); try { await B.fichiers.ecrire(f.id, texte.split(de).join(par)); c2.annulable({ type: 'ecrire', id: f.id, avant: texte, dit: '« ' + f.nom + ' » a retrouvé son contenu d\'avant' }, '« ' + de + ' » remplacé par « ' + par + ' » dans « ' + f.nom + ' »'); ecrit(c2, 'C\'est fait : ' + n + ' remplacement' + (n > 1 ? 's' : '') + ' dans « ' + f.nom + ' ».', f); } catch (e) { echec(c2, e, true); } }
           });
         });
       }
@@ -162,7 +172,7 @@
      marché ne se refait pas) */
   async function carteFichiers(ctx, noms, texte, quoi, faire, fini, annulable, deja) {
     ctx.prive();
-    const demande = ctx.texte, l = [], absents = [];
+    const l = [], absents = [];
     for (const n of noms) { const f = await trouver(n); if (f && !l.some(x => x.id.r === f.id.r && x.id.p === f.id.p)) l.push(f); else if (!f) absents.push(n); }
     if (!l.length) return ctx.repondre('Je ne trouve pas ' + noms.map(n => '« ' + n + ' »').join(', ') + ' dans ' + cfg.racines.map(r => r.nom).join(', ') + '.', { prive: true, ton: 'neutre' });
     const notes = l.map(f => deja ? deja(f) : '');
@@ -172,10 +182,10 @@
       appliquer: async (ids, c2) => {
         c2.agir(quoi); let n = 0, err = null; const faits = [];
         for (const i of ids) { try { faits.push({ avant: l[+i], apres: await faire(l[+i]) }); n++; } catch (e) { err = e; } }
-        if (!n) return echec(c2, err || 'rien', demande);
+        if (!n) return echec(c2, err || 'rien', true);
         if (annulable) annulable(c2, faits);
         const rates = ids.length - n, pourquoi = err ? propre(err) : '';
-        ecrit(c2, fini(n) + (rates ? ' ' + (rates > 1 ? rates + ' fichiers n\'ont pas pu l\'être' : 'Un fichier n\'a pas pu l\'être') + ' : ' + pourquoi + '.' : ''), null, rates ? reessayer(pourquoi, demande) : null);
+        ecrit(c2, fini(n) + (rates ? ' ' + (rates > 1 ? rates + ' fichiers n\'ont pas pu l\'être' : 'Un fichier n\'a pas pu l\'être') + ' : ' + pourquoi + '.' : ''), null, rates > 0 && invite(pourquoi));
       }
     });
   }
@@ -190,22 +200,22 @@
   }
   function carteRenommer(ctx, de, vers) {
     ctx.prive();
-    const demande = ctx.texte;
     return fichier(ctx, de, (f, c) => c.carte({
       texte: 'Je renomme ce fichier ? Son contenu ne change pas.', items: [{ id: 'f', titre: f.nom, detail: '→ ' + vers }],
-      appliquer: async (ids, c2) => { c2.agir('renomme le fichier…'); try { const g = await B.fichiers.renommer(f.id, vers); c2.annulable({ type: 'renommer', id: g.id, nom: f.nom, dit: '« ' + g.nom + ' » s\'appelle de nouveau « ' + f.nom + ' »' }, '« ' + f.nom + ' » renommé « ' + g.nom + ' »'); ecrit(c2, 'C\'est fait : « ' + f.nom + ' » s\'appelle maintenant « ' + g.nom + ' ».', g); } catch (e) { echec(c2, e, demande); } }
+      appliquer: async (ids, c2) => { c2.agir('renomme le fichier…'); try { const g = await B.fichiers.renommer(f.id, vers); c2.annulable({ type: 'renommer', id: g.id, nom: f.nom, dit: '« ' + g.nom + ' » s\'appelle de nouveau « ' + f.nom + ' »' }, '« ' + f.nom + ' » renommé « ' + g.nom + ' »'); ecrit(c2, 'C\'est fait : « ' + f.nom + ' » s\'appelle maintenant « ' + g.nom + ' ».', g); } catch (e) { echec(c2, e, true); } }
     }));
   }
-  /* chaque outil : rien à essayer seul (les règles de `fichiers` s'en chargent), un modèle pour l'IA */
-  const decrit = (nom, modele) => ({ nom: nom, essayer: () => false, modele: modele, defaire: defaireFichiers });
+  /* chaque outil : rien à essayer seul (les règles de `fichiers` s'en chargent), un modèle pour l'IA ; « que sais-tu
+     faire ? » ne les cite pas (`aide: false`) : l'aide de `fichiers` dit déjà ce qu'ils font */
+  const decrit = (nom, modele) => ({ nom: nom, essayer: () => false, modele: modele, defaire: defaireFichiers, aide: false });
   const premier = v => Array.isArray(v) ? v[0] : v;
   const outilsFichiers = [
     decrit('creer_fichier', { description: 'créer un nouveau fichier texte dans ' + dossier, parametres: { nom: { type: 'codes', description: 'le nom du nouveau fichier, avec son extension' }, contenu: { type: 'texte', description: 'ce qu\'il contient', facultatif: true } },
-      executer: (a, ctx) => { ctx.prive(); const nom = premier(a.nom), contenu = a.contenu || '', demande = ctx.texte; return ctx.carte({ texte: 'Je crée ce fichier dans ' + dossier + ' ? Rien ne s\'écrit avant « Confirmer ».', items: [{ id: 'f', titre: nom, detail: contenu ? '« ' + contenu.slice(0, 120) + ' »' : '(vide)' }],
-        appliquer: async (ids, c2) => { c2.agir('crée le fichier…'); try { const f = await B.fichiers.creer(R0, nom, contenu ? contenu + '\n' : ''); c2.annulable({ type: 'creer', id: f.id, dit: '« ' + nom + ' » est à la corbeille' }, '« ' + nom + ' » créé'); ecrit(c2, 'C\'est fait : « ' + nom + ' » est créé dans ' + dossier + '.', f); } catch (e) { echec(c2, e, demande); } } }); } }),
+      executer: (a, ctx) => { ctx.prive(); const nom = premier(a.nom), contenu = a.contenu || ''; return ctx.carte({ texte: 'Je crée ce fichier dans ' + dossier + ' ? Rien ne s\'écrit avant « Confirmer ».', items: [{ id: 'f', titre: nom, detail: contenu ? '« ' + contenu.slice(0, 120) + ' »' : '(vide)' }],
+        appliquer: async (ids, c2) => { c2.agir('crée le fichier…'); try { const f = await B.fichiers.creer(R0, nom, contenu ? contenu + '\n' : ''); c2.annulable({ type: 'creer', id: f.id, dit: '« ' + nom + ' » est à la corbeille' }, '« ' + nom + ' » créé'); ecrit(c2, 'C\'est fait : « ' + nom + ' » est créé dans ' + dossier + '.', f); } catch (e) { echec(c2, e, true); } } }); } }),
     decrit('ajouter_ligne', { description: 'ajouter une ligne à la fin d\'un fichier texte', parametres: { fichier: { type: 'codes' }, ligne: { type: 'texte', description: 'la ligne à ajouter' } },
-      executer: (a, ctx) => { ctx.prive(); const demande = ctx.texte; return fichier(ctx, premier(a.fichier), (f, c) => c.carte({ texte: 'J\'ajoute cette ligne à la fin du fichier ? L\'ancienne version est gardée.', items: [{ id: 'f', titre: f.nom, detail: '+ « ' + a.ligne.slice(0, 160) + ' »' }],
-        appliquer: async (ids, c2) => { c2.agir('modifie le fichier…'); try { const avant = await B.fichiers.lire(f.id); await B.fichiers.ecrire(f.id, avant + (avant && !avant.endsWith('\n') ? '\n' : '') + a.ligne + '\n'); c2.annulable({ type: 'ecrire', id: f.id, avant: avant, dit: '« ' + f.nom + ' » a retrouvé son contenu d\'avant' }, 'une ligne ajoutée à « ' + f.nom + ' »'); ecrit(c2, 'C\'est fait : la ligne est ajoutée à « ' + f.nom + ' ».', f); } catch (e) { echec(c2, e, demande); } } })); } }),
+      executer: (a, ctx) => { ctx.prive(); return fichier(ctx, premier(a.fichier), (f, c) => c.carte({ texte: 'J\'ajoute cette ligne à la fin du fichier ? L\'ancienne version est gardée.', items: [{ id: 'f', titre: f.nom, detail: '+ « ' + a.ligne.slice(0, 160) + ' »' }],
+        appliquer: async (ids, c2) => { c2.agir('modifie le fichier…'); try { const avant = await B.fichiers.lire(f.id); await B.fichiers.ecrire(f.id, avant + (avant && !avant.endsWith('\n') ? '\n' : '') + a.ligne + '\n'); c2.annulable({ type: 'ecrire', id: f.id, avant: avant, dit: '« ' + f.nom + ' » a retrouvé son contenu d\'avant' }, 'une ligne ajoutée à « ' + f.nom + ' »'); ecrit(c2, 'C\'est fait : la ligne est ajoutée à « ' + f.nom + ' ».', f); } catch (e) { echec(c2, e, true); } } })); } }),
     decrit('renommer_fichier', { description: 'renommer un fichier', parametres: { fichier: { type: 'codes', description: 'le fichier à renommer' }, nouveau_nom: { type: 'codes', description: 'son nouveau nom, pris dans la demande' } },
       executer: (a, ctx) => carteRenommer(ctx, premier(a.fichier), premier(a.nouveau_nom)) }),
     decrit('ranger_fichiers', { description: 'ranger un ou plusieurs fichiers nommés dans un dossier, existant ou nouveau', parametres: { fichiers: { type: 'codes' }, dossier: { type: 'codes', description: 'un dossier existant, masqué dans la demande', facultatif: true }, nouveau_dossier: { type: 'texte', description: 'le nom d\'un dossier à créer, s\'il n\'existe pas', facultatif: true } },
@@ -319,13 +329,13 @@
   /* une carte pour un rappel, ou pour plusieurs à la même heure (des rappels manqués qu'on reporte ensemble) ; si aucun
      n'a pu être gardé, « Réessayer » repose la demande (une partie gardée ne se reprogramme pas : rien ne la reconnaîtrait) */
   function carteRappel(ctx, q, textes, repete) {
-    const dit = repete ? lisibleRepete(repete) : lisible(q), un = textes.length === 1, demande = ctx.texte;
+    const dit = repete ? lisibleRepete(repete) : lisible(q), un = textes.length === 1;
     return ctx.carte({
       texte: (un ? 'Je programme ce rappel ?' : 'Je programme ces ' + textes.length + ' rappels ?') + ' Une notification vous préviendra, même si je suis caché.', items: textes.map((x, i) => ({ id: String(i), titre: dit, detail: x })),
       appliquer: async (ids, c2) => {
         let n = 0, err = null;
         for (const i of ids) { try { await B.rappels.programmer(repete ? { texte: textes[+i], repete: repete } : { quand: q, texte: textes[+i] }); n++; } catch (e) { err = e; } }
-        if (!n) return echec(c2, err || 'rien', demande);
+        if (!n) return echec(c2, err || 'rien', true);
         c2.repondre('C\'est noté : je vous ' + (n > 1 ? 'les' : 'le') + ' rappelle ' + dit + '.' + (err ? ' Un rappel n\'a pas pu l\'être : ' + propre(err) + '.' : ''), { prive: true, ton: 'fait' });
       }
     });
@@ -349,6 +359,7 @@
   const REPETE = /\s*(?:tous les jours ouvrés|tous les jours ouvrables|tous les jours|chaque jour|tous les matins|chaque matin|tous les soirs|chaque soir|quotidiennement|en semaine|du lundi au vendredi|les jours de semaine|les jours ouvrés|les jours ouvrables|le week-end|le weekend|chaque week-end|tous les week-ends|(?:tous les|chaque)\s+(?:(?:lundi|mardi|mercredi|jeudi|vendredi|samedi|dimanche)s?(?:\s*(?:,|et)\s*)?)+)/gi;
   const rappel = {
     nom: 'rappel',
+    aide: { titre: 'programmer des rappels, une fois ou régulièrement, et les reporter d\'un clic quand ils sonnent', exemples: [['Me rappeler quelque chose', 'Rappelle-moi dans 10 minutes de '], ['Un rappel chaque semaine', 'Rappelle-moi tous les lundis à 9h de ']] },
     async essayer(t, ctx) {
       const P = ctx.plat;
       /* « rappels » arrive ici sans son « s » (la normalisation de Blue) */
@@ -364,9 +375,9 @@
           appliquer: async (ids, c2) => {
             let n = 0, err = null;
             for (const id of ids) { try { await B.rappels.annuler(id); n++; } catch (e) { err = e; } }
-            if (!n) return echec(c2, err, t);
+            if (!n) return echec(c2, err, true);
             const rates = ids.length - n, pourquoi = err ? propre(err) : '';
-            c2.repondre('C\'est fait : ' + n + ' rappel' + (n > 1 ? 's annulés' : ' annulé') + '.' + (rates ? ' ' + (rates > 1 ? rates + ' autres n\'ont pas pu l\'être' : 'Un autre n\'a pas pu l\'être') + ' : ' + pourquoi + '.' : ''), { prive: true, ton: 'fait', gestes: rates ? reessayer(pourquoi, t) : null });
+            c2.repondre('C\'est fait : ' + n + ' rappel' + (n > 1 ? 's annulés' : ' annulé') + '.' + (rates ? ' ' + (rates > 1 ? rates + ' autres n\'ont pas pu l\'être' : 'Un autre n\'a pas pu l\'être') + ' : ' + pourquoi + '.' : ''), { prive: true, ton: 'fait', reessayer: rates > 0 && invite(pourquoi) });
           } });
       }
       if (!/^ (rappelle moi|rappelle nous|rappel|pense a me rappeler|n oublie pas de me rappeler|previens moi)/.test(P)) return false;
@@ -398,6 +409,7 @@
   }
   const concentration = {
     nom: 'concentration',
+    aide: { titre: 'me faire discret le temps de votre concentration', exemples: ['Concentre-moi 25 minutes'] },
     async essayer(t, ctx) {
       const P = ctx.plat;
       if (/^ (comment|pourquoi|qu est ce|c est quoi|rappelle|pense a me)/.test(P)) return false;
@@ -420,7 +432,7 @@
       ctx.prive();
       const n = dureeDite(t);
       for (const r of await enConcentration()) await B.rappels.annuler(r.id);
-      try { await B.rappels.programmer({ quand: Date.now() + n * 6e4, texte: 'Fin de la concentration (' + enMinutes(n) + ')', type: CONC, duree: n }); } catch (e) { return echec(ctx, e, t); }
+      try { await B.rappels.programmer({ quand: Date.now() + n * 6e4, texte: 'Fin de la concentration (' + enMinutes(n) + ')', type: CONC, duree: n }); } catch (e) { return echec(ctx, e, true); }
       return ctx.repondre('Je me fais discret pendant ' + enMinutes(n) + '. Bon travail !', { prive: true, ton: 'ok', apres: () => setTimeout(() => blue.discret(true), 1800) });
     }
   };
@@ -458,6 +470,7 @@
   }
   const fouille = {
     nom: 'fouiller',
+    aide: { titre: 'chercher un mot dans le contenu de vos fichiers', exemples: [['Chercher dans mes fichiers', 'Dans quel fichier j\'ai noté ']] },
     async essayer(t, ctx) { const x = rechercheDite(t); return x ? fouiller(ctx, x) : false; },
     modele: {
       description: 'chercher un mot ou une phrase dans le contenu des fichiers de la personne, sur son ordinateur',
@@ -473,6 +486,7 @@
      pour cette fois ; la réponse reste privée. */
   const presse = {
     nom: 'presse-papiers',
+    aide: { titre: 'dire ce que vous avez copié, et vous l\'expliquer si une IA est branchée' },
     async essayer(t, ctx) {
       const P = ctx.plat;
       if (!/ (ce que j ai copie|ce que je viens de copier|presse papier|ce qui est copie|le texte copie) /.test(P)) return false;
@@ -510,6 +524,8 @@
   }
   const ouvrir = {
     nom: 'ouvrir',
+    /* « que sais-tu faire ? » dit déjà les destinations (textes.savoirEcrans, plus bas) */
+    aide: false,
     async essayer(t, ctx) {
       const P = ctx.plat; if (!/^ (ouvre|ouvrir|lance|lancer|demarre|va sur|affiche|montre moi) /.test(P)) return false;
       const d = destDans(P); if (!d) return false;
@@ -549,6 +565,8 @@
   }
   const applications = {
     nom: 'applications',
+    aide: APPS.length ? { titre: 'ouvrir les applications permises (' + et(APPS.map(a => a.nom)) + '), après votre accord', exemples: ['Quelles applications peux-tu ouvrir ?'] }
+      : { titre: 'ouvrir les applications que vous permettez', dispo: () => 'ajoutez-les dans les réglages, à la ligne « applications »' },
     async essayer(t, ctx) {
       const P = plat(t);
       if (/ (quelle|quelles|quel|quels|liste|les) (application|applications|logiciel|logiciels|programme|programmes) /.test(P) && / (ouvrir|lancer|peux|sais|permise|permises|disponible|disponibles) /.test(P))
@@ -677,6 +695,9 @@
   }
   const agenda = {
     nom: 'agenda',
+    /* prêt quand un agenda se trouve (lu sur le poste, comme ses questions) ; sinon, la marche à suivre */
+    aide: { titre: 'lire votre agenda et vous prévenir avant vos rendez-vous', exemples: ['Qu\'est-ce que j\'ai demain ?', 'Ma prochaine réunion'],
+      dispo: async () => { const r = await B.agenda.lire(minuit(0), minuit(1)); return r && r.sources ? true : 'exportez-le au format .ics dans ' + dossier + ', ou donnez son chemin dans les réglages, à la ligne « agenda »'; } },
     async essayer(t, ctx) {
       const Q = plat(t);
       /* il lit l'agenda, il ne l'écrit pas : « ajoute un rendez-vous… » le dit, et propose un rappel */
@@ -779,6 +800,16 @@
   });
   const piloterOutil = {
     nom: 'piloter',
+    /* à régler sans la clé de Claude, ou quand les réglages donnent une adresse que Blue refuse : la marche à suivre */
+    aide: {
+      titre: 'piloter vos applications à votre place avec Claude, une tâche à la fois, après votre accord', exemples: [['Prendre la main', 'Prends la main et ']],
+      dispo: async () => {
+        const e = await B.pilote.etat(), l = [];
+        if (!e.cle) l.push('posez la clé de Claude dans le fichier .blue/pilote.cle de votre dossier personnel, ou dans la variable BLUE_PILOTE_CLE');
+        if (!e.permise) l.push('l\'adresse du service, à la ligne « pilote » des réglages, doit être en https, ou en http sur cet ordinateur');
+        return l.length ? l.join(', et ') : true;
+      }
+    },
     async essayer(t, ctx) {
       const P = plat(t), x = tacheEcran(t, P);
       if (!x) return false;
@@ -803,12 +834,13 @@
     textes: {
       modele: 'Blue · bureau',
       salut: 'Bonjour ! Je suis Blue. J\'ouvre vos applications et vos sites, je lis, crée et modifie vos fichiers de ' + dossier + ' (toujours après votre accord), et je vous rappelle ce que vous voulez : « rappelle-moi à 15h d\'appeler Paul ». Je lis aussi votre agenda : « qu\'est-ce que j\'ai demain ? ».',
-      deposerSous: 'Je vous dis ce qu\'il contient, puis je l\'ouvre si vous voulez.'
+      deposerSous: 'Je vous dis ce qu\'il contient, puis je l\'ouvre si vous voulez.',
+      /* « que sais-tu faire ? » : les destinations de blue.json ne sont pas des écrans */
+      savoirEcrans: 'ouvrir vos sites et raccourcis ({ecrans})'
     },
     accueil: () => ({ titre: 'Que voulez-vous faire ?', sousTitre: 'Un fichier, un rappel, une application : demandez-moi.' }),
     connaissances: async () => ({
       faq: [
-        { q: 'Que sais-tu faire sur le bureau ?', r: 'J\'ouvre vos applications et vos sites (« ouvre la messagerie »), je liste, lis, crée et modifie vos fichiers (« crée un fichier notes.txt avec du pain », « ajoute du lait à notes.txt », « remplace pain par riz dans notes.txt », « supprime notes.txt »), je programme des rappels (« rappelle-moi dans 10 minutes de faire une pause », « tous les lundis à 9h »), que vous reportez d\'un clic quand ils sonnent, je me fais discret le temps de votre concentration (« concentre-moi 25 minutes »), je cherche dans vos fichiers (« dans quel fichier j\'ai noté le code du portail ? »), je vous explique ce que vous avez copié (« explique ce que j\'ai copié », avec votre accord, pour cette fois), je lis votre agenda (« qu\'est-ce que j\'ai demain ? », « ma prochaine réunion », « suis-je libre demain à 15h ? ») et je vous préviens avant vos rendez-vous, j\'ouvre les applications permises (« ouvre la calculatrice »), et, avec Claude, je pilote vos applications à votre place (« dans Excel, fais la somme de la colonne B », « prends la main et remplis le formulaire »). Toute écriture, toute application lancée et toute tâche pilotée attend votre accord.' },
         { q: 'Comment piloter mes applications ?', r: 'Dites la tâche : « dans Excel, fais la somme de la colonne B », « prends la main et enregistre ce document en PDF ». Une carte vous la montre ; à « Commencer », je vois l\'écran et j\'utilise la souris et le clavier, avec Claude : les captures d\'écran partent vers Claude le temps de la tâche, et seulement elles. Bougez la souris ou appuyez sur Échap pour reprendre la main. Avant d\'envoyer, d\'acheter, de supprimer ou de publier, je vous redemande ; et toujours avant un raccourci qui ouvre une invite de commande ou un terminal, avant d\'écrire une adresse web ou de courriel que votre tâche ne donne pas, et avant d\'agir dans un terminal, un gestionnaire de mots de passe, les réglages du système ou l\'éditeur du registre (une fois par application ; un refus vaut pour toute la tâche). À la fin, je vous dis ce que la tâche a demandé : les actions, les captures envoyées et les jetons lus par Claude (et leur prix, si vous le donnez dans les réglages, la ligne « pilote »). Il faut la clé de Claude dans .blue/pilote.cle, dans votre dossier personnel.' },
         { q: 'Comment lire mon agenda ?', r: 'Exportez-le au format .ics (depuis Outlook, Google Agenda ou Calendrier) dans ' + dossier + ', ou donnez son chemin dans les réglages (le menu de mon icône, « Réglages… », la ligne « agenda »). Je le lis sur votre ordinateur, rien ne part ; je ne l\'écris pas. Je vous préviens 10 minutes avant chaque rendez-vous (la ligne « prevenir » des réglages, en minutes ; 0 pour ne pas être prévenu).' },
         { q: 'Quelles applications peux-tu ouvrir ?', r: 'Celles des réglages (la ligne « applications ») : ' + (APPS.map(a => a.nom).join(', ') || 'aucune pour l\'instant') + '. Chacune a un nom, des mots pour la reconnaître, et ce que le système ouvre (« lancer »). Je demande toujours votre accord avant.' },
