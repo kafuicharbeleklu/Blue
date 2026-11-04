@@ -1,7 +1,8 @@
 /* L'hôte de démonstration : un inventaire de matériel inventé, gardé dans le
    navigateur, et Blue branché dessus. C'est le modèle d'un branchement : des
-   destinations, une aide, deux outils (un chiffre, un geste avec carte), un
-   dépôt de fichier, le relais d'IA du serveur s'il a une clé. */
+   destinations, une aide et sa documentation, deux outils (un chiffre, un
+   geste avec carte), un dépôt de fichier, le relais d'IA du serveur s'il a une
+   clé. */
 (function () {
   'use strict';
   const CLE = 'atelier.materiel', JOURNAL = 'atelier.journal';
@@ -12,6 +13,28 @@
     ['OS-01', 'Oscilloscope', 'Atelier', 1600], ['PE-01', 'Perceuse à colonne', 'Atelier', 540], ['CH-01', 'Chariot d\'outillage', 'Réserve', 260]
   ].map(x => ({ id: x[0], nom: x[1], lieu: x[2], valeur: x[3] }));
   const LIEUX = ['Atelier', 'Bureau', 'Réserve', 'Salle de réunion'];
+  /* la documentation de l'atelier, inventée comme le reste : des pages (un titre, leur adresse, leur texte, des sections
+     « # … ») que Blue découpe en passages et cherche sur le poste ; l'écran Aide les montre */
+  const DOCUMENTATION = [
+    {
+      titre: 'Guide de l\'inventaire', url: '#aide',
+      texte: '# Les codes des matériels\n\nChaque matériel porte un code de deux lettres et deux chiffres, inscrit sur son étiquette. Les deux lettres désignent le type de matériel : PC pour un ordinateur, IM pour une imprimante, EC pour un écran, PR pour un vidéoprojecteur, TB pour un tableau blanc, OS pour un oscilloscope, PE pour une perceuse et CH pour un chariot. Les deux chiffres suivent l\'ordre d\'arrivée : PC-03 est le troisième ordinateur reçu.\n\n'
+        + '# Les étiquettes\n\nL\'étiquette se colle sur le côté du matériel, jamais dessous, pour qu\'on la lise sans le déplacer. Un nouveau matériel reçoit son étiquette le jour de son arrivée. Une étiquette abîmée se remplace au bureau : on en imprime une nouvelle avec le même code, puis on retire l\'ancienne.\n\n'
+        + '# L\'inventaire annuel\n\nChaque année, en janvier, on vérifie que chaque matériel est bien à son lieu. On passe pièce par pièce : l\'atelier, le bureau, la réserve, puis la salle de réunion. Un matériel absent de son lieu se signale au responsable du parc, qui le marque manquant ; le tableau de bord en tient le compte.'
+    },
+    {
+      titre: 'Règles de prêt', url: '#aide',
+      texte: '# Emprunter un matériel\n\nLa durée d\'un prêt est d\'une semaine au plus. Avant de sortir un matériel, notez dans le cahier de prêt son code, votre nom et la date de retour prévue. Les vidéoprojecteurs et l\'oscilloscope se réservent la veille, auprès du bureau.\n\n'
+        + '# Rendre un matériel\n\nAu retour, remettez le matériel à son lieu d\'origine et barrez sa ligne dans le cahier de prêt. Un retard de plus de deux jours se signale au responsable du parc.\n\n'
+        + '# Un matériel en panne\n\nUn matériel en panne ne se prête plus. Posez-lui une étiquette rouge, rangez-le à la réserve et prévenez le responsable du parc, qui décide de le faire réparer ou de le retirer de l\'inventaire.'
+    },
+    {
+      titre: 'Entretien du matériel', url: '#aide',
+      texte: '# L\'imprimante 3D\n\nAprès chaque impression, laissez refroidir le plateau dix minutes avant de retirer la pièce avec la spatule. Le plateau se nettoie à l\'alcool une fois par semaine.\n\n'
+        + '# La perceuse à colonne\n\nPortez des lunettes de protection et attachez les cheveux longs. Après usage, retirez les copeaux avec la brosse, jamais à la main.\n\n'
+        + '# Les ordinateurs portables\n\nRechargez la batterie avant qu\'elle soit vide, et rangez l\'ordinateur fermé, sans rien sur le clavier.'
+    }
+  ];
   const lire = () => { try { return JSON.parse(localStorage.getItem(CLE)) || DEPART; } catch (e) { return DEPART; } };
   const ecrire = l => localStorage.setItem(CLE, JSON.stringify(l));
   const journal = () => { try { return JSON.parse(localStorage.getItem(JOURNAL)) || []; } catch (e) { return []; } };
@@ -36,6 +59,8 @@
   }
   addEventListener('hashchange', dessiner);
   dessiner();
+  /* l'écran Aide montre la documentation : chaque page, ses sections et leurs paragraphes */
+  document.getElementById('documentation').innerHTML = DOCUMENTATION.map(d => '<article class="doc"><h2>' + E(d.titre) + '</h2>' + d.texte.split(/\n\s*\n/).map(b => /^# /.test(b) ? '<h3>' + E(b.slice(2)) + '</h3>' : '<p>' + E(b) + '</p>').join('') + '</article>').join('');
   /* avec ?spa dans l'adresse, la démo se conduit en application d'une seule
      page : après une écriture, elle redessine sa vue (rafraichir) au lieu de
      se recharger, et ses messages s'affichent tout de suite */
@@ -144,7 +169,10 @@
     accueil: () => ({ titre: lire().length + ' matériels', sousTitre: 'Demandez-moi un chiffre ou un déplacement.', actions: [{ libelle: 'Ouvrir l\'inventaire', url: '#inventaire' }] }),
     connaissances: async () => ({
       faq: [{ q: 'Comment déplacer un matériel ?', r: 'Demandez-le à Blue en donnant les codes et le lieu, par exemple « déplace PC-02 vers le bureau ». Il montre la liste avant de rien changer.', liens: [['Inventaire', '#inventaire']] }],
-      vocabulaire: [{ terme: 'Valeur', r: 'le prix d\'achat d\'un matériel, en euros.', formes: ['prix'] }, { terme: 'Lieu', r: 'la pièce où se trouve le matériel.', formes: ['emplacement', 'localisation'] }]
+      vocabulaire: [{ terme: 'Valeur', r: 'le prix d\'achat d\'un matériel, en euros.', formes: ['prix'] }, { terme: 'Lieu', r: 'la pièce où se trouve le matériel.', formes: ['emplacement', 'localisation'] }],
+      /* la documentation : Blue y cherche sur le poste, répond d'un passage avec « Lire la suite », ou en envoie les
+         meilleurs au modèle, qui peut citer sa source */
+      documents: DOCUMENTATION
     }),
     outils: [deplacer, chiffres],
     pseudonymes: pseudonymes,

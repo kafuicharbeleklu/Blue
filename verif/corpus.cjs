@@ -58,7 +58,7 @@ const code = u => new Promise(r => http.get(BASE + u, res => { res.resume(); r(r
   } finally { await browser.close(); srv.kill(); }
   const ok = questions.length - rate.length, taux = ok / questions.length;
   if (rate.length) { console.log('Mal routées :'); rate.forEach(([c, q, a, o]) => console.log('  ✘ [' + c + '] « ' + q + ' »  attendu ' + a + ', obtenu ' + o)); }
-  console.log('\nPar catégorie :'); Object.entries(parCat).forEach(([c, [b, n]]) => console.log('  ' + c.padEnd(11) + b + '/' + n));
+  console.log('\nPar catégorie :'); Object.entries(parCat).forEach(([c, [b, n]]) => console.log('  ' + c.padEnd(14) + b + '/' + n));
   console.log('\nRoutage : ' + ok + '/' + questions.length + ' (' + Math.round(taux * 100) + ' %), seuil ' + Math.round(SEUIL * 100) + ' %');
   faux.forEach(([c, q, d]) => console.log('  ✘ [' + c + '] « ' + q + ' »  parti : « ' + d + ' »'));
   console.log('Masquage de base : ' + faux.length + ' faux positif(s) sur ' + partis + ' question(s) parties vers le modèle');

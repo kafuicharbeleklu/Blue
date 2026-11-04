@@ -1,5 +1,5 @@
 {
-  "note": "Questions posées à la démo, avec la route attendue : outil:<nom>, aide (l'aide de l'hôte répond), ia (la question part vers le modèle), local (Blue répond sur le poste : ce qu'il sait faire, tiré de sa configuration, ce qu'il ne sait pas, ou un écran). « categorie » sert au bilan ; les questions « nombres » portent des dates, des heures, des prix, des quantités et des codes : ce qui part vers le modèle n'y doit rien masquer d'autre que les codes (aucun faux positif du masquage de base). Une route attendue dit ce qui devrait se passer, pas ce qui se passe : un échec ici est un défaut à corriger ou à accepter en connaissance de cause.",
+  "note": "Questions posées à la démo, avec la route attendue : outil:<nom>, aide (l'aide de l'hôte répond : un écran, sa FAQ, son vocabulaire ou un passage de sa documentation), ia (la question part vers le modèle), local (Blue répond sur le poste : ce qu'il sait faire, tiré de sa configuration, ce qu'il ne sait pas, ou un écran). « categorie » sert au bilan ; les questions « nombres » portent des dates, des heures, des prix, des quantités et des codes : ce qui part vers le modèle n'y doit rien masquer d'autre que les codes (aucun faux positif du masquage de base). Une route attendue dit ce qui devrait se passer, pas ce qui se passe : un échec ici est un défaut à corriger ou à accepter en connaissance de cause. Les questions « documentation » portent sur la documentation inventée de la démo : celles qu'un passage couvre en entier ont leur réponse sur le poste (aide), les autres partent avec les passages les plus proches (ia).",
   "questions": [
     ["chiffre", "Quelle est la valeur totale ?", "outil:chiffres"],
     ["chiffre", "Combien de matériels ?", "outil:chiffres"],
@@ -84,6 +84,19 @@
     ["nombres", "Le lot 01 02 03 04, la commande 2026-11-03-0042 et la version 43.7.7 : qu'en penser ?", "ia"],
     ["nombres", "Un parc de 9 860 € pour 12 matériels et 4 lieux, est-ce beaucoup ?", "ia"],
     ["nombres", "Le 03.11.2026 14:30 ou le 2026-11-12T09:15:00, quel moment choisir pour l'entretien ?", "ia"],
-    ["nombres", "Faut-il prévoir +120 000 000 € ou 1 000 000 de pièces pour PE-01 et CH-01 ?", "ia"]
+    ["nombres", "Faut-il prévoir +120 000 000 € ou 1 000 000 de pièces pour PE-01 et CH-01 ?", "ia"],
+    ["documentation", "Comment imprimer une étiquette ?", "aide"],
+    ["documentation", "Comment étiqueter un nouveau matériel ?", "aide"],
+    ["documentation", "Que faire d'un matériel en panne ?", "aide"],
+    ["documentation", "Où ranger un matériel en panne ?", "aide"],
+    ["documentation", "Quand se fait l'inventaire annuel ?", "aide"],
+    ["documentation", "Quelle est la durée d'un prêt ?", "aide"],
+    ["documentation", "Comment emprunter un oscilloscope ?", "aide"],
+    ["documentation", "Faut-il des lunettes pour la perceuse ?", "aide"],
+    ["documentation", "Que désignent les lettres d'un code de matériel ?", "aide"],
+    ["documentation", "Comment signaler un matériel absent de son emplacement ?", "aide"],
+    ["documentation", "Comment nettoyer le plateau de l'imprimante 3D ?", "aide"],
+    ["documentation", "Quelle imprimante choisir pour des étiquettes plus résistantes ?", "ia"],
+    ["documentation", "Où rendre un vidéoprojecteur emprunté ?", "ia"]
   ]
 }
