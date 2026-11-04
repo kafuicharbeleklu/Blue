@@ -17,7 +17,10 @@
    ni courriel, ni téléphone, ni IBAN, ni carte, ni IP, ni clé ne part en
    clair, et une date, une heure, un prix, une quantité, un code partent tels
    quels ; et les droits : ce que le rôle n'a pas n'est ni offert (pastille,
-   action, lien, dépôt), ni essayé, ni décrit au modèle. « Que sais-tu faire ? »
+   action, lien, dépôt), ni essayé, ni décrit au modèle. Une panne de l'IA se
+   dit selon la raison que le relais donne, et « Réessayer » repose la question
+   par le même chemin : restée sur le poste, elle y reste ; une écriture repasse
+   par sa carte ; une question déjà partie repart telle quelle. « Que sais-tu faire ? »
    reçoit une réponse calculée sur le poste, même sans IA, et rien ne part :
    l'aide des outils, le dépôt et les écrans que le rôle permet (jamais ce qu'il
    n'a pas), « à régler » pour ce qui n'est pas prêt, des exemples qui se posent
@@ -570,7 +573,7 @@ const chk = (c, lb, d) => { if (c) { ok++; console.log('  ✔ ' + lb); } else { 
     const texteD = await demanderD('Que me conseillez-vous pour la suite ?', { reponse: 'Les fiches ont leur écran.', choix: 2 });
     chk(texteD.texte === 'Les fiches ont leur écran.' && !texteD.liens.length, 'le modèle rend un texte avec un écran que le rôle n\'a pas : le texte s\'affiche, sans lien', texteD);
     panneD = true; const muetD = await demanderD('Que me conseillez-vous pour la suite ?', { reponse: 'jamais lu', choix: 0 }); panneD = false;
-    chk(muetD.texte === 'Le service d\'IA ne répond pas. Je n\'ai pas trouvé cela dans ce que je sais.', 'un relais en erreur : Blue dit que le service d\'IA ne répond pas, puis ce qu\'il sait', muetD);
+    chk(muetD.texte === 'Le service d\'IA est en panne pour l\'instant : réessayez dans quelques minutes. Je n\'ai pas trouvé cela dans ce que je sais.', 'un relais en erreur (502) : Blue dit que le service d\'IA est en panne, puis ce qu\'il sait', muetD);
     /* « question » attend la réponse (attendre) ; un « non » l'abandonne sans la lui donner */
     const questionD = await demanderD('Pose-moi une question'), nonD = await demanderD('Non merci', null, true);
     chk(questionD.texte === 'Quel nom lui donner ?' && nonD.texte === 'D\'accord, je n\'y touche pas.', 'un outil attend une réponse : un « non » l\'abandonne, et Blue n\'y touche pas', { questionD, nonD });
@@ -591,6 +594,106 @@ const chk = (c, lb, d) => { if (c) { ok++; console.log('  ✔ ' + lb); } else { 
     const sansIA = await sia.evaluate(() => ([...document.querySelectorAll('#blueIle .blue-rep')].pop() || {}).textContent || '').catch(() => '');
     chk(sansIA === 'Ce n\'a pas été enregistré : aucune IA n\'est branchée.' && !envoisS.length, 'sans IA branchée, le texte qu\'une carte confie ne part pas, et Blue le dit', { sansIA, envois: envoisS.length });
     await sia.context().close();
+
+    console.log('═══ LES ERREURS DE L\'IA DITES SIMPLEMENT, ET « RÉESSAYER » (I56)');
+    /* la page d'essai remontée, animations réduites (une réponse s'écrit presque aussitôt), face à un relais simulé qui
+       rend la panne voulue. « relevé » lit (il marque la question privée) puis échoue, la première fois ; ensuite il
+       laisse la main sans la marquer : sans la marque que « Réessayer » lui garde, elle partirait vers le modèle.
+       « note » a une carte dont l'écriture échoue la première fois ; « copie » dit lui-même son échec, la première
+       fois (ctx.repondre, reessayer) ; « ranger », décrit au modèle, échoue la première fois qu'il est proposé. */
+    const rp = await (await browser.newContext({ viewport: { width: 1440, height: 900 }, reducedMotion: 'reduce' })).newPage(); rp.setDefaultTimeout(8000);
+    rp.on('pageerror', e => errs.push(String(e.message).slice(0, 200)));
+    const envoisR = [], consoleR = []; let repR = null;
+    rp.on('console', m => { if (/le service d'IA a échoué/.test(m.text())) consoleR.push(m.text()); });
+    const rendu = (corps, status) => ({ status: status || 200, corps: corps }), modeleR = o => rendu({ ok: true, texte: JSON.stringify(o) });
+    await rp.route('**/__blue/etat', r => r.fulfill({ status: 200, contentType: 'application/json', body: '{"app":"Blue","ia":true}' }));
+    await rp.route('**/__blue/ia', r => {
+      envoisR.push(r.request().postData() || ''); const x = repR || modeleR({ reponse: 'Voyez l\'accueil.', choix: 0 });
+      return x === 'injoignable' ? r.abort('connectionrefused') : r.fulfill({ status: x.status, contentType: 'application/json', body: JSON.stringify(x.corps) });
+    });
+    await rp.addInitScript(() => localStorage.setItem('reprise.blue.ia.accord', '1'));
+    await rp.goto(BASE + 'verif/essai.html', { waitUntil: 'load' });
+    await rp.evaluate(() => {
+      window.blue.detruire();
+      window.__journal = []; window.__routes = []; window.__appels = {}; window.__ecritures = 0;
+      const compte = n => (window.__appels[n] = (window.__appels[n] || 0) + 1);
+      document.addEventListener('blue:route', e => window.__routes.push(e.detail));
+      window.blue = Blue.monter({
+        assets: '../assets/', cle: 'reprise.blue', coucou: false, application: 'une page d\'essai', delaiOutil: 1500, delaiIA: 1500,
+        ia: Blue.relais('/__blue/ia', '/__blue/etat', 'Essai'),
+        journal: (k, x) => window.__journal.push([k, x]),
+        destinations: [{ libelle: 'Accueil', url: '#accueil', description: 'L\'accueil.', mots: 'accueil' }],
+        outils: [
+          { nom: 'relevé', essayer(t, ctx) { if (!/ releve /.test(ctx.plat)) return false; if (compte('relevé') === 1) { ctx.prive(); throw new Error('lecture impossible'); } return false; } },
+          { nom: 'note', essayer(t, ctx) { if (!/ enregistre la note /.test(ctx.plat)) return false; ctx.prive(); compte('note'); return ctx.carte({ texte: 'J\'enregistre la note ?', items: [{ id: 'n', titre: 'La note' }], appliquer: async (ids, c2) => { if (++window.__ecritures === 1) throw new Error('le disque est plein'); c2.repondre('Enregistrée.', { prive: true, ton: 'fait' }); } }); } },
+          { nom: 'copie', essayer(t, ctx) { if (!/ copie la fiche /.test(ctx.plat)) return false; ctx.prive(); return compte('copie') === 1 ? ctx.repondre('La copie a échoué : le dossier est verrouillé.', { prive: true, ton: 'echec', reessayer: true }) : ctx.repondre('Copiée.', { prive: true, ton: 'fait' }); } },
+          { nom: 'ranger', essayer: () => false, modele: { description: 'ranger une note', parametres: {}, executer: (a, ctx) => { if (compte('ranger') === 1) throw new Error('lecture impossible'); ctx.prive(); return ctx.repondre('Rangée.', { prive: true, ton: 'fait' }); } } }
+        ]
+      });
+      window.blue.etats.pinned = true; window.blue.ouvrir();
+    }).catch(e => errs.push('montage : ' + String(e.message).slice(0, 200)));
+    /* la dernière réponse : son texte (sans ses gestes), son « Réessayer » ([libellé, question, privée, servi]), les bulles du fil */
+    const lireR = () => rp.evaluate(() => {
+      const r = [...document.querySelectorAll('#blueIle .blue-rep')].pop(), b = r && r.querySelector('[data-reessayer]');
+      return { texte: r ? [...r.childNodes].filter(n => n.nodeType === 3).map(n => n.nodeValue).join('') : '', reessayer: b ? [b.textContent, b.dataset.reessayer, b.dataset.prive === '1', b.disabled] : null, bulles: [...document.querySelectorAll('#blueIle .blue-bulle')].map(x => x.textContent) };
+    }).catch(() => ({ texte: '', reessayer: null, bulles: [] }));
+    /* une réponse de plus que `n`, écrite, et le champ rendu */
+    const apresR = async n => { if (n >= 0) { await rp.waitForFunction(n => document.querySelectorAll('#blueIle .blue-rep').length > n && !document.getElementById('blueQ').disabled, n, { polling: 100, timeout: 10000 }).catch(() => {}); await rp.waitForTimeout(250); } return Object.assign(await lireR(), { clic: n >= 0 }); };
+    /* une question posée par l'hôte, sur un fil neuf ou à la suite ; un clic sur le dernier « Réessayer » ; un clic sur
+       « Confirmer » de la dernière carte ; `rep` : ce que le relais rendra */
+    const demanderR = async (q, rep, suite) => { repR = rep || null; return apresR(await rp.evaluate(([q, suite]) => { if (!suite) window.blue.nouvelle(); const n = document.querySelectorAll('#blueIle .blue-rep').length; window.blue.demander(q); return n; }, [q, !!suite]).catch(() => -1)); };
+    const cliquerR = async (sel, rep) => { repR = rep || null; return apresR(await rp.evaluate(sel => { const b = [...document.querySelectorAll(sel)].pop(); if (!b || b.disabled) return -1; const n = document.querySelectorAll('#blueIle .blue-rep').length; b.click(); return n; }, sel).catch(() => -1)); };
+    const reessayerR = rep => cliquerR('#blueIle .blue-rep [data-reessayer]', rep), confirmerR = () => cliquerR('#blueIle .blue-carte [data-ok]');
+    const carteR = () => rp.waitForSelector('#blueIle .blue-rep:last-child .blue-carte [data-ok]', { timeout: 4000 }).then(() => true, () => false);
+    const messageR = i => { try { return JSON.parse(envoisR[i]).messages[1].content; } catch (e) { return ''; } };
+    const QR = 'Que me conseillez-vous pour la suite ?', RIEN_R = 'Je n\'ai pas trouvé cela dans ce que je sais.';
+    /* chaque raison que le relais donne (relais.cjs, serveur.js), puis un relais qu'on ne joint pas, puis une raison inconnue */
+    const pannesR = [
+      ['quota', rendu({ ok: false, erreur: 'quota atteint' }, 429), 'Le service d\'IA a atteint son quota : réessayez dans une minute. ', true],
+      ['clé', rendu({ ok: false, erreur: 'clé refusée' }, 401), 'La clé du service d\'IA est refusée : à signaler à qui gère Blue. ', false],
+      ['panne', rendu({ ok: false, erreur: 'service en panne (503)' }, 502), 'Le service d\'IA est en panne pour l\'instant : réessayez dans quelques minutes. ', true],
+      ['injoignable', rendu({ ok: false, erreur: 'service injoignable : ECONNREFUSED' }, 502), 'Je n\'arrive pas à joindre le service d\'IA : vérifiez la connexion, puis réessayez. ', true],
+      ['relais injoignable', 'injoignable', 'Je n\'arrive pas à joindre le service d\'IA : vérifiez la connexion, puis réessayez. ', true],
+      ['réglage', rendu({ ok: false, erreur: 'aucune clé' }, 503), 'Le service d\'IA n\'est pas réglé pour cette application : à signaler à qui gère Blue. ', false],
+      ['trop longue', rendu({ ok: false, erreur: 'demande trop longue' }, 413), 'La demande est trop longue pour le service d\'IA : recommencez la discussion, ou posez-la plus brièvement. ', false],
+      ['inconnue', rendu({ ok: false, erreur: 'json invalide' }, 400), 'Le service d\'IA ne répond pas. ', true]
+    ];
+    const ditR = [];
+    for (const [nom, rep, phrase, offert] of pannesR) { const x = await demanderR(QR, rep); ditR.push([nom, x.texte === phrase + RIEN_R && (offert ? !!x.reessayer && x.reessayer[0] === 'Réessayer ›' && x.reessayer[1] === QR && !x.reessayer[2] : !x.reessayer), x.texte, x.reessayer]); }
+    const journalR = await rp.evaluate(() => window.__journal).catch(() => []);
+    chk(ditR.every(x => x[1]) && journalR.some(x => x[0] === 'ia' && x[1] === 'échec : quota atteint (429)') && journalR.some(x => x[0] === 'ia' && /^échec : relais injoignable : /.test(x[1])) && consoleR.length >= pannesR.length,
+      'une panne de l\'IA se dit selon la raison que le relais donne (quota, clé refusée, service en panne, injoignable, réglage, demande trop longue ; inconnue, il ne répond pas), avec « Réessayer » là où réessayer peut servir ; le détail brut va à la console et au journal de l\'hôte', { dit: ditR.filter(x => !x[1]), journal: journalR.slice(0, 3), console: consoleR.length });
+    /* « Réessayer » après une panne : la même question repart, telle qu'elle était partie (les mêmes échanges, sans ce
+       qu'il a dit de la panne, et une seule fois), puis la réponse du modèle s'affiche ; le bouton a servi */
+    await demanderR('Bonjour');
+    const nB = envoisR.length, panneB = await demanderR(QR, rendu({ ok: false, erreur: 'quota atteint' }, 429), true), repriseB = await reessayerR();
+    const avantB = messageR(nB), apresB = messageR(nB + 1), serviB = await rp.evaluate(() => [...document.querySelectorAll('#blueIle [data-reessayer]')].map(b => b.disabled)).catch(() => []);
+    chk(!!panneB.reessayer && repriseB.clic && envoisR.length === nB + 2 && !!avantB && avantB === apresB && /<echanges>\nUtilisateur : Bonjour\n/.test(apresB) && (apresB.match(/pour la suite \?/g) || []).length === 1 && repriseB.texte === 'Voyez l\'accueil.' && repriseB.bulles.filter(x => x === QR).length === 2 && serviB.join() === 'true',
+      '« Réessayer » après une panne : la même question repart, telle qu\'elle était partie (les mêmes échanges, sans ce qu\'il a dit de la panne, une seule fois), la réponse s\'affiche, et le bouton a servi', { avant: avantB.slice(-160), apres: apresB.slice(-160), envois: envoisR.length - nB, reprise: repriseB, servi: serviB });
+    /* « Réessayer » après un outil en échec : la question repart privée et repasse par les outils ; l'outil, cette fois,
+       laisse la main sans la marquer, et elle ne part pas pour autant vers le modèle */
+    const nC = envoisR.length, echecC = await demanderR('Relève le compteur de la salle');
+    await rp.evaluate(() => { window.__routes = []; }).catch(() => {});
+    const repriseC = await reessayerR(), routesC = await rp.evaluate(() => window.__routes).catch(() => []), appelsC = await rp.evaluate(() => window.__appels['relevé']).catch(() => 0);
+    chk(/rien n'est parti/.test(echecC.texte) && !!echecC.reessayer && echecC.reessayer[2] && repriseC.clic && appelsC === 2 && envoisR.length === nC && routesC.length === 1 && routesC[0].route === 'local' && routesC[0].prive === true && repriseC.texte === RIEN_R,
+      '« Réessayer » après un outil en échec : la question repart privée et repasse par les outils ; même laissée sans marque, elle ne part pas vers le modèle', { echec: echecC, reprise: repriseC, routes: routesC, appels: appelsC, envois: envoisR.length - nC });
+    /* « Réessayer » après une écriture ratée : la demande repasse par son outil et sa carte, rien ne s'écrit avant
+       « Confirmer », et rien ne part ; un outil qui dit lui-même son échec (reessayer) l'offre aussi, privé */
+    const nD = envoisR.length; await demanderR('Enregistre la note du jour'); await carteR();
+    const rateD = await confirmerR(), repriseD = await reessayerR(), carteD = await carteR();
+    const avantD = await rp.evaluate(() => ({ ecritures: window.__ecritures, appels: window.__appels.note })).catch(() => ({}));
+    const finD = await confirmerR(), ecrituresD = await rp.evaluate(() => window.__ecritures).catch(() => 0);
+    const copieD = await demanderR('Copie la fiche du jour'), recopieD = await reessayerR();
+    chk(rateD.texte === 'Ce n\'a pas été enregistré : le disque est plein.' && !!rateD.reessayer && rateD.reessayer[2] && repriseD.clic && carteD && avantD.ecritures === 1 && avantD.appels === 2 && finD.texte === 'Enregistrée.' && ecrituresD === 2
+      && copieD.texte === 'La copie a échoué : le dossier est verrouillé.' && !!copieD.reessayer && copieD.reessayer[2] && recopieD.texte === 'Copiée.' && envoisR.length === nD,
+      '« Réessayer » après une écriture ratée : la demande repasse par son outil et sa carte, rien ne s\'écrit avant « Confirmer », rien ne part ; un outil qui dit lui-même son échec l\'offre aussi', { rate: rateD, carte: carteD, avant: avantD, fin: finD, ecritures: ecrituresD, copie: copieD, recopie: recopieD, envois: envoisR.length - nD });
+    /* un outil proposé par le modèle échoue : la question était partie (masquée, avec l'accord) ; « Réessayer » la repose
+       au modèle, telle qu'elle était partie (rien de plus ne part), et l'outil proposé de nouveau répond */
+    const QRange = 'Range la note de ce matin dans le classeur', proposeE = modeleR({ reponse: 'Je la range.', choix: 0, outil: { nom: 'ranger', arguments: {} } });
+    const nE = envoisR.length, echecE = await demanderR(QRange, proposeE), repriseE = await reessayerR(proposeE), appelsE = await rp.evaluate(() => window.__appels.ranger).catch(() => 0);
+    chk(/rien n'est parti/.test(echecE.texte) && !!echecE.reessayer && !echecE.reessayer[2] && repriseE.clic && envoisR.length === nE + 2 && !!messageR(nE) && messageR(nE) === messageR(nE + 1) && appelsE === 2 && repriseE.texte === 'Rangée.',
+      'un outil proposé par le modèle échoue : « Réessayer » repose au modèle la question déjà partie, telle quelle (rien de plus ne part), et l\'outil proposé de nouveau répond', { echec: echecE, reprise: repriseE, envois: envoisR.length - nE, appels: appelsE });
+    await rp.context().close();
 
     console.log('═══ PLUS VIVANT : L\'EXPRESSION SUIT L\'ISSUE, LE REGARD SUIT L\'ATTENTION');
     const vif = await (await browser.newContext({ viewport: { width: 1440, height: 900 } })).newPage();
