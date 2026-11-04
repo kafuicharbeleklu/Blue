@@ -98,6 +98,15 @@
     rienFait: 'Je n\'ai rien fait {quand}.',
     faitListe: '{Quand}, j\'ai fait ceci : {liste}.',
     aujourdhui: 'aujourd\'hui', hier: 'hier', semaine: 'ces sept derniers jours',
+    /* « Que sais-tu faire ? » (I52) : calculé sur le poste, depuis ses outils, son dépôt et ses écrans */
+    savoirFaire: 'Voici ce que je sais faire ici : {liste}.',
+    savoirRien: 'Rien n\'est encore prêt ici.',
+    savoirEcrans: 'vous emmener à un écran ({ecrans})',
+    savoirAutres: '{n} autres',
+    savoirDepot: 'recevoir un fichier que vous déposez sur moi',
+    savoirAide: 'répondre à vos questions sur un terme ou un geste',
+    savoirRegler: 'À régler sur ce poste : {liste}.',
+    savoirExemples: 'Choisissez un exemple : il se pose dans le champ.',
     /* les tâches en plusieurs étapes (D6) */
     planTexte: 'Je fais ces {n} étapes, dans l\'ordre ? Rien ne change avant « Confirmer ».',
     planFait: 'C\'est fait : les {n} étapes.',
@@ -1674,8 +1683,21 @@
     majNeuf(); island.updateTargets(); sauver(); R.input.value = ''; R.input.focus();
   }
   /* un geste sous une réponse : [libellé, url] ouvre l'écran ; [libellé, null, question] cherche partout ;
-     [libellé, null, null, demande] la lui pose, comme si la personne l'avait tapée (D7) */
-  function poserGestes(r, gestes) { (gestes || []).forEach(g => { const b = document.createElement('button'); b.type = 'button'; b.className = 'blue-go'; b.textContent = g[0] + ' ›'; if (g[1]) b.dataset.href = g[1]; if (g[2]) b.dataset.q = g[2]; if (g[3]) b.dataset.demander = g[3]; r.appendChild(b); }); }
+     [libellé, null, null, demande] la lui pose, comme si la personne l'avait tapée (D7) ;
+     [libellé, null, null, null, texte] pose le texte dans le champ, sans l'envoyer, comme une amorce (un
+     exemple de « que sais-tu faire ? », I52) : ces exemples se rangent côte à côte */
+  function poserGestes(r, gestes) {
+    let exemples = null;
+    (gestes || []).forEach(g => {
+      const b = document.createElement('button'); b.type = 'button'; b.className = 'blue-go';
+      if (g[4]) {
+        b.textContent = g[0]; b.dataset.poser = g[4];
+        if (!exemples) { exemples = document.createElement('div'); exemples.className = 'blue-exemples'; r.appendChild(exemples); }
+        exemples.appendChild(b); return;
+      }
+      b.textContent = g[0] + ' ›'; if (g[1]) b.dataset.href = g[1]; if (g[2]) b.dataset.q = g[2]; if (g[3]) b.dataset.demander = g[3]; r.appendChild(b);
+    });
+  }
   function reponseDom(text, gestes) { const r = document.createElement('div'); r.className = 'blue-rep'; r.textContent = text; poserGestes(r, gestes); R.log.appendChild(r); chatMsgs.push('a'); majNeuf(); return r; }
   /* L'île se retrouve telle quelle sur l'écran suivant : son état, sa vue et
      la discussion sont gardés dix minutes dans la session ; à l'arrivée, les
@@ -1747,15 +1769,22 @@
         i = Math.min(mots.length, i + 1 + Math.floor(Math.random() * 2)); r.textContent = mots.slice(0, i).join(' '); R.log.scrollTop = R.log.scrollHeight; island.engine.syllabe = island.engine.now();
         if (i < mots.length) { setTimeout(suite, calme() ? 5 : 28 + Math.random() * 40); return; }
         island.engine.parle = false;
-        poserGestes(r, gestes);
+        /* ses gestes se posent sous le texte, et restent en vue */
+        poserGestes(r, gestes); if (gestes && gestes.length) R.log.scrollTop = R.log.scrollHeight;
         chatMsgs.push('a'); JOURNAL.push(prive ? { k: 'a', t: text, g: gestes || [], p: 1 } : { k: 'a', t: text, g: gestes || [] }); penser(false); island.updateTargets(); exprimer(ton); R.dire.textContent = text; lire(text); majNeuf();
         if (apres) setTimeout(() => { if (vivant()) apres(r); }, calme() ? 0 : 500);
       };
       suite();
     }, start);
   }
-  /* un geste : un écran à ouvrir, une recherche, ou une demande à lui faire (elle passe par ses outils et leurs cartes) */
-  R.log.addEventListener('click', e => { const b = e.target.closest('.blue-go'); if (!b || b.dataset.choix) return; if (b.dataset.href) aller(b.dataset.href); else if (b.dataset.q) chercher(b.dataset.q); else if (b.dataset.demander) { island.expand('prompt'); R.input.value = b.dataset.demander; R.form.requestSubmit(); } });
+  /* un geste : un écran à ouvrir, une recherche, une demande à lui faire (elle passe par ses outils et leurs
+     cartes), ou un exemple à poser dans le champ (la personne l'envoie, ou le complète) */
+  R.log.addEventListener('click', e => {
+    const b = e.target.closest('.blue-go'); if (!b || b.dataset.choix) return;
+    if (b.dataset.href) aller(b.dataset.href); else if (b.dataset.q) chercher(b.dataset.q);
+    else if (b.dataset.demander) { island.expand('prompt'); R.input.value = b.dataset.demander; R.form.requestSubmit(); }
+    else if (b.dataset.poser) { FSM.userInteracted(); island.expand('prompt'); R.input.value = b.dataset.poser; R.input.focus(); }
+  });
   R.neuf.addEventListener('click', () => { FSM.userInteracted(); nouvelle(); });
   R.chips.addEventListener('click', e => {
     const b = e.target.closest('[data-sug]'); if (!b) return; const s = SUGGESTIONS[+b.dataset.sug]; FSM.userInteracted();
@@ -1789,9 +1818,10 @@
         if (RENONCE.test(plat(t).trim())) { prive(); repondre(T.renonce, null, null, 200, true, 'neutre'); return; }
         if (await borne(f(t, ctx), C.delaiOutil)) { route('attente'); return libere(); }
       }
-      /* « annule » et « qu'as-tu fait aujourd'hui ? » (D5) : sur le poste, avant les outils */
+      /* « annule » et « qu'as-tu fait aujourd'hui ? » (D5), « que sais-tu faire ? » (I52) : sur le poste, avant les outils */
       if (ANNULER.test(plat(t))) { prive(); route('local'); proposerAnnuler(ctx); return; }
       if (JOURNAL_Q.test(plat(t))) { prive(); route('local'); direJournal(t); return; }
+      if (SAVOIR_Q.test(plat(t))) { prive(); route('local'); const s = await savoirFaire(); if (vivant()) repondre(s.texte, s.gestes, null, 160, true, 'ok'); return; }
       for (const outil of C.outils || []) { if (!vivant()) return; ctx.outil = outil && outil.nom || null; if (outil && outil.essayer && peut(outil.droit) && await borne(outil.essayer(t, ctx), C.delaiOutil)) { route('outil', outil.nom); return libere(); } }
       ctx.outil = null;
     } catch (err) { echec = err; if (racine.console) console.warn('[Blue] un outil a échoué :', err); }
@@ -2465,6 +2495,90 @@
     const heure = x => new Date(x.t).toLocaleTimeString('fr-FR', { hour: '2-digit', minute: '2-digit' });
     const liste = l.slice(-12).map(x => (quand === T.semaine ? new Date(x.t).toLocaleDateString('fr-FR', { weekday: 'long' }) + ' ' : '') + heure(x) + ', ' + x.libelle).join(' ; ');
     repondre(T.faitListe.replace('{Quand}', quand.charAt(0).toUpperCase() + quand.slice(1)).replace('{liste}', liste), null, null, 160, true, 'ok');
+  }
+
+  /* ---- « Que sais-tu faire ? » (I52) ----
+     La réponse se calcule sur le poste, depuis la configuration, et rien ne part :
+     la première question d'un nouveau venu reçoit, même sans IA, ce que Blue sait
+     faire ici, et la liste ne vieillit pas à chaque outil. Un outil peut porter
+     `aide` : { titre (ce qu'il fait, à l'infinitif), exemples (des textes, ou
+     [libellé, texte posé]), droit, dispo(c) }, ou une phrase (son titre) ; à
+     défaut, sa description au modèle (`modele.description`, si le rôle a
+     `modele.droit`) ; `aide: false` le tait. Ce que le rôle n'a pas (le droit de
+     l'outil, celui de son aide) n'est jamais cité. `dispo(c)` (c.ia() : l'IA
+     est-elle là ?) rend vrai si l'outil est prêt sur ce poste ; sinon faux, ou un
+     texte qui dit la marche à suivre : l'outil est dit « à régler », et ses
+     exemples ne sont pas offerts ; un dispo() qui lève ou passe `delaiOutil`
+     compte pour faux. Puis le dépôt (`depot.aide`, même forme), les écrans que le
+     rôle permet, et l'aide de l'hôte. Les exemples se posent dans le champ, tour
+     à tour (le premier de chaque outil, puis le deuxième…), six au plus : la
+     personne les envoie, ou les complète.
+
+     Les tournures : « que sais-tu faire ? », « qu'est-ce que je peux te
+     demander ? », « à quoi sers-tu ? », « comment peux-tu m'aider ? », « quelles
+     sont tes capacités ? »…, en entier (un salut, son nom, « dis-moi » devant ;
+     « ici », « pour moi », « sur le bureau » derrière) : « que peux-tu faire pour
+     déplacer PC-02 ? » reste à l'outil qui déplace. « aide » seul n'est pas pris :
+     il reste à l'écran d'aide de l'hôte. */
+  const SAVOIR_Q = (() => {
+    const nom = plat(C.nom).trim(), N = nom ? '|' + nom : '';
+    /* « tu sais », « vous savez » ; « sais-tu », « savez-vous » (`plat` ôte le « s » final des mots de plus de trois lettres : sai, pui, ser, vou, dan, alor) */
+    const tu = '(?:tu (?:sai|sait|peux|peut|pourrai|saurai)|vou (?:savez|pouvez|pourriez|sauriez))';
+    const inv = '(?:(?:sai|sait|peux|peut|pourrai|saurai) tu|(?:savez|pouvez|pourriez|sauriez) vou)';
+    const coeur = [
+      'que ' + inv + ' faire', 'qu est ce que ' + tu + ' faire', 'ce que ' + tu + ' faire', tu + ' faire quoi',
+      '(?:que (?:pui je|peut on)|qu est ce (?:que je peux|que je pourrai|qu on peut)) (?:faire avec (?:toi|vou)|(?:te|vou) demander)',
+      '(?:je peux|on peut) (?:te|vou) demander quoi',
+      'a quoi (?:ser tu|tu ser|servez vou|vou servez|(?:' + inv + '|' + tu + ') (?:me )?servir' + (nom ? '|sert ' + nom : '') + ')', '(?:tu ser|vou servez) a quoi',
+      '(?:comment|en quoi) (?:' + inv + '|' + tu + ') m aider', tu + ' m aider (?:comment|en quoi|a quoi)',
+      '(?:quel(?:le)? sont |c est quoi )?(?:tes|vos) (?:capacite|fonctionnalite|competence|possibilite|fonction|outil|talent|pouvoir)'
+    ].concat(nom ? ['que sait faire ' + nom, 'qu est ce que ' + nom + ' sait faire', nom + ' sait faire quoi'] : []);
+    const avant = '(?:(?:alor|et|toi|bon|du coup|en fait|au fait|en gro|bonjour|salut|coucou|bonsoir|dis moi|dite moi|explique moi|expliquez moi|montre moi|montrez moi|rappelle moi|rappelez moi|' + inv + ' me dire|' + tu + ' me dire|je voudrai savoir|j aimerai savoir|je veux savoir|je me demande' + N + ') )*';
+    const apres = '(?: (?:ici|exactement|au juste|en vrai|concretement|vraiment|d autre|encore|aussi|en general|en gro|pour (?:moi|nou|vou|m aider)|avec (?:toi|vou|moi|nou)|s il te plait|s il vou plait|stp|svp|(?:sur|dan|chez) (?:(?:ce|cet|cette|l|le|la|les|mon|ma|mes|notre|nos|votre|vos) )?[a-z]+' + N + '))*';
+    return new RegExp('^ ' + avant + '(?:' + coeur.join('|') + ')' + apres + ' $');
+  })();
+  /* « A », « A et B », « A, B et C » ; au-delà de six, les cinq premiers et le compte des autres */
+  const enListe = l => {
+    if (l.length > 6) { const autres = l.length - 5; l = l.slice(0, 5).concat(T.savoirAutres.replace('{n}', () => autres)); }
+    return l.length > 1 ? l.slice(0, -1).join(', ') + ' et ' + l[l.length - 1] : l.join('');
+  };
+  /* ce qu'un outil (ou le dépôt) dit de lui-même, si le rôle le permet : son titre, ses exemples, son dispo() */
+  function ficheAide(a, droit, defaut) {
+    if (a === false || !peut(droit)) return null;
+    const f = typeof a === 'string' ? { titre: a } : a && typeof a === 'object' ? a : {};
+    if (!peut(f.droit)) return null;
+    const exemples = [].concat(f.exemples == null ? [] : f.exemples).map(x => Array.isArray(x) ? [x[0], x.length > 1 ? x[1] : x[0]] : [x, x])
+      .map(x => [String(x[0] == null ? '' : x[0]).trim(), String(x[1] == null ? '' : x[1])]).filter(x => x[0] && x[1].trim());
+    const titre = String(f.titre || defaut || '').trim().replace(/[\s.;:!?]+$/, '');
+    return titre || exemples.length ? { titre: titre, exemples: exemples, dispo: typeof f.dispo === 'function' ? c => f.dispo(c) : null } : null;
+  }
+  async function savoirFaire() {
+    const sonde = { ia: () => iaPrete() };
+    const outils = (C.outils || []).filter(Boolean).map(o => ficheAide(o.aide, o.droit, o.modele && peut(o.modele.droit) ? o.modele.description : '')).filter(Boolean);
+    /* le dépôt : son titre seulement (un fichier ne se pose pas dans le champ) */
+    const depot = D ? ficheAide(D.aide, D.droit, T.savoirDepot) : null; if (depot) depot.exemples = [];
+    const fiches = outils.concat(depot ? [depot] : []);
+    /* prêt ? chacun dans le délai des outils, tous à la fois ; ce qui lève ou tarde n'est pas prêt */
+    const pret = f => !f.dispo ? Promise.resolve(true) : borne(Promise.resolve().then(() => f.dispo(sonde)), C.delaiOutil).catch(() => false);
+    const aideHote = !!C.connaissances || DEST.some(d => d && permis(d) && d.description);
+    const [etats, ia] = await Promise.all([Promise.all(fiches.map(pret)), !aideHote && C.ia ? iaPrete() : false]);
+    const prets = [], aRegler = [];
+    fiches.forEach((f, i) => {
+      const r = etats[i];
+      if (r && typeof r !== 'string') prets.push(f);
+      else if (f.titre) aRegler.push(f.titre + (typeof r === 'string' && r.trim() ? ' (' + r.trim().replace(/[\s.;:!?]+$/, '') + ')' : ''));
+    });
+    const ecrans = DEST.filter(d => d && d.libelle && permis(d)).map(d => String(d.libelle));
+    const items = prets.map(f => f.titre).filter(Boolean);
+    if (ecrans.length) items.push(T.savoirEcrans.replace('{ecrans}', () => enListe(ecrans)));
+    if (aideHote || ia) items.push(T.savoirAide);
+    let texte = items.length ? T.savoirFaire.replace('{liste}', () => items.join(' ; ')) : T.savoirRien;
+    if (aRegler.length) texte += ' ' + T.savoirRegler.replace('{liste}', () => aRegler.join(' ; '));
+    /* les exemples des outils prêts, tour à tour : le premier de chacun, puis le deuxième… */
+    const exemples = [];
+    for (let k = 0; exemples.length < 6 && prets.some(f => f.exemples.length > k); k++) prets.forEach(f => { if (exemples.length < 6 && f.exemples[k]) exemples.push(f.exemples[k]); });
+    if (exemples.length) texte += ' ' + T.savoirExemples;
+    return { texte: texte, gestes: exemples.map(x => [x[0], null, null, null, x[1]]) };
   }
 
   /* ---- Blue agit : le halo et le point ----

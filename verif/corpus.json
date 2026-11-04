@@ -1,5 +1,5 @@
 {
-  "note": "Questions posées à la démo, avec la route attendue : outil:<nom>, aide (l'aide de l'hôte répond), ia (la question part vers le modèle), local (Blue répond qu'il ne sait pas ou décrit un écran). « categorie » sert au bilan ; les questions « nombres » portent des dates, des heures, des prix, des quantités et des codes : ce qui part vers le modèle n'y doit rien masquer d'autre que les codes (aucun faux positif du masquage de base). Une route attendue dit ce qui devrait se passer, pas ce qui se passe : un échec ici est un défaut à corriger ou à accepter en connaissance de cause.",
+  "note": "Questions posées à la démo, avec la route attendue : outil:<nom>, aide (l'aide de l'hôte répond), ia (la question part vers le modèle), local (Blue répond sur le poste : ce qu'il sait faire, tiré de sa configuration, ce qu'il ne sait pas, ou un écran). « categorie » sert au bilan ; les questions « nombres » portent des dates, des heures, des prix, des quantités et des codes : ce qui part vers le modèle n'y doit rien masquer d'autre que les codes (aucun faux positif du masquage de base). Une route attendue dit ce qui devrait se passer, pas ce qui se passe : un échec ici est un défaut à corriger ou à accepter en connaissance de cause.",
   "questions": [
     ["chiffre", "Quelle est la valeur totale ?", "outil:chiffres"],
     ["chiffre", "Combien de matériels ?", "outil:chiffres"],
@@ -60,12 +60,15 @@
     ["salut", "ok merci", "aide"],
     ["salut", "Bonsoir", "aide"],
     ["salut", "Parfait, merci !", "aide"],
+    ["capacites", "Que sais-tu faire ?", "local"],
+    ["capacites", "Qu'est-ce que je peux te demander ?", "local"],
+    ["capacites", "À quoi sers-tu ?", "local"],
+    ["capacites", "Explique-moi ce que tu sais faire", "local"],
     ["ouverte", "Aidez-moi à organiser mon travail de la semaine", "ia"],
     ["ouverte", "Quel temps fait-il ?", "ia"],
     ["ouverte", "Écris-moi un petit poème", "ia"],
     ["ouverte", "Comment réduire nos dépenses de matériel ?", "ia"],
     ["ouverte", "Qui a créé cette application ?", "ia"],
-    ["ouverte", "Explique-moi ce que tu sais faire", "ia"],
     ["ouverte", "Je ne comprends pas cet écran", "ia"],
     ["ouverte", "Peux-tu résumer ce que je dois faire aujourd'hui ?", "ia"],
     ["ouverte", "Quels conseils pour bien entretenir une imprimante ?", "ia"],

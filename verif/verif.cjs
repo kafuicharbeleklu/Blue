@@ -17,7 +17,11 @@
    ni courriel, ni téléphone, ni IBAN, ni carte, ni IP, ni clé ne part en
    clair, et une date, une heure, un prix, une quantité, un code partent tels
    quels ; et les droits : ce que le rôle n'a pas n'est ni offert (pastille,
-   action, lien, dépôt), ni essayé, ni décrit au modèle. Enfin, sur la démo : un
+   action, lien, dépôt), ni essayé, ni décrit au modèle. « Que sais-tu faire ? »
+   reçoit une réponse calculée sur le poste, même sans IA, et rien ne part :
+   l'aide des outils, le dépôt et les écrans que le rôle permet (jamais ce qu'il
+   n'a pas), « à régler » pour ce qui n'est pas prêt, des exemples qui se posent
+   dans le champ ; « aide » seul reste à l'écran d'aide. Enfin, sur la démo : un
    coucou interrompu ne laisse rien, le clavier ne trouve qu'un arrêt quand
    Blue est caché, et « réduire les animations » arrête tout le halo. Sur la
    démo en application d'une seule page (?spa) : l'écriture se fait sans
@@ -1064,6 +1068,115 @@ const chk = (c, lb, d) => { if (c) { ok++; console.log('  ✔ ' + lb); } else { 
     chk(/PC-02 → Réserve/.test(fait) && /annulé : PC-02 → Réserve/.test(fait) && /PC-03 → Bureau/.test(fait) && /annulé : PC-01 → Réserve/.test(fait) && /rien fait hier/.test(hier) && versIA.length === n0 && routeFait && routeFait.route === 'local' && routeFait.prive,
       '« qu\'as-tu fait aujourd\'hui ? » : son journal, gardé sur le poste, lu sans rien envoyer (hier : rien)', { fait, hier, routeFait, versIA: versIA.length - n0 });
     await ann.context().close();
+
+    console.log('═══ « QUE SAIS-TU FAIRE ? » : CALCULÉ SUR LE POSTE, DEPUIS LES OUTILS, LES DROITS ET CE QUI EST PRÊT (I52)');
+    /* la réponse se tire de la configuration (l'aide des outils, le dépôt, les écrans que le rôle permet) et rien ne part :
+       sur la démo, avec une IA simulée et l'accord donné, puis sans IA ; enfin sur la page d'essai remontée, avec un rôle
+       sans le droit « fiche » et des outils qui ne sont pas prêts. Animations réduites : la réponse s'écrit presque aussitôt. */
+    const pageSF = async (url, ia, envois) => {
+      const p = await (await browser.newContext({ viewport: { width: 1440, height: 900 }, reducedMotion: 'reduce' })).newPage(); p.setDefaultTimeout(8000);
+      p.on('pageerror', e => errs.push(String(e.message).slice(0, 200)));
+      await p.route('**/__blue/etat', r => r.fulfill({ status: 200, contentType: 'application/json', body: JSON.stringify({ app: 'Blue', ia: ia }) }));
+      await p.route('**/__blue/ia', r => { envois.push(r.request().postData() || ''); r.fulfill({ status: 200, contentType: 'application/json', body: JSON.stringify({ ok: true, texte: '{"reponse":"Réponse du modèle.","choix":0}' }) }); });
+      await p.addInitScript(() => { sessionStorage.setItem('atelier.blue.coucou', '1'); localStorage.setItem('atelier.blue.ia.accord', '1'); localStorage.setItem('savoir.blue.ia.accord', '1'); });
+      await p.goto(BASE + url, { waitUntil: 'load' });
+      return p;
+    };
+    const ouvrirSF = p => p.evaluate(() => { window.blue.etats.pinned = true; window.blue.ouvrir(); document.addEventListener('blue:route', e => { window.__routeSF = e.detail; }); }).catch(() => {});
+    /* une question posée par l'hôte, sur un fil neuf : le texte de la réponse (sans ses gestes), ses exemples ([libellé,
+       texte posé]), ses liens, et la route qu'elle a prise */
+    const demanderSF = async (p, q) => {
+      try { await p.evaluate(q => { window.blue.nouvelle(); window.__routeSF = null; window.blue.demander(q); }, q); } catch (e) { return { texte: '(question refusée)', exemples: [], liens: [], route: null }; }
+      await p.waitForFunction(() => window.__routeSF && !document.getElementById('blueQ').disabled && document.querySelectorAll('#blueIle .blue-rep').length > 0, null, { polling: 100, timeout: 10000 }).catch(() => {});
+      await p.waitForTimeout(300);
+      return p.evaluate(() => {
+        const r = [...document.querySelectorAll('#blueIle .blue-rep')].pop();
+        return { texte: r ? [...r.childNodes].filter(n => n.nodeType === 3).map(n => n.nodeValue).join('') : '', exemples: r ? [...r.querySelectorAll('[data-poser]')].map(b => [b.textContent, b.dataset.poser]) : [], liens: r ? [...r.querySelectorAll('[data-href]')].map(b => b.dataset.href) : [], route: window.__routeSF };
+      }).catch(() => ({ texte: '', exemples: [], liens: [], route: null }));
+    };
+    const LISTE_DEMO = 'Voici ce que je sais faire ici : déplacer des matériels d\'un lieu à un autre ; donner la valeur ou le nombre des matériels ; recevoir un fichier .csv ou .xlsx que vous déposez sur moi ; vous emmener à un écran (Tableau de bord, Inventaire et Aide) ; répondre à vos questions sur un terme ou un geste. Choisissez un exemple : il se pose dans le champ.';
+    const envoisSF = [], sf = await pageSF('demo/', true, envoisSF); await ouvrirSF(sf); await sf.waitForTimeout(400);
+    const sf1 = await demanderSF(sf, 'Que sais-tu faire ?');
+    chk(sf1.texte === LISTE_DEMO && sf1.exemples.map(x => x[1]).join(' | ') === 'Déplace PC-02 vers le bureau | Quelle est la valeur totale ? | Range EC-02 à l\'atelier | Combien de matériels à l\'atelier ?' && sf1.route && sf1.route.route === 'local' && sf1.route.prive && !envoisSF.length,
+      '« Que sais-tu faire ? » : une réponse calculée sur le poste, depuis l\'aide des outils, le dépôt et les écrans, avec leurs exemples ; rien ne part, même avec une IA', { sf1, envois: envoisSF.length });
+    /* un clic sur le bouton lui-même : il n'attend pas que l'île soit immobile (sous WebKit en CI, les images sont rares) */
+    const poseSF = await sf.evaluate(() => new Promise(ok => {
+      const n = document.querySelectorAll('#blueIle .blue-rep').length, u = document.querySelectorAll('#blueIle .blue-u').length, champ = document.getElementById('blueQ'); window.__routeSF = null;
+      const b = [...document.querySelectorAll('#blueIle .blue-rep:last-child [data-poser]')][1]; if (!b) return ok(null);
+      b.click();
+      setTimeout(() => ok({ champ: champ.value, focus: document.activeElement === champ, reponses: document.querySelectorAll('#blueIle .blue-rep').length - n, bulles: document.querySelectorAll('#blueIle .blue-u').length - u, route: window.__routeSF }), 700);
+    })).catch(e => ({ erreur: String(e.message).slice(0, 160) }));
+    chk(poseSF && poseSF.champ === 'Quelle est la valeur totale ?' && poseSF.focus && !poseSF.reponses && !poseSF.bulles && !poseSF.route && !envoisSF.length, 'un exemple se pose dans le champ, sans partir : la personne l\'envoie, ou le complète', poseSF);
+    /* d'autres tournures ; puis une demande d'action qui commence comme elles : elle reste à l'outil qui déplace */
+    const tournuresSF = [];
+    for (const q of ['Qu\'est-ce que je peux te demander ?', 'À quoi sers-tu ?', 'Explique-moi ce que tu sais faire', 'Bonjour Blue, comment peux-tu m\'aider ?']) { const x = await demanderSF(sf, q); tournuresSF.push([q, x.texte === LISTE_DEMO && !!x.route && x.route.route === 'local' && x.route.prive, x.route && x.route.route]); }
+    const tacheSF = await demanderSF(sf, 'Que peux-tu faire pour déplacer PC-02 vers le bureau ?');
+    const carteSF = await sf.evaluate(() => [...document.querySelectorAll('#blueIle .blue-rep:last-child .blue-carte .blue-coche b')].map(x => x.textContent)).catch(() => []);
+    chk(tournuresSF.every(x => x[1]) && tacheSF.route && tacheSF.route.route === 'outil' && tacheSF.route.outil === 'déplacer' && carteSF.join() === 'PC-02' && !envoisSF.length,
+      'd\'autres tournures (« qu\'est-ce que je peux te demander ? », « à quoi sers-tu ? »…) reçoivent la même réponse, sur le poste ; une demande d\'action qui commence pareil reste à son outil, avec sa carte', { tournures: tournuresSF, tache: tacheSF.route, carte: carteSF, envois: envoisSF.length });
+    await sf.context().close();
+    /* sans IA : avant, Blue répondait qu'il n'avait rien trouvé ; « aide » seul reste à l'écran d'aide de l'hôte */
+    const envoisSF0 = [], sf0 = await pageSF('demo/', false, envoisSF0); await ouvrirSF(sf0); await sf0.waitForTimeout(400);
+    const sansIASF = await demanderSF(sf0, 'Que sais-tu faire ?'), aideSF = await demanderSF(sf0, 'aide');
+    chk(sansIASF.texte === LISTE_DEMO && sansIASF.route && sansIASF.route.route === 'local' && aideSF.texte === 'L\'aide explique les mots de l\'application.' && aideSF.liens.join() === '#aide' && !envoisSF0.length,
+      'sans IA, la même réponse ; « aide » seul n\'est pas pris : il reste à l\'écran Aide de l\'hôte', { sansIA: sansIASF, aide: aideSF });
+    await sf0.context().close();
+    /* la page d'essai remontée : le rôle n'a pas « fiche » ; un outil, une aide, une description au modèle, un écran et le
+       dépôt lui sont réservés ; un outil se tait (aide: false) ; « noter » n'a que sa description au modèle ; « trier » est
+       prêt si l'IA est là (c.ia()) ; « message » donne sa marche à suivre, « imprimer » n'est pas prêt, « exporter » lève,
+       « patienter » n'en finit pas (delaiOutil : 1,5 s) */
+    const envoisSE = [], se = await pageSF('verif/essai.html', true, envoisSE);
+    await se.evaluate(() => {
+      window.blue.detruire();
+      const rien = () => false;
+      window.blue = Blue.monter({
+        assets: '../assets/', cle: 'savoir.blue', coucou: false, application: 'une page d\'essai', delaiOutil: 1500, delaiIA: 1500,
+        ia: Blue.relais('/__blue/ia', '/__blue/etat', 'Essai'),
+        peut: d => d !== 'fiche',
+        destinations: [
+          { libelle: 'Accueil', url: '#accueil', description: 'L\'accueil.', mots: 'accueil' },
+          { libelle: 'Fiches', url: '#fiches', droit: 'fiche', description: 'Les fiches.', mots: 'fiche*' },
+          { libelle: 'Rapports', url: '#rapports', description: 'Les rapports.', mots: 'rapport*' }
+        ],
+        depot: { droit: 'fiche', aide: 'déposer une fiche', recevoir: () => {} },
+        outils: [
+          { nom: 'compter', essayer: rien, aide: { titre: 'compter les rapports', exemples: ['Combien de rapports ?', ['Compter les rapports du mois', 'Combien de rapports en ']] } },
+          { nom: 'réservé', droit: 'fiche', essayer: rien, aide: { titre: 'ranger une fiche', exemples: ['Range la fiche du mois'] } },
+          { nom: 'archiver', essayer: rien, aide: { titre: 'archiver les fiches', droit: 'fiche', exemples: ['Archive les fiches'] } },
+          { nom: 'coulisse', essayer: rien, aide: false, modele: { description: 'nettoyer en coulisse', parametres: {}, executer: rien } },
+          { nom: 'noter', essayer: rien, modele: { description: 'noter une phrase', parametres: { phrase: { type: 'texte' } }, executer: rien } },
+          { nom: 'classer', essayer: rien, modele: { description: 'classer les fiches', parametres: {}, droit: 'fiche', executer: rien } },
+          { nom: 'trier', essayer: rien, aide: { titre: 'trier les rapports', exemples: ['Trie les rapports par date'], dispo: async c => (await c.ia()) === true } },
+          { nom: 'message', essayer: rien, aide: { titre: 'envoyer un message', exemples: ['Écris à l\'équipe'], dispo: () => 'posez la clé du service de messages dans les réglages.' } },
+          { nom: 'imprimer', essayer: rien, aide: { titre: 'imprimer un rapport', exemples: ['Imprime le rapport'], dispo: () => false } },
+          { nom: 'exporter', essayer: rien, aide: { titre: 'exporter les rapports', exemples: ['Exporte les rapports'], dispo: () => { throw new Error('panne'); } } },
+          { nom: 'patienter', essayer: rien, aide: { titre: 'patienter sans fin', exemples: ['Patiente'], dispo: () => new Promise(() => {}) } }
+        ]
+      });
+    }).catch(e => errs.push('montage : ' + String(e.message).slice(0, 200)));
+    await ouvrirSF(se); await se.waitForTimeout(400);
+    const se1 = await demanderSF(se, 'Que sais-tu faire ?'), vuSE = se1.texte + ' ' + se1.exemples.map(x => x.join(' ')).join(' ');
+    chk(/^Voici ce que je sais faire ici : compter les rapports ; noter une phrase ; trier les rapports ; vous emmener à un écran \(Accueil et Rapports\) ; répondre à vos questions sur un terme ou un geste\./.test(se1.texte) && !['ranger une fiche', 'Range la fiche', 'archiver', 'Archive', 'nettoyer en coulisse', 'classer les fiches', 'Fiches', 'déposer une fiche'].some(x => vuSE.includes(x)),
+      'ce que le rôle n\'a pas n\'est jamais cité (l\'outil, son aide, sa description au modèle sous un modele.droit refusé, l\'écran, le dépôt) ; aide: false le tait ; sans aide, la description au modèle le dit', { texte: se1.texte, exemples: se1.exemples });
+    chk(/ À régler sur ce poste : envoyer un message \(posez la clé du service de messages dans les réglages\) ; imprimer un rapport ; exporter les rapports ; patienter sans fin\. /.test(se1.texte) && !['Écris à l\'équipe', 'Imprime le rapport', 'Exporte les rapports', 'Patiente'].some(x => vuSE.includes(x)) && se1.route && se1.route.route === 'local',
+      'ce qui n\'est pas prêt est dit « à régler », avec la marche à suivre que donne dispo() ; un dispo() qui rend faux, lève ou n\'en finit pas (borné par delaiOutil) aussi, et leurs exemples ne sont pas offerts', { texte: se1.texte, route: se1.route });
+    const poseSE = await se.evaluate(() => { const b = [...document.querySelectorAll('#blueIle .blue-rep:last-child [data-poser]')].find(x => x.textContent === 'Compter les rapports du mois'); if (b) b.click(); return document.getElementById('blueQ').value; }).catch(() => '');
+    chk(se1.exemples.map(x => x.join(' => ')).join(' | ') === 'Combien de rapports ? => Combien de rapports ? | Trie les rapports par date => Trie les rapports par date | Compter les rapports du mois => Combien de rapports en ' && poseSE === 'Combien de rapports en ' && !envoisSE.length,
+      'les exemples des outils prêts, tour à tour (le premier de chacun, puis le deuxième) ; [libellé, texte] pose son texte dans le champ ; rien ne part', { exemples: se1.exemples, pose: poseSE, envois: envoisSE.length });
+    /* « Arrêter » pendant qu'il attend les dispo() (« patienter » tient 1,5 s) : il rend la parole, et la liste qui arrive
+       ensuite, d'un tour passé, ne s'écrit pas */
+    const stopSE = await se.evaluate(() => new Promise(ok => {
+      window.blue.nouvelle(); window.__routeSF = null; window.blue.demander('Que sais-tu faire ?');
+      const t0 = performance.now(), fil = () => [...document.querySelectorAll('#blueIle .blue-rep')].map(r => r.textContent);
+      const guette = () => {
+        const b = document.querySelector('#blueIle .blue-send.arret');
+        if (b && window.__routeSF) { b.click(); setTimeout(() => ok({ route: window.__routeSF, fil: fil(), libre: !document.getElementById('blueQ').disabled }), 2500); }
+        else if (performance.now() - t0 > 1200) ok({ route: window.__routeSF, fil: fil(), arret: false }); else setTimeout(guette, 50);
+      };
+      guette();
+    })).catch(e => ({ erreur: String(e.message).slice(0, 160) }));
+    chk(stopSE.route && stopSE.route.route === 'local' && stopSE.fil && stopSE.fil.join(' | ') === 'D\'accord, j\'arrête.' && stopSE.libre, '« Arrêter » pendant qu\'il attend un dispo() : il rend la parole, et la liste qui arrive ensuite ne s\'écrit pas', stopSE);
+    await se.context().close();
 
     console.log('═══ LES TÂCHES EN PLUSIEURS ÉTAPES (D6)');
     const plan = await (await browser.newContext({ viewport: { width: 1440, height: 900 } })).newPage(); plan.setDefaultTimeout(8000);

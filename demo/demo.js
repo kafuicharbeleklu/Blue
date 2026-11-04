@@ -46,6 +46,8 @@
   /* un chiffre : la valeur, le nombre de matériels, du parc ou d'un lieu */
   const chiffres = {
     nom: 'chiffres',
+    /* ce que Blue dit de lui à « que sais-tu faire ? » : ce qu'il fait, et des exemples qui se posent dans le champ */
+    aide: { titre: 'donner la valeur ou le nombre des matériels', exemples: ['Quelle est la valeur totale ?', 'Combien de matériels à l\'atelier ?'] },
     async essayer(t, ctx) {
       const P = ctx.plat;
       if (!/ (valeur|combien|nombre|total)/.test(P) || / (c est quoi|que veut dire|definition)/.test(P)) return false;
@@ -57,6 +59,7 @@
   /* un geste : déplacer des matériels, après une carte à cocher */
   const deplacer = {
     nom: 'déplacer',
+    aide: { titre: 'déplacer des matériels d\'un lieu à un autre', exemples: ['Déplace PC-02 vers le bureau', 'Range EC-02 à l\'atelier'] },
     async essayer(t, ctx) {
       const P = ctx.plat;
       /* il prend la demande quand elle nomme des matériels avec un verbe de
@@ -142,6 +145,7 @@
     outils: [deplacer, chiffres],
     pseudonymes: pseudonymes,
     depot: {
+      aide: 'recevoir un fichier .csv ou .xlsx que vous déposez sur moi',
       accepte: f => /\.(csv|xlsx)$/i.test(f.name) ? '' : 'Seul un fichier .csv ou .xlsx se dépose ici.',
       libelle: 'L\'ouvrir', sous: 'Dans une vraie application, l\'import le lirait ici.',
       recevoir: () => new Promise(r => setTimeout(r, 400)),
