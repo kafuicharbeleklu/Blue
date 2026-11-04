@@ -1,0 +1,136 @@
+# Blue sur le bureau (Electron) sur les trois systèmes, puis ses installateurs. La vérification
+# dans le navigateur a son propre fichier (verif.yml) ; src/, assets/, relais.cjs et package*.json
+# lancent les deux (le bureau charge blue.js, blue.css, les images et le relais).
+name: bureau
+on:
+  # main à l'envoi, une branche de travail par sa pull request, et seulement quand ce que le bureau
+  # charge ou vérifie change ; les deux listes de chemins sont les mêmes. Une étiquette Git bureau-v*
+  # lance tout, les installateurs compris : GitHub n'évalue pas les chemins à l'envoi d'une étiquette
+  # Git (il les évalue pour une pull request, l'étiquette macos posée comprise).
+  push:
+    branches: [main]
+    tags: ['bureau-v*']
+    paths:
+      - 'bureau/**'
+      - 'src/**'
+      - 'assets/**'
+      - 'relais.cjs'
+      - 'verif/bureau.cjs'
+      - 'verif/paquet.cjs'
+      - 'package*.json'
+      - '.github/workflows/bureau.yml'
+  pull_request:
+    # labeled : poser l'étiquette macos sur une pull request qui touche ces chemins y lance macOS
+    # (sur une pull request qui ne les touche pas, rien ; une autre étiquette, rien)
+    types: [opened, synchronize, reopened, labeled]
+    paths:
+      - 'bureau/**'
+      - 'src/**'
+      - 'assets/**'
+      - 'relais.cjs'
+      - 'verif/bureau.cjs'
+      - 'verif/paquet.cjs'
+      - 'package*.json'
+      - '.github/workflows/bureau.yml'
+  # à la demande (onglet Actions, « bureau », « Run workflow ») : construit aussi les installateurs
+  workflow_dispatch:
+jobs:
+  # le bureau sur les trois systèmes : la corbeille, le démarrage avec la
+  # session, les chemins (C:\, \\serveur) et la fenêtre changent avec eux
+  bureau:
+    # une étiquette autre que macos, posée sur la pull request, ne lance rien
+    if: github.event.action != 'labeled' || github.event.label.name == 'macos'
+    runs-on: ${{ matrix.systeme }}
+    # un blocage s'arrête là (le bureau prend de 1 à 4 minutes)
+    timeout-minutes: 15
+    # une pull request a un groupe par système : un envoi plus récent y annule la vérification de
+    # l'ancien, déjà remplacé, et l'étiquette macos posée ne touche qu'à macOS. Sur main, une
+    # étiquette bureau-v* ou à la demande, chaque exécution a le sien : rien ne s'annule ni n'attend.
+    concurrency:
+      group: ${{ github.workflow }}-${{ matrix.systeme }}-${{ github.event_name == 'pull_request' && format('pr-{0}', github.event.pull_request.number) || github.run_id }}
+      cancel-in-progress: ${{ github.event_name == 'pull_request' }}
+    strategy:
+      fail-fast: false
+      matrix:
+        systeme: [ubuntu-latest, windows-latest, macos-latest]
+        # macOS (chaque minute y compte pour dix) : sur main, une étiquette bureau-v* et à la demande ;
+        # sur une pull request, seulement si elle porte l'étiquette macos ('aucun' n'exclut rien)
+        exclude:
+          - systeme: ${{ github.event_name == 'pull_request' && github.event.label.name != 'macos' && !contains(github.event.pull_request.labels.*.name, 'macos') && 'macos-latest' || 'aucun' }}
+          # l'étiquette macos tout juste posée : macOS seul, Linux et Windows ont déjà vérifié ce commit
+          - systeme: ${{ github.event.label.name == 'macos' && 'ubuntu-latest' || 'aucun' }}
+          - systeme: ${{ github.event.label.name == 'macos' && 'windows-latest' || 'aucun' }}
+    steps:
+      - uses: actions/checkout@v5
+      - uses: actions/setup-node@v5
+        with:
+          node-version: 22
+          # le cache de npm, selon les deux package-lock.json
+          cache: npm
+          cache-dependency-path: |
+            package-lock.json
+            bureau/package-lock.json
+      # les versions des package-lock.json : Playwright (à la racine) pilote Electron (dans bureau/)
+      - run: npm ci
+      - run: npm ci
+        working-directory: bureau
+      - if: runner.os == 'Linux'
+        run: xvfb-run -a npm run verif:bureau
+      - if: runner.os != 'Linux'
+        run: npm run verif:bureau
+      # l'application empaquetée (sans installateur) : ses fichiers hors de
+      # l'archive, son pont, ses fusibles (verif/paquet.cjs)
+      - run: npx electron-builder --dir --publish never
+        working-directory: bureau
+        env:
+          CSC_IDENTITY_AUTO_DISCOVERY: 'false'
+      - if: runner.os == 'Linux'
+        run: xvfb-run -a node verif/paquet.cjs
+      - if: runner.os != 'Linux'
+        run: node verif/paquet.cjs
+  # les installateurs (Windows NSIS, macOS dmg, Linux AppImage), sans
+  # signature (une décision du propriétaire : certificats payants) : à la
+  # demande, joints à l'exécution (« Artifacts ») ; sur une étiquette bureau-v*,
+  # aussi à la publication GitHub du même nom
+  installateurs:
+    if: startsWith(github.ref, 'refs/tags/bureau-v') || github.event_name == 'workflow_dispatch'
+    needs: bureau
+    runs-on: ${{ matrix.systeme }}
+    # un blocage s'arrête là (un installateur prend de 1 à 3 minutes)
+    timeout-minutes: 20
+    permissions:
+      contents: write
+    strategy:
+      matrix:
+        systeme: [ubuntu-latest, windows-latest, macos-latest]
+    steps:
+      - uses: actions/checkout@v5
+      - uses: actions/setup-node@v5
+        with:
+          node-version: 22
+          cache: npm
+          cache-dependency-path: bureau/package-lock.json
+      - run: npm ci
+        working-directory: bureau
+      - run: npx electron-builder --publish never
+        working-directory: bureau
+        env:
+          CSC_IDENTITY_AUTO_DISCOVERY: 'false'
+      - uses: actions/upload-artifact@v4
+        with:
+          name: blue-bureau-${{ runner.os }}
+          path: |
+            bureau/dist/*.exe
+            bureau/dist/*.dmg
+            bureau/dist/*.AppImage
+          if-no-files-found: error
+      - if: startsWith(github.ref, 'refs/tags/bureau-v')
+        shell: bash
+        working-directory: bureau
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          shopt -s nullglob
+          fichiers=(dist/*.exe dist/*.dmg dist/*.AppImage)
+          gh release view "$GITHUB_REF_NAME" >/dev/null 2>&1 || gh release create "$GITHUB_REF_NAME" --title "Blue sur le bureau, $GITHUB_REF_NAME" --notes "Installateurs de Blue sur le bureau, sans signature : Windows et macOS demandent une confirmation au premier lancement." || true
+          gh release upload "$GITHUB_REF_NAME" "${fichiers[@]}" --clobber
