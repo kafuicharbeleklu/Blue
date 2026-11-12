@@ -1212,10 +1212,10 @@ const chk = (c, lb, d) => { if (c) { ok++; console.log('  ✔ ' + lb); } else { 
         i.fileDragLeave(); return { loin: +loin.toFixed(2), pres: +pres.toFixed(2), dents: +(dents || 0).toFixed(2), penche: +penche.toFixed(2), lLoin: +lLoin.toFixed(2), lPres: +lPres.toFixed(2), langue: +(langue || 0).toFixed(2) };
       } finally { performance.now = vrai; }
     });
-    chk(faim.pres > faim.loin + .25 && faim.pres > 1.2 && faim.dents > .5 && faim.penche < -.2 && faim.lPres > faim.lLoin + .05 && faim.langue > .5, 'quand on traîne un fichier, sa bouche s\'ouvre plus grand et plus large à mesure qu\'il approche, les dents de devant paraissent, la langue reste, et il se penche vers lui', faim);
-    /* les dents (le propriétaire, 30/10/2026 : « je me suis trompé avec les dents, trouve quelque chose de plus convenable ») :
-       tout près, deux dents de devant, côte à côte au milieu, arrondies au bout ; ni en souriant, ni en riant, ni fâché.
-       Blue dessiné grand, d'un coup ; les dents sont les taches blanches sous les yeux (les reflets des yeux sont au-dessus).
+    chk(faim.pres > faim.loin + .25 && faim.pres > 1.2 && faim.dents === 0 && faim.penche < -.2 && faim.lPres > faim.lLoin + .05 && faim.langue > .5, 'quand on traîne un fichier, sa bouche s\'ouvre plus grand et plus large à mesure qu\'il approche, sans dents, la langue reste, et il se penche vers lui', faim);
+    /* pas de dents (le propriétaire : une rangée « faisait dentier » le 30/10/2026, deux dents de devant « on dirait un
+       lapin » le 12/11/2026) : ni tout près d'un fichier, ni en souriant, ni en riant, ni fâché.
+       Blue dessiné grand, d'un coup ; des dents seraient des taches blanches sous les yeux (les reflets des yeux sont au-dessus).
        Sans clignement : un clignement du hasard attrapé au dessin fermait les yeux, et les deux dents passaient pour eux
        (une fois sur trente environ, sur chaque moteur) */
     const dentsDe = pose => repas.evaluate(pose => {
@@ -1244,8 +1244,8 @@ const chk = (c, lb, d) => { if (c) { ok++; console.log('  ✔ ' + lb); } else { 
       return { n: dents.length, arrondies: dents.filter(a => a.bout < a.milieu * .8).length, jour: dents.length === 2 ? dents[1].x0 - dents[0].x1 : null, centre: dents.length ? +Math.abs((dents[0].x0 + dents[dents.length - 1].x1) / 2 - milieu).toFixed(1) : null, W };
     }, pose);
     const dentsFaim = await dentsDe('faim'), dentsAilleurs = { sourire: await dentsDe('sourire'), rire: await dentsDe('rire'), fache: await dentsDe('fache') };
-    chk(dentsFaim.n === 2 && dentsFaim.arrondies === 2 && dentsFaim.jour > 0 && dentsFaim.jour < 12 && dentsFaim.centre < dentsFaim.W * .05 && Object.values(dentsAilleurs).every(x => x.n === 0),
-      'des dents plus sobres : tout près, deux dents de devant au milieu, arrondies au bout ; ni en souriant, ni en riant, ni fâché', { dentsFaim, dentsAilleurs });
+    chk(dentsFaim.n === 0 && Object.values(dentsAilleurs).every(x => x.n === 0),
+      'aucune dent : ni quand il va croquer un fichier, ni en souriant, ni en riant, ni fâché', { dentsFaim, dentsAilleurs });
     /* la bouchée et la gorgée : des miettes s'échappent, puis une bosse descend ; un gros fichier, une plus grosse bouchée */
     const bouchee = await repas.evaluate(async () => {
       const i = window.blue.ile, e = i.engine, pause = ms => new Promise(r => setTimeout(r, ms)); i.garder = () => {};

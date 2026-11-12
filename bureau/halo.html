@@ -14,10 +14,13 @@
   .etat b { font-weight: 650; }
   .etat em { font-style: normal; overflow: hidden; text-overflow: ellipsis; }
   .etat span { color: #9FB3C8; }
+  /* #seul : le fil d'une action, sans le bandeau du pilotage (aucun script : la cible de l'adresse suffit) */
+  #seul:target ~ .etat { display: none; }
 </style>
 </head>
 <body>
 <div class="blue-halo on" data-blue aria-hidden="true"></div>
+<i id="seul" hidden></i>
 <div class="etat" role="status"><i class="blue-point" aria-hidden="true"></i><b>Blue</b><em id="quoi">pilote l'écran</em><span>Échap ou la souris pour reprendre la main</span></div>
 </body>
 </html>

@@ -11,6 +11,8 @@ contextBridge.exposeInMainWorld('bureau', {
   reprise: () => appel('stockage:reprise'),
   /* les clics traversent la fenêtre (vrai) ou Blue les prend (faux) */
   traverser: oui => ipcRenderer.send('traverser', !!oui),
+  /* le fil lumineux quand il agit, au bord de tout l'écran (une fenêtre à part, que les clics traversent) */
+  halo: oui => appel('halo', !!oui),
   ia: { etat: () => appel('ia:etat'), appeler: (messages, json) => appel('ia:appeler', messages, json) },
   ouvrir: cible => appel('ouvrir', cible),
   /* une application de la configuration : son numéro et son nom, rien d'autre */
@@ -30,6 +32,9 @@ contextBridge.exposeInMainWorld('bureau', {
     renommer: (id, nom) => appel('fichiers:renommer', id, nom),
     deplacer: (id, dossier, creer) => appel('fichiers:deplacer', id, dossier, !!creer),
     dossiers: () => appel('fichiers:dossiers'),
+    /* un dossier : { r, p }, son numéro de dossier permis et son chemin dedans */
+    creerDossier: d => appel('fichiers:creerDossier', d),
+    retirerDossier: d => appel('fichiers:retirerDossier', d),
     fouiller: texte => appel('fichiers:fouiller', texte),
     ouvrir: id => appel('fichiers:ouvrir', id)
   },

@@ -98,7 +98,7 @@ const servir = req => new Promise(ok => {
 });
 
 /* l'état, lisible par les essais (blueEtat) */
-const etat = global.blueEtat = { traverse: true, ouverts: [], lances: [], sonnes: [], notifications: [], raccourci: false, pilote: { taches: [], entrees: [], halo: false, arrets: [], bilans: [] } };
+const etat = global.blueEtat = { halo: false, traverse: true, ouverts: [], lances: [], sonnes: [], notifications: [], raccourci: false, pilote: { taches: [], entrees: [], halo: false, arrets: [], bilans: [] } };
 if (ESSAI) {
   /* en essai seulement : faire sonner un rappel tout de suite, sans attendre son heure */
   etat.declencher = id => { const r = rappels.find(x => x.id === id); if (r) { clearTimeout(minuteries.get(id)); sonner(r); } return !!r; };
@@ -259,6 +259,7 @@ function iaReglee() {
   const o = config().ia || null, cle = JSON.stringify(o);
   if (cle !== iaVue) { iaVue = cle; try { reglerIA(o && typeof o === 'object' ? { url: o.url, modeles: o.modeles } : null); } catch (e) { console.warn('[Blue] blue.json, ia :', e.message); reglerIA(null); } }
 }
+repondre('halo', (e, oui) => haloAgit(oui));
 repondre('ia:etat', () => { iaReglee(); return { ia: pret() }; });
 repondre('ia:appeler', (e, messages, json) => { iaReglee(); return new Promise(ok => relais(JSON.stringify({ messages: messages, json: !!json }), (code, o) => ok(Object.assign({ code: code }, o)), () => {})); });
 
@@ -361,14 +362,24 @@ function reglagePilote() {
     budget: typeof o.budget !== 'boolean' && Number.isFinite(budget) && budget > 0 ? budget : 0, prix: prixDe(o.prix) };
 }
 let tache = null;
-function haloPlein() {
+function haloPlein(seul) {
   const b = screen.getPrimaryDisplay().bounds;
   const h = new BrowserWindow({ x: b.x, y: b.y, width: b.width, height: b.height, frame: false, transparent: true, backgroundColor: '#00000000', hasShadow: false, resizable: false, movable: false, focusable: false, skipTaskbar: true, alwaysOnTop: true, show: false, webPreferences: { contextIsolation: true, sandbox: true, nodeIntegration: false } });
   h.setIgnoreMouseEvents(true); h.setAlwaysOnTop(true, 'screen-saver'); h.setContentProtection(true);
   h.setVisibleOnAllWorkspaces(true, { visibleOnFullScreen: true });
   h.webContents.setWindowOpenHandler(() => ({ action: 'deny' })); h.webContents.on('will-navigate', e => e.preventDefault());
-  h.loadURL(HALO); h.once('ready-to-show', () => h.showInactive());
+  h.loadURL(HALO + (seul ? '#seul' : '')); h.once('ready-to-show', () => { if (!seul || etat.halo) h.showInactive(); });
   return h;
+}
+/* le fil d'une action (« il agit », hors pilotage) : la page le demande, le même fil autour de tout l'écran principal,
+   sans le bandeau ; une seule fenêtre, cachée entre deux actions, et éteinte d'elle-même après 10 s si la page se tait */
+let haloAction = null, haloT = 0;
+function haloAgit(oui) {
+  clearTimeout(haloT); etat.halo = !!oui && !tache;
+  if (!etat.halo) { if (haloAction && !haloAction.isDestroyed()) haloAction.hide(); return false; }
+  if (!haloAction || haloAction.isDestroyed()) haloAction = haloPlein(true); else haloAction.showInactive();
+  haloT = setTimeout(() => haloAgit(false), 10000);
+  return true;
 }
 function dirEtat(texte) {
   if (!tache) return;
@@ -415,7 +426,7 @@ repondre('pilote:lancer', async (e, texte) => {
     avantTouche: async nom => { if (String(nom).toLowerCase() === 'escape' || String(nom).toLowerCase() === 'esc') { t.echapLibre = Date.now() + 600; globalShortcut.unregister('Escape'); setTimeout(() => { if (tache === t) { try { globalShortcut.register('Escape', echap); } catch (x) { } } }, 400); } }
   });
   { const c = screen.getCursorScreenPoint(), f = process.platform === 'darwin' ? 1 : screen.getPrimaryDisplay().scaleFactor; t.attendu = { x: Math.round(c.x * f), y: Math.round(c.y * f) }; }
-  t.halo = haloPlein(); etat.pilote.halo = true; deCote(true);
+  haloAgit(false); t.halo = haloPlein(); etat.pilote.halo = true; deCote(true);
   try { globalShortcut.register('Escape', echap); } catch (x) { }
   try {
     const res = await piloter({
@@ -534,6 +545,19 @@ repondre('fichiers:deplacer', (e, id, dossier, creer) => {
   if (!fs.statSync(d).isDirectory()) throw new Error('pas un dossier');
   const dest = chemin({ r: dossier.r, p: path.relative(r, path.join(d, path.basename(abs))) });
   bouger(abs, dest); return decrire(dossier.r, r, dest, fs.statSync(dest));
+});
+/* créer un dossier (le propriétaire, 12/11/2026 : « je lui ai demandé de créer un dossier, il n'a pas pu ») : dans un
+   dossier permis, des noms simples, jamais par-dessus ce qui existe ; « Annuler » le retire, seulement s'il est encore vide */
+const dossierPermis = d => { if (!d || typeof d !== 'object' || !dossierSimple(d.p) || !config().racines[d.r]) throw new Error('dossier refusé'); return chemin({ r: d.r, p: d.p }); };
+repondre('fichiers:creerDossier', (e, d) => {
+  const abs = dossierPermis(d); if (fs.existsSync(abs)) throw new Error('« ' + path.basename(abs) + ' » existe déjà');
+  fs.mkdirSync(abs, { recursive: true }); dossierPermis(d);
+  return { r: d.r, p: d.p, nom: path.basename(abs) };
+});
+repondre('fichiers:retirerDossier', (e, d) => {
+  const abs = dossierPermis(d); if (!fs.statSync(abs).isDirectory()) throw new Error('pas un dossier');
+  /* rmdir échoue sur un dossier qui n'est plus vide (ENOTEMPTY, dit simplement) : rien de ce qu'on y a mis ne se perd */
+  fs.rmdirSync(abs); return true;
 });
 /* les dossiers des racines (trois niveaux), pour que Blue les reconnaisse dans une phrase */
 repondre('fichiers:dossiers', () => {

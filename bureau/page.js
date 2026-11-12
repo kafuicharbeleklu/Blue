@@ -83,11 +83,39 @@
       if (d.type === 'renommer') await B.fichiers.renommer(d.id, d.nom);
       else if (d.type === 'ranger') for (const x of d.items) await B.fichiers.deplacer(x.id, x.vers, false);
       else if (d.type === 'creer') await B.fichiers.supprimer(d.id);
+      else if (d.type === 'dossier') await B.fichiers.retirerDossier(d.d);
       else if (d.type === 'ecrire') await B.fichiers.ecrire(d.id, d.avant);
       else return false;
       ecrit(ctx, 'Annulé : ' + d.dit + '.');
     } catch (e) { echec(ctx, e); }
     return true;
+  }
+
+  /* ---- un dossier (le propriétaire, 12/11/2026 : « je lui ai demandé de créer un dossier, il n'a pas pu ») ----
+     « crée un dossier Factures », « crée le dossier « Factures 2026 » dans Archives » : une carte, puis « Annuler » le
+     retire tant qu'il est vide. Sans « dans », il se crée à la racine du premier dossier permis. */
+  async function creerDossier(t, ctx) {
+    ctx.prive();
+    const m = /(?:dossier|répertoire|repertoire)\s+(?:nommé|nomme|appelé|appele|intitulé|intitule)?\s*[«"“]?\s*([^«»"“”]+?)\s*[»"”]?\s*(?:\s(?:dans|sous)\s+(?:le dossier\s+|le répertoire\s+)?[«"“]?\s*([^«»"“”]+?)\s*[»"”]?)?\s*[.!]?\s*$/i.exec(t);
+    const nom = m ? m[1].trim() : '';
+    if (!nom) return ctx.repondre('Comment s\'appelle le dossier ?', { prive: true });
+    if (/[\\/:*?"<>|]/.test(nom) || nom.length > 120) return ctx.repondre('Ce nom de dossier n\'est pas permis : « ' + nom + ' ».', { prive: true, ton: 'echec' });
+    let parent = { r: R0, p: '' }, ou = dossier;
+    if (m[2]) {
+      const n = plat(m[2]).trim(), ri = cfg.racines.findIndex(r => plat(r.nom).trim() === n), d = ri < 0 ? await dossierNomme(m[2]) : null;
+      if (ri >= 0) { parent = { r: ri, p: '' }; ou = cfg.racines[ri].nom; }
+      else if (d) { parent = { r: d.r, p: d.p }; ou = '« ' + d.nom + ' »'; }
+      else return ctx.repondre('Je ne trouve pas le dossier « ' + m[2].trim() + ' » dans ' + cfg.racines.map(r => r.nom).join(', ') + '.', { prive: true, ton: 'neutre' });
+    }
+    const cible = { r: parent.r, p: parent.p ? parent.p + '/' + nom : nom };
+    return ctx.carte({
+      texte: 'Je crée ce dossier dans ' + ou + ' ? Rien ne se crée avant « Confirmer ».', items: [{ id: 'd', titre: nom, detail: 'dans ' + ou }],
+      appliquer: async (ids, c2) => {
+        c2.agir('crée le dossier…');
+        try { const d = await B.fichiers.creerDossier(cible); c2.annulable({ type: 'dossier', d: { r: d.r, p: d.p }, dit: 'le dossier « ' + nom + ' » est retiré' }, 'dossier « ' + nom + ' » créé'); ecrit(c2, 'C\'est fait : le dossier « ' + nom + ' » est créé dans ' + ou + '.'); }
+        catch (e) { echec(c2, e, true); }
+      }
+    });
   }
 
   /* ---- les fichiers ---- */
@@ -96,9 +124,11 @@
     defaire: defaireFichiers,
     /* ce qu'il dit de lui à « que sais-tu faire ? » (I52) : ses règles, et les outils décrits au modèle pour plusieurs
        fichiers, qui se taisent (plus bas) */
-    aide: { titre: 'lire vos fichiers (dans ' + et(cfg.racines.map(r => r.nom)) + '), et les créer, modifier, renommer, ranger ou mettre à la corbeille après votre accord', exemples: ['Mes fichiers', ['Créer un fichier', 'Crée un fichier notes.txt avec ']] },
+    aide: { titre: 'lire vos fichiers (dans ' + et(cfg.racines.map(r => r.nom)) + '), et les créer, modifier, renommer, ranger ou mettre à la corbeille après votre accord ; créer des dossiers', exemples: ['Mes fichiers', ['Créer un fichier', 'Crée un fichier notes.txt avec '], ['Créer un dossier', 'Crée un dossier ']] },
     async essayer(t, ctx) {
-      const P = ctx.plat, nom = nomDans(t);
+      const P = ctx.plat;
+      if (/^ (cree|creer|fais|ajoute|ajouter|nouveau|nouvel) (moi )?(un |le |une )?(nouveau )?(dossier|repertoire) /.test(P)) return creerDossier(t, ctx);
+      const nom = nomDans(t);
       if (!nom) {
         if (!/ (fichier|fichiers|documents) /.test(P) || !/^ (liste|montre|affiche|quels|quelles|quel|mes|qu est ce)/.test(P)) return false;
         ctx.prive();
@@ -884,6 +914,8 @@
         try { return JSON.parse(r.texte); } catch (e) { const x = /\{[\s\S]*\}/.exec(r.texte || ''); return x ? JSON.parse(x[0]) : null; }
       }
     },
+    /* le fil lumineux de « il agit » au bord de l'écran, pas autour de sa fenêtre (le propriétaire, 12/11/2026) */
+    halo: oui => { B.halo(oui).catch(() => {}); },
     aller: url => { if (String(url).startsWith('fichier:')) B.fichiers.ouvrir(JSON.parse(url.slice(8))).catch(() => {}); else B.ouvrir(url).catch(() => {}); }
   });
   window.blue = blue;

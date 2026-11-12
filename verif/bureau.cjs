@@ -480,6 +480,25 @@ while True:
     const avantConfirmer = fs.existsSync(f('existant.txt'));
     r = await confirmer();
     chk(avantConfirmer && (!fs.existsSync(f('existant.txt')) && /corbeille/.test(r) || /n'a pas été fait/.test(r) && fs.existsSync(f('existant.txt'))), 'supprimer : à la corbeille après la carte (ou un refus net si le système n\'a pas de corbeille), jamais effacé avant', { avantConfirmer, apres: fs.existsSync(f('existant.txt')), r });
+    /* un dossier (le propriétaire, 12/11/2026 : « je lui ai demandé de créer un dossier, il n'a pas pu ») : une carte,
+       puis il existe ; dans un dossier nommé aussi ; « Annuler » retire le dernier, vide */
+    r = await dire('Crée un dossier Factures 2026');
+    const dossierAvant = fs.existsSync(f('Factures 2026'));
+    const rDossier = await confirmer();
+    r = await dire('Crée le dossier Devis dans « Factures 2026 »'); const rDevis = await confirmer();
+    const devisCree = fs.existsSync(path.join(f('Factures 2026'), 'Devis')) && fs.statSync(path.join(f('Factures 2026'), 'Devis')).isDirectory();
+    const annuler = await page.waitForSelector('#blueIle [data-annuler]', { timeout: 5000 }).catch(() => null); if (annuler) await annuler.evaluate(b => b.click());
+    await page.waitForFunction(() => /Annulé/.test(([...document.querySelectorAll('#blueIle .blue-rep')].pop() || {}).textContent || ''), null, { timeout: 8000 }).catch(() => {});
+    chk(!dossierAvant && fs.existsSync(f('Factures 2026')) && fs.statSync(f('Factures 2026')).isDirectory() && /C'est fait : le dossier « Factures 2026 »/.test(rDossier) && devisCree && /dans « Factures 2026 »/.test(rDevis) && !fs.existsSync(path.join(f('Factures 2026'), 'Devis')) && fs.existsSync(f('Factures 2026')),
+      'créer un dossier : une carte, puis il existe ; un autre dans un dossier nommé ; « Annuler » retire le dernier créé', { dossierAvant, rDossier, rDevis, devisCree, reste: fs.existsSync(path.join(f('Factures 2026'), 'Devis')) });
+    /* le fil lumineux de « il agit » au bord de tout l'écran, pas autour de sa fenêtre (le propriétaire, 12/11/2026 : « les
+       voyants ne sont pas à la bordure de l'écran mais à quelques centimètres autour de l'île ») */
+    await page.evaluate(() => window.blue.agir('essaie…'));
+    const lit = async voulu => { let v = null; for (let n = 0; n < 40; n++) { v = await app.evaluate(({ BrowserWindow, screen }) => { const b = screen.getPrimaryDisplay().bounds, h = BrowserWindow.getAllWindows().find(w => /halo\.html#seul$/.test(w.webContents.getURL())); return { etat: global.blueEtat.halo, visible: !!h && h.isVisible(), plein: !!h && (g => g.width * g.height >= b.width * b.height * .95 && Math.abs(g.x + g.width / 2 - (b.x + b.width / 2)) <= 4 && Math.abs(g.y + g.height / 2 - (b.y + b.height / 2)) <= 24)(h.getBounds()), taille: h ? [h.getBounds(), b] : null, traverse: !!h && !h.isFocusable() }; }); if (v.visible === voulu) break; await attendre(100); } return v; };
+    const allume = await lit(true), dedans = await page.evaluate(() => document.querySelector('.blue-halo').classList.contains('on'));
+    await page.evaluate(() => window.blue.agir('')); const eteint = await lit(false);
+    chk(allume.etat && allume.visible && allume.plein && allume.traverse && !dedans && !eteint.etat && !eteint.visible,
+      'quand il agit, le fil lumineux fait le tour de tout l\'écran (une fenêtre plein écran que les clics traversent), pas celui de sa fenêtre ; il s\'éteint avec l\'action', { allume, dedans, eteint });
     /* sous Windows en plus : l'antislash, un autre lecteur, un partage réseau */
     const win = process.platform === 'win32', secret = path.join(tmp, 'secret.txt');
     const evasions = await page.evaluate(async ({ win, secret }) => {

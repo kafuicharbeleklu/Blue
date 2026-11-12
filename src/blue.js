@@ -227,7 +227,7 @@
      celles de son image. */
   const TOK = {};
   const tok = n => TOK[n] || (TOK[n] = (getComputedStyle(document.documentElement).getPropertyValue(n) || '').trim() || '#fff');
-  const TEINTES = { peau: '#1C3EA8', bouche: '#0A1947', langue: '#E0566C', dents: '#F8FBFF', joue: '#F07AA0' };
+  const TEINTES = { peau: '#1C3EA8', bouche: '#0A1947', langue: '#E0566C', joue: '#F07AA0' };
 
   /* ---- les images de Blue ---- */
   const img = n => { const i = new Image(); i.src = C.assets + n + '.png'; return i; };
@@ -941,11 +941,11 @@
       /* l'anticipation (D1, revue le 30/10/2026 : « on peut encore faire
          mieux », puis « un peu plus ouvert quand le fichier est plus près ») :
          plus le fichier traîné approche, plus la bouche s'ouvre et s'élargit,
-         ronde ; les dents de devant paraissent, les sourcils montent ; la langue
+         ronde, sans dents ; les sourcils montent ; la langue
          passe sur les lèvres ; tout près, la mâchoire claque d'impatience */
       if (this.morph > .01) {
         const f = this.morph * (.45 + .55 * this.faim), presse = this.faim > .82 ? Math.max(0, Math.sin(t * 15)) * .35 * this.morph : 0;
-        cb.o = Math.max(cb.o, f * 2.3 - presse); cb.l = .96 + .3 * f; cb.c = .18; cb.d = f > .55 ? Math.min(1, (f - .55) * 2.4) : 0; cb.lg = 1;
+        cb.o = Math.max(cb.o, f * 2.3 - presse); cb.l = .96 + .3 * f; cb.c = .18; cb.d = 0; cb.lg = 1;
         cs.y -= 12 * this.morph * (.6 + .4 * this.faim);
         cb.lx = Math.sin(t * 4.5) * 10 * this.morph; cb.ly = -Math.max(0, Math.sin(t * 2.3)) * 9 * this.morph;
       }
@@ -1217,27 +1217,8 @@
             ctx.strokeStyle = 'rgba(150,30,60,.32)'; ctx.lineWidth = 1.6; ctx.lineCap = 'round'; ctx.beginPath(); ctx.moveTo(lx, ly - ry * .8); ctx.lineTo(lx, ly - ry * .3); ctx.stroke();
             ctx.globalAlpha = a0;
           }
-          /* les dents (le propriétaire, 30/10/2026, après une rangée d'un coin à l'autre qui faisait dentier : « je me
-             suis trompé avec les dents, trouve quelque chose de plus convenable ») : deux petites dents de devant,
-             seulement quand il va croquer (un fichier tout près), arrondies au bout et séparées d'un jour ; il n'en
-             montre ni en souriant, ni en riant, ni fâché */
-          if (b.d > .05) {
-            const surBord = (a, x) => { if (x <= a[0][0]) return a[0][1]; for (let j = 1; j < a.length; j++) if (x <= a[j][0]) { const p = a[j - 1], q = a[j], v = (x - p[0]) / ((q[0] - p[0]) || 1); return p[1] + (q[1] - p[1]) * v; } return a[a.length - 1][1]; };
-            const devant = hMax => {
-              const jour = 1.4, w = 10.5 * Math.min(1.25, b.l);
-              [-1, 1].forEach(cote => {
-                const x = cote < 0 ? -w - jour / 2 : jour / 2, xm = x + w / 2, y = surBord(haut, xm), ouvert = Math.abs(surBord(bas, xm) - y);
-                const h = Math.min(hMax, ouvert * .5), r = Math.min(w * .45, h * .55), y0 = y - 6, y1 = y + h;
-                if (h <= 1.2) return;
-                const g = ctx.createLinearGradient(0, y, 0, y1); g.addColorStop(0, '#C3D2EE'); g.addColorStop(.45, '#F3F7FF'); g.addColorStop(1, TEINTES.dents);
-                ctx.fillStyle = g; ctx.beginPath(); ctx.moveTo(x, y0); ctx.lineTo(x + w, y0); ctx.lineTo(x + w, y1 - r); ctx.quadraticCurveTo(x + w, y1, x + w - r, y1); ctx.lineTo(x + r, y1); ctx.quadraticCurveTo(x, y1, x, y1 - r); ctx.closePath(); ctx.fill();
-              });
-            };
-            /* elles paraissent en descendant de sous la lèvre (d), pas en se fonçant : à demi transparentes, elles étaient grises */
-            const a0 = ctx.globalAlpha, hMax = clamp(oc * (b.l > 1.3 ? .52 : .4), 7, 18) * (.4 + .6 * Math.min(1, b.d));
-            ctx.globalAlpha = a0 * clamp((b.d - .08) * 4, 0, 1); devant(hMax);
-            ctx.globalAlpha = a0;
-          }
+          /* pas de dents (le propriétaire : une rangée « faisait dentier » le 30/10/2026, puis deux dents de devant, quand il
+             allait croquer, « on dirait un lapin » le 12/11/2026) : la bouche ouverte montre son fond sombre et la langue */
           ctx.restore(); ctx.globalAlpha = 1;
         }
         ctx.restore();
@@ -3461,9 +3442,13 @@
   halo.className = 'blue-halo'; halo.setAttribute('data-blue', ''); halo.setAttribute('aria-hidden', 'true');
   document.body.appendChild(halo);
   let agitTxt = '', agitT = 0;
+  /* `halo(oui)` de l'hôte : il dessine lui-même le fil au bord de l'écran (le bureau : la fenêtre de Blue n'est pas
+     l'écran, son fil faisait le tour de l'île à quelques centimètres ; le propriétaire, 12/11/2026), et le sien reste éteint */
+  const haloHote = oui => { if (!C.halo) return false; try { C.halo(!!oui); } catch (e) { } return true; };
   function agit(quoi, suite) {
     agitTxt = quoi || ''; clearTimeout(agitT);
-    halo.classList.toggle('on', !!quoi); ile.classList.toggle('agit', !!quoi); island.engine.concentre = !!quoi; island.render();
+    if (!haloHote(!!quoi)) halo.classList.toggle('on', !!quoi);
+    ile.classList.toggle('agit', !!quoi); island.engine.concentre = !!quoi; island.render();
     if (quoi) agitT = setTimeout(() => agit(''), 8000);
     if (suite) try { sessionStorage.setItem(cle('agit'), JSON.stringify(Object.assign({ t: Date.now(), quoi: quoi }, suite))); } catch (e) { }
   }
@@ -3537,7 +3522,7 @@
       if (DETRUIT) return; DETRUIT = true;
       couper(); FSM.cancel(); island.minuteries.forEach(clearTimeout); clearTimeout(agitT);
       NETTOYER.splice(0).forEach(f => f());
-      ile.remove(); wake.remove(); halo.remove();
+      ile.remove(); wake.remove(); halo.remove(); if (agitTxt) haloHote(false);
       INSTANCE = null;
     },
     ile: island, etats: FSM
