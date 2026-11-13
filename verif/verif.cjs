@@ -1212,15 +1212,18 @@ const chk = (c, lb, d) => { if (c) { ok++; console.log('  ✔ ' + lb); } else { 
         i.fileDragLeave(); return { loin: +loin.toFixed(2), pres: +pres.toFixed(2), dents: +(dents || 0).toFixed(2), penche: +penche.toFixed(2), lLoin: +lLoin.toFixed(2), lPres: +lPres.toFixed(2), langue: +(langue || 0).toFixed(2) };
       } finally { performance.now = vrai; }
     });
-    chk(faim.pres > faim.loin + .25 && faim.pres > 1.2 && faim.dents === 0 && faim.penche < -.2 && faim.lPres > faim.lLoin + .05 && faim.langue > .5, 'quand on traîne un fichier, sa bouche s\'ouvre plus grand et plus large à mesure qu\'il approche, sans dents, la langue reste, et il se penche vers lui', faim);
-    /* pas de dents (le propriétaire : une rangée « faisait dentier » le 30/10/2026, deux dents de devant « on dirait un
-       lapin » le 12/11/2026) : ni tout près d'un fichier, ni en souriant, ni en riant, ni fâché.
-       Blue dessiné grand, d'un coup ; des dents seraient des taches blanches sous les yeux (les reflets des yeux sont au-dessus).
-       Sans clignement : un clignement du hasard attrapé au dessin fermait les yeux, et les deux dents passaient pour eux
+    chk(faim.pres > faim.loin + .25 && faim.pres > .9 && faim.dents > .5 && faim.penche < -.2 && faim.lPres > faim.lLoin + .05 && faim.langue > .5, 'quand on traîne un fichier, sa bouche s\'ouvre plus grand et plus large à mesure qu\'il approche, la bande des dents du haut paraît, la langue reste, et il se penche vers lui', faim);
+    /* les dents, d'après les émojis (le propriétaire, 12 et 13/11/2026) : une seule bande blanche en haut de la bouche ouverte,
+       d'un seul tenant, jamais des dents séparées (une rangée « faisait dentier », deux dents de devant « on dirait un
+       lapin ») ; tout près d'un fichier, au grand sourire, à la joie et au rire ; fâché, rien de blanc dans la bouche.
+       Blue dessiné grand, d'un coup ; la bande est une tache blanche large et basse sous les yeux (les reflets des yeux sont au-dessus).
+       Sans clignement : un clignement du hasard attrapé au dessin fermait les yeux, et une tache passait pour eux
        (une fois sur trente environ, sur chaque moteur) */
     const dentsDe = pose => repas.evaluate(pose => {
       const i = window.blue.ile, e = i.engine, c = e.c, vrai = performance.now; let h = vrai.call(performance); performance.now = () => h;
       e.blink = () => {}; delete e.tw.open; e.open = 1;
+      /* chaque pose part du repos : l'horloge simulée de la précédente laissait sa faim (morph) et ses humeurs en cours */
+      delete e.tw.morph; e.morph = 0; e.faim = 0; Object.assign(e, { rireUntil: 0, joieUntil: 0, grinUntil: 0, happyUntil: 0, dotUntil: 0, facheUntil: 0, tristeUntil: 0 });
       try {
         e.lookX = 0; e.lookY = 0;
         if (pose === 'faim') { const m = i.bouche(); i.fileDragEnter(); i.onCursor(m.x + 30, m.y + 20); }
@@ -1229,7 +1232,7 @@ const chk = (c, lb, d) => { if (c) { ok++; console.log('  ✔ ' + lb); } else { 
         c.style.width = '548px'; c.style.height = '540px'; e.size = 500; e.draw();
       } finally { performance.now = vrai; delete e.blink; if (pose === 'faim') i.fileDragLeave(); }
       const W = c.width, H = c.height, d = c.getContext('2d').getImageData(0, 0, W, H).data, blanc = new Uint8Array(W * H), vus = new Uint8Array(W * H), taches = [];
-      for (let k = 0; k < W * H; k++) { const o = k * 4; if (d[o] > 225 && d[o + 1] > 225 && d[o + 2] > 225 && d[o + 3] > 200) blanc[k] = 1; }
+      for (let k = 0; k < W * H; k++) { const o = k * 4; if (d[o] > 205 && d[o + 1] > 215 && d[o + 2] > 230 && d[o + 3] > 200) blanc[k] = 1; }
       for (let k = 0; k < W * H; k++) {
         if (!blanc[k] || vus[k]) continue; const pile = [k], pts = []; vus[k] = 1;
         while (pile.length) { const j = pile.pop(), x = j % W, y = (j - x) / W; pts.push([x, y]); for (const [dx, dy] of [[1, 0], [-1, 0], [0, 1], [0, -1]]) { const q = (y + dy) * W + x + dx; if (x + dx >= 0 && x + dx < W && y + dy >= 0 && y + dy < H && blanc[q] && !vus[q]) { vus[q] = 1; pile.push(q); } } }
@@ -1238,14 +1241,23 @@ const chk = (c, lb, d) => { if (c) { ok++; console.log('  ✔ ' + lb); } else { 
         const rang = y => pts.filter(p => p[1] === y).length;
         taches.push({ n: pts.length, x0, x1, y0, y1, cx: (x0 + x1) / 2, cy: (y0 + y1) / 2, w: x1 - x0 + 1, h: y1 - y0 + 1, milieu: rang(Math.round(y0 + (y1 - y0) * .4)), bout: rang(y1) });
       }
-      /* les yeux : les deux plus grandes taches ; les dents : les taches de taille de dent sous eux */
-      const yeux = taches.slice().sort((a, b) => b.n - a.n).slice(0, 2), basYeux = Math.max(...yeux.map(a => a.y1)), milieu = yeux.reduce((a, t) => a + t.cx, 0) / 2;
-      const dents = taches.filter(a => !yeux.includes(a) && a.cy > basYeux && a.w < W * .12 && a.h > 6).sort((a, b) => a.x0 - b.x0);
-      return { n: dents.length, arrondies: dents.filter(a => a.bout < a.milieu * .8).length, jour: dents.length === 2 ? dents[1].x0 - dents[0].x1 : null, centre: dents.length ? +Math.abs((dents[0].x0 + dents[dents.length - 1].x1) / 2 - milieu).toFixed(1) : null, W };
+      /* les yeux : les deux plus grandes taches qui ne sont pas plates (une bande est trois fois plus large que haute, au moins) */
+      const yeux = taches.filter(a => a.w < 3 * a.h).sort((a, b) => b.n - a.n).slice(0, 2), basYeux = Math.max(...yeux.map(a => a.y1)), milieu = yeux.reduce((a, t) => a + t.cx, 0) / 2;
+      const sous = taches.filter(a => !yeux.includes(a) && a.cy > basYeux), bande = sous.filter(a => a.w > 3 * a.h && a.w > W * .08), dents = sous.filter(a => !bande.includes(a) && a.h > 6);
+      return { bandes: bande.length, dents: dents.length, centre: bande.length ? +Math.abs(bande[0].cx - milieu).toFixed(1) : null, W };
     }, pose);
-    const dentsFaim = await dentsDe('faim'), dentsAilleurs = { sourire: await dentsDe('sourire'), rire: await dentsDe('rire'), fache: await dentsDe('fache') };
-    chk(dentsFaim.n === 0 && Object.values(dentsAilleurs).every(x => x.n === 0),
-      'aucune dent : ni quand il va croquer un fichier, ni en souriant, ni en riant, ni fâché', { dentsFaim, dentsAilleurs });
+    const avecBande = { faim: await dentsDe('faim'), sourire: await dentsDe('sourire'), joie: await dentsDe('joie'), rire: await dentsDe('rire') }, fache = await dentsDe('fache');
+    chk(Object.values(avecBande).every(x => x.bandes === 1 && x.dents === 0 && x.centre < x.W * .05) && fache.bandes === 0 && fache.dents === 0,
+      'les dents comme sur les émojis : une seule bande blanche au milieu, en haut de la bouche ouverte, quand il va croquer, au grand sourire, à la joie et au rire ; jamais de dents séparées ; fâché, rien de blanc', { avecBande, fache });
+    /* les yeux, d'après les émojis (le propriétaire, 13/11/2026) : au rire, plissés en chevrons (😆) ; joyeux, fermés en arcs
+       (😄) ; au grand sourire, ouverts (😃) ; surpris, un « O » à la place du sourire (😲) */
+    const yeuxRire = await repas.evaluate(() => {
+      const e = window.blue.ile.engine, t0 = e.now(), etat = emote => { e.tristeUntil = 0; e.facheUntil = 0; e.rireUntil = 0; e.joieUntil = 0; e.grinUntil = 0; e.dotUntil = 0; e.happyUntil = 0; e.emote(emote); for (let n = 0; n < 30; n++) { e.t0 -= 1 / 60; e.update(1 / 60); } return { yeux: e.eyesKind(e.now()), rond: +(e.bouche.r || 0).toFixed(2) }; };
+      const r = { rire: etat('rire'), joie: etat('joie'), content: etat('happy'), sourire: etat('slap'), surpris: etat('surprised') };
+      e.rireUntil = 0; e.joieUntil = 0; e.grinUntil = 0; e.dotUntil = 0; e.happyUntil = 0; return r;
+    });
+    chk(yeuxRire.rire.yeux === 'plisse' && yeuxRire.joie.yeux === 'rit' && yeuxRire.content.yeux === 'pill' && yeuxRire.sourire.yeux === 'pill' && yeuxRire.surpris.yeux === 'dot' && yeuxRire.surpris.rond > .8,
+      'les yeux des émojis : plissés en chevrons quand il rit (😆), fermés en arcs quand il est joyeux (😄 : il salue, une tâche finie), ouverts au grand sourire (😃) et quand il est content d\'une réponse ; surpris, la bouche en « O » (😲)', yeuxRire);
     /* la bouchée et la gorgée : des miettes s'échappent, puis une bosse descend ; un gros fichier, une plus grosse bouchée */
     const bouchee = await repas.evaluate(async () => {
       const i = window.blue.ile, e = i.engine, pause = ms => new Promise(r => setTimeout(r, ms)); i.garder = () => {};
