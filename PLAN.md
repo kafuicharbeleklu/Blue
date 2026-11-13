@@ -162,3 +162,21 @@ Ce qui attend le propriétaire :
 - **A4** : en attente de l'adresse du dépôt de Coucou ; le dépôt de Blue et ses publications sont privés, la mention n'est exigée qu'avant une diffusion publique.
 - **A5** : la pull request n° 1 est fusionnée une fois la CI verte, puis l'étiquette `bureau-v0.1.0` construit les installateurs dans une publication privée, pour essayer celui de Windows.
 
+
+## Les retours du 12 et du 13/11/2026
+
+Le propriétaire a essayé la version du bureau et l'aperçu. Appliqué, avec ses vérifications :
+
+- [x] Plus de dents séparées (« on dirait un lapin ») ; la bouche ouverte, les yeux de joie et ses autres humeurs d'après les émojis (validés sur planches).
+- [x] Bureau : le liseré lumineux au bord de l'écran (plus autour de l'île) ; « crée un dossier » ; les rappels comprennent les façons courantes de dire le temps (`bureau/quand.js`).
+- [x] L'île aux proportions de Valkyie (176 × 26, 328 × 46, 640 × 480).
+- [x] Le repas, revu image par image (miettes sur les côtés, plus de glissade, la page entre dans sa bouche).
+- [x] Les couleurs au bon teint (jaune, rouge, vert : un voile franc, plus délavé), validées sur planche.
+- [x] Personnaliser à la manière de l'éditeur de Bitmoji (onglets à icônes, vignettes où Blue se voit, revenir et refaire), validé sur maquette.
+- [x] `bureau-v0.1.1` : la version du bureau qui porte tout cela.
+
+En attente du propriétaire :
+
+- **Personnaliser, plus original** : il a demandé « quelque chose de plus original » ; une maquette, « l'orbite » (ses choix tournent autour de lui comme des lunes sur son anneau, le choisi devant, l'île sombre dans la lumière de sa couleur), lui est proposée. S'il la retient, elle remplace la feuille claire.
+- **Dire** ce qui gêne encore dans le repas et dans les rappels, s'il reste quelque chose.
+- Les filtres CSS de repli des couleurs (images d'une autre origine sans CORS) suivent encore les anciennes gammes, plus pâles.

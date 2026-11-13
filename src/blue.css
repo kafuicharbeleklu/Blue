@@ -14,6 +14,7 @@
   --blue-fond:#0A191D;--blue-survol:#16303A;--blue-ligne:#16303A;--blue-texte:#A9C0C4;--blue-texte-fort:#FFFFFF;
   --blue-accent:#1742C4;--blue-accent-survol:#12379E;--blue-sur-accent:#FFFFFF;--blue-electrique:#238BFF;--blue-ciel:#65DFFF;--blue-violet:#B9A1FF;--blue-or:#FFD32F;--blue-erreur:#B3261E;--blue-encre:#1A1917;
   --blue-police:"Inter",ui-sans-serif,system-ui,sans-serif;--blue-police-mono:"IBM Plex Mono",ui-monospace,SFMono-Regular,monospace;
+  --blue-studio-haut:#F8F8FA;--blue-studio-bas:#D8DADF;--blue-histo:rgba(28,28,32,.42);--blue-histo-texte:#fff;--blue-feuille:#FFFFFF;--blue-feuille-texte:#16161A;--blue-feuille-doux:#8E8E93;--blue-feuille-ligne:#ECECF0;--blue-tuile:#F1F1F4;--blue-tuile-survol:#E7E7EC;--blue-tuile-choisie:#E4F4FC;--blue-tuile-bord:#2FA9E1;--blue-rayon-feuille:18px;--blue-rayon-tuile:14px;
   --blue-t11:11px;--blue-t12:12px;--blue-t13:13px;--blue-t16:16px;
   --blue-rayon:4px;--blue-rayon-fin:2px;--blue-rayon-carte:8px;--blue-rond:999px;
   --blue-d50:50ms;--blue-d100:100ms;--blue-d150:150ms;--blue-d200:200ms;--blue-d300:300ms;--blue-d400:400ms;
@@ -137,29 +138,39 @@
   /* Personnaliser (D3) : les choix à droite ; à gauche, Blue en grand change
      sous les yeux de la personne. Une pastille montre la couleur qu'elle
      donne ; le choix en cours est plein. */
-  .blue-regl{position:absolute;left:196px;right:12px;top:0;bottom:10px;display:flex;flex-direction:column;gap:2px;padding:8px 14px;border-radius:var(--blue-rayon-carte);background:var(--blue-survol);overflow:auto}
-  /* les choix centrés quand il y a la place, et qui défilent depuis le haut quand il n'y en a plus ; « Par défaut »
-     en bas du panneau (le propriétaire, 31/10/2026 : « le bouton par défaut en bas ») */
-  .blue-regl>:first-child{margin-top:auto}.blue-regl>:nth-last-child(2){margin-bottom:auto}
-  .blue-regl>.blue-regl-p{margin:0;padding-top:8px}
-  .blue-regl-l{display:grid;grid-template-columns:68px minmax(0,1fr);align-items:center;gap:10px;min-height:30px}
-  .blue-regl-m{flex-basis:100%;font-size:var(--blue-t11);color:var(--blue-texte)}
-  .blue-ecoute{margin-left:6px}
+  /* Personnaliser, à la manière de l'éditeur de Bitmoji (le propriétaire, 12/11/2026) : Blue sur un fond de studio gris
+     clair, « revenir » et « refaire » en bas à gauche ; une feuille claire, des onglets à icônes soulignés, des vignettes
+     grises aux coins doux, la choisie teintée et cerclée de bleu */
+  .blue-studio{position:absolute;left:12px;top:0;bottom:10px;width:220px;border-radius:var(--blue-rayon-feuille);background:radial-gradient(130% 95% at 50% 32%,var(--blue-studio-haut),var(--blue-studio-bas))}
+  .blue-histo{position:absolute;left:24px;bottom:22px;z-index:4;display:flex;gap:2px}
+  .blue-histo button{display:grid;place-items:center;width:38px;height:32px;padding:0;border:0;background:var(--blue-histo);color:var(--blue-histo-texte);cursor:pointer;transition:opacity var(--blue-d150)}
+  .blue-histo button:first-child{border-radius:16px 4px 4px 16px}.blue-histo button:last-child{border-radius:4px 16px 16px 4px}
+  .blue-histo button:disabled{opacity:.45;cursor:default}
+  .blue-histo svg{width:18px;height:18px}
+  .blue-regl{position:absolute;left:244px;right:12px;top:0;bottom:10px;display:flex;flex-direction:column;border-radius:var(--blue-rayon-feuille);background:var(--blue-feuille);color:var(--blue-feuille-texte);overflow:hidden}
+  .blue-onglets{flex:none;display:flex;height:48px;padding:0 8px;border-bottom:1px solid var(--blue-feuille-ligne)}
+  .blue-onglet{position:relative;flex:1 1 0;display:grid;place-items:center;padding:0;border:0;background:none;color:var(--blue-feuille-doux);cursor:pointer;transition:color var(--blue-d150)}
+  .blue-onglet svg{width:24px;height:24px}
+  .blue-onglet:hover{color:var(--blue-feuille-texte)}
+  .blue-onglet[aria-selected="true"]{color:var(--blue-feuille-texte)}
+  .blue-onglet[aria-selected="true"]::after{content:"";position:absolute;left:18%;right:18%;bottom:-1px;height:3px;border-radius:3px 3px 0 0;background:currentColor}
+  .blue-planche[hidden]{display:none}
+  .blue-planche{flex:1 1 auto;min-height:0;display:grid;grid-template-columns:repeat(3,minmax(0,1fr));align-content:start;gap:10px;padding:14px;overflow:auto}
+  .blue-tuile{position:relative;aspect-ratio:1;display:grid;place-items:center;min-width:0;padding:0;border:2px solid transparent;border-radius:var(--blue-rayon-tuile);background:var(--blue-tuile);color:var(--blue-feuille-texte);font-family:inherit;cursor:pointer;transition:background var(--blue-d150),border-color var(--blue-d150),transform var(--blue-d150) var(--blue-courbe-accent)}
+  .blue-tuile:hover{background:var(--blue-tuile-survol)}
+  .blue-tuile:active{transform:scale(.96)}
+  .blue-tuile[aria-pressed="true"]{background:var(--blue-tuile-choisie);border-color:var(--blue-tuile-bord)}
+  .blue-tuile canvas{width:96%;height:auto;aspect-ratio:1}
+  .blue-mot{align-content:center;gap:8px;padding:6px;font-size:var(--blue-t12);font-weight:600;line-height:1.2;text-align:center}
+  .blue-mot svg{width:28px;height:28px;justify-self:center}
+  .blue-mot span{max-width:100%;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+  .blue-ecoute{background:transparent;border:2px solid var(--blue-tuile)}
+  .blue-regl-m{grid-column:1/-1;font-size:var(--blue-t12);color:var(--blue-feuille-doux)}
   .blue-regl-m:empty{display:none}
-  .blue-regl-n{font-size:var(--blue-t11);font-weight:600;line-height:1;letter-spacing:.02em;color:var(--blue-texte)}
-  .blue-regl-c{display:flex;flex-wrap:wrap;align-items:center;gap:8px}
-  .blue-regl-c:has(.blue-ton){gap:10px}
-  /* les pastilles (le propriétaire, 31/10/2026 : « un peu plus petit, avec un autre style ») : plates, et la couleur
-     choisie porte un point blanc au centre, sans anneau qui l'agrandit */
-  .blue-ton{position:relative;width:16px;height:16px;padding:0;border:0;border-radius:var(--blue-rond);background:var(--blue-ton);box-shadow:inset 0 0 0 1px rgba(255,255,255,.2);cursor:pointer;transition:transform var(--blue-d150) var(--blue-courbe-accent)}
-  .blue-ton:hover{transform:scale(1.15)}
-  .blue-ton[aria-pressed="true"]::after{content:"";position:absolute;inset:5px;border-radius:var(--blue-rond);background:#fff;box-shadow:0 0 2px rgba(0,0,0,.35)}
-  .blue-seg{height:26px;padding:0 10px;border:1px solid var(--blue-ligne);border-radius:var(--blue-rayon);background:var(--blue-fond);color:var(--blue-texte);font-family:inherit;font-size:var(--blue-t12);font-weight:500;line-height:1;cursor:pointer;transition:background var(--blue-d100),border-color var(--blue-d100),color var(--blue-d100)}
-  .blue-seg:hover{border-color:var(--blue-accent);color:var(--blue-texte-fort)}
-  .blue-seg[aria-pressed="true"]{background:var(--blue-accent);border-color:var(--blue-accent);color:var(--blue-sur-accent)}
-  .blue-regl-p{display:flex;justify-content:flex-end}
-  .blue-regl-p .blue-neuf{margin:0}
-  .blue-ile :is(.blue-ton,.blue-seg):focus-visible{outline:2px solid var(--blue-texte-fort);outline-offset:3px}
+  .blue-regl-p{flex:none;display:flex;justify-content:flex-end;padding:0 14px 12px}
+  .blue-regl-p .blue-neuf{margin:0;height:30px;padding:0 14px;border-radius:15px;background:var(--blue-tuile);color:var(--blue-feuille-texte);font-weight:600}
+  .blue-regl-p .blue-neuf:hover{background:var(--blue-tuile-survol)}
+  .blue-ile :is(.blue-onglet,.blue-tuile,.blue-histo button,.blue-regl-p .blue-neuf):focus-visible{outline:2px solid var(--blue-tuile-bord);outline-offset:2px}
   /* les barres de défilement (la discussion, la liste d'une carte) : un fil
      arrondi sur fond transparent, à peine visible au repos, qui s'éclaire
      quand le curseur est sur la zone, sans flèches. ::-webkit-scrollbar

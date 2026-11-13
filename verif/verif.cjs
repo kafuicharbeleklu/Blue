@@ -1665,7 +1665,9 @@ const chk = (c, lb, d) => { if (c) { ok++; console.log('  ✔ ' + lb); } else { 
     await perso.goto(BASE + 'demo/', { waitUntil: 'load' }); await perso.evaluate(() => { window.blue.etats.pinned = true; window.blue.ouvrir(); }); await perso.waitForTimeout(500);
     /* le bouton de l'en-tête ouvre le menu : la couleur, les pétales, l'annonce ; ni taille, ni forme, ni yeux, ni vous ou tu, ni langue
        (le propriétaire : « on ne modifie pas la taille », « retire forme, yeux », « retire le vous tu », « pas besoin de français anglais ») ;
-       les sons sont une icône de l'en-tête */
+       les sons sont une icône de l'en-tête. Le menu est à la manière de l'éditeur de Bitmoji (le propriétaire, 12/11/2026 : « on
+       devait s'inspirer du style de bouton de Snapchat pour éditer Blue ») : un onglet à icône par choix, une grille de vignettes
+       où Blue se voit dans chaque couleur, la choisie cerclée, Blue en grand sur un fond de studio */
     const menu = await perso.evaluate(async () => {
       const b = document.querySelector('#blueIle [data-r="reglages"]'); if (!b) return { bouton: false };
       b.click(); const i = window.blue.ile, ile = document.getElementById('blueIle');
@@ -1673,17 +1675,46 @@ const chk = (c, lb, d) => { if (c) { ok++; console.log('  ✔ ' + lb); } else { 
          en CI, les images sont rares et chacune n'avance les ressorts que de 50 ms ; l'île n'avait pas fini de s'ouvrir */
       [i.w, i.h, i.r, i.bx, i.by, i.bs].forEach(s => s.set(s.target));
       for (const t0 = performance.now(); performance.now() - t0 < 8000 && (parseFloat(ile.style.width) !== i.w.target || parseFloat(ile.style.height) !== i.h.target);) await new Promise(r => setTimeout(r, 30));
-      /* la ligne « Voix » dépend des voix du poste (vérifiée plus bas, D8) */
-      const lignes = [...document.querySelectorAll('#blueIle .blue-regl-l')].map(l => l.querySelector('[data-regle]').dataset.regle).filter(k => k !== 'voix');
-      return { bouton: true, vue: i.view, lignes, presses: [...document.querySelectorAll('#blueIle [data-regle]:not([data-regle="voix"])[aria-pressed="true"]')].map(x => x.dataset.val), retires: ['taille', 'forme', 'yeux', 'adresse', 'langue', 'sons'].filter(k => document.querySelector('#blueIle .blue-regl [data-regle="' + k + '"]')),
-        /* les pastilles : petites et plates ; la choisie a un point au centre (le propriétaire, 31/10/2026 : « un peu plus petit, avec un autre style ») */
-        ton: (() => { const t = document.querySelector('#blueIle .blue-ton'), c = document.querySelector('#blueIle .blue-ton[aria-pressed="true"]'), st = t && getComputedStyle(t); return st ? { w: st.width, image: st.backgroundImage, point: c ? getComputedStyle(c, '::after').content : 'none' } : null; })(),
-        /* quatre couleurs, dans le même ordre sur les deux lignes, et le noir pour les pétales (le propriétaire, 31/10/2026) */
-        tons: ['couleur', 'petales'].map(k => [...document.querySelectorAll('#blueIle .blue-ton[data-regle="' + k + '"]')].map(x => x.dataset.val).join()).join('|'),
+      /* les vignettes se dessinent une à une, par minuterie (jamais image par image) */
+      const toiles = () => [...document.querySelectorAll('#blueIle .blue-tuile canvas')];
+      for (const t0 = performance.now(); performance.now() - t0 < 8000 && (!toiles().length || toiles().some(c => !c.dataset.cle));) await new Promise(r => setTimeout(r, 50));
+      const peint = c => { try { const d = c.getContext('2d').getImageData(0, 0, c.width, c.height).data; let n = 0; for (let k = 3; k < d.length; k += 4) if (d[k] > 200) n++; return n; } catch (e) { return -1; } };
+      /* l'onglet « Voix » dépend des voix du poste (vérifié plus bas, D8) */
+      const onglets = [...document.querySelectorAll('#blueIle .blue-regl [role="tab"]')].filter(o => o.dataset.onglet !== 'voix');
+      const choisie = document.querySelector('#blueIle .blue-tuile[data-regle="couleur"][aria-pressed="true"]'), autre = document.querySelector('#blueIle .blue-tuile[data-regle="couleur"][aria-pressed="false"]');
+      const histo = [...document.querySelectorAll('#blueIle .blue-histo button')];
+      return { bouton: true, vue: i.view, onglets: onglets.map(o => o.dataset.onglet), icones: onglets.length > 0 && onglets.every(o => o.querySelector('svg') && o.getAttribute('aria-label')), choisi: onglets.filter(o => o.getAttribute('aria-selected') === 'true').map(o => o.dataset.onglet).join(),
+        planches: [...document.querySelectorAll('#blueIle .blue-planche')].filter(p => getComputedStyle(p).display !== 'none').map(p => p.dataset.planche).join(),
+        presses: [...document.querySelectorAll('#blueIle [data-regle]:not([data-regle="voix"])[aria-pressed="true"]')].map(x => x.dataset.val), retires: ['taille', 'forme', 'yeux', 'adresse', 'langue', 'sons'].filter(k => document.querySelector('#blueIle .blue-regl [data-regle="' + k + '"]')),
+        /* quatre couleurs, dans le même ordre sur les deux planches, et le noir pour les pétales (le propriétaire, 31/10/2026) */
+        tons: ['couleur', 'petales'].map(k => [...document.querySelectorAll('#blueIle .blue-tuile[data-regle="' + k + '"]')].map(x => x.dataset.val).join()).join('|'),
+        vignettes: toiles().map(peint), bord: choisie && autre ? { choisie: getComputedStyle(choisie).borderTopColor, autre: getComputedStyle(autre).borderTopColor } : null,
+        studio: (() => { const st = document.querySelector('#blueIle .blue-studio'), bot = document.querySelector('#blueIle .blue-bot'); if (!st || !bot) return null; const S = st.getBoundingClientRect(), B = bot.getBoundingClientRect(); return { dedans: B.left + B.width / 2 > S.left && B.left + B.width / 2 < S.right && B.top + B.height / 2 > S.top && B.top + B.height / 2 < S.bottom, fond: getComputedStyle(st).backgroundImage !== 'none' }; })(),
+        histo: histo.map(x => x.disabled).join(),
         /* « Par défaut » en bas du panneau, sous les choix (le propriétaire, 31/10/2026 : « le bouton par défaut en bas ») */
-        bas: (() => { const p = document.querySelector('#blueIle .blue-regl'), n = document.querySelector('#blueIle [data-act="parDefaut"]'), l = [...document.querySelectorAll('#blueIle .blue-regl-l')].pop(); if (!p || !n || !l) return null; const P = p.getBoundingClientRect(), N = n.getBoundingClientRect(), L = l.getBoundingClientRect(); return { fond: Math.round(P.bottom - N.bottom), ecart: Math.round(N.top - L.bottom) }; })() };
+        bas: (() => { const p = document.querySelector('#blueIle .blue-regl'), n = document.querySelector('#blueIle [data-act="parDefaut"]'), l = document.querySelector('#blueIle .blue-planche:not([hidden])'); if (!p || !n || !l) return null; const P = p.getBoundingClientRect(), N = n.getBoundingClientRect(), L = l.getBoundingClientRect(); return { fond: Math.round(P.bottom - N.bottom), sous: N.top >= L.bottom - 1 }; })() };
     });
-    chk(menu.bouton && menu.vue === 'reglages' && menu.lignes.join() === 'couleur,petales,annonce' && menu.presses.join() === 'bleu,jaune,carillon' && menu.tons === 'bleu,jaune,rouge,vert|bleu,jaune,rouge,vert,noir' && !menu.retires.length && menu.ton && menu.ton.w === '16px' && menu.ton.image === 'none' && menu.ton.point !== 'none' && menu.bas && menu.bas.fond >= 0 && menu.bas.fond <= 16 && menu.bas.ecart >= 24, 'le bouton « Personnaliser » ouvre ses choix : couleur, pétales, annonce (ni taille, ni forme, ni yeux, ni vous ou tu, ni langue ; l\'accessoire seulement en saison), en petites pastilles plates, la choisie marquée d\'un point (bleu, jaune, rouge, vert, et le noir pour les pétales), et « Par défaut » en bas du panneau', menu);
+    chk(menu.bouton && menu.vue === 'reglages' && menu.onglets.join() === 'couleur,petales,annonce' && menu.icones && menu.choisi === 'couleur' && menu.planches === 'couleur' && menu.presses.join() === 'bleu,jaune,carillon' && menu.tons === 'bleu,jaune,rouge,vert|bleu,jaune,rouge,vert,noir' && !menu.retires.length
+      && menu.vignettes.length === 9 && menu.vignettes.every(n => n > 400) && menu.bord && menu.bord.choisie !== menu.bord.autre && menu.studio && menu.studio.dedans && menu.studio.fond && menu.histo === 'true,true' && menu.bas && menu.bas.fond >= 0 && menu.bas.fond <= 16 && menu.bas.sous,
+      'le bouton « Personnaliser » ouvre ses choix à la manière de Bitmoji : un onglet à icône par choix (couleur, pétales, annonce ; ni taille, ni forme, ni yeux, ni vous ou tu, ni langue), une grille de vignettes où Blue se voit dans chaque couleur (bleu, jaune, rouge, vert, et le noir pour les pétales), la choisie cerclée, Blue en grand sur son fond de studio, et « Par défaut » en bas du panneau', menu);
+    /* les onglets changent de planche, à la souris et au clavier ; « revenir » et « refaire » rejouent les choix faits depuis l'ouverture du menu */
+    const menuGestes = await perso.evaluate(() => {
+      const q = s => document.querySelector('#blueIle ' + s), reg = () => window.blue.reglages(), vue = () => [...document.querySelectorAll('#blueIle .blue-planche')].filter(p => getComputedStyle(p).display !== 'none').map(p => p.dataset.planche).join();
+      const histo = () => [...document.querySelectorAll('#blueIle .blue-histo button')].map(x => x.disabled).join(), out = {};
+      q('[data-onglet="petales"]').click(); out.petales = vue();
+      q('[data-onglet="petales"]').dispatchEvent(new KeyboardEvent('keydown', { key: 'ArrowRight', bubbles: true })); out.fleche = vue() + ':' + (document.activeElement && document.activeElement.dataset.onglet);
+      q('[data-onglet="couleur"]').click(); out.retour = vue();
+      q('[data-regle="couleur"][data-val="rouge"]').click(); out.rouge = reg().couleur + ' ' + histo();
+      q('[data-regle="petales"][data-val="noir"]').click(); out.noir = reg().petales;
+      q('[data-act="reglPrec"]').click(); out.prec1 = reg().couleur + ',' + reg().petales + ' ' + histo();
+      q('[data-act="reglPrec"]').click(); out.prec2 = reg().couleur + ',' + reg().petales + ' ' + histo();
+      q('[data-act="reglSuiv"]').click(); out.suiv = reg().couleur + ',' + reg().petales + ' ' + histo();
+      q('[data-act="parDefaut"]').click(); out.defaut = reg().couleur + ',' + reg().petales + ' ' + histo();
+      out.presses = [...document.querySelectorAll('#blueIle .blue-tuile[aria-pressed="true"]:not([data-regle="voix"])')].map(x => x.dataset.val).join();
+      return out;
+    }).catch(e => ({ erreur: String(e && e.message).slice(0, 160) }));
+    chk(menuGestes.petales === 'petales' && menuGestes.fleche === 'annonce:annonce' && menuGestes.retour === 'couleur' && menuGestes.rouge === 'rouge false,true' && menuGestes.noir === 'noir' && menuGestes.prec1 === 'rouge,jaune false,false' && menuGestes.prec2 === 'bleu,jaune true,false' && menuGestes.suiv === 'rouge,jaune false,false' && menuGestes.defaut === 'bleu,jaune false,true' && menuGestes.presses === 'bleu,jaune,carillon',
+      'les onglets changent de planche (au clic, aux flèches du clavier) ; « revenir » et « refaire » rejouent les choix faits dans le menu, un nouveau choix efface ce qui était à refaire', menuGestes);
     /* dessiné grand, d'un coup, dans une pose figée (ni clignement, ni rebond, ni souffle, ni nageoire qui bat) :
        chaque mesure ne diffère que par le choix (un clignement attrapé pendant une mesure faussait la forme des yeux) */
     const mesurer = () => perso.evaluate(() => {
@@ -1729,10 +1760,12 @@ const chk = (c, lb, d) => { if (c) { ok++; console.log('  ✔ ' + lb); } else { 
       const fenetres = { jaune: [50, 108], rouge: [8, 48], vert: [122, 172] }, out = {};
       for (const c in fenetres) {
         const r = window.blue.regler({ couleur: c, petales: c }); if (!r || r.couleur !== c || r.petales !== c) { out[c] = null; continue; }
-        const d = dessin(), [lo, hi] = fenetres[c]; let dans = 0, hors = 0, L = [];
+        const d = dessin(), [lo, hi] = fenetres[c]; let dans = 0, hors = 0, L = []; const T = [];
         for (let k = 0; k < d.length; k += 4) { if (d[k + 3] < 230) continue; const o = lab(d[k], d[k + 1], d[k + 2]), C = Math.hypot(o[1], o[2]); if (C < .05) continue; const h = (Math.atan2(o[2], o[1]) * 180 / Math.PI + 360) % 360;
-          if (h > 235 && h < 285) continue; if (h >= lo && h <= hi) { dans++; L.push(o[0]); } else hors++; }
-        L.sort((a, b) => a - b); out[c] = { part: +(dans / Math.max(1, dans + hors)).toFixed(3), clarte: +(L[L.length >> 1] || 0).toFixed(3) };
+          if (h > 235 && h < 285) continue; if (h >= lo && h <= hi) { dans++; L.push(o[0]); T.push([o[0], C]); } else hors++; }
+        /* le teint de ses tons clairs (son voile, ses reflets) : la saturation médiane des pixels entre 60 et 95 % de sa clarté */
+        T.sort((a, b) => a[0] - b[0]); const clairs = T.slice(Math.floor(T.length * .6), Math.floor(T.length * .95)).map(x => x[1]).sort((a, b) => a - b);
+        L.sort((a, b) => a - b); out[c] = { part: +(dans / Math.max(1, dans + hors)).toFixed(3), clarte: +(L[L.length >> 1] || 0).toFixed(3), voile: +(clairs[clairs.length >> 1] || 0).toFixed(3) };
       }
       /* le noir : des pixels sombres et neutres, absents avec les pétales jaunes */
       const noirs = p => { window.blue.regler({ couleur: 'bleu', petales: p }); const d = dessin(); let n = 0; for (let k = 0; k < d.length; k += 4) { if (d[k + 3] < 230) continue; const o = lab(d[k], d[k + 1], d[k + 2]); if (o[0] < .45 && Math.hypot(o[1], o[2]) < .03) n++; } return n; };
@@ -1741,6 +1774,10 @@ const chk = (c, lb, d) => { if (c) { ok++; console.log('  ✔ ' + lb); } else { 
       return out;
     });
     chk(familles.jaune && familles.rouge && familles.vert && ['jaune', 'rouge', 'vert'].every(c => familles[c].part >= .95) && familles.jaune.clarte >= .8 && familles.noir.noir > 2000 && familles.noir.jaune < 200, 'chaque couleur reste dans sa famille, sans reflets irisés (95 % de ses pixels colorés, hors ses iris), le jaune est clair (pas olive), et les pétales noirs sont d\'un noir neutre', familles);
+    /* le propriétaire, 12/11/2026 : « les autres couleurs à part le bleu ne sont pas réussies, elles donnent l'air d'un verre
+       transparent ou d'une huile » : leur voile et leurs reflets étaient pâles, délavés (une saturation de 0,13 à 0,15) ; ils sont
+       d'une teinte franche, qui glisse vers le citron, le corail, le vert tendre (0,17 à 0,20) */
+    chk(['jaune', 'rouge', 'vert'].every(c => familles[c] && familles[c].voile >= .165), 'le bon teint : le voile et les reflets du jaune, du rouge et du vert sont d\'une couleur franche, plus délavés', { jaune: familles.jaune && familles.jaune.voile, rouge: familles.rouge && familles.rouge.voile, vert: familles.vert && familles.vert.voile });
     await choisir('petales', 'noir');
     /* le choix reste sur le poste : après un rechargement, il est là, et le menu le montre */
     await perso.reload({ waitUntil: 'load' }); await perso.evaluate(() => { window.blue.etats.pinned = true; window.blue.ouvrir(); }); await perso.waitForTimeout(400);

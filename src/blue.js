@@ -116,6 +116,7 @@
     personnaliser: 'Personnaliser {nom}',
     parDefaut: 'Par défaut',
     ecouter: 'Écouter',
+    reglPrec: 'Revenir au choix d\'avant', reglSuiv: 'Refaire ce choix',
     voixEssai: 'Je lirai mes réponses à voix haute.',
     sonsActiver: 'Activer les sons',
     sonsCouper: 'Couper les sons',
@@ -287,17 +288,21 @@
      réduite une fois, avec le meilleur lissage, à l'échelle utile `q` (une
      puissance de deux au-dessus de 1,5 fois la taille affichée), et refaite
      seulement quand cette échelle change. */
-  const REDUITES = new Map();
+  /* les vignettes de Personnaliser (`APERCU`) ont leurs propres copies : dessinées petites et dans une autre couleur,
+     elles chasseraient à chaque fois celles du Blue qu'on voit, qui les referait à l'image suivante */
+  const REDUITES = new Map(), REDUITES_V = new Map();
   function reduite(im, q, d) {
-    d = d || 0; const r = REDUITES.get(im); if (r && r.q === q && r.d === d) return r.c;
+    const M = APERCU ? REDUITES_V : REDUITES;
+    d = d || 0; const r = M.get(im); if (r && r.q === q && r.d === d) return r.c;
     const c = copie(im, Math.max(1, Math.round(CADRE.sw * q)), Math.max(1, Math.round(CADRE.sh * q)), d, CADRE);
-    REDUITES.set(im, { q: q, d: d, c: c }); return c;
+    M.set(im, { q: q, d: d, c: c }); return c;
   }
   /* une petite couche (un œil, un sourcil), teintée à sa taille */
-  const TEINTEES = new Map();
+  const TEINTEES = new Map(), TEINTEES_V = new Map();
   function teinte(im, d) {
-    if (!d) return im; const r = TEINTEES.get(im); if (r && r.d === d) return r.c;
-    const c = copie(im, im.naturalWidth, im.naturalHeight, d); TEINTEES.set(im, { d: d, c: c }); return c;
+    const M = APERCU ? TEINTEES_V : TEINTEES;
+    if (!d) return im; const r = M.get(im); if (r && r.d === d) return r.c;
+    const c = copie(im, im.naturalWidth, im.naturalHeight, d); M.set(im, { d: d, c: c }); return c;
   }
   /* La couleur (Personnaliser, D3). Le propriétaire, 31/10/2026 : « mets juste le bleu, jaune, rouge, vert, mais
      avec les bonnes nuances et bon teint ; ceux-là sont trop comme du vert ou de l'huile ». Tourner chaque pixel
@@ -404,7 +409,7 @@
 
   /* ---- core/layout : les dimensions de l'île ---- */
   const L = { NOTCH_W: 184, NOTCH_H: 46, COMPACT_W: 328, EXPANDED_W: 640, EXPANDED_H: 480, ROUNDED: 14, EXPANDED_CORNER: 22, BOT_OVERHANG: 40, BOT_SIDE: 24, HIT: 14 };
-  const VIEWS = { overview: { h: 160, cx: 68, d: 58 }, prompt: { h: 160, cx: 52, d: 44 }, upload: { h: 176, cx: 128, cy: 100, d: 84 }, uploading: { h: 176, cx: 46, cy: 103, d: 20 }, choose: { h: 176, cx: 60, cy: 101, d: 52 }, finished: { h: 160, cx: 62, d: 58 }, confused: { h: 160, cx: 76, d: 66 }, note: { h: 160, cx: 60, d: 50 }, greeting: { h: 150, cx: 320, cy: 90, d: 0 }, reglages: { h: 480, cx: 98, d: 110 } };
+  const VIEWS = { overview: { h: 160, cx: 68, d: 58 }, prompt: { h: 160, cx: 52, d: 44 }, upload: { h: 176, cx: 128, cy: 100, d: 84 }, uploading: { h: 176, cx: 46, cy: 103, d: 20 }, choose: { h: 176, cx: 60, cy: 101, d: 52 }, finished: { h: 160, cx: 62, d: 58 }, confused: { h: 160, cx: 76, d: 66 }, note: { h: 160, cx: 60, d: 50 }, greeting: { h: 150, cx: 320, cy: 90, d: 0 }, reglages: { h: 480, cx: 122, d: 124 } };
   /* la discussion, pour la retrouver sur l'écran suivant */
   const JOURNAL = [];
   /* cachée, l'île garde une lèvre au bord haut : elle dit où Blue sort
@@ -445,9 +450,9 @@
   const REF_PETALES = [[0, .1], [.6, .11], [.8, .16], [.87, .17], [.93, .16], [.97, .1], [1, .02]];
   const GAMMES = {
     corps: {
-      jaune: { ref: REF_CORPS, filtre: 'sepia(1) saturate(3.3) hue-rotate(-6deg) brightness(2.8) contrast(.9)', pts: [[.2, .66, .15, 62], [.3, .74, .16, 72], [.38, .81, .165, 82], [.45, .865, .17, 90], [.55, .9, .165, 95], [.68, .93, .14, 99], [.82, .96, .09, 101], [.92, .98, .05, 102], [1, 1, 0, 102]] },
-      rouge: { ref: REF_CORPS, filtre: 'saturate(1.33) hue-rotate(143deg) brightness(1.09) contrast(.96)', pts: [[.2, .36, .13, 22], [.3, .45, .17, 24], [.38, .52, .195, 26], [.45, .58, .21, 27], [.55, .64, .21, 29], [.68, .72, .17, 31], [.82, .83, .1, 30], [.92, .92, .05, 28], [1, 1, 0, 28]] },
-      vert: { ref: REF_CORPS, filtre: 'sepia(.25) saturate(1.85) hue-rotate(-91deg) brightness(1.4) contrast(.71)', pts: [[.2, .39, .095, 157], [.3, .485, .125, 153], [.38, .565, .155, 149], [.45, .635, .175, 146], [.55, .705, .183, 144], [.68, .79, .16, 144], [.82, .875, .11, 146], [.92, .935, .06, 148], [1, 1, 0, 148]] }
+      jaune: { ref: REF_CORPS, filtre: 'sepia(1) saturate(3.3) hue-rotate(-6deg) brightness(2.8) contrast(.9)', pts: [[.2, .55, .13, 58], [.3, .68, .16, 66], [.38, .78, .175, 76], [.45, .84, .18, 84], [.55, .875, .185, 92], [.68, .9, .185, 98], [.8, .935, .15, 102], [.9, .97, .08, 104], [1, 1, 0, 104]] },
+      rouge: { ref: REF_CORPS, filtre: 'saturate(1.33) hue-rotate(143deg) brightness(1.09) contrast(.96)', pts: [[.2, .32, .12, 20], [.3, .42, .165, 23], [.38, .5, .195, 25], [.45, .57, .215, 27], [.55, .64, .22, 30], [.68, .7, .2, 36], [.8, .78, .16, 42], [.9, .88, .09, 45], [1, 1, 0, 45]] },
+      vert: { ref: REF_CORPS, filtre: 'sepia(.25) saturate(1.85) hue-rotate(-91deg) brightness(1.4) contrast(.71)', pts: [[.2, .36, .09, 155], [.3, .46, .125, 152], [.38, .55, .155, 149], [.45, .62, .175, 146], [.55, .7, .19, 143], [.68, .78, .2, 138], [.8, .85, .18, 132], [.9, .92, .1, 128], [1, 1, 0, 128]] }
     },
     petales: {
       bleu: { ref: REF_PETALES, filtre: 'saturate(1.58) hue-rotate(179deg) brightness(.73) contrast(1.6)', pts: [[.5, .38, .14, 264], [.7, .52, .18, 262], [.83, .62, .19, 258], [.87, .67, .185, 255], [.92, .74, .16, 250], [.96, .84, .1, 240], [1, 1, 0, 240]] },
@@ -471,8 +476,8 @@
     voix: { muette: 0, haute: 1 },
     accessoire: { porte: 1, enleve: 0 }
   };
-  /* les couleurs des pastilles : le ton moyen de la peau et des pétales de l'image, dans la gamme choisie */
-  const PASTILLES = { couleur: '44,85,196', petales: '250,207,47' };
+  /* les réglages qui se voient sur lui : leurs vignettes le montrent dans chaque choix */
+  const PASTILLES = { couleur: true, petales: true };
   const PERSO = C.personnaliser !== false, FIXE = PERSO && C.personnaliser && typeof C.personnaliser === 'object' ? C.personnaliser : {};
   const choixPermis = (k, v) => !!CHOIX[k] && typeof v === 'string' && Object.prototype.hasOwnProperty.call(CHOIX[k], v);
   const REG_DEFAUT = { couleur: 'bleu', petales: 'jaune', sons: 'coupes', annonce: 'carillon', voix: 'muette', accessoire: 'porte' }, REG = Object.assign({}, REG_DEFAUT);
@@ -480,7 +485,9 @@
   for (const k in REG) if (choixPermis(k, FIXE[k])) REG[k] = FIXE[k];
   /* ce que la personne peut encore choisir : ni menu fermé, ni valeur fixée par l'hôte */
   const libre = k => PERSO && !choixPermis(k, FIXE[k]);
-  const teinteCorps = () => CHOIX.couleur[REG.couleur] || 0, teintePetales = () => CHOIX.petales[REG.petales] || 0;
+  /* `APERCU` : le choix d'une vignette de Personnaliser, posé le temps de la dessiner */
+  let APERCU = null;
+  const teinteCorps = () => APERCU ? APERCU.couleur : CHOIX.couleur[REG.couleur] || 0, teintePetales = () => APERCU ? APERCU.petales : CHOIX.petales[REG.petales] || 0;
 
   /* ---- les sons (D4) ----
      De petits sons faits par le navigateur (Web Audio), sans aucun fichier :
@@ -633,6 +640,24 @@
   const CURSEURS = '<svg width="12" height="12" viewBox="0 0 12 12" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" aria-hidden="true"><path d="M1.5 3.5h9M1.5 8.5h9"/><circle cx="4.2" cy="3.5" r="1.8" fill="currentColor" stroke="none"/><circle cx="7.8" cy="8.5" r="1.8" fill="currentColor" stroke="none"/></svg>';
   /* les sons (D4) : un haut-parleur, avec ses ondes quand ils sont activés, barré quand ils sont coupés */
   const HP = '<path d="M1.6 4.4h2.1L6.6 2v8L3.7 7.6H1.6z" fill="currentColor" stroke="none"/>';
+  /* les icônes de Personnaliser : ses onglets, ses vignettes sans image, revenir et refaire */
+  const SVG = (d, plein) => '<svg viewBox="0 0 24 24" fill="' + (plein ? 'currentColor' : 'none') + '" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">' + d + '</svg>';
+  const ICONES = {
+    couleur: SVG('<path d="M12 3.2c3.3 4 5.8 7.2 5.8 10.4a5.8 5.8 0 0 1-11.6 0c0-3.2 2.5-6.4 5.8-10.4z"/>', true),
+    petales: SVG('<path d="M12 19.5C7.2 17.6 4.6 11.8 6.6 6.4c3.8 1 6.2 6 5.4 13.1z"/><path d="M12 19.5c-.6-6.4 1.8-11.6 6.2-14 2 5.2-.6 11.4-6.2 14z"/>'),
+    annonce: SVG('<path d="M6.2 16.4V11a5.8 5.8 0 0 1 11.6 0v5.4l1.6 2H4.6z"/><path d="M10 20.6a2.1 2.1 0 0 0 4 0"/>'),
+    voix: SVG('<path d="M4.5 9.6h3l4.2-3.4v11.6l-4.2-3.4h-3z"/><path d="M15.4 9a4.2 4.2 0 0 1 0 6M17.9 6.6a7.6 7.6 0 0 1 0 10.8"/>'),
+    accessoire: SVG('<path d="M3.5 17.6h17"/><path d="M6.8 17.6c0-5.6 2-9.4 5.2-9.4s5.2 3.8 5.2 9.4"/><path d="M7.4 14.2h9.2"/>'),
+    carillon: SVG('<path d="M6.2 16.4V11a5.8 5.8 0 0 1 11.6 0v5.4l1.6 2H4.6z"/><path d="M10 20.6a2.1 2.1 0 0 0 4 0"/>'),
+    fichier: SVG('<path d="M9 17.5V6.2l9-1.7v11.2"/><circle cx="6.8" cy="17.6" r="2.2"/><circle cx="15.8" cy="15.8" r="2.2"/>'),
+    ecouter: SVG('<path d="M8.5 6.5v11l9-5.5z"/>', true),
+    muette: SVG('<path d="M4.5 9.6h3l4.2-3.4v11.6l-4.2-3.4h-3z"/><path d="M15.6 9.6l4.4 4.8M20 9.6l-4.4 4.8"/>'),
+    haute: SVG('<path d="M4.5 9.6h3l4.2-3.4v11.6l-4.2-3.4h-3z"/><path d="M15.4 9a4.2 4.2 0 0 1 0 6M17.9 6.6a7.6 7.6 0 0 1 0 10.8"/>'),
+    porte: SVG('<path d="M3.5 17.6h17"/><path d="M6.8 17.6c0-5.6 2-9.4 5.2-9.4s5.2 3.8 5.2 9.4"/><path d="M7.4 14.2h9.2"/>'),
+    enleve: SVG('<path d="M3.5 17.6h17"/><path d="M6.8 17.6c0-5.6 2-9.4 5.2-9.4s5.2 3.8 5.2 9.4"/><path d="M5 5l14 14"/>'),
+    prec: SVG('<path d="M9 7.5 5 11.5l4 4"/><path d="M5.5 11.5h8.2a4.8 4.8 0 0 1 0 9.6H11"/>'),
+    suiv: SVG('<path d="M15 7.5l4 4-4 4"/><path d="M18.5 11.5h-8.2a4.8 4.8 0 0 0 0 9.6H13"/>')
+  };
   const HP_ACTIF = '<svg width="12" height="12" viewBox="0 0 12 12" fill="none" stroke="currentColor" stroke-width="1.4" stroke-linecap="round" aria-hidden="true">' + HP + '<path d="M8.4 4.3a2.4 2.4 0 0 1 0 3.4M9.9 2.8a4.5 4.5 0 0 1 0 6.4"/></svg>';
   const HP_COUPE = '<svg width="12" height="12" viewBox="0 0 12 12" fill="none" stroke="currentColor" stroke-width="1.4" stroke-linecap="round" aria-hidden="true">' + HP + '<path d="M8.4 4.4l2.8 3.2M11.2 4.4 8.4 7.6"/></svg>';
   const MENU_PERSO = Object.keys(CHOIX).filter(k => k !== 'sons').some(libre);
@@ -651,8 +676,10 @@
     + '<div class="blue-v" data-v="finished"><div class="blue-card blue-vert"><div class="blue-hd">' + E(T.termine) + '</div><div class="blue-title" data-r="finTitle"></div><div class="blue-row"><button type="button" class="blue-btn blue-sec" data-act="ok">' + E(T.ok) + '</button></div></div></div>'
     + '<div class="blue-v" data-v="confused"><div class="blue-card blue-rose"><div class="blue-title">' + E(T.tropDeCoups) + '</div><div class="blue-sub">' + E(T.reviens) + '</div></div></div>'
     + '<div class="blue-v" data-v="note"><div class="blue-card blue-note"><div class="blue-title" data-r="noteTxt"></div></div></div>'
-    /* Personnaliser (D3) : Blue en grand à gauche, qui change sous les yeux de la personne ; les choix à droite */
-    + '<div class="blue-v" data-v="reglages"><div class="blue-regl" data-r="regl" role="group" aria-label="' + E(T.personnaliser) + '"></div></div>'
+    /* Personnaliser (D3), à la manière de l'éditeur de Bitmoji (le propriétaire, 12/11/2026) : Blue en grand à gauche, sur
+       un fond de studio, qui change sous les yeux de la personne, avec « revenir » et « refaire » ; à droite, une feuille
+       claire, des onglets à icônes et une grille de vignettes où chaque choix se voit sur lui */
+    + '<div class="blue-v" data-v="reglages"><div class="blue-studio" aria-hidden="true"></div><div class="blue-histo" data-r="histo"><button type="button" data-act="reglPrec" aria-label="' + E(T.reglPrec) + '" title="' + E(T.reglPrec) + '">' + ICONES.prec + '</button><button type="button" data-act="reglSuiv" aria-label="' + E(T.reglSuiv) + '" title="' + E(T.reglSuiv) + '">' + ICONES.suiv + '</button></div><div class="blue-regl" data-r="regl" role="group" aria-label="' + E(T.personnaliser) + '"></div></div>'
     + '</div><div class="blue-count" data-r="count"></div></div>'
     + '<canvas class="blue-bot" data-r="bot" aria-hidden="true"></canvas>'
     /* ce que Blue dit, annoncé une fois, entier, aux lecteurs d'écran : le fil, lui, s'écrit mot à mot */
@@ -1300,7 +1327,7 @@
       ctx.restore();
     }
     draw() {
-      const c = this.c, ctx = this.ctx, dpr = devicePixelRatio || 1, W = c.clientWidth, H = c.clientHeight; if (!W || !H) return;
+      const c = this.c, ctx = this.ctx, dpr = devicePixelRatio || 1, W = this.horsPage ? this.horsPage.w : c.clientWidth, H = this.horsPage ? this.horsPage.h : c.clientHeight; if (!W || !H) return;
       if (c.width !== Math.round(W * dpr) || c.height !== Math.round(H * dpr)) { c.width = Math.round(W * dpr); c.height = Math.round(H * dpr); }
       ctx.setTransform(dpr, 0, 0, dpr, 0, 0); ctx.clearRect(0, 0, W, H);
       /* le canevas garde 40 px de marge au-dessus du corps (BOT_OVERHANG) */
@@ -1610,23 +1637,39 @@
     R.pills.hidden = !R.pills.children.length;
   }
   /* ---- Personnaliser (D3) ----
-     Une ligne par choix que la personne peut faire ; une pastille montre la
-     couleur qu'elle donne, prise dans la gamme depuis les couleurs de l'image. */
-  let SON_ENTREE = null, SON_MOT = null;
+     À la manière de l'éditeur de Bitmoji : un onglet à icône par choix que la
+     personne peut faire, et pour chacun une grille de vignettes ; la couleur et
+     les pétales se voient sur Blue lui-même, dessiné petit dans chaque choix. */
+  let SON_ENTREE = null, SON_MOT = null, ONGLET = null;
+  /* revenir et refaire : les choix faits dans le menu depuis son ouverture */
+  const HISTO = { pile: [], i: -1 };
+  /* (les sons n'y sont pas : ils se règlent par l'icône de l'en-tête) */
+  const etatReglages = () => { const k = {}; Object.keys(CHOIX).forEach(c => { if (c !== 'sons') k[c] = REG[c]; }); return k; };
+  const histoNote = () => { HISTO.pile = HISTO.pile.slice(0, HISTO.i + 1); HISTO.pile.push(etatReglages()); HISTO.i = HISTO.pile.length - 1; };
+  /* un choix fait dans le menu : noté pour « revenir » et « refaire », s'il change quelque chose */
+  function choisirReglage(o, entendre) {
+    if (!HISTO.pile.length) histoNote();
+    const avant = JSON.stringify(etatReglages()); regler(o, entendre);
+    if (JSON.stringify(etatReglages()) !== avant) histoNote();
+    marquerReglages();
+  }
+  /* le menu s'ouvre : on ne revient pas sur les choix d'une autre fois, et les vignettes se dessinent */
+  function ouvrirReglages() { HISTO.pile = []; HISTO.i = -1; marquerReglages(); }
   function construireReglages() {
-    /* l'accessoire n'a sa ligne que pendant sa saison */
-    const lignes = Object.keys(CHOIX).filter(libre).filter(k => k !== 'accessoire' || accessoireDuJour()).filter(k => k !== 'sons' && (k !== 'voix' || voixLocale())).map(k => {
-      const n = T.reglage[k] || k, nom = v => E(T.reglage[v] || v);
-      let btns = Object.keys(CHOIX[k]).map(v => PASTILLES[k]
-        ? '<button type="button" class="blue-ton" data-regle="' + k + '" data-val="' + v + '" aria-label="' + nom(v) + '" title="' + nom(v) + '"></button>'
-        : '<button type="button" class="blue-seg" data-regle="' + k + '" data-val="' + v + '">' + nom(v) + '</button>').join('');
+    /* l'accessoire n'a son onglet que pendant sa saison */
+    const cles = Object.keys(CHOIX).filter(libre).filter(k => k !== 'accessoire' || accessoireDuJour()).filter(k => k !== 'sons' && (k !== 'voix' || voixLocale()));
+    if (cles.indexOf(ONGLET) < 0) ONGLET = cles[0] || null;
+    const nom = v => E(T.reglage[v] || v);
+    const onglets = cles.map(k => '<button type="button" role="tab" class="blue-onglet" data-onglet="' + k + '" aria-selected="' + (k === ONGLET) + '" tabindex="' + (k === ONGLET ? 0 : -1) + '" aria-label="' + nom(k) + '" title="' + nom(k) + '">' + (ICONES[k] || nom(k)) + '</button>').join('');
+    const planches = cles.map(k => {
+      let tuiles = Object.keys(CHOIX[k]).map(v => PASTILLES[k]
+        ? '<button type="button" class="blue-tuile" data-regle="' + k + '" data-val="' + v + '" aria-label="' + nom(v) + '" title="' + nom(v) + '"><canvas aria-hidden="true"></canvas></button>'
+        : '<button type="button" class="blue-tuile blue-mot" data-regle="' + k + '" data-val="' + v + '">' + (ICONES[v] || '') + '<span>' + nom(v) + '</span></button>').join('');
       /* l'annonce : « Écouter », et le fichier de la personne (lu sur le poste, jamais envoyé) */
-      if (k === 'annonce') btns += '<button type="button" class="blue-seg blue-ecoute" data-act="ecouter">' + E(T.ecouter) + '</button><input type="file" accept="audio/*" hidden data-son="entree"><span class="blue-regl-m" data-son="mot" aria-live="polite"></span>';
-      return '<div class="blue-regl-l" role="group" aria-label="' + E(n) + '"><span class="blue-regl-n" aria-hidden="true">' + E(n) + '</span><div class="blue-regl-c">' + btns + '</div></div>';
+      if (k === 'annonce') tuiles += '<button type="button" class="blue-tuile blue-mot blue-ecoute" data-act="ecouter">' + ICONES.ecouter + '<span>' + E(T.ecouter) + '</span></button><input type="file" accept="audio/*" hidden data-son="entree"><span class="blue-regl-m" data-son="mot" aria-live="polite"></span>';
+      return '<div class="blue-planche" role="tabpanel" data-planche="' + k + '" aria-label="' + nom(k) + '"' + (k === ONGLET ? '' : ' hidden') + '>' + tuiles + '</div>';
     });
-    R.regl.innerHTML = lignes.join('') + (lignes.length ? '<div class="blue-regl-p"><button type="button" class="blue-neuf" data-act="parDefaut">' + E(T.parDefaut) + '</button></div>' : '');
-    /* les couleurs passent par le CSSOM : une page à la politique de styles stricte n'accepte pas d'attribut style écrit */
-    R.regl.querySelectorAll('.blue-ton').forEach(b => { b.style.setProperty('--blue-ton', 'rgb(' + teinteRVB(PASTILLES[b.dataset.regle], CHOIX[b.dataset.regle][b.dataset.val]) + ')'); });
+    R.regl.innerHTML = cles.length ? '<div class="blue-onglets" role="tablist">' + onglets + '</div>' + planches.join('') + '<div class="blue-regl-p"><button type="button" class="blue-neuf" data-act="parDefaut">' + E(T.parDefaut) + '</button></div>' : '';
     SON_ENTREE = R.regl.querySelector('[data-son="entree"]'); SON_MOT = R.regl.querySelector('[data-son="mot"]');
     /* le fichier choisi : un son de 400 Ko au plus, gardé dans le navigateur du poste */
     if (SON_ENTREE) SON_ENTREE.addEventListener('change', () => {
@@ -1637,11 +1680,41 @@
       lr.onload = () => {
         try { localStorage.setItem(cleSon(), JSON.stringify({ nom: f.name, data: String(lr.result) })); } catch (e) { SON_MOT.textContent = T.sonLourd; return; }
         SON_PERSO = null; SON_MOT.textContent = ''; marquerReglages();
-        if (REG.annonce !== 'fichier') regler({ annonce: 'fichier' }, true); else sonner(true);
+        if (REG.annonce !== 'fichier') choisirReglage({ annonce: 'fichier' }, true); else sonner(true);
       };
       lr.readAsDataURL(f);
     });
     marquerReglages();
+  }
+  function choisirOnglet(k, focus) {
+    if (!R.regl.querySelector('[data-onglet="' + k + '"]')) return; ONGLET = k;
+    R.regl.querySelectorAll('[data-onglet]').forEach(b => { const oui = b.dataset.onglet === k; b.setAttribute('aria-selected', oui ? 'true' : 'false'); b.tabIndex = oui ? 0 : -1; if (oui && focus) b.focus(); });
+    R.regl.querySelectorAll('[data-planche]').forEach(p => { p.hidden = p.dataset.planche !== k; });
+    vignettes();
+  }
+  /* les vignettes : Blue dessiné petit dans chaque couleur (et, pour les pétales, dans sa couleur du moment), par un
+     second moteur hors de la page, une à la fois pour ne pas figer l'île ; gardées tant que la page vit */
+  const VIGNETTES = new Map();
+  let VIG = null, vigT = 0;
+  function vignette(k, v) {
+    const cle = k === 'petales' ? REG.couleur + '|' + v : v + '|' + REG.petales;
+    if (VIGNETTES.has(cle)) return VIGNETTES.get(cle);
+    if (!VIG) { VIG = new Blue(document.createElement('canvas')); VIG.horsPage = { w: 136, h: 136 }; VIG.size = 100; VIG.nextBlink = Infinity; }
+    APERCU = { couleur: CHOIX.couleur[k === 'couleur' ? v : REG.couleur] || 0, petales: CHOIX.petales[k === 'petales' ? v : REG.petales] || 0 };
+    try { VIG.open = 1; VIG.draw(); } catch (e) { return null; } finally { APERCU = null; }
+    const c = document.createElement('canvas'); c.width = VIG.c.width; c.height = VIG.c.height; c.getContext('2d').drawImage(VIG.c, 0, 0);
+    VIGNETTES.set(cle, c); return c;
+  }
+  function vignettes() {
+    clearTimeout(vigT); if (DETRUIT || !R.regl || island.view !== 'reglages') return;
+    if (!prete(IMG)) { vigT = setTimeout(vignettes, 400); return; }
+    const reste = [...R.regl.querySelectorAll('.blue-planche:not([hidden]) .blue-tuile canvas'), ...R.regl.querySelectorAll('.blue-planche[hidden] .blue-tuile canvas')].filter(c => { const b = c.parentNode, cle = (b.dataset.regle === 'petales' ? REG.couleur + '|' + b.dataset.val : b.dataset.val + '|' + REG.petales) + '|' + b.dataset.regle; return c.dataset.cle !== cle; });
+    const c = reste[0]; if (!c) return;
+    const b = c.parentNode, k = b.dataset.regle, im = vignette(k, b.dataset.val);
+    c.dataset.cle = (k === 'petales' ? REG.couleur + '|' + b.dataset.val : b.dataset.val + '|' + REG.petales) + '|' + k;
+    /* les pétales se voient de près : la vignette montre le haut de sa tête */
+    if (im) { c.width = im.width; c.height = im.height; const x = c.getContext('2d'), W = im.width, H = im.height; x.clearRect(0, 0, W, H); if (k === 'petales') x.drawImage(im, W * .17, H * .1, W * .6, H * .6, 0, 0, W, H); else x.drawImage(im, 0, 0); }
+    if (reste.length > 1) vigT = setTimeout(vignettes, 16);
   }
   /* l'icône des sons : son dessin, son état et ce qu'elle fera */
   function majSon() {
@@ -1653,8 +1726,10 @@
     majSon();
     R.regl.querySelectorAll('[data-regle]').forEach(b => b.setAttribute('aria-pressed', REG[b.dataset.regle] === b.dataset.val ? 'true' : 'false'));
     /* le fichier de la personne porte son nom */
-    const b = R.regl.querySelector('[data-regle="annonce"][data-val="fichier"]'), f = fichierSon();
-    if (b) { b.textContent = f ? (f.nom.length > 18 ? f.nom.slice(0, 17) + '…' : f.nom) : T.reglage.fichier; b.title = f ? f.nom : ''; }
+    const b = R.regl.querySelector('[data-regle="annonce"][data-val="fichier"] span'), f = fichierSon();
+    if (b) { b.textContent = f ? (f.nom.length > 18 ? f.nom.slice(0, 17) + '…' : f.nom) : T.reglage.fichier; b.parentNode.title = f ? f.nom : ''; }
+    const h = R.histo; if (h) { h.children[0].disabled = HISTO.i <= 0; h.children[1].disabled = HISTO.i >= HISTO.pile.length - 1; }
+    vignettes();
   }
   /* régler : depuis le menu, ou par l'hôte (`blue.regler({ couleur: 'vert' })`) ; une valeur fixée par l'hôte ne bouge pas.
      Le choix reste sur le poste ; Blue, content, se montre aussitôt. Un choix de son fait au menu s'entend (`entendre`). */
@@ -1674,6 +1749,12 @@
     return Object.assign({}, REG);
   }
   construireReglages();
+  R.regl.addEventListener('click', e => { const o = e.target.closest('[data-onglet]'); if (o) choisirOnglet(o.dataset.onglet); });
+  R.regl.addEventListener('keydown', e => {
+    const o = e.target.closest('[data-onglet]'); if (!o || !/^(ArrowLeft|ArrowRight|Home|End)$/.test(e.key)) return;
+    const t = [...R.regl.querySelectorAll('[data-onglet]')], i = t.indexOf(o), n = e.key === 'Home' ? 0 : e.key === 'End' ? t.length - 1 : (i + (e.key === 'ArrowRight' ? 1 : -1) + t.length) % t.length;
+    e.preventDefault(); choisirOnglet(t[n].dataset.onglet, true);
+  });
   if (R.son) R.son.addEventListener('click', () => { FSM.userInteracted(); regler({ sons: REG.sons === 'actives' ? 'coupes' : 'actives' }, true); });
 
   function note(t) { island.prevView = island.view === 'note' ? island.prevView : island.view; R.noteTxt.textContent = t; island.view = 'note'; FSM.forceHome(); island.updateTargets(); island.render(); setTimeout(() => { if (island.view === 'note') { island.view = island.prevView; island.updateTargets(); island.render(); } }, 3200); }
@@ -1691,6 +1772,7 @@
   if (R.reglages) R.reglages.addEventListener('click', e => {
     if (island.view === 'uploading') return; if (island.view === 'choose') island.file = null;
     island.expand(island.view === 'reglages' ? 'overview' : 'reglages');
+    if (island.view === 'reglages') ouvrirReglages();
     if (e.detail === 0 && island.view === 'reglages') setTimeout(() => { const b = R.regl.querySelector('[aria-pressed="true"]'); if (b) b.focus(); }, 300);
   });
   /* la miniature n'a pas de « × » : elle redevient l'onglet seule, 1,5 s après le départ du curseur */
@@ -1780,9 +1862,11 @@
     const b = e.target.closest('[data-go],[data-act],[data-href],[data-regle]'); if (!b) return; FSM.userInteracted();
     /* « Mon fichier… » ouvre le choix d'un son s'il n'y en a pas encore, ou s'il est déjà choisi (pour le changer) */
     if (b.dataset.regle === 'annonce' && b.dataset.val === 'fichier' && SON_ENTREE && (!fichierSon() || REG.annonce === 'fichier')) SON_ENTREE.click();
-    else if (b.dataset.regle) regler({ [b.dataset.regle]: b.dataset.val }, true);
+    else if (b.dataset.regle) choisirReglage({ [b.dataset.regle]: b.dataset.val }, true);
     else if (b.dataset.act === 'ecouter') sonner(true);
-    else if (b.dataset.act === 'parDefaut') regler(REG_DEFAUT);
+    else if (b.dataset.act === 'parDefaut') choisirReglage(REG_DEFAUT);
+    else if (b.dataset.act === 'reglPrec' && HISTO.i > 0) { HISTO.i--; regler(HISTO.pile[HISTO.i]); marquerReglages(); }
+    else if (b.dataset.act === 'reglSuiv' && HISTO.i < HISTO.pile.length - 1) { HISTO.i++; regler(HISTO.pile[HISTO.i]); marquerReglages(); }
     else if (b.dataset.go) { island.expand(b.dataset.go); if (b.dataset.go === 'prompt') setTimeout(() => R.input.focus(), 300); }
     else if (b.dataset.href) aller(b.dataset.href);
     else if (b.dataset.act === 'ok') island.collapse();
@@ -3581,7 +3665,7 @@
        vue, un test) */
     detruire() {
       if (DETRUIT) return; DETRUIT = true;
-      couper(); FSM.cancel(); island.minuteries.forEach(clearTimeout); clearTimeout(agitT);
+      couper(); FSM.cancel(); island.minuteries.forEach(clearTimeout); clearTimeout(agitT); clearTimeout(vigT);
       NETTOYER.splice(0).forEach(f => f());
       ile.remove(); wake.remove(); halo.remove(); if (agitTxt) haloHote(false);
       INSTANCE = null;
