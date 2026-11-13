@@ -817,6 +817,134 @@
     }
   };
 
+  /* ---- un document Word, une présentation PowerPoint (office.cjs) ----
+     « transforme notes.md en Word », « fais une présentation de plan.md », « fais un Word de ce que j'ai copié »,
+     « crée un document Word « Compte rendu » avec : budget validé ; recrutement en janvier » : le texte (un fichier
+     .txt, .md ou .csv d'un dossier permis, le presse-papiers, ou ce qui suit « avec ») se lit comme un Markdown simple,
+     et le processus principal fabrique le fichier sur le poste, après une carte ; rien ne part (privé), rien n'est
+     écrasé, et « Annuler » le met à la corbeille. */
+  const DOC_MOTS = { word: 'docx', docx: 'docx', powerpoint: 'pptx', pptx: 'pptx', presentation: 'pptx', diaporama: 'pptx', diapositives: 'pptx', slides: 'pptx' };
+  const DOC_GENRE = 'word|docx|powerpoint|pptx|presentation|diaporama|diapositives|slides';
+  const POLI = '(?:(?:est ce que )?(?:tu peux|peux tu|pourrais tu|pouvez vous|pourriez vous|tu pourrais|merci de|il faut|je veux|je voudrais|j aimerais) )?(?:me |nous |m )?';
+  const DOC_FAIRE = new RegExp('^ ' + POLI + '(?:cree|creer|creez|fais|fait|faire|faites|genere|generer|prepare|preparer|redige|rediger|produis|produire|fabrique|fabriquer)(?: moi| nous)? ');
+  const DOC_CREER = new RegExp(DOC_FAIRE.source + '(?:un |une |le |la |ce |cette )?(?:nouveau |nouvelle |petit |petite )?(?:(?:document|fichier|rapport|compte rendu|courrier|note) )?(' + DOC_GENRE + ') ');
+  const DOC_CONVERTIR = new RegExp('^ ' + POLI + '(?:transforme|transformer|transformez|convertis|convertir|convertissez|exporte|exporter|mets|mettre|passe|passer|sors|sortir|enregistre|enregistrer|fais|faire|cree|creer) .* en (?:un |une )?(?:document |fichier |format )?(' + DOC_GENRE + ') ');
+  const COPIE_DITE = / (ce que j ai copie|ce que je viens de copier|le presse papiers|le presse papier|mon presse papiers|du presse papiers|le texte copie) /;
+  /* les noms de fichiers d'une phrase : entre guillemets ou un mot, toujours avec une extension ; jamais un bout d'adresse */
+  const FICHIER_DIT = /«\s*([^»]+?\.[A-Za-z][A-Za-z0-9]{0,5})\s*»|"([^"]+?\.[A-Za-z][A-Za-z0-9]{0,5})"|(?:^|[^\p{L}\p{N}_\-.@])([\p{L}\p{N}_\-]+(?:\.[\p{L}\p{N}_\-]+)*\.[A-Za-z][A-Za-z0-9]{0,5})(?![\p{L}\p{N}])/gu;
+  const fichiersDits = t => { const l = [], re = new RegExp(FICHIER_DIT.source, 'gu'), sc = sansCourriel(t); let m; while ((m = re.exec(sc))) l.push((m[1] || m[2] || m[3]).trim()); return l; };
+  const extDe = n => ((/\.([A-Za-z0-9]+)$/.exec(n) || [])[1] || '').toLowerCase();
+  const sansExtension = n => String(n).replace(/\.[A-Za-z0-9]+$/, '');
+  const nomPropre = n => String(n).replace(/[\\/:*?"<>|\u0000-\u001f]+/g, ' ').replace(/\s+/g, ' ').replace(/^[.\s]+|[.\s]+$/g, '').slice(0, 80);
+  /* un tableau .csv ou .tsv devient un tableau du document */
+  function tableauDepuis(texte, ext) {
+    const lignes = String(texte).split(/\r?\n/).filter(l => l.trim()).slice(0, 200); if (!lignes.length) return '';
+    const sep = ext === 'tsv' ? '\t' : (lignes[0].split(';').length > lignes[0].split(',').length ? ';' : ',');
+    return lignes.map(l => '| ' + l.split(sep).map(c => c.trim().replace(/^"|"$/g, '').replace(/\|/g, '/')).join(' | ') + ' |').join('\n');
+  }
+  async function proposerDocument(ctx, type, texte, nom, ou, titre, depuis) {
+    const demande = { type: type, texte: texte, titre: titre, nom: nom, dossier: ou.id, libre: true }; let r;
+    try { r = await B.documents.resume(demande); } catch (e) { return echec(ctx, e); }
+    if (r.vide) return ctx.repondre('Je n\'ai rien à y mettre : ' + (depuis ? depuis + ' est vide.' : 'donnez-moi son contenu.'), { prive: true, ton: 'neutre' });
+    const quoi = type === 'docx' ? 'ce document Word' : 'cette présentation PowerPoint';
+    return ctx.carte({
+      texte: 'Je crée ' + quoi + ' dans ' + ou.dit + ' ? Il se fabrique sur votre ordinateur, et rien n\'est écrasé.', ok: 'Créer',
+      items: [{ id: 'd', titre: nom, detail: r.resume + (depuis ? ' · depuis ' + depuis : ''), coche: true }],
+      appliquer: async (ids, c2) => {
+        c2.agir(type === 'docx' ? 'crée le document…' : 'crée la présentation…');
+        try {
+          const f = await B.documents.creer(demande);
+          c2.annulable({ type: 'creer', id: f.id, dit: '« ' + f.nom + ' » est à la corbeille' }, '« ' + f.nom + ' » créé');
+          ecrit(c2, 'C\'est fait : « ' + f.nom + ' » est créé dans ' + ou.dit + '.', f);
+        } catch (e) { echec(c2, e, true); }
+      }
+    });
+  }
+  const documentsOutil = {
+    nom: 'documents',
+    defaire: defaireFichiers,
+    aide: { titre: 'fabriquer un document Word ou une présentation PowerPoint depuis un fichier texte, ce que vous avez copié ou ce que vous m\'écrivez', exemples: [['Un Word depuis un fichier', 'Transforme notes.md en Word'], ['Une présentation depuis un fichier', 'Fais une présentation de ']] },
+    async essayer(t, ctx) {
+      const P = plat(t), dits = fichiersDits(t), cible = dits.find(n => /\.(docx|pptx)$/i.test(n)) || '';
+      const m = DOC_CONVERTIR.exec(P) || DOC_CREER.exec(P), type = m ? DOC_MOTS[m[1]] : cible && DOC_FAIRE.test(P) ? extDe(cible) : null;
+      if (!type) return false;
+      ctx.prive();
+      const ext = '.' + type, genre = type === 'docx' ? 'Document' : 'Présentation', racine = { id: { r: R0, p: '' }, dit: dossier };
+      const voulu = dits.find(n => extDe(n) === type) || '', source = dits.find(n => TEXTE.test(extDe(n))) || '';
+      const entre = /«\s*([^»]+?)\s*»|"([^"]+)"/.exec(t), titreDit = entre && !/\.[A-Za-z][A-Za-z0-9]{0,5}$/.test((entre[1] || entre[2]).trim()) ? (entre[1] || entre[2]).trim() : '';
+      /* un fichier texte d'un dossier permis : le document se crée à côté de lui */
+      if (source) return fichier(ctx, source, async (f, c) => {
+        let texte; try { texte = await B.fichiers.lire(f.id); } catch (e) { return echec(c, e); }
+        const e = extDe(f.nom), base = sansExtension(f.nom), p = dossierDu(f.id.p);
+        return proposerDocument(c, type, e === 'csv' || e === 'tsv' ? tableauDepuis(texte, e) : texte, voulu || nomPropre(base) + ext, { id: { r: f.id.r, p: p }, dit: p ? '« ' + f.dossier + ' »' : cfg.racines[f.id.r].nom }, titreDit || base.replace(/[-_]+/g, ' '), '« ' + f.nom + ' »');
+      });
+      if (dits.some(n => extDe(n) !== type)) return ctx.repondre('Je pars d\'un fichier texte (.txt, .md ou .csv), de ce que vous avez copié, ou de ce que vous écrivez après « avec : ».', { prive: true, ton: 'neutre' });
+      /* ce que la personne a copié */
+      if (COPIE_DITE.test(P)) {
+        let x; try { x = await B.presse.lire(); } catch (e) { return echec(ctx, e); }
+        if (!x || !String(x.texte || '').trim()) return ctx.repondre('Le presse-papiers est vide : copiez d\'abord le texte.', { prive: true, ton: 'neutre' });
+        return proposerDocument(ctx, type, x.texte, voulu || nomPropre(titreDit || genre) + ext, racine, titreDit, 'ce que vous avez copié' + (x.coupe ? ' (son début)' : ''));
+      }
+      /* ce qu'elle écrit après « avec », « contenant » ou « : » ; des « ; » font une liste */
+      const dit = /(?:\bavec\b|\bcontenant\b|\bqui\s+(?:contient|dit)\b)\s*:?\s*([\s\S]+)$|:\s*([\s\S]+)$/i.exec(sansCourriel(t)), contenu = dit ? (dit[1] || dit[2]).trim() : '';
+      if (!contenu) return ctx.repondre('Avec quel contenu ? Donnez un fichier (« transforme notes.md en ' + (type === 'docx' ? 'Word' : 'PowerPoint') + ' »), dites « de ce que j\'ai copié », ou écrivez-le après « avec : ».', { prive: true });
+      const texte = /\s;\s|;\s/.test(contenu) ? contenu.split(/\s*;\s*/).filter(Boolean).map(x => '- ' + x).join('\n') : contenu;
+      return proposerDocument(ctx, type, texte, voulu || nomPropre(titreDit || genre) + ext, racine, titreDit || (voulu ? sansExtension(voulu).replace(/[-_]+/g, ' ') : ''), '');
+    }
+  };
+
+  /* ---- un courriel préparé (courriel.cjs) ----
+     « envoie un mail à paul@exemple.fr avec rapport.docx en pièce jointe : objet Rapport, message Bonjour Paul, voici
+     le rapport », « envoie rapport.docx à paul@exemple.fr », « écris un mail à paul@exemple.fr pour lui dire que la
+     réunion est décalée » : les adresses, l'objet, le texte et les fichiers nommés (de vos dossiers permis) se lisent
+     sur le poste, et rien n'en part (privé). Blue n'envoie rien : une carte, puis votre messagerie s'ouvre sur le
+     message déjà écrit, ses pièces jointes en place ; vous relisez, puis vous envoyez. */
+  const MEL = '(?:mail|mel|email|e mail|courriel|message electronique)';
+  const MEL_ECRIRE = new RegExp('^ ' + POLI + '(?:envoie|envoyer|envoyez|ecris|ecrire|ecrivez|redige|rediger|prepare|preparer|fais|faire|cree|creer)(?: moi| nous| lui| leur)? (?:un |une |le |ce )?(?:nouveau |petit )?' + MEL + ' ');
+  const MEL_ENVOYER = new RegExp('^ ' + POLI + '(?:envoie|envoyer|envoyez|transmets|transmettre|transfere|transferer|partage|partager) ');
+  const PAR_MEL = new RegExp(' par ' + MEL + ' ');
+  function lireCourriel(t) {
+    const vus = new Set(), a = (String(t).match(COURRIEL) || []).filter(x => { const k = x.toLowerCase(); if (vus.has(k)) return false; vus.add(k); return true; }), reste = sansCourriel(t);
+    let objet = '', corps = '', m;
+    if ((m = /\b(?:objet|sujet)\s*:?\s*(?:«\s*([^»]+?)\s*»|"([^"]+)"|([^,;.\n]+?))(?=\s*(?:[,;.\n]|$))/i.exec(reste))) objet = majuscule((m[1] || m[2] || m[3]).trim().replace(/^(?:de la |de l['’]\s*|du |des |de |d['’]\s*)/i, ''));
+    if ((m = /(?:[,;.]\s*(?:et\s+)?(?:le\s+|comme\s+)?(?:message|texte|corps)\s*:?\s*|\b(?:message|texte|corps)\s*:\s*)(?:«\s*([^»]+?)\s*»\s*$|([\s\S]+)$)/i.exec(reste))) corps = (m[1] || m[2]).trim();
+    else if ((m = /\bpour\s+(?:lui\s+|leur\s+|me\s+)?dire\s+(?:que\s+|qu['’]\s*)?([\s\S]+)$/i.exec(reste))) corps = majuscule(m[1].trim());
+    else if (!objet && (m = /:\s*([\s\S]+)$/.exec(reste))) corps = m[1].trim();
+    return { a: a.slice(0, 20), pieces: fichiersDits(t).slice(0, 5), objet: objet.slice(0, 200), corps: corps.slice(0, 20000) };
+  }
+  const courrielOutil = {
+    nom: 'courriel',
+    aide: { titre: 'préparer un courriel avec ses pièces jointes : votre messagerie s\'ouvre sur le message, et vous l\'envoyez', exemples: [['Envoyer un fichier par courriel', 'Envoie un mail à  avec  en pièce jointe : objet , message ']] },
+    async essayer(t, ctx) {
+      const P = plat(t);
+      if (!MEL_ECRIRE.test(P) && !(MEL_ENVOYER.test(P) && (PAR_MEL.test(P) || ((String(t).match(COURRIEL) || []).length && fichiersDits(t).length)))) return false;
+      ctx.prive();
+      const c = lireCourriel(t), joints = [];
+      for (const nom of c.pieces) {
+        let l; try { l = await B.fichiers.chercher(nom); } catch (e) { return echec(ctx, e); }
+        if (!l.length) return ctx.repondre('Je ne trouve pas « ' + nom + ' » dans ' + cfg.racines.map(r => r.nom).join(', ') + ' : je ne peux pas le joindre.', { prive: true, ton: 'neutre' });
+        joints.push(l[0]);
+      }
+      const objet = c.objet || (joints.length ? sansExtension(joints[0].nom).replace(/[-_]+/g, ' ') : '');
+      if (!c.a.length && !objet && !c.corps && !joints.length) return ctx.repondre('À qui, et pour dire quoi ? Par exemple : « envoie un mail à paul@exemple.fr avec rapport.docx en pièce jointe : objet Rapport, message Bonjour Paul ».', { prive: true });
+      const detail = [objet ? 'Objet : ' + objet : 'Sans objet'];
+      if (joints.length) detail.push(pluriel(joints.length, 'pièce jointe', 'pièces jointes') + ' : ' + et(joints.map(f => f.nom)));
+      if (c.corps) detail.push('« ' + c.corps.slice(0, 90) + (c.corps.length > 90 ? '…' : '') + ' »');
+      return ctx.carte({
+        texte: 'J\'ouvre votre messagerie sur ce message, déjà écrit ? Vous le relisez, puis vous l\'envoyez.', ok: 'Ouvrir', resume: 'Courriel préparé' + (c.a.length ? ' pour ' + et(c.a) : '') + (objet ? ' : ' + objet : ''),
+        items: [{ id: 'm', titre: c.a.length ? 'À ' + et(c.a) : 'Destinataire à compléter', detail: detail.join(' · '), coche: true }],
+        appliquer: async (ids, c2) => {
+          c2.agir('ouvre votre messagerie…');
+          try {
+            await B.courriel.preparer({ a: c.a, objet: objet, corps: c.corps, pieces: joints.map(f => f.id) });
+            c2.repondre('Votre messagerie s\'ouvre sur le message : relisez-le, puis envoyez-le.' + (c.a.length ? '' : ' Il reste à écrire l\'adresse du destinataire.'), { prive: true, ton: 'fait' });
+          } catch (e) { echec(c2, e, true); }
+          setTimeout(() => c2.agir(''), 1200);
+        }
+      });
+    }
+  };
+
   /* ---- une réunion, un rendez-vous (reunion.js) ----
      « planifie une réunion Teams demain à 15h avec paul@exemple.fr sur le budget », « ajoute à mon agenda : dentiste
      vendredi à 14h » : la phrase est lue sur le poste, et rien n'en part (privée). Blue ne crée rien lui-même : une
@@ -1008,13 +1136,15 @@
         { q: 'Comment piloter mes applications ?', r: 'Dites la tâche : « dans Excel, fais la somme de la colonne B », « prends la main et enregistre ce document en PDF ». Une carte vous la montre ; à « Commencer », je vois l\'écran et j\'utilise la souris et le clavier, avec Claude : les captures d\'écran partent vers Claude le temps de la tâche, et seulement elles. Bougez la souris ou appuyez sur Échap pour reprendre la main. Avant d\'envoyer, d\'acheter, de supprimer ou de publier, je vous redemande ; et toujours avant un raccourci qui ouvre une invite de commande ou un terminal, avant d\'écrire une adresse web ou de courriel que votre tâche ne donne pas, et avant d\'agir dans un terminal, un gestionnaire de mots de passe, les réglages du système ou l\'éditeur du registre (une fois par application ; un refus vaut pour toute la tâche). À la fin, je vous dis ce que la tâche a demandé : les actions, les captures envoyées et les jetons lus par Claude (et leur prix, si vous le donnez dans les réglages, la ligne « pilote »). Il faut la clé de Claude dans .blue/pilote.cle, dans votre dossier personnel.' },
         { q: 'Comment lire mon agenda ?', r: 'Exportez-le au format .ics (depuis Outlook, Google Agenda ou Calendrier) dans ' + dossier + ', ou donnez son chemin dans les réglages (le menu de mon icône, « Réglages… », la ligne « agenda »). Je le lis sur votre ordinateur, rien ne part ; je ne l\'écris pas moi-même : pour un rendez-vous à ajouter, j\'ouvre votre application d\'agenda dessus, et vous l\'enregistrez. Je vous préviens 10 minutes avant chaque rendez-vous (la ligne « prevenir » des réglages, en minutes ; 0 pour ne pas être prévenu).' },
         { q: 'Comment planifier une réunion ou ajouter un rendez-vous ?', r: 'Dites-le : « planifie une réunion Teams demain à 15h avec paul@exemple.fr sur le budget », « ajoute à mon agenda : dentiste vendredi à 14h ». Une carte vous montre le jour, l\'heure, le sujet et les invités ; à « Ouvrir », Teams s\'ouvre sur sa fenêtre de nouvelle réunion déjà remplie, ou votre application d\'agenda sur le rendez-vous : vous vérifiez, puis vous envoyez ou enregistrez. Je ne crée rien à votre place et rien ne part vers l\'IA. Une réunion en ligne ou avec des invités va à Teams ; sans Teams sur ce poste, mettez « reunions » à « agenda » dans les réglages.' },
+        { q: 'Comment faire un document Word ou une présentation PowerPoint ?', r: 'Partez d\'un fichier texte de vos dossiers permis (« transforme notes.md en Word », « fais une présentation de plan.md »), de ce que vous avez copié (« fais un Word de ce que j\'ai copié »), ou écrivez le contenu (« crée un document Word « Compte rendu » avec : budget validé ; recrutement en janvier »). Le texte se lit simplement : « # Titre », « ## Partie », « - un point », « 1. une étape », un tableau « | a | b | », du **gras**. Une carte vous dit ce qu\'il contiendra ; le fichier se fabrique sur votre ordinateur, à côté de sa source, sans rien écraser, et « Annuler » le met à la corbeille. Dans une présentation, chaque titre fait une diapositive.' },
+        { q: 'Comment envoyer un courriel avec une pièce jointe ?', r: 'Dites-le : « envoie un mail à paul@exemple.fr avec rapport.docx en pièce jointe : objet Rapport, message Bonjour Paul, voici le rapport ». Une carte vous montre le destinataire, l\'objet, les pièces jointes et le début du texte ; à « Ouvrir », votre messagerie s\'ouvre sur le message déjà écrit : vous le relisez, puis vous l\'envoyez. Je n\'envoie rien moi-même. Les pièces jointes viennent de vos dossiers permis (15 Mo au plus) ; si votre messagerie ouvre le message en lecture seule, utilisez « Transférer ».' },
         { q: 'Quelles applications peux-tu ouvrir ?', r: 'Celles des réglages (la ligne « applications ») : ' + (APPS.map(a => a.nom).join(', ') || 'aucune pour l\'instant') + '. Chacune a un nom, des mots pour la reconnaître, et ce que le système ouvre (« lancer »). Je demande toujours votre accord avant.' },
         { q: 'Où sont les fichiers que tu touches ?', r: 'Seulement dans ' + cfg.racines.map(r => r.chemin).join(', ') + '. Une suppression va à la corbeille ; une modification garde l\'ancienne version.' },
         { q: 'Comment ajouter une application ou un site ?', r: 'Dans les réglages (le menu de mon icône, « Réglages… ») : une destination a un libellé et une cible, une adresse ou le chemin d\'une application.' }
       ],
       vocabulaire: []
     }),
-    outils: [fouille, presse, reunionOutil, fichiers, ranger, rappel, concentration, ouvrir, applications, agenda, piloterOutil].concat(outilsFichiers),
+    outils: [fouille, presse, reunionOutil, documentsOutil, courrielOutil, fichiers, ranger, rappel, concentration, ouvrir, applications, agenda, piloterOutil].concat(outilsFichiers),
     /* les noms de fichiers et les dossiers des racines partent masqués : FICHIER_1, DOSSIER_1 (vrai : « racine:chemin ») */
     pseudonymes: async t => {
       const l = []; let m; const re = new RegExp(NOM.source, 'gu'), sc = sansCourriel(t); while ((m = re.exec(sc))) l.push({ valeur: m[1] || m[2] || m[3], type: 'fichier' });

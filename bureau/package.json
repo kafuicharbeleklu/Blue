@@ -34,6 +34,8 @@
       "page.js",
       "quand.js",
       "reunion.js",
+      "office.cjs",
+      "courriel.cjs",
       "package.json"
     ],
     "extraResources": [

@@ -22,6 +22,10 @@ contextBridge.exposeInMainWorld('bureau', {
   /* une réunion ou un rendez-vous à préparer : { quoi, sujet, debut, fin, journee, invites } ; le processus principal
      écrit lui-même l'adresse de Teams ou le fichier .ics, puis l'ouvre */
   reunion: { preparer: o => appel('reunion:preparer', o) },
+  /* un Word ou un PowerPoint fabriqués sur le poste : { type ('docx' ou 'pptx'), texte, titre, nom, dossier { r, p }, libre } */
+  documents: { resume: o => appel('documents:resume', o), creer: o => appel('documents:creer', o) },
+  /* un courriel à préparer : { a (des adresses), objet, corps, pieces (des fichiers : { r, p }) } ; la messagerie s'ouvre dessus */
+  courriel: { preparer: o => appel('courriel:preparer', o) },
   /* le dossier Bureau de la personne, ajouté aux dossiers permis (après sa carte) : celui-là, et aucun autre */
   dossierBureau: { permettre: () => appel('bureau:permettre') },
   /* le pilotage (Claude voit l'écran et agit) : la page lance une tâche après sa carte, l'arrête, répond à un accord ;

@@ -64,6 +64,8 @@ const { execFile, spawn } = require('child_process');
 const { relais, pret, regler: reglerIA } = require('../relais.cjs');
 const agenda = require('./agenda.cjs');
 const reunion = require('./reunion.js');
+const office = require('./office.cjs');
+const courriel = require('./courriel.cjs');
 
 const RACINE = path.join(__dirname, '..');
 const ESSAI = process.env.BLUE_BUREAU_ESSAI === '1';
@@ -100,7 +102,7 @@ const servir = req => new Promise(ok => {
 });
 
 /* l'état, lisible par les essais (blueEtat) */
-const etat = global.blueEtat = { halo: false, traverse: true, ouverts: [], lances: [], reunions: [], sonnes: [], notifications: [], raccourci: false, pilote: { taches: [], entrees: [], halo: false, arrets: [], bilans: [] } };
+const etat = global.blueEtat = { halo: false, traverse: true, ouverts: [], lances: [], reunions: [], courriels: [], sonnes: [], notifications: [], raccourci: false, pilote: { taches: [], entrees: [], halo: false, arrets: [], bilans: [] } };
 if (ESSAI) {
   /* en essai seulement : faire sonner un rappel tout de suite, sans attendre son heure */
   etat.declencher = id => { const r = rappels.find(x => x.id === id); if (r) { clearTimeout(minuteries.get(id)); sonner(r); } return !!r; };
@@ -300,7 +302,7 @@ function ouvrirFichier(abs) {
 async function ouvrirCible(cible, nom) {
   etat.ouverts.push(cible); if (ESSAI) return true;
   try {
-    if (/^https?:\/\//i.test(cible)) await shell.openExternal(cible);
+    if (/^(?:https?:\/\/|mailto:)/i.test(cible)) await shell.openExternal(cible);
     else { const r = await shell.openPath(cible); if (r) throw new Error(r); }
   } catch (e) { console.warn('[Blue] ouvrir : ' + (e && e.message || e)); throw new Error('le système n\'a pas su ouvrir ' + (nom || '« ' + path.basename(cible) + ' »') + ' ; aucune application ne lui est peut-être associée'); }
   return true;
@@ -551,6 +553,54 @@ repondre('fichiers:creer', (e, ri, nom, contenu) => {
   if (typeof contenu !== 'string' || contenu.length > 1024 * 1024) throw new Error('contenu refusé');
   const abs = chemin({ r: ri, p: nom }); if (fs.existsSync(abs)) throw new Error('« ' + nom + ' » existe déjà');
   fs.writeFileSync(abs, contenu, { flag: 'wx' }); const r = config().racines[ri]; return decrire(ri, r, abs, fs.statSync(abs));
+});
+/* ---- un document Word, une présentation PowerPoint (office.cjs) ----
+   fabriqués ici, sur le poste, depuis le texte que la page donne (ce que la personne a écrit, un fichier qu'elle a
+   nommé, ce qu'elle a copié) : 200 000 caractères au plus, dans un dossier permis, sous un nom simple qui porte la
+   bonne extension, jamais par-dessus ce qui existe (`libre` : « nom (2).docx » si le nom est pris). Le titre donné ne
+   sert que si le texte n'a pas le sien (« # Titre »). */
+function demandeDocument(o) {
+  if (!o || typeof o !== 'object' || (o.type !== 'docx' && o.type !== 'pptx') || typeof o.texte !== 'string' || o.texte.length > 200000) throw new Error('document refusé');
+  const blocs = office.plan(o.texte), dit = typeof o.titre === 'string' ? o.titre.replace(/[\u0000-\u001f\u007f]+/g, ' ').replace(/\s+/g, ' ').trim().slice(0, 200) : '';
+  return { blocs: blocs, op: { titre: blocs.some(b => b.t === 'h' && b.n === 1) ? '' : dit } };
+}
+repondre('documents:resume', (e, o) => { const d = demandeDocument(o); return { vide: !d.blocs.length, resume: office.resume(d.blocs, o.type, d.op), titre: office.titreDe(d.blocs, d.op) }; });
+repondre('documents:creer', (e, o) => {
+  const d = demandeDocument(o), ext = '.' + o.type;
+  if (!d.blocs.length) throw new Error('ce texte est vide');
+  if (!nomSimple(o.nom) || !o.nom.toLowerCase().endsWith(ext) || o.nom.length <= ext.length) throw new Error('nom de fichier refusé');
+  const ou = o.dossier; if (!ou || typeof ou !== 'object' || !(ou.p === '' || dossierSimple(ou.p))) throw new Error('dossier refusé');
+  const r = config().racines[ou.r]; if (!r) throw new Error('dossier refusé');
+  const base = o.nom.slice(0, -ext.length), dans = n => chemin({ r: ou.r, p: ou.p ? ou.p + '/' + n : n });
+  let nom = o.nom, abs = dans(nom);
+  for (let n = 2; fs.existsSync(abs); n++) { if (!o.libre || n > 50) throw new Error('« ' + nom + ' » existe déjà'); nom = base + ' (' + n + ')' + ext; abs = dans(nom); }
+  fs.writeFileSync(abs, o.type === 'docx' ? office.docx(d.blocs, d.op) : office.pptx(d.blocs, d.op), { flag: 'wx' });
+  return decrire(ou.r, r, abs, fs.statSync(abs));
+});
+
+/* ---- un courriel préparé (courriel.cjs) ----
+   Blue n'envoie rien : après la carte, la messagerie de la personne s'ouvre sur le message déjà écrit. Sans pièce
+   jointe, une adresse « mailto: » ; avec, ou si le texte est long, un fichier .eml (un brouillon à envoyer), gardé
+   dans les données de Blue (les cinq derniers : il porte une copie des pièces jointes). La page ne donne que des
+   adresses, un objet, un texte et des fichiers de ses dossiers permis, revus ici ; un programme ne se joint pas, et
+   15 Mo au plus en tout. */
+repondre('courriel:preparer', async (e, o) => {
+  const m = courriel.valide(o);
+  const pieces = m.pieces.map(id => {
+    const abs = chemin(id), st = fs.statSync(abs);
+    if (!st.isFile()) throw new Error('pas un fichier');
+    if (EXECUTABLE.test(abs) || (process.platform !== 'win32' && !path.extname(abs) && (st.mode & 0o111))) throw new Error('un programme ne se joint pas à un courriel depuis Blue');
+    return { abs: abs, nom: path.basename(abs), taille: st.size };
+  });
+  if (pieces.reduce((n, x) => n + x.taille, 0) > courriel.PLAFOND.octets) throw new Error('ces pièces jointes dépassent 15 Mo ; joignez-les depuis votre messagerie');
+  const url = courriel.lien(m);
+  if (!pieces.length && url.length <= 1800) { etat.courriels.push({ ou: 'lien', url: url }); await ouvrirCible(url, 'votre messagerie'); return { ou: 'lien' }; }
+  const d = path.join(DONNEES(), 'courriels'), f = path.join(d, 'message-' + Date.now() + '.eml');
+  fs.mkdirSync(d, { recursive: true });
+  try { fs.readdirSync(d).filter(n => /^message-\d+\.eml$/.test(n)).sort().slice(0, -4).forEach(n => { try { fs.unlinkSync(path.join(d, n)); } catch (x) { } }); } catch (x) { }
+  fs.writeFileSync(f, courriel.eml(m, pieces.map(x => ({ nom: x.nom, donnees: fs.readFileSync(x.abs) }))));
+  etat.courriels.push({ ou: 'fichier', fichier: f });
+  await ouvrirCible(f, 'votre messagerie'); return { ou: 'fichier' };
 });
 repondre('fichiers:ecrire', (e, id, contenu) => {
   if (typeof contenu !== 'string' || contenu.length > 1024 * 1024) throw new Error('contenu refusé');

@@ -70,6 +70,30 @@ function zip(entrees) {
 const recus = [], cles = [];
 /* la prochaine explication demandée échoue : le service rend 429, son quota atteint */
 let panneTexte = 0;
+/* lire une archive zip (celles qu'écrit bureau/office.cjs) : { nom: texte } */
+function dezip(b) {
+  const o = {}; let fin = b.length - 22; while (fin >= 0 && b.readUInt32LE(fin) !== 0x06054b50) fin--;
+  if (fin < 0) return null;
+  let p = b.readUInt32LE(fin + 16); const n = b.readUInt16LE(fin + 10);
+  for (let i = 0; i < n; i++) {
+    if (b.readUInt32LE(p) !== 0x02014b50) return null;
+    const methode = b.readUInt16LE(p + 10), taille = b.readUInt32LE(p + 20), nl = b.readUInt16LE(p + 28), el = b.readUInt16LE(p + 30), cl = b.readUInt16LE(p + 32), local = b.readUInt32LE(p + 42), nom = b.slice(p + 46, p + 46 + nl).toString('utf8');
+    const d = local + 30 + b.readUInt16LE(local + 26) + b.readUInt16LE(local + 28), brut = b.slice(d, d + taille);
+    o[nom] = (methode === 8 ? zlib.inflateRawSync(brut) : brut).toString('utf8'); p += 46 + nl + el + cl;
+  }
+  return o;
+}
+/* un XML bien formé : chaque balise ouverte se ferme, dans l'ordre, et aucun « & » ni « < » ne traîne dans le texte */
+function bienForme(x) {
+  const pile = [], re = /<\?[\s\S]*?\?>|<\/([A-Za-z_][\w:.\-]*)\s*>|<([A-Za-z_][\w:.\-]*)((?:\s+[\w:.\-]+="[^"<]*")*)\s*(\/?)>|([^<]+)|(<)/g; let m;
+  while ((m = re.exec(x))) {
+    if (m[6]) return false;
+    if (m[5] != null) { if (/&(?!(?:amp|lt|gt|quot|apos|#\d+|#x[0-9a-fA-F]+);)/.test(m[5])) return false; continue; }
+    if (m[1]) { if (pile.pop() !== m[1]) return false; } else if (m[2]) { if (/&(?!(?:amp|lt|gt|quot|apos);)/.test(m[3] || '')) return false; if (!m[4]) pile.push(m[2]); }
+  }
+  return !pile.length;
+}
+const MARKDOWN_ESSAI = ['# Compte rendu du comité', '', 'Réunion du 13 novembre, salle B.', '', '## Décisions', '', '- Le budget du **premier semestre** est validé.', '- Le recrutement démarre en *janvier*.', '  - un profil confirmé', '', '## Prochaines étapes', '', '1. Envoyer le compte rendu.', '2. Préparer l\'appel d\'offres.', '', '## Budget', '', '| Poste | Prévu |', '|---|---|', '| Matériel | 40 000 € |', '| Formation | 8 000 € |', '', 'Des caractères à protéger : <balise> & « guillemets ».'].join('\n');
 const proposer = d => {
   if (/donner/.test(d)) return { nom: 'renommer_fichier', arguments: { fichier: 'FICHIER_1', nouveau_nom: 'FICHIER_2' } };
   if (/factures/.test(d)) return { nom: 'ranger_par_motif', arguments: { motif: 'facture', nouveau_dossier: 'Mars' } };
@@ -261,6 +285,46 @@ while True:
         && relu.length === 1 && relu[0].titre === longue.sujet && relu[0].debut === bon.debut && relu[0].fin === bon.fin && !relu[0].journee
         && reluE.length === 1 && reluE[0].journee && reluE[0].titre === 'Congés' && reluE[0].debut === new Date(2026, 11, 24).getTime() && reluE[0].fin === new Date(2026, 11, 25).getTime(),
         'le fichier .ics d\'un rendez-vous : des lignes de 75 octets au plus, pliées, et le même événement une fois relu (un sujet long et accentué avec « ; » et « , », ses heures ; une journée entière)', { relu, reluE, lignes: texte.split('\r\n').filter(l => Buffer.byteLength(l) > 75) });
+    }
+  }
+  console.log('═══ UN WORD, UN POWERPOINT, UN COURRIEL (dans Node seul)');
+  {
+    /* le propriétaire, 13/11/2026 : « continue avec le Word et le PowerPoint, envoyer un mail avec pièce jointe ». Les
+       fichiers se fabriquent sur le poste (bureau/office.cjs, sans dépendance) ; le courriel se prépare
+       (bureau/courriel.cjs), et c'est la messagerie de la personne qui l'envoie */
+    let O = null, C = null; try { O = require(path.join(__dirname, '..', 'bureau', 'office.cjs')); C = require(path.join(__dirname, '..', 'bureau', 'courriel.cjs')); } catch (e) { }
+    if (!O || !C) chk(false, 'les documents et le courriel (bureau/office.cjs, bureau/courriel.cjs) se chargent');
+    else {
+      const B = O.plan(MARKDOWN_ESSAI), date = new Date(2026, 10, 13, 10, 0), W = dezip(O.docx(B, { date })) || {}, doc = W['word/document.xml'] || '', num = W['word/numbering.xml'] || '';
+      const style = n => (doc.match(new RegExp('<w:pStyle w:val="' + n + '"/>', 'g')) || []).length;
+      chk(B.map(b => b.t + (b.n != null ? b.n : '')).join(' ') === 'h1 p h2 puce0 puce0 puce1 h2 num num h2 table p' && B[10].lignes.length === 3 && B[10].lignes[1].join('|') === 'Matériel|40 000 €'
+        && Object.keys(W).join(' ') === '[Content_Types].xml _rels/.rels word/document.xml word/_rels/document.xml.rels word/styles.xml word/numbering.xml docProps/core.xml' && Object.values(W).every(bienForme)
+        && style('Title') === 1 && style('Heading2') === 3 && style('ListParagraph') === 5 && /<w:pStyle w:val="Title"\/><\/w:pPr><w:r><w:t xml:space="preserve">Compte rendu du comité<\/w:t>/.test(doc)
+        && /<w:rPr><w:b\/><w:bCs\/><\/w:rPr><w:t xml:space="preserve">premier semestre<\/w:t>/.test(doc) && /<w:i\/><w:iCs\/><\/w:rPr><w:t xml:space="preserve">janvier<\/w:t>/.test(doc) && /<w:ilvl w:val="1"\/><w:numId w:val="1"\/>/.test(doc)
+        && (doc.match(/<w:numId w:val="2"\/>/g) || []).length === 2 && /<w:num w:numId="2"><w:abstractNumId w:val="1"\/><w:lvlOverride w:ilvl="0"><w:startOverride w:val="1"\/>/.test(num)
+        && (doc.match(/<w:tr>/g) || []).length === 3 && /40 000 €/.test(doc) && /&lt;balise&gt; &amp; « guillemets »/.test(doc) && /<dc:title>Compte rendu du comité<\/dc:title>/.test(W['docProps/core.xml'] || '') && /w:styleId="Heading1"><w:name w:val="heading 1"\/>/.test(W['word/styles.xml'] || ''),
+        'un document Word fabriqué sur le poste : le texte rangé en titres, paragraphes, listes (deux niveaux, une numérotée qui repart de 1) et tableau ; l\'archive et ses sept pièces, chacune un XML bien formé ; le titre, le gras, l\'italique, les caractères protégés', { blocs: B.map(b => b.t + (b.n != null ? b.n : '')).join(' '), pieces: Object.keys(W), malFormees: Object.keys(W).filter(k => !bienForme(W[k])), styles: [style('Title'), style('Heading2'), style('ListParagraph')] });
+      const longue = O.plan('# Plan\n\n## Les points\n\n' + new Array(30).fill(0).map((x, i) => '- le point numéro ' + (i + 1)).join('\n')), D = O.diapositives(longue), Pz = dezip(O.pptx(B, { date })) || {}, pres = Pz['ppt/presentation.xml'] || '', typesP = Pz['[Content_Types].xml'] || '';
+      const diapos = Object.keys(Pz).filter(k => /^ppt\/slides\/slide\d+\.xml$/.test(k));
+      chk(diapos.length === 4 && Object.values(Pz).every(bienForme) && ['ppt/presentation.xml', 'ppt/slideMasters/slideMaster1.xml', 'ppt/slideLayouts/slideLayout1.xml', 'ppt/slideLayouts/slideLayout2.xml', 'ppt/theme/theme1.xml', 'ppt/_rels/presentation.xml.rels', 'docProps/core.xml'].every(k => !!Pz[k])
+        && (pres.match(/<p:sldId /g) || []).length === 4 && (typesP.match(/presentationml\.slide\+xml/g) || []).length === 4 && diapos.every((k, i) => new RegExp('slideLayout' + (i ? 2 : 1) + '\\.xml').test(Pz[k.replace('slides/', 'slides/_rels/') + '.rels'] || ''))
+        && /<p:ph type="ctrTitle"\/>[\s\S]*<a:t>Compte rendu du comité<\/a:t>[\s\S]*<a:t>Réunion du 13 novembre, salle B\.<\/a:t>/.test(Pz['ppt/slides/slide1.xml']) && /<a:t>Décisions<\/a:t>[\s\S]*b="1" dirty="0"\/><a:t>premier semestre<\/a:t>[\s\S]*<a:pPr lvl="1"\/>[\s\S]*un profil confirmé/.test(Pz['ppt/slides/slide2.xml'])
+        && /<a:t>1\. Envoyer le compte rendu\.<\/a:t>/.test(Pz['ppt/slides/slide3.xml']) && /Matériel  ·  40 000 €/.test(Pz['ppt/slides/slide4.xml']) && /&lt;balise&gt; &amp;/.test(Pz['ppt/slides/slide4.xml'])
+        && D.pages.length === 4 && D.pages.every(d => d.lignes.length <= 9) && D.pages.map(d => d.titre).join(' | ') === 'Les points | Les points (suite) | Les points (suite) | Les points (suite)' && O.resume(B, 'pptx') === '4 diapositives : « Compte rendu du comité », puis « Décisions », « Prochaines étapes », « Budget »',
+        'une présentation PowerPoint fabriquée sur le poste : la diapositive de titre (le titre, sa première phrase), puis une par titre, ses points sur deux niveaux ; le masque, ses deux dispositions, le thème et chaque diapositive reliés, tous bien formés ; une liste trop longue se poursuit sur les suivantes', { diapos, malFormees: Object.keys(Pz).filter(k => !bienForme(Pz[k])), suite: D.pages.map(d => d.titre + ' ' + d.lignes.length), resume: O.resume(B, 'pptx') });
+      /* le courriel : rien que des adresses, un objet, un texte et des fichiers désignés ; « mailto: » sans pièce jointe, un brouillon .eml avec */
+      const refuse = o => { try { C.valide(Object.assign({ a: [], objet: '', corps: '', pieces: [] }, o)); return false; } catch (e) { return true; } };
+      const refus = [{ a: ['pas une adresse'] }, { a: ['a@exemple.fr\r\nBcc: x@exemple.fr'] }, { a: 'a@exemple.fr' }, { objet: 5 }, { objet: 'x'.repeat(201) }, { corps: 'x'.repeat(20001) }, { pieces: [{ r: 0 }] }, { pieces: [{ r: -1, p: 'a.txt' }] }, { pieces: new Array(6).fill({ r: 0, p: 'a.txt' }) }].map(refuse);
+      const m = C.valide({ a: ['paul@exemple.fr', 'Awa.Koffi+rh@exemple.fr', 'PAUL@exemple.fr'], objet: 'Compte rendu du comité de pilotage : budget, recrutement et déménagement des équipes de Lomé\r\nBcc: x@exemple.fr', corps: 'Bonjour Paul,\r\n\r\nVoici le compte rendu. À bientôt !', pieces: [{ r: 0, p: 'a.docx' }] });
+      const piece = Buffer.from(O.docx(B, { date })), texte = C.eml(m, [{ nom: 'Compte rendu (novembre).docx', donnees: piece }], { borne: 'essai', date }), parties = texte.split('------=_Blue_essai');
+      const decode = x => x.replace(/=\?UTF-8\?B\?([^?]*)\?=(?:\r\n )?/g, (z, b) => Buffer.from(b, 'base64').toString('utf8'));
+      const enTete = n => decode((new RegExp('^' + n + ': ((?:.*)(?:\\r\\n .*)*)', 'm').exec(parties[0]) || [])[1] || '');
+      const joint = Buffer.from(((parties[2] || '').split('\r\n\r\n')[1] || '').replace(/\r\n/g, ''), 'base64'), corpsDit = Buffer.from(((parties[1] || '').split('\r\n\r\n')[1] || '').replace(/\r\n/g, ''), 'base64').toString('utf8');
+      chk(refus.every(Boolean) && m.a.join() === 'paul@exemple.fr,Awa.Koffi+rh@exemple.fr' && !/[\r\n]/.test(m.objet) && /^X-Unsent: 1\r\n/.test(texte) && /^To: paul@exemple\.fr,\r\n Awa\.Koffi\+rh@exemple\.fr\r\n/m.test(texte) && !/^Bcc:/m.test(texte)
+        && enTete('Subject') === m.objet && /Lomé Bcc: x@exemple\.fr$/.test(m.objet) && corpsDit === 'Bonjour Paul,\r\n\r\nVoici le compte rendu. À bientôt !\r\n' && parties.length === 4 && /^--\r\n$/.test(parties[3])
+        && /Content-Type: application\/vnd\.openxmlformats-officedocument\.wordprocessingml\.document;/.test(parties[2]) && /Content-Disposition: attachment;\r\n filename="Compte rendu \(novembre\)\.docx"/.test(parties[2]) && joint.equals(piece)
+        && C.lien(C.valide({ a: ['paul@exemple.fr', 'awa+rh@exemple.fr'], objet: 'Point & suite', corps: 'Bonjour,\nà demain ?', pieces: [] })) === 'mailto:paul@exemple.fr,awa%2Brh@exemple.fr?subject=Point%20%26%20suite&body=Bonjour%2C%0D%0A%C3%A0%20demain%20%3F' && C.lien(C.valide({ a: [], objet: '', corps: '', pieces: [] })) === 'mailto:',
+        'un courriel préparé : ce qui n\'a pas la forme d\'un message est refusé (une adresse qui porte un autre en-tête, un fichier mal désigné) ; sans pièce jointe, une adresse « mailto: » ; avec, un brouillon .eml (X-Unsent) dont l\'objet accentué, le texte et la pièce jointe se relisent à l\'identique', { refus, a: m.a, objet: enTete('Subject'), corps: corpsDit, parties: parties.length, joint: joint.length + '/' + piece.length });
     }
   }
   console.log('═══ LE PILOTAGE ÉCONOME : LE CACHE ET LE COMPTE (dans Node seul)');
@@ -955,6 +1019,8 @@ while True:
     chk(/pour le résumer/.test(rResume) && nonP && apresNon === avantNon && recus.length > apresNon && !/dentiste|vitale/.test(suivante), '« Annuler » : rien ne part ; et la question suivante part sans le texte copié ni son explication', { rResume, nonP, envois: apresNon - avantNon, fuite: /dentiste|vitale/.test(suivante) });
     /* le service en panne pendant l'explication (son quota) : la phrase simple de la discussion (I56), pas ce que le relais
        écrit ; « Réessayer », privé, refait la carte (rien ne part avant « Envoyer »), puis l'IA l'explique */
+    /* la dernière réponse, lue une fois écrite jusqu'à ce qu'on y attend (jamais au milieu de sa frappe) */
+    const lireFin = async re => { await repFinie(re); return page.evaluate(() => ([...document.querySelectorAll('#blueIle .blue-rep')].pop() || {}).textContent || ''); };
     const repFinie = re => page.waitForFunction(s => { const x = [...document.querySelectorAll('#blueIle .blue-rep')].pop(); return !!x && new RegExp(s).test(x.textContent) && !window.blue.ile.engine.parle && !document.getElementById('blueQ').disabled; }, re.source, { polling: 100, timeout: 10000 }).then(() => true, () => false);
     panneTexte = 1;
     r = await dire('Explique ce que j\'ai copié'); const carteQ = /Je l'envoie à l'IA/.test(r), avantQ = recus.length;
@@ -1021,9 +1087,11 @@ while True:
       /* une phrase qu'aucune règle ne prend va à l'IA, l'adresse masquée (COURRIEL_1) ; elle propose l'outil, et la carte montre la vraie adresse */
       const avantIA = recus.length;
       r = await dire('Trouve-nous un créneau commun avec awa@exemple.fr mardi à 11h pour parler recrutement');
-      const partiR = (() => { try { const m = JSON.parse(recus[recus.length - 1]).messages.filter(x => x.role === 'user').pop().content; return (/<demande>([\s\S]*?)<\/demande>/.exec(m) || [])[1] || ''; } catch (e) { return ''; } })(), avantOuiIA = (await reunions()).length, faitIA = await confirmer(), ri = (await reunions()).pop() || {}; let uI = null; try { uI = new URL(ri.url); } catch (e) { }
+      /* ce qui part de la personne : sa demande et ses échanges (les extraits de l'aide, eux, sont la documentation de Blue, avec ses exemples) */
+      const messageR = (() => { try { return JSON.parse(recus[recus.length - 1]).messages.filter(x => x.role === 'user').pop().content; } catch (e) { return ''; } })();
+      const partiR = (/<demande>([\s\S]*?)<\/demande>/.exec(messageR) || [])[1] || '', echangesR = (/<echanges>([\s\S]*?)<\/echanges>/.exec(messageR) || [])[1] || '', avantOuiIA = (await reunions()).length, faitIA = await confirmer(), ri = (await reunions()).pop() || {}; let uI = null; try { uI = new URL(ri.url); } catch (e) { }
       chk(recus.length === avantIA + 1 && /avec COURRIEL_1 mardi/.test(partiR) && !/awa|exemple|FICHIER_/.test(partiR) && !recus.slice(avantIA).some(x => /awa@/.test(x)) && /J'ouvre Teams sur cette réunion/.test(r) && /Recrutement · avec awa@exemple\.fr/.test(r) && avantOuiIA === apresForge + 1 && /Teams s'ouvre/.test(faitIA)
-        && !recus.slice(avantAgenda).some(x => /coiffeur|paul@|budget/.test(x)) && !!uI && uI.searchParams.get('attendees') === 'awa@exemple.fr' && uI.searchParams.get('subject') === 'Recrutement' && new Date(uI.searchParams.get('startTime')).getHours() === 11 && new Date(uI.searchParams.get('startTime')).getDay() === 2,
+        && !/coiffeur|paul@|budget/i.test(echangesR) && !!uI && uI.searchParams.get('attendees') === 'awa@exemple.fr' && uI.searchParams.get('subject') === 'Recrutement' && new Date(uI.searchParams.get('startTime')).getHours() === 11 && new Date(uI.searchParams.get('startTime')).getDay() === 2,
         'l\'IA propose une réunion : l\'adresse de l\'invité est partie masquée, entière (COURRIEL_1, plus « awa@FICHIER_1 »), la carte montre la vraie, et Teams s\'ouvre après « Ouvrir » ; rien des rendez-vous préparés sur le poste n\'est parti (ni le sujet, ni les invités)', { parti: partiR, envois: recus.length - avantIA, r, faitIA, ri });
       /* un agenda donné dans les réglages remplace ceux de Documents ; un agenda introuvable est dit */
       fs.writeFileSync(path.join(tmp, 'perso.ics'), ics([['UID:p1', 'DTSTART:' + jour(1) + 'T180000', 'DTEND:' + jour(1) + 'T190000', 'SUMMARY:Cours de piano']]));
@@ -1109,11 +1177,11 @@ while True:
       reglage({ pilote: Object.assign({}, BASE.pilote, { url: 'http://exemple.com' }) });
       const sfAdresse = await savoir();
       reglage();
-      const titresSF = ['chercher un mot dans le contenu de vos fichiers', 'dire ce que vous avez copié', 'préparer une réunion Teams ou un rendez-vous dans votre agenda', 'lire vos fichiers (dans Documents)', 'ranger votre bureau, ou un dossier permis, par type de fichier', 'programmer des rappels', 'me faire discret le temps de votre concentration', 'ouvrir les applications permises (Calculatrice et Word), après votre accord', 'lire votre agenda', 'ouvrir vos sites et raccourcis (Messagerie)'];
-      const jamaisSF = ['Excel', 'Paint', 'Bloc-notes', 'PowerPoint', 'Outlook', 'Firefox', 'LibreOffice', 'Éditeur de texte', 'nouveau fichier texte', 'ajouter une ligne', 'renommer un fichier', 'un ou plusieurs fichiers', 'en voyant l\'écran', 'de la personne', 'J\'ouvre vos applications et vos sites'];
+      const titresSF = ['chercher un mot dans le contenu de vos fichiers', 'dire ce que vous avez copié', 'préparer une réunion Teams ou un rendez-vous dans votre agenda', 'fabriquer un document Word ou une présentation PowerPoint', 'préparer un courriel avec ses pièces jointes', 'lire vos fichiers (dans Documents)', 'ranger votre bureau, ou un dossier permis, par type de fichier', 'programmer des rappels', 'me faire discret le temps de votre concentration', 'ouvrir les applications permises (Calculatrice et Word), après votre accord', 'lire votre agenda', 'ouvrir vos sites et raccourcis (Messagerie)'];
+      const jamaisSF = ['Excel', 'Paint', 'Bloc-notes', 'Outlook', 'Firefox', 'LibreOffice', 'Éditeur de texte', 'nouveau fichier texte', 'ajouter une ligne', 'renommer un fichier', 'un ou plusieurs fichiers', 'en voyant l\'écran', 'de la personne', 'J\'ouvre vos applications et vos sites'];
       chk(/^Voici ce que je sais faire ici : /.test(sf.texte) && titresSF.every(t => sf.texte.includes(t)) && !jamaisSF.some(t => sf.texte.includes(t))
         && / À régler sur ce poste : piloter vos applications à votre place avec Claude, une tâche à la fois, après votre accord \(posez la clé de Claude dans le fichier \.blue\/pilote\.cle de votre dossier personnel, ou dans la variable BLUE_PILOTE_CLE\)\. /.test(sf.texte)
-        && sf.exemples.join(' | ') === 'Chercher dans mes fichiers | Planifier une réunion Teams | Mes fichiers | Range mon bureau | Me rappeler quelque chose | Concentre-moi 25 minutes'
+        && sf.exemples.join(' | ') === 'Chercher dans mes fichiers | Planifier une réunion Teams | Un Word depuis un fichier | Envoyer un fichier par courriel | Mes fichiers | Range mon bureau'
         && !!sf.route && sf.route.route === 'local' && sf.route.prive === true
         && /\(posez la clé de Claude [^)]*, et l'adresse du service, à la ligne « pilote » des réglages, doit être en https, ou en http sur cet ordinateur\)/.test(sfAdresse.texte)
         && recus.length === avantSF && claude.requetes.length === claudeSF,
@@ -1474,6 +1542,63 @@ while True:
       if (aide) aide.arreter();
     }
 
+    console.log('═══ UN WORD, UN POWERPOINT, UN COURRIEL AVEC PIÈCE JOINTE');
+    {
+      /* le propriétaire, 13/11/2026. Le fichier se fabrique sur le poste, après sa carte, à côté de sa source, sans rien
+         écraser ; « Annuler » le met à la corbeille. Le courriel se prépare : la messagerie s'ouvre sur le brouillon, la
+         pièce jointe en place ; le processus principal revoit tout, et rien ne part vers l'IA */
+      const avantO = recus.length, courriels = () => app.evaluate(() => (global.blueEtat.courriels || []).slice());
+      fs.writeFileSync(f('notes-reunion.md'), MARKDOWN_ESSAI);
+      const xmlOk = async b => { const z = dezip(b) || {}, l = Object.keys(z); return { pieces: l, casse: await page.evaluate(z => Object.keys(z).filter(k => !!new DOMParser().parseFromString(z[k], 'application/xml').querySelector('parsererror')), z), z: z }; };
+      r = await dire('Transforme notes-reunion.md en Word');
+      const carteW = r, avantW = fs.existsSync(f('notes-reunion.docx'));
+      await confirmer(); r = await lireFin(/est créé dans Documents\./);
+      let mot = null; try { mot = await xmlOk(fs.readFileSync(f('notes-reunion.docx'))); } catch (e) { }
+      chk(/Je crée ce document Word dans Documents/.test(carteW) && /notes-reunion\.docx/.test(carteW) && /4 titres, 2 paragraphes, 5 points de liste, 1 tableau · depuis « notes-reunion\.md »/.test(carteW) && !avantW && /C'est fait : « notes-reunion\.docx » est créé dans Documents/.test(r)
+        && !!mot && mot.pieces.length === 7 && !mot.casse.length && /Compte rendu du comité/.test(mot.z['word/document.xml']) && /<w:tbl>/.test(mot.z['word/document.xml']) && fs.readFileSync(f('notes-reunion.md'), 'utf8') === MARKDOWN_ESSAI,
+        '« transforme notes-reunion.md en Word » : une carte dit ce qu\'il contiendra, rien avant « Créer » ; puis un vrai .docx à côté de sa source (une archive de sept pièces XML, toutes lisibles), la source intacte', { carteW, r, mot: mot && { pieces: mot.pieces, casse: mot.casse } });
+      const offertW = await cliquerAnnuler(), parti = !fs.existsSync(f('notes-reunion.docx'));
+      r = await dire('Fais une présentation de notes-reunion.md');
+      const carteP = r; await confirmer(); r = await lireFin(/est créé dans Documents\./);
+      let diapo = null; try { diapo = await xmlOk(fs.readFileSync(f('notes-reunion.pptx'))); } catch (e) { }
+      chk(/^Annuler/.test(offertW || '') && parti && /Je crée cette présentation PowerPoint dans Documents/.test(carteP) && /4 diapositives : « Compte rendu du comité », puis « Décisions », « Prochaines étapes », « Budget »/.test(carteP) && /« notes-reunion\.pptx » est créé/.test(r)
+        && !!diapo && diapo.pieces.filter(k => /^ppt\/slides\/slide\d+\.xml$/.test(k)).length === 4 && !diapo.casse.length && /<a:t>Décisions<\/a:t>/.test(diapo.z['ppt/slides/slide2.xml'] || ''),
+        '« Annuler » met le document à la corbeille ; « fais une présentation de notes-reunion.md » : la carte dit ses diapositives, puis un vrai .pptx (une diapositive par titre, toutes ses pièces lisibles)', { offertW, parti, carteP, r, diapo: diapo && { n: diapo.pieces.length, casse: diapo.casse } });
+      r = await dire('Crée un document Word « Compte rendu » avec : budget validé ; recrutement en janvier');
+      const carteD = r; await page.evaluate(() => { const n = [...document.querySelectorAll('#blueIle .blue-carte [data-non]')].pop(); if (n) n.click(); }); await attendre(400);
+      const sansContenu = await dire('Crée un document Word');
+      /* le processus principal : un type, un nom à la bonne extension, un dossier permis, un texte borné ; un nom pris en donne un autre, jamais d'écrasement */
+      const forge = await page.evaluate(async () => {
+        const essai = async o => { try { const x = await window.bureau.documents.creer(Object.assign({ type: 'docx', texte: '# Essai\n\nUn texte.', titre: '', nom: 'forge.docx', dossier: { r: 0, p: '' }, libre: false }, o)); return 'créé : ' + x.nom; } catch (e) { return 'refusé'; } };
+        return [await essai({ type: 'exe' }), await essai({ nom: 'forge.txt' }), await essai({ nom: '../forge.docx' }), await essai({ nom: 'CON.docx' }), await essai({ dossier: { r: 0, p: '../ailleurs' } }), await essai({ dossier: { r: 7, p: '' } }), await essai({ texte: 'x'.repeat(200001) }), await essai({ texte: '   ' }),
+          await essai({ nom: 'notes-reunion.pptx', type: 'pptx' }), await essai({ nom: 'notes-reunion.pptx', type: 'pptx', libre: true })];
+      });
+      chk(/Compte rendu\.docx/.test(carteD) && /2 points de liste/.test(carteD) && !fs.existsSync(f('Compte rendu.docx')) && /Avec quel contenu \?/.test(sansContenu)
+        && forge.slice(0, 9).every(x => x === 'refusé') && forge[9] === 'créé : notes-reunion (2).pptx' && fs.existsSync(f('notes-reunion (2).pptx')) && !fs.existsSync(path.join(tmp, 'forge.docx')) && !fs.existsSync(f('forge.docx')),
+        'un texte écrit après « avec : » fait le document (des « ; » font une liste), annulé il ne se crée pas ; sans contenu, il le demande ; le processus principal refuse un autre type, une mauvaise extension, un chemin qui sort, un texte trop long ou vide, et ne remplace jamais un fichier (« (2) »)', { carteD, sansContenu, forge });
+      /* le courriel : la pièce jointe d'un dossier permis, dans un brouillon que la messagerie ouvre */
+      const nC = (await courriels()).length;
+      r = await dire('Envoie un mail à paul@exemple.fr avec notes-reunion.pptx en pièce jointe : objet Compte rendu, message Bonjour Paul, voici la présentation.');
+      const carteC = r, avantC2 = (await courriels()).length; await confirmer(); r = await lireFin(/puis envoyez-le\./);
+      const cj = (await courriels()).pop() || {}; let emlLu = ''; try { emlLu = fs.readFileSync(cj.fichier, 'latin1'); } catch (e) { }
+      const jointLu = Buffer.from((((emlLu.split(/\r\n--[^\r\n]+\r\n/)[2] || '').split('\r\n\r\n')[1] || '').split('\r\n--')[0] || '').replace(/\r\n/g, ''), 'base64');
+      chk(/J'ouvre votre messagerie sur ce message/.test(carteC) && /À paul@exemple\.fr/.test(carteC) && /Objet : Compte rendu · 1 pièce jointe : notes-reunion\.pptx · « Bonjour Paul, voici la présentation\. »/.test(carteC) && avantC2 === nC && /Votre messagerie s'ouvre sur le message/.test(r)
+        && cj.ou === 'fichier' && path.dirname(cj.fichier || '') === path.join(donnees, 'courriels') && /^X-Unsent: 1\r\nTo: paul@exemple\.fr\r\nSubject: Compte rendu\r\n/.test(emlLu) && /filename="notes-reunion\.pptx"/.test(emlLu)
+        && jointLu.equals(fs.readFileSync(f('notes-reunion.pptx'))) && (await app.evaluate(() => global.blueEtat.ouverts.slice(-1)[0])) === cj.fichier,
+        '« envoie un mail à … avec notes-reunion.pptx en pièce jointe : objet …, message … » : une carte (le destinataire, l\'objet, la pièce jointe, le début du texte), rien avant « Ouvrir » ; puis un brouillon que la messagerie ouvre, la pièce jointe identique au fichier', { carteC, r, cj, joint: jointLu.length });
+      r = await dire('Écris un mail à awa@exemple.fr pour lui dire que la réunion est décalée à jeudi'); r = await confirmer();
+      const cl = (await courriels()).pop() || {};
+      fs.writeFileSync(f('outil.exe'), 'x');
+      const forgeC = await page.evaluate(async () => {
+        const essai = async o => { try { await window.bureau.courriel.preparer(Object.assign({ a: ['paul@exemple.fr'], objet: 'x', corps: 'y', pieces: [] }, o)); return 'accepté'; } catch (e) { return String(e && e.message || e).replace(/^Error invoking remote method '[^']+': (Error: )?/, ''); } };
+        return [await essai({ pieces: [{ r: 0, p: '../donnees/blue.json' }] }), await essai({ pieces: [{ r: 0, p: 'outil.exe' }] }), await essai({ a: ['paul@exemple.fr\r\nBcc: x@exemple.fr'] }), await essai({ pieces: [{ r: 0, p: 'absent.pdf' }] })];
+      });
+      const apresForgeC = (await courriels()).length;
+      chk(cl.ou === 'lien' && cl.url === 'mailto:awa@exemple.fr?body=' + encodeURIComponent('La réunion est décalée à jeudi') && forgeC.every(x => x !== 'accepté') && /un programme ne se joint pas/.test(forgeC[1]) && apresForgeC === nC + 2 && recus.length === avantO,
+        'sans pièce jointe, la messagerie s\'ouvre par une adresse « mailto: » ; le processus principal refuse une pièce hors des dossiers permis, un programme, une adresse qui porte un autre en-tête, un fichier absent ; rien de tout cela n\'est parti vers l\'IA', { cl, forgeC, apresForgeC, envois: recus.length - avantO });
+      try { fs.unlinkSync(f('outil.exe')); } catch (e) { }
+    }
+
     console.log('═══ RANGER LE BUREAU, PAR TYPE');
     {
       /* le propriétaire, 13/11/2026 : « organiser mon bureau ». Le dossier Bureau n'est pas permis d'office : une carte le
@@ -1496,7 +1621,7 @@ while True:
         && /Je range ces 7 fichiers de Bureau par type/.test(carteR) && /2 autres restent en place \(raccourcis, programmes, types que je ne classe pas\)/.test(carteR)
         && types.length === 5 && /^Documents \(2\)/.test(types[0]) && types.some(x => /^Images \(2\)/.test(x) && /photo\.png/.test(x) && /vacances\.JPG/.test(x)) && types.some(x => /^PDF \(1\)/.test(x)) && types.some(x => /^Tableurs \(1\)/.test(x)) && types.some(x => /^Archives \(1\)/.test(x)) && intact,
         '« range mon bureau » : d\'abord la carte qui permet le dossier Bureau (lui seul s\'ajoute aux dossiers permis), puis une seule carte, un type par ligne, avec ce qui reste en place ; rien ne bouge avant « Confirmer »', { demande, carteR, types, racinesApres, intact });
-      r = await confirmer();
+      await confirmer(); r = await lireFin(/pu l'être : .+\./);
       const range = la('Documents/rapport.docx') && la('Documents/notes.txt') && la('Tableurs/budget.xlsx') && la('Images/vacances.JPG') && la('PDF/contrat.pdf') && la('Archives/archive.zip') && !['rapport.docx', 'notes.txt', 'budget.xlsx', 'vacances.JPG', 'contrat.pdf', 'archive.zip'].some(la);
       const garde = la('photo.png') && fs.readFileSync(b('Images/photo.png'), 'utf8') === 'celle d\'avant' && la('Blue.lnk') && la('outil.exe') && la('.cache') && la('Projets/plan.pdf') && !la('PDF/plan.pdf');
       chk(range && garde && /C'est fait : 6 fichiers rangés dans « Documents », /.test(r) && /Un n'a pas pu l'être/.test(r),
