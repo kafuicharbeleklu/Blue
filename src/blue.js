@@ -677,7 +677,7 @@
       this.petale = { a: 0, y: 0, f: 0 }; this.fierUntil = 0;
       /* la bouche (o ouverture, c courbure, l largeur, e épaisseur des lèvres) et
          les sourcils (y monte ou s'abaisse, r pivote), lissés vers une cible par état */
-      this.bouche = { o: 0, c: 0, l: 1, e: 1, d: 0, lx: 0, ly: 0, lg: 1, h: .35, r: 0, y: 0 }; this.sourcil = { y: 0, r: 0, a: 0, x: 0 }; this.paupiere = 1;
+      this.bouche = { o: 0, c: 0, l: 1, e: 1, d: 0, lx: 0, ly: 0, lg: 1, h: .35, r: 0, y: 0, ond: 0, lt: 0, pt: 0, ob: 0 }; this.sourcil = { y: 0, r: 0, a: 0, x: 0 }; this.paupiere = 1;
       /* la paupière inclinée (a : jusqu'où elle descend, s : +1 plus bas côté tempe, triste ; -1 plus bas côté nez, fâché) */
       this.lid = { a: 0, s: 1 }; this.parle = false; this.voixHaute = false; this.syllabe = -9;
       /* les joues gonflées quand il mâche la bouche pleine (g gauche, d droite, de 0 à 1) et la bouche qui va de l'une à l'autre */
@@ -730,7 +730,7 @@
         case 'finished': this.tween('oy', [[-.3, 120, 'out'], [.03, 200, 'inOut'], [0, 160, 'back']]); this.tween('sy', [[.82, 80, 'out'], [1.18, 130, 'out'], [.88, 160, 'out'], [1, 200, 'back']]); this.tween('sx', [[1.15, 80, 'out'], [.88, 130, 'out'], [1.06, 160, 'out'], [1, 200, 'back']]); setTimeout(() => this.sparks(3), 300); this.happyUntil = t + 2.2; this.joieUntil = t + 2.2; break;
         /* fier : il se redresse un instant, sans étincelles (le propriétaire, 18/10/2026 : « trop d'étoiles après un déplacement ») */
         case 'proud': this.tween('tilt', [[-.14, 200, 'out'], [-.14, 900, 'out'], [0, 300, 'inOut']]); this.happyUntil = t + 1.6; this.fierUntil = t + 1.4; break;
-        case 'yawn': son('baille'); this.tween('sy', [[1.12, 500, 'inOut'], [1, 500, 'inOut']]); this.tween('sx', [[.94, 500, 'inOut'], [1, 500, 'inOut']]); setTimeout(() => { this.closedUntil = this.now() + 1.2; this.zz(); this.zz(); }, 700); break;
+        case 'yawn': son('baille'); this.bailleUntil = t + 1.5; this.tween('sy', [[1.12, 500, 'inOut'], [1, 500, 'inOut']]); this.tween('sx', [[.94, 500, 'inOut'], [1, 500, 'inOut']]); setTimeout(() => { this.closedUntil = this.now() + 1.2; this.zz(); this.zz(); }, 700); break;
         case 'approval': this.tween('oy', [[-.2, 150, 'out'], [0, 300, 'back']]); break;
         /* les expressions des planches du propriétaire (17/10/2026), faites avec
            ses propres yeux, sourcils et bouche, sans rien redessiner ; pas
@@ -907,25 +907,30 @@
       na.vg += (wn * wn * (cg - na.g) - 2 * zn * wn * na.vg) * dt; na.g += na.vg * dt;
       /* la bouche et les sourcils : une cible par état, de la plus discrète à la
          plus forte, puis un lissage ; ils suivent aussi le regard et le clignement */
-      const cb = { o: 0, c: 0, l: 1, e: 1, d: 0, lx: 0, ly: 0, lg: 1, h: .35, r: 0, y: 0 }, cs = { y: -this.pitch * 3, r: 0, a: 0, x: 0 }, cl = { a: 0, s: this.lid.s }; let paup = 1;
+      const cb = { o: 0, c: 0, l: 1, e: 1, d: 0, lx: 0, ly: 0, lg: 1, h: .35, r: 0, y: 0, ond: 0, lt: 0, pt: 0, ob: 0 }, cs = { y: -this.pitch * 3, r: 0, a: 0, x: 0 }, cl = { a: 0, s: this.lid.s }; let paup = 1;
       /* la bouche petite ; pensif, la question chez le modèle : un sourcil plus haut que l'autre ; il lit, sur le poste :
          les sourcils droits, un peu baissés (I16) */
-      if (this.state === 'thinking') { cb.c = -.08; cb.l = .8; if (this.demandeIA) { cs.y -= 2; cs.r = .04; cs.a = 4; } else cs.y += 1.5; }
-      else if (sleeping) { cb.c = .1; cb.l = .85; cb.o = .08; cs.y += 3; }
+      /* les humeurs d'après les émojis (le propriétaire, 13/11/2026 : « fais le même traitement pour les autres animations ») :
+         🤔 la question chez le modèle, un sourcil levé (le gauche : il regarde en haut à droite) et la bouche en trait de travers
+         (pt) ; 😴 un petit « o » sombre qui respire ; 😵‍💫 un trait ondulé (ond) ; 😟 une moue large ; 🤨 un sourcil très haut,
+         l'autre baissé, un trait court et plat ; 😠 un arc fermé qui tombe ; 😋 la langue qui sort au coin (lt) ; 🥱 un grand
+         « O » ; les yeux de 🥱 et 😋 en arcs (rit), ceux de 😌 fermés (closed) */
+      if (this.state === 'thinking') { cb.c = -.08; cb.l = .8; if (this.demandeIA) { cb.c = -1.05; cb.l = .7; cb.pt = 1; cs.y += 2; cs.r = .04; cs.a = -26; } else cs.y += 1.5; }
+      else if (sleeping) { cb.c = 0; cb.l = .55; cb.o = 0; cb.r = .34 + .05 * Math.sin(t * 1.3); cb.lg = 0; cs.y += 3; }
       /* concentré pendant qu'il agit (le halo) : sourcils un peu baissés et rapprochés, paupières plissées, lèvres serrées */
       if (this.concentre && !sleeping) { cb.c = .05; cb.l = .72; cb.e = 1.2; cb.o = 0; cs.y += 5; cs.x = Math.max(cs.x, 3); paup = Math.min(paup, .84); }
-      if (dizzy) { cb.c = Math.sin(9 * t) * .4; cb.l = .9; cs.r = Math.sin(7 * t) * .12; }
+      if (dizzy) { cb.c = -.25; cb.l = .95; cb.o = 0; cb.ond = 1; cs.r = Math.sin(7 * t) * .12; }
       if (this.flatUntil > t) { cb.c = -.5; cs.y += 2; }
       /* triste et fâché, nets (B1, 30/10/2026) : la paupière coupe ses propres
          yeux en biais (tombante vers la tempe quand il est triste, baissée vers
          le nez quand il est fâché), les sourcils penchent davantage, la bouche
          tombe en arc, fermée, ou s'entrouvre sur les dents serrées */
-      if (this.tristeUntil > t) { cb.c = -1.7; cb.o = .04; cb.l = 1.05; cb.e = .85; cb.d = 0; cs.y -= 6; cs.r = -.5; cs.x = 3; cl.a = .42; cl.s = 1; }
-      if (this.curieuxUntil > t) { cb.c = .12; cb.o = .08; cb.l = .88; cs.y -= 2; cs.a = 11; }
+      if (this.tristeUntil > t) { cb.c = -1.9; cb.o = .04; cb.l = 1.25; cb.e = .85; cb.d = 0; cs.y -= 6; cs.r = -.5; cs.x = 3; cl.a = .42; cl.s = 1; }
+      if (this.curieuxUntil > t) { cb.c = -1; cb.o = 0; cb.l = .62; cb.e = .9; cs.y += 5; cs.a = 36; }
       /* il écoute (I14) : un « ? » tapé dans son champ lui lève un sourcil, comme curieux, sans le reste */
       if (this.sourcilUntil > t) cs.a = Math.max(cs.a, 11);
       /* sans dents ni langue, fâché : la bouche s'ouvre sombre ; ce sont les sourcils et les paupières qui le disent */
-      if (this.facheUntil > t) { cb.c = -.6; cb.o = .55; cb.l = 1.15; cb.d = 0; cb.lg = 0; cs.y += 15; cs.r = .6; cs.x = 10; cl.a = .48; cl.s = -1; }
+      if (this.facheUntil > t) { cb.c = -2.1; cb.o = 0; cb.l = 1.15; cb.e = .9; cb.d = 0; cb.lg = 0; cs.y += 15; cs.r = .6; cs.x = 10; cl.a = .48; cl.s = -1; }
       /* le rire (😆), le grand sourire (😃) et la joie (😄), d'après les émojis (le propriétaire, 12 et 13/11/2026) : la bouche
          ouverte en D, le haut presque droit, plus basse pour garder l'écart des émojis sous les yeux (y), la bande des dents
          du haut d'un seul tenant (d) et la langue ; à la taille de la place libre au-dessus du voile */
@@ -934,12 +939,14 @@
          fermés comme une fille ») */
       if (this.grinUntil > t) { cb.o = 1.2; cb.y = 24; cb.c = .3; cb.l = 2; cb.d = 1; cb.lg = .9; cb.h = .12; cs.y -= 9; }
       if (this.happyUntil > t || this.state === 'finished') { cb.c = Math.max(cb.c, .5); cb.l = Math.max(cb.l, 1.12); cs.y -= 3; }
+      /* 😌 fier : les yeux fermés et détendus, un petit sourire ouvert (le propriétaire, 13/11/2026) */
+      if (this.fierUntil > t && !(this.joieUntil > t)) { cb.o = .3; cb.c = .7; cb.l = 1; cb.h = .2; cb.lg = .6; }
       if (this.joieUntil > t) { cb.o = 1.2; cb.y = 24; cb.c = .3; cb.l = 2; cb.d = 1; cb.lg = .9; cb.h = .12; }
-      if (this.dotUntil > t) { cb.o = 0; cb.l = .62; cb.c = 0; cb.lg = 0; cb.r = 1; cs.y -= 16; }
+      if (this.dotUntil > t) { cb.o = 0; cb.l = .62; cb.c = 0; cb.lg = 0; cb.r = 1; cb.ob = 1; cs.y -= 16; }
       /* un champ secret (I14) : quelle que soit son humeur, le visage au repos, la bouche neutre et les sourcils posés ; le
          repas (un fichier qu'on approche, la bouche pleine), plus bas, continue, et son sommeil aussi. Sous « réduire les
          animations », rien ne change que ses yeux, qui se ferment */
-      if (this.secret && !calme() && !sleeping) { Object.assign(cb, { o: 0, c: 0, l: 1, e: 1, d: 0, lx: 0, ly: 0, lg: 1, h: .35, r: 0, y: 0 }); cs.y = -this.pitch * 3; cs.r = 0; cs.a = 0; cs.x = 0; cl.a = 0; paup = 1; }
+      if (this.secret && !calme() && !sleeping) { Object.assign(cb, { o: 0, c: 0, l: 1, e: 1, d: 0, lx: 0, ly: 0, lg: 1, h: .35, r: 0, y: 0, ond: 0, lt: 0, pt: 0, ob: 0 }); cs.y = -this.pitch * 3; cs.r = 0; cs.a = 0; cs.x = 0; cl.a = 0; paup = 1; }
       /* un fichier qu'on approche : il ouvre grand la bouche, gourmand */
       /* l'anticipation (D1, revue le 30/10/2026 : « on peut encore faire
          mieux », puis « un peu plus ouvert quand le fichier est plus près ») :
@@ -977,11 +984,12 @@
       const machant = this.mange || this.chewUntil > t;
       if (this.machait && !machant && vif) { this.lecheT0 = t; this.happyUntil = Math.max(this.happyUntil || 0, t + 1.9); }
       this.machait = machant;
-      if (this.lecheT0 != null && t - this.lecheT0 < .9) { const q = (t - this.lecheT0) / .9; cb.o = .75; cb.c = .35; cb.l = 1.1; cb.d = 0; cb.lx = Math.sin(q * Math.PI * 2) * 15; }
+      if (this.lecheT0 != null && t - this.lecheT0 < .9) { const q = (t - this.lecheT0) / .9; cb.o = .12; cb.c = .9; cb.l = 1.3; cb.d = 0; cb.lt = Math.sin(q * Math.PI); }
       if (this.refusUntil > t) { cb.o = 0; cb.c = -.35; cb.l = .7; cb.e = 1.3; cb.d = 0; }
       /* la tête suit la mâchoire, un rien */
       this.mache = machant && vif ? Math.sin(t * Math.PI * 2 * 2.2) * .012 : 0;
       if (this.closedUntil > t && !sleeping) { cb.o = Math.max(cb.o, .9); cb.l = .8; }
+      if (this.bailleUntil > t && !sleeping) { const a = Math.sin(clamp(1 - (this.bailleUntil - t) / 1.5, 0, 1) * Math.PI); cb.o = Math.max(cb.o, 2.2 * a); cb.l = .9; cb.h = .42; cb.c = 0; cb.d = 0; cb.lg = .7; cs.y -= 6 * a; }
       /* à voix haute (D8), elle s'ouvre sur chaque mot dit et se referme entre eux ; quand il écrit, elle ne bouge pas */
       if (this.voixHaute && !sleeping && !machant) { const q = t - this.syllabe; if (q >= 0 && q < .24) { cb.o = Math.max(cb.o, .4 * Math.sin(Math.PI * q / .24)); cb.l = Math.max(cb.l, .92); } }
       /* les sourcils suivent un peu le clignement */
@@ -1026,7 +1034,7 @@
       return this.eyesKind(t);
     }
     /* un champ secret qui a le focus (I14) lui ferme les deux yeux avant tout : il ne regarde pas vos mots de passe */
-    eyesKind(t) { if (this.secret) return 'closed'; if (this.dizzyUntil > t) return 'spiral'; if (this.state === 'sleeping' || this.closedUntil > t || this.savoure) return 'closed'; if (this.flatUntil > t) return 'flat'; if (this.dotUntil > t) return 'dot'; if (this.rireUntil > t) return 'plisse'; if (this.joieUntil > t) return 'rit'; return 'pill'; }
+    eyesKind(t) { if (this.secret) return 'closed'; if (this.dizzyUntil > t) return 'spiral'; if (this.state !== 'sleeping' && (this.bailleUntil > t || this.savoure || (this.lecheT0 != null && t - this.lecheT0 < .9))) return 'rit'; if (this.state === 'sleeping' || this.closedUntil > t || (this.fierUntil > t && !(this.joieUntil > t))) return 'closed'; if (this.flatUntil > t) return 'flat'; if (this.dotUntil > t) return 'dot'; if (this.rireUntil > t) return 'plisse'; if (this.joieUntil > t) return 'rit'; return 'pill'; }
     /* Le corps : l'enveloppe est posée deux fois, derrière le corps pour les
        nageoires qui en sortent, puis devant lui, limitée à son disque, pour la
        vague qui passe devant. Quand elle traîne, c'est le corps qui recouvre la
@@ -1174,9 +1182,9 @@
       SOURCILS.forEach(s => {
         const im = IMG_S[s.nom]; if (!prete(im)) return;
         const dx = (s.x0 - ANCRE.x) * k, dy = (s.y0 - ANCRE.y) * k, w = s.w * k, h = s.h * k, cx = (s.cx - ANCRE.x) * k, cy = (s.cy - ANCRE.y) * k;
-        /* x : vers le nez, le long de l'axe du visage (fâché, il les fronce) */
+        /* x : vers le nez, le long de l'axe du visage (fâché, il les fronce) ; a > 0 lève le sourcil droit de l'image, a < 0 le gauche */
         const vers = (s.nom === 'g' ? 1 : -1) * this.sourcil.x * k;
-        ctx.save(); ctx.translate(cx + vers * Math.cos(FACE.angle), cy - vers * Math.sin(FACE.angle) + (this.sourcil.y - (s.nom === 'd' ? this.sourcil.a : 0)) * k); ctx.rotate(this.sourcil.r * (s.nom === 'g' ? 1 : -1)); ctx.translate(-cx, -cy); ctx.drawImage(teinte(im, dC), dx, dy, w, h); ctx.restore();
+        ctx.save(); ctx.translate(cx + vers * Math.cos(FACE.angle), cy - vers * Math.sin(FACE.angle) + (this.sourcil.y - (s.nom === 'd' ? Math.max(0, this.sourcil.a) : Math.max(0, -this.sourcil.a))) * k); ctx.rotate(this.sourcil.r * (s.nom === 'g' ? 1 : -1)); ctx.translate(-cx, -cy); ctx.drawImage(teinte(im, dC), dx, dy, w, h); ctx.restore();
       });
       /* la bouche : la peau dessous, puis le sourire redessiné depuis son profil
          mesuré, identique au repos ; courbé (c), élargi (l), aminci (e), ouvert
@@ -1214,7 +1222,7 @@
         for (let i = 0; i < n; i++) {
           const j = n - 1 - i, midI = (HT[i] + BS[i]) / 2, midJ = (HT[j] + BS[j]) / 2, thI = BS[i] - HT[i], thJ = BS[j] - HT[j];
           const u = X[i] / demi, cour = -b.c * 16 * u * u, ouv = b.o * 22 * Math.pow(Math.max(0, 1 - u * u), 1 - .5 * sym), th = (thI + (((thI + thJ) / 2) - thI) * sym) * b.e, mid = midI + (((midI + midJ) / 2) - midI) * sym;
-          const x = X[i] * b.l, yh = mid - th / 2 + cour - ouv * b.h, yb = mid + th / 2 + cour + ouv * (1 - b.h);
+          const onde = (b.ond || 0) * 3.4 * Math.sin(u * Math.PI * 2.5) + (b.pt || 0) * 7 * u, x = X[i] * b.l, yh = mid - th / 2 + cour - ouv * b.h + onde, yb = mid + th / 2 + cour + ouv * (1 - b.h) + onde;
           if (Math.abs(X[i]) < Math.abs(xC)) { xC = X[i]; yC = mid + cour; } haut.push([x, yh]); bas.push([x, yb]); ht.push([x, yh + th * .5]); bt.push([x, yb - th * .5]);
         }
         const trace = (a, z) => { ctx.beginPath(); a.forEach((p, j) => j ? ctx.lineTo(p[0], p[1]) : ctx.moveTo(p[0], p[1])); for (let j = z.length - 1; j >= 0; j--) ctx.lineTo(z[j][0], z[j][1]); ctx.closePath(); };
@@ -1222,15 +1230,15 @@
            que son intérieur, sans liseré blanc autour (le propriétaire,
            18/10/2026 : « évite les contours blancs autour de sa bouche ») : le
            blanc s'efface à mesure qu'elle s'ouvre. */
-        const rond = clamp(b.r || 0, 0, 1), blanc = Math.max(0, 1 - b.o * 2.2) * (1 - rond), sombre = clamp((b.o - .08) * 3.5, 0, 1) * (1 - rond);
+        const rond = clamp(b.r || 0, 0, 1), cache = clamp(rond * 4, 0, 1), blanc = Math.max(0, 1 - b.o * 2.2) * (1 - cache), sombre = clamp((b.o - .08) * 3.5, 0, 1) * (1 - cache);
         /* 😲 : la surprise, à la place du sourire, un « O » plus haut que large, sombre au fond, la bande des dents du haut
            (un quart de sa hauteur), sans langue ; redressé dans l'axe du visage, et à la taille de la place libre au-dessus
            du voile (à celle de l'émoji, sa moitié basse passait derrière) */
         if (rond > .01) {
           const rx = 4 + 36 * rond, ry = 5 + 40 * rond, cy = yC + 10 - 22 * rond, g = ctx.createRadialGradient(0, cy + ry * .25, 1, 0, cy, ry * 1.1); g.addColorStop(0, '#040A22'); g.addColorStop(1, '#16307A');
-          ctx.save(); ctx.translate(0, cy); ctx.rotate(-FACE.angle * (1 - sym)); ctx.translate(0, -cy); ctx.globalAlpha = rond; ctx.fillStyle = g; ctx.beginPath(); ctx.ellipse(0, cy, rx, ry, 0, 0, Math.PI * 2); ctx.fill(); ctx.clip();
+          ctx.save(); ctx.translate(0, cy); ctx.rotate(-FACE.angle * (1 - sym)); ctx.translate(0, -cy); ctx.globalAlpha = cache; ctx.fillStyle = g; ctx.beginPath(); ctx.ellipse(0, cy, rx, ry, 0, 0, Math.PI * 2); ctx.fill(); ctx.clip();
           const yt = cy - ry, hb = ry * 2 * .25, gb = ctx.createLinearGradient(0, yt, 0, yt + hb); gb.addColorStop(0, '#FFFFFF'); gb.addColorStop(1, '#DCE5F5');
-          ctx.fillStyle = gb; ctx.beginPath(); ctx.moveTo(-rx, yt); ctx.lineTo(rx, yt); ctx.lineTo(rx, yt + hb); ctx.quadraticCurveTo(0, yt + hb * 1.25, -rx, yt + hb); ctx.closePath(); ctx.fill();
+          ctx.globalAlpha = cache * clamp(b.ob || 0, 0, 1); ctx.fillStyle = gb; ctx.beginPath(); ctx.moveTo(-rx, yt); ctx.lineTo(rx, yt); ctx.lineTo(rx, yt + hb); ctx.quadraticCurveTo(0, yt + hb * 1.25, -rx, yt + hb); ctx.closePath(); ctx.fill();
           ctx.restore(); ctx.globalAlpha = 1;
         }
         if (blanc > .01) { ctx.globalAlpha = blanc; trace(haut, bas); ctx.fillStyle = '#fff'; ctx.fill(); ctx.globalAlpha = 1; }
@@ -1261,6 +1269,12 @@
              jamais de dents séparées (une rangée « faisait dentier » le 30/10/2026, deux dents de devant « on dirait un
              lapin » le 12/11/2026). Seules les expressions qui la posent la montrent (d) : ni fâché, ni les babines */
           ctx.restore(); ctx.globalAlpha = 1;
+        }
+        if ((b.lt || 0) > .02) {
+          const c0 = haut[haut.length - 1], c1 = bas[bas.length - 1], cx = c0[0] - 10, cy = (c0[1] + c1[1]) / 2 + 12 * b.lt, gl = ctx.createLinearGradient(cx, cy - 10, cx, cy + 12);
+          gl.addColorStop(0, '#F58A9B'); gl.addColorStop(1, TEINTES.langue);
+          ctx.save(); ctx.translate(cx, cy); ctx.rotate(-.5); ctx.globalAlpha = Math.min(1, b.lt * 1.4); ctx.fillStyle = gl; ctx.beginPath(); ctx.ellipse(0, 0, 12, 17 * b.lt + 3, 0, 0, Math.PI * 2); ctx.fill();
+          ctx.strokeStyle = 'rgba(150,30,60,.32)'; ctx.lineWidth = 1.4; ctx.lineCap = 'round'; ctx.beginPath(); ctx.moveTo(0, -6); ctx.lineTo(0, 8 * b.lt); ctx.stroke(); ctx.restore();
         }
         ctx.restore();
       }

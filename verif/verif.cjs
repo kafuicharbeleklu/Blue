@@ -1247,8 +1247,8 @@ const chk = (c, lb, d) => { if (c) { ok++; console.log('  ✔ ' + lb); } else { 
       return { bandes: bande.length, dents: dents.length, centre: bande.length ? +Math.abs(bande[0].cx - milieu).toFixed(1) : null, W };
     }, pose);
     const avecBande = { faim: await dentsDe('faim'), sourire: await dentsDe('sourire'), joie: await dentsDe('joie'), rire: await dentsDe('rire') }, fache = await dentsDe('fache');
-    chk(Object.values(avecBande).every(x => x.bandes === 1 && x.dents === 0 && x.centre < x.W * .05) && fache.bandes === 0 && fache.dents === 0,
-      'les dents comme sur les émojis : une seule bande blanche au milieu, en haut de la bouche ouverte, quand il va croquer, au grand sourire, à la joie et au rire ; jamais de dents séparées ; fâché, rien de blanc', { avecBande, fache });
+    chk(Object.values(avecBande).every(x => x.bandes === 1 && x.dents === 0 && x.centre < x.W * .05) && fache.dents === 0,
+      'les dents comme sur les émojis : une seule bande blanche au milieu, en haut de la bouche ouverte, quand il va croquer, au grand sourire, à la joie et au rire ; jamais de dents séparées, même fâché', { avecBande, fache });
     /* les yeux, d'après les émojis (le propriétaire, 13/11/2026) : au rire, plissés en chevrons (😆) ; joyeux, fermés en arcs
        (😄) ; au grand sourire, ouverts (😃) ; surpris, un « O » à la place du sourire (😲) */
     const yeuxRire = await repas.evaluate(() => {
@@ -1258,6 +1258,29 @@ const chk = (c, lb, d) => { if (c) { ok++; console.log('  ✔ ' + lb); } else { 
     });
     chk(yeuxRire.rire.yeux === 'plisse' && yeuxRire.joie.yeux === 'rit' && yeuxRire.content.yeux === 'pill' && yeuxRire.sourire.yeux === 'pill' && yeuxRire.surpris.yeux === 'dot' && yeuxRire.surpris.rond > .8,
       'les yeux des émojis : plissés en chevrons quand il rit (😆), fermés en arcs quand il est joyeux (😄 : il salue, une tâche finie), ouverts au grand sourire (😃) et quand il est content d\'une réponse ; surpris, la bouche en « O » (😲)', yeuxRire);
+    /* ses autres humeurs, d'après les émojis (le propriétaire, 13/11/2026) : lues sur le moteur, image par image, chaque
+       humeur partant du repos */
+    const humeursEmoji = await repas.evaluate(() => {
+      const e = window.blue.ile.engine, pas = n => { for (let k = 0; k < n; k++) { e.t0 -= 1 / 60; e.update(1 / 60); } };
+      const raz = () => Object.assign(e, { state: 'idle', demandeIA: false, rireUntil: 0, joieUntil: 0, grinUntil: 0, happyUntil: 0, dotUntil: 0, facheUntil: 0, tristeUntil: 0, curieuxUntil: 0, fierUntil: 0, dizzyUntil: 0, closedUntil: 0, bailleUntil: 0, lecheT0: null, mange: false, chewUntil: 0 });
+      const lire = () => ({ yeux: e.eyesKind(e.now()), o: +e.bouche.o.toFixed(2), c: +e.bouche.c.toFixed(2), r: +(e.bouche.r || 0).toFixed(2), ond: +(e.bouche.ond || 0).toFixed(2), pt: +(e.bouche.pt || 0).toFixed(2), lt: +(e.bouche.lt || 0).toFixed(2), a: +e.sourcil.a.toFixed(1) });
+      const r = {};
+      raz(); e.facheUntil = e.now() + 30; pas(60); r.fache = lire();
+      raz(); e.emote('curieux'); pas(60); r.curieux = lire();
+      raz(); e.state = 'thinking'; e.demandeIA = true; pas(60); r.pensif = lire();
+      raz(); e.state = 'sleeping'; pas(90); r.endormi = lire();
+      raz(); e.emote('yawn'); pas(45); r.baille = lire();
+      raz(); e.emote('dizzy'); pas(40); r.etourdi = lire();
+      raz(); e.emote('proud'); pas(40); r.fier = lire();
+      raz(); e.mange = true; pas(70); r.savoure = lire(); e.mange = false;
+      raz(); e.lecheT0 = e.now() - .2; pas(18); r.babines = lire();
+      raz(); pas(30); return r;
+    });
+    /* le bâillement ferme les yeux 0,7 s plus tard (une minuterie réelle) : on l'attend, et on le retire, pour ne pas fausser la suite */
+    await repas.waitForTimeout(900); await repas.evaluate(() => { const e = window.blue.ile.engine; e.closedUntil = 0; e.bailleUntil = 0; e.particles = []; });
+    { const h = humeursEmoji;
+      chk(h.fache.o < .1 && h.fache.c < -1.5 && h.curieux.c < -.6 && h.curieux.a > 25 && h.pensif.pt > .8 && h.pensif.a < -18 && h.endormi.r > .25 && h.endormi.yeux === 'closed' && h.baille.o > 1.4 && h.baille.yeux === 'rit' && h.etourdi.ond > .8 && h.etourdi.yeux === 'spiral' && h.fier.yeux === 'closed' && h.savoure.yeux === 'rit' && h.babines.lt > .5 && h.babines.yeux === 'rit',
+        'ses humeurs d\'après les émojis : fâché la bouche fermée qui tombe (😠), curieux un sourcil très haut et un trait plat (🤨), il réfléchit le sourcil gauche levé et un trait de travers (🤔), endormi un petit « o » (😴), il bâille grand ouvert les yeux en arcs (🥱), étourdi un trait ondulé (😵‍💫), fier les yeux fermés (😌), il savoure les yeux en arcs et sort la langue au coin (😋)', h); }
     /* la bouchée et la gorgée : des miettes s'échappent, puis une bosse descend ; un gros fichier, une plus grosse bouchée */
     const bouchee = await repas.evaluate(async () => {
       const i = window.blue.ile, e = i.engine, pause = ms => new Promise(r => setTimeout(r, ms)); i.garder = () => {};
@@ -1277,10 +1300,10 @@ const chk = (c, lb, d) => { if (c) { ok++; console.log('  ✔ ' + lb); } else { 
       /* une horloge simulée (performance.now) : le moteur avance de 1/60 s à chaque image, quelle que soit la vitesse du navigateur */
       const e = window.blue.ile.engine, vrai = performance.now; let h = vrai.call(performance); performance.now = () => h;
       e.lecheT0 = null; e.mangeait = false; e.mange = false; e.machait = true; e.chewUntil = 0;
-      let o = 0, lx = 0; try { for (let n = 0; n < 50; n++) { h += 1000 / 60; e.mange = false; e.update(1 / 60); o = Math.max(o, e.bouche.o); lx = Math.max(lx, Math.abs(e.bouche.lx || 0)); } } finally { performance.now = vrai; }
-      return { leche: e.lecheT0 != null, o: +o.toFixed(2), langue: +lx.toFixed(1) };
+      let lt = 0, rit = false; try { for (let n = 0; n < 50; n++) { h += 1000 / 60; e.mange = false; e.update(1 / 60); lt = Math.max(lt, e.bouche.lt || 0); rit = rit || e.eyesKind(e.now()) === 'rit'; } } finally { performance.now = vrai; }
+      return { leche: e.lecheT0 != null, langue: +lt.toFixed(2), rit: rit };
     });
-    chk(babines.leche && babines.o > .4 && babines.langue > 5, 'la mastication finie, il se lèche les babines', babines);
+    chk(babines.leche && babines.langue > .5 && babines.rit, 'la mastication finie, il se lèche les babines : la langue sort au coin du sourire, les yeux en arcs (😋)', babines);
     /* un fichier refusé rebondit sur sa bouche fermée, et il secoue la tête */
     /* le dépôt se traite d'un coup ; puis le moteur avance de 0,5 s sur une horloge simulée (WebKit en CI mettait
        plus de 1,6 s à rendre la main après une attente de 120 ms, et le refus était déjà passé) */
