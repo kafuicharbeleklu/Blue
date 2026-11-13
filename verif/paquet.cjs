@@ -44,6 +44,8 @@ const attendre = ms => new Promise(r => setTimeout(r, ms));
 
   const tmp = fs.mkdtempSync(path.join(os.tmpdir(), 'blue-paquet-')), donnees = path.join(tmp, 'donnees'), docs = path.join(tmp, 'Documents');
   fs.mkdirSync(donnees); fs.mkdirSync(docs); fs.writeFileSync(path.join(docs, 'note.txt'), 'une note\n');
+  /* un PDF d'une page, pour vérifier que la bibliothèque des PDF se charge depuis l'archive */
+  try { const L = require(require.resolve('pdf-lib', { paths: [path.join(__dirname, '..', 'bureau')] })), d = await L.PDFDocument.create(); d.addPage([200, 300]); fs.writeFileSync(path.join(docs, 'essai.pdf'), Buffer.from(await d.save())); } catch (e) { }
   const PORT = 9339;
   const args = ['--remote-debugging-port=' + PORT].concat(process.platform === 'linux' ? ['--no-sandbox'] : []);
   const proc = spawn(exe, args, { env: Object.assign({}, process.env, { BLUE_BUREAU_DONNEES: donnees, BLUE_BUREAU_RACINES: docs, BLUE_BUREAU_ESSAI: '1', BLUE_IA_CLE: '', BLUE_IA_SERVICE: '', BLUE_IA_URL: '', BLUE_IA_MODELES: '', AWS_BEARER_TOKEN_BEDROCK: 'jeton-essai', AWS_ACCESS_KEY_ID: '', AWS_SECRET_ACCESS_KEY: '', AWS_SESSION_TOKEN: '', AWS_PROFILE: '' }), stdio: 'ignore' });
@@ -84,10 +86,10 @@ const attendre = ms => new Promise(r => setTimeout(r, ms));
     fs.writeFileSync(path.join(donnees, 'blue.json'), JSON.stringify({ ia: { service: 'bedrock', region: 'eu-west-3' }, pilote: { service: 'bedrock', region: 'eu-west-3' }, microsoft: { client: '11111111-2222-4333-8444-555555555555' } }));
     const emporte = await page.evaluate(async () => {
       const dit = async f => { try { return await f(); } catch (e) { return { erreur: String(e && e.message || e) }; } };
-      return { ia: await dit(() => window.bureau.ia.etat()), pilote: await dit(() => window.bureau.pilote.etat()), microsoft: await dit(() => window.bureau.microsoft.etat()) };
+      return { ia: await dit(() => window.bureau.ia.etat()), pilote: await dit(() => window.bureau.pilote.etat()), microsoft: await dit(() => window.bureau.microsoft.etat()), pdf: await dit(() => window.bureau.pdf.pages({ r: 0, p: 'essai.pdf' })), modeles: await dit(() => window.bureau.modeles.lister()) };
     });
-    chk(emporte.ia.ia === true && emporte.pilote.bedrock === true && emporte.pilote.pret === true && emporte.pilote.service === 'Amazon Bedrock, eu-west-3' && emporte.microsoft.regle === true && emporte.microsoft.connecte === false,
-      'dans le paquet, le SDK pour Amazon Bedrock se charge depuis l\'archive et arrive au relais (l\'IA est prête, sans rien appeler) ; le pilotage se règle sur Bedrock ; la connexion Microsoft 365 répond', emporte);
+    chk(emporte.ia.ia === true && emporte.pilote.bedrock === true && emporte.pilote.pret === true && emporte.pilote.service === 'Amazon Bedrock, eu-west-3' && emporte.microsoft.regle === true && emporte.microsoft.connecte === false && emporte.pdf.pages === 1 && Array.isArray(emporte.modeles),
+      'dans le paquet, le SDK pour Amazon Bedrock se charge depuis l\'archive et arrive au relais (l\'IA est prête, sans rien appeler) ; le pilotage se règle sur Bedrock ; la connexion Microsoft 365 répond ; la bibliothèque des PDF se charge (un PDF d\'une page est compté)', emporte);
   } catch (e) { ko++; console.log('  ✘ ' + e.message); }
   finally { try { if (navigateur) await navigateur.close(); } catch (e) { } proc.kill(); await attendre(500); try { fs.rmSync(tmp, { recursive: true, force: true }); } catch (e) { } }
   console.log('\n' + ok + ' succès · ' + ko + ' échec(s)');

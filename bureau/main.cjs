@@ -66,6 +66,7 @@ const agenda = require('./agenda.cjs');
 const reunion = require('./reunion.js');
 const office = require('./office.cjs');
 const courriel = require('./courriel.cjs');
+const tableur = require('./tableur.cjs');
 
 const RACINE = path.join(__dirname, '..');
 const ESSAI = process.env.BLUE_BUREAU_ESSAI === '1';
@@ -757,6 +758,231 @@ repondre('courriel:preparer', async (e, o) => {
   etat.courriels.push({ ou: 'fichier', fichier: f });
   await ouvrirCible(f, 'votre messagerie'); return { ou: 'fichier' };
 });
+/* ---- les PDF (pdf.cjs) : des fichiers des dossiers permis, lus ici ; le résultat est un nouveau fichier, jamais
+   par-dessus un autre ; l'original n'est pas touché ---- */
+const pdf = require('./pdf.cjs');
+function lireFichierPdf(id, motif, quoi, max) {
+  const abs = chemin(id), st = fs.statSync(abs);
+  if (!st.isFile() || !motif.test(abs)) throw new Error('« ' + path.basename(abs) + ' » n\'est pas ' + quoi);
+  if (st.size > (max || pdf.PLAFOND.octets)) throw new Error('« ' + path.basename(abs) + ' » est trop gros pour être traité ici');
+  return { abs: abs, nom: path.basename(abs), donnees: fs.readFileSync(abs) };
+}
+const ecrirePdf = (o, b) => { const f = nouveauFichier(o.dossier, o.nom, '.pdf', true); fs.writeFileSync(f.abs, b, { flag: 'wx' }); return decrire(o.dossier.r, f.r, f.abs, fs.statSync(f.abs)); };
+const idsDe = (l, min, max) => { if (!Array.isArray(l) || l.length < min || l.length > max) throw new Error('fichiers refusés'); return l; };
+repondre('pdf:pages', async (e, id) => { const x = lireFichierPdf(id, /\.pdf$/i, 'un PDF'); return { pages: await pdf.pages(x.donnees, x.nom) }; });
+repondre('pdf:fusionner', async (e, o) => {
+  const l = idsDe(o && o.fichiers, 2, pdf.PLAFOND.fichiers).map(id => lireFichierPdf(id, /\.pdf$/i, 'un PDF'));
+  if (l.reduce((n, x) => n + x.donnees.length, 0) > 2 * pdf.PLAFOND.octets) throw new Error('ces PDF sont trop gros pour être fusionnés ici');
+  const r = await pdf.fusionner(l); return Object.assign(ecrirePdf(o, r.fichier), { pages: r.pages });
+});
+repondre('pdf:extraire', async (e, o) => {
+  const x = lireFichierPdf(o && o.fichier, /\.pdf$/i, 'un PDF'), r = await pdf.extraire(x.donnees, x.nom, String(o.pages || '').slice(0, 200));
+  return Object.assign(ecrirePdf(o, r.fichier), { pages: r.pages, total: r.total });
+});
+repondre('pdf:images', async (e, o) => {
+  const l = idsDe(o && o.fichiers, 1, 200).map(id => lireFichierPdf(id, /\.(jpe?g|png)$/i, 'une image .jpg ou .png', 25e6));
+  if (l.reduce((n, x) => n + x.donnees.length, 0) > 2 * pdf.PLAFOND.octets) throw new Error('ces images sont trop lourdes pour tenir dans un seul PDF ici');
+  const r = await pdf.images(l); return Object.assign(ecrirePdf(o, r.fichier), { pages: r.pages });
+});
+/* un document mis en PDF par le logiciel du poste (LibreOffice ; sous Windows, Word, PowerPoint ou Excel) ; en essai,
+   blueEtat.sansLogiciel fait comme s'il n'y en avait pas */
+repondre('pdf:depuis', async (e, o) => {
+  const abs = chemin(o && o.fichier); if (!fs.statSync(abs).isFile()) throw new Error('pas un fichier');
+  const r = await pdf.depuisDocument(abs, ESSAI && !!etat.sansLogiciel);
+  try { return ecrirePdf(o, fs.readFileSync(r.pdf)); } finally { r.retirer(); }
+});
+
+/* ---- les modèles de l'entreprise (modeles.cjs) : les .docx et .pptx des dossiers « Modèles » des dossiers permis ----
+   Le modèle n'est jamais modifié : une copie, ses champs {{…}} remplis, s'écrit ailleurs, sous un nouveau nom. */
+const modeles = require('./modeles.cjs');
+const DOSSIER_MODELES = /^(?:mod[eè]les?|templates?|gabarits?)$/i;
+function lesModeles() {
+  const l = [];
+  parcourir((ri, r, abs, st) => { if (l.length < 60 && /\.(docx|pptx)$/i.test(abs) && !path.basename(abs).startsWith('~$') && st.size <= 20e6 && path.relative(r, abs).split(path.sep).slice(0, -1).some(d => DOSSIER_MODELES.test(d))) l.push({ ri: ri, r: r, abs: abs, st: st }); }, 3);
+  return l;
+}
+repondre('modeles:lister', () => lesModeles().map(x => { let c = []; try { c = modeles.champs(fs.readFileSync(x.abs)); } catch (err) { } return Object.assign(decrire(x.ri, x.r, x.abs, x.st), { champs: c.slice(0, 30) }); }));
+repondre('modeles:remplir', (e, o) => {
+  if (!o || typeof o !== 'object' || !o.valeurs || typeof o.valeurs !== 'object') throw new Error('modèle refusé');
+  const abs = chemin(o.modele), x = lesModeles().find(y => y.abs === abs); if (!x) throw new Error('ce fichier n\'est pas un de vos modèles');
+  const valeurs = {}; Object.keys(o.valeurs).slice(0, 40).forEach(k => { if (typeof o.valeurs[k] === 'string' && k.length <= 40) valeurs[k] = o.valeurs[k].replace(/[\u0000-\u0008\u000b-\u001f]+/g, ' ').slice(0, 2000); });
+  const ext = path.extname(abs).toLowerCase(), r = modeles.remplir(fs.readFileSync(abs), valeurs), f = nouveauFichier(o.dossier, o.nom, ext, true);
+  fs.writeFileSync(f.abs, r.fichier, { flag: 'wx' });
+  return Object.assign(decrire(o.dossier.r, f.r, f.abs, fs.statSync(f.abs)), { remplis: r.remplis, restants: r.restants });
+});
+
+/* ---- les fichiers d'un dossier permis (ceux posés dedans, pas plus bas), pour les renommer en nombre ---- */
+repondre('fichiers:dans', (e, dossier) => {
+  if (!dossier || typeof dossier !== 'object' || !(dossier.p === '' || dossierSimple(dossier.p))) throw new Error('dossier refusé');
+  const r = Number.isInteger(dossier.r) ? config().racines[dossier.r] : null; if (typeof r !== 'string' || !r) throw new Error('dossier refusé');
+  const d = dossier.p === '' ? r : chemin({ r: dossier.r, p: dossier.p }), l = [];
+  for (const f of fs.readdirSync(d, { withFileTypes: true })) {
+    if (l.length >= 300 || !f.isFile() || f.name.startsWith('.')) continue;
+    const abs = path.join(d, f.name); try { l.push(decrire(dossier.r, r, abs, fs.statSync(abs))); } catch (x) { }
+  }
+  return l.sort((a, b) => a.nom.localeCompare(b.nom, 'fr'));
+});
+/* ---- les doublons : les fichiers de même contenu, dans les dossiers permis ----
+   D'abord la taille (seuls des fichiers de même taille peuvent être les mêmes), puis l'empreinte du contenu ; 4 000
+   fichiers, 300 Mo lus et 5 secondes au plus. Chaque groupe est rendu du plus ancien au plus récent : le premier est
+   celui qu'on garde en place. Rien n'est supprimé ici. */
+repondre('fichiers:doublons', () => {
+  const parTaille = new Map(); let n = 0;
+  parcourir((ri, r, abs, st) => { if (n >= 4000 || !st.size || st.size > 200e6) return; n++; const l = parTaille.get(st.size) || []; l.push({ ri: ri, r: r, abs: abs, st: st }); parTaille.set(st.size, l); }, 3);
+  const groupes = [], t0 = Date.now(); let octets = 0, complet = true;
+  for (const l of parTaille.values()) {
+    if (l.length < 2) continue;
+    const parContenu = new Map();
+    for (const x of l) {
+      if (octets > 300e6 || Date.now() - t0 > 5000) { complet = false; break; }
+      let h; try { h = require('crypto').createHash('sha1').update(fs.readFileSync(x.abs)).digest('hex'); } catch (err) { continue; }
+      octets += x.st.size; const g = parContenu.get(h) || []; g.push(x); parContenu.set(h, g);
+    }
+    for (const g of parContenu.values()) if (g.length > 1) groupes.push(g.sort((a, b) => a.st.mtimeMs - b.st.mtimeMs || a.abs.length - b.abs.length).map(x => decrire(x.ri, x.r, x.abs, x.st)));
+  }
+  return { groupes: groupes.slice(0, 50), complet: complet };
+});
+/* ---- une capture de l'écran, rangée dans « Captures » (le premier dossier permis) ----
+   Après la carte de la page. Blue n'est pas sur l'image : sa fenêtre est tenue hors des captures (Windows, macOS), ou
+   cachée un instant (Linux). L'image reste sur le poste. */
+repondre('capture:prendre', async () => {
+  const r = config().racines[0]; if (!r) throw new Error('aucun dossier permis où ranger la capture');
+  const d = chemin({ r: 0, p: 'Captures' });
+  if (!fs.existsSync(d)) { fs.mkdirSync(d); chemin({ r: 0, p: 'Captures' }); }
+  if (!fs.statSync(d).isDirectory()) throw new Error('« Captures » n\'est pas un dossier');
+  const { desktopCapturer } = require('electron'), e = screen.getPrimaryDisplay(), k = e.scaleFactor || 1;
+  const cacher = process.platform === 'linux' && win && !win.isDestroyed() && win.isVisible();
+  let image = null;
+  try {
+    if (win && !win.isDestroyed()) win.setContentProtection(true);
+    if (cacher) { win.hide(); await new Promise(x => setTimeout(x, 250)); }
+    const l = await desktopCapturer.getSources({ types: ['screen'], thumbnailSize: { width: Math.round(e.size.width * k), height: Math.round(e.size.height * k) } });
+    const s = l.find(x => String(x.display_id) === String(e.id)) || l[0]; image = s ? s.thumbnail : null;
+  } finally {
+    if (cacher && win && !win.isDestroyed()) win.showInactive();
+    if (win && !win.isDestroyed() && !tache) win.setContentProtection(false);
+  }
+  if (!image || image.isEmpty()) throw new Error('le système n\'a pas laissé capturer l\'écran' + (process.platform === 'darwin' ? ' ; autorisez l\'enregistrement de l\'écran pour Blue dans les réglages du système, puis réessayez' : ''));
+  const t = new Date(), deux = n => String(n).padStart(2, '0'), base = 'Capture ' + t.getFullYear() + '-' + deux(t.getMonth() + 1) + '-' + deux(t.getDate()) + ' ' + deux(t.getHours()) + 'h' + deux(t.getMinutes()) + 'm' + deux(t.getSeconds());
+  let nom = base + '.png', abs = path.join(d, nom); for (let n = 2; fs.existsSync(abs) && n < 50; n++) { nom = base + ' (' + n + ').png'; abs = path.join(d, nom); }
+  fs.writeFileSync(abs, image.toPNG(), { flag: 'wx' });
+  const taille = image.getSize();
+  return Object.assign(decrire(0, r, abs, fs.statSync(abs)), { largeur: taille.width, hauteur: taille.height });
+});
+
+/* ---- les contacts : « Paul » vaut paul@exemple.fr ----
+   Un petit carnet sur le poste (les données de Blue, 500 au plus) : un nom, une adresse. La page s'en sert pour
+   inviter et écrire sans dicter l'adresse ; vers l'IA, un nom de contact part masqué. */
+const F_CONTACTS = () => path.join(DONNEES(), 'contacts.json');
+const ADRESSE_MEL = /^[A-Za-z0-9._%+\-]+@[A-Za-z0-9\-]+(?:\.[A-Za-z0-9\-]+)*\.[A-Za-z]{2,}$/;
+const memeNom = (a, b) => String(a).normalize('NFD').replace(/[̀-ͯ]/g, '').toLowerCase().trim() === String(b).normalize('NFD').replace(/[̀-ͯ]/g, '').toLowerCase().trim();
+const lireContacts = () => { const l = lireJson(F_CONTACTS(), []); return (Array.isArray(l) ? l : []).filter(c => c && typeof c.nom === 'string' && c.nom.trim() && typeof c.adresse === 'string' && ADRESSE_MEL.test(c.adresse)).slice(0, 500).map(c => ({ nom: c.nom, adresse: c.adresse })); };
+repondre('contacts:lister', () => lireContacts());
+repondre('contacts:ajouter', (e, o) => {
+  const nom = String(o && o.nom || '').replace(/[\u0000-\u001f]+/g, ' ').replace(/\s+/g, ' ').trim(), adresse = String(o && o.adresse || '').trim();
+  if (nom.length < 2 || nom.length > 80 || /[@<>"«»]/.test(nom) || adresse.length > 254 || !ADRESSE_MEL.test(adresse)) throw new Error('contact refusé');
+  const l = lireContacts().filter(c => !memeNom(c.nom, nom)); if (l.length >= 500) throw new Error('votre carnet de contacts est plein (500)');
+  l.push({ nom: nom, adresse: adresse }); l.sort((a, b) => a.nom.localeCompare(b.nom, 'fr')); ecrireJson(F_CONTACTS(), l); return l;
+});
+repondre('contacts:retirer', (e, nom) => {
+  const l = lireContacts(), reste = l.filter(c => !memeNom(c.nom, nom)); if (reste.length === l.length) throw new Error('ce contact n\'est pas dans votre carnet');
+  ecrireJson(F_CONTACTS(), reste); return reste;
+});
+
+/* ---- les tableaux (tableur.cjs) : un .csv ou un .xlsx d'un dossier permis, lu et calculé ici ----
+   La page ne reçoit pas le tableau : ce qu'il contient en bref (ses feuilles, ses lignes, ses titres), ou le
+   résultat d'un calcul sur une colonne. Fabriquer un classeur (depuis un .csv, ou des lignes que la page donne),
+   ajouter une ligne (l'ancienne version est gardée, et rendue pour « Annuler ») : après la carte de la page. */
+const TABLEUR = /\.(csv|xlsx|xlsm)$/i;
+function ouvrirTableau(id) {
+  const abs = chemin(id), st = fs.statSync(abs);
+  if (!st.isFile() || !TABLEUR.test(abs)) throw new Error('ce n\'est ni un classeur Excel (.xlsx) ni un fichier .csv');
+  if (st.size > tableur.PLAFOND.octets) throw new Error('ce tableau dépasse 8 Mo');
+  const b = fs.readFileSync(abs);
+  return { abs: abs, csv: /\.csv$/i.test(abs), brut: b, t: /\.csv$/i.test(abs) ? tableur.lireCsv(b.toString('utf8')) : tableur.lireXlsx(b) };
+}
+/* la feuille dite (son nom, sans accent ni casse), sinon la première */
+const feuilleDite = (t, dite) => { const p = String(dite || '').normalize('NFD').replace(/[\u0300-\u036f]/g, '').toLowerCase().trim(); return (p && t.feuilles.find(f => f.nom.normalize('NFD').replace(/[\u0300-\u036f]/g, '').toLowerCase().trim() === p)) || t.feuilles[0]; };
+repondre('tableur:resume', (e, id) => {
+  const x = ouvrirTableau(id);
+  return { feuilles: x.t.feuilles.map(f => ({ nom: f.nom, lignes: f.lignes.length, colonnes: Math.max(0, ...f.lignes.map(l => l.length)), tete: (f.lignes[0] || []).slice(0, 12).map(v => String(v).slice(0, 40)) })) };
+});
+repondre('tableur:calculer', (e, id, colonne, feuille) => {
+  const x = ouvrirTableau(id), f = feuilleDite(x.t, feuille), c = tableur.colonne(f.lignes, String(colonne || '').slice(0, 80));
+  if (!c) throw new Error('je ne trouve pas la colonne « ' + String(colonne || '').slice(0, 40) + ' » ; ses titres : ' + ((f.lignes[0] || []).slice(0, 12).map(v => String(v).slice(0, 30)).filter(Boolean).join(', ') || 'aucun'));
+  const r = tableur.calcul(f.lignes, c);
+  return Object.assign({ feuille: f.nom, colonne: tableur.lettre(c.i), titre: c.titre, dit: { somme: tableur.dire(r.somme), moyenne: tableur.dire(r.moyenne), min: tableur.dire(r.min), max: tableur.dire(r.max) } }, r);
+});
+/* un nouveau fichier dans un dossier permis : jamais par-dessus ce qui existe (« nom (2) » si `libre`) */
+function nouveauFichier(ou, nomVoulu, ext, libre) {
+  if (!nomSimple(nomVoulu) || !nomVoulu.toLowerCase().endsWith(ext) || nomVoulu.length <= ext.length) throw new Error('nom de fichier refusé');
+  if (!ou || typeof ou !== 'object' || !(ou.p === '' || dossierSimple(ou.p))) throw new Error('dossier refusé');
+  const r = Number.isInteger(ou.r) ? config().racines[ou.r] : null; if (typeof r !== 'string' || !r) throw new Error('dossier refusé');
+  const base = nomVoulu.slice(0, -ext.length), dans = n => chemin({ r: ou.r, p: ou.p ? ou.p + '/' + n : n });
+  let nom = nomVoulu, abs = dans(nom);
+  for (let n = 2; fs.existsSync(abs); n++) { if (!libre || n > 50) throw new Error('« ' + nom + ' » existe déjà'); nom = base + ' (' + n + ')' + ext; abs = dans(nom); }
+  return { abs: abs, nom: nom, r: r };
+}
+/* des lignes venues de la page (5 000 au plus, 60 colonnes, des textes ou des nombres) */
+function lignesDonnees(l) {
+  if (!Array.isArray(l) || !l.length || l.length > 5000) throw new Error('tableau refusé');
+  return l.map(x => { if (!Array.isArray(x) || x.length > 60) throw new Error('tableau refusé'); return x.map(v => typeof v === 'number' && isFinite(v) ? v : typeof v === 'string' ? v.slice(0, 2000) : v == null ? '' : (() => { throw new Error('tableau refusé'); })()); });
+}
+repondre('tableur:creer', (e, o) => {
+  if (!o || typeof o !== 'object') throw new Error('tableau refusé');
+  const lignes = o.source ? (() => { const x = ouvrirTableau(o.source); return feuilleDite(x.t, o.feuille).lignes; })() : lignesDonnees(o.lignes);
+  if (!lignes.length) throw new Error('ce tableau est vide');
+  const f = nouveauFichier(o.dossier, o.nom, '.xlsx', !!o.libre);
+  fs.writeFileSync(f.abs, tableur.ecrireXlsx(lignes, { entete: o.entete !== false, feuille: typeof o.feuille === 'string' ? o.feuille : '' }), { flag: 'wx' });
+  return Object.assign(decrire(o.dossier.r, f.r, f.abs, fs.statSync(f.abs)), { lignes: lignes.length });
+});
+/* une ligne de plus, à la fin : un .csv garde son séparateur, un .xlsx tout le reste (ses formules, sa mise en forme) ;
+   la version d'avant est gardée, et son nom rendu : « Annuler » la remet */
+repondre('tableur:ajouter', (e, id, cellules) => {
+  if (!Array.isArray(cellules) || !cellules.length || cellules.length > 60 || cellules.some(v => !(typeof v === 'string' && v.length <= 2000) && !(typeof v === 'number' && isFinite(v)))) throw new Error('ligne refusée');
+  const x = ouvrirTableau(id); if (/\.xlsm$/i.test(x.abs)) throw new Error('ce classeur contient des macros ; je n\'y touche pas');
+  const v = path.join(DONNEES(), 'versions'), garde = new Date().toISOString().replace(/[:.]/g, '-') + '-' + path.basename(x.abs);
+  fs.mkdirSync(v, { recursive: true }); fs.copyFileSync(x.abs, path.join(v, garde));
+  let ligne;
+  if (x.csv) { const t = x.brut.toString('utf8'); fs.writeFileSync(x.abs, t + (t === '' || /\n$/.test(t) ? '' : '\r\n') + tableur.versCsv([cellules], x.t.separateur)); ligne = x.t.feuilles[0].lignes.length + 1; }
+  else { const r = tableur.ajouterLigne(x.brut, cellules); fs.writeFileSync(x.abs, r.fichier); ligne = r.ligne; }
+  return { ligne: ligne, avant: garde };
+});
+/* « Annuler » : la version d'avant, gardée par Blue, reprend sa place (son nom seul, jamais un chemin) */
+repondre('tableur:remettre', (e, id, garde) => {
+  if (typeof garde !== 'string' || !/^[\w.-]{20,40}-/.test(garde) || /[\\/]/.test(garde)) throw new Error('version refusée');
+  const abs = chemin(id), v = path.join(DONNEES(), 'versions', garde);
+  if (!garde.endsWith('-' + path.basename(abs)) || !fs.existsSync(v)) throw new Error('je n\'ai plus la version d\'avant');
+  fs.copyFileSync(v, abs); return true;
+});
+
+/* ---- le carnet de bord : le temps passé par dossier, noté sur le poste ----
+   « je commence le dossier Martin », « j'arrête » : une entrée s'ouvre, puis se ferme (une seule à la fois) ; les
+   deux mille dernières sont gardées dans les données de Blue. L'export fabrique un classeur dans un dossier permis. */
+const F_CARNET = () => path.join(DONNEES(), 'carnet.json');
+const lireCarnet = () => { const c = lireJson(F_CARNET(), null); return c && typeof c === 'object' && Array.isArray(c.entrees) ? { courant: c.courant && typeof c.courant.dossier === 'string' && isFinite(c.courant.debut) ? c.courant : null, entrees: c.entrees.filter(x => x && typeof x.dossier === 'string' && isFinite(x.debut) && isFinite(x.fin)) } : { courant: null, entrees: [] }; };
+const nomDossierCarnet = d => String(d || '').replace(/[\u0000-\u001f]+/g, ' ').replace(/\s+/g, ' ').trim().slice(0, 80);
+function fermerCarnet(c, t) { if (!c.courant) return null; const x = { dossier: c.courant.dossier, debut: c.courant.debut, fin: Math.max(c.courant.debut, t) }; c.entrees.push(x); c.entrees = c.entrees.slice(-2000); c.courant = null; return x; }
+repondre('carnet:etat', (e, depuis) => { const c = lireCarnet(), d = isFinite(+depuis) ? +depuis : 0; return { courant: c.courant, entrees: c.entrees.filter(x => x.fin >= d).slice(-500) }; });
+repondre('carnet:commencer', (e, dossier) => {
+  const nom = nomDossierCarnet(dossier); if (!nom) throw new Error('quel dossier ?');
+  const c = lireCarnet(), t = Date.now(), ferme = fermerCarnet(c, t); c.courant = { dossier: nom, debut: t };
+  ecrireJson(F_CARNET(), c); return { courant: c.courant, ferme: ferme };
+});
+repondre('carnet:arreter', () => { const c = lireCarnet(), ferme = fermerCarnet(c, Date.now()); if (ferme) ecrireJson(F_CARNET(), c); return { ferme: ferme }; });
+repondre('carnet:exporter', (e, o) => {
+  if (!o || typeof o !== 'object' || !isFinite(+o.de) || !isFinite(+o.a) || +o.a <= +o.de) throw new Error('période refusée');
+  const c = lireCarnet(), l = c.entrees.filter(x => x.fin > +o.de && x.debut < +o.a).sort((x, y) => x.debut - y.debut);
+  if (!l.length) throw new Error('le carnet de bord est vide sur cette période');
+  const deux = n => String(n).padStart(2, '0'), jour = t => { const d = new Date(t); return deux(d.getDate()) + '/' + deux(d.getMonth() + 1) + '/' + d.getFullYear(); }, heure = t => { const d = new Date(t); return deux(d.getHours()) + ':' + deux(d.getMinutes()); };
+  const heures = ms => Math.round(ms / 36e3) / 100, totaux = new Map();
+  l.forEach(x => totaux.set(x.dossier, (totaux.get(x.dossier) || 0) + (x.fin - x.debut)));
+  const lignes = [['Date', 'Dossier', 'Début', 'Fin', 'Durée (heures)']].concat(l.map(x => [jour(x.debut), x.dossier, heure(x.debut), heure(x.fin), heures(x.fin - x.debut)]), [[]], [['', 'Total par dossier', '', '', '']], [...totaux].sort((x, y) => y[1] - x[1]).map(([d, ms]) => ['', d, '', '', heures(ms)]), [['', 'Total', '', '', heures([...totaux.values()].reduce((a, b) => a + b, 0))]]);
+  const f = nouveauFichier(o.dossier, o.nom, '.xlsx', true);
+  fs.writeFileSync(f.abs, tableur.ecrireXlsx(lignes, { entete: true, feuille: 'Carnet de bord', nombres: false }), { flag: 'wx' });
+  return Object.assign(decrire(o.dossier.r, f.r, f.abs, fs.statSync(f.abs)), { entrees: l.length, dossiers: totaux.size });
+});
+
 repondre('fichiers:ecrire', (e, id, contenu) => {
   if (typeof contenu !== 'string' || contenu.length > 1024 * 1024) throw new Error('contenu refusé');
   const abs = chemin(id); if (!fs.statSync(abs).isFile()) throw new Error('pas un fichier');
@@ -973,7 +1199,12 @@ function aLHeure() {
 const PREVENUS = new Map(); let prevenirT = 0;
 const hhmm = ms => { const d = new Date(ms); return String(d.getHours()).padStart(2, '0') + ':' + String(d.getMinutes()).padStart(2, '0'); };
 const minutes = n => n + ' minute' + (n > 1 ? 's' : '');
+let enReunion = '';
 function prevenir(t) {
+  /* le mode réunion (« modeReunion »: true dans blue.json) : la page apprend le début et la fin du rendez-vous en cours
+     (pas un jour entier) ; elle se fait discrète entre les deux */
+  { const o = config().modeReunion === true ? evenements(t - 1, t + 1).evenements.find(x => !x.journee && x.debut <= t && x.fin > t) : null, cle = o ? o.debut + '|' + o.titre : '';
+    if (cle !== enReunion) { if (enReunion) versPage('rappel', { type: 'reunion-fin' }); if (o) versPage('rappel', { type: 'reunion-debut', titre: o.titre, fin: o.fin }); enReunion = cle; } }
   /* le calendrier de Microsoft, relu toutes les cinq minutes (sans attendre : ce tour prévient avec ce qu'on en sait) */
   { const cm = compteMS(); if (cm && cm.etat().connecte && (!MS_EVTS || t - MS_EVTS.t > 5 * 60000) && t - msEchec > 60000) lireMS(); }
   clearTimeout(prevenirT); prevenirT = 0;
@@ -1003,6 +1234,10 @@ repondre('rappels:programmer', (e, r) => {
   const quand = repete ? prochaine(repete, Date.now()) : +(r && r.quand);
   if (!(quand > Date.now() - 5000 && quand < Date.now() + 366 * 864e5) || !texte || texte.length > 300) throw new Error('rappel refusé');
   const x = { id: Date.now().toString(36) + Math.random().toString(36).slice(2, 6), quand: quand, texte: texte }; if (repete) x.repete = repete; if (conc) { x.type = 'concentration'; x.duree = duree; }
+  /* une routine : ses actions (huit au plus), que la page proposera quand elle sonne */
+  if (r && r.routine != null && !conc) { if (!repete || !Array.isArray(r.routine) || !r.routine.length || r.routine.length > 8 || r.routine.some(v => typeof v !== 'string' || !v.trim() || v.length > 200)) throw new Error('routine refusée'); x.routine = r.routine.map(v => v.replace(/[\u0000-\u001f]+/g, ' ').trim()); }
+  /* une relance : l'adresse de la personne à relancer, et le sujet, pour le brouillon proposé quand le rappel sonne */
+  if (r && r.relance && typeof r.relance === 'object' && !conc) { const a = String(r.relance.a || '').trim(); if (!ADRESSE_MEL.test(a) || a.length > 254) throw new Error('rappel refusé'); x.relance = { a: a, nom: String(r.relance.nom || '').replace(/[\u0000-\u001f]+/g, ' ').slice(0, 80), sujet: String(r.relance.sujet || '').replace(/[\u0000-\u001f]+/g, ' ').slice(0, 100) }; }
   /* écrit d'abord : s'il ne l'est pas (un disque plein), il n'est pas gardé non plus, et « Réessayer » n'en fait pas deux */
   const suite = rappels.concat([x]); ecrireJson(F_RAPPELS(), suite); rappels = suite; planifier(x); return x;
 });

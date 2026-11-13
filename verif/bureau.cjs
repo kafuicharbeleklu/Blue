@@ -664,6 +664,68 @@ while True:
     }
     claude.requetes.length = 0;
   }
+  console.log('═══ LES TABLEAUX : .CSV ET EXCEL (dans Node seul)');
+  {
+    let T = null; try { T = require(path.join(__dirname, '..', 'bureau', 'tableur.cjs')); } catch (e) { }
+    if (!T) chk(false, 'les tableaux (bureau/tableur.cjs) se chargent');
+    else {
+      /* un .csv (son séparateur deviné, des guillemets), une colonne trouvée par sa lettre ou son titre, les nombres lus à la française */
+      const csv = T.lireCsv('﻿Produit;Montant;Qté\r\nStylos;1 234,50 €;3\r\n"Cahiers; ""grands"" formats";200;10\r\nTotal;;\r\n'), L = csv.feuilles[0].lignes;
+      const cM = T.colonne(L, 'montants'), cC = T.colonne(L, 'c'), r = T.calcul(L, cM || { i: 0 });
+      /* une lettre est une colonne, même quand un titre commence par elle (« C » n'est pas « Client ») */
+      const cLettre = T.colonne([['Date', 'Client', 'Montant'], ['12/11', 'Dupont', 1200]], 'C'), cTitre = T.colonne([['Date', 'Client', 'Montant'], ['12/11', 'Dupont', 1200]], 'client');
+      const nombres = ['1 234,50 €', '1,234.50', '12 %', '-3', '1.234,5', '0,5', '1.000.000', '2026-11-13', 'abc', '12/11'].map(T.nombre);
+      chk(csv.separateur === ';' && JSON.stringify(L) === JSON.stringify([['Produit', 'Montant', 'Qté'], ['Stylos', '1 234,50 €', '3'], ['Cahiers; "grands" formats', '200', '10'], ['Total', '', '']])
+        && !!cM && cM.i === 1 && cM.titre === 'Montant' && cM.entete === true && !!cC && cC.i === 2 && !!cLettre && cLettre.i === 2 && cLettre.titre === 'Montant' && !!cTitre && cTitre.i === 1 && T.colonne(L, 'inconnue') === null && r.somme === 1434.5 && r.moyenne === 717.25 && r.min === 200 && r.max === 1234.5 && r.nombre === 2 && r.lignes === 3
+        && JSON.stringify(nombres) === JSON.stringify([1234.5, 1234.5, 12, -3, 1234.5, 0.5, 1000000, null, null, null]) && T.dire(1434.5) === '1 434,5' && T.lettre(27) === 'AB' && T.rang('AB') === 27,
+        'un tableau .csv : le séparateur deviné, les guillemets, une colonne trouvée par son titre (au pluriel près) ou sa lettre ; son total, sa moyenne, son plus petit et son plus grand, les nombres lus à la française comme à l\'anglaise (une date n\'en est pas un)',
+        { sep: csv.separateur, L, cM, cC, r, nombres, dit: T.dire(1434.5) });
+      /* un classeur fabriqué (un zip aux pièces bien formées), relu à l'identique ; une ligne ajoutée à un classeur
+         existant sans toucher au reste (ses autres pièces, à l'identique ; une formule) */
+      const x = T.ecrireXlsx(L, { entete: true, feuille: 'Ventes' }), z = dezip(x) || {}, relu = T.lireXlsx(x).feuilles[0];
+      const feuille = z['xl/worksheets/sheet1.xml'] || '';
+      const avecFormule = Buffer.from(zip([['[Content_Types].xml', z['[Content_Types].xml'] || ''], ['_rels/.rels', z['_rels/.rels'] || ''], ['xl/workbook.xml', z['xl/workbook.xml'] || ''], ['xl/_rels/workbook.xml.rels', z['xl/_rels/workbook.xml.rels'] || ''], ['xl/styles.xml', z['xl/styles.xml'] || '', true],
+        ['xl/worksheets/sheet1.xml', feuille.replace('</row></sheetData>', '<c r="D4"><f>SUM(B2:B3)</f><v>1434.5</v></c></row></sheetData>'), true]]));
+      let aj = { ligne: 0, fichier: Buffer.alloc(0) }, relu2 = [], z2 = {}; try { aj = T.ajouterLigne(avecFormule, ['14/11', 'Martin & fils', '1 800,50']); z2 = dezip(aj.fichier) || {}; relu2 = T.lireXlsx(aj.fichier).feuilles[0].lignes; } catch (e) { relu2 = [String(e && e.message || e)]; }
+      let macros = ''; try { T.ajouterLigne(Buffer.from(zip([['xl/vbaProject.bin', 'x'], ['xl/workbook.xml', '<workbook/>']])), ['a']); } catch (e) { macros = e.message; }
+      let abime = ''; try { T.lireXlsx(Buffer.from('pas un zip')); } catch (e) { abime = e.message; }
+      chk(Object.keys(z).length === 6 && Object.keys(z).every(k => bienForme(z[k])) && /<pane ySplit="1"/.test(feuille) && /<c r="A1" t="inlineStr" s="1">/.test(feuille) && /<c r="B2"><v>1234\.5<\/v><\/c>/.test(feuille)
+        && relu.nom === 'Ventes' && JSON.stringify(relu.lignes) === JSON.stringify([['Produit', 'Montant', 'Qté'], ['Stylos', 1234.5, 3], ['Cahiers; "grands" formats', 200, 10], ['Total']])
+        && aj.ligne === 5 && JSON.stringify(relu2[4]) === JSON.stringify(['14/11', 'Martin & fils', 1800.5]) && relu2.length === 5 && /<f>SUM\(B2:B3\)<\/f>/.test(z2['xl/worksheets/sheet1.xml'] || '') && z2['xl/styles.xml'] === z['xl/styles.xml'] && z2['xl/workbook.xml'] === z['xl/workbook.xml'] && bienForme(z2['xl/worksheets/sheet1.xml'] || '')
+        && /macros/.test(macros) && /pas un classeur Excel lisible/.test(abime),
+        'un classeur Excel fabriqué sur le poste (ses pièces bien formées, les titres en gras et figés, les nombres en nombres) se relit à l\'identique ; une ligne ajoutée à un classeur existant ne touche à rien d\'autre (sa formule, ses styles) ; un classeur à macros n\'est pas modifié, un fichier qui n\'en est pas un est dit',
+        { pieces: Object.keys(z), relu, ligne: aj.ligne, relu2, macros, abime });
+    }
+  }
+  console.log('═══ LES PDF, ET LES MODÈLES (dans Node seul)');
+  {
+    let P = null, M = null, O = null, L = null; try { P = require(path.join(__dirname, '..', 'bureau', 'pdf.cjs')); M = require(path.join(__dirname, '..', 'bureau', 'modeles.cjs')); O = require(path.join(__dirname, '..', 'bureau', 'office.cjs')); L = require(require.resolve('pdf-lib', { paths: [path.join(__dirname, '..', 'bureau')] })); } catch (e) { }
+    if (!P || !M || !O || !L) chk(false, 'les PDF (bureau/pdf.cjs) et les modèles (bureau/modeles.cjs) se chargent', { pdf: !!P, modeles: !!M, lib: !!L });
+    else {
+      try {
+        /* fusionner, extraire des pages (dites en clair), réunir des images, refuser ce qui n'est pas un PDF */
+        const faire = async n => { const d = await L.PDFDocument.create(); for (let i = 0; i < n; i++) d.addPage([200 + i, 300]); return Buffer.from(await d.save()); };
+        const a = await faire(3), b = await faire(2), fu = await P.fusionner([{ nom: 'a.pdf', donnees: a }, { nom: 'b.pdf', donnees: b }]), ex = await P.extraire(fu.fichier, 'f.pdf', 'les pages 2 à 3 et la dernière');
+        const png = Buffer.from('iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQVR42mNkYPhfDwAChwGA60e6kgAAAABJRU5ErkJggg==', 'base64'), im = await P.images([{ nom: 'a.png', donnees: png }, { nom: 'b.png', donnees: png }]);
+        let pasPdf = '', aucune = '', unSeul = ''; try { await P.pages(Buffer.from('pas un pdf'), 'x.pdf'); } catch (e) { pasPdf = e.message; } try { await P.extraire(a, 'a.pdf', 'la page 9'); } catch (e) { aucune = e.message; } try { await P.fusionner([{ nom: 'a.pdf', donnees: a }]); } catch (e) { unSeul = e.message; }
+        let sansLogiciel = ''; try { await P.depuisDocument(path.join(os.tmpdir(), 'rien.docx'), true); } catch (e) { sansLogiciel = e.message; }
+        chk(fu.pages === 5 && await P.pages(fu.fichier, 'f') === 5 && JSON.stringify(ex.pages) === '[2,3,5]' && await P.pages(ex.fichier, 'e') === 3 && im.pages === 2 && await P.pages(im.fichier, 'i') === 2
+          && JSON.stringify([P.pagesDites('1, 3 et 7-9', 8), P.pagesDites('5 à 2', 10), P.pagesDites('rien', 4)]) === '[[1,3,7,8],[2,3,4,5],[]]'
+          && /n'est pas un PDF que je sache lire/.test(pasPdf) && /a 3 pages ; dites lesquelles garder/.test(aucune) && /au moins deux PDF/.test(unSeul) && /il faut LibreOffice/.test(sansLogiciel),
+          'les PDF : deux PDF fusionnés gardent toutes leurs pages, dans l\'ordre ; des pages s\'extraient, dites en clair (« 2 à 3 et la dernière ») ; des images font un PDF, une par page ; ce qui n\'est pas un PDF, une page qui n\'existe pas, un seul fichier à fusionner, aucun logiciel pour convertir : dits simplement',
+          { fusion: fu.pages, extrait: ex.pages, images: im.pages, pasPdf, aucune, unSeul, sansLogiciel });
+        /* un modèle Word : ses champs lus (une fois chacun, un champ coupé en deux morceaux compris), remplis sans
+           toucher au reste ; un champ sans valeur reste tel quel et il est dit */
+        const brut = O.docx(O.plan('# Devis\n\nClient : {{client}}\n\nRéférence : {{référence}} du {{ date }}\n\nPour {{client}}, montant : {{montant}} euros.'), {}), pieces = dezip(brut) || {};
+        const coupe = Buffer.from(zip(Object.keys(pieces).map(k => [k, k === 'word/document.xml' ? pieces[k].replace('{{référence}}', '{{réf</w:t></w:r><w:r><w:t>érence}}') : pieces[k], true])));
+        const champs = M.champs(coupe), r = M.remplir(coupe, { Client: 'Dupont & fils', DATE: '13 novembre 2026', reference: 'D-2026-014' }), z = dezip(r.fichier) || {}, doc = z['word/document.xml'] || '';
+        chk(/\{\{réf<\/w:t>/.test(dezip(coupe)['word/document.xml']) && JSON.stringify(champs) === JSON.stringify(['client', 'référence', 'date', 'montant']) && JSON.stringify(r.remplis) === JSON.stringify(['client', 'reference', 'date']) && JSON.stringify(r.restants) === JSON.stringify(['montant'])
+          && bienForme(doc) && /Client : Dupont &amp; fils/.test(doc) && /Référence : D-2026-014 du 13 novembre 2026/.test(doc.replace(/<[^>]+>/g, '')) && /Pour Dupont &amp; fils, montant : \{\{montant\}\} euros\./.test(doc) && z['word/styles.xml'] === pieces['word/styles.xml'] && Object.keys(z).length === Object.keys(pieces).length,
+          'un modèle Word : ses champs {{…}} se lisent une fois chacun, même coupés en deux morceaux par Word ; remplis (les noms comparés sans accent ni casse), le reste du document est gardé tel quel ; un champ sans valeur reste, et il est dit',
+          { champs, remplis: r.remplis, restants: r.restants, texte: doc.replace(/<[^>]+>/g, ' ').replace(/\s+/g, ' ').slice(0, 200) });
+      } catch (e) { chk(false, 'les PDF et les modèles, dans Node seul : ' + String(e && e.message || e).slice(0, 200)); }
+    }
+  }
   console.log('═══ MICROSOFT 365 : LA CONNEXION ET GRAPH (dans Node seul)');
   {
     let M = null, A = null; try { M = require(path.join(__dirname, '..', 'bureau', 'microsoft.cjs')); A = require(path.join(__dirname, '..', 'bureau', 'agenda.cjs')); } catch (e) { }
@@ -2106,6 +2168,254 @@ while True:
         { carteD, ditD, e2, carteT, graph: ms.demandes.length - nG, ia: recus.length - avantIA });
       reglage(); ms.evenements = []; try { fs.unlinkSync(path.join(docs, 'rapport-ms.txt')); fs.unlinkSync(path.join(docs, 'gros-ms.pdf')); } catch (e) { }
       await page.evaluate(() => { window.blue.etats.pinned = true; window.blue.ouvrir(); }); await attendre(500);
+    }
+
+    console.log('═══ LES TABLEAUX (EXCEL, .CSV) ET LE CARNET DE BORD');
+    {
+      /* lus et calculés par le processus principal ; une carte avant d'écrire ; rien ne part vers l'IA */
+      let T = null; try { T = require(path.join(__dirname, '..', 'bureau', 'tableur.cjs')); } catch (e) { }
+      const avantIA = recus.length, lu = n => { try { return T.lireXlsx(fs.readFileSync(f(n))).feuilles[0].lignes; } catch (e) { return null; } };
+      fs.writeFileSync(f('ventes.csv'), 'Produit;Montant;Qté\r\nStylos;1 234,50 €;3\r\nCahiers;200;10\r\n');
+      if (T) fs.writeFileSync(f('suivi.xlsx'), T.ecrireXlsx([['Date', 'Client', 'Montant'], ['12/11', 'Dupont', 1200], ['13/11', 'Awa', 300.5]], { entete: true, feuille: 'Suivi' }));
+      await page.evaluate(() => { window.blue.etats.pinned = true; window.blue.ouvrir(); }); await attendre(500);
+      const total = await dire('Quel est le total de la colonne Montant de ventes.csv ?');
+      const moyenne = await dire('Quelle est la moyenne de la colonne C de suivi.xlsx ?');
+      const combien = await dire('Combien de lignes dans suivi.xlsx ?');
+      const contient = await dire('Que contient suivi.xlsx ?');
+      const inconnue = await dire('Quel est le total de la colonne Remise de suivi.xlsx ?');
+      chk(/Dans « ventes\.csv », le total de la colonne B \(« Montant »\) est 1\u202f434,5, sur 2 valeurs\./.test(total) && /Dans « suivi\.xlsx », la moyenne de la colonne C \(« Montant »\) est 750,25, sur 2 valeurs\./.test(moyenne)
+        && /« suivi\.xlsx » a 2 lignes sous sa ligne de titres, sur 3 colonnes\./.test(combien) && /« suivi\.xlsx » : la feuille « Suivi », 3 lignes sur 3 colonnes \(Date, Client, Montant\)\./.test(contient)
+        && /je ne trouve pas la colonne « Remise » ; ses titres : Date, Client, Montant/.test(inconnue) && recus.length === avantIA,
+        'un tableau se lit et se calcule sur le poste : le total d\'une colonne dite par son titre (un .csv, ses nombres à la française), la moyenne d\'une colonne dite par sa lettre (un classeur Excel), son nombre de lignes, ce qu\'il contient ; une colonne inconnue est dite, avec les titres ; rien ne part',
+        { total, moyenne, combien, contient, inconnue });
+      /* fabriquer : depuis un .csv, depuis ce qui est copié ; ajouter une ligne, puis « Annuler » */
+      const carteX = await dire('Transforme ventes.csv en Excel'), avantX = fs.existsSync(f('ventes.xlsx')); await confirmer(); await lireFin(/« ventes\.xlsx » est créé/);
+      const luX = lu('ventes.xlsx');
+      await app.evaluate(({ clipboard }) => clipboard.writeText('Nom\tÂge\nAwa\t31\nPaul\t45'));
+      const carteC = await dire('Fais un tableau Excel de ce que j\'ai copié'); await confirmer(); await lireFin(/« Tableau\.xlsx » est créé/);
+      const luC = lu('Tableau.xlsx');
+      const carteA = await dire('Ajoute à suivi.xlsx : 14/11, Martin & fils, 1 800,50'), avantA = (lu('suivi.xlsx') || []).length;
+      await confirmer(); const ajoutee = await lireFin(/de « suivi\.xlsx » est écrite/), luA = lu('suivi.xlsx') || [];
+      const boutonT = await cliquerAnnuler(), annuleT = await lireFin(/Annulé : /), apresT = (lu('suivi.xlsx') || []).length;
+      const forgeT = await page.evaluate(async () => {
+        const essai = async g => { try { await g(); return 'accepté'; } catch (e) { return 'refusé'; } };
+        return [await essai(() => window.bureau.tableur.resume({ r: 0, p: '../secret.txt' })), await essai(() => window.bureau.tableur.resume({ r: 0, p: 'existant.txt' })), await essai(() => window.bureau.tableur.creer({ lignes: [['a']], nom: 'outil.exe', dossier: { r: 0, p: '' } })),
+          await essai(() => window.bureau.tableur.creer({ lignes: [['a']], nom: 'x.xlsx', dossier: { r: 0, p: '../ailleurs' } })), await essai(() => window.bureau.tableur.remettre({ r: 0, p: 'suivi.xlsx' }, '../../blue.json')), await essai(() => window.bureau.tableur.ajouter({ r: 0, p: 'suivi.xlsx' }, [{ a: 1 }]))];
+      }).catch(e => [String(e && e.message || e)]);
+      chk(/Je crée ce classeur Excel dans Documents \?/.test(carteX) && /3 lignes, 3 colonnes · depuis « ventes\.csv »/.test(carteX) && !avantX && JSON.stringify(luX) === JSON.stringify([['Produit', 'Montant', 'Qté'], ['Stylos', 1234.5, 3], ['Cahiers', 200, 10]])
+        && /3 lignes, 2 colonnes · depuis ce que vous avez copié/.test(carteC) && JSON.stringify(luC) === JSON.stringify([['Nom', 'Âge'], ['Awa', 31], ['Paul', 45]])
+        && /J'ajoute cette ligne à la fin de « suivi\.xlsx » \?/.test(carteA) && /14\/11 \| Martin & fils \| 1 800,50/.test(carteA) && avantA === 3 && /la ligne 4 de « suivi\.xlsx » est écrite/.test(ajoutee) && JSON.stringify(luA[3]) === JSON.stringify(['14/11', 'Martin & fils', 1800.5]) && luA.length === 4
+        && !!boutonT && /Annulé : « suivi\.xlsx » a retrouvé sa version d'avant\./.test(annuleT) && apresT === 3 && forgeT.length === 6 && forgeT.every(x => x === 'refusé') && recus.length === avantIA,
+        'un classeur Excel se fabrique après une carte, depuis un .csv ou depuis ce qui est copié (rien avant « Créer ») ; une ligne s\'ajoute à un classeur existant après sa carte, et « Annuler » remet la version d\'avant ; le processus principal refuse un chemin qui sort, un fichier qui n\'est pas un tableau, un programme, une version qui n\'est pas la sienne',
+        { carteX, avantX, luX, carteC, luC, carteA, ajoutee, luA, boutonT, annuleT, apresT, forgeT });
+      /* le carnet de bord : le temps par dossier ; l'essai recule l'heure de début dans le fichier du carnet */
+      const carnet = path.join(donnees, 'carnet.json'), reculer = min => { const c = JSON.parse(fs.readFileSync(carnet, 'utf8')); c.courant.debut -= min * 60000; fs.writeFileSync(carnet, JSON.stringify(c)); };
+      const rienEnCours = await dire('J\'arrête'), avantCarnet = recus.length;
+      const debut = await dire('Je commence le dossier Martin'); let quoi = '', fin1 = '', debut2 = '', fin2 = '', semaine = '', carteE = '';
+      try {
+        quoi = await dire('Sur quoi je travaille ?'); reculer(80); fin1 = await dire('J\'arrête');
+        debut2 = await dire('Je travaille sur le projet Alpha'); reculer(30); fin2 = await dire('Pause');
+        semaine = await dire('Mon carnet de bord de la semaine');
+        carteE = await dire('Exporte mon carnet de bord de la semaine'); await confirmer(); await lireFin(/« Carnet de bord semaine du [\d-]+\.xlsx » est dans Documents\./);
+      } catch (e) { quoi = quoi || String(e && e.message || e); }
+      const exporte = fs.readdirSync(docs).find(n => /^Carnet de bord semaine du .*\.xlsx$/.test(n)) || '', luE = (exporte && lu(exporte)) || [];
+      chk(!/C'est noté/.test(rienEnCours) && /C'est noté : vous travaillez sur « Martin » depuis \d\d:\d\d\./.test(debut) && /Vous travaillez sur « Martin » depuis/.test(quoi) && /C'est noté : 1 h 20 sur « Martin »\./.test(fin1)
+        && /vous travaillez sur « Alpha »/.test(debut2) && /C'est noté : 30 min sur « Alpha »\./.test(fin2) && /Cette semaine : Martin, 1 h 20 ; Alpha, 30 min ; en tout, 1 h 50\./.test(semaine)
+        && /J'exporte votre carnet de bord \(cette semaine\) en classeur Excel/.test(carteE) && /2 périodes de travail, 2 dossiers, 1 h 50/.test(carteE) && !!exporte && JSON.stringify(luE[0]) === JSON.stringify(['Date', 'Dossier', 'Début', 'Fin', 'Durée (heures)'])
+        && luE.some(l => l[1] === 'Martin' && l[4] === 1.33) && luE.some(l => l[1] === 'Alpha' && l[4] === 0.5) && luE.some(l => l[1] === 'Total' && l[4] === 1.83) && recus.length === avantCarnet,
+        'le carnet de bord : « je commence le dossier … » note l\'heure, « j\'arrête » ou « pause » referme et dit le temps passé (rien si aucun dossier n\'est en cours) ; le temps par dossier se dit pour la semaine, et s\'exporte en classeur Excel après une carte ; rien ne part',
+        { rienEnCours, debut, quoi, fin1, debut2, fin2, semaine, carteE, exporte, luE });
+      ['ventes.csv', 'ventes.xlsx', 'suivi.xlsx', 'Tableau.xlsx', exporte].filter(Boolean).forEach(n => { try { fs.unlinkSync(f(n)); } catch (e) { } });
+    }
+
+    console.log('═══ LES CONTACTS, ET LA RELANCE');
+    {
+      /* un carnet sur le poste : un nom vaut une adresse, pour inviter et écrire sans la dicter ; vers l'IA, le nom part masqué */
+      const avantIA = recus.length, fContacts = path.join(donnees, 'contacts.json');
+      const lesReps = () => page.evaluate(() => [...document.querySelectorAll('#blueIle .blue-rep')].map(x => x.textContent));
+      const renoncer = async () => { await page.evaluate(() => { const n = [...document.querySelectorAll('#blueIle .blue-carte [data-non]')].pop(); if (n) n.click(); }); await attendre(500); };
+      const cliquerDemande = lb => page.evaluate(lb => { const x = [...document.querySelectorAll('#blueIle .blue-rep [data-demander]')].filter(y => y.textContent.startsWith(lb)).pop(); if (x) x.click(); return !!x; }, lb);
+      await page.evaluate(() => { window.blue.etats.pinned = true; window.blue.ouvrir(); }); await attendre(500);
+      const carteC = await dire('Ajoute Paul Martin (paul.martin@exemple.fr) à mes contacts'), avantC = fs.existsSync(fContacts);
+      await confirmer(); const note = await lireFin(/« Paul Martin » vaut paul\.martin@exemple\.fr/);
+      await dire('Retiens que Zoé est zoe@exemple.fr'); await confirmer(); await lireFin(/« Zoé » vaut zoe@exemple\.fr/);
+      const liste = await dire('Mes contacts'), adresse = await dire('Quelle est l\'adresse de paul martin ?');
+      const forgeC = await page.evaluate(async () => { const essai = async g => { try { await g(); return 'accepté'; } catch (e) { return 'refusé'; } }; return [await essai(() => window.bureau.contacts.ajouter({ nom: 'Léa', adresse: 'pas une adresse' })), await essai(() => window.bureau.contacts.ajouter({ nom: 'a@b.fr', adresse: 'lea@exemple.fr' })), await essai(() => window.bureau.contacts.retirer('Inconnu'))]; }).catch(e => [String(e && e.message || e)]);
+      let surDisque = []; try { surDisque = JSON.parse(fs.readFileSync(fContacts, 'utf8')); } catch (e) { }
+      chk(/J'ajoute ce contact à votre carnet \?/.test(carteC) && /Paul Martin/.test(carteC) && !avantC && /Vous pouvez dire « invite Paul Martin »/.test(note) && JSON.stringify(surDisque) === JSON.stringify([{ nom: 'Paul Martin', adresse: 'paul.martin@exemple.fr' }, { nom: 'Zoé', adresse: 'zoe@exemple.fr' }])
+        && /Vos contacts : Paul Martin \(paul\.martin@exemple\.fr\) ; Zoé \(zoe@exemple\.fr\)\./.test(liste) && /L'adresse de Paul Martin : paul\.martin@exemple\.fr\./.test(adresse) && forgeC.length === 3 && forgeC.every(x => x === 'refusé') && recus.length === avantIA,
+        'les contacts : « ajoute Paul Martin (…) à mes contacts », « retiens que Zoé est … » passent par une carte, puis le carnet (sur le poste) ; « mes contacts », « quelle est l\'adresse de … ? » ; le processus principal refuse ce qui n\'est pas une adresse ou un nom ; rien ne part',
+        { carteC, avantC, note, surDisque, liste, adresse, forgeC });
+      /* une réunion et un courriel sans dicter l'adresse (le nom, sans ses accents ni sa casse) ; vers l'IA, le nom part masqué */
+      const carteR = await dire('Planifie une réunion Teams demain à 10h avec paul martin et Zoe sur le budget'); await renoncer();
+      const carteM = await dire('Écris un mail à Zoé : objet Devis, message Bonjour, voici le devis'); await renoncer();
+      const nIA = recus.length; await dire('Quel ton prendre avec Paul Martin pour ce message délicat ?'); await attendre(800);
+      const parti = recus.slice(nIA).join('\n');
+      chk(/avec paul\.martin@exemple\.fr et zoe@exemple\.fr/.test(carteR) && /À zoe@exemple\.fr/.test(carteM) && /Objet : Devis/.test(carteM)
+        && recus.length > nIA && /CONTACT_1/.test(parti) && !/Paul Martin|paul\.martin@/i.test(parti),
+        'un contact se dit par son nom : « avec paul martin et Zoe » invite leurs adresses, « écris un mail à Zoé » lui écrit ; dans une question qui part vers l\'IA, le nom du contact part masqué (CONTACT_1), son adresse jamais',
+        { carteR, carteM, parti: parti.slice(-500) });
+      /* la relance : un rappel ; quand il sonne, le brouillon de relance est prêt d'un clic (la carte du courriel) */
+      const nR = lesRappels().length, carteL = await dire('Relance-moi demain si Paul Martin n\'a pas répondu au sujet du devis');
+      await confirmer(); const noteL = await lireFin(/je vous rappellerai de relancer Paul Martin/), rl = lesRappels().slice(nR)[0] || {};
+      const dm9 = new Date(); dm9.setDate(dm9.getDate() + 1); dm9.setHours(9, 0, 0, 0);
+      const nReps = (await lesReps()).length; if (rl.id) await app.evaluate((e, id) => global.blueEtat.declencher(id), rl.id);
+      await page.waitForFunction(n => [...document.querySelectorAll('#blueIle .blue-rep')].slice(n).some(x => /Rappel : Relancer Paul Martin : devis\./.test(x.textContent)) && !window.blue.ile.engine.parle, nReps, { timeout: 15000, polling: 200 }).catch(() => {});
+      await page.evaluate(() => { window.blue.etats.pinned = true; window.blue.ouvrir(); }); await attendre(600);
+      const clic = await cliquerDemande('Préparer la relance');
+      await page.waitForSelector('#blueIle .blue-log > div:last-child .blue-carte [data-ok]', { timeout: 8000 }).catch(() => null);
+      const carteB = (await lesReps()).pop() || ''; await renoncer();
+      const carteZ = await dire('Retire Zoé de mes contacts'); await confirmer(); await lireFin(/« Zoé » n'est plus dans vos contacts/);
+      let apresZ = []; try { apresZ = JSON.parse(fs.readFileSync(fContacts, 'utf8')); } catch (e) { }
+      chk(/Je vous rappelle de relancer Paul Martin \? Le brouillon de relance sera prêt d'un clic\./.test(carteL) && /Relancer Paul Martin : devis · paul\.martin@exemple\.fr/.test(carteL) && /je vous rappellerai de relancer Paul Martin, demain à 09:00\./.test(noteL)
+        && rl.quand === dm9.getTime() && rl.texte === 'Relancer Paul Martin : devis' && !!rl.relance && rl.relance.a === 'paul.martin@exemple.fr' && rl.relance.sujet === 'devis'
+        && clic && /À paul\.martin@exemple\.fr/.test(carteB) && /Objet : Relance devis/.test(carteB) && /je me permets de revenir vers vous au sujet de : devis/.test(carteB)
+        && /Je retire ce contact de votre carnet \?/.test(carteZ) && apresZ.length === 1 && apresZ[0].nom === 'Paul Martin',
+        '« relance-moi demain si Paul Martin n\'a pas répondu au sujet du devis » : une carte, puis un rappel qui garde l\'adresse et le sujet ; quand il sonne, « Préparer la relance » ouvre la carte du courriel, le message déjà écrit ; « retire Zoé de mes contacts » passe par une carte',
+        { carteL, noteL, rl, clic, carteB, carteZ, apresZ });
+      try { fs.unlinkSync(fContacts); } catch (e) { }
+      if (rl.id) await page.evaluate(id => window.bureau.rappels.annuler(id), rl.id).catch(() => {});
+    }
+
+    console.log('═══ RENOMMER EN NOMBRE, LES DOUBLONS, UNE CAPTURE DE L\'ÉCRAN');
+    {
+      const avantIA = recus.length, dans = d => { try { return fs.readdirSync(f(d)).sort(); } catch (e) { return null; } };
+      const lignesCarte = () => page.evaluate(() => { const c = [...document.querySelectorAll('#blueIle .blue-carte')].pop(); return c ? [...c.querySelectorAll('.blue-coche')].map(x => x.textContent) : []; });
+      fs.mkdirSync(f('Scans')); fs.writeFileSync(f('Scans/scan1.pdf'), 'un'); fs.writeFileSync(f('Scans/scan2.pdf'), 'deux'); fs.writeFileSync(f('Scans/2026-01-05 ancien.pdf'), 'trois');
+      const t5 = new Date(2026, 9, 5, 12).getTime() / 1000; fs.utimesSync(f('Scans/scan1.pdf'), t5, t5); fs.utimesSync(f('Scans/scan2.pdf'), t5 + 86400, t5 + 86400);
+      await page.evaluate(() => { window.blue.etats.pinned = true; window.blue.ouvrir(); }); await attendre(500);
+      /* par date : ceux qui en portent déjà une restent ; « Annuler » rend leur nom aux autres ; puis un mot devant */
+      const carteD = await dire('Renomme les fichiers de Scans par date'), lignesD = await lignesCarte(), avantD = dans('Scans');
+      await confirmer(); const faitD = await lireFin(/renommés dans « Scans »/), apresD = dans('Scans');
+      const boutonD = await cliquerAnnuler(), annuleD = await lireFin(/Annulé : /), remisD = dans('Scans');
+      const carteP = await dire('Ajoute Dupont devant les fichiers de Scans'); await confirmer(); await lireFin(/renommés dans « Scans »/); const apresP = dans('Scans');
+      const sansDossier = await dire('Renomme les fichiers de Zzz par date');
+      const forgeN = await page.evaluate(async () => { const essai = async g => { try { await g(); return 'accepté'; } catch (e) { return 'refusé'; } }; return [await essai(() => window.bureau.fichiers.dans({ r: 0, p: '../ailleurs' })), await essai(() => window.bureau.fichiers.dans({ r: 9, p: '' }))]; }).catch(e => [String(e && e.message || e)]);
+      chk(/Je renomme ces 2 fichiers de « Scans » avec la date de leur dernière modification \?/.test(carteD) && lignesD.length === 2 && /2026-10-05 scan1\.pdf/.test(lignesD.join(' | ')) && /au lieu de scan2\.pdf/.test(lignesD.join(' | ')) && JSON.stringify(avantD) === JSON.stringify(['2026-01-05 ancien.pdf', 'scan1.pdf', 'scan2.pdf'])
+        && /2 fichiers renommés dans « Scans »\./.test(faitD) && JSON.stringify(apresD) === JSON.stringify(['2026-01-05 ancien.pdf', '2026-10-05 scan1.pdf', '2026-10-06 scan2.pdf'])
+        && !!boutonD && /Annulé : 2 fichiers ont repris leur nom\./.test(annuleD) && JSON.stringify(remisD) === JSON.stringify(avantD)
+        && /avec « Dupont » devant \?/.test(carteP) && JSON.stringify(apresP) === JSON.stringify(['Dupont 2026-01-05 ancien.pdf', 'Dupont scan1.pdf', 'Dupont scan2.pdf']) && /Dans quel dossier \?/.test(sansDossier) && forgeN.length === 2 && forgeN.every(x => x === 'refusé') && recus.length === avantIA,
+        'renommer en nombre : « renomme les fichiers de Scans par date » montre une ligne par fichier (ceux qui portent déjà une date restent), rien avant « Renommer » ; « Annuler » rend leur nom à tous ; « ajoute Dupont devant les fichiers de Scans » ; sans dossier connu, il le demande ; rien ne part',
+        { carteD, lignesD, avantD, faitD, apresD, boutonD, annuleD, remisD, carteP, apresP, sansDossier, forgeN });
+      /* les doublons : le même contenu, où qu'il soit ; les copies vont dans « Doublons », rien n'est supprimé ; « Annuler » les remet */
+      fs.writeFileSync(f('rapport-final.txt'), 'le même contenu, exactement, pour l\'essai des doublons\n'); fs.mkdirSync(f('Copies')); fs.writeFileSync(f('Copies/rapport-final (copie).txt'), 'le même contenu, exactement, pour l\'essai des doublons\n');
+      fs.utimesSync(f('rapport-final.txt'), t5, t5);
+      const trouves = await dire('Retrouve les doublons');
+      const carteB = await dire('Range les doublons'), lignesB = await lignesCarte();
+      await confirmer(); const faitB = await lireFin(/dans « Doublons »/), copie = fs.existsSync(f('Doublons/rapport-final (copie).txt')), original = fs.existsSync(f('rapport-final.txt')), partie = !fs.existsSync(f('Copies/rapport-final (copie).txt'));
+      const boutonB = await cliquerAnnuler(); await lireFin(/Annulé : /); const revenue = fs.existsSync(f('Copies/rapport-final (copie).txt')), dossierRetire = !fs.existsSync(f('Doublons'));
+      chk(/J'ai trouvé \d+ groupes? de fichiers identiques : /.test(trouves) && /rapport-final\.txt = Copies\/rapport-final \(copie\)\.txt/.test(trouves)
+        && /de côté, dans un dossier « Doublons » \? Je ne supprime rien/.test(carteB) && lignesB.some(l => /Copies\/rapport-final \(copie\)\.txt/.test(l) && /identique à rapport-final\.txt/.test(l)) && !lignesB.some(l => /^rapport-final\.txt/.test(l))
+        && /Vérifiez-les avant de les supprimer vous-même\./.test(faitB) && copie && original && partie && !!boutonB && revenue && dossierRetire && recus.length === avantIA,
+        'les doublons : « retrouve les doublons » compare les contenus sur le poste et dit les groupes ; « range les doublons » met les copies dans « Doublons » après une carte (le premier de chaque groupe reste, rien n\'est supprimé) ; « Annuler » remet tout à sa place ; rien ne part',
+        { trouves, carteB, lignesB, faitB, copie, original, partie, boutonB, revenue, dossierRetire });
+      /* une capture de l'écran : une carte, puis une image PNG dans « Captures » (sous macOS, la CI n'a pas le droit de capturer : il le dit) */
+      const carteK = await dire('Capture l\'écran'), avantK = fs.existsSync(f('Captures'));
+      await confirmer(); const prise = await lireFin(/est dans « Captures »|Ce n'a pas été fait/), images = dans('Captures') || [];
+      let png = false, poids = 0; try { const b = fs.readFileSync(f('Captures/' + images[0])); png = b.readUInt32BE(0) === 0x89504e47; poids = b.length; } catch (e) { }
+      chk(/Je capture votre écran, tout entier, et je range l'image dans « Captures »/.test(carteK) && !avantK
+        && (images.length === 1 && /^Capture \d{4}-\d\d-\d\d \d\dh\d\dm\d\d\.png$/.test(images[0]) && png && poids > 200 && /« Capture [^»]+\.png » est dans « Captures » \(\d+ × \d+ pixels\)\./.test(prise) || (process.platform === 'darwin' && /n'a pas laissé capturer l'écran/.test(prise))) && recus.length === avantIA,
+        '« capture l\'écran » : une carte, rien avant « Capturer » ; puis une image PNG, nommée à la date et à l\'heure, dans « Captures » ; rien ne part',
+        { carteK, avantK, prise, images, png, poids });
+      ['Scans', 'Copies', 'Captures', 'Doublons'].forEach(d => { try { fs.rmSync(f(d), { recursive: true, force: true }); } catch (e) { } }); try { fs.unlinkSync(f('rapport-final.txt')); } catch (e) { }
+    }
+
+    console.log('═══ LE MODE RÉUNION, ET LES ROUTINES');
+    {
+      const avantIA = recus.length, discret = () => page.evaluate(() => window.blue.discret()).catch(() => null);
+      const lesReps = () => page.evaluate(() => [...document.querySelectorAll('#blueIle .blue-rep')].map(x => x.textContent));
+      const ouvrirBlue = async () => { await page.evaluate(() => { window.blue.etats.pinned = true; window.blue.ouvrir(); }); await attendre(500); };
+      const renoncer = async () => { await page.evaluate(() => { const n = [...document.querySelectorAll('#blueIle .blue-carte [data-non]')].pop(); if (n) n.click(); }); await attendre(500); };
+      const jusqua = async (fn, ms) => { const t0 = Date.now(); while (Date.now() - t0 < ms) { if (await fn()) return true; await attendre(250); } return false; };
+      const vu = re => lesReps().then(l => l.some(x => re.test(x)));
+      /* de lui-même (« modeReunion » dans les réglages) : un rendez-vous de l'agenda commence, Blue le dit puis se fait
+         discret ; un rappel qui sonne pendant ce temps attend ; une note s'ajoute aux notes de la réunion, après sa
+         carte ; à la fin du rendez-vous il revient, propose le compte rendu, et le rappel gardé se dit */
+      const icsR = path.join(tmp, 'mode-reunion.ics'), z = t => new Date(t).toISOString().replace(/[-:]/g, '').replace(/\.\d+Z$/, 'Z');
+      const poser = (de, a) => fs.writeFileSync(icsR, ['BEGIN:VCALENDAR', 'VERSION:2.0', 'BEGIN:VEVENT', 'UID:mode-reunion', 'DTSTART:' + z(de), 'DTEND:' + z(a), 'SUMMARY:Point équipe', 'END:VEVENT', 'END:VCALENDAR'].join('\r\n'));
+      const debutR = Date.now() - 10 * 60000; poser(debutR, Date.now() + 50 * 60000);
+      const nAvant = (await lesReps()).length;
+      reglage({ agenda: [icsR], modeReunion: true, prevenir: 0 });
+      const annonce = await jusqua(() => vu(/Vous êtes en réunion \(« Point équipe », jusqu'à \d\d:\d\d\) : je me fais discret/), 15000), devenuDiscret = await jusqua(discret, 12000);
+      const rg = await page.evaluate(() => window.bureau.rappels.programmer({ quand: Date.now() + 3600000, texte: 'essai gardé pendant la réunion' })).catch(() => null);
+      if (rg) await app.evaluate((e, id) => global.blueEtat.declencher(id), rg.id); await attendre(1800);
+      const garde = !(await vu(/Rappel : essai gardé pendant la réunion/));
+      await ouvrirBlue();
+      const carteN = await dire('Note : penser au devis'); await confirmer(); const notee = await lireFin(/C'est noté\./);
+      const dj = new Date(debutR), dossierN = 'Réunions/' + dj.getFullYear() + '-' + String(dj.getMonth() + 1).padStart(2, '0') + '-' + String(dj.getDate()).padStart(2, '0') + ' Point équipe';
+      let notes = ''; try { notes = fs.readFileSync(f(dossierN + '/Notes.md'), 'utf8'); } catch (e) { }
+      poser(debutR, Date.now() - 60000 - 1000);
+      const finie = await jusqua(() => vu(/« Point équipe » est finie : me revoici\./), 15000), relache = await jusqua(() => vu(/Rappel : essai gardé pendant la réunion/), 12000), plusDiscret = (await discret()) === false;
+      chk(annonce && devenuDiscret && !!rg && garde && /J'ajoute cette note à « Notes\.md », pour « Point équipe » \?/.test(carteN) && /C'est noté\./.test(notee) && /^# Notes : Point équipe\n\n- \d\d:\d\d : penser au devis\n$/.test(notes)
+        && finie && relache && plusDiscret && recus.length === avantIA,
+        'le mode réunion, de lui-même (« modeReunion ») : au début d\'un rendez-vous de l\'agenda Blue le dit puis se fait discret ; un rappel qui sonne attend ; « note : … » ajoute une ligne aux notes de la réunion, après sa carte ; à la fin il revient, et le rappel gardé se dit ; rien ne part',
+        { annonce, devenuDiscret, garde, carteN, notee, notes, finie, relache, plusDiscret, depuis: (await lesReps()).slice(nAvant).map(x => x.slice(0, 70)) });
+      reglage(); await attendre(4000); await ouvrirBlue();
+      /* à la main : « je suis en réunion », « la réunion est finie » ; puis une routine */
+      const debutM = await dire('Je suis en réunion pendant 30 minutes'), discretM = await jusqua(discret, 6000);
+      await ouvrirBlue(); const finM = await dire('La réunion est finie'), revenu = (await discret()) === false, pasEnReunion = await dire('La réunion est finie');
+      const nR = lesRappels().length, carteRt = await dire('Chaque vendredi à 17h : range mon bureau ; fais le point de ma semaine');
+      await confirmer(); const enregistree = await lireFin(/C'est enregistré/), rt = lesRappels().slice(nR)[0] || {};
+      const liste = await dire('Mes routines'), nReps = (await lesReps()).length;
+      if (rt.id) await app.evaluate((e, id) => global.blueEtat.declencher(id), rt.id);
+      await page.waitForFunction(n => [...document.querySelectorAll('#blueIle .blue-rep')].slice(n).some(x => /C'est l'heure de votre routine/.test(x.textContent)) && !window.blue.ile.engine.parle, nReps, { timeout: 15000, polling: 200 }).catch(() => {});
+      await ouvrirBlue();
+      const sonnee = (await lesReps()).filter(x => /C'est l'heure de votre routine/.test(x)).pop() || '';
+      const gestesRt = await page.evaluate(() => { const r = [...document.querySelectorAll('#blueIle .blue-rep')].filter(x => /C'est l'heure de votre routine/.test(x.textContent)).pop(); return r ? [...r.querySelectorAll('[data-demander]')].map(b => b.dataset.demander) : []; });
+      await page.evaluate(() => { const r = [...document.querySelectorAll('#blueIle .blue-rep')].filter(x => /C'est l'heure de votre routine/.test(x.textContent)).pop(), b = r && [...r.querySelectorAll('[data-demander]')].pop(); if (b) b.click(); });
+      await page.waitForSelector('#blueIle .blue-log > div:last-child .blue-carte [data-ok]', { timeout: 10000 }).catch(() => null);
+      const carteEtape = (await lesReps()).pop() || ''; await renoncer();
+      const unSeul = await dire('Chaque lundi à 9h : appeler le notaire');
+      chk(/Je me fais discret jusqu'à \d\d:\d\d, et je garde vos rappels pour la fin\./.test(debutM) && discretM && /Me revoici\./.test(finM) && revenu && /Je n'étais pas en mode réunion\./.test(pasEnReunion)
+        && /J'enregistre cette routine \? Tous les vendredis à 17:00, je vous proposerai ces 2 actions/.test(carteRt) && /C'est enregistré : tous les vendredis à 17:00, je vous proposerai 2 actions\./.test(enregistree)
+        && !!rt.repete && JSON.stringify(rt.repete) === JSON.stringify({ jours: [5], h: 17, m: 0 }) && JSON.stringify(rt.routine) === JSON.stringify(['range mon bureau', 'fais le point de ma semaine']) && /Vos routines : range mon bureau ; fais le point de ma semaine \(tous les vendredis à 17:00\)/.test(liste)
+        && /C'est l'heure de votre routine : range mon bureau ; fais le point de ma semaine\./.test(sonnee) && JSON.stringify(gestesRt) === JSON.stringify(['range mon bureau', 'fais le point de ma semaine']) && /Je crée ce document Word/.test(carteEtape) && !/J'enregistre cette routine/.test(unSeul),
+        'à la main : « je suis en réunion pendant 30 minutes » le rend discret, « la réunion est finie » le ramène ; une routine (« chaque vendredi à 17h : … ; … ») s\'enregistre après une carte, se liste, et à son heure propose ses actions, chacune d\'un clic vers son outil et sa carte ; une seule action n\'est pas une routine',
+        { debutM, discretM, finM, revenu, pasEnReunion, carteRt, enregistree, rt, liste, sonnee, gestesRt, carteEtape: carteEtape.slice(0, 120), unSeul: unSeul.slice(0, 120) });
+      for (const x of [rg, rt]) if (x && x.id) await page.evaluate(id => window.bureau.rappels.annuler(id), x.id).catch(() => {});
+      try { fs.rmSync(f('Réunions'), { recursive: true, force: true }); fs.unlinkSync(icsR); } catch (e) { }
+      await ouvrirBlue();
+    }
+
+    console.log('═══ LES PDF, ET LES MODÈLES DE L\'ENTREPRISE');
+    {
+      const avantIA = recus.length; let P = null, L = null, O = null; try { P = require(path.join(__dirname, '..', 'bureau', 'pdf.cjs')); O = require(path.join(__dirname, '..', 'bureau', 'office.cjs')); L = require(require.resolve('pdf-lib', { paths: [path.join(__dirname, '..', 'bureau')] })); } catch (e) { }
+      const pagesDe = async n => { try { return await P.pages(fs.readFileSync(f(n)), n); } catch (e) { return -1; } };
+      const faire = async n => { const d = await L.PDFDocument.create(); for (let i = 0; i < n; i++) d.addPage([200 + i, 300]); return Buffer.from(await d.save()); };
+      if (L) { fs.writeFileSync(f('a-essai.pdf'), await faire(3)); fs.writeFileSync(f('b-essai.pdf'), await faire(2)); }
+      const png = Buffer.from('iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQVR42mNkYPhfDwAChwGA60e6kgAAAABJRU5ErkJggg==', 'base64');
+      fs.mkdirSync(f('Numérisations')); fs.writeFileSync(f('Numérisations/page1.png'), png); fs.writeFileSync(f('Numérisations/page2.png'), png);
+      if (O) fs.writeFileSync(f('rapport-essai.docx'), O.docx(O.plan('# Rapport\n\nUn paragraphe.'), {}));
+      await page.evaluate(() => { window.blue.etats.pinned = true; window.blue.ouvrir(); }); await attendre(500);
+      const combien = await dire('Combien de pages a a-essai.pdf ?');
+      const carteF = await dire('Fusionne a-essai.pdf et b-essai.pdf'), avantF = fs.existsSync(f('a-essai (fusion).pdf')); await confirmer(); const faitF = await lireFin(/« a-essai \(fusion\)\.pdf »/), nF = await pagesDe('a-essai (fusion).pdf');
+      const carteE = await dire('Extrais les pages 2 à 3 de a-essai.pdf'); await confirmer(); await lireFin(/« a-essai \(pages 2 à 3\)\.pdf »/); const nE = await pagesDe('a-essai (pages 2 à 3).pdf');
+      const carteI = await dire('Réunis les images de Numérisations en un PDF'); await confirmer(); await lireFin(/« page1\.pdf »/); const nI = await pagesDe('Numérisations/page1.pdf');
+      /* un document mis en PDF : sans logiciel sur le poste, il le dit ; avec LibreOffice (s'il est sur le poste d'essai), le PDF est fait */
+      await app.evaluate(() => { global.blueEtat.sansLogiciel = true; });
+      const carteD = await dire('Mets rapport-essai.docx en PDF'); await confirmer(); const sansL = await lireFin(/il faut LibreOffice/);
+      await app.evaluate(() => { global.blueEtat.sansLogiciel = false; });
+      let converti = null; if (P && P.libreOffice()) { await dire('Mets rapport-essai.docx en PDF'); await confirmer(); await page.waitForFunction(() => [...document.querySelectorAll('#blueIle .blue-rep')].some(x => /« rapport-essai\.pdf »[^]*est dans/.test(x.textContent)), null, { timeout: 60000, polling: 300 }).catch(() => {}); converti = await pagesDe('rapport-essai.pdf'); }
+      const forgeP = await page.evaluate(async () => { const essai = async g => { try { await g(); return 'accepté'; } catch (e) { return 'refusé'; } }; return [await essai(() => window.bureau.pdf.fusionner({ fichiers: [{ r: 0, p: 'existant.txt' }, { r: 0, p: 'a-essai.pdf' }], nom: 'x.pdf', dossier: { r: 0, p: '' } })), await essai(() => window.bureau.pdf.fusionner({ fichiers: [{ r: 0, p: 'a-essai.pdf' }, { r: 0, p: 'b-essai.pdf' }], nom: 'x.exe', dossier: { r: 0, p: '' } })), await essai(() => window.bureau.pdf.extraire({ fichier: { r: 0, p: '../secret.txt' }, pages: '1', nom: 'y.pdf', dossier: { r: 0, p: '' } }))]; }).catch(e => [String(e && e.message || e)]);
+      chk(/« a-essai\.pdf » a 3 pages\./.test(combien) && /Je fusionne ces 2 PDF en un seul, dans cet ordre \?/.test(carteF) && /a-essai\.pdf, b-essai\.pdf/.test(carteF) && !avantF && /\(5 pages\) est dans Documents\./.test(faitF) && nF === 5
+        && /J'extrais les pages 2 à 3 de « a-essai\.pdf » \(3 pages\) dans un nouveau PDF \?/.test(carteE) && nE === 2 && /Je réunis ces 2 images en un PDF, une par page \?/.test(carteI) && nI === 2
+        && /Je mets « rapport-essai\.docx » en PDF, avec le logiciel de ce poste \?/.test(carteD) && /il faut LibreOffice/.test(sansL) && (converti === null || converti >= 1) && forgeP.length === 3 && forgeP.every(x => x === 'refusé')
+        && fs.existsSync(f('a-essai.pdf')) && fs.existsSync(f('b-essai.pdf')) && recus.length === avantIA,
+        'les PDF : « combien de pages a … ? » ; fusionner deux PDF, extraire des pages, réunir les images d\'un dossier : une carte, puis un nouveau fichier, les originaux intacts ; mettre un Word en PDF passe par le logiciel du poste, et sans lui il le dit ; le processus principal refuse ce qui n\'est pas un PDF, un programme, un chemin qui sort ; rien ne part',
+        { combien, carteF, faitF, nF, carteE, nE, carteI, nI, carteD, sansL, converti, forgeP });
+      /* un modèle de l'entreprise : « mes modèles », « nouveau devis pour … » ; le modèle n'est pas modifié */
+      fs.mkdirSync(f('Modèles')); const modele = O ? O.docx(O.plan('# Devis\n\nClient : {{client}}\n\nRéférence : {{référence}} du {{date}}\n\nMontant : {{montant}} euros.'), {}) : Buffer.alloc(0); fs.writeFileSync(f('Modèles/Devis.docx'), modele);
+      const mes = await dire('Mes modèles');
+      const carteM = await dire('Nouveau devis pour Dupont, référence D-2026-014'); await confirmer(); const faitM = await lireFin(/« Devis Dupont [\d-]+\.docx » est dans Documents\./);
+      const cree = fs.readdirSync(docs).find(n => /^Devis Dupont \d{4}-\d\d-\d\d\.docx$/.test(n)) || ''; let texteM = ''; try { texteM = (dezip(fs.readFileSync(f(cree)))['word/document.xml'] || '').replace(/<[^>]+>/g, ' ').replace(/\s+/g, ' '); } catch (e) { }
+      const sansModele = await dire('Nouveau contrat pour Dupont');
+      chk(/Vos modèles : Devis\.docx \(\{\{client\}\}, \{\{référence\}\}, \{\{date\}\}, \{\{montant\}\}\)\./.test(mes) && /Je crée ce document depuis votre modèle « Devis\.docx », dans Documents \? Le modèle n'est pas modifié\. Il vous restera à remplir : \{\{montant\}\}\./.test(carteM)
+        && /client : Dupont · référence : D-2026-014 · date : \d+(er)? \S+ \d{4}/.test(carteM) && /Il reste à remplir : \{\{montant\}\}\./.test(faitM) && !!cree && /Client : Dupont /.test(texteM) && /Référence : D-2026-014 du \d+(er)? \S+ \d{4}/.test(texteM) && /Montant : \{\{montant\}\} euros\./.test(texteM)
+        && Buffer.compare(fs.readFileSync(f('Modèles/Devis.docx')), modele) === 0 && !/depuis votre modèle/.test(sansModele) && recus.length <= avantIA + 1,
+        'les modèles de l\'entreprise : « mes modèles » les liste avec leurs champs ; « nouveau devis pour Dupont, référence … » crée une copie du modèle, ses champs remplis (le client, la référence, la date du jour), après une carte ; le modèle n\'est pas modifié, un champ sans valeur est dit ; sans modèle de ce nom, l\'outil ne prend pas la demande',
+        { mes, carteM, faitM, cree, texteM: texteM.slice(0, 160), sansModele: sansModele.slice(0, 120) });
+      ['Numérisations', 'Modèles'].forEach(d => { try { fs.rmSync(f(d), { recursive: true, force: true }); } catch (e) { } });
+      ['a-essai.pdf', 'b-essai.pdf', 'a-essai (fusion).pdf', 'a-essai (pages 2 à 3).pdf', 'rapport-essai.docx', 'rapport-essai.pdf', cree].filter(Boolean).forEach(n => { try { fs.unlinkSync(f(n)); } catch (e) { } });
     }
 
     console.log('═══ OUVRIR');

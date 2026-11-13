@@ -29,6 +29,20 @@ contextBridge.exposeInMainWorld('bureau', {
      la suite arrive par le canal « microsoft »), la déconnexion, et ouvrir ce que Blue vient d'y créer ; aucun jeton
      ne vient jusqu'ici */
   microsoft: { etat: () => appel('microsoft:etat'), connecter: () => appel('microsoft:connecter'), deconnecter: () => appel('microsoft:deconnecter'), ouvrir: (id, quoi) => appel('microsoft:ouvrir', id, quoi) },
+  /* un tableau (.csv, .xlsx) d'un dossier permis : ce qu'il contient en bref, un calcul sur une colonne (fait dans le
+     processus principal : le tableau ne vient pas jusqu'ici), un classeur fabriqué, une ligne ajoutée (et remise) */
+  tableur: { resume: id => appel('tableur:resume', id), calculer: (id, colonne, feuille) => appel('tableur:calculer', id, colonne, feuille), creer: o => appel('tableur:creer', o), ajouter: (id, cellules) => appel('tableur:ajouter', id, cellules), remettre: (id, garde) => appel('tableur:remettre', id, garde) },
+  /* les PDF : compter les pages, fusionner, extraire des pages, réunir des images, mettre un document en PDF (par le
+     logiciel du poste) ; toujours un nouveau fichier */
+  pdf: { pages: id => appel('pdf:pages', id), fusionner: o => appel('pdf:fusionner', o), extraire: o => appel('pdf:extraire', o), images: o => appel('pdf:images', o), depuis: o => appel('pdf:depuis', o) },
+  /* les modèles de l'entreprise (les .docx et .pptx des dossiers « Modèles ») : leurs champs, une copie remplie */
+  modeles: { lister: () => appel('modeles:lister'), remplir: o => appel('modeles:remplir', o) },
+  /* une capture de l'écran principal, rangée dans « Captures » (après la carte de la page) */
+  capture: { prendre: () => appel('capture:prendre') },
+  /* les contacts : un nom, une adresse, sur le poste */
+  contacts: { lister: () => appel('contacts:lister'), ajouter: o => appel('contacts:ajouter', o), retirer: nom => appel('contacts:retirer', nom) },
+  /* le carnet de bord : le temps par dossier, noté sur le poste */
+  carnet: { etat: depuis => appel('carnet:etat', depuis), commencer: dossier => appel('carnet:commencer', dossier), arreter: () => appel('carnet:arreter'), exporter: o => appel('carnet:exporter', o) },
   /* un Word ou un PowerPoint fabriqués sur le poste : { type ('docx' ou 'pptx'), texte, titre, nom, dossier { r, p }, libre } */
   documents: { resume: o => appel('documents:resume', o), creer: o => appel('documents:creer', o) },
   /* un courriel à préparer : { a (des adresses), objet, corps, pieces (des fichiers : { r, p }) } ; la messagerie s'ouvre dessus */
@@ -41,6 +55,9 @@ contextBridge.exposeInMainWorld('bureau', {
   pilote: { etat: () => appel('pilote:etat'), lancer: tache => appel('pilote:lancer', tache), arreter: () => appel('pilote:arreter'), accorder: (id, oui) => appel('pilote:accorder', id, !!oui) },
   fichiers: {
     lister: () => appel('fichiers:lister'),
+    /* les fichiers posés dans un dossier permis ; les fichiers de même contenu (comparés dans le processus principal) */
+    dans: dossier => appel('fichiers:dans', dossier),
+    doublons: () => appel('fichiers:doublons'),
     chercher: nom => appel('fichiers:chercher', nom),
     lire: id => appel('fichiers:lire', id),
     creer: (racine, nom, contenu, dossier) => appel('fichiers:creer', racine, nom, contenu, dossier),

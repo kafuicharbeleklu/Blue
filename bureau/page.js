@@ -88,6 +88,7 @@
     const un = async d => {
       if (d.type === 'creer') await B.fichiers.supprimer(d.id);
       else if (d.type === 'dossier') await B.fichiers.retirerDossier(d.d);
+      else if (d.type === 'renommer') await B.fichiers.renommer(d.id, d.nom);
     };
     try {
       if (d.type === 'renommer') await B.fichiers.renommer(d.id, d.nom);
@@ -924,6 +925,8 @@
     nom: 'courriel',
     aide: { titre: 'préparer un courriel avec ses pièces jointes : votre messagerie s\'ouvre sur le message, et vous l\'envoyez', exemples: [['Envoyer un fichier par courriel', 'Envoie un mail à  avec  en pièce jointe : objet , message ']] },
     async essayer(t, ctx) {
+      /* « à Paul » : le nom d'un contact laisse la place à son adresse */
+      t = avecContacts(t);
       const P = plat(t);
       if (!MEL_ECRIRE.test(P) && !(MEL_ENVOYER.test(P) && (PAR_MEL.test(P) || ((String(t).match(COURRIEL) || []).length && fichiersDits(t).length)))) return false;
       ctx.prive();
@@ -1249,6 +1252,580 @@
       }
     });
   }
+  /* ---- les PDF, et les modèles de l'entreprise ----
+     « fusionne a.pdf et b.pdf », « fusionne les PDF de Scans », « extrais les pages 2 à 5 de rapport.pdf », « réunis
+     les images de Scans en un PDF », « mets rapport.docx en PDF », « combien de pages a rapport.pdf ? » : une carte,
+     puis un nouveau fichier à côté du premier ; les originaux ne bougent pas. « nouveau devis pour Dupont, référence
+     D-014 » : une copie de votre modèle Word (dans un dossier « Modèles »), ses champs {{client}}, {{date}},
+     {{référence}} remplis ; « mes modèles ». Tout se fait sur le poste (privé). */
+  const PDF_FUSION = new RegExp('^ ' + POLI + '(?:fusionne|fusionner|fusionnez|reunis|reunir|reunissez|assemble|assembler|assemblez|combine|combiner|combinez|regroupe|regrouper|regroupez) ');
+  const PDF_EXTRAIRE = new RegExp('^ ' + POLI + '(?:extrais|extraire|extrayez|garde|garder|gardez|sors|sortir|recupere|recuperer|isole|isoler) .*pages? ');
+  const PDF_CONVERTIR = new RegExp('^ ' + POLI + '(?:mets|mettre|mettez|convertis|convertir|convertissez|transforme|transformer|transformez|exporte|exporter|exportez|enregistre|enregistrer|passe|passer) .* (?:en|au format) pdf ');
+  const PDF_PAGES = / combien de pages? /;
+  const PDF_DOC = /^(?:docx?|odt|rtf|pptx?|odp|xlsx?|ods)$/, IMAGE = /^(?:jpe?g|png)$/;
+  const nomDit = t => { const m = /(?:sous le nom|nomm[ée]e?|appel[ée]e?|intitul[ée]e?)\s+(?:«\s*([^»]+?)\s*»|"([^"]+)"|([^,.;]+?))\s*[.!]?\s*$/iu.exec(t); return m ? nomPropre(sansExtension((m[1] || m[2] || m[3]).trim())) : ''; };
+  /* les fichiers nommés, retrouvés dans les dossiers permis (le premier de chaque nom) ; un nom introuvable est dit */
+  async function trouverTous(ctx, noms) {
+    const l = [];
+    for (const nom of noms) { let x; try { x = await B.fichiers.chercher(nom); } catch (e) { echec(ctx, e); return null; } if (!x.length) { ctx.repondre('Je ne trouve pas « ' + nom + ' » dans ' + cfg.racines.map(r => r.nom).join(', ') + '.', { prive: true, ton: 'neutre' }); return null; } l.push(x[0]); }
+    return l;
+  }
+  function cartePdf(ctx, o) {
+    return ctx.carte({
+      texte: o.texte + ' Les originaux ne bougent pas, et rien n\'est écrasé.', ok: o.ok || 'Créer', resume: 'PDF créé : ' + o.nom,
+      items: [{ id: 'p', titre: o.nom, detail: o.detail, coche: true }],
+      appliquer: async (ids, c2) => {
+        c2.agir('prépare le PDF…');
+        try {
+          const f = await o.faire();
+          c2.annulable({ type: 'creer', id: f.id, dit: '« ' + f.nom + ' » est à la corbeille' }, '« ' + f.nom + ' » créé');
+          ecrit(c2, 'C\'est fait : « ' + f.nom + ' »' + (f.pages ? ' (' + pluriel(Array.isArray(f.pages) ? f.pages.length : f.pages, 'page', 'pages') + ')' : '') + ' est dans ' + o.ou.dit + '.', f);
+        } catch (e) { echec(c2, e, true); }
+      }
+    });
+  }
+  const pdfOutil = {
+    nom: 'pdf',
+    defaire: defaireFichiers,
+    aide: { titre: 'fusionner des PDF, en extraire des pages, réunir des images en un PDF, mettre un document en PDF', exemples: [['Fusionner des PDF', 'Fusionne  et '], ['Extraire des pages', 'Extrais les pages  de ']] },
+    async essayer(t, ctx) {
+      const P = plat(t), noms = fichiersDits(t), pdfs = noms.filter(n => extDe(n) === 'pdf'), imgs = noms.filter(n => IMAGE.test(extDe(n))), docs = noms.filter(n => PDF_DOC.test(extDe(n)));
+      if (PDF_PAGES.test(P) && pdfs.length === 1) return fichier(ctx, pdfs[0], async (f, c) => { try { const r = await B.pdf.pages(f.id); return c.repondre('« ' + f.nom + ' » a ' + pluriel(r.pages, 'page', 'pages') + '.', { prive: true, ton: 'neutre', gestes: [['Ouvrir', lien(f.id)]] }); } catch (e) { return echec(c, e); } });
+      if (PDF_CONVERTIR.test(P) && docs.length === 1 && !pdfs.length) return fichier(ctx, docs[0], (f, c) => { const ou = aCoteDe(f), nom = nomPropre(sansExtension(f.nom)) + '.pdf'; return cartePdf(c, { texte: 'Je mets « ' + f.nom + ' » en PDF, avec le logiciel de ce poste ?', nom: nom, ou: ou, detail: 'depuis « ' + f.nom + ' »', faire: () => B.pdf.depuis({ fichier: f.id, nom: nom, dossier: ou.id }) }); });
+      if (PDF_EXTRAIRE.test(P) && pdfs.length === 1) return fichier(ctx, pdfs[0], async (f, c) => {
+        let total; try { total = (await B.pdf.pages(f.id)).pages; } catch (e) { return echec(c, e); }
+        const dites = t.replace(pdfs[0], ' ').replace(/^[\s\S]*?pages?/i, ' '), l = [], re = /(\d+)\s*(?:-|–|à|a|au)\s*(\d+)|(\d+)/g; let m;
+        while ((m = re.exec(dites))) l.push(m[3] ? m[3] : m[1] + ' à ' + m[2]);
+        if (/derni[eè]re/i.test(dites)) l.push('la dernière');
+        if (!l.length) return c.repondre('Quelles pages ? « ' + f.nom + ' » en a ' + total + '. Par exemple : « extrais les pages 2 à 5 de ' + f.nom + ' ».', { prive: true, ton: 'neutre' });
+        const ou = aCoteDe(f), nom = nomPropre(sansExtension(f.nom) + ' (pages ' + l.join(', ').replace(/la dernière/, 'fin') + ')').slice(0, 90) + '.pdf';
+        return cartePdf(c, { texte: 'J\'extrais ' + (l.length === 1 && !/à/.test(l[0]) ? 'la page ' + l[0] : 'les pages ' + et(l)) + ' de « ' + f.nom + ' » (' + pluriel(total, 'page', 'pages') + ') dans un nouveau PDF ?', ok: 'Extraire', nom: nom, ou: ou, detail: 'depuis « ' + f.nom + ' »', faire: () => B.pdf.extraire({ fichier: f.id, pages: dites, nom: nom, dossier: ou.id }) });
+      });
+      if (!PDF_FUSION.test(P) || !(/ pdf /.test(P) || pdfs.length || imgs.length || / (images|photos|scans|pages scannees) /.test(P))) return false;
+      ctx.prive();
+      /* des fichiers nommés (des PDF, ou des images), ou tous ceux d'un dossier */
+      let l = null, ou = null, images = false;
+      if (pdfs.length >= 2 || (imgs.length && !pdfs.length)) { images = !pdfs.length; l = await trouverTous(ctx, images ? imgs : pdfs); if (!l) return true; ou = aCoteDe(l[0]); }
+      else {
+        const d = await dossierNomme(t); if (!d) return ctx.repondre('Quels fichiers ? Nommez-les (« fusionne a.pdf et b.pdf ») ou dites leur dossier (« fusionne les PDF de Scans », « réunis les images de Scans en un PDF »).', { prive: true, ton: 'neutre' });
+        let tous; try { tous = await B.fichiers.dans({ r: d.r, p: d.p }); } catch (e) { return echec(ctx, e); }
+        images = / (images|photos|scans|pages scannees) /.test(P) && !/ (les|des|mes|ces) pdf /.test(P);
+        l = tous.filter(f => images ? IMAGE.test(extDe(f.nom)) : extDe(f.nom) === 'pdf').slice(0, 40); ou = { id: { r: d.r, p: d.p }, dit: '« ' + d.nom + ' »' };
+        if (l.length < (images ? 1 : 2)) return ctx.repondre('« ' + d.nom + ' » ne contient pas ' + (images ? 'd\'image .jpg ou .png' : 'au moins deux PDF') + '.', { prive: true, ton: 'neutre' });
+      }
+      const nom = (nomDit(t) || nomPropre(sansExtension(l[0].nom) + (images ? '' : ' (fusion)'))) + '.pdf';
+      return cartePdf(ctx, { texte: images ? 'Je réunis ' + (l.length > 1 ? 'ces ' + l.length + ' images' : 'cette image') + ' en un PDF, une par page ?' : 'Je fusionne ces ' + l.length + ' PDF en un seul, dans cet ordre ?', ok: images ? 'Réunir' : 'Fusionner', nom: nom, ou: ou, detail: l.map(f => f.nom).join(', ').slice(0, 200),
+        faire: () => images ? B.pdf.images({ fichiers: l.map(f => f.id), nom: nom, dossier: ou.id }) : B.pdf.fusionner({ fichiers: l.map(f => f.id), nom: nom, dossier: ou.id }) });
+    }
+  };
+  /* un modèle : « nouveau devis pour Dupont », « une lettre pour Mme Martin, objet Relance » */
+  const MODELE_DIT = new RegExp('^ ' + POLI + '(?:(?:fais|fait|faire|cree|creer|prepare|preparer|redige|rediger|remplis|remplir)(?: moi)? )?(?:un |une |le |la |mon |ma )?(?:nouveau |nouvelle |autre )?([a-z0-9]+(?: de [a-z0-9]+)?) pour ');
+  const CHAMPS_DITS = [['reference', /(?:r[ée]f[ée]rence|r[ée]f\.?|num[ée]ro|n°)\s*:?\s*([^,;]+)/iu], ['objet', /(?:objet|sujet)\s*:?\s*([^,;]+)/iu], ['montant', /montant\s*:?\s*(?:de\s+)?([^,;]+)/iu], ['adresse', /adresse\s*:?\s*([^;]+?)(?=,\s*(?:r[ée]f|objet|montant)|;|$)/iu]];
+  const modelesOutil = {
+    nom: 'modeles',
+    defaire: defaireFichiers,
+    aide: { titre: 'remplir vos modèles Word ou PowerPoint (un dossier « Modèles », des champs comme {{client}}) : « nouveau devis pour … »', exemples: [['Mes modèles', 'Mes modèles']] },
+    async essayer(t, ctx) {
+      const P = plat(t), liste = /^ (?:(?:montre|liste|donne|affiche)(?: moi)? )?(?:mes|les|nos|quels sont mes) (?:modeles|gabarits) $/.test(P), m = liste ? null : MODELE_DIT.exec(P);
+      if (!liste && !m) return false;
+      let l; try { l = await B.modeles.lister(); } catch (e) { if (liste) { ctx.prive(); return echec(ctx, e); } return false; }
+      if (liste) {
+        ctx.prive();
+        return ctx.repondre(l.length ? 'Vos modèles : ' + l.map(x => x.nom + (x.champs.length ? ' (' + x.champs.map(c => '{{' + c + '}}').join(', ') + ')' : ' (sans champ)')).join(' ; ') + '. Dites par exemple « nouveau ' + plat(sansExtension(l[0].nom)).trim().split(' ').pop() + ' pour Dupont ».'
+          : 'Je ne trouve aucun modèle. Posez vos documents Word ou PowerPoint dans un dossier « Modèles » de ' + dossier + ', avec des champs entre doubles accolades : {{client}}, {{date}}, {{référence}}.', { prive: true, ton: 'neutre' });
+      }
+      /* le modèle dont le nom porte le mot dit (« devis », « bon de commande ») ; aucun : la demande n'est pas pour cet outil */
+      const mot = m[1], x = l.find(y => plat(sansExtension(y.nom)).includes(' ' + mot + ' ')) || l.find(y => plat(sansExtension(y.nom)).includes(' ' + mot)); if (!x) return false;
+      ctx.prive();
+      const brut = sansCourriel(t), apres = brut.slice(brut.search(/\bpour\b/i) + 4), client = apres.split(/,|;|\s+(?:r[ée]f[ée]rence|r[ée]f\.?|num[ée]ro|n°|objet|sujet|montant|adresse)\b/i)[0].replace(/^\s*(?:la société|l['’]entreprise|le client|la cliente)\s+/i, '').replace(/[.!\s]+$/, '').trim().slice(0, 80);
+      if (!client) return ctx.repondre('Pour qui ? Par exemple : « nouveau ' + mot + ' pour Dupont, référence D-014 ».', { prive: true, ton: 'neutre' });
+      const now = new Date(), valeurs = { client: client, nom: client, destinataire: client, date: (now.getDate() === 1 ? '1er' : now.getDate()) + ' ' + MOIS[now.getMonth()] + ' ' + now.getFullYear(), annee: String(now.getFullYear()) };
+      CHAMPS_DITS.forEach(([k, re]) => { const v = re.exec(apres); if (v) valeurs[k] = v[1].replace(/[.!\s]+$/, '').trim().slice(0, 200); });
+      if (valeurs.reference) valeurs['référence'] = valeurs.reference;
+      const cles = x.champs.map(c => plat(c).trim()), remplis = x.champs.filter(c => valeurs[plat(c).trim()] !== undefined), vides = x.champs.filter(c => valeurs[plat(c).trim()] === undefined);
+      const nom = nomPropre(majuscule(mot) + ' ' + client + ' ' + jourISO(now.getTime())) + '.' + extDe(x.nom);
+      return ctx.carte({
+        texte: 'Je crée ce document depuis votre modèle « ' + x.nom + ' », dans ' + dossier + ' ? Le modèle n\'est pas modifié.' + (vides.length ? ' Il vous restera à remplir : ' + et(vides.map(c => '{{' + c + '}}')) + '.' : ''), ok: 'Créer', resume: 'Document créé depuis un modèle : ' + nom,
+        items: [{ id: 'm', titre: nom, detail: remplis.length ? remplis.map(c => c + ' : ' + valeurs[plat(c).trim()]).join(' · ').slice(0, 220) : 'ce modèle n\'a aucun champ que je sache remplir' + (cles.length ? '' : ' (aucun {{champ}})'), coche: true }],
+        appliquer: async (ids, c2) => {
+          c2.agir('remplit le modèle…');
+          try {
+            const g = await B.modeles.remplir({ modele: x.id, valeurs: valeurs, nom: nom, dossier: { r: R0, p: '' } });
+            c2.annulable({ type: 'creer', id: g.id, dit: '« ' + g.nom + ' » est à la corbeille' }, '« ' + g.nom + ' » créé depuis un modèle');
+            ecrit(c2, 'C\'est fait : « ' + g.nom + ' » est dans ' + dossier + '.' + (g.restants.length ? ' Il reste à remplir : ' + et(g.restants.map(c => '{{' + c + '}}')) + '.' : ''), g);
+          } catch (e) { echec(c2, e, true); }
+        }
+      });
+    }
+  };
+
+  /* ---- le mode réunion, et les routines ----
+     Le mode réunion : pendant un rendez-vous, Blue se fait discret et garde les rappels pour la fin. « je suis en
+     réunion » (une heure, ou « pendant 30 minutes », ou jusqu'à la fin du rendez-vous en cours) ; « la réunion est
+     finie » ; avec « modeReunion »: true dans les réglages, il le fait de lui-même au début de chaque rendez-vous de
+     l'agenda (le processus principal le lui dit) et en sort à sa fin, en proposant le compte rendu. « note pour ma
+     réunion : … » ajoute une ligne à ses notes, après une carte.
+     Les routines : « chaque vendredi à 17h : range mon bureau ; prépare le point de la semaine ; rappelle-moi de
+     sauvegarder » : une carte, puis, à l'heure dite, Blue propose ces actions, chacune d'un clic (elle passe par son
+     outil et sa carte). Tout reste sur le poste (privé). */
+  let REUNION = null;
+  const REUNION_DEBUT = /^ (?:je suis en reunion|je pars en reunion|j entre en reunion|je rentre en reunion|(?:passe|mets toi|met toi|active|lance)(?: toi)?(?: en| le)? mode reunion|mode reunion)(?: (?:pendant|pour) .+| jusqu a .+)? $/;
+  const REUNION_FIN = /^ (?:(?:la|ma) reunion est (?:finie|terminee)|fin de (?:la|ma) reunion|j ai fini (?:la|ma) reunion|je sors de reunion|(?:sors|quitte|arrete|desactive|coupe)(?: du| le)? mode reunion|fin du mode reunion) $/;
+  const NOTE_REUNION = /^\s*(?:note|notes|noter|notez)(?:\s+(?:pour|de|dans)\s+(?:ma|la|cette|notre)\s+r[ée]union)?\s*:\s*([\s\S]+)$/iu;
+  function finReunion(dire) {
+    if (!REUNION) return false;
+    const r = REUNION; REUNION = null; clearTimeout(r.minuterie);
+    blue.discret(false);
+    if (dire) blue.signaler({ id: 'reunion', devant: true, texte: (r.titre ? '« ' + r.titre + ' » est finie' : 'Le mode réunion est fini') + ' : me revoici.', gestes: r.titre ? [{ libelle: 'Faire le compte rendu', demander: 'Fais le compte rendu de ma dernière réunion' }] : null });
+    relacher(); return true;
+  }
+  function debutReunion(titre, fin, auto) {
+    if (REUNION) { clearTimeout(REUNION.minuterie); }
+    REUNION = { titre: titre || '', fin: fin, auto: !!auto, minuterie: auto ? 0 : setTimeout(() => finReunion(true), Math.max(1000, fin - Date.now())) };
+    setTimeout(() => { if (REUNION && !PILOTE) blue.discret(true); }, auto ? 6000 : 1800);
+  }
+  const reunionModeOutil = {
+    nom: 'mode-reunion',
+    defaire: defaireFichiers,
+    aide: 'me faire discret pendant vos réunions (« je suis en réunion »), y noter d\'un mot, et garder vos rappels pour la fin',
+    async essayer(t, ctx) {
+      const P = plat(t), note = NOTE_REUNION.exec(t);
+      if (REUNION_FIN.test(P)) { ctx.prive(); if (!finReunion(false)) return ctx.repondre('Je n\'étais pas en mode réunion.', { prive: true, ton: 'neutre' }); return ctx.repondre('Me revoici. Voulez-vous le compte rendu ?', { prive: true, ton: 'ok', gestes: [['Faire le compte rendu', null, null, 'Fais le compte rendu de ma dernière réunion']] }); }
+      if (REUNION_DEBUT.test(P)) {
+        ctx.prive();
+        /* jusqu'à quand : « pendant 30 minutes », sinon la fin du rendez-vous en cours, sinon une heure */
+        const now = Date.now(), m = / (?:pendant|pour) (\d+) ?(minutes?|min|mn|heures?|h) /.exec(P); let fin = m ? now + (+m[1]) * (/^h/.test(m[2]) ? 36e5 : 6e4) : 0, titre = '';
+        if (!fin) { try { const a = await B.agenda.lire(now - 4 * 36e5, now + 6e4), o = (a.evenements || []).find(x => !x.journee && x.debut <= now && x.fin > now); if (o) { fin = o.fin; titre = o.titre; } } catch (e) { } }
+        if (!fin) fin = now + 36e5;
+        fin = Math.min(fin, now + 8 * 36e5);
+        return ctx.repondre('Je me fais discret jusqu\'à ' + hhmm(fin) + (titre ? ' (la fin de « ' + titre + ' »)' : '') + ', et je garde vos rappels pour la fin. Dites « note : … » pour noter un point.', { prive: true, ton: 'ok', apres: () => debutReunion(titre, fin, false) });
+      }
+      if (note && (REUNION || / reunion /.test(plat(t.slice(0, t.indexOf(':')))))) {
+        ctx.prive(); const texte = note[1].replace(/\s+/g, ' ').trim().slice(0, 500); if (!texte) return false;
+        /* les notes de la réunion en cours (ou de la dernière commencée) ; sans rendez-vous à l'agenda, un fichier du jour */
+        const now = Date.now(); let o = null; try { const a = await B.agenda.lire(now - 12 * 36e5, now + 6e4); o = (a.evenements || []).filter(x => !x.journee && x.debut <= now).pop() || null; } catch (e) { }
+        const d = o ? dossierReunion(o) : { r: R0, p: '' }, nom = o ? 'Notes.md' : 'Notes de réunion ' + jourISO(now) + '.md', id = { r: d.r, p: (d.p ? d.p + '/' : '') + nom };
+        let avant = null; try { avant = await B.fichiers.lire(id); } catch (e) { avant = null; }
+        return ctx.carte({
+          texte: 'J\'ajoute cette note à « ' + nom + ' »' + (o ? ', pour « ' + o.titre + ' »' : '') + ' ?' + (avant === null ? ' Le fichier sera créé' + (d.p ? ' dans « ' + d.p + ' »' : ' dans ' + dossier) + '.' : ''), ok: 'Noter', resume: 'Note de réunion ajoutée',
+          items: [{ id: 'n', titre: texte, detail: hhmm(now), coche: true }],
+          appliquer: async (ids, c2) => {
+            try {
+              const ligne = '- ' + hhmm(now) + ' : ' + texte;
+              if (avant === null) {
+                const faits = []; let ds = []; try { ds = await B.fichiers.dossiers(); } catch (e) { }
+                if (d.p && !ds.some(x => x.r === d.r && x.p === d.p)) { await B.fichiers.creerDossier(d); faits.push({ type: 'dossier', d: d }); }
+                const g = await B.fichiers.creer(d.r, nom, '# Notes' + (o ? ' : ' + o.titre : ' de réunion') + '\n\n' + ligne + '\n', d.p); faits.push({ type: 'creer', id: g.id });
+                c2.annulable({ type: 'lot', items: faits, dit: 'la note est retirée' }, 'note de réunion');
+              } else { await B.fichiers.ecrire(id, avant.replace(/\s*$/, '') + '\n' + ligne + '\n'); c2.annulable({ type: 'ecrire', id: id, avant: avant, dit: 'la note est retirée de « ' + nom + ' »' }, 'note de réunion'); }
+              c2.repondre('C\'est noté.', { prive: true, ton: 'fait' });
+            } catch (e) { echec(c2, e, true); }
+          }
+        });
+      }
+      return false;
+    }
+  };
+  /* une routine : une répétition (« chaque vendredi à 17h », « tous les jours à 8h30 »), puis ses actions après « : », séparées par des « ; » */
+  const ROUTINE = /^\s*(?:(?:cr[ée]e|ajoute|enregistre|programme)\s+(?:une|la|ma)\s+routine\s*[:,]?\s*)?((?:chaque|tous les|toutes les|le week-end|en semaine)[^:]*?)\s*:\s*([\s\S]+)$/iu;
+  const routineOutil = {
+    nom: 'routine',
+    aide: 'enregistrer vos routines : une suite d\'actions proposée à heure fixe (« chaque vendredi à 17h : … ; … »)',
+    async essayer(t, ctx) {
+      const P = plat(t);
+      if (/^ (?:mes|les|quelles sont mes) routines $/.test(P)) {
+        ctx.prive(); let l = []; try { l = (await lesRappels()).filter(r => Array.isArray(r.routine) && r.routine.length); } catch (e) { return echec(ctx, e); }
+        return ctx.repondre(l.length ? 'Vos routines : ' + l.map(r => r.texte.replace(/^Routine : /, '') + ' (' + lisibleRepete(r.repete) + ')').join(' | ') + '. Pour en retirer une, dites « mes rappels ».' : 'Vous n\'avez pas de routine. Par exemple : « chaque vendredi à 17h : range mon bureau ; fais le point de ma semaine ».', { prive: true, ton: 'neutre' });
+      }
+      const m = ROUTINE.exec(t); if (!m) return false;
+      const etapes = m[2].split(/\s*;\s*/).map(x => x.replace(/[.\s]+$/, '').trim()).filter(Boolean).slice(0, 8), jours = repetition(' ' + m[1] + ' ');
+      /* une seule action sans le mot « routine » : c'est un rappel qui revient, l'affaire des rappels */
+      if (!jours || (etapes.length < 2 && !/ routine /.test(P))) return false;
+      ctx.prive();
+      const hm = Q.heure(' ' + m[1] + ' ');
+      if (!hm || hm[0] > 23 || hm[1] > 59) return ctx.repondre('À quelle heure ? Par exemple : « chaque vendredi à 17h : range mon bureau ; fais le point de ma semaine ».', { prive: true, ton: 'neutre' });
+      const rep = { jours: jours, h: hm[0], m: hm[1] };
+      if (etapes.some(x => x.length > 200)) return ctx.repondre('Une action de cette routine est trop longue : écrivez-la en quelques mots.', { prive: true, ton: 'neutre' });
+      return ctx.carte({
+        texte: 'J\'enregistre cette routine ? ' + majuscule(lisibleRepete(rep)) + ', je vous proposerai ' + (etapes.length > 1 ? 'ces ' + etapes.length + ' actions' : 'cette action') + ' ; chacune passera par sa carte.', ok: 'Enregistrer', resume: 'Routine enregistrée (' + lisibleRepete(rep) + ')',
+        items: etapes.map((x, i) => ({ id: 'e' + i, titre: majuscule(x), detail: 'action ' + (i + 1), coche: true })),
+        appliquer: async (ids, c2) => {
+          const gardees = ids.map(id => etapes[+id.slice(1)]).filter(Boolean);
+          try { await B.rappels.programmer({ repete: rep, texte: 'Routine : ' + gardees.join(' ; ').slice(0, 280), routine: gardees }); c2.repondre('C\'est enregistré : ' + lisibleRepete(rep) + ', je vous proposerai ' + pluriel(gardees.length, 'action', 'actions') + '.', { prive: true, ton: 'fait' }); }
+          catch (e) { echec(c2, e, true); }
+        }
+      });
+    }
+  };
+
+  /* ---- renommer en nombre, les doublons, une capture de l'écran ----
+     « renomme les fichiers de Scans par date », « ajoute Dupont devant les fichiers de Scans » : une carte, une
+     ligne par fichier (l'ancien nom, le nouveau), puis « Annuler » leur rend leur nom. « retrouve les doublons » :
+     les fichiers de même contenu, trouvés par le processus principal ; « range les doublons » met les copies de
+     côté dans « Doublons » (rien n'est supprimé). « capture l'écran » : une carte, puis l'image rangée dans
+     « Captures ». Tout reste sur le poste (privé). */
+  const NOMBRE_FICHIERS = '(?:tous |toutes )?(?:les |mes |ces )(?:fichiers|documents|scans|photos|images|pdf|pieces)';
+  const RENOMMER_DATE = new RegExp('^ ' + POLI + '(?:renomme|renommer|renommez|date|dater|datez) ' + NOMBRE_FICHIERS + ' .*(?:par date|par leur date|avec la date|avec leur date|en ajoutant la date|a leur date) ');
+  const RENOMMER_DEVANT = new RegExp('^ ' + POLI + '(?:ajoute|ajouter|ajoutez|mets|mettre|mettez|prefixe|prefixer|prefixez) .+ (?:devant|au debut de|au debut du nom de|en tete de) ' + NOMBRE_FICHIERS + ' ');
+  const DEVANT_DIT = /(?:ajoute[rz]?|mets|mettre|mettez|pr[ée]fixe[rz]?)\s+(?:le nom\s+|le mot\s+|le pr[ée]fixe\s+)?(?:«\s*([^»]+?)\s*»|"([^"]+)"|(.+?))\s+(?:devant|au d[ée]but|en t[êe]te)/iu;
+  /* le dossier dit : un dossier connu dont le nom est dans la phrase (le plus long d'abord), ou un dossier permis */
+  async function dossierNomme(t) {
+    let ds = []; try { ds = await B.fichiers.dossiers(); } catch (e) { }
+    const dans = nom => new RegExp('(^|[^\\p{L}\\p{N}])' + nom.replace(/[.*+?^${}()|[\]\\]/g, '\\$&') + '(?=$|[^\\p{L}\\p{N}])', 'iu').test(t);
+    const d = ds.slice().sort((a, b) => b.nom.length - a.nom.length).find(x => x.nom.length >= 3 && dans(x.nom));
+    if (d) return { r: d.r, p: d.p, nom: d.nom };
+    const ri = cfg.racines.findIndex(x => dans(x.nom)); return ri >= 0 ? { r: ri, p: '', nom: cfg.racines[ri].nom } : null;
+  }
+  const datee = ms => { const d = new Date(ms); return d.getFullYear() + '-' + deuxChiffres(d.getMonth() + 1) + '-' + deuxChiffres(d.getDate()); };
+  const renommerOutil = {
+    nom: 'renommer',
+    defaire: defaireFichiers,
+    aide: { titre: 'renommer des fichiers en nombre (par date, ou un mot devant), retrouver les doublons, capturer l\'écran', exemples: [['Renommer par date', 'Renomme les fichiers de  par date'], ['Retrouver les doublons', 'Retrouve les doublons']] },
+    async essayer(t, ctx) {
+      const P = plat(t), parDate = RENOMMER_DATE.test(P), devant = !parDate && RENOMMER_DEVANT.test(P);
+      if (!parDate && !devant) return false;
+      ctx.prive();
+      const m = devant ? DEVANT_DIT.exec(t) : null, prefixe = m ? nomPropre((m[1] || m[2] || m[3] || '').trim()).slice(0, 40) : '';
+      if (devant && !prefixe) return ctx.repondre('Quel mot devant ? Par exemple : « ajoute Dupont devant les fichiers de Scans ».', { prive: true, ton: 'neutre' });
+      const d = await dossierNomme(t.replace(DEVANT_DIT, ' devant'));
+      if (!d) return ctx.repondre('Dans quel dossier ? Par exemple : « renomme les fichiers de Scans par date ».', { prive: true, ton: 'neutre' });
+      let l; try { l = await B.fichiers.dans({ r: d.r, p: d.p }); } catch (e) { return echec(ctx, e); }
+      const plan = l.map(f => ({ f: f, neuf: parDate ? (/^\d{4}-\d{2}(-\d{2})?[ _-]/.test(f.nom) ? '' : datee(f.modifie) + ' ' + f.nom) : (plat(f.nom).startsWith(plat(prefixe).trimEnd() + ' ') || f.nom.startsWith(prefixe) ? '' : prefixe + ' ' + f.nom) })).filter(x => x.neuf).slice(0, 100);
+      if (!plan.length) return ctx.repondre(l.length ? 'Rien à faire : les fichiers de « ' + d.nom + ' » ' + (parDate ? 'portent déjà une date' : 'commencent déjà par « ' + prefixe + ' »') + '.' : 'Le dossier « ' + d.nom + ' » ne contient aucun fichier.', { prive: true, ton: 'neutre' });
+      return ctx.carte({
+        texte: 'Je renomme ' + (plan.length > 1 ? 'ces ' + plan.length + ' fichiers' : 'ce fichier') + ' de « ' + d.nom + ' » ' + (parDate ? 'avec la date de leur dernière modification' : 'avec « ' + prefixe + ' » devant') + ' ? Leur contenu ne change pas.', ok: 'Renommer', resume: pluriel(plan.length, 'fichier renommé', 'fichiers renommés') + ' dans ' + d.nom,
+        items: plan.map((x, i) => ({ id: 'f' + i, titre: x.neuf, detail: 'au lieu de ' + x.f.nom, coche: true })),
+        appliquer: async (ids, c2) => {
+          c2.agir('renomme…'); const faits = []; let err = null;
+          for (const id of ids) { const x = plan[+id.slice(1)]; if (!x) continue; try { const g = await B.fichiers.renommer(x.f.id, x.neuf); faits.push({ type: 'renommer', id: g.id, nom: x.f.nom }); } catch (e) { err = e; } }
+          if (!faits.length) return echec(c2, err || 'rien', true);
+          c2.annulable({ type: 'lot', items: faits, dit: pluriel(faits.length, 'fichier a repris son nom', 'fichiers ont repris leur nom') }, pluriel(faits.length, 'fichier renommé', 'fichiers renommés') + ' dans ' + d.nom);
+          ecrit(c2, 'C\'est fait : ' + pluriel(faits.length, 'fichier renommé', 'fichiers renommés') + ' dans « ' + d.nom + ' ».' + (faits.length < ids.length ? ' ' + pluriel(ids.length - faits.length, 'autre n\'a pas pu l\'être', 'autres n\'ont pas pu l\'être') + ' : ' + propre(err) + '.' : ''));
+        }
+      });
+    }
+  };
+  const DOUBLONS = / doublons? /, DOUBLONS_RANGER = / (range|ranger|rangez|mets|mettre|mettez|deplace|deplacer|ecarte|ecarter|isole|isoler|trie|trier) /;
+  const ouEst = f => (dossierDu(f.id.p) ? dossierDu(f.id.p) + '/' : '') + f.nom;
+  const doublonsOutil = {
+    nom: 'doublons',
+    defaire: defaireFichiers,
+    aide: false,
+    async essayer(t, ctx) {
+      const P = plat(t); if (!DOUBLONS.test(P)) return false;
+      ctx.prive(); ctx.agir('compare vos fichiers…');
+      let r; try { r = await B.fichiers.doublons(); } catch (e) { return echec(ctx, e); } finally { ctx.agir(''); }
+      const reste = r.complet ? '' : ' Je n\'ai pas pu tout comparer : il y a beaucoup de fichiers.';
+      if (!r.groupes.length) return ctx.repondre('Je ne trouve aucun doublon dans vos dossiers permis.' + reste, { prive: true, ton: 'neutre' });
+      const copies = [].concat(...r.groupes.map(g => g.slice(1).map(f => ({ f: f, de: g[0] }))));
+      if (!DOUBLONS_RANGER.test(P)) return ctx.repondre('J\'ai trouvé ' + pluriel(r.groupes.length, 'groupe de fichiers identiques', 'groupes de fichiers identiques') + ' : ' + r.groupes.slice(0, 8).map(g => g.map(ouEst).join(' = ')).join(' ; ') + (r.groupes.length > 8 ? ' ; et d\'autres' : '') + '.' + reste, { prive: true, ton: 'neutre', gestes: [['Mettre les copies de côté', null, null, 'Range les doublons']] });
+      let avant = []; try { avant = await B.fichiers.dossiers(); } catch (e) { }
+      return ctx.carte({
+        texte: 'Je mets ' + (copies.length > 1 ? 'ces ' + copies.length + ' copies' : 'cette copie') + ' de côté, dans un dossier « Doublons » ? Je ne supprime rien, et le premier de chaque groupe reste à sa place.', ok: 'Ranger', resume: pluriel(copies.length, 'doublon mis de côté', 'doublons mis de côté'),
+        items: copies.slice(0, 60).map((x, i) => ({ id: 'd' + i, titre: ouEst(x.f), detail: 'identique à ' + ouEst(x.de), coche: true })),
+        appliquer: async (ids, c2) => {
+          c2.agir('range les copies…'); const faits = [], crees = []; let err = null;
+          for (const id of ids) {
+            const x = copies[+id.slice(1)]; if (!x) continue;
+            try { const neuf = !avant.some(d => d.r === x.f.id.r && d.p === 'Doublons') && !crees.some(d => d.r === x.f.id.r); const g = await B.fichiers.deplacer(x.f.id, { r: x.f.id.r, p: 'Doublons' }, true); faits.push({ id: g.id, vers: { r: x.f.id.r, p: dossierDu(x.f.id.p) } }); if (neuf) crees.push({ r: x.f.id.r, p: 'Doublons' }); } catch (e) { err = e; }
+          }
+          if (!faits.length) return echec(c2, err || 'rien', true);
+          c2.annulable({ type: 'ranger', items: faits, dossiers: crees, dit: pluriel(faits.length, 'fichier est revenu à sa place', 'fichiers sont revenus à leur place') }, pluriel(faits.length, 'doublon mis de côté', 'doublons mis de côté'));
+          ecrit(c2, 'C\'est fait : ' + pluriel(faits.length, 'copie est', 'copies sont') + ' dans « Doublons ». Vérifiez-les avant de les supprimer vous-même.' + (faits.length < ids.length ? ' ' + pluriel(ids.length - faits.length, 'autre n\'a pas pu être déplacée', 'autres n\'ont pas pu être déplacées') + ' : ' + propre(err) + '.' : ''));
+        }
+      });
+    }
+  };
+  const CAPTURE = /^ (?:(?:est ce que )?(?:tu peux|peux tu|pouvez vous|je veux|je voudrais) )?(?:(?:fais|fait|faire|prends|prendre|prenez)(?: moi)? (?:une |la )?(?:capture|photo|copie) (?:d |de l |de mon |de cet )?ecran|capture(?:r|z)?(?: moi)? (?:l |mon |cet |tout l )?ecran|capture d ecran|garde(?:r|z)? une trace de (?:l |mon |cet )ecran|capture(?:r|z)? (?:cette|la|ma) fenetre)(?: [a-z0-9 ]*)? $/;
+  const captureOutil = {
+    nom: 'capture',
+    defaire: defaireFichiers,
+    aide: false,
+    essayer(t, ctx) {
+      if (!CAPTURE.test(plat(t))) return false;
+      ctx.prive();
+      return ctx.carte({
+        texte: 'Je capture votre écran, tout entier, et je range l\'image dans « Captures » (' + dossier + ') ? Je n\'y serai pas, et l\'image reste sur ce poste.', ok: 'Capturer', resume: 'Capture d\'écran',
+        items: [{ id: 'c', titre: 'Une image de l\'écran principal', detail: 'au format PNG, nommée à la date et à l\'heure', coche: true }],
+        appliquer: async (ids, c2) => {
+          c2.agir('capture l\'écran…');
+          try {
+            const f = await B.capture.prendre();
+            c2.annulable({ type: 'creer', id: f.id, dit: '« ' + f.nom + ' » est à la corbeille' }, 'capture « ' + f.nom + ' »');
+            c2.agir(''); c2.repondre('C\'est fait : « ' + f.nom + ' » est dans « Captures » (' + f.largeur + ' × ' + f.hauteur + ' pixels).', { prive: true, ton: 'fait', gestes: [['Ouvrir', lien(f.id)], ['L\'envoyer par courriel', null, null, null, 'Envoie « ' + f.nom + ' » à  : objet Capture d\'écran']] });
+          } catch (e) { echec(c2, e, true); }
+        }
+      });
+    }
+  };
+
+  /* ---- les contacts, et la relance ----
+     « ajoute Paul Martin (paul@exemple.fr) à mes contacts », « retiens que Paul est paul@exemple.fr » : une carte,
+     puis le carnet (sur le poste). Ensuite « planifie une réunion Teams demain à 15h avec Paul » ou « écris un mail à
+     Paul » trouvent son adresse. « mes contacts », « quelle est l'adresse de Paul ? », « retire Paul de mes
+     contacts ». « relance-moi si Paul n'a pas répondu vendredi », « rappelle-moi de relancer Paul lundi au sujet du
+     devis » : un rappel, et quand il sonne, le brouillon de relance est prêt d'un clic. Rien ne part (privé). */
+  let CONTACTS = [];
+  const chargerContacts = async () => { try { CONTACTS = await B.contacts.lister(); } catch (e) { CONTACTS = []; } return CONTACTS; };
+  /* un nom, quelles que soient sa casse et ses accents */
+  const motif = nom => nom.replace(/[.*+?^${}()|[\]\\]/g, '\\$&').replace(/[aàâä]/gi, '[aàâä]').replace(/[eéèêë]/gi, '[eéèêë]').replace(/[iîï]/gi, '[iîï]').replace(/[oôö]/gi, '[oôö]').replace(/[uùûü]/gi, '[uùûü]').replace(/[cç]/gi, '[cç]').replace(/\s+/g, '\\s+');
+  const parLongueur = () => CONTACTS.slice().sort((a, b) => b.nom.length - a.nom.length);
+  /* « avec Paul », « à Paul », « et Paul », « , Paul » : le nom d'un contact laisse la place à son adresse */
+  const avecContacts = t => parLongueur().reduce((x, c) => x.replace(new RegExp('((?:^|[^\\p{L}\\p{N}])(?:avec|à|a|et|pour|invite[rz]?|convie[rz]?|préviens|previens)\\s+|,\\s*)' + motif(c.nom) + '(?![\\p{L}\\p{N}@._\\-])', 'giu'), '$1' + c.adresse), String(t));
+  /* dans un texte court (un paramètre que l'IA propose) : tout nom de contact */
+  const adressesDe = t => parLongueur().reduce((x, c) => x.replace(new RegExp('(^|[^\\p{L}\\p{N}@._\\-])' + motif(c.nom) + '(?![\\p{L}\\p{N}@._\\-])', 'giu'), '$1' + c.adresse), String(t));
+  const contactDit = t => parLongueur().find(c => new RegExp('(^|[^\\p{L}\\p{N}@._\\-])' + motif(c.nom) + '(?![\\p{L}\\p{N}@._\\-])', 'iu').test(t)) || null;
+  const ADR = '([A-Za-z0-9._%+\\-]+@[A-Za-z0-9\\-]+(?:\\.[A-Za-z0-9\\-]+)*\\.[A-Za-z]{2,})';
+  const CONTACT_AJOUTS = [
+    new RegExp('ajoute[rz]?\\s+' + ADR + '\\s+(?:à|a|dans)\\s+mes\\s+contacts\\s*(?:sous le nom(?: de)?|comme|:|,)\\s*(.+?)\\s*[.!]?\\s*$', 'iu'),
+    new RegExp('ajoute[rz]?\\s+(.+?)\\s*[(:,]?\\s*' + ADR + '\\s*\\)?\\s*(?:à|a|dans)\\s+mes\\s+contacts', 'iu'),
+    new RegExp('(?:retiens|retenez|note[rz]?|sache)\\s+que\\s+(?:l[\'’]adresse\\s+|le\\s+mail\\s+|le\\s+courriel\\s+|l[\'’]e-?mail\\s+)?(?:de\\s+|d[\'’])?(.+?)\\s*(?:,\\s*)?(?:est|c[\'’]est|a pour adresse)\\s+' + ADR, 'iu'),
+    new RegExp('(?:l[\'’]adresse|le\\s+mail|le\\s+courriel|l[\'’]e-?mail)\\s+(?:de\\s+|d[\'’])(.+?)\\s+(?:est|c[\'’]est)\\s+' + ADR, 'iu'),
+    new RegExp('^\\s*(.+?)\\s*,\\s*c[\'’]est\\s+' + ADR + '\\s*[.!]?\\s*$', 'iu')];
+  const CONTACT_RETIRER = /(?:retire[rz]?|supprime[rz]?|enl[eè]ve[rz]?|efface[rz]?|oublie[rz]?)\s+(.+?)\s+(?:de|dans)\s+mes\s+contacts/iu;
+  const CONTACT_LISTE = /^ (?:(?:montre|montrez|donne|donnez|liste|listez|affiche|affichez|dis)(?: moi)? )?(?:qui sont |quels sont )?(?:mes|les|nos) contacts(?: que tu connais)? $|^ qui (?:connais tu|est dans mes contacts) $/;
+  const CONTACT_QUI = /(?:quelle est |c[’']est quoi |donne(?:-| )moi )?(?:l[’']adresse|le mail|le courriel|l[’']e-?mail)(?: de courriel| mail)? (?:de |d[’'])(.+?)\s*\??\s*$/iu;
+  const contactsOutil = {
+    nom: 'contacts',
+    aide: { titre: 'retenir vos contacts (« Paul » vaut son adresse), pour inviter et écrire sans la dicter', exemples: [['Ajouter un contact', 'Ajoute  () à mes contacts'], ['Mes contacts', 'Mes contacts']] },
+    async essayer(t, ctx) {
+      const P = plat(t);
+      try {
+        /* il y est question de contacts ou d'une adresse, ou la phrase en porte une (« retiens que Zoé est zoe@exemple.fr ») */
+        if (/ contacts? /.test(P) || / (?:adresse|mail|courriel|email|e mail) /.test(P) || (String(t).match(COURRIEL) || []).length) {
+          let m = null, nom = '', adresse = '';
+          for (const re of CONTACT_AJOUTS) { if ((m = re.exec(t))) { [nom, adresse] = re === CONTACT_AJOUTS[0] ? [m[2], m[1]] : [m[1], m[2]]; break; } }
+          if (m) {
+            nom = nom.replace(/^(?:le contact|la personne|mon contact|ma collègue|mon collègue)\s+/i, '').replace(/[«»"()]/g, ' ').replace(/\s+/g, ' ').trim();
+            ctx.prive();
+            if (nom.length < 2 || nom.length > 80) return ctx.repondre('Sous quel nom ? Par exemple : « ajoute Paul Martin (' + adresse + ') à mes contacts ».', { prive: true, ton: 'neutre' });
+            const deja = CONTACTS.find(c => plat(c.nom) === plat(nom));
+            return ctx.carte({
+              texte: (deja ? 'Je remplace l\'adresse de ce contact ?' : 'J\'ajoute ce contact à votre carnet ?') + ' Il reste sur ce poste.', ok: deja ? 'Remplacer' : 'Ajouter', resume: 'Contact noté : ' + nom,
+              items: [{ id: 'c', titre: nom, detail: adresse + (deja ? ' · à la place de ' + deja.adresse : ''), coche: true }],
+              appliquer: async (ids, c2) => { try { CONTACTS = await B.contacts.ajouter({ nom: nom, adresse: adresse }); c2.repondre('C\'est noté : « ' + nom + ' » vaut ' + adresse + '. Vous pouvez dire « invite ' + nom + ' » ou « écris un mail à ' + nom + ' ».', { prive: true, ton: 'fait' }); } catch (e) { echec(c2, e, true); } }
+            });
+          }
+          if ((m = CONTACT_RETIRER.exec(t))) {
+            ctx.prive(); await chargerContacts(); const c = contactDit(m[1]);
+            if (!c) return ctx.repondre('« ' + m[1].trim() + ' » n\'est pas dans vos contacts.', { prive: true, ton: 'neutre' });
+            return ctx.carte({
+              texte: 'Je retire ce contact de votre carnet ?', ok: 'Retirer', resume: 'Contact retiré : ' + c.nom, items: [{ id: 'c', titre: c.nom, detail: c.adresse, coche: true }],
+              appliquer: async (ids, c2) => { try { CONTACTS = await B.contacts.retirer(c.nom); c2.repondre('C\'est fait : « ' + c.nom + ' » n\'est plus dans vos contacts.', { prive: true, ton: 'fait' }); } catch (e) { echec(c2, e); } }
+            });
+          }
+          if (CONTACT_LISTE.test(P)) {
+            ctx.prive(); await chargerContacts();
+            return ctx.repondre(CONTACTS.length ? 'Vos contacts : ' + CONTACTS.slice(0, 30).map(c => c.nom + ' (' + c.adresse + ')').join(' ; ') + (CONTACTS.length > 30 ? ' ; et ' + (CONTACTS.length - 30) + ' autres' : '') + '.' : 'Votre carnet de contacts est vide. Dites par exemple « ajoute Paul Martin (paul@exemple.fr) à mes contacts ».', { prive: true, ton: 'neutre' });
+          }
+          if ((m = CONTACT_QUI.exec(t))) { const c = contactDit(m[1]); if (c) { ctx.prive(); return ctx.repondre('L\'adresse de ' + c.nom + ' : ' + c.adresse + '.', { prive: true, ton: 'neutre', gestes: [['Lui écrire', null, null, null, 'Écris un mail à ' + c.adresse + ' : objet , message ']] }); } }
+        }
+      } catch (e) { return echec(ctx, e); }
+      return false;
+    }
+  };
+  /* la relance : à qui (un contact ou une adresse), quand (les mots du temps), à quel sujet */
+  const RELANCE = / (relance moi|relancez moi|relancer|de relancer|relance) /;
+  const RELANCE_SI = /(?:relance[rz]?(?:-| )moi\s+)?si\s+(.+?)\s+n[’']a(?:\s+toujours)?\s+pas\s+r[ée]pondu/iu;
+  const RELANCE_QUI = /relance[rz]?\s+(?:aupr[eè]s\s+de\s+|d[’'])?(.+?)(?=\s+(?:lundi|mardi|mercredi|jeudi|vendredi|samedi|dimanche|demain|apr[eè]s-demain|ce soir|ce matin|cet apr[eè]s-midi|dans\s|le\s+\d|à\s+\d|a\s+\d|la semaine|au sujet|à propos|a propos|concernant|pour\s|sur\s)|\s*[.!?]?\s*$)/iu;
+  const RELANCE_SUJET = /(?:au sujet (?:de la |de l[’']|du |des |de |d[’'])|à propos (?:de la |de l[’']|du |des |de |d[’'])|a propos (?:de la |de l[’']|du |des |de |d[’'])|concernant (?:la |le |les |l[’'])?|pour (?:la |le |les |l[’'])|sur (?:la |le |les |l[’']))(.+?)(?=\s+(?:lundi|mardi|mercredi|jeudi|vendredi|samedi|dimanche|demain|apr[eè]s-demain|dans\s|le\s+\d|à\s+\d)|\s*[.!?]?\s*$)/iu;
+  const relanceOutil = {
+    nom: 'relance',
+    aide: { titre: 'vous rappeler de relancer quelqu\'un, avec le brouillon de relance prêt d\'un clic', exemples: [['Relancer quelqu\'un', 'Relance-moi si  n\'a pas répondu vendredi']] },
+    async essayer(t, ctx) {
+      const P = plat(t); if (!RELANCE.test(P)) return false;
+      const m = RELANCE_SI.exec(t) || RELANCE_QUI.exec(t.replace(/relance[rz]?(?:-| )moi/iu, 'relancer')); if (!m) return false;
+      ctx.prive(); await chargerContacts();
+      const dit = m[1].replace(/^(?:à|a)\s+/i, '').trim(), adr = (dit.match(COURRIEL) || [])[0] || '', c = adr ? null : contactDit(dit), nom = c ? c.nom : adr ? adr : dit.replace(/[«»"]/g, '').trim().slice(0, 60);
+      if (!nom) return ctx.repondre('Qui dois-je vous rappeler de relancer ? Par exemple : « relance-moi si Paul n\'a pas répondu vendredi ».', { prive: true, ton: 'neutre' });
+      const adresse = adr || (c ? c.adresse : ''), s = RELANCE_SUJET.exec(sansCourriel(t)), sujet = s ? s[1].replace(/[«»"]/g, '').trim().slice(0, 100) : '';
+      const lu = Q.lire(t), q = lu.quand;
+      if (!q) return ctx.repondre(lu.passe ? 'Ce moment est déjà passé. Dites par exemple « relance-moi si ' + nom + ' n\'a pas répondu vendredi ».' : 'Quand ? Par exemple : « relance-moi si ' + nom + ' n\'a pas répondu vendredi ».', { prive: true, ton: 'neutre' });
+      const texte = 'Relancer ' + nom + (sujet ? ' : ' + sujet : '');
+      return ctx.carte({
+        texte: 'Je vous rappelle de relancer ' + nom + ' ?' + (adresse ? ' Le brouillon de relance sera prêt d\'un clic.' : ' Je n\'ai pas son adresse : ajoutez-la à vos contacts pour avoir le brouillon prêt.'), ok: 'Programmer', resume: 'Relance programmée : ' + nom,
+        items: [{ id: 'r', titre: majuscule(proche(q) ? jourDit(q) + ' à ' + hhmm(q) : dateLisible(q) + ' à ' + hhmm(q)), detail: texte + (adresse ? ' · ' + adresse : ''), coche: true }],
+        appliquer: async (ids, c2) => {
+          try { await B.rappels.programmer({ quand: q, texte: texte, relance: adresse ? { a: adresse, nom: c ? c.nom : '', sujet: sujet } : null }); c2.repondre('C\'est noté : je vous rappellerai de relancer ' + nom + ', ' + (proche(q) ? jourDit(q) : 'le ' + dateLisible(q)) + ' à ' + hhmm(q) + '.', { prive: true, ton: 'fait' }); }
+          catch (e) { echec(c2, e, true); }
+        }
+      });
+    }
+  };
+  /* le brouillon d'une relance, écrit pour l'outil du courriel (sa carte montre le message avant qu'il s'ouvre) */
+  const demandeRelance = r => 'Écris un mail à ' + r.a + ' : objet Relance' + (r.sujet ? ' ' + r.sujet.replace(/[,;.:]+/g, ' ') : '') + ', message Bonjour' + (r.nom ? ' ' + r.nom.split(/\s+/)[0] : '') + ', je me permets de revenir vers vous' + (r.sujet ? ' au sujet de : ' + r.sujet : '') + '. Avez-vous pu y jeter un œil ? Bien cordialement';
+
+  /* ---- les tableaux : Excel (.xlsx) et .csv ----
+     « quel est le total de la colonne C de ventes.xlsx ? », « la moyenne des montants de ventes.csv », « combien de
+     lignes dans ventes.xlsx ? », « que contient ventes.xlsx ? » : lu et calculé par le processus principal, sur le
+     poste ; le tableau ne vient pas jusqu'à la page et rien ne part (privé). « transforme ventes.csv en Excel »,
+     « fais un tableau Excel de ce que j'ai copié », « crée un tableau Excel « Suivi » avec : Date, Client, Montant ;
+     12/11, Dupont, 1200 » : une carte, puis le classeur. « ajoute à suivi.xlsx : 13/11, Martin, 800 » : une carte,
+     puis une ligne de plus à la fin (le reste du classeur n'est pas touché ; « Annuler » remet la version d'avant). */
+  const TAB_EXT = /^(csv|xlsx|xlsm)$/;
+  const tableauDit = t => fichiersDits(t).find(n => TAB_EXT.test(extDe(n))) || '';
+  const TAB_OPS = [['lignes', / (combien de lignes|nombre de lignes|combien d entrees) /], ['moyenne', / moyenne /], ['min', / (minimum|plus petit|plus petite|plus bas|plus basse|plus faible) /], ['max', / (maximum|plus grand|plus grande|plus eleve|plus elevee|plus haut|plus haute) /], ['somme', / (total|somme|additionne|addition|cumul) /]];
+  const TAB_FAIRE = new RegExp('^ ' + POLI + '(?:fais|fait|faire|cree|creer|genere|fabrique|prepare|transforme|transformer|convertis|convertir|exporte|mets|passe) .*(?:excel|xlsx|classeur|tableur) ');
+  const TAB_AJOUTER = new RegExp('^ ' + POLI + '(?:ajoute|ajouter|ajoutez|inscris|inscrire) ');
+  const TAB_DECRIRE = / (que contient|qu y a t il dans|qu est ce qu il y a dans|decris|apercu de|resume) /;
+  const colonneDite = t => {
+    const m = /colonne\s+(?:«\s*([^»]+?)\s*»|"([^"]+)"|([\p{L}\p{N}_\-]+))/iu.exec(t); if (m) return (m[1] || m[2] || m[3]).trim();
+    const d = /(?:total|somme|moyenne|minimum|maximum|cumul)\s+(?:des|du|de la|de l'|d')\s*(?:«\s*([^»]+?)\s*»|([\p{L}\p{N}_\-]+))/iu.exec(t); return d ? (d[1] || d[2]).trim() : '';
+  };
+  /* des lignes depuis un texte : une par ligne (les cellules par une tabulation, un « ; » ou une virgule) ; ou, écrit
+     d'un trait, les lignes par « ; » et les cellules par « , » */
+  function lignesDe(texte) {
+    const L = String(texte).replace(/\r\n?/g, '\n').split('\n').map(l => l.trim()).filter(Boolean);
+    if (L.length === 1 && L[0].includes(';')) return L[0].split(/\s*;\s*/).filter(Boolean).map(l => l.split(/,\s+|,$/).map(c => c.trim()));
+    return L.slice(0, 5000).map(l => l.includes('\t') ? l.split('\t').map(c => c.trim()) : l.includes(';') ? l.split(/\s*;\s*/) : l.split(/,\s+/).map(c => c.trim()));
+  }
+  const cellulesDe = x => (x.includes(';') ? x.split(/\s*;\s*/) : x.split(/,\s+/)).map(c => c.trim()).filter((c, i, l) => c !== '' || i < l.length - 1).slice(0, 60);
+  function proposerTableau(ctx, o, nom, ou, depuis) {
+    const n = o.lignes ? o.lignes.length : o.n, col = o.lignes ? Math.max(0, ...o.lignes.map(l => l.length)) : o.colonnes;
+    return ctx.carte({
+      texte: 'Je crée ce classeur Excel dans ' + ou.dit + ' ? La première ligne fait les titres ; rien n\'est écrasé.', ok: 'Créer', resume: 'Classeur créé : ' + nom,
+      items: [{ id: 't', titre: nom, detail: pluriel(n, 'ligne', 'lignes') + ', ' + pluriel(col, 'colonne', 'colonnes') + (depuis ? ' · depuis ' + depuis : ''), coche: true }],
+      appliquer: async (ids, c2) => {
+        c2.agir('crée le classeur…');
+        try {
+          const f = await B.tableur.creer(Object.assign({ nom: nom, dossier: ou.id, libre: true, entete: true }, o.source ? { source: o.source } : { lignes: o.lignes }));
+          c2.annulable({ type: 'creer', id: f.id, dit: '« ' + f.nom + ' » est à la corbeille' }, '« ' + f.nom + ' » créé dans ' + ou.dit);
+          ecrit(c2, 'C\'est fait : « ' + f.nom + ' » est créé dans ' + ou.dit + '.', f);
+        } catch (e) { echec(c2, e, true); }
+      }
+    });
+  }
+  const aCoteDe = f => { const d = dossierDu(f.id.p); return { id: { r: f.id.r, p: d }, dit: d ? '« ' + d.split('/').pop() + ' »' : (cfg.racines[f.id.r] ? cfg.racines[f.id.r].nom : dossier) }; };
+  const tableurOutil = {
+    nom: 'tableur',
+    async defaire(d, ctx) {
+      if (d && d.type === 'creer') return defaireFichiers(d, ctx);
+      if (!d || d.type !== 'ligne') return false;
+      ctx.agir('défait…');
+      try { await B.tableur.remettre(d.id, d.avant); ecrit(ctx, 'Annulé : ' + d.dit + '.'); } catch (e) { echec(ctx, e); }
+      return true;
+    },
+    aide: { titre: 'lire vos tableaux (.xlsx, .csv) et y calculer un total ou une moyenne, en fabriquer un, les compléter d\'une ligne', exemples: [['Le total d\'une colonne', 'Quel est le total de la colonne  de '], ['Un classeur depuis un .csv', 'Transforme  en classeur']] },
+    async essayer(t, ctx) {
+      const P = plat(t), nom = tableauDit(t), ext = extDe(nom);
+      /* fabriquer un classeur : depuis un .csv, depuis ce qui est copié, ou depuis ce qui est écrit après « avec : » */
+      if (TAB_FAIRE.test(P) && !DOC_CREER.test(P) && !DOC_CONVERTIR.test(P)) {
+        const dit = /(?:^|[^\d]):\s+([\s\S]+)$/.exec(sansCourriel(t)), titre = (/«\s*([^»]+?)\s*»/.exec(t.replace(/:\s[\s\S]*$/, '')) || [])[1] || '';
+        if (ext === 'csv') return fichier(ctx, nom, (f, c) => B.tableur.resume(f.id).then(r => { const x = r.feuilles[0] || { lignes: 0, colonnes: 0 }; return proposerTableau(c, { source: f.id, n: x.lignes, colonnes: x.colonnes }, nomPropre(sansExtension(f.nom)) + '.xlsx', aCoteDe(f), '« ' + f.nom + ' »'); }, e => echec(c, e)));
+        if (COPIE_DITE.test(P) || (dit && dit[1].trim().length > 2)) {
+          ctx.prive();
+          let texte = dit ? dit[1] : '';
+          if (COPIE_DITE.test(P)) { try { texte = String((await B.presse.lire()).texte || ''); } catch (e) { return echec(ctx, e); } }
+          const lignes = lignesDe(texte);
+          if (!lignes.length || !lignes.some(l => l.length > 1)) return ctx.repondre(COPIE_DITE.test(P) ? 'Ce que vous avez copié n\'a pas la forme d\'un tableau : il me faut des lignes, avec des cellules séparées par des tabulations, des « ; » ou des virgules.' : 'Donnez-moi les lignes séparées par des « ; » et les cellules par des virgules : « crée un tableau Excel « Suivi » avec : Date, Client, Montant ; 12/11, Dupont, 1200 ».', { prive: true, ton: 'neutre' });
+          return proposerTableau(ctx, { lignes: lignes }, (nomPropre(titre) || 'Tableau') + '.xlsx', { id: { r: R0, p: '' }, dit: dossier }, COPIE_DITE.test(P) ? 'ce que vous avez copié' : '');
+        }
+      }
+      if (!nom) return false;
+      const op = (TAB_OPS.find(x => x[1].test(P)) || [])[0];
+      /* une ligne de plus : ce qui suit « : », ou ce qui est écrit entre « ajoute » et le fichier */
+      if (TAB_AJOUTER.test(P) && !op) {
+        const apres = /(?:^|[^\d]):\s+([\s\S]+)$/.exec(sansCourriel(t)), avant = new RegExp('(?:ajoute[rz]?|inscris|inscrire)\\s+(?:(?:la|une|cette)\\s+ligne\\s+)?([\\s\\S]+?)\\s+(?:à|a|au|dans|sur)\\s+(?:la fin de |le fichier |le tableau |le classeur |la feuille |mon |ma )?(?:«\\s*)?' + nom.replace(/[.*+?^${}()|[\]\\]/g, '\\$&'), 'iu').exec(t);
+        const cellules = cellulesDe(apres ? apres[1].trim() : avant ? avant[1].trim() : '');
+        if (!cellules.length || /^(?:une |la |cette )?ligne$/i.test(cellules.join(''))) { ctx.prive(); return ctx.repondre('Quelle ligne ? Par exemple : « ajoute à ' + nom + ' : 13/11, Martin, 800 » (les cellules séparées par des virgules ou des « ; »).', { prive: true, ton: 'neutre' }); }
+        return fichier(ctx, nom, (f, c) => c.carte({
+          texte: 'J\'ajoute cette ligne à la fin de « ' + f.nom + ' » ? Le reste du tableau n\'est pas touché, et sa version d\'avant est gardée.', ok: 'Ajouter', resume: 'Ligne ajoutée à ' + f.nom,
+          items: [{ id: 'l', titre: cellules.join(' | '), detail: pluriel(cellules.length, 'cellule', 'cellules'), coche: true }],
+          appliquer: async (ids, c2) => {
+            c2.agir('écrit la ligne…');
+            try {
+              const r = await B.tableur.ajouter(f.id, cellules);
+              c2.annulable({ type: 'ligne', id: f.id, avant: r.avant, dit: '« ' + f.nom + ' » a retrouvé sa version d\'avant' }, 'ligne ajoutée à « ' + f.nom + ' »');
+              ecrit(c2, 'C\'est fait : la ligne ' + r.ligne + ' de « ' + f.nom + ' » est écrite.', f);
+            } catch (e) { echec(c2, e, true); }
+          }
+        }));
+      }
+      if (op) return fichier(ctx, nom, async (f, c) => {
+        try {
+          if (op === 'lignes') { const r = await B.tableur.resume(f.id), x = r.feuilles[0]; return c.repondre('« ' + f.nom + ' » a ' + pluriel(Math.max(0, x.lignes - 1), 'ligne', 'lignes') + ' sous sa ligne de titres, sur ' + pluriel(x.colonnes, 'colonne', 'colonnes') + (r.feuilles.length > 1 ? ' (sa première feuille, sur ' + r.feuilles.length + ')' : '') + '.', { prive: true, ton: 'neutre', gestes: [['Ouvrir', lien(f.id)]] }); }
+          const col = colonneDite(t); if (!col) return c.repondre('De quelle colonne ? Dites sa lettre ou son titre : « le total de la colonne C de ' + f.nom + ' ».', { prive: true, ton: 'neutre' });
+          const r = await B.tableur.calculer(f.id, col), ou = 'la colonne ' + r.colonne + (r.titre ? ' (« ' + r.titre + ' »)' : '');
+          if (!r.nombre) return c.repondre('Dans « ' + f.nom + ' », ' + ou + ' ne porte aucun nombre.', { prive: true, ton: 'neutre' });
+          const quoi = op === 'somme' ? 'le total de ' + ou + ' est ' + r.dit.somme : op === 'moyenne' ? 'la moyenne de ' + ou + ' est ' + r.dit.moyenne : op === 'min' ? 'la plus petite valeur de ' + ou + ' est ' + r.dit.min : 'la plus grande valeur de ' + ou + ' est ' + r.dit.max;
+          return c.repondre('Dans « ' + f.nom + ' », ' + quoi + ', sur ' + pluriel(r.nombre, 'valeur', 'valeurs') + '.', { prive: true, ton: 'neutre', gestes: [['Ouvrir', lien(f.id)]] });
+        } catch (e) { return echec(c, e); }
+      });
+      /* « que contient ventes.xlsx ? » : un classeur ne se lit pas comme un texte */
+      if (TAB_DECRIRE.test(P) && ext !== 'csv') return fichier(ctx, nom, async (f, c) => {
+        try {
+          const r = await B.tableur.resume(f.id);
+          return c.repondre('« ' + f.nom + ' » : ' + r.feuilles.map(x => (r.feuilles.length > 1 || x.nom ? 'la feuille « ' + x.nom + ' », ' : '') + pluriel(x.lignes, 'ligne', 'lignes') + ' sur ' + pluriel(x.colonnes, 'colonne', 'colonnes') + (x.tete.filter(Boolean).length ? ' (' + x.tete.filter(Boolean).join(', ') + ')' : '')).join(' ; ') + '.', { prive: true, ton: 'neutre', gestes: [['Ouvrir', lien(f.id)]] });
+        } catch (e) { return echec(c, e); }
+      });
+      return false;
+    }
+  };
+
+  /* ---- le carnet de bord : le temps passé par dossier ----
+     « je commence le dossier Martin », « je travaille sur le projet Alpha » : Blue note l'heure ; « j'arrête »,
+     « pause », « j'ai fini » la referme ; « sur quoi je travaille ? », « combien de temps sur Martin cette
+     semaine ? », « mon carnet de bord » ; « exporte mon carnet de bord du mois » : une carte, puis un classeur
+     Excel dans vos documents. Le carnet est celui de Blue, sur le poste : rien ne part (privé). */
+  const CARNET_DEBUT = new RegExp('^ ' + POLI + '(?:je (?:commence|demarre|debute|reprends|attaque)(?: a travailler sur)? (?:le |la |l |mon |ma |un |une )?(?:dossier|projet|client|mission|affaire|chantier) |je travaille sur (?:le |la |l |mon |ma )?(?:dossier |projet |client |mission |affaire |chantier )?|(?:demarre|lance|mets|met) (?:le |un )?chrono(?:metre)? (?:pour|sur) )');
+  const CARNET_NOM = /(?:dossier|projet|client|mission|affaire|chantier|travaille sur|chronom[eè]tre (?:pour|sur)|chrono (?:pour|sur))\s+(?:le |la |l'|l’|du |de la |de l'|mon |ma )?(?:dossier |projet |client |mission |affaire |chantier )?(?:«\s*([^»]+?)\s*»|([^.!?]+?))\s*[.!]?\s*$/iu;
+  const CARNET_FIN = /^ (?:j arrete|je m arrete|j ai fini|j ai termine|je termine|stop|pause|je fais une pause|arrete le chrono(?:metre)?|stoppe le chrono(?:metre)?)(?: (?:le dossier|le projet|pour aujourd hui|la|le chrono|pour l instant|ce dossier|ce projet))? $/;
+  const CARNET_QUOI = / (sur quoi (?:je travaille|est ce que je travaille|suis je)|mon carnet de bord|le carnet de bord|temps passe|combien de temps (?:ai je passe|j ai passe|passe)?(?: )?sur) /;
+  const CARNET_EXPORT = new RegExp('^ ' + POLI + '(?:exporte|exporter|exportez|sors|sortir|fais|faire|donne|genere) .*carnet de bord ');
+  const tempsDit = ms => { const m = Math.max(0, Math.round(ms / 6e4)), h = Math.floor(m / 60); return h ? h + ' h' + (m % 60 ? ' ' + deuxChiffres(m % 60) : '') : m + ' min'; };
+  function periodeCarnet(P) {
+    const n = new Date(), jour = new Date(n.getFullYear(), n.getMonth(), n.getDate()).getTime();
+    if (/ aujourd hui /.test(P)) return { de: jour, a: jour + 864e5, dit: 'aujourd\'hui', nom: 'du ' + deuxChiffres(n.getDate()) + '-' + deuxChiffres(n.getMonth() + 1) };
+    if (/ (ce mois|du mois|le mois|mois ci) /.test(P)) return { de: new Date(n.getFullYear(), n.getMonth(), 1).getTime(), a: new Date(n.getFullYear(), n.getMonth() + 1, 1).getTime(), dit: 'ce mois-ci', nom: n.getFullYear() + '-' + deuxChiffres(n.getMonth() + 1) };
+    const lundi = jour - ((n.getDay() + 6) % 7) * 864e5, l = new Date(lundi);
+    return { de: lundi, a: lundi + 7 * 864e5, dit: 'cette semaine', nom: 'semaine du ' + l.getFullYear() + '-' + deuxChiffres(l.getMonth() + 1) + '-' + deuxChiffres(l.getDate()) };
+  }
+  const carnetOutil = {
+    nom: 'carnet',
+    defaire: defaireFichiers,
+    aide: { titre: 'tenir votre carnet de bord : le temps passé par dossier (« je commence le dossier … », « j\'arrête »), exporté en classeur', exemples: [['Commencer un dossier', 'Je commence le dossier '], ['Mon carnet de bord', 'Mon carnet de bord de la semaine']] },
+    async essayer(t, ctx) {
+      const P = plat(t);
+      try {
+        if (CARNET_EXPORT.test(P)) {
+          ctx.prive(); const p = periodeCarnet(P), e = await B.carnet.etat(p.de), l = e.entrees.filter(x => x.debut < p.a);
+          if (!l.length) return ctx.repondre('Votre carnet de bord est vide ' + p.dit + '. Dites « je commence le dossier Martin » pour noter votre temps.', { prive: true, ton: 'neutre' });
+          const nom = 'Carnet de bord ' + p.nom + '.xlsx';
+          return ctx.carte({
+            texte: 'J\'exporte votre carnet de bord (' + p.dit + ') en classeur Excel, dans ' + dossier + ' ? Rien n\'est écrasé.', ok: 'Exporter', resume: 'Carnet de bord exporté : ' + nom,
+            items: [{ id: 'c', titre: nom, detail: pluriel(l.length, 'période de travail', 'périodes de travail') + ', ' + pluriel(new Set(l.map(x => x.dossier)).size, 'dossier', 'dossiers') + ', ' + tempsDit(l.reduce((n, x) => n + (x.fin - x.debut), 0)), coche: true }],
+            appliquer: async (ids, c2) => {
+              c2.agir('exporte le carnet…');
+              try { const f = await B.carnet.exporter({ de: p.de, a: p.a, nom: nom, dossier: { r: R0, p: '' } }); c2.annulable({ type: 'creer', id: f.id, dit: '« ' + f.nom + ' » est à la corbeille' }, '« ' + f.nom + ' » créé dans ' + dossier); ecrit(c2, 'C\'est fait : « ' + f.nom + ' » est dans ' + dossier + '.', f); }
+              catch (x) { echec(c2, x, true); }
+            }
+          });
+        }
+        if (CARNET_DEBUT.test(P)) {
+          const m = CARNET_NOM.exec(t.trim()), nom = m ? (m[1] || m[2] || '').trim().replace(/^(?:le|la|les|du|des|de)\s+/i, '').slice(0, 80) : '';
+          ctx.prive();
+          if (!nom) return ctx.repondre('Quel dossier ? Dites par exemple « je commence le dossier Martin ».', { prive: true, ton: 'neutre' });
+          const r = await B.carnet.commencer(nom);
+          return ctx.repondre((r.ferme ? 'J\'ai noté ' + tempsDit(r.ferme.fin - r.ferme.debut) + ' sur « ' + r.ferme.dossier + ' ». ' : '') + 'C\'est noté : vous travaillez sur « ' + r.courant.dossier + ' » depuis ' + hhmm(r.courant.debut) + '. Dites « j\'arrête » quand vous aurez fini.', { prive: true, ton: 'ok' });
+        }
+        if (CARNET_FIN.test(P)) {
+          const e = await B.carnet.etat(Date.now()); if (!e.courant) return false;
+          ctx.prive(); const r = await B.carnet.arreter();
+          return ctx.repondre('C\'est noté : ' + tempsDit(r.ferme.fin - r.ferme.debut) + ' sur « ' + r.ferme.dossier + ' ».', { prive: true, ton: 'ok', gestes: [['Mon carnet de bord', null, null, 'Mon carnet de bord de la semaine']] });
+        }
+        if (CARNET_QUOI.test(P)) {
+          ctx.prive(); const p = periodeCarnet(P), e = await B.carnet.etat(p.de), now = Date.now(), totaux = new Map();
+          e.entrees.filter(x => x.debut < p.a).concat(e.courant ? [{ dossier: e.courant.dossier, debut: Math.max(e.courant.debut, p.de), fin: now }] : []).forEach(x => totaux.set(x.dossier, (totaux.get(x.dossier) || 0) + Math.max(0, x.fin - x.debut)));
+          const enCours = e.courant ? 'Vous travaillez sur « ' + e.courant.dossier + ' » depuis ' + hhmm(e.courant.debut) + '. ' : '';
+          if (!totaux.size) return ctx.repondre('Votre carnet de bord est vide ' + p.dit + '. Dites « je commence le dossier Martin » pour noter votre temps.', { prive: true, ton: 'neutre' });
+          const l = [...totaux].sort((a, b) => b[1] - a[1]);
+          return ctx.repondre(enCours + majuscule(p.dit) + ' : ' + l.slice(0, 8).map(([d, ms]) => d + ', ' + tempsDit(ms)).join(' ; ') + (l.length > 1 ? ' ; en tout, ' + tempsDit(l.reduce((n, x) => n + x[1], 0)) : '') + '.', { prive: true, ton: 'neutre', gestes: [['L\'exporter en classeur', null, null, 'Exporte mon carnet de bord ' + (p.dit === 'ce mois-ci' ? 'du mois' : p.dit === 'aujourd\'hui' ? 'd\'aujourd\'hui' : 'de la semaine')]] });
+        }
+      } catch (e) { return echec(ctx, e); }
+      return false;
+    }
+  };
+
   /* ---- Microsoft 365 ----
      « connecte-moi à Microsoft 365 » : une carte, puis le navigateur s'ouvre sur la page de connexion de Microsoft
      (Blue ne voit pas le mot de passe) ; le processus principal garde les jetons, la page n'en voit rien. Connecté,
@@ -1305,7 +1882,7 @@
       return true;
     },
     aide: { titre: 'préparer une réunion Teams ou un rendez-vous dans votre agenda : l\'application s\'ouvre dessus, déjà remplie, et vous validez', exemples: [['Planifier une réunion Teams', 'Planifie une réunion Teams demain à 15h avec '], ['Ajouter à mon agenda', 'Ajoute à mon agenda : ']] },
-    essayer(t, ctx) { const r = RV.lire(t, Q, Date.now(), SANS_TEAMS); if (!r) return false; ctx.prive(); return proposerReunion(ctx, r); },
+    essayer(t, ctx) { const r = RV.lire(avecContacts(t), Q, Date.now(), SANS_TEAMS); if (!r) return false; ctx.prive(); return proposerReunion(ctx, r); },
     modele: {
       description: 'préparer une réunion Teams ou un rendez-vous dans l\'agenda de la personne : son application s\'ouvre dessus, déjà remplie, et elle valide',
       parametres: {
@@ -1314,7 +1891,7 @@
         sujet: { type: 'texte', description: 'le sujet, en quelques mots', facultatif: true },
         avec: { type: 'texte', description: 'les adresses de courriel des invités', facultatif: true }
       },
-      executer: (a, ctx) => { ctx.prive(); return proposerReunion(ctx, RV.depuis(a, Q, Date.now(), SANS_TEAMS)); }
+      executer: (a, ctx) => { ctx.prive(); return proposerReunion(ctx, RV.depuis(Object.assign({}, a, a.avec ? { avec: adressesDe(a.avec) } : {}), Q, Date.now(), SANS_TEAMS)); }
     }
   };
 
@@ -1479,11 +2056,13 @@
       vocabulaire: []
     }),
     /* avant le presse-papiers : « fais un Word de ce que j'ai copié », « le compte rendu avec ce que j'ai copié » sont des demandes de document */
-    outils: [fouille, journeeOutil, suiviOutil, reunionOutil, documentsOutil, courrielOutil, depotOutil, microsoftOutil, presse, fichiers, ranger, rappel, concentration, ouvrir, applications, agenda, piloterOutil].concat(outilsFichiers),
+    outils: [fouille, reunionModeOutil, routineOutil, journeeOutil, suiviOutil, reunionOutil, documentsOutil, courrielOutil, depotOutil, microsoftOutil, tableurOutil, carnetOutil, contactsOutil, relanceOutil, renommerOutil, doublonsOutil, captureOutil, pdfOutil, modelesOutil, presse, fichiers, ranger, rappel, concentration, ouvrir, applications, agenda, piloterOutil].concat(outilsFichiers),
     /* les noms de fichiers et les dossiers des racines partent masqués : FICHIER_1, DOSSIER_1 (vrai : « racine:chemin ») */
     pseudonymes: async t => {
       const l = []; let m; const re = new RegExp(NOM.source, 'gu'), sc = sansCourriel(t); while ((m = re.exec(sc))) l.push({ valeur: m[1] || m[2] || m[3], type: 'fichier' });
       let ds = []; try { ds = await B.fichiers.dossiers(); } catch (e) { }
+      /* le nom d'un contact part masqué (son adresse reste sur le poste) */
+      CONTACTS.forEach(c => { const x = new RegExp('(^|[^\\p{L}\\p{N}])(' + motif(c.nom) + ')(?=$|[^\\p{L}\\p{N}])', 'iu').exec(sc); if (x) l.push({ valeur: x[2], vrai: c.adresse, type: 'contact' }); });
       ds.filter(d => d.nom.length >= 3).forEach(d => { const x = new RegExp('(^|[^\\p{L}\\p{N}])(' + d.nom.replace(/[.*+?^${}()|[\]\\]/g, '\\$&') + ')(?=$|[^\\p{L}\\p{N}])', 'iu').exec(t); if (x) l.push({ valeur: x[2], vrai: d.r + ':' + d.p, type: 'dossier' }); });
       return l;
     },
@@ -1546,6 +2125,7 @@
   const reporter = textes => REPORTS.map(([libelle, q]) => [libelle, null, null, 'Rappelle-moi ' + q + (textes.length > 1 ? ' : ' + textes.join(' ; ') : ' ' + de(textes[0]))]);
   /* l'heure d'un rappel manqué : « à 09:00 », « hier à 18:00 », « lundi 2 novembre à 18:00 » */
   const manque = ms => (minuit(0, ms) === minuit(0) ? '' : minuit(0, ms) === minuit(-1) ? 'hier ' : dateLisible(ms) + ' ') + 'à ' + hhmm(ms);
+  chargerContacts();
   /* la fin d'une connexion à Microsoft 365, dite quand elle arrive (la personne revient de son navigateur) */
   B.sur('microsoft', m => {
     if (!m) return;
@@ -1563,9 +2143,14 @@
       blue.signaler(bravo); blue.discret(false); relacher();
       return;
     }
+    /* le mode réunion, de lui-même (« modeReunion » dans les réglages) : le début et la fin d'un rendez-vous de l'agenda */
+    if (r.type === 'reunion-debut') { if (!REUNION && !PILOTE && !blue.discret()) { blue.signaler({ id: 'reunion', texte: 'Vous êtes en réunion (« ' + r.titre + ' », jusqu\'à ' + hhmm(r.fin) + ') : je me fais discret, et je garde vos rappels pour la fin.', gestes: [['Noter un point', null, null, null, 'Note pour ma réunion : ']] }); debutReunion(r.titre, r.fin, true); } return; }
+    if (r.type === 'reunion-fin') { if (REUNION && REUNION.auto) finReunion(true); return; }
+    /* une routine : ses actions, chacune d'un clic (elle passe par son outil et sa carte) */
+    if (Array.isArray(r.routine) && r.routine.length) return annoncer(r.annonce, { texte: 'C\'est l\'heure de votre routine' + (r.retard ? ' (elle a sonné pendant mon absence)' : '') + ' : ' + r.routine.join(' ; ') + '.', gestes: r.routine.map(x => [majuscule(x).slice(0, 48), null, null, x]) });
     if (r.type === 'agenda') return annoncer(r.annonce, { texte: r.texte, gestes: r.rejoindre ? [['Rejoindre', 'reunion:' + JSON.stringify({ t: r.rejoindre.titre, d: r.rejoindre.debut })]] : null });
     if (r.type === 'absence') return annoncer(r.annonce, { texte: 'Pendant votre absence : ' + r.rappels.map(x => x.texte + ', ' + manque(x.quand)).join(' ; ') + '.', gestes: reporter(r.rappels.map(x => x.texte)) });
-    annoncer(r.annonce, { texte: 'Rappel : ' + r.texte + (r.retard ? ' (c\'était pendant mon absence)' : '') + '.', gestes: reporter([r.texte]) });
+    annoncer(r.annonce, { texte: 'Rappel : ' + r.texte + (r.retard ? ' (c\'était pendant mon absence)' : '') + '.', gestes: (r.relance && r.relance.a ? [['Préparer la relance', null, null, demandeRelance(r.relance)]] : []).concat(reporter([r.texte])) });
   });
   /* « ma journée », d'elle-même (« journee » : « 8:30 » dans blue.json) : une fois par jour, à cette heure ou dans les
      quatre heures qui suivent si Blue s'ouvre plus tard ; jamais pendant une concentration ou un pilotage (elle
