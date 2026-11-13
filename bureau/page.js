@@ -322,15 +322,10 @@
   }
 
   /* ---- les rappels ---- */
-  /* « dans 10 minutes », « dans une heure » (l'unité finit le mot : « dans un hôtel » n'est pas une heure) */
-  const DANS = /\s*dans\s+(\d+|une?)\s*(secondes?|sec|minutes?|min|heures?|h)(?![\wÀ-ÿ])/i, A = /\s*(demain|après-demain|apres-demain)?\s*(?:à|a|vers)\s+(\d{1,2})\s*h\s*(\d{2})?/i;
-  function quand(t) {
-    let m = DANS.exec(t);
-    if (m) { const n = /^\d/.test(m[1]) ? +m[1] : 1, u = m[2].toLowerCase(); return Date.now() + n * (/^s/.test(u) ? 1e3 : /^m/.test(u) ? 6e4 : 36e5); }
-    m = A.exec(t);
-    if (m) { const d = new Date(), j = m[1] ? (/apr/i.test(m[1]) ? 2 : 1) : 0; d.setDate(d.getDate() + j); d.setHours(+m[2], +(m[3] || 0), 0, 0); if (!j && d.getTime() <= Date.now()) d.setDate(d.getDate() + 1); return +m[2] < 24 && +(m[3] || 0) < 60 ? d.getTime() : null; }
-    return null;
-  }
+  /* les mots du temps (« dans 2h30 », « demain soir », « lundi à 9h », « le 15 novembre », « à midi »…) se lisent sur
+     le poste, par quand.js (window.BlueQuand), vérifié seul dans Node */
+  const Q = window.BlueQuand;
+  const quand = t => Q.lire(t).quand;
   const lisible = ms => new Date(ms).toLocaleString('fr-FR', { weekday: 'long', hour: '2-digit', minute: '2-digit' });
   /* un rappel qui revient (D8) : « tous les jours », « chaque lundi », « tous les lundis et jeudis », « en semaine »,
      « le week-end », avec son heure (« à 9h ») ; les jours vont de 0 (dimanche) à 6. Le processus principal calcule
@@ -377,16 +372,20 @@
     if (!textes.length) return ctx.repondre('De quoi dois-je vous rappeler ?', { prive: true });
     const jours = repetition(quandDit);
     if (jours) {
-      const m = A.exec(quandDit);
-      if (!m || +m[2] > 23 || +(m[3] || 0) > 59) return ctx.repondre('À quelle heure ? Dites par exemple « tous les lundis à 9h ».', { prive: true });
-      return carteRappel(ctx, null, textes, { jours: jours, h: +m[2], m: +(m[3] || 0) });
+      /* l'heure dite, ou celle du moment (« tous les matins » : 9 h ; « chaque soir » : 18 h) */
+      const hm = Q.heure(quandDit);
+      if (!hm || hm[0] > 23 || hm[1] > 59) return ctx.repondre('À quelle heure ? Dites par exemple « tous les lundis à 9h ».', { prive: true });
+      return carteRappel(ctx, null, textes, { jours: jours, h: hm[0], m: hm[1] });
     }
-    const q = quand(quandDit);
-    if (!q) return ctx.repondre('Quand ? Dites par exemple « dans 10 minutes », « à 15h30 », « demain à 9h » ou « tous les lundis à 9h ».', { prive: true });
-    return carteRappel(ctx, q, textes);
+    const r = Q.lire(quandDit);
+    if (r.passe) return ctx.repondre('Cette heure est déjà passée. Dites par exemple « demain à 9h » ou « dans 10 minutes ».', { prive: true });
+    if (!r.quand) return ctx.repondre('Quand ? Dites par exemple « dans 10 minutes », « à 15h30 », « demain matin », « lundi à 9h » ou « tous les lundis à 9h ».', { prive: true });
+    return carteRappel(ctx, r.quand, textes);
   }
   /* ce qui annonce une répétition, retiré du texte du rappel (les plus longues d'abord : « tous les jours ouvrés » avant « tous les jours ») */
   const REPETE = /\s*(?:tous les jours ouvrés|tous les jours ouvrables|tous les jours|chaque jour|tous les matins|chaque matin|tous les soirs|chaque soir|quotidiennement|en semaine|du lundi au vendredi|les jours de semaine|les jours ouvrés|les jours ouvrables|le week-end|le weekend|chaque week-end|tous les week-ends|(?:tous les|chaque)\s+(?:(?:lundi|mardi|mercredi|jeudi|vendredi|samedi|dimanche)s?(?:\s*(?:,|et)\s*)?)+)/gi;
+  const DEMANDE_RAPPEL = /^ (?:(?:est ce que )?(?:tu peux|peux tu|pourrais tu|pourriez vous|pouvez vous|tu pourrais) )?(?:me rappeler|nous rappeler|rappelle moi|rappelle nous|rappel|pense a me rappeler|n oublie pas de me rappeler|previens moi|fais moi penser|fai moi penser|fait moi penser|alerte moi|(?:mets|met|mettre|cree|creer|ajoute|ajouter|programme|programmer|fixe|planifie|enregistre|regle|note|fais|fait) (?:moi )?(?:un |une )?(?:rappel|alerte|alarme))(?: |$)/;
+  const DEBUT_RAPPEL = /^\s*(?:(?:est-ce que |est ce que )?(?:tu peux|peux-tu|peux tu|pourrais-tu|pourrais tu|pourriez-vous|pourriez vous|pouvez-vous|pouvez vous|tu pourrais)\s+)?(?:me rappeler|nous rappeler|rappelle[- ]?moi|rappelle[- ]?nous|rappel|pense à me rappeler|pense a me rappeler|n'oublie pas de me rappeler|n’oublie pas de me rappeler|préviens[- ]moi|previens[- ]moi|fais[- ]moi penser|fait[- ]moi penser|alerte[- ]moi|(?:mets|met|mettre|crée|cree|créer|creer|ajoute|ajouter|programme|programmer|fixe|planifie|enregistre|règle|regle|note|fais|fait)\s+(?:moi\s+)?(?:un |une )?(?:rappel|alerte|alarme))\s*(?:de |d'|d’|que |qu'|qu’|à |a |pour |:)?\s*/i;
   const rappel = {
     nom: 'rappel',
     aide: { titre: 'programmer des rappels, une fois ou régulièrement, et les reporter d\'un clic quand ils sonnent', exemples: [['Me rappeler quelque chose', 'Rappelle-moi dans 10 minutes de '], ['Un rappel chaque semaine', 'Rappelle-moi tous les lundis à 9h de ']] },
@@ -410,16 +409,18 @@
             c2.repondre('C\'est fait : ' + n + ' rappel' + (n > 1 ? 's annulés' : ' annulé') + '.' + (rates ? ' ' + (rates > 1 ? rates + ' autres n\'ont pas pu l\'être' : 'Un autre n\'a pas pu l\'être') + ' : ' + pourquoi + '.' : ''), { prive: true, ton: 'fait', reessayer: rates > 0 && invite(pourquoi) });
           } });
       }
-      if (!/^ (rappelle moi|rappelle nous|rappel|pense a me rappeler|n oublie pas de me rappeler|previens moi)/.test(P)) return false;
+      /* « rappelle-moi … », « peux-tu me rappeler … », « fais-moi penser à … », « mets / crée / ajoute / programme un
+         rappel … », « préviens-moi … » */
+      if (!DEMANDE_RAPPEL.test(P)) return false;
       ctx.prive();
-      const texte = t.replace(DANS, ' ').replace(A, ' ').replace(REPETE, ' ').replace(/^\s*(rappelle[- ]?moi|rappelle[- ]?nous|rappel|pense à me rappeler|pense a me rappeler|n'oublie pas de me rappeler|préviens[- ]moi|previens[- ]moi)\s*(de |d'|d’|que |qu'|qu’|:)?\s*/i, '').replace(/^\s*(de |d'|d’)\s*/i, '').replace(/[\s.!]+$/, '').trim();
+      const texte = Q.lire(t).reste.replace(REPETE, ' ').replace(DEBUT_RAPPEL, '').replace(/^\s*(?:pour |de |d'|d’|que |qu'|qu’|:)\s*/i, '').replace(/[\s.!?]+$/, '').trim();
       if (!texte) return ctx.repondre('De quoi dois-je vous rappeler ?', { prive: true });
       return programmerDepuis(ctx, t, texte);
     },
     modele: {
       description: 'programmer un rappel, que le système notifie à l\'heure, une fois ou à chaque fois',
       parametres: { texte: { type: 'texte', description: 'ce qu\'il faut rappeler' }, quand: { type: 'texte', description: '« dans 10 minutes », « à 15h30 », « demain à 9h » ou « tous les lundis à 9h »' } },
-      executer: (a, ctx) => { const dit = ' ' + a.quand + ' '; if (!repetition(dit) && !quand(dit)) return false; ctx.prive(); return programmerDepuis(ctx, dit, a.texte); }
+      executer: (a, ctx) => { const dit = ' ' + a.quand + ' '; if (!repetition(dit) && !quand(dit) && !Q.lire(dit).passe) return false; ctx.prive(); return programmerDepuis(ctx, dit, a.texte); }
     }
   };
 

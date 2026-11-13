@@ -193,6 +193,28 @@ while True:
     chk(de('Club de lecture', n3).join() === [U(2026, 11, 8, 17), U(2027, 0, 12, 17), U(2027, 1, 9, 17), U(2027, 2, 9, 17)].join() && de('Bilan du mois', n3).join() === String(U(2026, 11, 31, 9)) && marie && marie.journee && marie.debut === new Date(2027, 2, 10).getTime(),
       'le 2e mardi de chaque mois, le dernier jour du mois deux fois seulement, une fête chaque année', { club: de('Club de lecture', n3).map(t => new Date(t).toISOString()), bilan: de('Bilan du mois', n3).length, marie: !!marie });
   }
+  console.log('═══ LES MOTS DU TEMPS D\'UN RAPPEL (dans Node seul)');
+  {
+    /* le propriétaire, 12/11/2026 : « rappel qui ne fonctionne pas encore bien ». Avant, seuls « dans N minutes/heures »,
+       « à 15h » et « demain à 9h » étaient compris : « dans 2h30 », « demain matin », « lundi à 9h » (qui donnait aujourd'hui),
+       « à 9 heures » (qui laissait « eures » dans le texte), « à midi »… répondaient « Quand ? » ou se trompaient */
+    let Q = null; try { Q = require(path.join(__dirname, '..', 'bureau', 'quand.js')); } catch (e) { }
+    if (!Q) chk(false, 'les mots du temps (bureau/quand.js) se chargent');
+    else {
+      const now = new Date(2026, 10, 13, 10, 0), j = (mo, d, h, mi) => new Date(2026 + (mo < 10 ? 1 : 0), mo, d, h, mi || 0).getTime(), rel = min => now.getTime() + min * 6e4;
+      const CAS = [['dans 10 minutes', rel(10)], ['dans 2h30', rel(150)], ['dans une demi-heure', rel(30)], ['dans un quart d\'heure', rel(15)], ['dans 1 heure et demie', rel(90)], ['dans 5 mn', rel(5)], ['dans vingt-cinq minutes', rel(25)],
+        ['dans 3 jours', j(10, 16, 10)], ['à 15h', j(10, 13, 15)], ['à 9 heures', j(10, 14, 9)], ['à 9:30', j(10, 14, 9, 30)], ['à 8h du soir', j(10, 13, 20)], ['à midi et demi', j(10, 13, 12, 30)], ['à minuit', j(10, 14, 0)],
+        ['ce soir', j(10, 13, 18)], ['cet après-midi', j(10, 13, 14)], ['demain', j(10, 14, 9)], ['demain soir à 8h', j(10, 14, 20)], ['après-demain à 14h', j(10, 15, 14)], ['lundi à 9h', j(10, 16, 9)], ['vendredi', j(10, 20, 9)],
+        ['le 15 novembre à 10h', j(10, 15, 10)], ['le 2 janvier', j(0, 2, 9)], ['le 20 à 14h', j(10, 20, 14)], ['le 20/11 à 14h', j(10, 20, 14)], ['la semaine prochaine', j(10, 16, 9)], ['le bus de 8h15 demain à 7h', j(10, 14, 7)]];
+      const faux = CAS.filter(([t, v]) => Q.lire(t, now).quand !== v).map(([t, v]) => [t, new Date(v).toString().slice(0, 21), Q.lire(t, now).quand && new Date(Q.lire(t, now).quand).toString().slice(0, 21)]);
+      const textes = ['Rappelle-moi dans 2h30 de sortir le linge', 'rappelle-moi demain d\'appeler Paul à 18h30', 'à 9 heures de relancer Awa'].map(t => Q.lire(t, now).reste);
+      chk(!faux.length && textes.join('|') === 'Rappelle-moi de sortir le linge|rappelle-moi d\'appeler Paul|de relancer Awa',
+        'les mots du temps d\'un rappel, lus sur le poste : durées (2h30, une demi-heure, un quart d\'heure, en lettres), heures (9 heures, 9:30, 8h du soir, midi, minuit), jours (ce soir, demain matin, lundi, le 15 novembre, le 20/11), et le texte rendu sans eux', { faux, textes });
+      const passes = ['aujourd\'hui à 8h', 'à 9h ce matin'].map(t => Q.lire(t, now)), heures = ['tous les lundis à 9h', 'tous les soirs', 'chaque matin à 7h30'].map(t => Q.heure(t));
+      chk(passes.every(r => r.passe && r.quand === null) && Q.lire('dans un hôtel', now).quand === null && Q.lire('d\'appeler le garage', now).quand === null && JSON.stringify(heures) === '[[9,0],[18,0],[7,30]]',
+        'une heure déjà passée d\'un jour dit n\'est pas devinée ; « dans un hôtel » n\'est pas une durée ; un rappel qui revient prend l\'heure dite ou celle du moment (le soir, 18 h)', { passes, heures });
+    }
+  }
   console.log('═══ LE PILOTAGE ÉCONOME : LE CACHE ET LE COMPTE (dans Node seul)');
   {
     /* la boucle du pilotage (bureau/pilote.cjs), sur un faux écran (des captures et des actions, rien n'est touché) et
@@ -731,6 +753,16 @@ while True:
       return { carte: carte, apres: await confirmer() };
     };
     const toutAnnuler = () => page.evaluate(async () => { for (const x of await window.bureau.rappels.lister()) await window.bureau.rappels.annuler(x.id); });
+    /* d'autres façons de le demander : « Mets un rappel demain matin pour … », « Rappelle-moi dans 2h30 de … » (avant :
+       la première n'était pas un rappel, la seconde répondait « Quand ? ») */
+    const demandes = [];
+    for (const [q, attendu] of [['Mets un rappel demain matin pour la réunion avec Awa', () => { const d = new Date(); d.setDate(d.getDate() + 1); d.setHours(9, 0, 0, 0); return d.getTime(); }], ['Rappelle-moi dans 2h30 de sortir le linge', () => Date.now() + 150 * 6e4]]) {
+      const carte = await dire(q), apres = await confirmer(), l = lesRappels().filter(x => x.texte !== 'boire de l\'eau'), x = l[l.length - 1] || {};
+      demandes.push({ q, carte: carte.slice(0, 60), apres: apres.slice(0, 50), texte: x.texte, ecart: x.quand ? Math.round(Math.abs(x.quand - attendu()) / 1000) : null });
+      await page.evaluate(async id => { if (id) await window.bureau.rappels.annuler(id); }, x.id || null);
+    }
+    chk(demandes.every(d => /Je programme ce rappel/.test(d.carte) && /C'est noté/.test(d.apres) && d.ecart !== null && d.ecart < 120) && demandes[0].texte === 'la réunion avec Awa' && demandes[1].texte === 'sortir le linge',
+      'un rappel se demande aussi « Mets un rappel demain matin pour … » (demain, 9 h) ou « dans 2h30 », avec le bon texte', demandes);
     const reportsEau = await gestesDe(/^Rappel : boire de l'eau/), uneHeure = await reporter(/^Rappel : boire de l'eau/, 'Dans une heure'), reporte = lesRappels();
     chk(reportsEau.map(g => g[0]).join('|') === 'Dans 10 minutes|Dans une heure|Demain à 9h' && reportsEau[1][1] === 'Rappelle-moi dans une heure de boire de l\'eau' && /^Rappelle-moi demain à 9h de boire de l'eau$/.test(reportsEau[2][1])
       && /Je programme ce rappel \?/.test(uneHeure.carte) && reporte.length === 1 && reporte[0].texte === 'boire de l\'eau' && Math.abs(reporte[0].quand - (Date.now() + 36e5)) < 12e4 && /C'est noté/.test(uneHeure.apres),

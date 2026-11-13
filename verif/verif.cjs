@@ -1295,6 +1295,21 @@ const chk = (c, lb, d) => { if (c) { ok++; console.log('  ✔ ' + lb); } else { 
       } finally { delete e.emote; }
     });
     chk(bouchee.miettes >= 4 && bouchee.gorgee && bouchee.grosse > bouchee.petite + .3, 'la bouche claque sur la page (miettes), une bosse descend quand il avale, et un gros fichier est une plus grosse bouchée', bouchee);
+    /* le propriétaire, 12/11/2026 : « l'animation n'est toujours pas parfaitement réussie ». Image par image : les miettes
+       partaient vers le haut et passaient sur ses yeux comme des taches, et il glissait de 72 px vers la gauche en pleine
+       bouchée, quand la barre remplaçait « Déposez-le ici ». Les miettes partent des coins de sa bouche, sur les côtés, et
+       retombent ; il mâche à la place et à la taille où il a vu venir le fichier */
+    const repasVu = await repas.evaluate(() => {
+      const i = window.blue.ile, e = i.engine, avant = e.particles; e.particles = []; e.miettes(8);
+      const ps = e.particles.filter(p => p.k === 'miette').map(p => Object.assign({}, p)); e.particles = avant;
+      let haut = 0, cote = 9;
+      for (const p of ps) { const y0 = p.y; cote = Math.min(cote, Math.abs(p.x)); for (let a = p.age; a < p.life;) { const dt = 1 / 60; a += dt; if (a < 0) continue; p.vy += (p.g || 0) * dt; p.x += p.vx * dt; p.y += p.vy * dt; p.vx *= Math.pow(.3, dt); haut = Math.max(haut, y0 - p.y); } }
+      const vue = (v, place) => { i.view = v; i.updateTargets(); place[v] = [i.bx.target, i.by.target, i.bs.target].map(Math.round).join(','); };
+      const place = {}, v0 = i.view; i.expand('upload'); vue('upload', place); vue('uploading', place); i.view = v0; i.updateTargets(); i.render();
+      return { n: ps.length, haut: +haut.toFixed(3), cote: +cote.toFixed(2), place };
+    });
+    chk(repasVu.n === 8 && repasVu.haut < .06 && repasVu.cote >= .15 && repasVu.place.upload === repasVu.place.uploading,
+      'les miettes partent des coins de sa bouche, sur les côtés, et retombent sans passer sur ses yeux ; il mâche là où il a vu venir le fichier, à la même taille', repasVu);
     /* la fin du repas : il se lèche les babines (le moteur avance image par image) */
     const babines = await repas.evaluate(() => {
       /* une horloge simulée (performance.now) : le moteur avance de 1/60 s à chaque image, quelle que soit la vitesse du navigateur */

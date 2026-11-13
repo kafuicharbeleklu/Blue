@@ -232,7 +232,7 @@
   .blue-frame{position:absolute;inset:8px;width:calc(100% - 16px);height:calc(100% - 16px);pointer-events:none}
   .blue-frame rect{fill:none;stroke:var(--blue-texte);stroke-width:1.5;stroke-dasharray:6 5}
   .blue-v.on .blue-frame rect{animation:blueIleDash 1.1s linear infinite}
-  .blue-up{position:absolute;left:12px;right:12px;top:0;bottom:10px;padding:18px 24px 18px 118px;border-radius:var(--blue-rayon-carte);background:color-mix(in srgb,var(--blue-accent) 14%,var(--blue-fond))}
+  .blue-up{position:absolute;left:12px;right:12px;top:0;bottom:10px;display:flex;flex-direction:column;justify-content:center;padding:18px 24px 18px 220px;border-radius:var(--blue-rayon-carte);background:color-mix(in srgb,var(--blue-accent) 14%,var(--blue-fond))}
   .blue-up-l{display:flex;justify-content:space-between;margin-bottom:10px;font-size:var(--blue-t12);font-weight:500;line-height:1;color:var(--blue-texte-fort)}
   .blue-track{position:relative;width:100%;height:var(--blue-jauge);border-radius:var(--blue-rayon-fin);background:var(--blue-ligne)}
   .blue-fill{height:100%;width:0;border-radius:var(--blue-rayon-fin);background:var(--blue-texte-fort)}

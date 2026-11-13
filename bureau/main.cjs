@@ -74,7 +74,7 @@ if (process.platform === 'linux') app.commandLine.appendSwitch('enable-transpare
    La page et le halo n'ouvrent plus de file:// : la politique de sécurité
    d'une page de file:// devait admettre file:, donc n'importe quel fichier du
    disque comme script. blue://bureau ne sert qu'une liste fermée : page.html,
-   page.js, page.css, halo.html, blue.js, blue.css et les images de Blue ; tout
+   page.js, quand.js, page.css, halo.html, blue.js, blue.css et les images de Blue ; tout
    le reste répond 404. Les chemins relatifs de la page (« ../src/blue.js »)
    y restent valables. Le fusible GrantFileProtocolExtraPrivileges reste
    allumé pour cette version : sans lui, une page de file:// n'a pas de
@@ -86,7 +86,7 @@ function servi(url) {
   let u; try { u = new URL(url); } catch (e) { return null; }
   if (u.protocol !== 'blue:' || u.host !== 'bureau') return null;
   const p = u.pathname, im = /^\/assets\/([A-Za-z0-9-]+\.png)$/.exec(p);
-  if (['/page.html', '/page.js', '/page.css', '/halo.html'].includes(p)) return path.join(__dirname, p.slice(1));
+  if (['/page.html', '/page.js', '/quand.js', '/page.css', '/halo.html'].includes(p)) return path.join(__dirname, p.slice(1));
   if (p === '/src/blue.js' || p === '/src/blue.css') return path.join(RACINE, 'src', p.slice(5));
   return im ? path.join(RACINE, 'assets', im[1]) : null;
 }

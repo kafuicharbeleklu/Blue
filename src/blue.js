@@ -404,7 +404,7 @@
 
   /* ---- core/layout : les dimensions de l'île ---- */
   const L = { NOTCH_W: 184, NOTCH_H: 46, COMPACT_W: 328, EXPANDED_W: 640, EXPANDED_H: 480, ROUNDED: 14, EXPANDED_CORNER: 22, BOT_OVERHANG: 40, BOT_SIDE: 24, HIT: 14 };
-  const VIEWS = { overview: { h: 160, cx: 68, d: 58 }, prompt: { h: 160, cx: 52, d: 44 }, upload: { h: 176, cx: 140, cy: 104, d: 62 }, uploading: { h: 176, cx: 46, cy: 103, d: 20 }, choose: { h: 176, cx: 60, cy: 101, d: 52 }, finished: { h: 160, cx: 62, d: 58 }, confused: { h: 160, cx: 76, d: 66 }, note: { h: 160, cx: 60, d: 50 }, greeting: { h: 150, cx: 320, cy: 90, d: 0 }, reglages: { h: 480, cx: 98, d: 110 } };
+  const VIEWS = { overview: { h: 160, cx: 68, d: 58 }, prompt: { h: 160, cx: 52, d: 44 }, upload: { h: 176, cx: 128, cy: 100, d: 84 }, uploading: { h: 176, cx: 46, cy: 103, d: 20 }, choose: { h: 176, cx: 60, cy: 101, d: 52 }, finished: { h: 160, cx: 62, d: 58 }, confused: { h: 160, cx: 76, d: 66 }, note: { h: 160, cx: 60, d: 50 }, greeting: { h: 150, cx: 320, cy: 90, d: 0 }, reglages: { h: 480, cx: 98, d: 110 } };
   /* la discussion, pour la retrouver sur l'écran suivant */
   const JOURNAL = [];
   /* cachée, l'île garde une lèvre au bord haut : elle dit où Blue sort
@@ -422,8 +422,9 @@
     if (mode === 'hidden') return { cx: LEVRE_W / 2, cy: LEVRE / 2 + 4, d: 6, o: 0 };
     if (mode === 'compact') return { cx: 46, cy: L.NOTCH_H / 2 + 1, d: 30, o: 1 };
     const v = VIEWS[view], h = islandSize('expanded', view).h;
-    /* il garde un fichier : à sa taille, à gauche de la barre, pour qu'on le voie mâcher */
-    if (view === 'uploading') return { cx: 68, cy: 104, d: 58, o: 1 };
+    /* il garde un fichier : à la place et à la taille où il l'a mangé, à gauche de la barre, pour qu'on le voie mâcher
+       sans qu'il glisse ailleurs en pleine bouchée (le propriétaire, 12/11/2026 : « l'animation n'est toujours pas parfaitement réussie ») */
+    if (view === 'uploading') return { cx: VIEWS.upload.cx, cy: VIEWS.upload.cy, d: VIEWS.upload.d, o: 1 };
     return { cx: v.cx, cy: v.cy != null ? v.cy : 42 + (h - 42 - 84) / 2 + 42, d: v.d, o: 1 };
   }
 
@@ -747,9 +748,9 @@
         /* le rire : les yeux ouverts, un peu plissés, la bouche grande ouverte, deux petits sauts */
         case 'rire': this.rireUntil = t + 1.4; this.tween('oy', [[-.08, 120, 'out'], [0, 160, 'inOut'], [-.06, 120, 'out'], [0, 220, 'back']]); break;
         /* la bouchée : la page arrive, la bouche claque d'un coup et quelques miettes s'échappent (D1) */
-        case 'croc': son('croc'); delete this.tw.morph; this.morph = 0; this.bouche.o *= .15; this.chewUntil = Math.max(this.chewUntil || 0, t + .9); this.blink(); if (!calme()) this.miettes(5 + Math.round(this.bouchee * 4)); break;
+        case 'croc': son('croc'); delete this.tw.morph; this.morph = 0; this.bouche.o *= .15; this.chewUntil = Math.max(this.chewUntil || 0, t + .9); if (!calme()) this.miettes(4 + Math.round(this.bouchee * 2)); break;
         /* la gorgée, bouche fermée : un petit creux de la tête, et une bosse qui descend sous la bouche */
-        case 'gulp': this.chewUntil = Math.max(this.chewUntil || 0, t + .8); this.gorgeeT0 = t; if (!this.tw.oy) this.tween('oy', [[.05, 90, 'out'], [0, 260, 'back']]); this.blink(); break;
+        case 'gulp': this.chewUntil = Math.max(this.chewUntil || 0, t + .8); this.gorgeeT0 = t; if (!this.tw.oy) this.tween('oy', [[.05, 90, 'out'], [0, 260, 'back']]); if (!this.tw.open) this.blink(); this.nextBlink = Math.max(this.nextBlink, t + 1.6); break;
         /* un fichier refusé : la bouche se ferme, lèvres serrées, et il secoue la tête */
         case 'refus': delete this.tw.morph; this.morph = 0; this.refusUntil = t + 1.6; this.chewUntil = 0; this.mangeait = false; this.machait = false; this.lecheT0 = null; this.tween('ox', [[.08, 50, 'out'], [-.08, 70, 'inOut'], [.05, 70, 'inOut'], [0, 90, 'out']]); this.tristeUntil = t + 1.6; break;
         case 'greet': this.greet(); break;
@@ -804,8 +805,9 @@
       setTimeout(() => this.blink(), 550); setTimeout(() => this.blink(), 1500);
     }
     sparks(n) { for (let i = 0; i < n; i++) { const a = -Math.PI / 2 + (i - (n - 1) / 2) * .55; this.particles.push({ k: 'spark', x: Math.cos(a) * .3, y: Math.sin(a) * .3 - .3, vx: Math.cos(a) * .9, vy: Math.sin(a) * .9 - .2, age: -i * .14, life: 1.3 + Math.random() * .5, s: .15 + Math.random() * .08 }); } }
-    /* des miettes de papier qui s'échappent de la bouche et retombent */
-    miettes(n) { for (let i = 0; i < n; i++) { const a = -Math.PI / 2 + (Math.random() - .5) * 2.6; this.particles.push({ k: 'miette', x: (Math.random() - .5) * .1, y: .1, vx: Math.cos(a) * (1.1 + Math.random() * .8), vy: Math.sin(a) * (1 + Math.random() * .6) - .3, g: 4.2, age: -Math.random() * .06, life: .8 + Math.random() * .4, s: .03 + Math.random() * .025, r: Math.random() * 3, vr: (Math.random() - .5) * 12 }); } }
+    /* des miettes de papier qui s'échappent des coins de la bouche, sur les côtés, et retombent : peu, assez grandes pour
+       se voir comme du papier ; elles partaient vers le haut et passaient sur ses yeux comme des taches */
+    miettes(n) { for (let i = 0; i < n; i++) { const sg = i % 2 ? 1 : -1, a = (sg > 0 ? 0 : Math.PI) + sg * (-.55 + Math.random() * .5); this.particles.push({ k: 'miette', x: sg * .2, y: .17, vx: Math.cos(a) * (1.7 + Math.random() * .6), vy: Math.sin(a) * (.9 + Math.random() * .4), g: 4.4, age: -i * .03, life: .45 + Math.random() * .15, s: .05 + Math.random() * .025, r: Math.random() * 3, vr: (Math.random() - .5) * 9 }); } }
     zz() { this.particles.push({ k: 'z', x: .75, y: -.9, vy: -.5, vx: .25, age: 0, life: 1.6, s: .2 }); }
     update(dt) {
       const t = this.now(), now = performance.now();
@@ -1205,12 +1207,12 @@
             /* le pli d'ombre qui cerne la joue par en dessous et vers la bouche */
             const om = ctx.createRadialGradient(cx, cy - r * .12, r * .55, cx, cy - r * .12, r * 1.12);
             const ombre = teinteRVB('4,10,60', dC), clair = teinteRVB('170,215,255', dC), clair2 = teinteRVB('110,160,255', dC);
-            om.addColorStop(0, 'rgba(' + ombre + ',0)'); om.addColorStop(.6, 'rgba(' + ombre + ',' + (.34 * p) + ')'); om.addColorStop(1, 'rgba(' + ombre + ',0)');
+            om.addColorStop(0, 'rgba(' + ombre + ',0)'); om.addColorStop(.6, 'rgba(' + ombre + ',' + (.1 * p) + ')'); om.addColorStop(1, 'rgba(' + ombre + ',0)');
             ctx.save(); ctx.beginPath(); ctx.ellipse(cx, cy + r * .25, r * 1.2, r * .95, 0, 0, Math.PI * 2); ctx.clip();
             ctx.fillStyle = om; ctx.fillRect(cx - r * 1.3, cy - r * 1.3, r * 2.6, r * 2.6); ctx.restore();
             /* la joue qui se gonfle : sa peau éclairée par le haut */
             const lu = ctx.createRadialGradient(cx + sg * r * .1, cy - r * .35, 0, cx, cy - r * .1, r * .95);
-            lu.addColorStop(0, 'rgba(' + clair + ',' + (.7 * p) + ')'); lu.addColorStop(.6, 'rgba(' + clair2 + ',' + (.25 * p) + ')'); lu.addColorStop(1, 'rgba(' + clair2 + ',0)');
+            lu.addColorStop(0, 'rgba(' + clair + ',' + (.55 * p) + ')'); lu.addColorStop(.6, 'rgba(' + clair2 + ',' + (.18 * p) + ')'); lu.addColorStop(1, 'rgba(' + clair2 + ',0)');
             ctx.fillStyle = lu; ctx.beginPath(); ctx.arc(cx, cy - r * .1, r * .95, 0, Math.PI * 2); ctx.fill();
           });
         }
@@ -1471,8 +1473,11 @@
          puis il avale (D1) */
       const vole = x != null && !calme() && typeof document.body.animate === 'function';
       if (vole) {
-        const m = this.bouche(), d = document.createElement('div'); d.className = 'blue-miette'; d.setAttribute('aria-hidden', 'true'); d.setAttribute('data-blue', ''); d.style.left = (x - 9) + 'px'; d.style.top = (y - 11) + 'px'; document.body.appendChild(d);
-        d.animate([{ transform: 'translate(0,0) scale(1) rotate(0)', opacity: 1 }, { transform: 'translate(' + (m.x - x) * .5 + 'px,' + ((m.y - y) * .5 - 40) + 'px) scale(.8) rotate(-12deg)', opacity: 1, offset: .55 }, { transform: 'translate(' + (m.x - x) + 'px,' + (m.y - y) + 'px) scale(.15) rotate(-20deg)', opacity: .2 }], { duration: 480, easing: 'cubic-bezier(.5,0,.6,1)' }).onfinish = () => d.remove();
+        /* le creux de sa bouche ouverte : un peu sous `bouche()` (la lèvre), et du côté où sa tête est tournée (mesuré : la
+           page finissait sur sa lèvre du haut, ou à côté quand il regardait le fichier venir de biais) */
+        const m0 = this.bouche(), R0 = e.size * .3, m = { x: m0.x + e.yaw * R0 * .85, y: m0.y + R0 * .25 };
+        const d = document.createElement('div'); d.className = 'blue-miette'; d.setAttribute('aria-hidden', 'true'); d.setAttribute('data-blue', ''); d.style.left = (x - 9) + 'px'; d.style.top = (y - 11) + 'px'; document.body.appendChild(d);
+        d.animate([{ transform: 'translate(0,0) scale(1) rotate(0)', opacity: 1 }, { transform: 'translate(' + (m.x - x) * .5 + 'px,' + ((m.y - y) * .5 - Math.min(18, Math.hypot(m.x - x, m.y - y) * .15)) + 'px) scale(.8) rotate(-12deg)', opacity: 1, offset: .55 }, { transform: 'translate(' + (m.x - x) + 'px,' + (m.y - y) + 'px) scale(.15) rotate(-20deg)', opacity: .2 }], { duration: 480, easing: 'cubic-bezier(.5,0,.6,1)' }).onfinish = () => d.remove();
       }
       this.fileOver = false; this.file = f; R.upName.textContent = f.name; R.chName.textContent = f.name; e.faim = 1;
       if (vole) { delete e.tw.morph; e.morph = Math.max(e.morph, .8); }
