@@ -18,7 +18,8 @@ contextBridge.exposeInMainWorld('bureau', {
   /* une application de la configuration : son numéro et son nom, rien d'autre */
   applications: { lancer: (i, nom) => appel('applications:lancer', i, nom) },
   /* les événements de l'agenda du poste entre deux instants (62 jours au plus) */
-  agenda: { lire: (de, a) => appel('agenda:lire', de, a) },
+  /* `rejoindre` : le titre et l'instant d'un rendez-vous ; le processus principal ouvre le lien qu'il y a lui-même trouvé */
+  agenda: { lire: (de, a) => appel('agenda:lire', de, a), rejoindre: (titre, debut) => appel('agenda:rejoindre', titre, debut) },
   /* une réunion ou un rendez-vous à préparer : { quoi, sujet, debut, fin, journee, invites } ; le processus principal
      écrit lui-même l'adresse de Teams ou le fichier .ics, puis l'ouvre */
   reunion: { preparer: o => appel('reunion:preparer', o) },
@@ -35,7 +36,7 @@ contextBridge.exposeInMainWorld('bureau', {
     lister: () => appel('fichiers:lister'),
     chercher: nom => appel('fichiers:chercher', nom),
     lire: id => appel('fichiers:lire', id),
-    creer: (racine, nom, contenu) => appel('fichiers:creer', racine, nom, contenu),
+    creer: (racine, nom, contenu, dossier) => appel('fichiers:creer', racine, nom, contenu, dossier),
     ecrire: (id, contenu) => appel('fichiers:ecrire', id, contenu),
     supprimer: id => appel('fichiers:supprimer', id),
     renommer: (id, nom) => appel('fichiers:renommer', id, nom),
@@ -52,5 +53,7 @@ contextBridge.exposeInMainWorld('bureau', {
   presse: { lire: () => appel('presse:lire') },
   /* un fichier déposé : son chemin, lu ici, puis ouvert avec son application */
   deposer: fichier => appel('depot:ouvrir', webUtils.getPathForFile(fichier)),
+  /* en garder une copie dans un dossier permis : par son chemin, ou par son contenu s'il n'en a pas (une pièce jointe glissée) */
+  garder: async (fichier, dossier, nom) => { const p = webUtils.getPathForFile(fichier); return appel('depot:garder', p, p ? null : new Uint8Array(await fichier.arrayBuffer()), dossier, nom); },
   sur: (canal, fn) => { if (CANAUX.includes(canal)) ipcRenderer.on(canal, (e, d) => fn(d)); }
 });

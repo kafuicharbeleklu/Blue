@@ -2096,6 +2096,9 @@
   });
   R.content.addEventListener('click', e => {
     const b = e.target.closest('[data-go],[data-act],[data-href],[data-regle],[data-compagnon]'); if (!b) return; FSM.userInteracted();
+    /* un geste sous une réponse a son propre écouteur, sur le fil (plus bas) : pris ici aussi, son lien s'ouvrait deux
+       fois (`aller` appelé deux fois : sur le bureau, deux fenêtres pour une réunion à rejoindre) */
+    if (b.classList.contains('blue-go') && R.log.contains(b)) return;
     /* « Mon fichier… » ouvre le choix d'un son s'il n'y en a pas encore, ou s'il est déjà choisi (pour le changer) */
     if (b.dataset.regle === 'annonce' && b.dataset.val === 'fichier' && SON_ENTREE && (!fichierSon() || REG.annonce === 'fichier')) SON_ENTREE.click();
     else if (b.dataset.compagnon && COMPAGNONS[b.dataset.compagnon]) choisirReglage(COMPAGNONS[b.dataset.compagnon]);

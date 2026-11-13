@@ -218,6 +218,20 @@ while True:
     chk(de('Club de lecture', n3).join() === [U(2026, 11, 8, 17), U(2027, 0, 12, 17), U(2027, 1, 9, 17), U(2027, 2, 9, 17)].join() && de('Bilan du mois', n3).join() === String(U(2026, 11, 31, 9)) && marie && marie.journee && marie.debut === new Date(2027, 2, 10).getTime(),
       'le 2e mardi de chaque mois, le dernier jour du mois deux fois seulement, une fête chaque année', { club: de('Club de lecture', n3).map(t => new Date(t).toISOString()), bilan: de('Bilan du mois', n3).length, marie: !!marie });
   }
+  if (A) {
+    /* le fil d'une réunion (13/11/2026) : ses participants, et le lien pour la rejoindre, seulement vers un service de réunion connu */
+    const evt = l => ['BEGIN:VEVENT', 'DTSTART:20261114T140000Z', 'DTEND:20261114T150000Z'].concat(l, ['END:VEVENT']);
+    const lus = A.entre(A.lire(['BEGIN:VCALENDAR'].concat(
+      evt(['SUMMARY:Comité', 'ORGANIZER;CN=Kafui:mailto:kafui@exemple.fr', 'ATTENDEE;CN=Paul;ROLE=REQ-PARTICIPANT:mailto:paul@exemple.fr', 'ATTENDEE:MAILTO:Awa@exemple.fr', 'ATTENDEE:mailto:paul@exemple.fr', 'ATTENDEE:mailto:pas une adresse',
+        'DESCRIPTION:Rejoignez : https://faux.exemple/teams.microsoft.com/x puis https://teams.microsoft.com/l/meetup-join/19%3ameeting_abc/0?context=%7b%7d.']),
+      evt(['SUMMARY:Imitations', 'DESCRIPTION:http://teams.microsoft.com/a https://teams.microsoft.com.faux.exemple/b https://utilisateur:secret@teams.microsoft.com/c https://teams.microsoft.com:8443/d']),
+      evt(['SUMMARY:Zoom', 'LOCATION:https://entreprise.zoom.us/j/123456789']),
+      evt(['SUMMARY:Outlook', 'DESCRIPTION:https://meet.google.com/abc-defg-hij', 'X-MICROSOFT-SKYPETEAMSMEETINGURL:https://teams.microsoft.com/l/meetup-join/le-bon']),
+      ['END:VCALENDAR']).join('\r\n')), Date.UTC(2026, 10, 14), Date.UTC(2026, 10, 15)), de = t => lus.find(o => o.titre === t) || {};
+    chk((de('Comité').invites || []).join() === 'kafui@exemple.fr,paul@exemple.fr,Awa@exemple.fr' && de('Comité').lien === 'https://teams.microsoft.com/l/meetup-join/19%3ameeting_abc/0?context=%7b%7d' && de('Imitations').lien === '' && (de('Imitations').invites || []).length === 0
+      && de('Zoom').lien === 'https://entreprise.zoom.us/j/123456789' && de('Outlook').lien === 'https://teams.microsoft.com/l/meetup-join/le-bon',
+      'le lecteur .ics rend les participants d\'un rendez-vous (une fois chacun) et son lien de réunion : en https, vers Teams, Zoom, Meet ou Webex seulement (ni une imitation du nom, ni un mot de passe dans l\'adresse), celui que la messagerie pose passant d\'abord', lus.map(o => [o.titre, o.invites, o.lien]));
+  }
   console.log('═══ LES MOTS DU TEMPS D\'UN RAPPEL (dans Node seul)');
   {
     /* le propriétaire, 12/11/2026 : « rappel qui ne fonctionne pas encore bien ». Avant, seuls « dans N minutes/heures »,
@@ -1007,6 +1021,18 @@ while True:
     const avantPresse = recus.length;
     r = await dire('Qu\'est-ce que j\'ai copié ?');
     chk(/Vous avez copié 2 lignes/.test(r) && /Rendez-vous chez le dentiste/.test(r) && recus.length === avantPresse, '« qu\'est-ce que j\'ai copié ? » : ce qu\'il contient, compté sur le poste, sans rien envoyer', { r, envois: recus.length - avantPresse });
+    /* une panne (le presse-papiers ne se lit pas) : l'outil l'a dite, il garde la demande ; avant, il ne la « prenait »
+       pas (sa phrase d'échec ne rendait rien) et les outils suivants, puis l'aide, la recevaient aussi */
+    {
+      await page.evaluate(() => { window.__routesP = []; window.__ecouteP = e => window.__routesP.push(e.detail); document.addEventListener('blue:route', window.__ecouteP); });
+      const pose = await app.evaluate(({ clipboard }) => { try { clipboard.__lire = clipboard.readText; clipboard.readText = () => { throw new Error('presse-papiers illisible'); }; return true; } catch (e) { return false; } });
+      const nPanne = await page.evaluate(() => document.querySelectorAll('#blueIle .blue-rep').length);
+      await dire('Qu\'est-ce que j\'ai copié ?'); await attendre(1500);
+      await app.evaluate(({ clipboard }) => { if (clipboard.__lire) { clipboard.readText = clipboard.__lire; delete clipboard.__lire; } });
+      const panneP = await page.evaluate(n => { document.removeEventListener('blue:route', window.__ecouteP); return { reponses: [...document.querySelectorAll('#blueIle .blue-rep')].slice(n).map(x => x.textContent.slice(0, 90)), routes: window.__routesP.map(x => x.route + ':' + (x.outil || '')) }; }, nPanne);
+      chk(pose && panneP.reponses.length === 1 && /^Ce n'a pas été fait : /.test(panneP.reponses[0]) && panneP.routes.join() === 'outil:presse-papiers' && recus.length === avantPresse,
+        'une panne dite par un outil (le presse-papiers illisible) : une seule réponse, la sienne, et la demande reste à lui (aucun autre outil ni l\'aide ne la reçoit) ; rien ne part', Object.assign({ pose }, panneP));
+    }
     r = await dire('Explique ce que j\'ai copié');
     const carteP = /Je l'envoie à l'IA pour l'expliquer/.test(r), avantEnvoi = recus.length;
     r = await confirmer();
@@ -1170,18 +1196,18 @@ while True:
       await page.evaluate(() => { window.__routeSF = null; document.addEventListener('blue:route', e => { window.__routeSF = e.detail; }); });
       const avantSF = recus.length, claudeSF = claude.requetes.length;
       const savoir = async () => {
-        await dire('Que sais-tu faire ?');
+        await dire('Que sais-tu faire ?'); await repFinie(/il se pose dans le champ\./);
         return page.evaluate(() => { const x = [...document.querySelectorAll('#blueIle .blue-rep')].pop(); return { texte: x ? [...x.childNodes].filter(n => n.nodeType === 3).map(n => n.nodeValue).join('') : '', exemples: x ? [...x.querySelectorAll('[data-poser]')].map(b => b.textContent) : [], route: window.__routeSF }; });
       };
       const sf = await savoir();
       reglage({ pilote: Object.assign({}, BASE.pilote, { url: 'http://exemple.com' }) });
       const sfAdresse = await savoir();
       reglage();
-      const titresSF = ['chercher un mot dans le contenu de vos fichiers', 'dire ce que vous avez copié', 'préparer une réunion Teams ou un rendez-vous dans votre agenda', 'fabriquer un document Word ou une présentation PowerPoint', 'préparer un courriel avec ses pièces jointes', 'lire vos fichiers (dans Documents)', 'ranger votre bureau, ou un dossier permis, par type de fichier', 'programmer des rappels', 'me faire discret le temps de votre concentration', 'ouvrir les applications permises (Calculatrice et Word), après votre accord', 'lire votre agenda', 'ouvrir vos sites et raccourcis (Messagerie)'];
+      const titresSF = ['chercher un mot dans le contenu de vos fichiers', 'dire ce que vous avez copié', 'faire le point de votre journée', 'suivre une réunion de votre agenda', 'ranger un fichier que vous déposez sur moi', 'préparer une réunion Teams ou un rendez-vous dans votre agenda', 'fabriquer un document Word ou une présentation PowerPoint', 'préparer un courriel avec ses pièces jointes', 'lire vos fichiers (dans Documents)', 'ranger votre bureau, ou un dossier permis, par type de fichier', 'programmer des rappels', 'me faire discret le temps de votre concentration', 'ouvrir les applications permises (Calculatrice et Word), après votre accord', 'lire votre agenda', 'ouvrir vos sites et raccourcis (Messagerie)'];
       const jamaisSF = ['Excel', 'Paint', 'Bloc-notes', 'Outlook', 'Firefox', 'LibreOffice', 'Éditeur de texte', 'nouveau fichier texte', 'ajouter une ligne', 'renommer un fichier', 'un ou plusieurs fichiers', 'en voyant l\'écran', 'de la personne', 'J\'ouvre vos applications et vos sites'];
       chk(/^Voici ce que je sais faire ici : /.test(sf.texte) && titresSF.every(t => sf.texte.includes(t)) && !jamaisSF.some(t => sf.texte.includes(t))
         && / À régler sur ce poste : piloter vos applications à votre place avec Claude, une tâche à la fois, après votre accord \(posez la clé de Claude dans le fichier \.blue\/pilote\.cle de votre dossier personnel, ou dans la variable BLUE_PILOTE_CLE\)\. /.test(sf.texte)
-        && sf.exemples.join(' | ') === 'Chercher dans mes fichiers | Planifier une réunion Teams | Un Word depuis un fichier | Envoyer un fichier par courriel | Mes fichiers | Range mon bureau'
+        && sf.exemples.join(' | ') === 'Chercher dans mes fichiers | Ma journée | Préparer ma prochaine réunion | Planifier une réunion Teams | Un Word depuis un fichier | Envoyer un fichier par courriel'
         && !!sf.route && sf.route.route === 'local' && sf.route.prive === true
         && /\(posez la clé de Claude [^)]*, et l'adresse du service, à la ligne « pilote » des réglages, doit être en https, ou en http sur cet ordinateur\)/.test(sfAdresse.texte)
         && recus.length === avantSF && claude.requetes.length === claudeSF,
@@ -1567,6 +1593,8 @@ while True:
       r = await dire('Crée un document Word « Compte rendu » avec : budget validé ; recrutement en janvier');
       const carteD = r; await page.evaluate(() => { const n = [...document.querySelectorAll('#blueIle .blue-carte [data-non]')].pop(); if (n) n.click(); }); await attendre(400);
       const sansContenu = await dire('Crée un document Word');
+      await app.evaluate(({ clipboard }) => clipboard.writeText('# Note de service\n\nLe parking sera fermé lundi.'));
+      const carteCopie = await dire('Fais un Word de ce que j\'ai copié'); await page.evaluate(() => { const n = [...document.querySelectorAll('#blueIle .blue-carte [data-non]')].pop(); if (n) n.click(); }); await attendre(400);
       /* le processus principal : un type, un nom à la bonne extension, un dossier permis, un texte borné ; un nom pris en donne un autre, jamais d'écrasement */
       const forge = await page.evaluate(async () => {
         const essai = async o => { try { const x = await window.bureau.documents.creer(Object.assign({ type: 'docx', texte: '# Essai\n\nUn texte.', titre: '', nom: 'forge.docx', dossier: { r: 0, p: '' }, libre: false }, o)); return 'créé : ' + x.nom; } catch (e) { return 'refusé'; } };
@@ -1574,8 +1602,9 @@ while True:
           await essai({ nom: 'notes-reunion.pptx', type: 'pptx' }), await essai({ nom: 'notes-reunion.pptx', type: 'pptx', libre: true })];
       });
       chk(/Compte rendu\.docx/.test(carteD) && /2 points de liste/.test(carteD) && !fs.existsSync(f('Compte rendu.docx')) && /Avec quel contenu \?/.test(sansContenu)
+        && /Je crée ce document Word dans Documents/.test(carteCopie) && /Document\.docx/.test(carteCopie) && /1 titre, 1 paragraphe · depuis ce que vous avez copié/.test(carteCopie)
         && forge.slice(0, 9).every(x => x === 'refusé') && forge[9] === 'créé : notes-reunion (2).pptx' && fs.existsSync(f('notes-reunion (2).pptx')) && !fs.existsSync(path.join(tmp, 'forge.docx')) && !fs.existsSync(f('forge.docx')),
-        'un texte écrit après « avec : » fait le document (des « ; » font une liste), annulé il ne se crée pas ; sans contenu, il le demande ; le processus principal refuse un autre type, une mauvaise extension, un chemin qui sort, un texte trop long ou vide, et ne remplace jamais un fichier (« (2) »)', { carteD, sansContenu, forge });
+        'un texte écrit après « avec : » fait le document (des « ; » font une liste), annulé il ne se crée pas ; sans contenu, il le demande ; « fais un Word de ce que j\'ai copié » part du presse-papiers ; le processus principal refuse un autre type, une mauvaise extension, un chemin qui sort, un texte trop long ou vide, et ne remplace jamais un fichier (« (2) »)', { carteD, sansContenu, carteCopie, forge });
       /* le courriel : la pièce jointe d'un dossier permis, dans un brouillon que la messagerie ouvre */
       const nC = (await courriels()).length;
       r = await dire('Envoie un mail à paul@exemple.fr avec notes-reunion.pptx en pièce jointe : objet Compte rendu, message Bonjour Paul, voici la présentation.');
@@ -1597,6 +1626,115 @@ while True:
       chk(cl.ou === 'lien' && cl.url === 'mailto:awa@exemple.fr?body=' + encodeURIComponent('La réunion est décalée à jeudi') && forgeC.every(x => x !== 'accepté') && /un programme ne se joint pas/.test(forgeC[1]) && apresForgeC === nC + 2 && recus.length === avantO,
         'sans pièce jointe, la messagerie s\'ouvre par une adresse « mailto: » ; le processus principal refuse une pièce hors des dossiers permis, un programme, une adresse qui porte un autre en-tête, un fichier absent ; rien de tout cela n\'est parti vers l\'IA', { cl, forgeC, apresForgeC, envois: recus.length - avantO });
       try { fs.unlinkSync(f('outil.exe')); } catch (e) { }
+    }
+
+    console.log('═══ LE FIL D\'UNE RÉUNION, « MA JOURNÉE », LE DÉPÔT QUI PROPOSE');
+    {
+      /* le propriétaire valide ces trois propositions (13/11/2026). Tout se lit et se fait sur le poste : une réunion de
+         l'agenda se prépare (son dossier, l'ordre du jour, les notes), se rejoint (le lien que l'agenda porte), puis son
+         compte rendu se rédige depuis les notes, s'envoie aux participants et rappelle ses actions, chacun par sa carte */
+      const avantF = recus.length, utc = ms => new Date(ms).toISOString().replace(/[-:]|\.\d+/g, ''), now = Date.now(), d1 = now + 45 * 6e4, d0 = now - 2 * 36e5;
+      const calendrier = evts => ['BEGIN:VCALENDAR', 'VERSION:2.0'].concat(...evts.map(e => ['BEGIN:VEVENT'].concat(e, ['END:VEVENT'])), ['END:VCALENDAR']).join('\r\n');
+      const TEAMS = 'https://teams.microsoft.com/l/meetup-join/19%3ameeting_essai/0';
+      fs.writeFileSync(f('agenda.ics'), calendrier([
+        ['UID:f1', 'DTSTART:' + utc(d1), 'DTEND:' + utc(d1 + 36e5), 'SUMMARY:Comité de pilotage', 'LOCATION:Salle B', 'ATTENDEE:mailto:paul@exemple.fr', 'ATTENDEE:mailto:awa@exemple.fr', 'DESCRIPTION:Rejoindre : ' + TEAMS],
+        ['UID:f0', 'DTSTART:' + utc(d0), 'DTEND:' + utc(d0 + 36e5), 'SUMMARY:Point budget', 'ATTENDEE:mailto:awa@exemple.fr']]));
+      const iso = ms => { const d = new Date(ms); return d.getFullYear() + '-' + String(d.getMonth() + 1).padStart(2, '0') + '-' + String(d.getDate()).padStart(2, '0'); };
+      const dos1 = 'Réunions/' + iso(d1) + ' Comité de pilotage', dos0 = 'Réunions/' + iso(d0) + ' Point budget', reunions = () => app.evaluate(() => (global.blueEtat.reunions || []).slice());
+      const gestesFil = () => page.evaluate(() => { const r = [...document.querySelectorAll('#blueIle .blue-rep')].pop(); return r ? [...r.querySelectorAll('[data-href],[data-demander],[data-poser]')].map(b => [b.textContent.replace(/\s*›\s*$/, ''), b.dataset.href ? 'lien' : b.dataset.demander ? 'demande' : 'pose', b.dataset.demander || b.dataset.poser || '']) : []; });
+      const cliquer = lb => page.evaluate(lb => { const b = [...document.querySelectorAll('#blueIle .blue-rep [data-href],#blueIle .blue-rep [data-demander],#blueIle .blue-rep [data-poser]')].filter(x => x.textContent.startsWith(lb)).pop(); if (b) b.click(); return !!b; }, lb);
+      /* la carte qu'un geste fait venir : on attend ses boutons (sa phrase est alors écrite), puis on la lit */
+      const carteVenue = async () => { await page.waitForSelector('#blueIle .blue-log > div:last-child .blue-carte [data-ok]', { timeout: 8000 }).catch(() => null); return page.evaluate(() => ([...document.querySelectorAll('#blueIle .blue-rep')].pop() || {}).textContent || ''); };
+      r = await dire('Prépare ma prochaine réunion');
+      const carteF = r, avantPrep = fs.existsSync(f('Réunions'));
+      await confirmer(); r = await lireFin(/dites « fais le compte rendu »\./);
+      let ordre = null; try { ordre = dezip(fs.readFileSync(f(dos1 + '/Ordre du jour.docx'))); } catch (e) { }
+      let notesF = ''; try { notesF = fs.readFileSync(f(dos1 + '/Notes.md'), 'utf8'); } catch (e) { }
+      const gPrep = await gestesFil(), nRej = (await reunions()).length, clicRej = await cliquer('Rejoindre'); await attendre(800);
+      const rej = (await reunions()).pop() || {};
+      chk(/Je prépare « Comité de pilotage »/.test(carteF) && /Ordre du jour\.docx/.test(carteF) && /les 2 participants/.test(carteF) && /Notes\.md/.test(carteF) && !avantPrep && /C'est prêt, dans « Réunions\/.* Comité de pilotage » : l'ordre du jour et vos notes/.test(r)
+        && !!ordre && /Ordre du jour : Comité de pilotage/.test(ordre['word/document.xml']) && /Salle B/.test(ordre['word/document.xml']) && /paul@exemple\.fr/.test(ordre['word/document.xml']) && /^# Notes : Comité de pilotage\n/.test(notesF) && /## Actions à suivre/.test(notesF)
+        && gPrep.map(g => g[0] + ':' + g[1]).join() === 'Ouvrir l\'ordre du jour:lien,Rejoindre:lien' && clicRej && (await reunions()).length === nRej + 1 && rej.ou === 'rejoindre' && rej.url === TEAMS,
+        '« prépare ma prochaine réunion » : une carte, rien avant « Préparer » ; puis son dossier dans « Réunions », l\'ordre du jour en Word (la date, le lieu, les participants) et « Notes.md » ; « Rejoindre » ouvre le lien Teams que l\'agenda porte', { avantPrep, clicRej, nRej, apres: (await reunions()).length, gPrep, rej, ordre: !!ordre, salle: !!ordre && /Salle B/.test(ordre['word/document.xml']), notes: notesF.slice(0, 40), r, carteF });
+      const offertF = await cliquerAnnuler(), retire = !fs.existsSync(f(dos1));
+      await app.evaluate(({ clipboard }) => clipboard.writeText('## Décisions\n\n- Le budget est validé.\n\n## Actions à suivre\n\n- Envoyer le devis à Paul\n- Réserver la salle\n\n## Divers\n\n- \n'));
+      r = await dire('Fais le compte rendu de ma dernière réunion avec ce que j\'ai copié');
+      const carteCR = r; await confirmer(); r = await lireFin(/est dans « Réunions\/.* Point budget »\./);
+      const nomCR = 'Compte rendu Point budget ' + iso(d0) + '.docx'; let cr = null; try { cr = dezip(fs.readFileSync(f(dos0 + '/' + nomCR))); } catch (e) { }
+      const gCR = await gestesFil(), xCR = cr ? cr['word/document.xml'] : '';
+      chk(/^Annuler/.test(offertF || '') && retire && /Je rédige le compte rendu de « Point budget » en Word/.test(carteCR) && carteCR.includes(nomCR) && /depuis ce que vous avez copié · 2 actions à suivre/.test(carteCR)
+        && /Compte rendu : Point budget/.test(xCR) && /Participants : awa@exemple\.fr\./.test(xCR) && /Le budget est validé\./.test(xCR) && /Réserver la salle/.test(xCR) && !/Divers/.test(xCR)
+        && gCR.length === 3 && gCR[0][1] === 'lien' && /^Envoie un mail à awa@exemple\.fr avec « Compte rendu Point budget [\d-]+\.docx » en pièce jointe : objet Compte rendu Point budget, message Bonjour, /.test(gCR[1][2]) && /^Rappelle-moi (demain|lundi) à 9h : Envoyer le devis à Paul ; Réserver la salle$/.test(gCR[2][2]),
+        '« Annuler » retire la réunion préparée (ses fichiers à la corbeille, son dossier) ; « fais le compte rendu de ma dernière réunion avec ce que j\'ai copié » : un Word dans le dossier de la réunion (ses participants, les notes, sans les parties vides), puis de quoi l\'envoyer aux participants et se rappeler ses deux actions', { offertF, retire, carteCR, r, gCR, cr: !!cr });
+      const nC = (await app.evaluate(() => (global.blueEtat.courriels || []).length)), nRap = lesRappels().length;
+      await cliquer('L\'envoyer aux participants');
+      const carteEnv = await carteVenue(); await confirmer(); await lireFin(/puis envoyez-le\./);
+      const env = (await app.evaluate(() => (global.blueEtat.courriels || []).slice(-1)[0])) || {}; let emlF = ''; try { emlF = fs.readFileSync(env.fichier, 'latin1'); } catch (e) { }
+      await cliquer('Me rappeler les 2 actions');
+      const carteAct = await carteVenue(); await confirmer(); await lireFin(/C'est noté/);
+      const nouveaux = lesRappels().slice(nRap).map(x => x.texte);
+      r = await dire('Rejoins ma réunion');
+      const forgeF = await page.evaluate(async ([d0]) => { const essai = async (t, d) => { try { await window.bureau.agenda.rejoindre(t, d); return 'ouvert'; } catch (e) { return 'refusé'; } }; return [await essai('Point budget', d0), await essai('Inconnue', 123), await essai('Comité de pilotage', d0)]; }, [Math.floor(d0 / 1000) * 1000]);
+      chk(/À awa@exemple\.fr/.test(carteEnv) && /Objet : Compte rendu Point budget · 1 pièce jointe : Compte rendu Point budget/.test(carteEnv) && env.ou === 'fichier' && /^X-Unsent: 1\r\nTo: awa@exemple\.fr\r\n/.test(emlF) && /filename="Compte rendu Point budget [\d-]+\.docx"/.test(emlF)
+        && /Je programme ces 2 rappels/.test(carteAct) && nouveaux.join(' | ') === 'Envoyer le devis à Paul | Réserver la salle' && /J'ouvre « Comité de pilotage » \(teams\.microsoft\.com\)/.test(r) && ((await reunions()).pop() || {}).url === TEAMS && forgeF.every(x => x === 'refusé')
+        && (await app.evaluate(() => (global.blueEtat.courriels || []).length)) === nC + 1 && recus.length === avantF,
+        'd\'un clic chacun : le compte rendu part vers la carte du courriel (les participants, la pièce jointe), ses actions vers celle des rappels ; « rejoins ma réunion » ouvre la prochaine ; le processus principal n\'ouvre que le lien d\'un rendez-vous de l\'agenda qui en porte un ; rien n\'est parti vers l\'IA', { carteEnv, env, carteAct, nouveaux, r, forgeF, envois: recus.length - avantF });
+
+      /* « ma journée », à la demande, puis d'elle-même à l'heure réglée, une fois par jour ; le point de la semaine, en Word */
+      const finJour = new Date(); finJour.setHours(23, 59, 0, 0);
+      await page.evaluate(q => window.bureau.rappels.programmer({ quand: q, texte: 'appeler le notaire' }), Math.min(now + 3 * 36e5, finJour.getTime()));
+      r = await dire('Ma journée');
+      const gJ = await gestesFil(), aujourdhui = new Date(d1).toDateString() === new Date().toDateString();
+      const maintenant = new Date(), hDit = maintenant.getHours() + ':' + String(maintenant.getMinutes()).padStart(2, '0');
+      reglage({ journee: hDit });
+      const avantSignal = await page.evaluate(() => document.querySelectorAll('#blueIle .blue-rep').length);
+      const dite = await page.evaluate(async () => { try { localStorage.removeItem('blue.bureau.journee'); } catch (e) { } if (!window.blueBureau) return 'absent'; await window.blueBureau.journee(); await window.blueBureau.journee(); return localStorage.getItem('blue.bureau.journee'); }).catch(e => 'échec : ' + e.message);
+      await page.waitForFunction(n => [...document.querySelectorAll('#blueIle .blue-rep')].slice(n).some(x => /^Bonjour ! /.test(x.textContent)), avantSignal, { timeout: 15000, polling: 200 }).catch(() => {});
+      await attendre(3500);
+      const bonjours = await page.evaluate(n => [...document.querySelectorAll('#blueIle .blue-rep')].slice(n).filter(x => /^Bonjour ! /.test(x.textContent)).map(x => x.textContent.slice(0, 60)), avantSignal);
+      reglage({ journee: '' }); const sansReglage = await page.evaluate(async () => { try { localStorage.removeItem('blue.bureau.journee'); } catch (e) { } if (!window.blueBureau) return 'absent'; await window.blueBureau.journee(); return localStorage.getItem('blue.bureau.journee'); }).catch(e => 'échec : ' + e.message);
+      reglage();
+      chk(/^\S+ \d+(er)? \S+\. /.test(r) && (!aujourdhui || /Vos rendez-vous : .*Comité de pilotage \(Salle B\)/.test(r)) && /Vos rappels : .*appeler le notaire/.test(r) && /Vos derniers fichiers : /.test(r) && (!aujourdhui || gJ.some(g => /^Préparer « Comité de pilotage »/.test(g[0]) && /^Prépare ma réunion de \d+h\d\d$/.test(g[2])))
+        && bonjours.length === 1 && dite === iso(Date.now()) && sansReglage === null && recus.length === avantF,
+        '« ma journée » : les rendez-vous qui restent, les rappels du jour, les derniers fichiers, et la prochaine réunion à préparer d\'un clic ; réglée (« journee »), elle se dit d\'elle-même à son heure, une seule fois par jour ; sans réglage, jamais ; rien ne part', { r, gJ, bonjours, dite, sansReglage });
+      r = await dire('Fais le point de ma semaine');
+      const carteS = r; await confirmer(); r = await lireFin(/est créé dans Documents\./);
+      const nomS = (/« (Point de la semaine du [^»]+\.docx) »/.exec(r) || [])[1] || ''; let sem = null; try { sem = dezip(fs.readFileSync(f(nomS))); } catch (e) { }
+      const gS = await gestesFil(), xS = sem ? sem['word/document.xml'] : '';
+      /* la réunion d'il y a deux heures est de cette semaine, sauf un lundi avant deux heures du matin */
+      const lundiS = (() => { const d = new Date(); d.setHours(0, 0, 0, 0); d.setDate(d.getDate() - ((d.getDay() + 6) % 7)); return d.getTime(); })();
+      chk(/Je crée ce document Word dans Documents/.test(carteS) && /Point de la semaine du \d+(er)? \S+\.docx/.test(carteS) && !!sem && /Ce que Blue a fait pour moi/.test(xS) && /Fichiers sur lesquels j'ai travaillé/.test(xS) && (d0 < lundiS || /Point budget/.test(xS)) && /À retenir/.test(xS)
+        && gS.some(g => g[1] === 'pose' && /^Envoie un mail à  avec « Point de la semaine du .*\.docx » en pièce jointe : objet Point de la semaine/.test(g[2])),
+        '« fais le point de ma semaine » : un Word avec les réunions passées, ce que Blue a fait (son journal) et les fichiers touchés, à compléter ; puis de quoi l\'envoyer, posé dans le champ', { carteS, r, gS, sem: !!sem });
+
+      /* le dépôt qui propose : une facture se reconnaît à son nom ; une copie, datée, dans le dossier de son genre et de son mois */
+      const avantDep = await page.evaluate(() => document.querySelectorAll('#blueIle .blue-rep').length);
+      const depose = async (nom, contenu, date) => page.evaluate(async ([nom, contenu, date]) => {
+        const i = window.blue.ile, fich = new File([contenu], nom, date ? { lastModified: date } : {}); i.swallow(fich, 400, 300);
+        const t0 = performance.now(); while (i.view !== 'choose' && performance.now() - t0 < 8000) await new Promise(r => setTimeout(r, 100));
+        i.discardDrop(); await new Promise(r => setTimeout(r, 300));
+      }, [nom, contenu, date]);
+      await depose('facture-edf.pdf', '%PDF-1.4\n1 0 obj << /Type /Page >> endobj\n%%EOF', new Date(2026, 9, 5, 12).getTime());
+      await page.waitForFunction(n => [...document.querySelectorAll('#blueIle .blue-rep')].slice(n).some(x => /Je peux garder une copie/.test(x.textContent) && !window.blue.ile.engine.parle), avantDep, { timeout: 15000, polling: 200 }).catch(() => {});
+      await page.evaluate(() => { window.blue.etats.pinned = true; window.blue.ouvrir(); }); await attendre(600);
+      const propose = await page.evaluate(n => ([...document.querySelectorAll('#blueIle .blue-rep')].slice(n).filter(x => /Je peux garder une copie/.test(x.textContent)).pop() || {}).textContent || '', avantDep), gD = await gestesFil();
+      await cliquer('Le ranger');
+      const carteDep = await carteVenue(), avantGarde = fs.existsSync(f('Factures'));
+      await confirmer(); r = await lireFin(/est dans « Factures\/2026-10 »\./);
+      let garde = ''; try { garde = fs.readFileSync(f('Factures/2026-10/2026-10-05 facture-edf.pdf'), 'utf8'); } catch (e) { }
+      await depose('schema.png', 'image', 0); await attendre(4000);
+      const muet = await page.evaluate(n => [...document.querySelectorAll('#blueIle .blue-rep')].slice(n).filter(x => /Je peux garder une copie de « schema/.test(x.textContent)).length, avantDep);
+      await page.evaluate(() => { window.blue.etats.pinned = true; window.blue.ouvrir(); }); await attendre(500);
+      r = await dire('Range le fichier déposé'); const carteImg = r; await confirmer(); await lireFin(/est dans « Images »\./);
+      const forgeD = await page.evaluate(async () => {
+        const essai = async (nomF, dossier, nom) => { try { const x = await window.bureau.garder(new File(['x'], nomF), dossier, nom); return 'gardé : ' + x.nom; } catch (e) { return 'refusé'; } };
+        return [await essai('outil.exe', { r: 0, p: 'Factures' }, 'outil.exe'), await essai('a.pdf', { r: 0, p: '../ailleurs' }, 'a.pdf'), await essai('a.pdf', { r: 0, p: 'Factures' }, '../a.pdf'), await essai('a.pdf', { r: 9, p: '' }, 'a.pdf'), await essai('a.pdf', { r: 0, p: 'Factures/2026-10' }, '2026-10-05 facture-edf.pdf')];
+      });
+      chk(/Je peux garder une copie de « facture-edf\.pdf » dans « Factures\/2026-10 », sous le nom « 2026-10-05 facture-edf\.pdf »\. Et vous rappeler son échéance\./.test(propose)
+        && gD.map(g => g[0] + ':' + g[1]).join() === 'Le ranger:demande,Rappeler son échéance:pose' && gD[1][2] === 'Rappelle-moi le  de régler « 2026-10-05 facture-edf.pdf »' && /Je garde une copie de « facture-edf\.pdf » dans « Factures\/2026-10 »/.test(carteDep) && !avantGarde
+        && /^%PDF-1\.4/.test(garde) && muet === 0 && /Je garde une copie de « schema\.png » dans « Images »/.test(carteImg) && fs.existsSync(f('Images/schema.png'))
+        && forgeD.slice(0, 4).every(x => x === 'refusé') && forgeD[4] === 'gardé : 2026-10-05 facture-edf (2).pdf' && !fs.existsSync(path.join(tmp, 'ailleurs')) && recus.length === avantF,
+        'une facture déposée : Blue propose d\'en garder une copie dans « Factures », par mois, son nom daté, et de rappeler son échéance ; une carte, puis la copie ; un autre fichier ne dérange pas et se range à la demande, par type ; le processus principal refuse un programme, un chemin qui sort, et ne remplace jamais un fichier ; rien ne part', { propose, gD, carteDep, garde: garde.slice(0, 12), muet, carteImg, forgeD });
     }
 
     console.log('═══ RANGER LE BUREAU, PAR TYPE');

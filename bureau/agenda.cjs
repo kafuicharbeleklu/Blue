@@ -49,6 +49,22 @@ function ligne(l) {
   return { nom: tete[0].toUpperCase(), params: params, valeur: l.slice(i + 1) };
 }
 const texte = v => String(v).replace(/\\([nN,;\\])/g, (m, c) => c === 'n' || c === 'N' ? '\n' : c).trim();
+/* le lien d'une réunion en ligne, pour « Rejoindre » : en https seulement, et vers un service de réunion connu (Teams,
+   Zoom, Meet, Webex). Une invitation vient souvent d'ailleurs : une autre adresse n'est pas un lien de réunion. */
+const HOTES_REUNION = /^(?:teams\.microsoft\.com|teams\.live\.com|meet\.google\.com|(?:[a-z0-9-]+\.)*zoom\.us|(?:[a-z0-9-]+\.)*webex\.com)$/;
+function lienReunion(textes) {
+  for (const t of textes || []) for (const m of String(t || '').match(/https:\/\/[^\s<>"'\\]+/gi) || []) {
+    let u; try { u = new URL(m.replace(/[),.;:!?]+$/, '')); } catch (e) { continue; }
+    if (u.protocol === 'https:' && !u.username && !u.password && !u.port && HOTES_REUNION.test(u.hostname.toLowerCase())) return u.href;
+  }
+  return '';
+}
+const ADRESSE = /^[A-Za-z0-9._%+\-]+@[A-Za-z0-9\-]+(?:\.[A-Za-z0-9\-]+)*\.[A-Za-z]{2,}$/;
+/* une personne d'un rendez-vous (ATTENDEE, ORGANIZER) : son adresse, si elle en est une */
+function inviter(e, valeur) {
+  const a = String(valeur).trim().replace(/^mailto:/i, '');
+  if (ADRESSE.test(a) && a.length <= 254 && e.invites.length < 50 && !e.invites.some(x => x.toLowerCase() === a.toLowerCase())) e.invites.push(a);
+}
 
 /* le fuseau d'un TZID : IANA tel quel, un nom Windows traduit, un préfixe retiré (« /mozilla.org/…/Europe/Paris ») */
 const CONNUS = new Map();
@@ -120,9 +136,9 @@ function lire(contenu) {
   const evts = []; let e = null, profondeur = 0;
   for (const l of deplier(contenu).split('\n')) {
     if (!l) continue;
-    if (/^BEGIN:VEVENT\s*$/i.test(l)) { e = { exdates: [] }; profondeur = 0; continue; }
+    if (/^BEGIN:VEVENT\s*$/i.test(l)) { e = { exdates: [], invites: [], liens: [] }; profondeur = 0; continue; }
     if (!e) continue;
-    if (/^END:VEVENT\s*$/i.test(l)) { if (e.debut && evts.length < MAX_EVENEMENTS) evts.push(e); e = null; continue; }
+    if (/^END:VEVENT\s*$/i.test(l)) { e.lien = lienReunion(e.liens); delete e.liens; if (e.debut && evts.length < MAX_EVENEMENTS) evts.push(e); e = null; continue; }
     /* une alarme (VALARM) ou un autre composant dans l'événement : ses lignes ne sont pas les siennes */
     if (/^BEGIN:/i.test(l)) { profondeur++; continue; }
     if (/^END:/i.test(l)) { profondeur = Math.max(0, profondeur - 1); continue; }
@@ -130,7 +146,11 @@ function lire(contenu) {
     const x = ligne(l); if (!x) continue;
     if (x.nom === 'UID') e.uid = x.valeur.trim();
     else if (x.nom === 'SUMMARY') e.titre = texte(x.valeur);
-    else if (x.nom === 'LOCATION') e.lieu = texte(x.valeur);
+    else if (x.nom === 'LOCATION') { e.lieu = texte(x.valeur); e.liens.push(e.lieu); }
+    /* le lien que la messagerie pose elle-même passe avant ceux du texte de l'invitation */
+    else if (x.nom === 'X-MICROSOFT-SKYPETEAMSMEETINGURL' || x.nom === 'X-GOOGLE-CONFERENCE' || x.nom === 'URL') e.liens.unshift(texte(x.valeur));
+    else if (x.nom === 'DESCRIPTION') e.liens.push(texte(x.valeur).slice(0, 20000));
+    else if (x.nom === 'ATTENDEE' || x.nom === 'ORGANIZER') inviter(e, x.valeur);
     else if (x.nom === 'DTSTART') e.debut = dateDe(x.valeur, x.params);
     else if (x.nom === 'DTEND') e.fin = dateDe(x.valeur, x.params);
     else if (x.nom === 'DURATION') e.duree = duree(x.valeur);
@@ -180,7 +200,7 @@ function occurrences(e, de, a, remplaces) {
   if (!(long >= 0)) long = 0;
   /* un jour entier s'étend en jours civils (un changement d'heure ne le raccourcit pas) */
   const joursLong = journee ? Math.max(1, e.fin ? e.fin.j - e.debut.j : Math.round(long / JOUR)) : 0;
-  const pose = j => { const debut = instant(j, e.debut.h, e.debut.zone), fin = journee ? instant(j + joursLong, null, 'local') : debut + long; return { debut: debut, fin: fin, journee: journee, titre: e.titre || '(sans titre)', lieu: e.lieu || '' }; };
+  const pose = j => { const debut = instant(j, e.debut.h, e.debut.zone), fin = journee ? instant(j + joursLong, null, 'local') : debut + long; return { debut: debut, fin: fin, journee: journee, titre: e.titre || '(sans titre)', lieu: e.lieu || '', invites: e.invites || [], lien: e.lien || '' }; };
   const touche = o => o.fin > o.debut ? o.debut < a && o.fin > de : o.debut >= de && o.debut < a;
   const retire = new Set(e.exdates.map(d => d.h ? instantDe(d) : 'j' + d.j).concat(remplaces || []));
   const exclu = (o, j) => retire.has(o.debut) || retire.has('j' + j);

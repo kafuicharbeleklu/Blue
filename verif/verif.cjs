@@ -970,7 +970,7 @@ const chk = (c, lb, d) => { if (c) { ok++; console.log('  ✔ ' + lb); } else { 
         journal: (k, x) => window.__journalA.push([k, x]),
         pseudonymes: t => (String(t).match(/\bF-\d+\b/g) || []).map(v => ({ valeur: v, type: 'fiche' })),
         destinations: [{ libelle: 'Accueil', url: '#accueil', description: 'L\'accueil.', mots: 'accueil' }],
-        aller: url => { window.__alle = url; },
+        aller: url => { window.__alle = url; window.__allers = (window.__allers || 0) + 1; },
         outils: [
           {
             nom: 'ranger',
@@ -1054,15 +1054,15 @@ const chk = (c, lb, d) => { if (c) { ok++; console.log('  ✔ ' + lb); } else { 
     await au.waitForFunction(() => /okapi/.test(([...document.querySelectorAll('#blueIle .blue-rep')].pop() || {}).textContent || ''), null, { polling: 100, timeout: 8000 }).catch(() => {});
     /* un signal de l'hôte, puis son geste vers un écran */
     nA = await compteA();
-    await au.evaluate(() => { window.blue.nouvelle(); window.blue.signaler({ id: 'alerte-1', texte: 'Une alerte de l\'hôte, capybara.', gestes: [{ libelle: 'Voir le capybara', url: '#accueil' }, { libelle: 'Ranger le capybara', demander: 'range la fiche F-10, zéphyr' }] }); }).catch(() => {});
+    await au.evaluate(() => { window.__allers = 0; window.blue.nouvelle(); window.blue.signaler({ id: 'alerte-1', texte: 'Une alerte de l\'hôte, capybara.', gestes: [{ libelle: 'Voir le capybara', url: '#accueil' }, { libelle: 'Ranger le capybara', demander: 'range la fiche F-10, zéphyr' }] }); }).catch(() => {});
     await attendreA(nA, 'blue:signal', 'montre');
     await au.waitForSelector('#blueIle .blue-rep [data-signal][data-href]', { timeout: vaineA ? 1000 : 8000 }).catch(() => {});
     await cliquerA('#blueIle .blue-rep [data-signal][data-href]'); await attendreA(nA, 'blue:signal', 'geste');
     const A8 = await au.evaluate(() => {
       const ev = window.__evts, jo = window.__journalA.filter(x => /^blue:/.test(x[0]));
       const fige = o => Object.isFrozen(o) && Object.keys(o).every(k => !o[k] || typeof o[k] !== 'object' || fige(o[k]));
-      return { evts: ev, memes: jo.length === ev.length && jo.every((x, i) => x[0] === ev[i][0] && x[1] === ev[i][1]), figes: ev.every(e => fige(e[1])), journal: JSON.stringify(window.__journalA), vus: window.__vus, alle: window.__alle || null };
-    }).catch(() => ({ evts: [], memes: false, figes: false, journal: '', vus: '', alle: null }));
+      return { evts: ev, memes: jo.length === ev.length && jo.every((x, i) => x[0] === ev[i][0] && x[1] === ev[i][1]), figes: ev.every(e => fige(e[1])), journal: JSON.stringify(window.__journalA), vus: window.__vus, alle: window.__alle || null, allers: window.__allers || 0 };
+    }).catch(() => ({ evts: [], memes: false, figes: false, journal: '', vus: '', alle: null, allers: -1 }));
     const E8 = A8.evts.map(e => Object.assign({ type: e[0] }, e[1])), de = (type, f) => E8.filter(e => e.type === type && (!f || f(e)));
     const pareil = (a, b) => JSON.stringify(a) === JSON.stringify(b), compteType = o => JSON.stringify(Object.entries(o || {}).sort());
     chk(de('blue:accord').length === 2 && de('blue:accord')[0].issue === 'refuse' && de('blue:accord')[1].issue === 'donne' && de('blue:accord').every(e => e.service === 'Essai'),
@@ -1096,6 +1096,9 @@ const chk = (c, lb, d) => { if (c) { ok++; console.log('  ✔ ' + lb); } else { 
     const signalA = de('blue:signal');
     chk(signalA.length === 2 && signalA[0].etape === 'montre' && signalA[0].id === 'alerte-1' && signalA[0].gestes === 2 && signalA[0].prive === true && signalA[1].etape === 'geste' && signalA[1].signal === signalA[0].signal && signalA[1].id === 'alerte-1' && signalA[1].rang === 0 && signalA[1].quoi === 'ecran' && A8.alle === '#accueil',
       'blue:signal : le signal de l\'hôte montré (son id, le nombre de gestes), puis le geste choisi (son rang, vers un écran)', signalA);
+    /* le geste d'un fil qui mène à un écran : un écouteur du contenu et celui du fil le prenaient tous les deux, et l'hôte
+       était appelé deux fois (13/11/2026, vu sur le bureau : « Rejoindre » ouvrait deux fois la réunion) */
+    chk(A8.allers === 1 && A8.alle === '#accueil', 'un geste qui mène à un écran appelle l\'hôte (`aller`) une seule fois', { allers: A8.allers, alle: A8.alle });
     chk(E8.length >= 40 && E8.every(e => e.v === 1 && typeof e.t === 'number' && Math.abs(e.t - Date.now()) < 600000) && A8.memes && A8.figes,
       'chaque événement est versionné (v: 1), horodaté et figé, et le crochet journal(type, detail) de l\'hôte reçoit les mêmes objets, dans le même ordre', { n: E8.length, memes: A8.memes, figes: A8.figes });
     /* aucun mot d'un texte de la personne, du modèle, d'un outil, d'une carte ou de l'hôte, alors que chacun s'est montré */

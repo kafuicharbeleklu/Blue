@@ -76,7 +76,7 @@
      d'un plan, « Annuler »), rien. `reessayable` : l'écriture peut se reprendre (pas une lecture, ni défaire) */
   const invite = pourquoi => /réessayez/.test(pourquoi);
   const ecrit = (c, texte, f, reessayer) => { c.agir(''); c.repondre(texte, { prive: true, ton: 'fait', gestes: f ? [['Ouvrir', lien(f.id)]] : null, reessayer: !!reessayer }); };
-  const echec = (c, e, reessayable) => { const p = propre(e); c.agir(''); c.repondre('Ce n\'a pas été fait : ' + p + '.', { prive: true, ton: 'echec', reessayer: !!reessayable && invite(p) }); };
+  const echec = (c, e, reessayable) => { const p = propre(e); c.agir(''); c.repondre('Ce n\'a pas été fait : ' + p + '.', { prive: true, ton: 'echec', reessayer: !!reessayable && invite(p) }); return true; };
   /* défaire (D5), pendant les 30 s où Blue l'offre : renommer à l'envers, remettre un fichier rangé à sa place,
      mettre à la corbeille un fichier créé, rendre à un fichier modifié son contenu d'avant (gardé dans la session,
      sur le poste). Ce qui est parti à la corbeille ne revient pas par Blue. */
@@ -84,8 +84,14 @@
   async function defaireFichiers(d, ctx) {
     if (!d || !d.type) return false;
     ctx.agir('défait…');
+    /* plusieurs choses faites sur une même carte (une réunion préparée) : défaites à l'envers, le dossier en dernier */
+    const un = async d => {
+      if (d.type === 'creer') await B.fichiers.supprimer(d.id);
+      else if (d.type === 'dossier') await B.fichiers.retirerDossier(d.d);
+    };
     try {
       if (d.type === 'renommer') await B.fichiers.renommer(d.id, d.nom);
+      else if (d.type === 'lot') for (const x of d.items.slice().reverse()) await un(x);
       else if (d.type === 'ranger') { for (const x of d.items) await B.fichiers.deplacer(x.id, x.vers, false); for (const x of d.dossiers || []) { try { await B.fichiers.retirerDossier(x); } catch (e) { } } }
       else if (d.type === 'creer') await B.fichiers.supprimer(d.id);
       else if (d.type === 'dossier') await B.fichiers.retirerDossier(d.d);
@@ -707,7 +713,9 @@
     const futurs = l.filter(o => o.debut >= Date.now() - 6e4), o = futurs.find(x => !x.journee) || futurs[0];
     if (!o) return ctx.repondre('Rien dans votre agenda d\'ici deux mois.', { prive: true, ton: 'neutre' });
     const r = o.debut - 15 * 6e4, n = Math.round((minuit(0, r) - minuit(0)) / 864e5), dr = new Date(r);
-    const gestes = !o.journee && r > Date.now() + 6e4 && n <= 1 ? [['Me le rappeler', null, null, 'Rappelle-moi ' + (n ? 'demain ' : '') + 'à ' + dr.getHours() + 'h' + deuxChiffres(dr.getMinutes()) + ' de ' + o.titre]] : null;
+    let gestes = !o.journee && r > Date.now() + 6e4 && n <= 1 ? [['Me le rappeler', null, null, 'Rappelle-moi ' + (n ? 'demain ' : '') + 'à ' + dr.getHours() + 'h' + deuxChiffres(dr.getMinutes()) + ' de ' + o.titre]] : null;
+    /* la préparer d'un clic (son dossier, l'ordre du jour, les notes) : le fil d'une réunion, plus bas */
+    if (!o.journee) gestes = (gestes || []).concat([['La préparer', null, null, 'Prépare ma prochaine réunion']]);
     return ctx.repondre('Votre prochain rendez-vous : ' + (proche(o.debut) ? jourDit(o.debut) : 'le ' + dateLisible(o.debut)) + (o.journee ? ', toute la journée' : ' à ' + hhmm(o.debut)) + ', ' + o.titre + (o.lieu ? ' (' + o.lieu + ')' : '') + '.', { prive: true, ton: 'neutre', gestes: gestes });
   }
   async function agendaPour(ctx, Q) {
@@ -842,7 +850,7 @@
     const sep = ext === 'tsv' ? '\t' : (lignes[0].split(';').length > lignes[0].split(',').length ? ';' : ',');
     return lignes.map(l => '| ' + l.split(sep).map(c => c.trim().replace(/^"|"$/g, '').replace(/\|/g, '/')).join(' | ') + ' |').join('\n');
   }
-  async function proposerDocument(ctx, type, texte, nom, ou, titre, depuis) {
+  async function proposerDocument(ctx, type, texte, nom, ou, titre, depuis, gestesDe) {
     const demande = { type: type, texte: texte, titre: titre, nom: nom, dossier: ou.id, libre: true }; let r;
     try { r = await B.documents.resume(demande); } catch (e) { return echec(ctx, e); }
     if (r.vide) return ctx.repondre('Je n\'ai rien à y mettre : ' + (depuis ? depuis + ' est vide.' : 'donnez-moi son contenu.'), { prive: true, ton: 'neutre' });
@@ -855,7 +863,7 @@
         try {
           const f = await B.documents.creer(demande);
           c2.annulable({ type: 'creer', id: f.id, dit: '« ' + f.nom + ' » est à la corbeille' }, '« ' + f.nom + ' » créé');
-          ecrit(c2, 'C\'est fait : « ' + f.nom + ' » est créé dans ' + ou.dit + '.', f);
+          c2.agir(''); c2.repondre('C\'est fait : « ' + f.nom + ' » est créé dans ' + ou.dit + '.', { prive: true, ton: 'fait', gestes: [['Ouvrir', lien(f.id)]].concat(gestesDe ? gestesDe(f) : []) });
         } catch (e) { echec(c2, e, true); }
       }
     });
@@ -940,6 +948,245 @@
             c2.repondre('Votre messagerie s\'ouvre sur le message : relisez-le, puis envoyez-le.' + (c.a.length ? '' : ' Il reste à écrire l\'adresse du destinataire.'), { prive: true, ton: 'fait' });
           } catch (e) { echec(c2, e, true); }
           setTimeout(() => c2.agir(''), 1200);
+        }
+      });
+    }
+  };
+
+  /* ---- le fil d'une réunion (le propriétaire valide la proposition, 13/11/2026) ----
+     Une réunion de l'agenda, avant, pendant, après. « prépare ma réunion de 15h », « prépare ma prochaine réunion » :
+     une carte, puis son dossier (« Réunions/2026-11-14 Comité de pilotage »), l'ordre du jour en Word (la date, le
+     lieu, les participants) et « Notes.md » pour noter pendant la réunion. « rejoins ma réunion » : le lien que
+     l'agenda porte (Teams, Zoom, Meet, Webex), ouvert par le processus principal, qui l'y retrouve lui-même.
+     « fais le compte rendu de ma réunion » : les notes (« Notes.md », ce que la personne a copié, ou ce qu'elle écrit
+     après « : ») deviennent un Word dans le dossier de la réunion ; puis, d'un clic, le courriel aux participants
+     (par l'outil du courriel et sa carte) et le rappel des actions à suivre (par l'outil des rappels et sa carte).
+     Tout se lit et se fait sur le poste : rien ne part (privé). */
+  const jourISO = ms => { const d = new Date(ms); return d.getFullYear() + '-' + deuxChiffres(d.getMonth() + 1) + '-' + deuxChiffres(d.getDate()); };
+  const nomReunion = o => (nomPropre(o.titre) || 'Réunion').slice(0, 60).trim();
+  const dossierReunion = o => ({ r: R0, p: 'Réunions/' + jourISO(o.debut) + ' ' + nomReunion(o) });
+  const lienReunion = o => 'reunion:' + JSON.stringify({ t: o.titre, d: o.debut });
+  const quandReunion = o => majuscule(dateLisible(o.debut)) + ', de ' + hhmm(o.debut) + ' à ' + hhmm(o.fin) + (o.lieu ? ', ' + o.lieu : '');
+  const SUIVI_PREPARER = new RegExp('^ ' + POLI + '(?:prepare|preparer|preparez)(?: moi| nous)? (?:ma |mon |la |le |notre |cette |ce |mes )(?:prochaine |prochain )?(?:reunion|rendez vous|rdv|point|visio|visioconference|entretien|comite|seance) ');
+  const SUIVI_REJOINDRE = new RegExp('^ ' + POLI + '(?:rejoins|rejoindre|rejoignez|connecte moi a|entre dans|lance|ouvre) (?:ma |mon |la |le |notre |cette |ce )(?:prochaine |prochain )?(?:reunion|rendez vous|rdv|point|visio|visioconference|entretien|comite|seance) ');
+  const SUIVI_COMPTE = new RegExp('^ ' + POLI + '(?:fais|fait|faire|redige|rediger|ecris|ecrire|prepare|preparer|cree|creer|genere)(?: moi| nous)? (?:le |un |mon |notre )?compte rendu ');
+  /* les mots qui ne nomment pas une réunion (ceux de la demande, du temps, des outils) */
+  const MOTS_REUNION = new Set('reunion reunions rendez vous point visio visioconference entretien comite seance prochaine prochain derniere dernier prepare preparer preparez compte rendu rejoins rejoindre rejoignez connecte entre lance ouvre fais fait faire redige rediger ecris ecrire cree creer genere avec pour dans demain aujourd matin soir apres midi cette notre votre copie viens copier notes note teams semaine lundi mardi mercredi jeudi vendredi samedi dimanche peux pourrais merci voudrais aimerais'.split(' '));
+  /* la réunion dite : par son heure, son jour, un mot de son titre ; sinon la prochaine (à préparer), celle en cours
+     ou la prochaine (à rejoindre), la dernière commencée (son compte rendu) */
+  async function reunionDite(ctx, t, mode) {
+    const P = plat(t.replace(/:\s[\s\S]*$/, '')), now = Date.now(), tout = await lireAgenda(ctx, now - 12 * 36e5, now + 7 * 864e5); if (!tout) return null;
+    let l = tout.filter(o => !o.journee); const p = periodeDite(P), hm = heureDite(P);
+    if (p.dit && p.jour) l = l.filter(o => o.debut >= p.de && o.debut < p.a);
+    if (hm) l = l.filter(o => { const d = new Date(o.debut); return d.getHours() === hm[0] && d.getMinutes() === hm[1]; });
+    const mots = P.trim().split(' ').filter(m => m.length >= 4 && !MOTS_REUNION.has(m) && !/^\d/.test(m));
+    if (mots.length) { const note = o => { const T = plat(o.titre); return mots.filter(m => T.includes(' ' + m)).length; }, max = Math.max(0, ...l.map(note)); if (max) l = l.filter(o => note(o) === max); }
+    const o = mode === 'apres' ? (l.filter(x => x.debut <= now).pop() || (hm || (p.dit && p.jour) ? l[0] : null)) : mode === 'pendant' ? (l.find(x => x.debut <= now && x.fin > now) || l.find(x => x.debut > now)) : l.find(x => x.fin > now);
+    if (!o) ctx.repondre('Je ne trouve pas cette réunion dans votre agenda' + (hm ? ' à ' + deuxChiffres(hm[0]) + ':' + deuxChiffres(hm[1]) : '') + '. Dites par exemple « ma réunion de 15h » ou « ma prochaine réunion ».', { prive: true, ton: 'neutre' });
+    return o || null;
+  }
+  async function preparerReunion(ctx, o) {
+    const d = dossierReunion(o), quand = quandReunion(o); let dossiers = []; try { dossiers = await B.fichiers.dossiers(); } catch (e) { }
+    const la = dossiers.some(x => x.r === d.r && x.p === d.p);
+    const ordre = ['# Ordre du jour : ' + o.titre, '', quand + '.', ''].concat(o.invites.length ? ['## Participants', ''].concat(o.invites.map(a => '- ' + a), ['']) : [], ['## Points à aborder', '', '- …', '', '## Décisions', '', '- …', '', '## Actions à suivre', '', '- …']).join('\n');
+    const notes = ['# Notes : ' + o.titre, '', quand + '.', '', '## Points abordés', '', '- ', '', '## Décisions', '', '- ', '', '## Actions à suivre', '', '- ', ''].join('\n');
+    return ctx.carte({
+      texte: 'Je prépare « ' + o.titre + ' » (' + (proche(o.debut) ? jourDit(o.debut) : 'le ' + dateLisible(o.debut)) + ' à ' + hhmm(o.debut) + ') ? Son dossier, « ' + d.p + ' »' + (la ? ', existe déjà' : ', se crée dans ' + dossier) + ' ; rien n\'est écrasé.', ok: 'Préparer', resume: 'Réunion préparée : ' + o.titre,
+      items: [{ id: 'ordre', titre: 'Ordre du jour.docx', detail: 'la date, le lieu' + (o.invites.length ? ', les ' + o.invites.length + ' participants' : '') + ', et de quoi noter les points, les décisions et les actions', coche: true },
+        { id: 'notes', titre: 'Notes.md', detail: 'pour noter pendant la réunion ; j\'en ferai le compte rendu', coche: true }],
+      appliquer: async (ids, c2) => {
+        c2.agir('prépare la réunion…'); const faits = []; let f = null;
+        try {
+          if (!la) { await B.fichiers.creerDossier(d); faits.push({ type: 'dossier', d: d }); }
+          if (ids.includes('ordre')) { f = await B.documents.creer({ type: 'docx', texte: ordre, titre: '', nom: 'Ordre du jour.docx', dossier: d, libre: true }); faits.push({ type: 'creer', id: f.id }); }
+          if (ids.includes('notes')) { let n = null; try { n = await B.fichiers.creer(d.r, 'Notes.md', notes, d.p); } catch (e) { if (!/existe déjà/.test(propre(e))) throw e; } if (n) faits.push({ type: 'creer', id: n.id }); }
+        } catch (e) { if (faits.length) c2.annulable({ type: 'lot', items: faits, dit: 'ce qui était préparé est retiré' }, 'réunion « ' + o.titre + ' » préparée en partie'); return echec(c2, e, true); }
+        c2.annulable({ type: 'lot', items: faits, dit: 'la préparation de « ' + o.titre + ' » est retirée' }, 'réunion « ' + o.titre + ' » préparée');
+        const gestes = [f ? ['Ouvrir l\'ordre du jour', lien(f.id)] : null, o.lien ? ['Rejoindre', lienReunion(o)] : null].filter(Boolean);
+        c2.agir(''); c2.repondre('C\'est prêt, dans « ' + d.p + ' » : ' + et(ids.map(i => i === 'ordre' ? 'l\'ordre du jour' : 'vos notes')) + '. Après la réunion, dites « fais le compte rendu ».', { prive: true, ton: 'fait', gestes: gestes.length ? gestes : null });
+      }
+    });
+  }
+  async function rejoindreReunion(ctx, o) {
+    if (!o.lien) return ctx.repondre('Je ne trouve pas de lien de réunion (Teams, Zoom, Meet ou Webex) dans « ' + o.titre + ' », ' + (proche(o.debut) ? jourDit(o.debut) : 'le ' + dateLisible(o.debut)) + ' à ' + hhmm(o.debut) + '.', { prive: true, ton: 'neutre' });
+    ctx.agir('ouvre la réunion…');
+    try { const x = await B.agenda.rejoindre(o.titre, o.debut); ctx.repondre('J\'ouvre « ' + o.titre + ' » (' + x.hote + ').', { prive: true, ton: 'fait' }); } catch (e) { echec(ctx, e); }
+    setTimeout(() => ctx.agir(''), 1200);
+    /* c'est répondu : sans cela, l'outil suivant (l'agenda) répondrait aussi */
+    return true;
+  }
+  /* les notes, sans leurs puces vides, ni les titres restés sans rien dessous */
+  function notesUtiles(texte, aRetirer) {
+    const niveau = l => { const m = /^\s*(#{1,6})\s/.exec(l); return m ? m[1].length : 0; };
+    const L = String(texte).replace(/\r\n?/g, '\n').split('\n').filter(l => !/^\s*(?:[-*•–]|\d{1,3}[.)])\s*(?:…|\.\.\.)?\s*$/.test(l) && !aRetirer.includes(l.trim())), out = [];
+    for (let i = 0; i < L.length; i++) {
+      const n = niveau(L[i]);
+      if (n) { let j = i + 1; while (j < L.length && !L[j].trim()) j++; if (j >= L.length || (niveau(L[j]) && niveau(L[j]) <= n)) continue; }
+      out.push(L[i]);
+    }
+    return out.join('\n').replace(/\n{3,}/g, '\n\n').trim();
+  }
+  /* les actions à suivre : les points sous un titre « Actions », « À faire », « Prochaines étapes », et les lignes « Action : … » */
+  function actionsDe(texte) {
+    const l = []; let dans = false;
+    for (const x of String(texte).split('\n')) {
+      const h = /^\s*#{1,6}\s+(.*)$/.exec(x);
+      if (h) { dans = /^(?:actions?(?![\p{L}])|à faire|a faire|prochaines? étapes?|suites? à donner|todo)/iu.test(h[1].trim()); continue; }
+      const m = /^\s*(?:[-*•–]|\d{1,3}[.)])\s+(?:\[[ xX]?\]\s*)?(.+)$/.exec(x), a = /^\s*(?:[-*•–]\s+)?action\s*:\s*(.+)$/i.exec(x);
+      if (a) l.push(a[1].trim()); else if (dans && m) l.push(m[1].trim());
+    }
+    return l.slice(0, 8);
+  }
+  async function compteRendu(ctx, o, t) {
+    const d = dossierReunion(o), quand = quandReunion(o), P = plat(t), dit = /(?:^|[^\d]):\s+([\s\S]+)$/.exec(sansCourriel(t));
+    let notes = '', depuis = '';
+    if (COPIE_DITE.test(P)) { let x; try { x = await B.presse.lire(); } catch (e) { return echec(ctx, e); } notes = String(x && x.texte || ''); depuis = 'ce que vous avez copié'; }
+    else if (dit && dit[1].trim().length > 3) { const c = dit[1].trim(); notes = /;\s/.test(c) ? c.split(/\s*;\s*/).filter(Boolean).map(x => '- ' + x).join('\n') : c; }
+    else { try { notes = await B.fichiers.lire({ r: d.r, p: d.p + '/Notes.md' }); depuis = '« Notes.md »'; } catch (e) { notes = ''; } }
+    const contenu = notesUtiles(notes, [quand + '.']).replace(/^\s*#\s+[^\n]*\n?/, '').trim();
+    if (!contenu) return ctx.repondre('Je n\'ai pas vos notes de « ' + o.titre + ' ». Écrivez-les dans « Notes.md » (le dossier « ' + d.p + ' », que « prépare ma réunion » crée), copiez-les et dites « fais le compte rendu avec ce que j\'ai copié », ou donnez-les après « : ».', { prive: true, ton: 'neutre' });
+    const texte = '# Compte rendu : ' + o.titre + '\n\n' + quand + '.' + (o.invites.length ? '\n\nParticipants : ' + o.invites.join(', ') + '.' : '') + '\n\n' + contenu;
+    const nom = 'Compte rendu ' + nomReunion(o).slice(0, 50).trim() + ' ' + jourISO(o.debut) + '.docx', actions = actionsDe(contenu);
+    let r; try { r = await B.documents.resume({ type: 'docx', texte: texte, titre: '' }); } catch (e) { return echec(ctx, e); }
+    return ctx.carte({
+      texte: 'Je rédige le compte rendu de « ' + o.titre + ' » en Word, dans « ' + d.p + ' » ? Il reprend vos notes telles quelles, et rien n\'est écrasé.', ok: 'Créer',
+      items: [{ id: 'c', titre: nom, detail: r.resume + (depuis ? ' · depuis ' + depuis : '') + (actions.length ? ' · ' + pluriel(actions.length, 'action à suivre', 'actions à suivre') : ''), coche: true }],
+      appliquer: async (ids, c2) => {
+        c2.agir('rédige le compte rendu…'); const faits = [];
+        try {
+          let dossiers = []; try { dossiers = await B.fichiers.dossiers(); } catch (e) { }
+          if (!dossiers.some(x => x.r === d.r && x.p === d.p)) { await B.fichiers.creerDossier(d); faits.push({ type: 'dossier', d: d }); }
+          const f = await B.documents.creer({ type: 'docx', texte: texte, titre: '', nom: nom, dossier: d, libre: true }); faits.push({ type: 'creer', id: f.id });
+          c2.annulable({ type: 'lot', items: faits, dit: '« ' + f.nom + ' » est à la corbeille' }, 'compte rendu de « ' + o.titre + ' »');
+          const sujet = o.titre.replace(/[,;.:«»"]+/g, ' ').replace(/\s+/g, ' ').trim(), w = new Date().getDay(), gestes = [['Ouvrir', lien(f.id)]];
+          if (o.invites.length) gestes.push(['L\'envoyer aux participants', null, null, 'Envoie un mail à ' + o.invites.join(', ') + ' avec « ' + f.nom + ' » en pièce jointe : objet Compte rendu ' + sujet + ', message Bonjour, vous trouverez ci-joint le compte rendu de notre réunion du ' + dateLisible(o.debut) + '.']);
+          if (actions.length) gestes.push(['Me rappeler ' + (actions.length > 1 ? 'les ' + actions.length + ' actions' : 'l\'action'), null, null, 'Rappelle-moi ' + (w === 5 || w === 6 ? 'lundi à 9h' : 'demain à 9h') + ' : ' + actions.map(a => a.replace(/\s*;\s*/g, ', ')).join(' ; ')]);
+          c2.agir(''); c2.repondre('C\'est fait : « ' + f.nom + ' » est dans « ' + d.p + ' ».', { prive: true, ton: 'fait', gestes: gestes });
+        } catch (e) { echec(c2, e, true); }
+      }
+    });
+  }
+  const suiviOutil = {
+    nom: 'suivi',
+    defaire: defaireFichiers,
+    aide: { titre: 'suivre une réunion de votre agenda : la préparer (son dossier, l\'ordre du jour, vos notes), la rejoindre, puis en faire le compte rendu', exemples: [['Préparer ma prochaine réunion', 'Prépare ma prochaine réunion'], ['Le compte rendu d\'une réunion', 'Fais le compte rendu de ma réunion de ']], dispo: agenda.aide.dispo },
+    async essayer(t, ctx) {
+      const P = plat(t);
+      /* « fais un compte rendu Word de notes.md » est l'affaire des documents */
+      const mode = SUIVI_COMPTE.test(P) && !DOC_CREER.test(P) && !DOC_CONVERTIR.test(P) && !fichiersDits(t).length ? 'apres' : SUIVI_REJOINDRE.test(P) ? 'pendant' : SUIVI_PREPARER.test(P) ? 'avant' : null;
+      if (!mode) return false;
+      ctx.prive();
+      const o = await reunionDite(ctx, t, mode); if (!o) return true;
+      if (mode === 'apres') await compteRendu(ctx, o, t); else if (mode === 'pendant') await rejoindreReunion(ctx, o); else await preparerReunion(ctx, o);
+      /* c'est répondu, même par une panne : sans cela, l'outil suivant (l'agenda) répondrait aussi */
+      return true;
+    }
+  };
+
+  /* ---- « ma journée », et le point de la semaine ----
+     « ma journée », « le point du matin » : les rendez-vous qui restent aujourd'hui, les rappels du jour, les fichiers
+     touchés depuis hier, lus sur le poste, rien ne part. Réglée dans blue.json (« journee » : « 8:30 »), elle se dit
+     d'elle-même à cette heure, une fois par jour. « fais le point de ma semaine » : un Word avec les réunions
+     passées, ce que Blue a fait (son journal des actions) et les fichiers touchés, à compléter puis à envoyer. */
+  const JOURNEE_DITE = /^ (?:(?:fais|fais moi|donne moi|dis moi|montre moi) )?(?:le point (?:de|sur) )?(?:ma journee|le point du matin|le point du jour|mon programme du jour|mon programme)(?: d aujourd hui| de travail)? $/;
+  const SEMAINE_DITE = / (?:point|bilan|resume|recap|recapitulatif) (?:de|sur) (?:ma|la|cette) semaine /;
+  async function maJournee() {
+    const now = Date.now(), lignes = [], gestes = [];
+    let ag = null; try { ag = await B.agenda.lire(minuit(0), minuit(1)); } catch (e) { }
+    if (ag && ag.sources) {
+      const l = (ag.evenements || []).filter(o => o.journee || o.fin > now), s = l.find(o => !o.journee && o.debut > now);
+      lignes.push(l.length ? 'Vos rendez-vous : ' + l.slice(0, 8).map(o => quoiEvt(o, minuit(0))).join(' ; ') + '.' : 'Plus aucun rendez-vous aujourd\'hui.');
+      if (s) gestes.push(['Préparer « ' + s.titre.slice(0, 30) + (s.titre.length > 30 ? '…' : '') + ' »', null, null, 'Prépare ma réunion de ' + new Date(s.debut).getHours() + 'h' + deuxChiffres(new Date(s.debut).getMinutes())]);
+    }
+    let rp = []; try { rp = await lesRappels(); } catch (e) { }
+    const w = new Date().getDay(), dus = rp.map(r => {
+      if (r.repete) { const d = new Date(); d.setHours(r.repete.h, r.repete.m, 0, 0); return (r.repete.jours || []).includes(w) && d.getTime() > now ? { q: d.getTime(), x: r.texte } : null; }
+      return r.quand >= now && r.quand < minuit(1) ? { q: r.quand, x: r.texte } : null;
+    }).filter(Boolean).sort((a, b) => a.q - b.q);
+    if (dus.length) lignes.push('Vos rappels : ' + dus.slice(0, 6).map(r => 'à ' + hhmm(r.q) + ', ' + r.x).join(' ; ') + '.');
+    let fs = []; try { fs = await B.fichiers.lister(); } catch (e) { }
+    const recents = fs.filter(f => f.modifie >= minuit(-1)).slice(0, 5);
+    if (recents.length) { lignes.push('Vos derniers fichiers : ' + recents.map(f => f.nom + (f.modifie < minuit(0) ? ' (hier)' : '')).join(', ') + '.'); gestes.push(['Ouvrir ' + recents[0].nom, lien(recents[0].id)]); }
+    return { texte: majuscule(dateLisible(now)) + '. ' + (lignes.length ? lignes.join(' ') : 'Rien de prévu, et aucun fichier touché depuis hier.'), gestes: gestes.length ? gestes : null };
+  }
+  async function pointSemaine(ctx) {
+    const now = Date.now(), lundi = minuit(-((new Date().getDay() + 6) % 7)), parties = [];
+    let ag = null; try { ag = await B.agenda.lire(lundi, minuit(1)); } catch (e) { }
+    const reunions = ag && ag.sources ? (ag.evenements || []).filter(o => !o.journee && o.debut < now) : [];
+    if (reunions.length) parties.push('## Réunions et rendez-vous\n\n' + reunions.slice(0, 40).map(o => '- ' + majuscule(dateLisible(o.debut)) + ', ' + hhmm(o.debut) + ' : ' + o.titre).join('\n'));
+    /* ce que Blue a fait cette semaine : son journal des actions, gardé sur le poste par le cœur */
+    let actions = []; try { actions = JSON.parse(localStorage.getItem('blue.bureau.actions') || '[]').filter(a => a && a.t >= lundi && a.libelle); } catch (e) { }
+    if (actions.length) parties.push('## Ce que Blue a fait pour moi\n\n' + actions.slice(-40).map(a => '- ' + majuscule(dateLisible(a.t)) + ' : ' + a.libelle).join('\n'));
+    let fs = []; try { fs = await B.fichiers.lister(); } catch (e) { }
+    const touches = fs.filter(f => f.modifie >= lundi).slice(0, 20);
+    if (touches.length) parties.push('## Fichiers sur lesquels j\'ai travaillé\n\n' + touches.map(f => '- ' + f.nom).join('\n'));
+    if (!parties.length) return ctx.repondre('Je n\'ai rien à y mettre : ni rendez-vous passé, ni action, ni fichier touché cette semaine.', { prive: true, ton: 'neutre' });
+    const titre = 'Point de la semaine du ' + dateLisible(lundi).replace(/^\S+\s/, '');
+    return proposerDocument(ctx, 'docx', '# ' + titre + '\n\n' + parties.join('\n\n') + '\n\n## À retenir\n\n- …', nomPropre(titre) + '.docx', { id: { r: R0, p: '' }, dit: dossier }, '', '',
+      f => [['L\'envoyer par courriel', null, null, null, 'Envoie un mail à  avec « ' + f.nom + ' » en pièce jointe : objet ' + titre + ', message Bonjour, voici mon point de la semaine.']]);
+  }
+  const journeeOutil = {
+    nom: 'journee',
+    defaire: defaireFichiers,
+    aide: { titre: 'faire le point de votre journée (rendez-vous, rappels, derniers fichiers) et celui de votre semaine, en Word', exemples: ['Ma journée', 'Fais le point de ma semaine'] },
+    async essayer(t, ctx) {
+      const P = plat(t);
+      if (SEMAINE_DITE.test(P) && !/^ (qu|est ce|as tu|qui|quand|combien|comment|pourquoi) /.test(P)) { ctx.prive(); await pointSemaine(ctx); return true; }
+      if (!JOURNEE_DITE.test(P)) return false;
+      ctx.prive(); const j = await maJournee();
+      return ctx.repondre(j.texte, { prive: true, ton: 'neutre', gestes: j.gestes });
+    }
+  };
+
+  /* ---- le dépôt qui propose ----
+     Un fichier déposé sur Blue : après ce qu'il en dit (plus haut, `resumer`), il propose de le garder au bon endroit,
+     d'après son nom et son type : une facture, un devis, un contrat… dans le dossier de son genre, par mois, son nom
+     daté ; sinon dans le dossier de son type (Images, PDF, Documents…). « Range le fichier déposé » : une carte, puis
+     une copie dans un dossier permis (l'original n'est pas touché, rien n'est écrasé), annulable. Une pièce jointe
+     glissée depuis la messagerie se garde de la même façon. Rien ne part. */
+  let DEPOSE = null;
+  const GENRES = [['Factures', / (facture|factures|invoice|recu|quittance) /, true], ['Devis', / (devis|quote) /, true], ['Contrats', / (contrat|contrats|contract|convention|avenant|bail) /, false], ['Paie', / (bulletin|paie|salaire) /, true], ['Relevés', / (releve|releves) /, true], ['Commandes', / (commande|commandes) /, true], ['Candidatures', / (cv|candidature|curriculum) /, false]];
+  /* la date que le nom porte (2026-11-05, 05-11-2026, 2026-11), sinon celle du fichier */
+  function dateDuFichier(f) {
+    const n = String(f.name); let m;
+    if ((m = /(?:^|\D)(20\d{2})[-_. ]?(0[1-9]|1[0-2])[-_. ]?(0[1-9]|[12]\d|3[01])(?!\d)/.exec(n))) return { a: +m[1], m: +m[2], j: +m[3], nom: true };
+    if ((m = /(?:^|\D)(0[1-9]|[12]\d|3[01])[-_. ](0[1-9]|1[0-2])[-_. ](20\d{2})(?!\d)/.exec(n))) return { a: +m[3], m: +m[2], j: +m[1], nom: true };
+    const d = new Date(f.lastModified || Date.now()); if ((m = /(?:^|\D)(20\d{2})[-_. ](0[1-9]|1[0-2])(?!\d)/.exec(n))) return { a: +m[1], m: +m[2], j: d.getDate(), nom: true };
+    return { a: d.getFullYear(), m: d.getMonth() + 1, j: d.getDate(), nom: false };
+  }
+  function proposition(f) {
+    const e = extDe(f.name), N = plat(sansExtension(f.name)), g = GENRES.find(x => x[1].test(N)), type = TYPES_RANGES.find(x => x[1].has(e));
+    if (!g && !type) return null;
+    const d = dateDuFichier(f), mois = d.a + '-' + deuxChiffres(d.m), date = /^\s*(?:20\d{2}[-_. ]?\d{2}|\d{2}[-_. ]\d{2}[-_. ]20\d{2})/.test(f.name);
+    /* son nom daté, s'il ne porte aucune date */
+    const base = (g && !date && !d.nom ? mois + '-' + deuxChiffres(d.j) + ' ' : '') + sansExtension(f.name);
+    return { genre: g ? g[0] : '', echeance: !!g && (g[0] === 'Factures' || g[0] === 'Devis'), dossier: { r: R0, p: g ? (g[2] ? g[0] + '/' + mois : g[0]) : type[0] }, nom: nomPropre(base).slice(0, 100) + (e ? '.' + e : '') };
+  }
+  /* le dépôt : ce qu'il contient, pour sa carte ; puis, si Blue sait où le ranger, il le propose (un signal, privé) */
+  function recevoirDepot(f) {
+    const p = proposition(f); DEPOSE = { f: f, t: Date.now(), p: p };
+    /* il ne propose de lui-même que ce qu'il reconnaît à son nom (une facture, un devis, un contrat…) ; tout autre
+       fichier se range à la demande (« range le fichier déposé »), dans le dossier de son type */
+    if (p && p.genre) blue.signaler({ id: 'depot', texte: 'Je peux garder une copie de « ' + f.name + ' » dans « ' + p.dossier.p + ' »' + (p.nom !== f.name ? ', sous le nom « ' + p.nom + ' »' : '') + '.' + (p.echeance ? ' Et vous rappeler son échéance.' : ''),
+      gestes: [['Le ranger', null, null, 'Range le fichier déposé']].concat(p.echeance ? [['Rappeler son échéance', null, null, null, 'Rappelle-moi le  de régler « ' + p.nom + ' »']] : []) });
+    return resumer(f);
+  }
+  const depotOutil = {
+    nom: 'depot',
+    defaire: defaireFichiers,
+    aide: 'ranger un fichier que vous déposez sur moi : une copie dans le dossier de son genre (factures, devis, contrats…) ou de son type, datée',
+    async essayer(t, ctx) {
+      if (!/^ (?:range|ranger|rangez|garde|garder|gardez|classe|classer|classez) (?:le |ce |mon )?(?:fichier|document) (?:depose|que je viens de deposer|que j ai depose) /.test(plat(t))) return false;
+      ctx.prive();
+      if (!DEPOSE || Date.now() - DEPOSE.t > 15 * 6e4) return ctx.repondre('Déposez d\'abord un fichier sur moi : je vous dirai où je peux le ranger.', { prive: true, ton: 'neutre' });
+      const f = DEPOSE.f, p = DEPOSE.p || { dossier: { r: R0, p: '' }, nom: f.name };
+      return ctx.carte({
+        texte: 'Je garde une copie de « ' + f.name + ' » dans ' + (p.dossier.p ? '« ' + p.dossier.p + ' », dans ' + dossier : dossier) + ' ? L\'original ne bouge pas, et rien n\'est écrasé.', ok: 'Garder',
+        items: [{ id: 'f', titre: p.nom, detail: p.dossier.p ? 'dans « ' + p.dossier.p + ' »' : 'dans ' + dossier, coche: true }],
+        appliquer: async (ids, c2) => {
+          c2.agir('range le fichier…');
+          try { const g = await B.garder(f, p.dossier, p.nom); c2.annulable({ type: 'creer', id: g.id, dit: 'la copie de « ' + g.nom + ' » est à la corbeille' }, '« ' + g.nom + ' » gardé dans « ' + (p.dossier.p || dossier) + ' »'); ecrit(c2, 'C\'est fait : « ' + g.nom + ' » est dans « ' + (p.dossier.p || dossier) + ' ».', g); }
+          catch (e) { echec(c2, e, true); }
         }
       });
     }
@@ -1138,13 +1385,17 @@
         { q: 'Comment planifier une réunion ou ajouter un rendez-vous ?', r: 'Dites-le : « planifie une réunion Teams demain à 15h avec paul@exemple.fr sur le budget », « ajoute à mon agenda : dentiste vendredi à 14h ». Une carte vous montre le jour, l\'heure, le sujet et les invités ; à « Ouvrir », Teams s\'ouvre sur sa fenêtre de nouvelle réunion déjà remplie, ou votre application d\'agenda sur le rendez-vous : vous vérifiez, puis vous envoyez ou enregistrez. Je ne crée rien à votre place et rien ne part vers l\'IA. Une réunion en ligne ou avec des invités va à Teams ; sans Teams sur ce poste, mettez « reunions » à « agenda » dans les réglages.' },
         { q: 'Comment faire un document Word ou une présentation PowerPoint ?', r: 'Partez d\'un fichier texte de vos dossiers permis (« transforme notes.md en Word », « fais une présentation de plan.md »), de ce que vous avez copié (« fais un Word de ce que j\'ai copié »), ou écrivez le contenu (« crée un document Word « Compte rendu » avec : budget validé ; recrutement en janvier »). Le texte se lit simplement : « # Titre », « ## Partie », « - un point », « 1. une étape », un tableau « | a | b | », du **gras**. Une carte vous dit ce qu\'il contiendra ; le fichier se fabrique sur votre ordinateur, à côté de sa source, sans rien écraser, et « Annuler » le met à la corbeille. Dans une présentation, chaque titre fait une diapositive.' },
         { q: 'Comment envoyer un courriel avec une pièce jointe ?', r: 'Dites-le : « envoie un mail à paul@exemple.fr avec rapport.docx en pièce jointe : objet Rapport, message Bonjour Paul, voici le rapport ». Une carte vous montre le destinataire, l\'objet, les pièces jointes et le début du texte ; à « Ouvrir », votre messagerie s\'ouvre sur le message déjà écrit : vous le relisez, puis vous l\'envoyez. Je n\'envoie rien moi-même. Les pièces jointes viennent de vos dossiers permis (15 Mo au plus) ; si votre messagerie ouvre le message en lecture seule, utilisez « Transférer ».' },
+        { q: 'Comment préparer une réunion et en faire le compte rendu ?', r: 'Avant : « prépare ma réunion de 15h » (ou « ma prochaine réunion ») crée son dossier dans « Réunions », l\'ordre du jour en Word et un fichier « Notes.md » pour noter. Pendant : « rejoins ma réunion » ouvre son lien Teams, Zoom, Meet ou Webex, celui de votre agenda. Après : « fais le compte rendu de ma réunion » met vos notes en Word (celles de « Notes.md », ce que vous avez copié, ou ce que vous écrivez après « : »), puis vous propose de l\'envoyer aux participants et de vous rappeler les actions à suivre. Tout reste sur votre ordinateur.' },
+        { q: 'Comment avoir le point de ma journée ou de ma semaine ?', r: '« Ma journée » : vos rendez-vous qui restent aujourd\'hui, vos rappels du jour et vos derniers fichiers. Pour qu\'elle se dise d\'elle-même le matin, réglez « journee » dans les réglages, par exemple « 8:30 ». « Fais le point de ma semaine » : un document Word avec vos réunions, ce que j\'ai fait pour vous et les fichiers touchés, à compléter puis à envoyer.' },
+        { q: 'Que fais-tu d\'un fichier que je dépose ?', r: 'Je vous dis ce qu\'il contient et je l\'ouvre si vous voulez. Si son nom dit ce que c\'est (une facture, un devis, un contrat, un bulletin de paie, un relevé, une commande, un CV), je vous propose d\'en garder une copie dans le dossier de son genre, par mois, son nom daté. Pour tout autre fichier, dites « range le fichier déposé » : la copie va dans le dossier de son type. L\'original ne bouge pas, rien n\'est écrasé, et « Annuler » met la copie à la corbeille. Une pièce jointe glissée depuis votre messagerie se garde de la même façon.' },
         { q: 'Quelles applications peux-tu ouvrir ?', r: 'Celles des réglages (la ligne « applications ») : ' + (APPS.map(a => a.nom).join(', ') || 'aucune pour l\'instant') + '. Chacune a un nom, des mots pour la reconnaître, et ce que le système ouvre (« lancer »). Je demande toujours votre accord avant.' },
         { q: 'Où sont les fichiers que tu touches ?', r: 'Seulement dans ' + cfg.racines.map(r => r.chemin).join(', ') + '. Une suppression va à la corbeille ; une modification garde l\'ancienne version.' },
         { q: 'Comment ajouter une application ou un site ?', r: 'Dans les réglages (le menu de mon icône, « Réglages… ») : une destination a un libellé et une cible, une adresse ou le chemin d\'une application.' }
       ],
       vocabulaire: []
     }),
-    outils: [fouille, presse, reunionOutil, documentsOutil, courrielOutil, fichiers, ranger, rappel, concentration, ouvrir, applications, agenda, piloterOutil].concat(outilsFichiers),
+    /* avant le presse-papiers : « fais un Word de ce que j'ai copié », « le compte rendu avec ce que j'ai copié » sont des demandes de document */
+    outils: [fouille, journeeOutil, suiviOutil, reunionOutil, documentsOutil, courrielOutil, depotOutil, presse, fichiers, ranger, rappel, concentration, ouvrir, applications, agenda, piloterOutil].concat(outilsFichiers),
     /* les noms de fichiers et les dossiers des racines partent masqués : FICHIER_1, DOSSIER_1 (vrai : « racine:chemin ») */
     pseudonymes: async t => {
       const l = []; let m; const re = new RegExp(NOM.source, 'gu'), sc = sansCourriel(t); while ((m = re.exec(sc))) l.push({ valeur: m[1] || m[2] || m[3], type: 'fichier' });
@@ -1152,7 +1403,7 @@
       ds.filter(d => d.nom.length >= 3).forEach(d => { const x = new RegExp('(^|[^\\p{L}\\p{N}])(' + d.nom.replace(/[.*+?^${}()|[\]\\]/g, '\\$&') + ')(?=$|[^\\p{L}\\p{N}])', 'iu').exec(t); if (x) l.push({ valeur: x[2], vrai: d.r + ':' + d.p, type: 'dossier' }); });
       return l;
     },
-    depot: { accepte: () => '', libelle: 'L\'ouvrir', sous: 'Avec son application habituelle.', recevoir: f => resumer(f), ouvrir: f => B.deposer(f).then(() => 'ici') },
+    depot: { accepte: () => '', libelle: 'L\'ouvrir', sous: 'Avec son application habituelle.', recevoir: f => recevoirDepot(f), ouvrir: f => B.deposer(f).then(() => 'ici') },
     ia: {
       nom: 'IA',
       dispo: async () => !!(await B.ia.etat()).ia,
@@ -1166,7 +1417,12 @@
     },
     /* le fil lumineux de « il agit » au bord de l'écran, pas autour de sa fenêtre (le propriétaire, 12/11/2026) */
     halo: oui => { B.halo(oui).catch(() => {}); },
-    aller: url => { if (String(url).startsWith('fichier:')) B.fichiers.ouvrir(JSON.parse(url.slice(8))).catch(() => {}); else B.ouvrir(url).catch(() => {}); }
+    aller: url => {
+      if (String(url).startsWith('fichier:')) B.fichiers.ouvrir(JSON.parse(url.slice(8))).catch(() => {});
+      /* « Rejoindre » : le titre et l'instant du rendez-vous ; le processus principal y retrouve le lien */
+      else if (String(url).startsWith('reunion:')) { try { const o = JSON.parse(String(url).slice(8)); B.agenda.rejoindre(o.t, o.d).catch(() => {}); } catch (e) { } }
+      else B.ouvrir(url).catch(() => {});
+    }
   });
   window.blue = blue;
 
@@ -1214,10 +1470,27 @@
       blue.signaler(bravo); blue.discret(false); relacher();
       return;
     }
-    if (r.type === 'agenda') return annoncer(r.annonce, { texte: r.texte });
+    if (r.type === 'agenda') return annoncer(r.annonce, { texte: r.texte, gestes: r.rejoindre ? [['Rejoindre', 'reunion:' + JSON.stringify({ t: r.rejoindre.titre, d: r.rejoindre.debut })]] : null });
     if (r.type === 'absence') return annoncer(r.annonce, { texte: 'Pendant votre absence : ' + r.rappels.map(x => x.texte + ', ' + manque(x.quand)).join(' ; ') + '.', gestes: reporter(r.rappels.map(x => x.texte)) });
     annoncer(r.annonce, { texte: 'Rappel : ' + r.texte + (r.retard ? ' (c\'était pendant mon absence)' : '') + '.', gestes: reporter([r.texte]) });
   });
+  /* « ma journée », d'elle-même (« journee » : « 8:30 » dans blue.json) : une fois par jour, à cette heure ou dans les
+     quatre heures qui suivent si Blue s'ouvre plus tard ; jamais pendant une concentration ou un pilotage (elle
+     attendra la minute d'après) ; un signal privé, comme un rappel */
+  {
+    const CLE_JOUR = 'blue.bureau.journee';
+    /* les réglages sont relus à chaque fois : « journee » se règle sans relancer Blue */
+    const direJournee = async () => {
+      let h = null; try { h = (await B.config()).journee; } catch (e) { }
+      if (!h) return;
+      const d = new Date(), m = d.getHours() * 60 + d.getMinutes(), jour = jourISO(d.getTime());
+      if (m < h[0] * 60 + h[1] || m > h[0] * 60 + h[1] + 240 || gardee()) return;
+      try { if (localStorage.getItem(CLE_JOUR) === jour) return; localStorage.setItem(CLE_JOUR, jour); } catch (e) { return; }
+      const j = await maJournee(); blue.signaler({ id: 'journee', texte: 'Bonjour ! ' + j.texte, gestes: j.gestes });
+    };
+    setTimeout(direJournee, 3000); setInterval(direJournee, 60000);
+    window.blueBureau = { journee: direJournee };
+  }
   /* le clic sur sa notification : Blue s'ouvre sur ce qu'elle annonce ; gardé, il le dit maintenant ; s'il l'a déjà
      dit et que ce n'est plus la dernière chose dite (ou que la discussion a été effacée), il le redit, avec ses gestes */
   B.sur('rappel:montrer', id => {

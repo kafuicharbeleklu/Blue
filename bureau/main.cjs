@@ -147,6 +147,8 @@ function config() {
   c.prevenir = Number.isFinite(p) && p >= 0 ? Math.min(240, p) : 10;
   /* une réunion avec des invités s'ouvre dans Teams ; « agenda » pour un poste sans Teams : tout va à l'agenda */
   c.reunions = c.reunions === 'agenda' ? 'agenda' : 'teams';
+  /* « ma journée », dite d'elle-même à cette heure (« 8:30 ») ; vide : seulement à la demande */
+  const hj = /^\s*(\d{1,2})\s*(?::|h)\s*(\d{2})?\s*$/i.exec(String(c.journee == null ? '' : c.journee)); c.journee = hj && +hj[1] < 24 && +(hj[2] || 0) < 60 ? [+hj[1], +(hj[2] || 0)] : null;
   return c;
 }
 
@@ -276,7 +278,7 @@ repondre('ia:etat', () => { iaReglee(); return { ia: pret() }; });
 repondre('ia:appeler', (e, messages, json) => { iaReglee(); return new Promise(ok => relais(JSON.stringify({ messages: messages, json: !!json }), (code, o) => ok(Object.assign({ code: code }, o)), () => {})); });
 
 /* ---- ouvrir ---- */
-repondre('config', () => { const c = config(); return { destinations: c.destinations, applications: c.applications.map(a => ({ nom: a.nom, mots: a.mots })), racines: c.racines.map(r => ({ nom: path.basename(r), chemin: r })), reunions: c.reunions, bureau: BUREAU() ? c.racines.indexOf(BUREAU()) : -1, plateforme: process.platform }; });
+repondre('config', () => { const c = config(); return { destinations: c.destinations, applications: c.applications.map(a => ({ nom: a.nom, mots: a.mots })), racines: c.racines.map(r => ({ nom: path.basename(r), chemin: r })), reunions: c.reunions, journee: c.journee, bureau: BUREAU() ? c.racines.indexOf(BUREAU()) : -1, plateforme: process.platform }; });
 /* permettre le dossier Bureau (après la carte de la page) : ce dossier-là, et aucun autre ; les réglages gardent le reste */
 repondre('bureau:permettre', () => {
   config(); const b = BUREAU(); let c, st = null;
@@ -358,6 +360,16 @@ repondre('agenda:lire', (e, de, a) => {
   if (!isFinite(de) || !isFinite(a) || a <= de || a - de > 62 * 864e5) throw new Error('période refusée');
   const r = evenements(de, a);
   return { sources: r.sources, evenements: r.evenements.slice(0, 300) };
+});
+/* rejoindre une réunion en ligne : la page ne donne que le titre et l'instant du rendez-vous ; le lien est celui que
+   le lecteur de l'agenda y a trouvé (https, un service de réunion connu : agenda.cjs), jamais une adresse de la page */
+repondre('agenda:rejoindre', async (e, titre, debut) => {
+  debut = Number(debut); if (typeof titre !== 'string' || !isFinite(debut)) throw new Error('rendez-vous refusé');
+  const o = evenements(debut - 1, debut + 1).evenements.find(x => x.titre === titre && x.debut === debut);
+  if (!o) throw new Error('ce rendez-vous n\'est plus dans votre agenda');
+  if (!o.lien) throw new Error('ce rendez-vous n\'a pas de lien de réunion que je connaisse');
+  etat.reunions.push({ ou: 'rejoindre', url: o.lien });
+  await ouvrirCible(o.lien, 'la réunion'); return { hote: new URL(o.lien).hostname };
 });
 
 /* ---- une réunion, un rendez-vous (reunion.js) ----
@@ -548,10 +560,12 @@ repondre('fichiers:lire', (e, id) => {
 /* un nom simple : ni dossier, ni caractère interdit, ni nom réservé de Windows
    (CON, NUL, COM1…, avec ou sans extension), ni point ou espace final */
 const nomSimple = n => typeof n === 'string' && n.length <= 120 && !/[\\/:*?"<>|\u0000-\u001f]/.test(n) && !n.startsWith('.') && !/[. ]$/.test(n) && n.trim() === n && n !== '' && !/^(con|prn|aux|nul|com[0-9¹²³]|lpt[0-9¹²³])(\.|$)/i.test(n);
-repondre('fichiers:creer', (e, ri, nom, contenu) => {
+repondre('fichiers:creer', (e, ri, nom, contenu, dossier) => {
   if (!nomSimple(nom)) throw new Error('nom de fichier refusé');
   if (typeof contenu !== 'string' || contenu.length > 1024 * 1024) throw new Error('contenu refusé');
-  const abs = chemin({ r: ri, p: nom }); if (fs.existsSync(abs)) throw new Error('« ' + nom + ' » existe déjà');
+  /* `dossier` : un sous-dossier, qui existe déjà, du dossier permis (les notes d'une réunion) */
+  if (dossier != null && dossier !== '' && !dossierSimple(dossier)) throw new Error('dossier refusé');
+  const abs = chemin({ r: ri, p: dossier ? dossier + '/' + nom : nom }); if (fs.existsSync(abs)) throw new Error('« ' + nom + ' » existe déjà');
   fs.writeFileSync(abs, contenu, { flag: 'wx' }); const r = config().racines[ri]; return decrire(ri, r, abs, fs.statSync(abs));
 });
 /* ---- un document Word, une présentation PowerPoint (office.cjs) ----
@@ -693,6 +707,31 @@ repondre('fichiers:supprimer', async (e, id) => {
 });
 repondre('fichiers:ouvrir', (e, id) => ouvrirFichier(chemin(id)));
 /* un fichier déposé sur Blue : la personne l'a choisi, il s'ouvre avec son application */
+/* garder une copie d'un fichier déposé, dans un dossier permis (créé s'il manque), sous un nom simple, jamais
+   par-dessus ce qui existe (« nom (2) ») : par son chemin (200 Mo au plus), ou, s'il n'en a pas (une pièce jointe
+   glissée depuis la messagerie, une image d'une page), par son contenu, que la page a lu (50 Mo au plus). Jamais un
+   programme ; l'original n'est pas touché. */
+repondre('depot:garder', (e, abs, donnees, dossier, nom) => {
+  if (!dossier || typeof dossier !== 'object' || !(dossier.p === '' || dossierSimple(dossier.p))) throw new Error('dossier refusé');
+  const r = Number.isInteger(dossier.r) ? config().racines[dossier.r] : null; if (typeof r !== 'string' || !r) throw new Error('dossier refusé');
+  if (!nomSimple(nom) || EXECUTABLE.test(nom)) throw new Error('nom de fichier refusé');
+  let source = null;
+  if (typeof abs === 'string' && abs) {
+    if (!path.isAbsolute(abs)) throw new Error('fichier refusé');
+    const st = fs.statSync(abs);
+    if (!st.isFile() || EXECUTABLE.test(abs) || (process.platform !== 'win32' && !path.extname(abs) && (st.mode & 0o111))) throw new Error('un programme ne se range pas depuis Blue');
+    if (st.size > 200e6) throw new Error('ce fichier dépasse 200 Mo ; rangez-le vous-même');
+    source = abs;
+  } else if (!(donnees instanceof Uint8Array) || donnees.length > 50e6) throw new Error('fichier refusé');
+  const d = dossier.p === '' ? r : chemin({ r: dossier.r, p: dossier.p });
+  if (!fs.existsSync(d)) { fs.mkdirSync(d, { recursive: true }); chemin({ r: dossier.r, p: dossier.p }); }
+  if (!fs.statSync(d).isDirectory()) throw new Error('pas un dossier');
+  const ext = path.extname(nom), base = nom.slice(0, nom.length - ext.length), dans = n => chemin({ r: dossier.r, p: dossier.p ? dossier.p + '/' + n : n });
+  let final = nom, dest = dans(final);
+  for (let n = 2; fs.existsSync(dest); n++) { if (n > 50) throw new Error('« ' + nom + ' » existe déjà'); final = base + ' (' + n + ')' + ext; dest = dans(final); }
+  if (source) fs.copyFileSync(source, dest, fs.constants.COPYFILE_EXCL); else fs.writeFileSync(dest, Buffer.from(donnees.buffer, donnees.byteOffset, donnees.length), { flag: 'wx' });
+  return decrire(dossier.r, r, dest, fs.statSync(dest));
+});
 repondre('depot:ouvrir', (e, abs) => { if (typeof abs !== 'string' || !path.isAbsolute(abs)) throw new Error('fichier refusé'); return ouvrirFichier(abs); });
 
 /* ---- les rappels ----
@@ -809,7 +848,8 @@ function prevenir(t) {
   if (!dus.length) return;
   const m = minutes(Math.max(1, Math.round((dus[0].debut - t) / 6e4))), dans = 'Dans ' + m + ' : ';
   const annonce = notifier(dans + dus.map(o => o.titre + ' à ' + hhmm(o.debut) + (o.lieu ? ', ' + o.lieu : '')).join(' ; '), (dus.length > 1 ? 'Des rendez-vous dans ' + m + PENDANT_TACHE.replace(' le ', ' les ') : 'Un rendez-vous dans ' + m + PENDANT_TACHE));
-  versPage('rappel', { type: 'agenda', annonce: annonce, texte: dans + dus.map(o => o.titre + ', à ' + hhmm(o.debut) + (o.lieu ? ' (' + o.lieu + ')' : '')).join(' ; ') + '.' });
+  const enLigne = dus.find(o => o.lien);
+  versPage('rappel', { type: 'agenda', annonce: annonce, rejoindre: enLigne ? { titre: enLigne.titre, debut: enLigne.debut } : null, texte: dans + dus.map(o => o.titre + ', à ' + hhmm(o.debut) + (o.lieu ? ' (' + o.lieu + ')' : '')).join(' ; ') + '.' });
 }
 repondre('rappels:programmer', (e, r) => {
   const texte = String(r && r.texte || '').trim(), repete = r && r.repete ? { jours: r.repete.jours, h: r.repete.h, m: r.repete.m } : null;
