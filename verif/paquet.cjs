@@ -55,7 +55,11 @@ const attendre = ms => new Promise(r => setTimeout(r, ms));
     for (let n = 0; n < 30 && !page; n++) { page = navigateur.contexts().flatMap(c => c.pages()).find(p => /page\.html/.test(p.url())); if (!page) await attendre(500); }
     if (!page) throw new Error('la page de Blue est introuvable');
     page.setDefaultTimeout(10000);
-    await page.waitForFunction(() => window.blue && document.getElementById('blueIle'), null, { timeout: 15000 });
+    /* Blue ne se monte pas : dire pourquoi (ce que le pont répond à la page), pas seulement que le temps est passé */
+    await page.waitForFunction(() => window.blue && document.getElementById('blueIle'), null, { timeout: 15000 }).catch(async e => {
+      const pourquoi = await page.evaluate(() => !window.bureau ? 'pas de pont' : Promise.race([window.bureau.config().then(() => 'le pont répond', x => 'config : ' + String(x && x.message || x)), new Promise(r => setTimeout(() => r('le pont ne répond pas'), 3000))])).catch(x => 'page illisible : ' + String(x && x.message || x));
+      throw new Error('Blue ne se monte pas dans le paquet (' + pourquoi + ')');
+    });
 
     console.log('═══ LES FICHIERS DE BLUE, HORS DE L\'ARCHIVE');
     const fichiers = await page.evaluate(async () => {

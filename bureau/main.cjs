@@ -126,8 +126,9 @@ const APPLICATIONS = {
   darwin: [['Calculatrice', 'calculatrice calculette', 'Calculator'], ['Notes', 'notes', 'Notes'], ['TextEdit', 'textedit', 'TextEdit'], ['Finder', 'finder explorateur', 'Finder'], ['Calendrier', 'calendrier', 'Calendar'], ['Safari', 'safari', 'Safari'], ['Word', 'word', 'Microsoft Word'], ['Excel', 'excel tableur', 'Microsoft Excel'], ['PowerPoint', 'powerpoint', 'Microsoft PowerPoint']],
   linux: [['Calculatrice', 'calculatrice calculette', 'gnome-calculator'], ['Éditeur de texte', 'editeur', 'gnome-text-editor'], ['Gestionnaire de fichiers', 'explorateur gestionnaire', 'nautilus'], ['Firefox', 'firefox', 'firefox'], ['LibreOffice Writer', 'writer', 'libreoffice --writer'], ['LibreOffice Calc', 'tableur', 'libreoffice --calc']]
 };
-/* le dossier Bureau de la session (en essai, celui que la vérification donne) */
-const BUREAU = () => process.env.BLUE_BUREAU_BUREAU ? path.resolve(process.env.BLUE_BUREAU_BUREAU) : app.getPath('desktop');
+/* le dossier Bureau de la session (en essai, celui que la vérification donne) ; '' s'il ne se trouve pas : sur un
+   poste sans dossier Bureau, app.getPath('desktop') lève (la machine Windows de la CI), et Blue ne démarrait plus */
+const BUREAU = () => { if (process.env.BLUE_BUREAU_BUREAU) return path.resolve(process.env.BLUE_BUREAU_BUREAU); try { return app.getPath('desktop') || ''; } catch (e) { return ''; } };
 function config() {
   const defaut = { racines: [app.getPath('documents')], destinations: [], applications: (APPLICATIONS[process.platform] || []).map(([nom, mots, lancer]) => ({ nom, mots, lancer })), agenda: [], prevenir: 10, reunions: 'teams', bureau: false, raccourci: 'CommandOrControl+Alt+B', demarrage: false };
   if (!fs.existsSync(F_CONFIG())) ecrireJson(F_CONFIG(), defaut);
@@ -135,7 +136,7 @@ function config() {
   if (process.env.BLUE_BUREAU_RACINES) c.racines = process.env.BLUE_BUREAU_RACINES.split(',').map(x => x.trim()).filter(Boolean);
   c.racines = (Array.isArray(c.racines) ? c.racines : []).map(r => path.resolve(String(r).replace(/^~(?=$|[\\/])/, os.homedir())));
   /* le dossier Bureau de la personne, permis par sa carte (« range mon bureau ») : « bureau » : true */
-  if (c.bureau === true && !c.racines.includes(BUREAU())) c.racines.push(BUREAU());
+  const b = BUREAU(); if (c.bureau === true && b && !c.racines.includes(b)) c.racines.push(b);
   c.destinations = (Array.isArray(c.destinations) ? c.destinations : []).filter(d => d && d.libelle && d.cible).map(d => ({ libelle: String(d.libelle), cible: String(d.cible), description: d.description ? String(d.description) : '', mots: d.mots ? String(d.mots) : '' }));
   c.applications = (Array.isArray(c.applications) ? c.applications : []).filter(a => a && a.nom && (a.lancer || a.commande)).slice(0, 50).map(a => ({ nom: String(a.nom), mots: a.mots ? String(a.mots) : '', lancer: a.lancer ? String(a.lancer) : '', commande: a.commande ? String(a.commande) : '', arguments: Array.isArray(a.arguments) ? a.arguments.map(String) : [] }));
   c.agenda = (Array.isArray(c.agenda) ? c.agenda : c.agenda ? [c.agenda] : []).map(f => path.resolve(String(f).replace(/^~(?=$|[\\/])/, os.homedir()))).filter(f => /\.ics$/i.test(f)).slice(0, 10);
@@ -273,11 +274,11 @@ repondre('ia:etat', () => { iaReglee(); return { ia: pret() }; });
 repondre('ia:appeler', (e, messages, json) => { iaReglee(); return new Promise(ok => relais(JSON.stringify({ messages: messages, json: !!json }), (code, o) => ok(Object.assign({ code: code }, o)), () => {})); });
 
 /* ---- ouvrir ---- */
-repondre('config', () => { const c = config(); return { destinations: c.destinations, applications: c.applications.map(a => ({ nom: a.nom, mots: a.mots })), racines: c.racines.map(r => ({ nom: path.basename(r), chemin: r })), reunions: c.reunions, bureau: c.racines.indexOf(BUREAU()), plateforme: process.platform }; });
+repondre('config', () => { const c = config(); return { destinations: c.destinations, applications: c.applications.map(a => ({ nom: a.nom, mots: a.mots })), racines: c.racines.map(r => ({ nom: path.basename(r), chemin: r })), reunions: c.reunions, bureau: BUREAU() ? c.racines.indexOf(BUREAU()) : -1, plateforme: process.platform }; });
 /* permettre le dossier Bureau (après la carte de la page) : ce dossier-là, et aucun autre ; les réglages gardent le reste */
 repondre('bureau:permettre', () => {
   config(); const b = BUREAU(); let c, st = null;
-  try { st = fs.statSync(b); } catch (e) { }
+  try { st = b ? fs.statSync(b) : null; } catch (e) { }
   if (!st || !st.isDirectory()) throw new Error('le dossier Bureau est introuvable sur ce poste');
   try { c = JSON.parse(fs.readFileSync(F_CONFIG(), 'utf8')); } catch (e) { c = null; }
   if (!c || typeof c !== 'object' || Array.isArray(c)) throw new Error('vos réglages (blue.json) sont illisibles ; corrigez-les, puis réessayez');

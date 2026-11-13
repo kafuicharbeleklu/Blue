@@ -1506,6 +1506,21 @@ while True:
       chk(/^Annuler/.test(offert || '') && revenu && /de Documents par type/.test(r) && !/accès à votre bureau/.test(r) && recus.length === avantR,
         '« Annuler » remet les six fichiers à leur place et retire les dossiers créés pour eux (pas celui qui existait) ; « range mes documents » : un dossier déjà permis se range sans autre carte ; rien n\'est parti vers l\'IA', { offert, revenu, r, bureau: fs.readdirSync(bur), envois: recus.length - avantR });
       await page.evaluate(() => { const n = [...document.querySelectorAll('#blueIle .blue-carte [data-non]')].pop(); if (n) n.click(); }); await attendre(400);
+      /* un poste dont le dossier Bureau ne se trouve pas : app.getPath('desktop') y lève (la machine Windows de la CI, le
+         13/11/2026 : la page ne recevait plus ses réglages, et Blue ne se montait plus dans le paquet). Blue répond quand
+         même, et « Permettre » dit que le dossier est introuvable */
+      await app.evaluate(({ app }) => { global.__bureauDit = process.env.BLUE_BUREAU_BUREAU; delete process.env.BLUE_BUREAU_BUREAU; global.__getPath = app.getPath; app.getPath = n => { if (n === 'desktop') throw new Error('Failed to get \'desktop\' path'); return global.__getPath.call(app, n); }; });
+      let sansBureau = {};
+      try {
+        sansBureau = await page.evaluate(async () => {
+          const x = {};
+          try { x.config = (await window.bureau.config()).bureau; } catch (e) { x.config = 'erreur : ' + String(e && e.message || e); }
+          try { await window.bureau.dossierBureau.permettre(); x.permettre = 'accepté'; } catch (e) { x.permettre = String(e && e.message || e); }
+          return x;
+        });
+      } finally { await app.evaluate(({ app }) => { app.getPath = global.__getPath; process.env.BLUE_BUREAU_BUREAU = global.__bureauDit; }); }
+      chk(sansBureau.config === -1 && /le dossier Bureau est introuvable sur ce poste/.test(sansBureau.permettre || ''),
+        'sur un poste sans dossier Bureau, Blue reçoit quand même ses réglages (il démarre), et « Permettre » dit que le dossier est introuvable', sansBureau);
       reglage();
     }
 
