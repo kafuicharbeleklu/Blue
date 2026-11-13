@@ -155,12 +155,15 @@
   .blue-onglet[aria-selected="true"]{color:var(--blue-feuille-texte)}
   .blue-onglet[aria-selected="true"]::after{content:"";position:absolute;left:18%;right:18%;bottom:-1px;height:3px;border-radius:3px 3px 0 0;background:currentColor}
   .blue-planche[hidden]{display:none}
-  .blue-planche{flex:1 1 auto;min-height:0;display:grid;grid-template-columns:repeat(3,minmax(0,1fr));align-content:start;gap:10px;padding:14px;overflow:auto}
+  .blue-planche{flex:1 1 auto;min-height:0;display:grid;grid-template-columns:repeat(4,minmax(0,1fr));align-content:start;gap:8px;padding:12px;overflow:auto}
   .blue-tuile{position:relative;aspect-ratio:1;display:grid;place-items:center;min-width:0;padding:0;border:2px solid transparent;border-radius:var(--blue-rayon-tuile);background:var(--blue-tuile);color:var(--blue-feuille-texte);font-family:inherit;cursor:pointer;transition:background var(--blue-d150),border-color var(--blue-d150),transform var(--blue-d150) var(--blue-courbe-accent)}
   .blue-tuile:hover{background:var(--blue-tuile-survol)}
   .blue-tuile:active{transform:scale(.96)}
   .blue-tuile[aria-pressed="true"]{background:var(--blue-tuile-choisie);border-color:var(--blue-tuile-bord)}
   .blue-tuile canvas{width:96%;height:auto;aspect-ratio:1}
+  /* un compagnon : sa vignette et son nom dessous */
+  .blue-compagnon{aspect-ratio:auto;align-content:start;gap:0;padding:2px 2px 8px;font-size:var(--blue-t12);font-weight:600;line-height:1}
+  .blue-compagnon canvas{width:86%}
   .blue-mot{align-content:center;gap:8px;padding:6px;font-size:var(--blue-t12);font-weight:600;line-height:1.2;text-align:center}
   .blue-mot svg{width:28px;height:28px;justify-self:center}
   .blue-mot span{max-width:100%;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}

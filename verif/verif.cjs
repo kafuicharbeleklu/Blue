@@ -1681,22 +1681,23 @@ const chk = (c, lb, d) => { if (c) { ok++; console.log('  ✔ ' + lb); } else { 
       const peint = c => { try { const d = c.getContext('2d').getImageData(0, 0, c.width, c.height).data; let n = 0; for (let k = 3; k < d.length; k += 4) if (d[k] > 200) n++; return n; } catch (e) { return -1; } };
       /* l'onglet « Voix » dépend des voix du poste (vérifié plus bas, D8) */
       const onglets = [...document.querySelectorAll('#blueIle .blue-regl [role="tab"]')].filter(o => o.dataset.onglet !== 'voix');
-      const choisie = document.querySelector('#blueIle .blue-tuile[data-regle="couleur"][aria-pressed="true"]'), autre = document.querySelector('#blueIle .blue-tuile[data-regle="couleur"][aria-pressed="false"]');
+      const choisie = document.querySelector('#blueIle .blue-tuile[data-compagnon][aria-pressed="true"]'), autre = document.querySelector('#blueIle .blue-tuile[data-compagnon][aria-pressed="false"]');
       const histo = [...document.querySelectorAll('#blueIle .blue-histo button')];
       return { bouton: true, vue: i.view, onglets: onglets.map(o => o.dataset.onglet), icones: onglets.length > 0 && onglets.every(o => o.querySelector('svg') && o.getAttribute('aria-label')), choisi: onglets.filter(o => o.getAttribute('aria-selected') === 'true').map(o => o.dataset.onglet).join(),
         planches: [...document.querySelectorAll('#blueIle .blue-planche')].filter(p => getComputedStyle(p).display !== 'none').map(p => p.dataset.planche).join(),
         presses: [...document.querySelectorAll('#blueIle [data-regle]:not([data-regle="voix"])[aria-pressed="true"]')].map(x => x.dataset.val), retires: ['taille', 'forme', 'yeux', 'adresse', 'langue', 'sons'].filter(k => document.querySelector('#blueIle .blue-regl [data-regle="' + k + '"]')),
         /* quatre couleurs, dans le même ordre sur les deux planches, et le noir pour les pétales (le propriétaire, 31/10/2026) */
         tons: ['couleur', 'petales'].map(k => [...document.querySelectorAll('#blueIle .blue-tuile[data-regle="' + k + '"]')].map(x => x.dataset.val).join()).join('|'),
+        compagnons: [...document.querySelectorAll('#blueIle [data-compagnon]')].map(x => x.dataset.compagnon).join() + '|' + [...document.querySelectorAll('#blueIle [data-compagnon][aria-pressed="true"]')].map(x => x.dataset.compagnon).join(),
         vignettes: toiles().map(peint), bord: choisie && autre ? { choisie: getComputedStyle(choisie).borderTopColor, autre: getComputedStyle(autre).borderTopColor } : null,
         studio: (() => { const st = document.querySelector('#blueIle .blue-studio'), bot = document.querySelector('#blueIle .blue-bot'); if (!st || !bot) return null; const S = st.getBoundingClientRect(), B = bot.getBoundingClientRect(); return { dedans: B.left + B.width / 2 > S.left && B.left + B.width / 2 < S.right && B.top + B.height / 2 > S.top && B.top + B.height / 2 < S.bottom, fond: getComputedStyle(st).backgroundImage !== 'none' }; })(),
         histo: histo.map(x => x.disabled).join(),
         /* « Par défaut » en bas du panneau, sous les choix (le propriétaire, 31/10/2026 : « le bouton par défaut en bas ») */
         bas: (() => { const p = document.querySelector('#blueIle .blue-regl'), n = document.querySelector('#blueIle [data-act="parDefaut"]'), l = document.querySelector('#blueIle .blue-planche:not([hidden])'); if (!p || !n || !l) return null; const P = p.getBoundingClientRect(), N = n.getBoundingClientRect(), L = l.getBoundingClientRect(); return { fond: Math.round(P.bottom - N.bottom), sous: N.top >= L.bottom - 1 }; })() };
     });
-    chk(menu.bouton && menu.vue === 'reglages' && menu.onglets.join() === 'couleur,petales,annonce' && menu.icones && menu.choisi === 'couleur' && menu.planches === 'couleur' && menu.presses.join() === 'bleu,jaune,carillon' && menu.tons === 'bleu,jaune,rouge,vert|bleu,jaune,rouge,vert,noir' && !menu.retires.length
-      && menu.vignettes.length === 9 && menu.vignettes.every(n => n > 400) && menu.bord && menu.bord.choisie !== menu.bord.autre && menu.studio && menu.studio.dedans && menu.studio.fond && menu.histo === 'true,true' && menu.bas && menu.bas.fond >= 0 && menu.bas.fond <= 16 && menu.bas.sous,
-      'le bouton « Personnaliser » ouvre ses choix à la manière de Bitmoji : un onglet à icône par choix (couleur, pétales, annonce ; ni taille, ni forme, ni yeux, ni vous ou tu, ni langue), une grille de vignettes où Blue se voit dans chaque couleur (bleu, jaune, rouge, vert, et le noir pour les pétales), la choisie cerclée, Blue en grand sur son fond de studio, et « Par défaut » en bas du panneau', menu);
+    chk(menu.bouton && menu.vue === 'reglages' && menu.onglets.join() === 'compagnon,couleur,tete,petales,effet,annonce' && menu.icones && menu.choisi === 'compagnon' && menu.planches === 'compagnon' && menu.presses.join() === 'bleu,petales,jaune,aucun,carillon' && menu.compagnons === 'aqua,nova,flora,sol,frost,shadow,bloom,pixel|aqua' && menu.tons === 'bleu,jaune,rouge,vert,orange,violet,rose,glace,nuit|bleu,jaune,rouge,vert,rose,violet,ciel,noir' && !menu.retires.length
+      && menu.vignettes.length === 37 && menu.vignettes.every(n => n > 400) && menu.bord && menu.bord.choisie !== menu.bord.autre && menu.studio && menu.studio.dedans && menu.studio.fond && menu.histo === 'true,true' && menu.bas && menu.bas.fond >= 0 && menu.bas.fond <= 16 && menu.bas.sous,
+      'le bouton « Personnaliser » ouvre ses choix à la manière de Bitmoji : un onglet à icône par choix (ses huit compagnons d\'abord, puis sa couleur, ce qui pousse sur sa tête et sa couleur, ce qui scintille sur sa peau, l\'annonce ; ni taille, ni yeux, ni vous ou tu, ni langue), une grille de vignettes où Blue se voit dans chaque choix, la choisie cerclée, Blue en grand sur son fond de studio, et « Par défaut » en bas du panneau', menu);
     /* les onglets changent de planche, à la souris et au clavier ; « revenir » et « refaire » rejouent les choix faits depuis l'ouverture du menu */
     const menuGestes = await perso.evaluate(() => {
       const q = s => document.querySelector('#blueIle ' + s), reg = () => window.blue.reglages(), vue = () => [...document.querySelectorAll('#blueIle .blue-planche')].filter(p => getComputedStyle(p).display !== 'none').map(p => p.dataset.planche).join();
@@ -1710,10 +1711,10 @@ const chk = (c, lb, d) => { if (c) { ok++; console.log('  ✔ ' + lb); } else { 
       q('[data-act="reglPrec"]').click(); out.prec2 = reg().couleur + ',' + reg().petales + ' ' + histo();
       q('[data-act="reglSuiv"]').click(); out.suiv = reg().couleur + ',' + reg().petales + ' ' + histo();
       q('[data-act="parDefaut"]').click(); out.defaut = reg().couleur + ',' + reg().petales + ' ' + histo();
-      out.presses = [...document.querySelectorAll('#blueIle .blue-tuile[aria-pressed="true"]:not([data-regle="voix"])')].map(x => x.dataset.val).join();
+      out.presses = [...document.querySelectorAll('#blueIle .blue-tuile[data-regle][aria-pressed="true"]:not([data-regle="voix"])')].map(x => x.dataset.val).join();
       return out;
     }).catch(e => ({ erreur: String(e && e.message).slice(0, 160) }));
-    chk(menuGestes.petales === 'petales' && menuGestes.fleche === 'annonce:annonce' && menuGestes.retour === 'couleur' && menuGestes.rouge === 'rouge false,true' && menuGestes.noir === 'noir' && menuGestes.prec1 === 'rouge,jaune false,false' && menuGestes.prec2 === 'bleu,jaune true,false' && menuGestes.suiv === 'rouge,jaune false,false' && menuGestes.defaut === 'bleu,jaune false,true' && menuGestes.presses === 'bleu,jaune,carillon',
+    chk(menuGestes.petales === 'petales' && menuGestes.fleche === 'effet:effet' && menuGestes.retour === 'couleur' && menuGestes.rouge === 'rouge false,true' && menuGestes.noir === 'noir' && menuGestes.prec1 === 'rouge,jaune false,false' && menuGestes.prec2 === 'bleu,jaune true,false' && menuGestes.suiv === 'rouge,jaune false,false' && menuGestes.defaut === 'bleu,jaune false,true' && menuGestes.presses === 'bleu,petales,jaune,aucun,carillon',
       'les onglets changent de planche (au clic, aux flèches du clavier) ; « revenir » et « refaire » rejouent les choix faits dans le menu, un nouveau choix efface ce qui était à refaire', menuGestes);
     /* dessiné grand, d'un coup, dans une pose figée (ni clignement, ni rebond, ni souffle, ni nageoire qui bat) :
        chaque mesure ne diffère que par le choix (un clignement attrapé pendant une mesure faussait la forme des yeux) */
@@ -1778,11 +1779,79 @@ const chk = (c, lb, d) => { if (c) { ok++; console.log('  ✔ ' + lb); } else { 
        transparent ou d'une huile » : leur voile et leurs reflets étaient pâles, délavés (une saturation de 0,13 à 0,15) ; ils sont
        d'une teinte franche, qui glisse vers le citron, le corail, le vert tendre (0,17 à 0,20) */
     chk(['jaune', 'rouge', 'vert'].every(c => familles[c] && familles[c].voile >= .165), 'le bon teint : le voile et les reflets du jaune, du rouge et du vert sont d\'une couleur franche, plus délavés', { jaune: familles.jaune && familles.jaune.voile, rouge: familles.rouge && familles.rouge.voile, vert: familles.vert && familles.vert.voile });
+    /* ce qui pousse sur sa tête (13/11/2026). Le propriétaire a écarté chapeaux et lunettes et montré ses planches : à la
+       place de ses pétales, dans leur couleur, un bouton de fleur, des feuilles (avec ou sans petite fleur corail), une
+       étoile, des rayons de soleil, une crête, un flocon, une couronne. Dessiné grand, figé : les pixels de la couleur
+       des pétales (ici le vert, sur le Blue bleu) au-dessus de sa tête, et dans son disque */
+    const pousses = await perso.evaluate(() => {
+      const lin = c => (c /= 255) <= .04045 ? c / 12.92 : Math.pow((c + .055) / 1.055, 2.4);
+      const lab = (r, g, b) => { r = lin(r); g = lin(g); b = lin(b); const l = Math.cbrt(.4122214708 * r + .5363325363 * g + .0514459929 * b), m = Math.cbrt(.2119034982 * r + .6806995451 * g + .1073969566 * b), s = Math.cbrt(.0883024619 * r + .2817188376 * g + .6299787005 * b); return [.2104542553 * l + .793617785 * m - .0040720468 * s, 1.9779984951 * l - 2.428592205 * m + .4505937099 * s, .0259040371 * l + .7827717662 * m - .808675766 * s]; };
+      const e = window.blue.ile.engine;
+      const dessin = pose => { const vrai = performance.now, h = vrai.call(performance); performance.now = () => h;
+        try { e.tw = {}; Object.assign(e, { lookX: 0, lookY: 0, yaw: 0, pitch: 0, iris: { x: 0, y: 0 }, micro: { x: 0, y: 0 }, ox: 0, oy: 0, tilt: 0, tiltW: 0, sx: 1, sy: 1, es: 1, open: 1, paupiere: 1, respire: 0, flotte: 0, physX: 0, physY: 0, mache: 0, phaseV: 0, ideeT0: null, petalesT0: null }); if (e.soft) e.soft.x = e.soft.y = 0; e.petale = { a: pose || 0, y: 0, f: 0 }; e.c.style.width = '348px'; e.c.style.height = '340px'; e.size = 300; e.draw(); } finally { performance.now = vrai; }
+        return { d: e.c.getContext('2d').getImageData(0, 0, e.c.width, e.c.height).data, W: e.c.width, H: e.c.height, z: e.c.width / 348 }; };
+      /* les pixels d'une famille de teinte, hors de sa tête (au-dessus de son centre) et dans son disque (le disque de l'image : son centre, son rayon) */
+      const compte = (im, lo, hi) => { const k = 90 * 2.28 / 610 * im.z, cx = im.W / 2 + 6.3 * k, cy = (340 / 2 + 20) * im.z - 14.7 * k, r = 308.7 * k; let dehors = 0, dedans = 0, x0 = im.W, x1 = 0, sx = 0, pointe = null;
+        for (let y = 0; y < cy; y++) for (let x = 0; x < im.W; x++) { const o = (y * im.W + x) * 4; if (im.d[o + 3] < 200) continue; const c = lab(im.d[o], im.d[o + 1], im.d[o + 2]), C = Math.hypot(c[1], c[2]); if (C < .09) continue; const t = (Math.atan2(c[2], c[1]) * 180 / Math.PI + 360) % 360; if (t < lo || t > hi) continue;
+          if (pointe === null) pointe = x; if (Math.hypot(x - cx, y - cy) < r * .97) dedans++; else { dehors++; sx += x; if (x < x0) x0 = x; if (x > x1) x1 = x; } }
+        return { dehors, dedans, large: Math.max(0, x1 - x0), cx: dehors ? Math.round(sx / dehors) : 0, pointe: pointe === null ? 0 : pointe }; };
+      const out = { refus: [], formes: {} };
+      for (const f of ['petales', 'bouton', 'feuilles', 'fleur', 'etoile', 'soleil', 'crete', 'flocon', 'couronne']) {
+        const r = window.blue.regler({ couleur: 'bleu', tete: f, petales: 'vert', effet: 'aucun' }); if (!r || r.tete !== f) { out.refus.push(f); continue; }
+        const im = dessin(), v = compte(im, 122, 172); out.formes[f] = [v.dehors, v.dedans, v.large];
+        if (f === 'fleur' || f === 'feuilles') out[f + 'Corail'] = (() => { const c = compte(im, 12, 42); return c.dehors + c.dedans; })();
+      }
+      /* l'humeur : fier, les feuilles se dressent d'un côté ; triste, de l'autre ; les rayons s'allongent ou se tassent */
+      if (!out.refus.length) {
+        window.blue.regler({ tete: 'feuilles' }); out.humeur = [compte(dessin(.24), 122, 172).pointe, compte(dessin(-.26), 122, 172).pointe];
+        window.blue.regler({ tete: 'soleil' }); out.rayons = [compte(dessin(.24), 122, 172).dehors, compte(dessin(-.26), 122, 172).dehors];
+        /* ce qui scintille sur sa peau : des points clairs dans son disque (paillettes), des carrés cyan (pixels) */
+        const clairs = () => { const im = dessin(), k = 90 * 2.28 / 610 * im.z, cx = im.W / 2 + 6.3 * k, cy = (340 / 2 + 20) * im.z - 14.7 * k, r = 308.7 * k; let blancs = 0, cyans = 0;
+          for (let y = 0; y < im.H; y++) for (let x = 0; x < im.W; x++) { const o = (y * im.W + x) * 4; if (im.d[o + 3] < 200) continue; const q = Math.hypot(x - cx, y - cy) / r; if (q > .95 || (q < .62 && y > cy - r * .45)) continue; const c = lab(im.d[o], im.d[o + 1], im.d[o + 2]), C = Math.hypot(c[1], c[2]), t = (Math.atan2(c[2], c[1]) * 180 / Math.PI + 360) % 360; if (c[0] > .5 && C < .1) blancs++; if (c[0] > .38 && C > .05 && t > 195 && t < 250) cyans++; }
+          return [blancs, cyans]; };
+        window.blue.regler({ couleur: 'nuit', tete: 'petales', petales: 'jaune', effet: 'aucun' }); const sans = clairs();
+        window.blue.regler({ effet: 'etoiles' }); const paillettes = clairs(); window.blue.regler({ effet: 'pixels' }); const pixels = clairs();
+        out.effets = { sans, paillettes, pixels };
+      }
+      window.blue.regler({ couleur: 'vert', tete: 'petales', petales: 'jaune', effet: 'aucun' });
+      return out;
+    }).catch(e => ({ erreur: String(e && e.message).slice(0, 200), refus: ['?'], formes: {} }));
+    {
+      const F = pousses.formes, noms = Object.keys(F), signatures = new Set(noms.map(n => Math.round(F[n][0] / 400) + ':' + Math.round(F[n][2] / 12)));
+      chk(!pousses.refus.length && noms.length === 9 && noms.every(n => F[n][0] > 1500) && signatures.size >= 8
+        && ['bouton', 'feuilles', 'fleur', 'crete', 'flocon', 'soleil'].every(n => F[n][1] < 30) && F.etoile[1] > 120
+        && pousses.fleurCorail > 600 && pousses.feuillesCorail < 60,
+        'neuf formes poussent sur sa tête à la place de ses pétales, dans leur couleur (ses pétales, bouton de fleur, feuilles, feuilles et fleur, étoile, rayons de soleil, crête, flocon, couronne) : chacune son dessin ; le bouton, les feuilles, la crête, le flocon et les rayons sortent de derrière sa tête, l\'étoile passe devant ; la petite fleur corail n\'accompagne que « feuilles et fleur »', pousses);
+      chk(pousses.humeur && Math.abs(pousses.humeur[0] - pousses.humeur[1]) > 20 && pousses.rayons && pousses.rayons[0] > pousses.rayons[1] * 1.25,
+        'ce qui pousse sur sa tête dit son humeur comme ses pétales : fier, les feuilles penchent d\'un côté et les rayons s\'allongent ; triste, de l\'autre, et ils se tassent', { humeur: pousses.humeur, rayons: pousses.rayons });
+      const E = pousses.effets;
+      chk(E && E.paillettes[0] > E.sans[0] + 100 && E.paillettes[1] < E.sans[1] + 60 && E.pixels[1] > E.sans[1] + 90 && E.pixels[0] + E.pixels[1] > E.sans[0] + E.sans[1] + 300,
+        'ce qui scintille sur sa peau : des paillettes claires semées sur son corps, ou des pixels cyan sur son pourtour, loin de son visage', E);
+    }
+    /* ses huit compagnons (le catalogue du propriétaire, 13/11/2026) : un clic règle sa couleur, ce qui pousse sur sa tête,
+       sa couleur et ce qui scintille sur sa peau ; la vignette du compagnon du moment est cerclée, « revenir » défait le
+       choix d'un coup, et l'hôte peut le demander par son nom */
+    const compagnons = await perso.evaluate(() => {
+      const q = s => document.querySelector('#blueIle ' + s), reg = () => { const r = window.blue.reglages(); return [r.couleur, r.tete, r.petales, r.effet].join(); }, presse = () => [...document.querySelectorAll('#blueIle [data-compagnon][aria-pressed="true"]')].map(x => x.dataset.compagnon).join();
+      const out = { clics: {} };
+      if (window.blue.ile.view !== 'reglages') q('[data-r="reglages"]').click();
+      for (const n of ['nova', 'flora', 'sol', 'frost', 'shadow', 'bloom', 'pixel', 'aqua']) { q('[data-compagnon="' + n + '"]').click(); out.clics[n] = reg() + ' ' + presse(); }
+      q('[data-compagnon="sol"]').click(); q('[data-act="reglPrec"]').click(); out.revenu = reg() + ' ' + presse();
+      q('[data-regle="couleur"][data-val="rouge"]').click(); out.ajuste = reg() + ' [' + presse() + ']';
+      out.api = (() => { const r = window.blue.regler({ compagnon: 'frost' }); return [r.couleur, r.tete, r.petales, r.effet].join(); })();
+      out.noms = [...document.querySelectorAll('#blueIle [data-compagnon] span')].map(x => x.textContent).join();
+      window.blue.regler({ couleur: 'vert', tete: 'petales', petales: 'jaune', effet: 'aucun' });
+      return out;
+    }).catch(e => ({ erreur: String(e && e.message).slice(0, 200), clics: {} }));
+    chk(compagnons.clics.nova === 'violet,etoile,rose,etoiles nova' && compagnons.clics.flora === 'vert,fleur,vert,aucun flora' && compagnons.clics.sol === 'orange,soleil,jaune,aucun sol' && compagnons.clics.frost === 'glace,flocon,ciel,aucun frost'
+      && compagnons.clics.shadow === 'nuit,crete,violet,etoiles shadow' && compagnons.clics.bloom === 'rose,bouton,rose,aucun bloom' && compagnons.clics.pixel === 'bleu,couronne,jaune,pixels pixel' && compagnons.clics.aqua === 'bleu,petales,jaune,aucun aqua'
+      && compagnons.revenu === 'bleu,petales,jaune,aucun aqua' && compagnons.ajuste === 'rouge,petales,jaune,aucun []' && compagnons.api === 'glace,flocon,ciel,aucun' && compagnons.noms === 'Aqua,Nova,Flora,Sol,Frost,Shadow,Bloom,Pixel',
+      'ses huit compagnons (Aqua, Nova, Flora, Sol, Frost, Shadow, Bloom, Pixel) : un clic règle les quatre réglages et cercle sa vignette ; « revenir » défait le choix d\'un coup ; un réglage changé à la main ne cercle plus de compagnon ; l\'hôte le demande par son nom', compagnons);
     await choisir('petales', 'noir');
     /* le choix reste sur le poste : après un rechargement, il est là, et le menu le montre */
     await perso.reload({ waitUntil: 'load' }); await perso.evaluate(() => { window.blue.etats.pinned = true; window.blue.ouvrir(); }); await perso.waitForTimeout(400);
     const garde = await perso.evaluate(() => ({ reg: window.blue.reglages ? window.blue.reglages() : null, presses: [...document.querySelectorAll('#blueIle [data-regle]:not([data-regle="voix"])[aria-pressed="true"]')].map(x => x.dataset.val) }));
-    chk(garde.reg && garde.reg.couleur === 'vert' && garde.reg.petales === 'noir' && garde.presses.join() === 'vert,noir,carillon', 'le choix reste sur le poste : rechargé, Blue le garde et le menu le montre', garde);
+    chk(garde.reg && garde.reg.couleur === 'vert' && garde.reg.petales === 'noir' && garde.presses.join() === 'vert,petales,noir,aucun,carillon', 'le choix reste sur le poste : rechargé, Blue le garde et le menu le montre', garde);
     /* « Par défaut » rend le Blue de l'image ; l'hôte peut fermer le menu, ou fixer une valeur */
     const hote = await perso.evaluate(() => {
       const b = document.querySelector('#blueIle [data-act="parDefaut"]'); if (b) b.click(); const defaut = window.blue.reglages ? window.blue.reglages() : null;
@@ -1790,10 +1859,10 @@ const chk = (c, lb, d) => { if (c) { ok++; console.log('  ✔ ' + lb); } else { 
       window.blue.detruire(); window.blue = Blue.monter({ cle: 'essai.d3a', assets: '../assets/', coucou: false, personnaliser: false });
       const ferme = { bouton: !!document.querySelector('#blueIle [data-r="reglages"]'), son: !!document.querySelector('#blueIle [data-r="son"]'), reg: window.blue.reglages ? window.blue.reglages() : null, refuse: window.blue.regler ? window.blue.regler({ couleur: 'vert' }).couleur : null };
       window.blue.detruire(); window.blue = Blue.monter({ cle: 'essai.d3b', assets: '../assets/', coucou: false, personnaliser: { couleur: 'rouge' } });
-      const fixe = { bouton: !!document.querySelector('#blueIle [data-r="reglages"]'), ligne: !!document.querySelector('#blueIle [data-regle="couleur"]'), reg: window.blue.reglages ? window.blue.reglages() : null, refuse: window.blue.regler ? window.blue.regler({ couleur: 'vert', petales: 'noir' }) : null };
+      const fixe = { bouton: !!document.querySelector('#blueIle [data-r="reglages"]'), ligne: !!document.querySelector('#blueIle [data-regle="couleur"]'), compagnons: !!document.querySelector('#blueIle [data-compagnon]'), reg: window.blue.reglages ? window.blue.reglages() : null, refuse: window.blue.regler ? window.blue.regler({ couleur: 'vert', petales: 'noir' }) : null };
       return { defaut, ferme, fixe };
     });
-    chk(hote.defaut && hote.defaut.couleur === 'bleu' && hote.defaut.petales === 'jaune' && !hote.ferme.bouton && !hote.ferme.son && hote.ferme.reg && hote.ferme.reg.couleur === 'bleu' && hote.ferme.refuse === 'bleu' && hote.fixe.bouton && !hote.fixe.ligne && hote.fixe.reg.couleur === 'rouge' && hote.fixe.refuse && hote.fixe.refuse.couleur === 'rouge' && hote.fixe.refuse.petales === 'noir', '« Par défaut » rend le Blue de l\'image ; l\'hôte ferme le menu (personnaliser: false) ou fixe une valeur, que rien ne change', hote);
+    chk(hote.defaut && hote.defaut.couleur === 'bleu' && hote.defaut.petales === 'jaune' && !hote.ferme.bouton && !hote.ferme.son && hote.ferme.reg && hote.ferme.reg.couleur === 'bleu' && hote.ferme.refuse === 'bleu' && hote.fixe.bouton && !hote.fixe.ligne && !hote.fixe.compagnons && hote.fixe.reg.couleur === 'rouge' && hote.fixe.refuse && hote.fixe.refuse.couleur === 'rouge' && hote.fixe.refuse.petales === 'noir', '« Par défaut » rend le Blue de l\'image ; l\'hôte ferme le menu (personnaliser: false) ou fixe une valeur, que rien ne change', hote);
     await perso.context().close();
 
     console.log('═══ LES SONS ET L\'ACCESSOIRE DE SAISON (D4)');

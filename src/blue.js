@@ -149,8 +149,11 @@
     sonLourd: 'Ce fichier est trop lourd (400 Ko au plus).',
     sonInvalide: 'Ce fichier n\'est pas un son.',
     reglage: {
-      couleur: 'Couleur', petales: 'Pétales', sons: 'Sons', annonce: 'Annonce', accessoire: 'Accessoire',
-      bleu: 'Bleu', jaune: 'Jaune', rouge: 'Rouge', vert: 'Vert', noir: 'Noir',
+      compagnon: 'Compagnons', couleur: 'Couleur', tete: 'Sur sa tête', petales: 'Couleur de ce qui pousse sur sa tête', effet: 'Sur sa peau', sons: 'Sons', annonce: 'Annonce', accessoire: 'Accessoire',
+      bleu: 'Bleu', jaune: 'Jaune', rouge: 'Rouge', vert: 'Vert', noir: 'Noir', orange: 'Orange', violet: 'Violet', rose: 'Rose', glace: 'Glace', nuit: 'Nuit', ciel: 'Ciel',
+      sesPetales: 'Ses pétales', bouton: 'Bouton de fleur', feuilles: 'Feuilles', fleur: 'Feuilles et fleur', etoile: 'Étoile', soleil: 'Rayons de soleil', crete: 'Crête', flocon: 'Flocon', couronne: 'Couronne',
+      aucun: 'Rien', etoiles: 'Paillettes', pixels: 'Pixels',
+      aqua: 'Aqua', nova: 'Nova', flora: 'Flora', sol: 'Sol', frost: 'Frost', shadow: 'Shadow', bloom: 'Bloom', pixel: 'Pixel',
       coupes: 'Coupés', actives: 'Activés', carillon: 'Carillon', fichier: 'Mon fichier…', porte: 'Porté', enleve: 'Enlevé',
       voix: 'Voix', muette: 'Muette', haute: 'À voix haute'
     }
@@ -373,7 +376,7 @@
     if (G) {
       try { const id = x.getImageData(0, 0, w, h), px = id.data, t = table(G); for (let i = 0; i < px.length; i += 4) if (px[i + 3]) recolore(px, i, t); x.putImageData(id, 0, 0); }
       /* des images d'une autre origine, sans CORS, ne se lisent pas : le filtre du canevas, là où il existe, s'en approche */
-      catch (e) { if ('filter' in x) { x.clearRect(0, 0, w, h); x.filter = G.filtre; pose(); x.filter = 'none'; } }
+      catch (e) { if ('filter' in x) { x.clearRect(0, 0, w, h); x.filter = G.filtre || 'none'; pose(); x.filter = 'none'; } }
     }
     return c;
   }
@@ -453,21 +456,37 @@
       jaune: { ref: REF_CORPS, filtre: 'sepia(1) saturate(3.3) hue-rotate(-6deg) brightness(2.8) contrast(.9)', pts: [[.2, .55, .13, 58], [.3, .68, .16, 66], [.38, .78, .175, 76], [.45, .84, .18, 84], [.55, .875, .185, 92], [.68, .9, .185, 98], [.8, .935, .15, 102], [.9, .97, .08, 104], [1, 1, 0, 104]] },
       rouge: { ref: REF_CORPS, filtre: 'saturate(1.33) hue-rotate(143deg) brightness(1.09) contrast(.96)', pts: [[.2, .32, .12, 20], [.3, .42, .165, 23], [.38, .5, .195, 25], [.45, .57, .215, 27], [.55, .64, .22, 30], [.68, .7, .2, 36], [.8, .78, .16, 42], [.9, .88, .09, 45], [1, 1, 0, 45]] },
       vert: { ref: REF_CORPS, filtre: 'sepia(.25) saturate(1.85) hue-rotate(-91deg) brightness(1.4) contrast(.71)', pts: [[.2, .36, .09, 155], [.3, .46, .125, 152], [.38, .55, .155, 149], [.45, .62, .175, 146], [.55, .7, .19, 143], [.68, .78, .2, 138], [.8, .85, .18, 132], [.9, .92, .1, 128], [1, 1, 0, 128]] }
+      ,
+      /* d'après les planches du propriétaire (13/11/2026) : ses compagnons Sol, Nova, Bloom, Frost et Shadow */
+      orange: { ref: REF_CORPS, pts: [[.2, .42, .12, 38], [.3, .52, .16, 42], [.38, .6, .185, 46], [.45, .67, .195, 50], [.55, .73, .19, 56], [.68, .8, .175, 66], [.8, .87, .155, 80], [.9, .93, .09, 90], [1, 1, 0, 90]] },
+      violet: { ref: REF_CORPS, pts: [[.2, .3, .13, 298], [.3, .38, .17, 299], [.38, .45, .2, 300], [.45, .52, .215, 302], [.55, .6, .21, 304], [.68, .7, .19, 308], [.8, .79, .15, 314], [.9, .89, .08, 318], [1, 1, 0, 318]] },
+      rose: { ref: REF_CORPS, pts: [[.2, .44, .13, 352], [.3, .54, .17, 354], [.38, .62, .195, 356], [.45, .68, .205, 358], [.55, .74, .19, 360], [.68, .8, .16, 363], [.8, .86, .12, 366], [.9, .93, .06, 368], [1, 1, 0, 368]] },
+      glace: { ref: REF_CORPS, pts: [[.2, .52, .1, 246], [.3, .62, .115, 243], [.38, .7, .12, 239], [.45, .76, .12, 235], [.55, .82, .11, 231], [.68, .88, .09, 226], [.8, .93, .065, 221], [.9, .97, .035, 218], [1, 1, 0, 218]] },
+      nuit: { ref: REF_CORPS, pts: [[.2, .13, .05, 270], [.3, .18, .07, 270], [.38, .23, .09, 271], [.45, .29, .105, 272], [.55, .38, .125, 275], [.68, .5, .15, 280], [.8, .63, .14, 286], [.9, .8, .08, 288], [1, 1, 0, 288]] }
     },
     petales: {
+      rose: { ref: REF_PETALES, pts: [[.5, .5, .14, 352], [.7, .62, .185, 355], [.83, .72, .195, 358], [.87, .76, .185, 360], [.92, .82, .15, 362], [.96, .9, .09, 364], [1, 1, 0, 364]] },
+      violet: { ref: REF_PETALES, pts: [[.5, .36, .15, 290], [.7, .48, .2, 293], [.83, .58, .215, 296], [.87, .63, .205, 298], [.92, .71, .17, 302], [.96, .83, .1, 306], [1, 1, 0, 306]] },
+      ciel: { ref: REF_PETALES, pts: [[.5, .5, .1, 236], [.7, .64, .125, 230], [.83, .75, .13, 224], [.87, .79, .125, 221], [.92, .85, .1, 218], [.96, .92, .06, 216], [1, 1, 0, 216]] },
       bleu: { ref: REF_PETALES, filtre: 'saturate(1.58) hue-rotate(179deg) brightness(.73) contrast(1.6)', pts: [[.5, .38, .14, 264], [.7, .52, .18, 262], [.83, .62, .19, 258], [.87, .67, .185, 255], [.92, .74, .16, 250], [.96, .84, .1, 240], [1, 1, 0, 240]] },
       rouge: { ref: REF_PETALES, filtre: 'sepia(.18) saturate(2.64) hue-rotate(-60deg) brightness(.71) contrast(1.6)', pts: [[.5, .35, .13, 22], [.7, .48, .18, 24], [.83, .57, .2, 26], [.87, .61, .21, 27], [.92, .68, .19, 29], [.96, .78, .12, 30], [1, 1, 0, 30]] },
-      vert: { ref: REF_PETALES, filtre: 'sepia(.9) saturate(3.48) hue-rotate(60deg) brightness(.75) contrast(.84)', pts: [[.5, .4, .1, 155], [.7, .52, .14, 150], [.83, .63, .17, 147], [.87, .68, .185, 146], [.92, .75, .17, 145], [.96, .84, .12, 145], [1, 1, 0, 145]] },
+      vert: { ref: REF_PETALES, filtre: 'sepia(.9) saturate(3.48) hue-rotate(60deg) brightness(.75) contrast(.84)', pts: [[.5, .42, .11, 152], [.7, .54, .16, 148], [.83, .66, .2, 143], [.87, .71, .215, 140], [.92, .78, .21, 137], [.96, .86, .17, 134], [1, 1, 0, 134]] },
       /* le noir (le propriétaire, 31/10/2026 : « ajoute le noir pour le pétale ») : un noir d'encre, un peu froid, au
          reflet satiné, pour qu'on voie encore la forme des pétales sur le fond sombre de l'île */
       noir: { ref: REF_PETALES, filtre: 'sepia(.2) saturate(.19) hue-rotate(180deg) brightness(.24) contrast(1.14)', pts: [[.5, .14, .01, 265], [.7, .18, .012, 265], [.83, .23, .014, 265], [.87, .27, .015, 265], [.92, .36, .015, 262], [.96, .5, .012, 260], [1, .75, 0, 260]] }
     }
   };
+  /* chaque gamme des pétales porte son nom : la clé des pousses peintes (`POUSSES`) */
+  Object.keys(GAMMES.petales).forEach(n => { GAMMES.petales[n].nom = n; });
   const CHOIX = {
     /* quatre couleurs, dans le même ordre sur les deux lignes (le propriétaire, 31/10/2026 : « pas besoin de tant de couleur »),
        et le noir pour les pétales */
-    couleur: { bleu: 0, jaune: GAMMES.corps.jaune, rouge: GAMMES.corps.rouge, vert: GAMMES.corps.vert },
-    petales: { bleu: GAMMES.petales.bleu, jaune: 0, rouge: GAMMES.petales.rouge, vert: GAMMES.petales.vert, noir: GAMMES.petales.noir },
+    couleur: { bleu: 0, jaune: GAMMES.corps.jaune, rouge: GAMMES.corps.rouge, vert: GAMMES.corps.vert, orange: GAMMES.corps.orange, violet: GAMMES.corps.violet, rose: GAMMES.corps.rose, glace: GAMMES.corps.glace, nuit: GAMMES.corps.nuit },
+    /* ce qui pousse sur sa tête à la place de ses pétales, et sa couleur (`petales`, le nom d'origine du réglage) */
+    tete: { petales: 0, bouton: 1, feuilles: 1, fleur: 1, etoile: 1, soleil: 1, crete: 1, flocon: 1, couronne: 1 },
+    petales: { bleu: GAMMES.petales.bleu, jaune: 0, rouge: GAMMES.petales.rouge, vert: GAMMES.petales.vert, rose: GAMMES.petales.rose, violet: GAMMES.petales.violet, ciel: GAMMES.petales.ciel, noir: GAMMES.petales.noir },
+    /* ce qui scintille sur sa peau */
+    effet: { aucun: 0, etoiles: 1, pixels: 1 },
     /* D4 : les sons, coupés par défaut ; le son des annonces (son carillon, ou
        un fichier de la personne) ; l'accessoire de la saison, s'il y en a un */
     sons: { coupes: 0, actives: 1 },
@@ -477,17 +496,25 @@
     accessoire: { porte: 1, enleve: 0 }
   };
   /* les réglages qui se voient sur lui : leurs vignettes le montrent dans chaque choix */
-  const PASTILLES = { couleur: true, petales: true };
+  const PASTILLES = { couleur: true, tete: true, petales: true, effet: true };
   const PERSO = C.personnaliser !== false, FIXE = PERSO && C.personnaliser && typeof C.personnaliser === 'object' ? C.personnaliser : {};
   const choixPermis = (k, v) => !!CHOIX[k] && typeof v === 'string' && Object.prototype.hasOwnProperty.call(CHOIX[k], v);
-  const REG_DEFAUT = { couleur: 'bleu', petales: 'jaune', sons: 'coupes', annonce: 'carillon', voix: 'muette', accessoire: 'porte' }, REG = Object.assign({}, REG_DEFAUT);
+  const REG_DEFAUT = { couleur: 'bleu', tete: 'petales', petales: 'jaune', effet: 'aucun', sons: 'coupes', annonce: 'carillon', voix: 'muette', accessoire: 'porte' }, REG = Object.assign({}, REG_DEFAUT);
   if (PERSO) { let m = null; try { m = JSON.parse(localStorage.getItem(cle('reglages')) || 'null'); } catch (e) { } if (m) for (const k in REG) if (choixPermis(k, m[k])) REG[k] = m[k]; }
   for (const k in REG) if (choixPermis(k, FIXE[k])) REG[k] = FIXE[k];
   /* ce que la personne peut encore choisir : ni menu fermé, ni valeur fixée par l'hôte */
   const libre = k => PERSO && !choixPermis(k, FIXE[k]);
   /* `APERCU` : le choix d'une vignette de Personnaliser, posé le temps de la dessiner */
   let APERCU = null;
-  const teinteCorps = () => APERCU ? APERCU.couleur : CHOIX.couleur[REG.couleur] || 0, teintePetales = () => APERCU ? APERCU.petales : CHOIX.petales[REG.petales] || 0;
+  const teinteCorps = () => APERCU ? APERCU.couleur : CHOIX.couleur[REG.couleur] || 0, teintePetales = () => APERCU ? APERCU.petales : CHOIX.petales[REG.petales] || 0, surSaTete = () => APERCU ? APERCU.tete : REG.tete, sonEffet = () => APERCU ? APERCU.effet : REG.effet;
+  /* ses compagnons : les huit apparences du catalogue du propriétaire (13/11/2026), chacune un jeu de réglages */
+  const COMPAGNONS = {
+    aqua: { couleur: 'bleu', tete: 'petales', petales: 'jaune', effet: 'aucun' }, nova: { couleur: 'violet', tete: 'etoile', petales: 'rose', effet: 'etoiles' },
+    flora: { couleur: 'vert', tete: 'fleur', petales: 'vert', effet: 'aucun' }, sol: { couleur: 'orange', tete: 'soleil', petales: 'jaune', effet: 'aucun' },
+    frost: { couleur: 'glace', tete: 'flocon', petales: 'ciel', effet: 'aucun' }, shadow: { couleur: 'nuit', tete: 'crete', petales: 'violet', effet: 'etoiles' },
+    bloom: { couleur: 'rose', tete: 'bouton', petales: 'rose', effet: 'aucun' }, pixel: { couleur: 'bleu', tete: 'couronne', petales: 'jaune', effet: 'pixels' }
+  };
+  const CLES_COMPAGNON = ['couleur', 'tete', 'petales', 'effet'], compagnonActuel = () => Object.keys(COMPAGNONS).find(n => CLES_COMPAGNON.every(k => REG[k] === COMPAGNONS[n][k])) || null;
 
   /* ---- les sons (D4) ----
      De petits sons faits par le navigateur (Web Audio), sans aucun fichier :
@@ -643,6 +670,9 @@
   /* les icônes de Personnaliser : ses onglets, ses vignettes sans image, revenir et refaire */
   const SVG = (d, plein) => '<svg viewBox="0 0 24 24" fill="' + (plein ? 'currentColor' : 'none') + '" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">' + d + '</svg>';
   const ICONES = {
+    compagnon: SVG('<circle cx="12" cy="12.5" r="5.6"/><path d="M4.2 15.4c-1.6-.4-1.9-1.300-.6-2.500M19.800 15.400c1.600-.400 1.900-1.300.6-2.500M6.900 14.900c3.200 1.300 7 1.300 10.200 0"/><path d="M12 6.900c-.2-2 1-3.300 2.900-3.500"/>'),
+    tete: SVG('<path d="M12 20.500v-8"/><path d="M12 13.500C7.600 13.600 5 11 4.600 6.600c4.400-.2 7 2.200 7.400 6.900z"/><path d="M12 11.500c.2-4 2.600-6.600 7.200-7 .3 4.400-2.300 7-7.200 7z"/>'),
+    effet: SVG('<path d="M9 4.500c.5 3.400 1.600 4.500 5 5-3.400.5-4.500 1.600-5 5-.5-3.400-1.600-4.500-5-5 3.400-.5 4.500-1.600 5-5zM17 13.500c.3 2 1 2.700 3 3-2 .3-2.700 1-3 3-.3-2-1-2.700-3-3 2-.3 2.700-1 3-3z"/>'),
     couleur: SVG('<path d="M12 3.2c3.3 4 5.8 7.2 5.8 10.4a5.8 5.8 0 0 1-11.6 0c0-3.2 2.5-6.4 5.8-10.4z"/>', true),
     petales: SVG('<path d="M12 19.5C7.2 17.6 4.6 11.8 6.6 6.4c3.8 1 6.2 6 5.4 13.1z"/><path d="M12 19.5c-.6-6.4 1.8-11.6 6.2-14 2 5.2-.6 11.4-6.2 14z"/>'),
     annonce: SVG('<path d="M6.2 16.4V11a5.8 5.8 0 0 1 11.6 0v5.4l1.6 2H4.6z"/><path d="M10 20.6a2.1 2.1 0 0 0 4 0"/>'),
@@ -693,6 +723,135 @@
 
 
   /* ---- le moteur du personnage (mochi/engine.ts, avec Blue) ---- */
+  /* ---- ce qui pousse sur sa tête (13/11/2026) ----
+     Le propriétaire a écarté les chapeaux et les lunettes (« je ne trouve pas ça ouf ») et montré ses planches (cinq
+     variantes, puis son catalogue de huit compagnons) : rien n'y est posé sur le personnage, tout pousse de lui, à la
+     place de ses pétales, dans sa matière (un volume doux, un liseré de lumière au bord, un reflet, pas de contour ; une
+     nervure et deux moitiés de ton pour les feuilles), d'une couleur voisine de son corps. Il veut « la qualité très
+     proche de celle des images de référence » : chaque pousse est donc peinte une fois, avec ses dégradés, ses
+     lumières et ses ombres, dans une petite image gardée (`POUSSES`), puis posée à chaque image comme un calque, dans
+     le repère des pétales (leur balancement, leur humeur). L'unité est le pixel de l'image, l'origine la base des
+     pétales (posée au sommet de sa tête, 34 px sous son bord), le haut vers -y. Les tons sont l'or des pétales de
+     l'image, passés par la gamme choisie pour eux (`teinteRVB`). */
+  const POUSSES = new Map();
+  /* la boîte de chaque dessin autour de son origine : [x, y, largeur, hauteur] */
+  const BOITES = { feuilles: [-300, -320, 600, 380], fleurette: [-90, -90, 180, 180], bouton: [-270, -310, 540, 370], crete: [-330, -290, 660, 360], etoile: [-270, -290, 400, 400], flocon: [-170, -170, 340, 340], couronne: [-250, -230, 380, 300], rayon: [-120, -240, 240, 290], rayonCourt: [-110, -200, 220, 250] };
+  const echellePousse = k => Math.min(1, Math.pow(2, Math.ceil(Math.log2(Math.max(1e-3, k * (devicePixelRatio || 1) * 1.25)))));
+  function pousseDessinee(quoi, G, q) {
+    const cle = quoi + '|' + (G ? G.nom : '') + '|' + q, deja = POUSSES.get(cle);
+    if (deja) { POUSSES.delete(cle); POUSSES.set(cle, deja); return deja; }
+    const b = BOITES[quoi], c = document.createElement('canvas'); c.width = Math.max(1, Math.ceil(b[2] * q)); c.height = Math.max(1, Math.ceil(b[3] * q));
+    const x = c.getContext('2d'); x.scale(q, q); x.translate(-b[0], -b[1]); x.lineCap = 'round'; x.lineJoin = 'round';
+    peindrePousse(x, quoi, G, q);
+    /* les dernières servies restent ; les plus anciennes s'en vont */
+    POUSSES.set(cle, c); if (POUSSES.size > 48) POUSSES.delete(POUSSES.keys().next().value);
+    return c;
+  }
+  function peindrePousse(x, quoi, G, q) {
+    const T = (rvb, a) => 'rgba(' + teinteRVB(rvb, G) + ',' + (a == null ? 1 : a) + ')';
+    /* du plus clair au plus sombre : la lumière, le clair, le ton, l'ombre, le fond */
+    const BL = '255,250,224', C = '255,236,150', M = '250,207,47', S = '226,150,10', F = '178,104,0';
+    const deg = (x0, y0, x1, y1, arrets) => { const g = x.createLinearGradient(x0, y0, x1, y1); arrets.forEach(a => g.addColorStop(a[0], a[1])); return g; };
+    const rad = (cx, cy, r, arrets) => { const g = x.createRadialGradient(cx, cy, 0, cx, cy, r); arrets.forEach(a => g.addColorStop(a[0], a[1])); return g; };
+    const dans = (trace, f) => { x.save(); x.beginPath(); trace(); x.clip(); f(); x.restore(); };
+    /* la forme, avec son ombre portée sur ce qui est dessous ([couleur, flou, descente]) */
+    const pose = (trace, remplissage, ombre) => { x.save(); if (ombre) { x.shadowColor = ombre[0]; x.shadowBlur = ombre[1] * q; x.shadowOffsetY = (ombre[2] || 0) * q; } x.beginPath(); trace(); x.fillStyle = remplissage; x.fill(); x.restore(); };
+    /* un liseré doux le long du bord, vu du dedans : l'ombre portée (ici de lumière) de tout ce qui n'est pas la forme */
+    const lisere = (trace, couleur, flou, dx, dy) => dans(trace, () => { x.shadowColor = couleur; x.shadowBlur = flou * q; x.shadowOffsetX = (dx || 0) * q; x.shadowOffsetY = (dy || 0) * q; x.fillStyle = '#000'; x.beginPath(); x.rect(-4000, -4000, 8000, 8000); trace(); x.fill('evenodd'); });
+    const plein = g => { x.fillStyle = g; x.fillRect(-4000, -4000, 8000, 8000); };
+    /* un éclat blanc, doux au bord */
+    const eclat = (cx, cy, rx, ry, a, force) => { x.save(); x.translate(cx, cy); x.rotate(a || 0); x.scale(rx, ry); const g = x.createRadialGradient(0, 0, 0, 0, 0, 1); g.addColorStop(0, 'rgba(255,255,255,' + force + ')'); g.addColorStop(.55, 'rgba(255,255,255,' + force * .35 + ')'); g.addColorStop(1, 'rgba(255,255,255,0)'); x.fillStyle = g; x.beginPath(); x.arc(0, 0, 1, 0, Math.PI * 2); x.fill(); x.restore(); };
+    /* un polygone aux angles ronds (un rayon par sommet, repris en boucle) */
+    const arrondi = (P, r) => { const n = P.length, mi = (a, b) => [(a[0] + b[0]) / 2, (a[1] + b[1]) / 2], d = mi(P[n - 1], P[0]); x.moveTo(d[0], d[1]); for (let i = 0; i < n; i++) { const s = mi(P[i], P[(i + 1) % n]); x.arcTo(P[i][0], P[i][1], s[0], s[1], r[i % r.length]); } x.closePath(); };
+    const OMBRE = 'rgba(8,10,40,.26)';
+
+    /* une feuille : large, lisse, pointue au bout, sa nervure et ses deux moitiés (l'une dans la lumière) */
+    const feuille = (px, py, a, L, w) => {
+      x.save(); x.translate(px, py); x.rotate(a);
+      const tr = () => { x.moveTo(0, 0); x.bezierCurveTo(-w * 1.14, -L * .08, -w * 1.06, -L * .66, w * .05, -L); x.bezierCurveTo(w * 1.08, -L * .64, w * 1.12, -L * .08, 0, 0); x.closePath(); };
+      pose(tr, deg(0, 0, 0, -L, [[0, T(S)], [.22, T(M)], [.62, T(C)], [1, T(C)]]), [OMBRE, 16, 5]);
+      dans(tr, () => {
+        plein(deg(-w, 0, w, 0, [[0, T(BL, .3)], [.47, T(C, .1)], [.5, T(M, .5)], [1, T(M, .22)]]));
+        plein(rad(0, 14, L * .44, [[0, T(F, .5)], [1, T(F, 0)]]));
+        x.strokeStyle = T(S, .6); x.lineWidth = 3.2; x.beginPath(); x.moveTo(0, -L * .03); x.quadraticCurveTo(w * .1, -L * .5, w * .05, -L * .93); x.stroke();
+        x.strokeStyle = T(BL, .45); x.lineWidth = 1.6; x.beginPath(); x.moveTo(-2.8, -L * .05); x.quadraticCurveTo(w * .1 - 2.8, -L * .5, w * .05 - 2.2, -L * .9); x.stroke();
+      });
+      lisere(tr, T(BL, .7), 6);
+      eclat(-w * .42, -L * .6, w * .1, L * .16, .12, .32);
+      x.restore();
+    };
+    /* un pétale rond et plein */
+    const petale = (px, py, a, L, w, dessous) => {
+      x.save(); x.translate(px, py); x.rotate(a);
+      const tr = () => { x.moveTo(0, 0); x.bezierCurveTo(-w * 1.34, -L * .16, -w * 1.2, -L * 1.08, 0, -L); x.bezierCurveTo(w * 1.2, -L * 1.08, w * 1.34, -L * .16, 0, 0); x.closePath(); };
+      pose(tr, deg(0, 0, 0, -L, dessous ? [[0, T(F)], [.36, T(S)], [1, T(M)]] : [[0, T(S)], [.3, T(M)], [.85, T(C)], [1, T(C)]]), [OMBRE, 18, 5]);
+      dans(tr, () => { plein(rad(-w * .34, -L * .7, w * 1.1, [[0, T(BL, .7)], [.55, T(BL, .16)], [1, T(BL, 0)]])); plein(rad(0, 16, L * .5, [[0, T(F, .5)], [1, T(F, 0)]])); });
+      lisere(tr, T(BL, .85), 10);
+      eclat(-w * .36, -L * .76, w * .2, L * .09, -.5, .5);
+      x.restore();
+    };
+    /* une lame : dodue, pointue, un peu courbée vers le dehors, avec son reflet */
+    const lame = (px, py, a, L, w, dessous, sens) => {
+      x.save(); x.translate(px, py); x.rotate(a); const c = sens * w * .3;
+      const tr = () => { x.moveTo(0, 0); x.bezierCurveTo(-w * 1.08, -L * .2, -w * .8 + c, -L * .7, c * 1.7, -L); x.bezierCurveTo(w * .8 + c, -L * .7, w * 1.08, -L * .2, 0, 0); x.closePath(); };
+      pose(tr, deg(0, 0, c, -L, dessous ? [[0, T(F)], [.5, T(S)], [1, T(M)]] : [[0, T(F)], [.28, T(S)], [.66, T(M)], [1, T(C)]]), [OMBRE, 16, 5]);
+      dans(tr, () => { plein(deg(-w, 0, w, 0, [[0, T(BL, .4)], [.5, T(BL, .05)], [.53, T(F, .18)], [1, T(F, .04)]])); plein(rad(0, 16, L * .42, [[0, T(F, .5)], [1, T(F, 0)]])); eclat(-w * .36 + c * .5, -L * .56, w * .15, L * .28, sens * .1, .6); });
+      lisere(tr, T(BL, .75), 7);
+      x.restore();
+    };
+
+    if (quoi === 'feuilles') {
+      feuille(-34, 12, -1.12, 222, 94); feuille(36, 12, .98, 228, 96); feuille(0, 0, -.1, 250, 104);
+    } else if (quoi === 'bouton') {
+      x.rotate(-.16); petale(0, 0, -.8, 216, 84, true); petale(0, 0, .74, 208, 82, true); petale(0, 0, -.04, 252, 92);
+    } else if (quoi === 'crete') {
+      lame(-138, 30, -.86, 180, 66, true, -1); lame(138, 30, .86, 180, 66, true, 1);
+      lame(-72, 12, -.34, 236, 78, false, -1); lame(72, 12, .34, 236, 78, false, 1);
+      petale(0, 0, 0, 150, 26);
+    } else if (quoi === 'etoile') {
+      /* une étoile rebondie, aux pointes rondes, penchée */
+      x.translate(-72, -92); x.rotate(-.26);
+      const P = []; for (let i = 0; i < 10; i++) { const a = -Math.PI / 2 + i * Math.PI / 5, d = i % 2 ? 90 : 164; P.push([Math.cos(a) * d, Math.sin(a) * d]); }
+      const tr = () => arrondi(P, [30, 16]);
+      pose(tr, deg(-70, -150, 70, 150, [[0, T(C)], [.42, T(M)], [1, T(S)]]), ['rgba(8,10,40,.34)', 20, 9]);
+      dans(tr, () => { plein(rad(14, 46, 130, [[0, T(S, .55)], [1, T(S, 0)]])); plein(rad(-46, -62, 150, [[0, T(BL, .85)], [.45, T(BL, .26)], [1, T(BL, 0)]])); });
+      lisere(tr, T(BL, .95), 13);
+      eclat(-12, -42, 10, 8, -.5, 1); eclat(-44, -76, 30, 14, -.62, .5);
+    } else if (quoi === 'flocon') {
+      /* un flocon à six branches, épaisses et taillées comme de la glace */
+      const Rf = 126, barre = (L, l) => () => { x.moveTo(-l, 6); x.lineTo(-l, -L + l * 1.5); x.lineTo(0, -L); x.lineTo(l, -L + l * 1.5); x.lineTo(l, 6); x.closePath(); };
+      const glace = (L, l) => { const tr = barre(L, l);
+        pose(tr, deg(0, 0, 0, -L, [[0, T(S)], [.4, T(M)], [1, T(C)]]), [T(M, .5), 12, 0]);
+        dans(tr, () => { plein(deg(-l, 0, l, 0, [[0, T(BL, .62)], [.48, T(BL, .2)], [.5, T(F, .22)], [1, T(S, .08)]])); });
+        lisere(tr, T(BL, .9), 4); };
+      for (let i = 0; i < 6; i++) { x.save(); x.rotate(i * Math.PI / 3); [-1, 1].forEach(sg => { x.save(); x.translate(0, -Rf * .5); x.rotate(sg * 1.0); glace(Rf * .42, 12); x.restore(); }); glace(Rf, 17); eclat(-6, -Rf * .78, 5, 12, 0, .8); x.restore(); }
+      const hexa = () => { for (let i = 0; i < 6; i++) { const a = i * Math.PI / 3 + Math.PI / 6; x[i ? 'lineTo' : 'moveTo'](Math.cos(a) * 30, Math.sin(a) * 30); } x.closePath(); };
+      pose(hexa, rad(-8, -8, 34, [[0, T(BL)], [1, T(M)]]), [T(M, .5), 8, 0]); lisere(hexa, T(BL, .9), 4); eclat(-6, -7, 9, 6, -.5, .9);
+    } else if (quoi === 'couronne') {
+      /* une petite couronne penchée : trois pointes, leurs boules, un bandeau */
+      x.translate(-70, -22); x.rotate(-.3);
+      const P = [[-104, 8], [-126, -112], [-58, -62], [0, -152], [58, -62], [126, -112], [104, 8]], tr = () => arrondi(P, [12, 12, 12, 16, 12, 12, 12]);
+      pose(tr, deg(-110, -150, 110, 10, [[0, T(C)], [.5, T(M)], [1, T(S)]]), ['rgba(8,10,40,.34)', 18, 9]);
+      dans(tr, () => { plein(rad(-56, -118, 190, [[0, T(BL, .7)], [.5, T(BL, .16)], [1, T(BL, 0)]])); x.fillStyle = deg(0, -32, 0, 10, [[0, T(S, .85)], [1, T(F, .85)]]); x.fillRect(-140, -30, 280, 44); x.fillStyle = T(BL, .5); x.fillRect(-140, -33, 280, 4); eclat(-52, -10, 40, 7, 0, .5); });
+      lisere(tr, T(BL, .9), 8);
+      [[-126, -112], [0, -152], [126, -112]].forEach(o => { const b = () => x.arc(o[0], o[1], 18, 0, Math.PI * 2); pose(b, rad(o[0] - 6, o[1] - 7, 22, [[0, T(BL)], [.5, T(M)], [1, T(S)]]), [OMBRE, 8, 3]); eclat(o[0] - 6, o[1] - 7, 6, 5, 0, .9); });
+    } else if (quoi === 'fleurette') {
+      /* la petite fleur corail au pied des feuilles : l'accent de la planche (sa couleur à elle) */
+      const r = 60;
+      for (let i = 0; i < 5; i++) { const a = -Math.PI / 2 + i * Math.PI * 2 / 5, cx = Math.cos(a) * r * .56, cy = Math.sin(a) * r * .56, tr = () => x.arc(cx, cy, r * .5, 0, Math.PI * 2);
+        pose(tr, rad(cx * 1.25, cy * 1.25, r * .8, [[0, '#FFC2B6'], [.55, '#F8837A'], [1, '#E65852']]), ['rgba(40,6,10,.26)', 9, 3]); lisere(tr, 'rgba(255,236,230,.75)', 5); }
+      const co = () => x.arc(0, 0, r * .32, 0, Math.PI * 2);
+      pose(co, rad(-5, -6, r * .4, [[0, '#FFF6C4'], [.5, '#FFD22E'], [1, '#F0A20A']]), ['rgba(60,20,0,.3)', 6, 2]); eclat(-5, -6, 6, 5, 0, .9);
+    } else if (quoi === 'rayon' || quoi === 'rayonCourt') {
+      /* un rayon de soleil : une flamme dodue, sa base dans l'ombre de sa tête */
+      const L = quoi === 'rayon' ? 196 : 156, w = quoi === 'rayon' ? 78 : 64;
+      const tr = () => { x.moveTo(-w, 18); x.bezierCurveTo(-w * 1.1, -L * .4, -w * .42, -L * .82, w * .05, -L); x.bezierCurveTo(w * .52, -L * .8, w * 1.1, -L * .4, w, 18); x.closePath(); };
+      pose(tr, deg(0, 18, 0, -L, [[0, T(F)], [.2, T(S)], [.58, T(M)], [1, T(C)]]), [OMBRE, 14, 4]);
+      dans(tr, () => { plein(rad(-w * .2, -L * .5, L * .5, [[0, T(BL, .6)], [.5, T(BL, .16)], [1, T(BL, 0)]])); plein(rad(0, 26, L * .42, [[0, T(F, .6)], [1, T(F, 0)]])); });
+      lisere(tr, T(BL, .85), 8);
+      eclat(-w * .26, -L * .56, w * .13, L * .16, .1, .5);
+    }
+  }
   class Blue {
     constructor(canvas) {
       this.c = canvas; this.ctx = canvas.getContext('2d'); this.t0 = performance.now() / 1000 - Math.random() * 5; this.lookX = 0; this.lookY = 0; this.state = 'idle';
@@ -1104,6 +1263,32 @@
       };
       enveloppe();
       couche(IMG, dC);
+      /* ce qui scintille sur sa peau (13/11/2026, d'après son catalogue) : des paillettes (Nova, Shadow), des pixels
+         (Pixel) ; semés une fois pour toutes (le même semis à chaque image), loin de son visage pour les pixels */
+      const effet = sonEffet();
+      if (effet === 'etoiles' || effet === 'pixels') {
+        const X0 = (DISQUE.x - ANCRE.x) * k, Y0 = (DISQUE.y - ANCRE.y) * k, RD = DISQUE.r * k, n = effet === 'pixels' ? 34 : 30;
+        ctx.save(); ctx.beginPath(); ctx.arc(X0, Y0, RD * .96, 0, Math.PI * 2); ctx.clip();
+        for (let i = 0; i < n; i++) {
+          const a = i * 2.399963, d = Math.sqrt((i + .5) / n) * .93, sc = fige ? .8 : .55 + .45 * Math.sin(t * (1.1 + (i % 5) * .35) + i * 1.7), x = X0 + Math.cos(a) * d * RD, y = Y0 + Math.sin(a) * d * RD;
+          if (effet === 'pixels') {
+            if (d < .6) continue; const c = (i % 3 === 0 ? 34 : 22) * k;
+            ctx.globalAlpha = (.5 + .4 * (i % 4) / 3) * sc; ctx.fillStyle = i % 3 ? '#65DFFF' : '#C4F3FF'; ctx.fillRect(x - c / 2, y - c / 2, c, c);
+            ctx.globalAlpha *= .5; ctx.fillStyle = '#FFFFFF'; ctx.fillRect(x - c / 2, y - c / 2, c, c * .22);
+          } else if (i % 6 === 0) {
+            /* une étincelle à quatre branches */
+            const r = 18 * k * (.7 + .3 * sc); ctx.globalAlpha = Math.min(1, .6 + .5 * sc); ctx.fillStyle = '#FFFFFF';
+            ctx.beginPath(); ctx.moveTo(x, y - r); ctx.quadraticCurveTo(x, y, x + r, y); ctx.quadraticCurveTo(x, y, x, y + r); ctx.quadraticCurveTo(x, y, x - r, y); ctx.quadraticCurveTo(x, y, x, y - r); ctx.fill();
+          } else {
+            const r = (i % 4 === 0 ? 7.6 : 5) * k; ctx.fillStyle = i % 5 === 0 ? '#C9D8FF' : '#FFFFFF';
+            ctx.globalAlpha = .26 * sc; ctx.beginPath(); ctx.arc(x, y, r * 2.4, 0, Math.PI * 2); ctx.fill();
+            ctx.globalAlpha = Math.min(1, (.7 + .3 * (i % 3) / 2) * (.5 + .5 * sc)); ctx.beginPath(); ctx.arc(x, y, r, 0, Math.PI * 2); ctx.fill();
+          }
+        }
+        ctx.restore();
+        /* quelques pixels s'échappent autour de lui */
+        if (effet === 'pixels') { ctx.save(); for (let i = 0; i < 10; i++) { const a = 2.2 + i * .47 + (i % 2) * 2.4, d = 1.1 + (i % 3) * .09 + (fige ? 0 : Math.sin(t * .8 + i) * .03), c = (14 + (i % 3) * 8) * k; ctx.globalAlpha = .4 + .45 * ((i * 7) % 5) / 4; ctx.fillStyle = i % 2 ? '#65DFFF' : '#238BFF'; ctx.fillRect(X0 + Math.cos(a) * d * RD - c / 2, Y0 + Math.sin(a) * d * RD - c / 2, c, c); } ctx.restore(); }
+      }
       this.visage(ctx, R, t);
       ctx.save(); ctx.beginPath(); ctx.arc((DISQUE.x - ANCRE.x) * k, (DISQUE.y - ANCRE.y) * k, DISQUE.r * k, 0, Math.PI * 2); ctx.clip(); enveloppe(); ctx.restore();
       /* l'accessoire de la saison (D4), sur sa tête, derrière ou devant les pétales */
@@ -1117,6 +1302,14 @@
       if (acc && acc.devant === false) poseAcc();
       /* les pétales pivotent à leur base avec le mouvement, et frémissent */
       const pdx = (PETALES.cible.x - PETALES.base.x + this.yaw * FACE.tourne * .45) * k, pdy = (PETALES.cible.y - PETALES.base.y - this.pitch * FACE.hoche * .3) * k;
+      /* ce qui pousse sur sa tête à la place de ses pétales : dans le même repère qu'eux (leur balancement, leur humeur) ;
+         le bouton, les feuilles, la crête, le flocon et les rayons sortent de derrière sa tête (on ne les dessine que hors
+         de son disque), l'étoile, la couronne et la petite fleur passent devant */
+      const pousse = surSaTete(), derriere = pousse === 'bouton' || pousse === 'feuilles' || pousse === 'fleur' || pousse === 'crete' || pousse === 'flocon' || pousse === 'soleil';
+      if (derriere) { ctx.save(); ctx.beginPath(); ctx.rect(-4 * R, -4 * R, 8 * R, 8 * R); ctx.arc((DISQUE.x - ANCRE.x) * k, (DISQUE.y - ANCRE.y) * k, DISQUE.r * k * .985, 0, Math.PI * 2); ctx.clip('evenodd'); }
+      /* les rayons de soleil font le tour du haut de sa tête : ils tiennent à elle, pas à la base des pétales */
+      if (pousse === 'soleil') this.rayons(ctx, k, t, dP);
+      let repereP = null;
       ctx.save(); const px = (PETALES.base.x - ANCRE.x) * k + pdx, py = (PETALES.base.y - ANCRE.y) * k + pdy; ctx.translate(px, py);
       /* elles suivent la tête qui tourne, se balancent, et frétillent avec l'entrain */
       /* l'idée : ils se dressent (montent et frémissent) ; le jeu : ils tournicotent */
@@ -1130,7 +1323,12 @@
       if (!fige) { const pe = this.petale, b = PETALES.borne - pe.f * .034; jeu = clamp(jeu + pe.a, -b, b) + pe.f * (Math.sin(t * 75) * .022 + Math.sin(t * 53) * .012); leve += s.y * 30 - pe.y; }
       if (leve) ctx.translate(0, -leve * k);
       if (!fige) { const pv = this.phaseV, en = this.entrain; ctx.rotate(-s.x * .3 + s.y * .18 + this.yaw * .1 + Math.sin(pv * 2.4) * .045 + Math.sin(pv * .8) * .06 + Math.sin(t * 11) * .012 * Math.max(0, en - 1) + jeu); }
-      ctx.translate(-px + pdx, -py + pdy); couche(IMG_P, dP); ctx.restore();
+      ctx.translate(-px + pdx, -py + pdy);
+      if (!pousse || pousse === 'petales') couche(IMG_P, dP); else if (pousse !== 'soleil') { this.pousse(ctx, k, t, pousse, dP); if (pousse === 'fleur' && ctx.getTransform) repereP = ctx.getTransform(); }
+      ctx.restore();
+      if (derriere) ctx.restore();
+      /* la petite fleur, devant le bord de sa tête, dans le repère des feuilles */
+      if (repereP) { ctx.save(); ctx.setTransform(repereP); this.pousse(ctx, k, t, 'fleurette', dP); ctx.restore(); }
       if (acc && acc.devant !== false) poseAcc();
       if (this.tint > .001) { ctx.globalAlpha = .35 * this.tint; ctx.fillStyle = tok('--blue-accent'); ctx.beginPath(); ctx.arc(0, 0, 1.16 * R, 0, Math.PI * 2); ctx.fill(); ctx.globalAlpha = 1; }
     }
@@ -1323,6 +1521,30 @@
           lu.addColorStop(0, 'rgba(' + clair + ',' + (.75 * f) + ')'); lu.addColorStop(1, 'rgba(' + clair + ',0)');
           ctx.fillStyle = lu; ctx.beginPath(); ctx.arc(gx, gy - r * .1, r, 0, Math.PI * 2); ctx.fill();
         } else if (q >= 1) this.gorgeeT0 = null;
+      }
+      ctx.restore();
+    }
+    /* ce qui pousse sur sa tête, posé dans le repère des pétales : son image peinte une fois (`pousseDessinee`) */
+    pousse(ctx, k, t, quoi, dP) {
+      const q = echellePousse(k), pose = (n, f) => { const b = BOITES[n], im = pousseDessinee(n, dP, q); if (f) f(); ctx.drawImage(im, b[0], b[1], b[2], b[3]); };
+      ctx.save(); ctx.translate((PETALES.base.x - ANCRE.x) * k, (PETALES.base.y - ANCRE.y) * k); ctx.scale(k, k);
+      if (quoi === 'fleur') pose('feuilles');
+      else if (quoi === 'fleurette') pose('fleurette', () => ctx.translate(-124, -16));
+      /* le flocon tourne très lentement sur lui-même */
+      else if (quoi === 'flocon') pose('flocon', () => { ctx.translate(92, -98); ctx.rotate(.22 + (calme() ? 0 : Math.sin(t * .7) * .1)); });
+      else pose(quoi);
+      ctx.restore();
+    }
+    /* les rayons de soleil (Sol) : sept flammes qui rayonnent de derrière le haut de sa tête, dans le repère de sa tête
+       (pas à la base des pétales : elles en font le tour) ; elles respirent, s'allongent quand il est fier et se tassent
+       quand il est triste (la pose des pétales) */
+    rayons(ctx, k, t, dP) {
+      const q = echellePousse(k), fige = calme(), humeur = clamp(1 + (this.petale ? this.petale.a : 0) * 1.1, .6, 1.35);
+      ctx.save(); ctx.translate((DISQUE.x - ANCRE.x + this.yaw * FACE.tourne * .45) * k, (DISQUE.y - ANCRE.y - this.pitch * FACE.hoche * .3) * k); ctx.scale(k, k);
+      for (let i = -3; i <= 3; i++) {
+        const n = i % 2 ? 'rayonCourt' : 'rayon', b = BOITES[n];
+        ctx.save(); ctx.rotate(i * .4); ctx.translate(0, -DISQUE.r + 26); ctx.scale(1, humeur * (fige ? 1 : 1 + .06 * Math.sin(t * 2.2 + i * 1.3)));
+        ctx.drawImage(pousseDessinee(n, dP, q), b[0], b[1], b[2], b[3]); ctx.restore();
       }
       ctx.restore();
     }
@@ -1658,12 +1880,18 @@
   function construireReglages() {
     /* l'accessoire n'a son onglet que pendant sa saison */
     const cles = Object.keys(CHOIX).filter(libre).filter(k => k !== 'accessoire' || accessoireDuJour()).filter(k => k !== 'sons' && (k !== 'voix' || voixLocale()));
+    /* les compagnons d'abord, si la personne peut régler tout ce qu'ils règlent */
+    const avecCompagnons = CLES_COMPAGNON.every(k => cles.indexOf(k) >= 0); if (avecCompagnons) cles.unshift('compagnon');
     if (cles.indexOf(ONGLET) < 0) ONGLET = cles[0] || null;
     const nom = v => E(T.reglage[v] || v);
     const onglets = cles.map(k => '<button type="button" role="tab" class="blue-onglet" data-onglet="' + k + '" aria-selected="' + (k === ONGLET) + '" tabindex="' + (k === ONGLET ? 0 : -1) + '" aria-label="' + nom(k) + '" title="' + nom(k) + '">' + (ICONES[k] || nom(k)) + '</button>').join('');
     const planches = cles.map(k => {
+      /* un compagnon : sa vignette et son nom ; un clic règle sa couleur, ce qui pousse sur sa tête et ce qui scintille */
+      if (k === 'compagnon') return '<div class="blue-planche" role="tabpanel" data-planche="compagnon" aria-label="' + nom(k) + '"' + (k === ONGLET ? '' : ' hidden') + '>' + Object.keys(COMPAGNONS).map(v => '<button type="button" class="blue-tuile blue-compagnon" data-compagnon="' + v + '" aria-label="' + nom(v) + '"><canvas aria-hidden="true"></canvas><span>' + nom(v) + '</span></button>').join('') + '</div>';
+      /* (la forme « pétales » se dit « Ses pétales » : `petales` nomme déjà l'onglet de la couleur) */
+      const dit = v => nom(k === 'tete' && v === 'petales' ? 'sesPetales' : v);
       let tuiles = Object.keys(CHOIX[k]).map(v => PASTILLES[k]
-        ? '<button type="button" class="blue-tuile" data-regle="' + k + '" data-val="' + v + '" aria-label="' + nom(v) + '" title="' + nom(v) + '"><canvas aria-hidden="true"></canvas></button>'
+        ? '<button type="button" class="blue-tuile" data-regle="' + k + '" data-val="' + v + '" aria-label="' + dit(v) + '" title="' + dit(v) + '"><canvas aria-hidden="true"></canvas></button>'
         : '<button type="button" class="blue-tuile blue-mot" data-regle="' + k + '" data-val="' + v + '">' + (ICONES[v] || '') + '<span>' + nom(v) + '</span></button>').join('');
       /* l'annonce : « Écouter », et le fichier de la personne (lu sur le poste, jamais envoyé) */
       if (k === 'annonce') tuiles += '<button type="button" class="blue-tuile blue-mot blue-ecoute" data-act="ecouter">' + ICONES.ecouter + '<span>' + E(T.ecouter) + '</span></button><input type="file" accept="audio/*" hidden data-son="entree"><span class="blue-regl-m" data-son="mot" aria-live="polite"></span>';
@@ -1697,23 +1925,28 @@
   const VIGNETTES = new Map();
   let VIG = null, vigT = 0;
   function vignette(k, v) {
-    const cle = k === 'petales' ? REG.couleur + '|' + v : v + '|' + REG.petales;
+    const cle = k + ':' + v + '|' + CLES_COMPAGNON.map(c => REG[c]).join('|');
     if (VIGNETTES.has(cle)) return VIGNETTES.get(cle);
     if (!VIG) { VIG = new Blue(document.createElement('canvas')); VIG.horsPage = { w: 136, h: 136 }; VIG.size = 100; VIG.nextBlink = Infinity; }
-    APERCU = { couleur: CHOIX.couleur[k === 'couleur' ? v : REG.couleur] || 0, petales: CHOIX.petales[k === 'petales' ? v : REG.petales] || 0 };
+    /* l'apparence du moment, avec ce choix à la place du sien ; un compagnon, ses quatre réglages */
+    const a = {}; CLES_COMPAGNON.forEach(c => { a[c] = REG[c]; }); if (k === 'compagnon') Object.assign(a, COMPAGNONS[v]); else a[k] = v;
+    APERCU = { couleur: CHOIX.couleur[a.couleur] || 0, petales: CHOIX.petales[a.petales] || 0, tete: a.tete, effet: a.effet };
     try { VIG.open = 1; VIG.draw(); } catch (e) { return null; } finally { APERCU = null; }
     const c = document.createElement('canvas'); c.width = VIG.c.width; c.height = VIG.c.height; c.getContext('2d').drawImage(VIG.c, 0, 0);
-    VIGNETTES.set(cle, c); return c;
+    VIGNETTES.set(cle, c); if (VIGNETTES.size > 400) VIGNETTES.delete(VIGNETTES.keys().next().value);
+    return c;
   }
   function vignettes() {
     clearTimeout(vigT); if (DETRUIT || !R.regl || island.view !== 'reglages') return;
     if (!prete(IMG)) { vigT = setTimeout(vignettes, 400); return; }
-    const reste = [...R.regl.querySelectorAll('.blue-planche:not([hidden]) .blue-tuile canvas'), ...R.regl.querySelectorAll('.blue-planche[hidden] .blue-tuile canvas')].filter(c => { const b = c.parentNode, cle = (b.dataset.regle === 'petales' ? REG.couleur + '|' + b.dataset.val : b.dataset.val + '|' + REG.petales) + '|' + b.dataset.regle; return c.dataset.cle !== cle; });
+    const quoiDe = b => b.dataset.compagnon ? ['compagnon', b.dataset.compagnon] : [b.dataset.regle, b.dataset.val], cleDe = b => quoiDe(b).join(':') + '|' + CLES_COMPAGNON.map(c => REG[c]).join('|');
+    const reste = [...R.regl.querySelectorAll('.blue-planche:not([hidden]) .blue-tuile canvas'), ...R.regl.querySelectorAll('.blue-planche[hidden] .blue-tuile canvas')].filter(c => c.dataset.cle !== cleDe(c.parentNode));
     const c = reste[0]; if (!c) return;
-    const b = c.parentNode, k = b.dataset.regle, im = vignette(k, b.dataset.val);
-    c.dataset.cle = (k === 'petales' ? REG.couleur + '|' + b.dataset.val : b.dataset.val + '|' + REG.petales) + '|' + k;
-    /* les pétales se voient de près : la vignette montre le haut de sa tête */
-    if (im) { c.width = im.width; c.height = im.height; const x = c.getContext('2d'), W = im.width, H = im.height; x.clearRect(0, 0, W, H); if (k === 'petales') x.drawImage(im, W * .17, H * .1, W * .6, H * .6, 0, 0, W, H); else x.drawImage(im, 0, 0); }
+    const b = c.parentNode, k = quoiDe(b)[0], im = vignette(k, quoiDe(b)[1]);
+    c.dataset.cle = cleDe(b);
+    /* de près, le haut de sa tête, pour ce qui y pousse et pour sa couleur ; en entier pour le reste */
+    const cd = k === 'petales' || k === 'tete' ? [.14, .02, .7] : null;
+    if (im) { c.width = im.width; c.height = im.height; const x = c.getContext('2d'), W = im.width, H = im.height; x.clearRect(0, 0, W, H); if (cd) x.drawImage(im, W * cd[0], H * cd[1], W * cd[2], H * cd[2], 0, 0, W, H); else x.drawImage(im, 0, 0); }
     if (reste.length > 1) vigT = setTimeout(vignettes, 16);
   }
   /* l'icône des sons : son dessin, son état et ce qu'elle fera */
@@ -1725,6 +1958,7 @@
   function marquerReglages() {
     majSon();
     R.regl.querySelectorAll('[data-regle]').forEach(b => b.setAttribute('aria-pressed', REG[b.dataset.regle] === b.dataset.val ? 'true' : 'false'));
+    const cp = compagnonActuel(); R.regl.querySelectorAll('[data-compagnon]').forEach(b => b.setAttribute('aria-pressed', b.dataset.compagnon === cp ? 'true' : 'false'));
     /* le fichier de la personne porte son nom */
     const b = R.regl.querySelector('[data-regle="annonce"][data-val="fichier"] span'), f = fichierSon();
     if (b) { b.textContent = f ? (f.nom.length > 18 ? f.nom.slice(0, 17) + '…' : f.nom) : T.reglage.fichier; b.parentNode.title = f ? f.nom : ''; }
@@ -1734,6 +1968,8 @@
   /* régler : depuis le menu, ou par l'hôte (`blue.regler({ couleur: 'vert' })`) ; une valeur fixée par l'hôte ne bouge pas.
      Le choix reste sur le poste ; Blue, content, se montre aussitôt. Un choix de son fait au menu s'entend (`entendre`). */
   function regler(o, entendre) {
+    /* un compagnon vaut ses quatre réglages (ceux donnés avec lui passent devant) */
+    if (o && typeof o.compagnon === 'string' && Object.prototype.hasOwnProperty.call(COMPAGNONS, o.compagnon)) o = Object.assign({}, COMPAGNONS[o.compagnon], o);
     let change = false;
     Object.keys(o || {}).forEach(k => { if (libre(k) && choixPermis(k, o[k]) && REG[k] !== o[k]) { REG[k] = o[k]; change = true; } });
     if (change) {
@@ -1859,9 +2095,10 @@
     if (d.indexOf('?') >= 0) e.emote('sourcil');
   });
   R.content.addEventListener('click', e => {
-    const b = e.target.closest('[data-go],[data-act],[data-href],[data-regle]'); if (!b) return; FSM.userInteracted();
+    const b = e.target.closest('[data-go],[data-act],[data-href],[data-regle],[data-compagnon]'); if (!b) return; FSM.userInteracted();
     /* « Mon fichier… » ouvre le choix d'un son s'il n'y en a pas encore, ou s'il est déjà choisi (pour le changer) */
     if (b.dataset.regle === 'annonce' && b.dataset.val === 'fichier' && SON_ENTREE && (!fichierSon() || REG.annonce === 'fichier')) SON_ENTREE.click();
+    else if (b.dataset.compagnon && COMPAGNONS[b.dataset.compagnon]) choisirReglage(COMPAGNONS[b.dataset.compagnon]);
     else if (b.dataset.regle) choisirReglage({ [b.dataset.regle]: b.dataset.val }, true);
     else if (b.dataset.act === 'ecouter') sonner(true);
     else if (b.dataset.act === 'parDefaut') choisirReglage(REG_DEFAUT);
