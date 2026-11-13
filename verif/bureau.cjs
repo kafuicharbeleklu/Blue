@@ -137,7 +137,7 @@ const ICS_ESSAI = ['BEGIN:VCALENDAR', 'VERSION:2.0',
 /* un faux service de Claude (le pilotage) : il joue le scénario de la tâche en cours, tour par tour, et garde chaque
    requête (son chemin, sa clé, ses bêtas, son corps) ; à chaque tour, ce qu'un vrai service dirait avoir consommé
    (usage) : une conversation qui grandit et qu'il relit de son cache */
-const claude = { requetes: [], scenario: null };
+const claude = { requetes: [], scenario: null, refus: null, statut: null };
 const usageDe = tour => ({ input_tokens: 1500, cache_creation_input_tokens: tour ? 2500 : 4000, cache_read_input_tokens: 60000 * tour, output_tokens: 400 });
 const fauxClaude = http.createServer((rq, rs) => {
   let b = ''; rq.on('data', c => b += c); rq.on('end', () => {
@@ -145,6 +145,13 @@ const fauxClaude = http.createServer((rq, rs) => {
     /* la clé : le SDK de Claude l'envoie en « Authorization: Bearer » (version 2026-10-21 de l'API) */
     claude.requetes.push({ chemin: rq.url, cle: rq.headers['x-api-key'] || String(rq.headers.authorization || '').replace(/^Bearer /, ''), version: rq.headers['anthropic-version'] || '', beta: rq.headers['anthropic-beta'] || '', corps: o });
     const tour = (o.messages || []).filter(m => m.role === 'assistant').length;
+    /* une panne du service (claude.statut : le code HTTP pour ce modèle), ou un refus du modèle (claude.refus) */
+    const st = claude.statut ? claude.statut(o.model, o) : 0;
+    if (st) { rs.writeHead(st, { 'Content-Type': 'application/json', 'retry-after-ms': '1' }); return rs.end(JSON.stringify({ type: 'error', error: { type: st === 401 ? 'authentication_error' : st === 403 ? 'permission_error' : st === 429 ? 'rate_limit_error' : 'api_error', message: 'essai' } })); }
+    if (claude.refus && claude.refus(o.model, o)) {
+      rs.writeHead(200, { 'Content-Type': 'application/json' });
+      return rs.end(JSON.stringify({ id: 'msg_' + claude.requetes.length, type: 'message', role: 'assistant', model: o.model, content: [], stop_reason: 'refusal', stop_sequence: null, stop_details: { type: 'refusal', category: 'cyber', explanation: 'essai', fallback_credit_token: null, fallback_has_prefill_claim: false }, usage: usageDe(tour) }));
+    }
     const blocs = claude.scenario ? claude.scenario(tour, o) : [{ type: 'text', text: 'Rien à faire.' }];
     rs.writeHead(200, { 'Content-Type': 'application/json' });
     rs.end(JSON.stringify({ id: 'msg_' + claude.requetes.length, type: 'message', role: 'assistant', model: o.model, content: blocs, stop_reason: blocs.some(x => x.type === 'tool_use') ? 'tool_use' : 'end_turn', stop_sequence: null, usage: usageDe(tour) }));
@@ -154,6 +161,42 @@ const fauxClaude = http.createServer((rq, rs) => {
    celui du prompt système, son dernier bloc */
 const cacheDemande = c => { const s = Array.isArray(c.system) ? c.system : [], d = s[s.length - 1] || {}; return JSON.stringify(c.cache_control) === '{"type":"ephemeral"}' && d.type === 'text' && /Tu pilotes l'ordinateur/.test(d.text || '') && JSON.stringify(d.cache_control) === '{"type":"ephemeral"}'; };
 const action = (k, nom, entree) => ({ type: 'tool_use', id: 'toolu_' + k, name: nom, input: entree || {}, toolset_name: 'computer' });
+/* un faux Microsoft : l'échange du code de connexion (PKCE vérifié pour de vrai : l'empreinte du secret doit être celle
+   que la page de connexion a reçue), le renouvellement, et Graph (le profil, le calendrier, une réunion créée ou
+   retirée, un brouillon et ses pièces jointes) ; il garde chaque demande. La page de connexion elle-même n'est pas
+   jouée : l'essai tient le rôle du navigateur. */
+const MS_CLIENT = '11111111-2222-4333-8444-555555555555';
+const ms = { demandes: [], jetons: [], challenge: '', code: 'code-essai', n: 0, valide: '', renouv: '', evenements: [], crees: [], brouillons: [] };
+const fauxMicrosoft = http.createServer((rq, rs) => {
+  const b = []; rq.on('data', c => b.push(c)); rq.on('end', () => {
+    const corps = Buffer.concat(b).toString('utf8'), u = new URL(rq.url, 'http://localhost'), json = (code, o) => { rs.writeHead(code, { 'Content-Type': 'application/json' }); rs.end(JSON.stringify(o)); };
+    if (/^\/login\/[^/]+\/oauth2\/v2\.0\/token$/.test(u.pathname) && rq.method === 'POST') {
+      const o = Object.fromEntries(new URLSearchParams(corps)); ms.jetons.push(Object.assign({ locataire: u.pathname.split('/')[2] }, o));
+      if (o.client_id !== MS_CLIENT) return json(400, { error: 'invalid_client' });
+      if (o.grant_type === 'authorization_code') { if (!(o.code === ms.code && /^http:\/\/localhost:\d+$/.test(o.redirect_uri || '') && ms.challenge && require('crypto').createHash('sha256').update(o.code_verifier || '').digest('base64url') === ms.challenge)) return json(400, { error: 'invalid_grant', error_description: 'essai' }); }
+      else if (o.grant_type === 'refresh_token') { if (!ms.renouv || o.refresh_token !== ms.renouv) return json(400, { error: 'invalid_grant', error_description: 'essai' }); }
+      else return json(400, { error: 'unsupported_grant_type' });
+      ms.n++; ms.valide = 'acces-' + ms.n; ms.renouv = 'renouvellement-' + ms.n;
+      return json(200, { token_type: 'Bearer', expires_in: 3600, access_token: ms.valide, refresh_token: ms.renouv, scope: o.scope || '' });
+    }
+    if (u.pathname.startsWith('/graph/v1.0/')) {
+      const chemin = u.pathname.slice('/graph/v1.0'.length), jeton = String(rq.headers.authorization || '').replace(/^Bearer /, '');
+      let o = null; try { o = corps ? JSON.parse(corps) : null; } catch (e) { }
+      ms.demandes.push({ methode: rq.method, chemin: chemin, requete: decodeURIComponent(u.search), jeton: jeton, prefer: rq.headers.prefer || '', corps: o });
+      if (!ms.valide || jeton !== ms.valide) return json(401, { error: { code: 'InvalidAuthenticationToken', message: 'essai' } });
+      if (rq.method === 'GET' && chemin === '/me') return json(200, { displayName: 'Awa Koffi', mail: 'awa.koffi@exemple.fr', userPrincipalName: 'awa.koffi@exemple.fr' });
+      if (rq.method === 'GET' && chemin === '/me/calendarView') return json(200, { value: ms.evenements.concat(ms.crees) });
+      if (rq.method === 'POST' && chemin === '/me/events') { const id = 'evt-' + (ms.demandes.length); const g = Object.assign({}, o, { id: id, webLink: 'https://outlook.office365.com/owa/?itemid=' + id, onlineMeeting: o && o.isOnlineMeeting ? { joinUrl: 'https://teams.microsoft.com/l/meetup-join/' + id } : null }); ms.crees.push(g); return json(201, g); }
+      if (rq.method === 'DELETE' && /^\/me\/events\/[^/]+$/.test(chemin)) { const id = decodeURIComponent(chemin.split('/').pop()), i = ms.crees.findIndex(x => x.id === id); if (i < 0) return json(404, { error: { code: 'ErrorItemNotFound' } }); ms.crees.splice(i, 1); rs.writeHead(204); return rs.end(); }
+      if (rq.method === 'POST' && chemin === '/me/messages') { const id = 'msg-' + (ms.demandes.length); ms.brouillons.push({ id: id, message: o, pieces: [] }); return json(201, { id: id, isDraft: true, webLink: 'https://outlook.office365.com/owa/?ItemID=' + id }); }
+      if (rq.method === 'POST' && /^\/me\/messages\/[^/]+\/attachments$/.test(chemin)) { const x = ms.brouillons.find(y => y.id === decodeURIComponent(chemin.split('/')[3])); if (!x) return json(404, { error: { code: 'ErrorItemNotFound' } }); x.pieces.push(o); return json(201, { id: 'piece-' + x.pieces.length }); }
+      return json(404, { error: { code: 'itemNotFound' } });
+    }
+    json(404, { error: 'introuvable' });
+  });
+});
+/* le navigateur de l'essai : une page demandée sur le poste (le retour de la connexion) */
+const obtenir = url => new Promise(ok => { const rq = http.get(url.replace('//localhost', '//127.0.0.1'), { timeout: 8000 }, rp => { let t = ''; rp.on('data', c => t += c); rp.on('end', () => ok({ statut: rp.statusCode, texte: t })); }); rq.on('timeout', () => rq.destroy()); rq.on('error', e => ok({ statut: 0, texte: String(e.message) })); });
 /* sous Linux (X11), une fausse fenêtre d'une autre application, avec la classe (WM_CLASS) qu'on lui donne : x y largeur
    hauteur nom classe ; elle prend le focus du clavier, et dit chaque clic et chaque touche qu'elle reçoit ; « fin » sur
    son entrée la ferme */
@@ -197,6 +240,7 @@ while True:
 (async () => {
   await new Promise(r => faux.listen(0, '127.0.0.1', r));
   await new Promise(r => fauxClaude.listen(0, '127.0.0.1', r));
+  await new Promise(r => fauxMicrosoft.listen(0, '127.0.0.1', r));
   console.log('═══ L\'AGENDA : LE LECTEUR .ICS (dans Node seul)');
   let A = null; try { A = require(path.join(__dirname, '..', 'bureau', 'agenda.cjs')); } catch (e) { }
   if (!A) chk(false, 'le lecteur .ics (bureau/agenda.cjs) est là');
@@ -543,6 +587,151 @@ while True:
     }
     claude.requetes.length = 0;
   }
+  console.log('═══ CLAUDE SUR AMAZON BEDROCK : LE RELAIS ET LE PILOTAGE (dans Node seul)');
+  {
+    /* le relais commun (relais.cjs) et la boucle du pilotage (bureau/pilote.cjs), par le SDK pour Bedrock (celui du
+       bureau), contre le faux service pris pour « bedrock-mantle » : la même API Messages, sous /anthropic. Le poste
+       d'essai n'a ni dossier ~/.aws ni clés AWS le temps de cette partie : seul le jeton de Bedrock identifie. */
+    let R = null, P = null, sdk = null;
+    const duBureau = n => require(require.resolve(n, { paths: [path.join(__dirname, '..', 'bureau')] }));
+    try { R = require(path.join(__dirname, '..', 'relais.cjs')); P = require(path.join(__dirname, '..', 'bureau', 'pilote.cjs')); sdk = { AnthropicBedrockMantle: duBureau('@anthropic-ai/bedrock-sdk').AnthropicBedrockMantle, Anthropic: duBureau('@anthropic-ai/sdk') }; } catch (e) { }
+    if (!R || !P || !sdk || typeof R.modeleBedrock !== 'function') chk(false, 'le relais, le pilotage et le SDK pour Amazon Bedrock se chargent', { relais: !!R, pilote: !!P, sdk: !!sdk, bedrock: !!(R && R.modeleBedrock) });
+    else {
+      const adresse = 'http://127.0.0.1:' + fauxClaude.address().port + '/anthropic', maison = fs.mkdtempSync(path.join(os.tmpdir(), 'blue-aws-'));
+      const garde = {}; ['HOME', 'USERPROFILE', 'AWS_BEARER_TOKEN_BEDROCK', 'AWS_REGION', 'AWS_DEFAULT_REGION', 'AWS_PROFILE', 'AWS_ACCESS_KEY_ID', 'AWS_SECRET_ACCESS_KEY', 'AWS_SESSION_TOKEN', 'AWS_WEB_IDENTITY_TOKEN_FILE', 'AWS_CONTAINER_CREDENTIALS_RELATIVE_URI', 'AWS_CONTAINER_CREDENTIALS_FULL_URI', 'BLUE_IA_SERVICE', 'BLUE_IA_REGION', 'BLUE_IA_URL', 'BLUE_IA_MODELES', 'BLUE_IA_PROFIL', 'BLUE_IA_EFFORT'].forEach(k => { garde[k] = process.env[k]; delete process.env[k]; });
+      process.env.HOME = maison; process.env.USERPROFILE = maison;
+      const demander = messages => new Promise(ok => R.relais(JSON.stringify({ messages: messages, json: true }), (code, o) => ok(Object.assign({ code: code }, o)), () => {}));
+      const MSG = [{ role: 'system', content: 'Tu es Blue. Réponds en JSON.' }, { role: 'assistant', content: 'ignoré' }, { role: 'user', content: '<demande>bonjour</demande>' }];
+      try {
+        /* le réglage : une région (ou l'adresse d'une passerelle, en https hors du poste), un modèle au préfixe « anthropic. » */
+        let sansRegion = '', dehors = ''; try { R.regler({ service: 'bedrock', sdk: sdk }); } catch (e) { sansRegion = e.message; } try { R.regler({ service: 'bedrock', region: 'eu-west-3', url: 'http://ailleurs.exemple/anthropic', sdk: sdk }); } catch (e) { dehors = e.message; }
+        const nu = R.regler({ service: 'bedrock', region: 'eu-west-3', sdk: sdk }), sansRien = await demander(MSG);
+        process.env.AWS_BEARER_TOKEN_BEDROCK = 'jeton-bedrock';
+        const pretJeton = R.etat().pret; R.regler({ service: 'bedrock', region: 'eu-west-3', url: adresse, modeles: ['claude-opus-5-5', 'anthropic.claude-opus-4-8'], sdk: sdk });
+        claude.scenario = () => [{ type: 'text', text: '{"reponse":"D\'accord.","choix":0}' }];
+        const n0 = claude.requetes.length, a = await demander(MSG), q = claude.requetes[n0] || { corps: {}, chemin: '' }, c = q.corps;
+        chk(/aucune région/.test(sansRegion) && /https obligatoire/.test(dehors) && nu.service === 'bedrock-mantle.eu-west-3.api.aws' && nu.modeles.join() === 'anthropic.claude-opus-5-5' && nu.pret === false && sansRien.code === 503 && sansRien.erreur === 'aucune clé' && pretJeton === true
+          && a.code === 200 && a.texte === '{"reponse":"D\'accord.","choix":0}' && a.modele === 'anthropic.claude-opus-5-5' && claude.requetes.length === n0 + 1 && /^\/anthropic\/v1\/messages/.test(q.chemin) && q.cle === 'jeton-bedrock'
+          && c.model === 'anthropic.claude-opus-5-5' && c.max_tokens === 4096 && c.temperature === undefined && c.fallbacks === undefined && (c.output_config || {}).effort === 'low'
+          && Array.isArray(c.system) && c.system.length === 1 && c.system[0].text === MSG[0].content && JSON.stringify(c.system[0].cache_control) === '{"type":"ephemeral"}' && JSON.stringify(c.messages) === JSON.stringify([{ role: 'user', content: MSG[2].content }]),
+          'le relais sur Amazon Bedrock : sans région il refuse de se régler, sans identité AWS il n\'est pas prêt et rien ne part ; avec un jeton, l\'API Messages de Bedrock (/anthropic/v1/messages) par le SDK, le modèle au préfixe « anthropic. », le prompt système à part (avec son point de cache), l\'effort « low », sans température',
+          { sansRegion, dehors, nu, sansRien, pretJeton, a, chemin: q.chemin, cle: q.cle, modele: c.model, max: c.max_tokens, effort: c.output_config, systeme: c.system, messages: c.messages });
+        /* un modèle qui refuse la demande, ou que l'identité n'ouvre pas, laisse la place au suivant ; les pannes se disent avec les mots du relais */
+        claude.refus = m => m === 'anthropic.claude-opus-5-5'; const n1 = claude.requetes.length, b = await demander(MSG), modelesB = claude.requetes.slice(n1).map(x => x.corps.model);
+        claude.refus = () => true; const b2 = await demander(MSG); claude.refus = null;
+        claude.statut = m => m === 'anthropic.claude-opus-5-5' ? 403 : 0; const d1 = await demander(MSG);
+        claude.statut = () => 401; const d2 = await demander(MSG);
+        claude.statut = () => 429; const d3 = await demander(MSG);
+        claude.statut = () => 503; const d4 = await demander(MSG); claude.statut = null;
+        /* le jeton du fichier ~/.blue/bedrock.cle, quand la variable n'y est pas : le client suit */
+        delete process.env.AWS_BEARER_TOKEN_BEDROCK; fs.mkdirSync(path.join(maison, '.blue')); fs.writeFileSync(path.join(maison, '.blue', 'bedrock.cle'), 'jeton-du-fichier\n');
+        const n2 = claude.requetes.length, f1 = await demander(MSG), cleF = (claude.requetes[n2] || {}).cle;
+        chk(b.code === 200 && b.modele === 'anthropic.claude-opus-4-8' && modelesB.join() === 'anthropic.claude-opus-5-5,anthropic.claude-opus-4-8' && b2.code === 502 && b2.erreur === 'demande refusée par le modèle'
+          && d1.code === 200 && d1.modele === 'anthropic.claude-opus-4-8' && d2.code === 401 && d2.erreur === 'clé refusée' && d3.code === 429 && d3.erreur === 'quota atteint' && d4.code === 502 && d4.erreur === 'service en panne (503)'
+          && f1.code === 200 && cleF === 'jeton-du-fichier',
+          'sur Bedrock, sans repli côté serveur : un modèle qui refuse la demande, ou que l\'identité n\'ouvre pas (403), laisse la place au suivant de la liste ; une identité refusée (401), un quota (429) et une panne (503) se disent avec les mots du relais ; le jeton se lit aussi dans ~/.blue/bedrock.cle',
+          { b, modelesB, b2, d1, d2, d3, d4, f1, cleF });
+
+        /* le pilotage : le même toolset, par le client de Bedrock ; ni repli côté serveur ni budget de tâche ; un refus
+           du modèle est rejoué par le SDK sur le modèle de repli, et la tâche y reste */
+        const joue = [], ecranFaux = { capturer: async () => ({ media: 'image/jpeg', data: '/9j/AAAA', w: 1280, h: 800 }), agir: async nom => { joue.push(nom); return nom === 'screenshot' ? { image: { media: 'image/jpeg', data: '/9j/BBBB' } } : { texte: 'OK' }; } };
+        const tacheB = async (bed, budget) => {
+          const n = claude.requetes.length; let res = null;
+          claude.scenario = tour => tour === 0 ? [action('b1', 'screenshot'), action('b2', 'left_click', { coordinate: [10, 10] })] : [{ type: 'text', text: 'Fini.' }];
+          try { res = await P.piloter({ tache: 'essai sur Bedrock', cle: '', url: '', modele: 'anthropic.claude-opus-5-5', effort: 'medium', budget: budget || 0, bedrock: Object.assign({ region: 'eu-west-3', url: adresse, jeton: 'jeton-bedrock', profil: '', repli: 'anthropic.claude-opus-5' }, bed), ecran: ecranFaux, progres: () => {}, accord: async () => true }); }
+          catch (e) { res = { fin: 'exception', texte: String(e && e.message || e) }; } finally { claude.scenario = null; }
+          return { res: res, rq: claude.requetes.slice(n) };
+        };
+        const p1 = await tacheB({}, 50000);
+        chk(p1.res.fin === 'fait' && p1.res.actions === 2 && p1.res.captures === 2 && p1.rq.length === 2 && joue.join() === 'screenshot,left_click'
+          && p1.rq.every(x => /^\/anthropic\/v1\/messages/.test(x.chemin) && x.cle === 'jeton-bedrock' && x.corps.model === 'anthropic.claude-opus-5-5' && x.corps.fallbacks === undefined && !(x.corps.output_config || {}).task_budget && (x.corps.output_config || {}).effort === 'medium'
+            && !/server-side-fallback|task-budgets/.test(x.beta) && /fallback-credit-2026-07-01/.test(x.beta) && (x.corps.tools || []).some(t => t.type === 'computer_toolset_20260801' && !t.name) && (x.corps.tools || []).some(t => t.name === 'demander_accord') && cacheDemande(x.corps)),
+          'le pilotage sur Amazon Bedrock : le même toolset et la même boucle par le client de Bedrock (son adresse, son jeton, le modèle au préfixe « anthropic. »), le cache demandé ; ni repli côté serveur ni budget de tâche, même si blue.json en donne un',
+          { fin: p1.res.fin, texte: p1.res.texte, actions: p1.res.actions, joue, requetes: p1.rq.map(x => ({ chemin: x.chemin, cle: x.cle, modele: x.corps.model, beta: x.beta, budget: (x.corps.output_config || {}).task_budget, replis: x.corps.fallbacks })) });
+        claude.refus = m => m === 'anthropic.claude-opus-5-5'; const p2 = await tacheB({});
+        claude.refus = () => true; const p3 = await tacheB({ repli: '' }); claude.refus = null;
+        chk(p2.res.fin === 'fait' && p2.res.actions === 2 && p2.rq.map(x => x.corps.model).join() === 'anthropic.claude-opus-5-5,anthropic.claude-opus-5,anthropic.claude-opus-5'
+          && p3.res.fin === 'refus' && p3.rq.length === 1 && !/fallback-credit/.test(p3.rq[0].beta),
+          'sur Bedrock, un refus du modèle est rejoué par le SDK sur le modèle de repli (pilote.repli), et la tâche y reste jusqu\'à sa fin ; sans repli (« repli »: false), le refus arrête la tâche',
+          { avec: { fin: p2.res.fin, texte: p2.res.texte, modeles: p2.rq.map(x => x.corps.model) }, sans: { fin: p3.res.fin, n: p3.rq.length, beta: (p3.rq[0] || {}).beta } });
+      } catch (e) { chk(false, 'Claude sur Amazon Bedrock, dans Node seul : ' + String(e && e.message || e).slice(0, 200)); }
+      finally {
+        claude.scenario = null; claude.refus = null; claude.statut = null;
+        Object.keys(garde).forEach(k => { if (garde[k] === undefined) delete process.env[k]; else process.env[k] = garde[k]; });
+        try { R.regler(null); } catch (e) { }
+        fs.rmSync(maison, { recursive: true, force: true });
+      }
+    }
+    claude.requetes.length = 0;
+  }
+  console.log('═══ MICROSOFT 365 : LA CONNEXION ET GRAPH (dans Node seul)');
+  {
+    let M = null, A = null; try { M = require(path.join(__dirname, '..', 'bureau', 'microsoft.cjs')); A = require(path.join(__dirname, '..', 'bureau', 'agenda.cjs')); } catch (e) { }
+    if (!M || !A || typeof A.lienReunion !== 'function') chk(false, 'la connexion à Microsoft 365 (bureau/microsoft.cjs) se charge', { microsoft: !!M, agenda: !!(A && A.lienReunion) });
+    else {
+      /* le réglage : l'identifiant de l'application (un GUID), le locataire ; ce qui n'en a pas la forme n'est pas un réglage */
+      const R = M.reglage({ client: MS_CLIENT.toUpperCase(), locataire: 'Exemple.onmicrosoft.com' });
+      const refus = [null, {}, { client: 'pas-un-guid' }, { client: MS_CLIENT, locataire: 'https://ailleurs.exemple/x' }, { client: MS_CLIENT, locataire: '../common' }].map(o => M.reglage(o));
+      const p = M.pkce(), u = new URL(M.adresseConnexion(R, { retour: 'http://localhost:4321', state: 'etat', challenge: p.challenge })), q = u.searchParams;
+      chk(!!R && R.client === MS_CLIENT && R.locataire === 'exemple.onmicrosoft.com' && M.reglage({ client: MS_CLIENT }).locataire === 'organizations' && refus.every(x => x === null)
+        && u.origin + u.pathname === 'https://login.microsoftonline.com/exemple.onmicrosoft.com/oauth2/v2.0/authorize' && q.get('client_id') === MS_CLIENT && q.get('response_type') === 'code' && q.get('redirect_uri') === 'http://localhost:4321' && q.get('code_challenge_method') === 'S256'
+        && q.get('code_challenge') === require('crypto').createHash('sha256').update(p.verifier).digest('base64url') && p.verifier.length >= 43 && q.get('state') === 'etat'
+        && q.get('scope') === 'offline_access User.Read Calendars.ReadWrite Mail.ReadWrite' && !/Mail\.Send/.test(u.href),
+        'Microsoft 365, le réglage et la page de connexion : un identifiant d\'application et un locataire bien formés, sinon rien ; l\'adresse de Microsoft, le code d\'autorisation avec PKCE (l\'empreinte du secret, S256), le retour sur le poste, et seulement ce que Blue demande (le calendrier, les brouillons : jamais le droit d\'envoyer)',
+        { R, refus, adresse: u.href.slice(0, 200), portee: q.get('scope') });
+      /* ce que Graph rend : un rendez-vous (en UTC), un jour entier (une date, minuit sur le poste), un annulé ; le lien
+         de réunion seulement vers un service connu ; ce qu'on lui envoie : une réunion Teams, un brouillon */
+      const iso = t => new Date(t).toISOString().slice(0, 19) + '.0000000', d1 = new Date(2026, 10, 16, 15, 0).getTime();
+      const e1 = M.evenementDe({ subject: ' Revue  de projet ', start: { dateTime: iso(d1), timeZone: 'UTC' }, end: { dateTime: iso(d1 + 36e5), timeZone: 'UTC' }, isAllDay: false, location: { displayName: 'Salle Nord' },
+        organizer: { emailAddress: { address: 'chef@exemple.fr' } }, attendees: [{ emailAddress: { address: 'paul@exemple.fr' } }, { emailAddress: { address: 'CHEF@exemple.fr' } }, { emailAddress: { address: 'pas une adresse' } }], onlineMeeting: { joinUrl: 'https://teams.microsoft.com/l/meetup-join/abc' } }, A.lienReunion);
+      const e2 = M.evenementDe({ subject: 'Salon', start: { dateTime: '2026-11-17T00:00:00.0000000', timeZone: 'UTC' }, end: { dateTime: '2026-11-19T00:00:00.0000000', timeZone: 'UTC' }, isAllDay: true }, A.lienReunion);
+      const e3 = M.evenementDe({ subject: 'Annulée', isCancelled: true, start: { dateTime: iso(d1) }, end: { dateTime: iso(d1) } }, A.lienReunion);
+      const e4 = M.evenementDe({ subject: 'Piège', start: { dateTime: iso(d1) }, end: { dateTime: iso(d1 + 18e5) }, onlineMeeting: { joinUrl: 'https://teams.microsoft.com.exemple-pirate.net/l/meetup-join/x' } }, A.lienReunion);
+      const cr = M.corpsReunion({ quoi: 'teams', sujet: 'Budget', debut: d1, fin: d1 + 36e5, journee: false, invites: ['paul@exemple.fr'] }), ca = M.corpsReunion({ quoi: 'agenda', sujet: 'Dentiste', debut: d1, fin: d1 + 18e5, journee: false, invites: [] });
+      const cb = M.corpsBrouillon({ a: ['paul@exemple.fr'], objet: 'Rapport', corps: 'Bonjour,\nà demain.' }), liens = ['https://outlook.office365.com/owa/?itemid=1', 'http://outlook.office365.com/owa/', 'https://outlook.office365.com.exemple-pirate.net/', 'https://jean:secret@outlook.office.com/', 'javascript:alert(1)'].map(M.lienMicrosoft);
+      chk(e1.debut === d1 && e1.fin === d1 + 36e5 && e1.journee === false && e1.titre === 'Revue de projet' && e1.lieu === 'Salle Nord' && e1.invites.join() === 'chef@exemple.fr,paul@exemple.fr' && e1.lien === 'https://teams.microsoft.com/l/meetup-join/abc'
+        && e2.journee === true && e2.debut === new Date(2026, 10, 17).getTime() && e2.fin === new Date(2026, 10, 19).getTime() && e3 === null && e4.lien === ''
+        && JSON.stringify(cr) === JSON.stringify({ subject: 'Budget', start: { dateTime: new Date(d1).toISOString().slice(0, 19), timeZone: 'UTC' }, end: { dateTime: new Date(d1 + 36e5).toISOString().slice(0, 19), timeZone: 'UTC' }, attendees: [{ emailAddress: { address: 'paul@exemple.fr' }, type: 'required' }], isOnlineMeeting: true, onlineMeetingProvider: 'teamsForBusiness' })
+        && ca.isOnlineMeeting === undefined && ca.attendees.length === 0 && cb.subject === 'Rapport' && cb.body.contentType === 'text' && cb.body.content === 'Bonjour,\nà demain.' && cb.toRecipients[0].emailAddress.address === 'paul@exemple.fr'
+        && liens[0] === 'https://outlook.office365.com/owa/?itemid=1' && liens.slice(1).every(x => x === ''),
+        'ce que Graph rend et reçoit : un rendez-vous lu en UTC (ses invités une fois chacun, son lien Teams), un jour entier comme une date du poste, un annulé écarté, un lien d\'imitation refusé ; une réunion Teams à créer (en ligne, ses invités), un brouillon en texte ; une adresse à ouvrir seulement en https chez Microsoft',
+        { e1, e2: e2 && [new Date(e2.debut).toString().slice(0, 21), new Date(e2.fin).toString().slice(0, 21)], e3, e4: e4 && e4.lien, cr, ca, cb, liens });
+      /* le compte, contre le faux Microsoft : la connexion (le retour vérifié par son « state », le code échangé avec
+         le secret PKCE), le jeton renouvelé quand Graph le refuse, la connexion perdue quand le renouvellement l'est */
+      const base = 'http://127.0.0.1:' + fauxMicrosoft.address().port, bases = { login: base + '/login', graph: base + '/graph' };
+      let garde = undefined, ouvertes = [];
+      const nouveau = (attente) => M.compte({ reglage: R, bases: bases, attente: attente || 0, ouvrir: async url => { ouvertes.push(url); }, garder: t => { garde = t; }, lire: () => garde || null });
+      try {
+        const c = nouveau(), cx = c.connecter(); await attendre(150);
+        const ua = new URL(ouvertes[0] || 'http://rien'), retour = ua.searchParams.get('redirect_uri') || '', etatC = ua.searchParams.get('state') || '';
+        ms.challenge = ua.searchParams.get('code_challenge') || '';
+        const pendant = c.etat().enCours, faux1 = await obtenir(retour + '/?code=' + ms.code + '&state=' + 'x'.repeat(etatC.length)), ailleurs = await obtenir(retour + '/autre?code=' + ms.code + '&state=' + encodeURIComponent(etatC));
+        const bon = await obtenir(retour + '/?code=' + ms.code + '&state=' + encodeURIComponent(etatC)), qui = await borneEssai(cx.fin, 8000), apres = await obtenir(retour + '/?code=' + ms.code + '&state=' + encodeURIComponent(etatC));
+        const j0 = ms.jetons[ms.jetons.length - 1] || {}, gardeC = garde ? JSON.parse(garde) : {};
+        chk(pendant === true && /^http:\/\/localhost:\d+$/.test(retour) && ua.origin + ua.pathname === base + '/login/exemple.onmicrosoft.com/oauth2/v2.0/authorize' && faux1.statut === 400 && ailleurs.statut === 404 && bon.statut === 200 && /C'est fait/.test(bon.texte) && apres.statut === 0
+          && !!qui && qui.nom === 'Awa Koffi' && qui.adresse === 'awa.koffi@exemple.fr' && j0.grant_type === 'authorization_code' && j0.locataire === 'exemple.onmicrosoft.com' && j0.code_verifier && j0.redirect_uri === retour && j0.client_secret === undefined
+          && c.etat().connecte === true && c.etat().enCours === false && gardeC.rafraichir === 'renouvellement-' + ms.n && gardeC.client === MS_CLIENT && !/acces-/.test(garde || ''),
+          'la connexion : le navigateur s\'ouvre sur la page de Microsoft ; un retour dont le « state » n\'est pas le bon est refusé, un autre chemin aussi ; le bon échange le code avec le secret PKCE (sans secret d\'application), puis le poste cesse d\'écouter ; seul le jeton de renouvellement est donné à garder, jamais celui d\'accès',
+          { pendant, retour, faux1: faux1.statut, ailleurs: ailleurs.statut, bon: bon.statut, apres: apres.statut, qui, j0: Object.assign({}, j0, { code_verifier: !!j0.code_verifier }), etat: c.etat(), garde: garde && garde.replace(/renouvellement-\d+/, '…') });
+        /* un jeton d'accès que Graph ne veut plus : renouvelé une fois, la demande rejouée ; le calendrier se lit en UTC */
+        ms.valide = 'périmé'; const nJ = ms.jetons.length, nD = ms.demandes.length;
+        const moi = await borneEssai(c.appel('GET', '/me'), 8000), dm = ms.demandes.slice(nD), renouveles = ms.jetons.slice(nJ).map(x => x.grant_type);
+        /* relancé, Blue retrouve la connexion gardée ; un renouvellement refusé (la connexion révoquée) la fait oublier */
+        const c2 = nouveau(), repris = c2.etat(); ms.renouv = 'révoqué'; ms.valide = 'périmé';
+        const perdu = await borneEssai(c2.appel('GET', '/me'), 8000), oublie = garde;
+        /* une connexion jamais terminée s'arrête d'elle-même ; un réglage d'un autre client ne reprend pas ce jeton */
+        garde = JSON.stringify({ client: MS_CLIENT, locataire: 'exemple.onmicrosoft.com', rafraichir: 'x', compte: { nom: 'A', adresse: 'a@exemple.fr' } });
+        const autre = M.compte({ reglage: M.reglage({ client: '99999999-2222-4333-8444-555555555555' }), bases: bases, ouvrir: async () => {}, garder: () => {}, lire: () => garde }).etat();
+        garde = undefined; const c3 = nouveau(300), tard = await borneEssai(c3.connecter().fin, 4000);
+        chk(moi && moi.displayName === 'Awa Koffi' && dm.length === 2 && dm[0].jeton !== dm[1].jeton && renouveles.join() === 'refresh_token'
+          && repris.connecte === true && repris.compte && repris.compte.nom === 'Awa Koffi' && perdu && /votre connexion à Microsoft a expiré ; reconnectez-vous/.test(perdu.erreur || '') && c2.etat().connecte === false && oublie === null
+          && autre.connecte === false && tard && /n'a pas été terminée à temps/.test(tard.erreur || ''),
+          'les jetons : un jeton d\'accès refusé par Graph est renouvelé une fois et la demande rejouée ; relancé, Blue retrouve la connexion gardée ; un renouvellement refusé la fait oublier et le dit ; le jeton d\'une autre application n\'est pas repris ; une connexion jamais terminée s\'arrête d\'elle-même',
+          { moi, demandes: dm.map(x => x.jeton), renouveles, oublie, repris, perdu, apresPerte: c2.etat(), autre, tard });
+      } catch (e) { chk(false, 'Microsoft 365, dans Node seul : ' + String(e && e.message || e).slice(0, 200)); }
+      ms.demandes.length = 0; ms.jetons.length = 0; ms.valide = ''; ms.renouv = ''; ms.challenge = '';
+    }
+  }
   const tmp = fs.mkdtempSync(path.join(os.tmpdir(), 'blue-bureau-')), donnees = path.join(tmp, 'donnees'), docs = path.join(tmp, 'Documents');
   fs.mkdirSync(donnees); fs.mkdirSync(docs);
   /* la configuration : une destination, l'IA du poste (sans clé), deux applications ; `reglage(o)` en change une partie (l'agenda) */
@@ -558,7 +747,7 @@ while True:
      elles sont notées (il faudrait autoriser l'accessibilité, ce que la CI ne peut pas) */
   const REEL = process.platform === 'linux' || process.platform === 'win32';
   /* l'heure revue toutes les 3 s en essai (30 s sinon) */
-  const app = await pw._electron.launch({ executablePath: electron, args: ['--no-sandbox', path.join(__dirname, '..', 'bureau')], env: Object.assign({}, process.env, { BLUE_BUREAU_DONNEES: donnees, BLUE_BUREAU_RACINES: docs, BLUE_BUREAU_BUREAU: path.join(tmp, 'Bureau'), BLUE_BUREAU_ESSAI: '1', BLUE_BUREAU_PILOTE: REEL ? 'reel' : '', BLUE_BUREAU_HORLOGE: '3000', BLUE_PILOTE_CLE: '', BLUE_IA_CLE: '', BLUE_IA_URL: '', BLUE_IA_MODELES: '', HOME: tmp, USERPROFILE: tmp }) });
+  const app = await pw._electron.launch({ executablePath: electron, args: ['--no-sandbox', path.join(__dirname, '..', 'bureau')], env: Object.assign({}, process.env, { BLUE_BUREAU_DONNEES: donnees, BLUE_BUREAU_RACINES: docs, BLUE_BUREAU_BUREAU: path.join(tmp, 'Bureau'), BLUE_BUREAU_ESSAI: '1', BLUE_BUREAU_PILOTE: REEL ? 'reel' : '', BLUE_BUREAU_HORLOGE: '3000', BLUE_BUREAU_MICROSOFT: 'http://127.0.0.1:' + fauxMicrosoft.address().port, BLUE_PILOTE_CLE: '', BLUE_IA_CLE: '', BLUE_IA_URL: '', BLUE_IA_MODELES: '', BLUE_IA_SERVICE: '', BLUE_IA_REGION: '', BLUE_IA_PROFIL: '', AWS_BEARER_TOKEN_BEDROCK: '', AWS_ACCESS_KEY_ID: '', AWS_SECRET_ACCESS_KEY: '', AWS_SESSION_TOKEN: '', AWS_PROFILE: '', AWS_REGION: '', AWS_DEFAULT_REGION: '', AWS_WEB_IDENTITY_TOKEN_FILE: '', AWS_CONTAINER_CREDENTIALS_RELATIVE_URI: '', AWS_CONTAINER_CREDENTIALS_FULL_URI: '', HOME: tmp, USERPROFILE: tmp }) });
   const errs = [];
   try {
     const page = await app.firstWindow();
@@ -1568,6 +1757,50 @@ while True:
       if (aide) aide.arreter();
     }
 
+    console.log('═══ CLAUDE SUR AMAZON BEDROCK (LA DISCUSSION, LE PILOTAGE)');
+    {
+      /* blue.json choisit Bedrock pour la discussion et pour le pilotage ; la région se donne une fois (« bedrock ») ;
+         l'adresse est celle du faux service (comme une passerelle, sur le poste) ; le jeton ne vient que du fichier
+         ~/.blue/bedrock.cle, jamais de blue.json ni de la page */
+      const adresse = 'http://127.0.0.1:' + fauxClaude.address().port + '/anthropic', jeton = path.join(tmp, '.blue', 'bedrock.cle');
+      const lesReps = () => page.evaluate(() => [...document.querySelectorAll('#blueIle .blue-rep')].map(x => x.textContent));
+      const etats = () => page.evaluate(async () => ({ ia: (await window.bureau.ia.etat()).ia, pilote: await window.bureau.pilote.etat() })).catch(e => ({ erreur: String(e && e.message || e), pilote: {} }));
+      try { fs.unlinkSync(jeton); } catch (e) { }
+      reglage({ ia: { service: 'bedrock', url: adresse, modeles: ['claude-opus-5-5'] }, pilote: { service: 'bedrock', url: adresse }, bedrock: { region: 'eu-west-3' } });
+      await page.evaluate(() => { window.blue.etats.pinned = true; window.blue.ouvrir(); }); await attendre(500);
+      const avantC = claude.requetes.length, avantM = recus.length;
+      /* sans identité AWS : l'IA n'est pas prête, le pilotage dit quoi poser, rien ne part */
+      const sans = await etats();
+      const ditSans = await dire('Prends la main et regarde ce qui est à l\'écran');
+      fs.mkdirSync(path.dirname(jeton), { recursive: true }); fs.writeFileSync(jeton, 'jeton-du-poste\n');
+      const avec = await etats(), rienParti = claude.requetes.length === avantC;
+      /* la discussion : une demande qu'aucune règle ne prend part vers Bedrock, le nom du fichier masqué comme toujours */
+      fs.writeFileSync(path.join(docs, 'note-bedrock.txt'), 'contenu secret\n');
+      claude.scenario = () => [{ type: 'text', text: JSON.stringify({ reponse: 'Bedrock a répondu.', choix: 0 }) }];
+      await dire('Peux-tu donner à note-bedrock.txt le nom autre-bedrock.txt ?'); r = await lireFin(/Bedrock a répondu\./);
+      const qd = claude.requetes[avantC] || { corps: {}, chemin: '' }, cd = qd.corps, envoye = JSON.stringify(cd.messages || '');
+      chk(sans.ia === false && sans.pilote.bedrock === true && sans.pilote.cle === false && sans.pilote.pret === false && /par Amazon Bedrock, il me faut une identité AWS/.test(ditSans) && /bedrock\.cle/.test(ditSans) && rienParti
+        && avec.ia === true && avec.pilote.pret === true && avec.pilote.service === 'Amazon Bedrock, eu-west-3' && avec.pilote.modele === 'anthropic.claude-opus-5-5'
+        && /Bedrock a répondu\./.test(r) && /^\/anthropic\/v1\/messages/.test(qd.chemin) && qd.cle === 'jeton-du-poste' && cd.model === 'anthropic.claude-opus-5-5' && Array.isArray(cd.system) && /FICHIER_1/.test(envoye) && !/note-bedrock|contenu secret/.test(JSON.stringify(cd)) && recus.length === avantM,
+        'la discussion sur Amazon Bedrock, réglée dans blue.json : sans identité AWS l\'IA n\'est pas prête et le pilotage dit quoi poser, rien ne part ; avec le jeton du poste (~/.blue/bedrock.cle), la demande part vers Bedrock (son API Messages, le modèle au préfixe « anthropic. »), le nom du fichier toujours masqué',
+        { sans, ditSans, avec, rienParti, r, chemin: qd.chemin, cle: qd.cle, modele: cd.model, envoye: envoye.slice(-400), autreService: recus.length - avantM });
+      /* le pilotage : la carte dit où partent les captures ; puis le toolset, par le client de Bedrock */
+      claude.scenario = () => [{ type: 'text', text: 'Rien à faire sur cet écran.' }];
+      const avantP = claude.requetes.length;
+      const carteB = await dire('Prends la main et regarde ce qui est à l\'écran');
+      const okB = await page.waitForSelector('#blueIle .blue-log > div:last-child .blue-carte [data-ok]', { timeout: 8000 }).catch(() => null);
+      if (okB) await okB.evaluate(b => b.click());
+      await page.waitForFunction(() => [...document.querySelectorAll('#blueIle .blue-rep')].some(x => /Rien à faire sur cet écran\.[^]*Pour cette tâche :/.test(x.textContent)), null, { timeout: 30000, polling: 200 }).catch(() => {});
+      await attendre(500);
+      const qp = claude.requetes[avantP] || { corps: {}, chemin: '', beta: '' }, finB = (await lesReps()).filter(t => /Rien à faire sur cet écran\./.test(t)).pop() || '';
+      chk(/captures d'écran partent vers Claude \(Amazon Bedrock, eu-west-3\)/.test(carteB) && claude.requetes.length === avantP + 1 && /^\/anthropic\/v1\/messages/.test(qp.chemin) && qp.cle === 'jeton-du-poste' && qp.corps.model === 'anthropic.claude-opus-5-5'
+        && qp.corps.fallbacks === undefined && /fallback-credit-2026-07-01/.test(qp.beta) && (qp.corps.tools || []).some(t => t.type === 'computer_toolset_20260801') && /Pour cette tâche :/.test(finB) && recus.length === avantM,
+        'le pilotage sur Amazon Bedrock : la carte dit que les captures partent vers Claude par Amazon Bedrock et sa région ; à « Commencer », le toolset part par le client de Bedrock, avec le jeton du poste et le repli côté client',
+        { carteB, n: claude.requetes.length - avantP, chemin: qp.chemin, cle: qp.cle, modele: qp.corps.model, beta: qp.beta, finB });
+      claude.scenario = null; reglage(); try { fs.unlinkSync(jeton); } catch (e) { } try { fs.unlinkSync(path.join(docs, 'note-bedrock.txt')); } catch (e) { }
+      await page.evaluate(() => { window.blue.etats.pinned = true; window.blue.ouvrir(); }); await attendre(600);
+    }
+
     console.log('═══ UN WORD, UN POWERPOINT, UN COURRIEL AVEC PIÈCE JOINTE');
     {
       /* le propriétaire, 13/11/2026. Le fichier se fabrique sur le poste, après sa carte, à côté de sa source, sans rien
@@ -1787,6 +2020,94 @@ while True:
       reglage();
     }
 
+    console.log('═══ MICROSOFT 365 : LA CONNEXION, LE VRAI CALENDRIER, UNE RÉUNION CRÉÉE, UN BROUILLON');
+    {
+      /* l'application de l'organisation réglée dans blue.json ; le faux Microsoft tient la page de connexion (l'essai
+         joue le navigateur), l'échange des jetons et Graph. Rien du compte ne part vers l'IA, ni vers Claude. */
+      const avantIA = recus.length, avantClaude = claude.requetes.length;
+      const etatMS = () => page.evaluate(() => window.bureau.microsoft.etat()).catch(e => ({ erreur: String(e && e.message || e) }));
+      const connexions = () => app.evaluate(() => ((global.blueEtat.microsoft || {}).connexions || []).slice()), ouverts = () => app.evaluate(() => global.blueEtat.ouverts.slice());
+      const lesReps = () => page.evaluate(() => [...document.querySelectorAll('#blueIle .blue-rep')].map(x => x.textContent));
+      const cliquerGeste = lb => page.evaluate(lb => { const x = [...document.querySelectorAll('#blueIle .blue-rep [data-href]')].filter(y => y.textContent.startsWith(lb)).pop(); if (x) x.click(); return !!x; }, lb);
+      ms.demandes.length = 0; ms.jetons.length = 0; ms.crees.length = 0; ms.brouillons.length = 0; ms.valide = ''; ms.renouv = '';
+      /* le calendrier de Microsoft, demain : une réunion Teams à 16 h 10, un jour entier, une réunion annulée */
+      const dm = new Date(); dm.setDate(dm.getDate() + 1); dm.setHours(16, 10, 0, 0);
+      const d16 = dm.getTime(), isoG = t => new Date(t).toISOString().slice(0, 19) + '.0000000', jourG = j => { const d = new Date(d16 + j * 864e5); return d.getFullYear() + '-' + String(d.getMonth() + 1).padStart(2, '0') + '-' + String(d.getDate()).padStart(2, '0') + 'T00:00:00.0000000'; };
+      ms.evenements = [
+        { subject: 'Revue de projet', start: { dateTime: isoG(d16), timeZone: 'UTC' }, end: { dateTime: isoG(d16 + 36e5), timeZone: 'UTC' }, isAllDay: false, location: { displayName: 'Salle Nord' }, organizer: { emailAddress: { address: 'chef@exemple.fr' } }, attendees: [{ emailAddress: { address: 'paul@exemple.fr' } }], onlineMeeting: { joinUrl: 'https://teams.microsoft.com/l/meetup-join/revue' } },
+        { subject: 'Salon des métiers', start: { dateTime: jourG(0), timeZone: 'UTC' }, end: { dateTime: jourG(1), timeZone: 'UTC' }, isAllDay: true },
+        { subject: 'Réunion annulée', isCancelled: true, start: { dateTime: isoG(d16 + 2 * 36e5), timeZone: 'UTC' }, end: { dateTime: isoG(d16 + 3 * 36e5), timeZone: 'UTC' } }];
+      await page.evaluate(() => { window.blue.etats.pinned = true; window.blue.ouvrir(); }); await attendre(500);
+      /* sans réglage : il dit quoi régler, rien ne s'ouvre ; réglé : une carte, puis le navigateur */
+      const sansReglage = await dire('Connecte-moi à Microsoft 365'), e0 = await etatMS();
+      reglage({ microsoft: { client: MS_CLIENT, locataire: 'exemple.onmicrosoft.com' } });
+      const carteC = await dire('Connecte-moi à Microsoft 365'), avantOk = (await connexions()).length;
+      await confirmer();
+      let adresse = ''; for (let i = 0; i < 40 && !adresse; i++) { adresse = (await connexions()).pop() || ''; if (!adresse) await attendre(150); }
+      let ua = null; try { ua = new URL(adresse); } catch (e) { }
+      const qa = ua ? ua.searchParams : new URLSearchParams(), retour = qa.get('redirect_uri') || 'http://localhost:9'; ms.challenge = qa.get('code_challenge') || '';
+      const ditOuvert = (await lesReps()).pop() || '';
+      const faux1 = await obtenir(retour + '/?code=' + ms.code + '&state=nimporte'), bon = await obtenir(retour + '/?code=' + ms.code + '&state=' + encodeURIComponent(qa.get('state') || ''));
+      /* le signal, une fois écrit en entier (Blue écrit ses phrases peu à peu) */
+      await page.waitForFunction(() => [...document.querySelectorAll('#blueIle .blue-rep')].some(x => /Vous êtes connecté à Microsoft 365 \(Awa Koffi\)[^]*toujours après une carte\./.test(x.textContent)) && !window.blue.ile.engine.parle, null, { timeout: 20000, polling: 200 }).catch(() => {});
+      await attendre(800);
+      const e1 = await etatMS(), signalC = (await lesReps()).filter(t => /Vous êtes connecté à Microsoft 365/.test(t)).pop() || '';
+      let surDisque = null; try { surDisque = fs.readFileSync(path.join(donnees, 'microsoft.jeton')); } catch (e) { }
+      chk(/il faut l'application que votre organisation enregistre/.test(sansReglage) && e0.regle === false && e0.connecte === false
+        && /Je vous connecte à Microsoft 365 \?/.test(carteC) && /je ne vois pas votre mot de passe/.test(carteC) && avantOk === 0 && !!ua && ua.pathname === '/login/exemple.onmicrosoft.com/oauth2/v2.0/authorize' && qa.get('client_id') === MS_CLIENT && qa.get('code_challenge_method') === 'S256' && /^http:\/\/localhost:\d+$/.test(retour)
+        && /Votre navigateur s'ouvre/.test(ditOuvert) && faux1.statut === 400 && bon.statut === 200 && e1.connecte === true && !!e1.compte && e1.compte.nom === 'Awa Koffi' && /Vous êtes connecté à Microsoft 365 \(Awa Koffi\)/.test(signalC)
+        && (surDisque ? e1.garde === true && !surDisque.includes('renouvellement') && !surDisque.includes('acces-') : e1.garde === false && /jusqu'à la fermeture de Blue/.test(signalC)) && !/acces-|renouvellement-/.test(JSON.stringify(e1)) && recus.length === avantIA,
+        '« connecte-moi à Microsoft 365 » : sans réglage, il dit quoi régler ; réglé, une carte, puis le navigateur s\'ouvre sur la page de Microsoft (code d\'autorisation, PKCE) ; un retour au mauvais « state » est refusé ; le bon connecte, et Blue le dit ; le jeton gardé sur le poste est chiffré (ou pas gardé du tout), et la page n\'en voit aucun',
+        { sansReglage, e0, carteC: carteC.slice(0, 120), avantOk, adresse: adresse.slice(0, 160), ditOuvert, faux1: faux1.statut, bon: bon.statut, e1, signalC, surDisque: surDisque ? surDisque.length : null });
+      /* le vrai calendrier : lu chez Microsoft, en UTC, mêlé à l'agenda du poste ; « rejoins » ouvre son lien Teams */
+      const jetonC = ms.valide, demain = await dire('Qu\'est-ce que j\'ai demain ?');
+      const vue = ms.demandes.find(x => x.chemin === '/me/calendarView') || {};
+      const rejoint = await dire('Rejoins ma réunion de 16h10'), ouvertR = (await ouverts()).pop();
+      chk(/Revue de projet/.test(demain) && /Salle Nord/.test(demain) && /Salon des métiers/.test(demain) && !/annulée/i.test(demain) && vue.jeton === jetonC && vue.prefer === 'outlook.timezone="UTC"' && /startDateTime=\d{4}-\d\d-\d\dT/.test(vue.requete || '')
+        && /J'ouvre « Revue de projet » \(teams\.microsoft\.com\)/.test(rejoint) && ouvertR === 'https://teams.microsoft.com/l/meetup-join/revue' && recus.length === avantIA,
+        'connecté, « qu\'est-ce que j\'ai demain ? » lit le vrai calendrier chez Microsoft (ses rendez-vous, un jour entier, sans la réunion annulée), et « rejoins ma réunion » ouvre son lien Teams ; rien ne part vers l\'IA',
+        { demain, vue: { jeton: vue.jeton === jetonC, prefer: vue.prefer, requete: (vue.requete || '').slice(0, 120) }, rejoint, ouvertR });
+      /* une réunion Teams : après la même carte, elle est créée dans le calendrier ; « Annuler » la retire */
+      const avantCree = ms.demandes.length;
+      const carteR = await dire('Planifie une réunion Teams demain à 9h avec paul@exemple.fr sur le budget'), rienAvant = !ms.demandes.slice(avantCree).some(x => x.methode !== 'GET');
+      await confirmer(); const faite = await lireFin(/est dans votre calendrier/);
+      const cp = (ms.demandes.find(x => x.methode === 'POST' && x.chemin === '/me/events') || { corps: {} }).corps || {}, idCree = (ms.crees[0] || {}).id;
+      const d9 = new Date(); d9.setDate(d9.getDate() + 1); d9.setHours(9, 0, 0, 0);
+      await cliquerGeste('La voir dans Outlook'); await attendre(500); const ouvertO = (await ouverts()).pop();
+      const boutonA = await cliquerAnnuler(), annulee = await lireFin(/Annulé : /), sup = ms.demandes.find(x => x.methode === 'DELETE') || {};
+      const forge = await page.evaluate(async () => { const essai = async g => { try { await g(); return 'accepté'; } catch (e) { return 'refusé'; } }; return [await essai(() => window.bureau.reunion.retirer('evt-inconnu')), await essai(() => window.bureau.microsoft.ouvrir('evt-inconnu', 'lien'))]; });
+      chk(/Je crée cette réunion Teams dans votre calendrier Microsoft 365 \? L'invité recevra l'invitation, avec son lien\./.test(carteR) && rienAvant && /C'est fait : la réunion Teams est dans votre calendrier, et l'invitation est partie\./.test(faite)
+        && !!cp.start && cp.start.dateTime === d9.toISOString().slice(0, 19) && cp.start.timeZone === 'UTC' && cp.end.dateTime === new Date(d9.getTime() + 36e5).toISOString().slice(0, 19) && cp.isOnlineMeeting === true && cp.onlineMeetingProvider === 'teamsForBusiness'
+        && JSON.stringify(cp.attendees) === JSON.stringify([{ emailAddress: { address: 'paul@exemple.fr' }, type: 'required' }]) && /budget/i.test(cp.subject || '') && !!idCree && ouvertO === 'https://outlook.office365.com/owa/?itemid=' + idCree
+        && !!boutonA && /Annulé : la réunion « .+ » est retirée de votre calendrier, et les invités en sont prévenus\./.test(annulee) && ms.crees.length === 0 && sup.chemin === '/me/events/' + idCree && forge.every(x => x === 'refusé') && recus.length === avantIA,
+        'connecté, « planifie une réunion Teams … » : la même carte, rien avant « Créer » ; puis la réunion est créée dans le calendrier (en ligne, en UTC, son invité), et se voit dans Outlook ; « Annuler » la retire ; le processus principal ne retire et n\'ouvre que ce qu\'il vient de créer',
+        { carteR, rienAvant, faite, cp, idCree, ouvertO, boutonA, annulee, restent: ms.crees.length, sup: sup.chemin, forge });
+      /* un courriel : le brouillon se pose dans la boîte, pièce jointe comprise, et s'ouvre ; jamais envoyé. Le jeton
+         d'accès, refusé entre-temps, est renouvelé sans rien demander. Une pièce de plus de 3 Mo : sur le poste. */
+      fs.writeFileSync(path.join(docs, 'rapport-ms.txt'), 'Le rapport du mois.\n'); fs.writeFileSync(path.join(docs, 'gros-ms.pdf'), Buffer.alloc(3200000, 0x20));
+      ms.valide = 'périmé'; const nJ = ms.jetons.length;
+      const carteM = await dire('Envoie un mail à paul@exemple.fr avec rapport-ms.txt en pièce jointe : objet Rapport, message Bonjour Paul, voici le rapport'), avantM = ms.brouillons.length;
+      await confirmer(); const pose = await lireFin(/Le brouillon est dans votre boîte Outlook/);
+      const br = ms.brouillons[0] || { message: {}, pieces: [] }, ouvertB = (await ouverts()).pop(), renouveles = ms.jetons.slice(nJ).map(x => x.grant_type).join();
+      await dire('Envoie gros-ms.pdf à paul@exemple.fr'); await confirmer(); const lourd = await lireFin(/trop lourde/), dernierC = await app.evaluate(() => (global.blueEtat.courriels || []).slice(-1)[0] || {});
+      chk(/Je pose ce message dans vos brouillons Outlook/.test(carteM) && avantM === 0 && /Le brouillon est dans votre boîte Outlook, et il s'ouvre : relisez-le, puis envoyez-le\./.test(pose)
+        && br.message.subject === 'Rapport' && !!br.message.body && br.message.body.contentType === 'text' && /Bonjour Paul, voici le rapport/.test(br.message.body.content || '') && JSON.stringify(br.message.toRecipients) === JSON.stringify([{ emailAddress: { address: 'paul@exemple.fr' } }])
+        && br.pieces.length === 1 && br.pieces[0].name === 'rapport-ms.txt' && Buffer.from(br.pieces[0].contentBytes || '', 'base64').toString() === 'Le rapport du mois.\n' && ouvertB === 'https://outlook.office365.com/owa/?ItemID=' + br.id
+        && renouveles === 'refresh_token' && !ms.demandes.some(x => /send/i.test(x.chemin)) && /trop lourde pour passer par Microsoft d'un coup/.test(lourd) && dernierC.ou === 'fichier' && ms.brouillons.length === 1 && recus.length === avantIA,
+        'connecté, un courriel : après la carte, le brouillon se pose dans la boîte Outlook avec sa pièce jointe et s\'ouvre ; rien n\'est envoyé ; un jeton d\'accès refusé est renouvelé sans rien demander ; une pièce de plus de 3 Mo fait préparer le message sur le poste',
+        { carteM, avantM, pose, message: br.message, pieces: br.pieces.map(x => x.name), ouvertB, renouveles, lourd, dernierC: dernierC.ou, brouillons: ms.brouillons.length });
+      /* se déconnecter : l'accès gardé est oublié ; une réunion se prépare de nouveau dans Teams */
+      const carteD = await dire('Déconnecte-moi de Microsoft 365'); await confirmer(); const ditD = await lireFin(/je ne suis plus connecté à Microsoft 365/), e2 = await etatMS(), nG = ms.demandes.length;
+      const carteT = await dire('Planifie une réunion Teams demain à 11h avec paul@exemple.fr sur les congés');
+      await page.evaluate(() => { const n = [...document.querySelectorAll('#blueIle .blue-carte [data-non]')].pop(); if (n) n.click(); }); await attendre(500);
+      chk(/Je vous déconnecte de Microsoft 365 \(Awa Koffi\) \?/.test(carteD) && /je ne suis plus connecté à Microsoft 365/.test(ditD) && e2.connecte === false && !fs.existsSync(path.join(donnees, 'microsoft.jeton')) && /J'ouvre Teams sur cette réunion, déjà remplie/.test(carteT) && ms.demandes.length === nG
+        && recus.length === avantIA && claude.requetes.length === avantClaude,
+        '« déconnecte-moi de Microsoft 365 » : une carte, puis l\'accès gardé sur le poste est oublié ; une réunion se prépare de nouveau dans Teams, et plus rien ne part vers Microsoft ; de toute cette partie, rien n\'est parti vers l\'IA',
+        { carteD, ditD, e2, carteT, graph: ms.demandes.length - nG, ia: recus.length - avantIA });
+      reglage(); ms.evenements = []; try { fs.unlinkSync(path.join(docs, 'rapport-ms.txt')); fs.unlinkSync(path.join(docs, 'gros-ms.pdf')); } catch (e) { }
+      await page.evaluate(() => { window.blue.etats.pinned = true; window.blue.ouvrir(); }); await attendre(500);
+    }
+
     console.log('═══ OUVRIR');
     r = await dire('Ouvre la messagerie');
     const ouverts = await app.evaluate(() => global.blueEtat.ouverts);
@@ -1830,7 +2151,7 @@ while True:
     chk(repris.protocole === 'blue:' && repris.ancien === 'repris' && repris.garde === 'nouveau' && repris.marque, 'ce que l\'ancienne origine (file://) gardait sur le poste passe une fois dans la nouvelle, sans remplacer ce qu\'elle a déjà', repris);
     console.log('erreurs :', errs);
     chk(!errs.length, 'aucune erreur de script', errs);
-  } finally { await app.close(); faux.close(); fauxClaude.close(); fs.rmSync(tmp, { recursive: true, force: true }); }
+  } finally { await app.close(); faux.close(); fauxClaude.close(); fauxMicrosoft.close(); fs.rmSync(tmp, { recursive: true, force: true }); }
   console.log('\n' + ok + ' succès · ' + ko + ' échec(s)');
   process.exit(ko ? 1 : 0);
 })().catch(e => { console.error('FATAL', e.message); process.exit(1); });

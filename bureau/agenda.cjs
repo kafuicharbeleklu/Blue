@@ -235,4 +235,4 @@ function entre(evts, de, a) {
   return l.sort((x, y) => x.debut - y.debut || (y.journee - x.journee));
 }
 
-module.exports = { lire, entre, fuseau, instant };
+module.exports = { lire, entre, fuseau, instant, lienReunion };

@@ -1,6 +1,6 @@
 {
   "name": "blue-bureau",
-  "version": "0.1.2",
+  "version": "0.1.3",
   "private": true,
   "description": "Blue sur le bureau : le même compagnon dans une fenêtre transparente, toujours au premier plan (Windows, macOS, Linux).",
   "main": "main.cjs",
@@ -36,6 +36,7 @@
       "reunion.js",
       "office.cjs",
       "courriel.cjs",
+      "microsoft.cjs",
       "package.json"
     ],
     "extraResources": [
@@ -89,6 +90,7 @@
     "publish": null
   },
   "dependencies": {
+    "@anthropic-ai/bedrock-sdk": "1.1.0",
     "@anthropic-ai/sdk": "1.3.0"
   }
 }

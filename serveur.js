@@ -17,7 +17,10 @@
      elles reçoivent les en-têtes CORS ; l'origine locale du serveur l'a toujours ;
    - BLUE_IA_URL : le service, au format « chat completions » (Mistral par
      défaut ; tout service compatible, en https, ou en http sur le poste) ;
-   - BLUE_IA_MODELES : les modèles à essayer dans l'ordre, séparés par des virgules.
+   - BLUE_IA_MODELES : les modèles à essayer dans l'ordre, séparés par des virgules ;
+   - BLUE_IA_SERVICE=bedrock : Claude sur Amazon Bedrock (relais.cjs le détaille : la
+     région, BLUE_IA_REGION ; l'identité, un jeton de Bedrock ou les identifiants AWS ;
+     le module @anthropic-ai/bedrock-sdk, à installer à côté du serveur).
 
    Les protections : seules les origines permises (une demande sans origine,
    celle d'un programme et non d'une page, seulement depuis le poste), 48 Ko
@@ -68,4 +71,5 @@ http.createServer((req, res) => {
     res.writeHead(200, { 'Content-Type': TYPES[path.extname(f).toLowerCase()] || 'application/octet-stream', 'Cache-Control': 'no-cache' });
     res.end(req.method === 'HEAD' ? undefined : buf);
   });
-}).listen(port, HOTE, () => console.log('Blue · http://localhost:' + port + '/demo/' + (() => { const e = etat(); return e.pret ? ' · IA : ' + (e.local ? 'sur le poste (' + e.service + ', ' + e.modeles.join(', ') + ')' : 'clé trouvée (' + e.service + ')') : e.local ? ' · IA : service du poste sans modèle (BLUE_IA_MODELES)' : ' · IA : aucune clé'; })() + (ORIGINES.size > 2 ? ' · origines : ' + [...ORIGINES].slice(2).join(', ') : '')));
+}).listen(port, HOTE, () => console.log('Blue · http://localhost:' + port + '/demo/' + (() => { const e = etat(); return e.bedrock ? ' · IA : Claude sur Amazon Bedrock (' + (e.region || e.service) + ', ' + e.modeles.join(', ') + ')' + (e.pret ? '' : e.module ? ', sans identité AWS (un jeton, un profil)' : ', sans son module (npm install @anthropic-ai/bedrock-sdk)')
+  : e.pret ? ' · IA : ' + (e.local ? 'sur le poste (' + e.service + ', ' + e.modeles.join(', ') + ')' : 'clé trouvée (' + e.service + ')') : e.local ? ' · IA : service du poste sans modèle (BLUE_IA_MODELES)' : ' · IA : aucune clé'; })() + (ORIGINES.size > 2 ? ' · origines : ' + [...ORIGINES].slice(2).join(', ') : '')));

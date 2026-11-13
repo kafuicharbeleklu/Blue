@@ -938,14 +938,24 @@
       const detail = [objet ? 'Objet : ' + objet : 'Sans objet'];
       if (joints.length) detail.push(pluriel(joints.length, 'pièce jointe', 'pièces jointes') + ' : ' + et(joints.map(f => f.nom)));
       if (c.corps) detail.push('« ' + c.corps.slice(0, 90) + (c.corps.length > 90 ? '…' : '') + ' »');
+      /* connectée à Microsoft 365 : le brouillon se pose dans sa boîte (Outlook) et s'ouvre ; elle l'envoie elle-même */
+      const ms = await connecteMS(), message = { a: c.a, objet: objet, corps: c.corps, pieces: joints.map(f => f.id) };
       return ctx.carte({
-        texte: 'J\'ouvre votre messagerie sur ce message, déjà écrit ? Vous le relisez, puis vous l\'envoyez.', ok: 'Ouvrir', resume: 'Courriel préparé' + (c.a.length ? ' pour ' + et(c.a) : '') + (objet ? ' : ' + objet : ''),
+        texte: ms ? 'Je pose ce message dans vos brouillons Outlook, déjà écrit ? Il s\'ouvre, vous le relisez, puis vous l\'envoyez.' : 'J\'ouvre votre messagerie sur ce message, déjà écrit ? Vous le relisez, puis vous l\'envoyez.',
+        ok: ms ? 'Préparer' : 'Ouvrir', resume: 'Courriel préparé' + (c.a.length ? ' pour ' + et(c.a) : '') + (objet ? ' : ' + objet : ''),
         items: [{ id: 'm', titre: c.a.length ? 'À ' + et(c.a) : 'Destinataire à compléter', detail: detail.join(' · '), coche: true }],
         appliquer: async (ids, c2) => {
-          c2.agir('ouvre votre messagerie…');
+          c2.agir(ms ? 'prépare le brouillon…' : 'ouvre votre messagerie…');
+          const reste = c.a.length ? '' : ' Il reste à écrire l\'adresse du destinataire.';
           try {
-            await B.courriel.preparer({ a: c.a, objet: objet, corps: c.corps, pieces: joints.map(f => f.id) });
-            c2.repondre('Votre messagerie s\'ouvre sur le message : relisez-le, puis envoyez-le.' + (c.a.length ? '' : ' Il reste à écrire l\'adresse du destinataire.'), { prive: true, ton: 'fait' });
+            let x = null, lourd = false;
+            /* une pièce jointe de plus de 3 Mo ne passe pas par Microsoft d'un coup : le message se prépare alors sur le poste */
+            if (ms) { try { x = await B.courriel.brouillon(message); } catch (e) { if (!/dépasse 3 Mo/.test(propre(e))) throw e; lourd = true; } }
+            if (x) c2.repondre('Le brouillon est dans votre boîte Outlook' + (x.ouvert ? ', et il s\'ouvre' : '') + ' : relisez-le, puis envoyez-le.' + reste, { prive: true, ton: 'fait' });
+            else {
+              await B.courriel.preparer(message);
+              c2.repondre((lourd ? 'Une pièce jointe est trop lourde pour passer par Microsoft d\'un coup : j\'ai préparé le message sur ce poste. ' : '') + 'Votre messagerie s\'ouvre sur le message : relisez-le, puis envoyez-le.' + reste, { prive: true, ton: 'fait' });
+            }
           } catch (e) { echec(c2, e, true); }
           setTimeout(() => c2.agir(''), 1200);
         }
@@ -1200,12 +1210,31 @@
      puis envoie ou enregistre. Une réunion en ligne ou avec des invités va à Teams (dans les réglages, « reunions » :
      « agenda » pour un poste sans Teams), le reste à l'agenda. */
   const RV = window.BlueReunion, SANS_TEAMS = { agenda: cfg.reunions === 'agenda' };
-  function proposerReunion(ctx, r) {
+  /* Microsoft 365 : la personne y est-elle connectée ? (l'état vient du processus principal ; aucun jeton ici) */
+  const connecteMS = async () => { try { const e = await B.microsoft.etat(); return e && e.connecte ? e : null; } catch (x) { return null; } };
+  async function proposerReunion(ctx, r) {
     if (r.manque === 'passe') return ctx.repondre('Cette heure est déjà passée. Dites par exemple « demain à 15h ».', { prive: true });
     if (r.manque === 'heure') return ctx.repondre('À quelle heure ? Dites par exemple « demain à 15h » ou « lundi de 14h à 15h ».', { prive: true });
     if (r.manque) return ctx.repondre('Quand ? Dites par exemple « demain à 15h », « lundi de 14h à 15h30 » ou « le 20 novembre à 10h ».', { prive: true });
     const teams = r.quoi === 'teams';
     const jour = majuscule(proche(r.debut) ? jourDit(r.debut) + ' (' + dateLisible(r.debut) + ')' : dateLisible(r.debut));
+    /* connectée à Microsoft 365 : la réunion se crée dans son calendrier, après la même carte (un jour entier reste
+       préparé dans l'agenda du poste) */
+    if (!r.journee && await connecteMS()) return ctx.carte({
+      texte: (teams ? 'Je crée cette réunion Teams dans votre calendrier Microsoft 365 ?' : 'J\'ajoute ce rendez-vous à votre calendrier Microsoft 365 ?') + (r.invites.length ? ' ' + (r.invites.length > 1 ? 'Les invités recevront' : 'L\'invité recevra') + ' l\'invitation' + (teams ? ', avec son lien' : '') + '.' : teams ? ' Elle aura son lien Teams.' : ''),
+      ok: 'Créer', resume: (teams ? 'Réunion Teams créée : ' : 'Rendez-vous créé : ') + r.sujet,
+      items: [{ id: 'r', titre: jour + ', de ' + hhmm(r.debut) + ' à ' + hhmm(r.fin), detail: r.sujet + (r.invites.length ? ' · avec ' + et(r.invites) : ''), coche: true }],
+      appliquer: async (ids, c2) => {
+        c2.agir(teams ? 'crée la réunion…' : 'crée le rendez-vous…');
+        try {
+          const x = await B.reunion.creer({ quoi: r.quoi, sujet: r.sujet, debut: r.debut, fin: r.fin, journee: false, invites: r.invites });
+          c2.annulable({ type: 'reunion', id: x.id, dit: (teams ? 'la réunion' : 'le rendez-vous') + ' « ' + r.sujet + ' » est ' + (teams ? 'retirée' : 'retiré') + ' de votre calendrier' + (r.invites.length ? ', et les invités en sont prévenus' : '') }, (teams ? 'réunion Teams' : 'rendez-vous') + ' « ' + r.sujet + ' » dans le calendrier');
+          c2.agir('');
+          c2.repondre('C\'est fait : ' + (teams ? 'la réunion Teams' : 'le rendez-vous') + ' est dans votre calendrier' + (r.invites.length ? (r.invites.length > 1 ? ', et les invitations sont parties' : ', et l\'invitation est partie') : '') + '.',
+            { prive: true, ton: 'fait', gestes: x.lien ? [['La voir dans Outlook', 'microsoft:' + JSON.stringify({ i: x.id, q: 'lien' })]] : null });
+        } catch (e) { echec(c2, e, true); }
+      }
+    });
     return ctx.carte({
       texte: teams ? 'J\'ouvre Teams sur cette réunion, déjà remplie ? Vous y vérifiez les invités, puis vous l\'envoyez.' : 'J\'ouvre votre agenda sur ce rendez-vous, déjà rempli ? Il vous restera à l\'enregistrer.',
       ok: 'Ouvrir', resume: (teams ? 'Réunion préparée dans Teams : ' : 'Rendez-vous préparé dans l\'agenda : ') + r.sujet,
@@ -1220,8 +1249,61 @@
       }
     });
   }
+  /* ---- Microsoft 365 ----
+     « connecte-moi à Microsoft 365 » : une carte, puis le navigateur s'ouvre sur la page de connexion de Microsoft
+     (Blue ne voit pas le mot de passe) ; le processus principal garde les jetons, la page n'en voit rien. Connecté,
+     Blue lit le vrai calendrier, crée les réunions Teams et pose les brouillons dans Outlook, toujours après une
+     carte ; rien du compte ne part vers l'IA (privé). « déconnecte-moi de Microsoft » oublie l'accès. L'outil ne se
+     montre que si l'organisation a réglé son application (« microsoft », dans les réglages). */
+  const MS_NOM = '(?:microsoft|office|outlook|m365|teams)(?: 365)? ';
+  const MS_CONNECTER = new RegExp('^ ' + POLI + '(?:connecte|connecter|connectez|relie|relier|branche|brancher)(?: moi| toi| nous| blue)? (?:a |au |avec |sur )?(?:mon |ma )?(?:compte |calendrier |agenda |messagerie )?(?:de |d )?' + MS_NOM);
+  const MS_DECONNECTER = new RegExp('^ ' + POLI + '(?:deconnecte|deconnecter|deconnectez)(?: moi| toi| nous| blue)? (?:de |d |du )?(?:mon |ma )?(?:compte |calendrier |agenda |messagerie )?(?:de |d )?' + MS_NOM);
+  const MS_ETAT = new RegExp(' (?:suis je|es tu|sommes nous|je suis|tu es) (?:bien |deja |encore |toujours )?connecte (?:a |au |avec |sur )?(?:mon compte )?' + MS_NOM);
+  const MS_A_REGLER = 'Pour me connecter à Microsoft 365, il faut l\'application que votre organisation enregistre pour moi (un client public, sans secret) : son identifiant va dans les réglages, à la ligne « microsoft » (« client », « locataire »).';
+  const microsoftOutil = {
+    nom: 'microsoft',
+    aide: cfg.microsoft ? { titre: 'me connecter à votre compte Microsoft 365, pour créer vos réunions Teams, lire votre vrai calendrier et poser vos brouillons dans Outlook', exemples: [['Me connecter à Microsoft 365', 'Connecte-moi à Microsoft 365']] } : false,
+    async essayer(t, ctx) {
+      const P = plat(t), quoi = MS_DECONNECTER.test(P) ? 'non' : MS_CONNECTER.test(P) ? 'oui' : MS_ETAT.test(P) ? 'etat' : null;
+      if (!quoi) return false;
+      ctx.prive();
+      let e; try { e = await B.microsoft.etat(); } catch (x) { return echec(ctx, x); }
+      const qui = e.compte && (e.compte.nom || e.compte.adresse) ? ' (' + (e.compte.nom || e.compte.adresse) + ')' : '';
+      if (quoi === 'etat') return ctx.repondre(e.connecte ? 'Oui, vous êtes connecté à Microsoft 365' + qui + ' : je lis votre calendrier, je crée vos réunions Teams et je pose vos brouillons dans Outlook, toujours après une carte.' : e.regle ? 'Non, pas encore. Dites « connecte-moi à Microsoft 365 ».' : MS_A_REGLER, { prive: true, ton: 'neutre' });
+      if (quoi === 'non') {
+        if (!e.connecte) return ctx.repondre('Vous n\'êtes pas connecté à Microsoft 365.', { prive: true, ton: 'neutre' });
+        return ctx.carte({
+          texte: 'Je vous déconnecte de Microsoft 365' + qui + ' ? J\'oublie l\'accès gardé sur ce poste ; vos réunions et vos brouillons restent où ils sont.', ok: 'Déconnecter', resume: 'Déconnexion de Microsoft 365',
+          items: [{ id: 'd', titre: 'Microsoft 365', detail: 'je ne lirai plus votre calendrier et je préparerai de nouveau vos réunions dans Teams', coche: true }],
+          appliquer: async (ids, c2) => { try { await B.microsoft.deconnecter(); c2.repondre('C\'est fait : je ne suis plus connecté à Microsoft 365.', { prive: true, ton: 'fait' }); } catch (x) { echec(c2, x); } }
+        });
+      }
+      if (!e.regle) return ctx.repondre(MS_A_REGLER, { prive: true, ton: 'neutre' });
+      if (e.connecte) return ctx.repondre('Vous êtes déjà connecté à Microsoft 365' + qui + '.', { prive: true, ton: 'neutre' });
+      return ctx.carte({
+        texte: 'Je vous connecte à Microsoft 365 ? Votre navigateur s\'ouvre sur la page de connexion de Microsoft : je ne vois pas votre mot de passe. Ensuite je pourrai lire votre calendrier, créer vos réunions Teams et poser vos brouillons dans Outlook, toujours après une carte. Rien de votre compte ne part vers l\'IA.',
+        ok: 'Se connecter', resume: 'Connexion à Microsoft 365 demandée',
+        items: [{ id: 'c', titre: 'Microsoft 365', detail: 'votre calendrier, vos réunions, vos brouillons de courriel', coche: true }],
+        /* la carte n'attend pas la connexion (la personne tape son mot de passe chez Microsoft) : sa fin arrive par un signal */
+        appliquer: async (ids, c2) => {
+          c2.agir('ouvre la page de Microsoft…');
+          try { await B.microsoft.connecter(); c2.repondre('Votre navigateur s\'ouvre : connectez-vous chez Microsoft, puis revenez ici. Je vous dirai quand c\'est fait.', { prive: true, ton: 'neutre' }); }
+          catch (x) { echec(c2, x, true); }
+          setTimeout(() => c2.agir(''), 1200);
+        }
+      });
+    }
+  };
+
   const reunionOutil = {
     nom: 'reunion',
+    /* « Annuler », après une réunion créée chez Microsoft : elle est retirée du calendrier */
+    async defaire(d, ctx) {
+      if (!d || d.type !== 'reunion') return false;
+      ctx.agir('défait…');
+      try { await B.reunion.retirer(d.id); ecrit(ctx, 'Annulé : ' + d.dit + '.'); } catch (e) { echec(ctx, e); }
+      return true;
+    },
     aide: { titre: 'préparer une réunion Teams ou un rendez-vous dans votre agenda : l\'application s\'ouvre dessus, déjà remplie, et vous validez', exemples: [['Planifier une réunion Teams', 'Planifie une réunion Teams demain à 15h avec '], ['Ajouter à mon agenda', 'Ajoute à mon agenda : ']] },
     essayer(t, ctx) { const r = RV.lire(t, Q, Date.now(), SANS_TEAMS); if (!r) return false; ctx.prive(); return proposerReunion(ctx, r); },
     modele: {
@@ -1275,6 +1357,7 @@
   async function proposerPilotage(ctx, tache) {
     ctx.prive();
     let e; try { e = await B.pilote.etat(); } catch (x) { return echec(ctx, x); }
+    if (!e.cle && e.bedrock) return ctx.repondre('Pour piloter vos applications par Amazon Bedrock, il me faut ' + (e.region ? '' : 'la région d\'AWS (« region », à la ligne « pilote » ou « bedrock » des réglages) et ') + 'une identité AWS : un jeton de Bedrock dans le fichier .blue/bedrock.cle de votre dossier personnel (ou dans la variable AWS_BEARER_TOKEN_BEDROCK), ou un profil AWS (« profil », dans les réglages).', { prive: true, ton: 'neutre' });
     if (!e.cle) return ctx.repondre('Pour piloter vos applications, il me faut l\'accès à Claude : posez la clé dans le fichier .blue/pilote.cle de votre dossier personnel (ou dans la variable BLUE_PILOTE_CLE) ; pour passer par votre propre service, donnez son adresse dans les réglages (« pilote » : { « url », « modele » }).', { prive: true, ton: 'neutre' });
     if (!e.permise) return ctx.repondre('L\'adresse du service de Claude, dans les réglages (« pilote »), est refusée : il faut https, ou http seulement sur cet ordinateur.', { prive: true, ton: 'echec' });
     if (e.occupe) return ctx.repondre('Je pilote déjà une tâche. Bougez la souris ou appuyez sur Échap pour l\'arrêter.', { prive: true, ton: 'neutre' });
@@ -1344,7 +1427,8 @@
       titre: 'piloter vos applications à votre place avec Claude, une tâche à la fois, après votre accord', exemples: [['Prendre la main', 'Prends la main et ']],
       dispo: async () => {
         const e = await B.pilote.etat(), l = [];
-        if (!e.cle) l.push('posez la clé de Claude dans le fichier .blue/pilote.cle de votre dossier personnel, ou dans la variable BLUE_PILOTE_CLE');
+        if (!e.cle) l.push(e.bedrock ? 'donnez ' + (e.region ? '' : 'la région d\'AWS (« region ») et ') + 'une identité AWS pour Amazon Bedrock : un jeton dans le fichier .blue/bedrock.cle de votre dossier personnel, ou un profil AWS (« profil »)'
+          : 'posez la clé de Claude dans le fichier .blue/pilote.cle de votre dossier personnel, ou dans la variable BLUE_PILOTE_CLE');
         if (!e.permise) l.push('l\'adresse du service, à la ligne « pilote » des réglages, doit être en https, ou en http sur cet ordinateur');
         return l.length ? l.join(', et ') : true;
       }
@@ -1395,7 +1479,7 @@
       vocabulaire: []
     }),
     /* avant le presse-papiers : « fais un Word de ce que j'ai copié », « le compte rendu avec ce que j'ai copié » sont des demandes de document */
-    outils: [fouille, journeeOutil, suiviOutil, reunionOutil, documentsOutil, courrielOutil, depotOutil, presse, fichiers, ranger, rappel, concentration, ouvrir, applications, agenda, piloterOutil].concat(outilsFichiers),
+    outils: [fouille, journeeOutil, suiviOutil, reunionOutil, documentsOutil, courrielOutil, depotOutil, microsoftOutil, presse, fichiers, ranger, rappel, concentration, ouvrir, applications, agenda, piloterOutil].concat(outilsFichiers),
     /* les noms de fichiers et les dossiers des racines partent masqués : FICHIER_1, DOSSIER_1 (vrai : « racine:chemin ») */
     pseudonymes: async t => {
       const l = []; let m; const re = new RegExp(NOM.source, 'gu'), sc = sansCourriel(t); while ((m = re.exec(sc))) l.push({ valeur: m[1] || m[2] || m[3], type: 'fichier' });
@@ -1420,6 +1504,8 @@
     aller: url => {
       if (String(url).startsWith('fichier:')) B.fichiers.ouvrir(JSON.parse(url.slice(8))).catch(() => {});
       /* « Rejoindre » : le titre et l'instant du rendez-vous ; le processus principal y retrouve le lien */
+      /* ce que Blue vient de créer chez Microsoft : son numéro seulement ; le processus principal en a gardé l'adresse */
+      else if (String(url).startsWith('microsoft:')) { try { const o = JSON.parse(String(url).slice(10)); B.microsoft.ouvrir(o.i, o.q).catch(() => {}); } catch (e) { } }
       else if (String(url).startsWith('reunion:')) { try { const o = JSON.parse(String(url).slice(8)); B.agenda.rejoindre(o.t, o.d).catch(() => {}); } catch (e) { } }
       else B.ouvrir(url).catch(() => {});
     }
@@ -1460,6 +1546,13 @@
   const reporter = textes => REPORTS.map(([libelle, q]) => [libelle, null, null, 'Rappelle-moi ' + q + (textes.length > 1 ? ' : ' + textes.join(' ; ') : ' ' + de(textes[0]))]);
   /* l'heure d'un rappel manqué : « à 09:00 », « hier à 18:00 », « lundi 2 novembre à 18:00 » */
   const manque = ms => (minuit(0, ms) === minuit(0) ? '' : minuit(0, ms) === minuit(-1) ? 'hier ' : dateLisible(ms) + ' ') + 'à ' + hhmm(ms);
+  /* la fin d'une connexion à Microsoft 365, dite quand elle arrive (la personne revient de son navigateur) */
+  B.sur('microsoft', m => {
+    if (!m) return;
+    if (m.type === 'connecte') blue.signaler({ id: 'microsoft', devant: true, texte: 'Vous êtes connecté à Microsoft 365' + (m.nom || m.adresse ? ' (' + (m.nom || m.adresse) + ')' : '') + '. Je lis maintenant votre vrai calendrier, je crée vos réunions Teams et je pose vos brouillons dans Outlook, toujours après une carte.'
+      + (m.garde ? '' : ' Sur ce poste, la connexion durera jusqu\'à la fermeture de Blue : le système n\'offre pas de quoi la garder chiffrée.'), gestes: [{ libelle: 'Ma journée', demander: 'Ma journée' }] });
+    else if (m.type === 'echec') blue.signaler({ id: 'microsoft', ton: 'echec', texte: 'La connexion à Microsoft 365 n\'a pas abouti : ' + String(m.pourquoi || 'raison inconnue') + '.' });
+  });
   B.sur('rappel', r => {
     /* la fin d'une concentration : il félicite d'abord, puis viennent les signaux gardés pendant qu'il était discret.
        Pendant un pilotage, les félicitations sont gardées avec le reste jusqu'à la fin de la tâche : confiées à Blue,

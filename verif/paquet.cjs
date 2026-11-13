@@ -46,7 +46,7 @@ const attendre = ms => new Promise(r => setTimeout(r, ms));
   fs.mkdirSync(donnees); fs.mkdirSync(docs); fs.writeFileSync(path.join(docs, 'note.txt'), 'une note\n');
   const PORT = 9339;
   const args = ['--remote-debugging-port=' + PORT].concat(process.platform === 'linux' ? ['--no-sandbox'] : []);
-  const proc = spawn(exe, args, { env: Object.assign({}, process.env, { BLUE_BUREAU_DONNEES: donnees, BLUE_BUREAU_RACINES: docs, BLUE_BUREAU_ESSAI: '1', BLUE_IA_CLE: '' }), stdio: 'ignore' });
+  const proc = spawn(exe, args, { env: Object.assign({}, process.env, { BLUE_BUREAU_DONNEES: donnees, BLUE_BUREAU_RACINES: docs, BLUE_BUREAU_ESSAI: '1', BLUE_IA_CLE: '', BLUE_IA_SERVICE: '', BLUE_IA_URL: '', BLUE_IA_MODELES: '', AWS_BEARER_TOKEN_BEDROCK: 'jeton-essai', AWS_ACCESS_KEY_ID: '', AWS_SECRET_ACCESS_KEY: '', AWS_SESSION_TOKEN: '', AWS_PROFILE: '' }), stdio: 'ignore' });
   let navigateur = null;
   try {
     for (let n = 0; n < 60 && !navigateur; n++) { await attendre(500); try { navigateur = await pw.chromium.connectOverCDP('http://127.0.0.1:' + PORT); } catch (e) { } }
@@ -76,6 +76,18 @@ const attendre = ms => new Promise(r => setTimeout(r, ms));
       return { racines: c.racines.length, fichiers: l.map(x => x.nom), ia: ia.ia, evade };
     });
     chk(pont.racines === 1 && pont.fichiers.includes('note.txt') && pont.ia === false && pont.evade === 'refusé', 'le pont répond, le relais commun est chargé, un chemin hors du dossier permis est refusé', pont);
+
+    console.log('═══ CE QUE LE PAQUET EMPORTE : LE SDK POUR BEDROCK, LA CONNEXION MICROSOFT');
+    /* blue.json choisit Bedrock : le relais (hors de l'archive) n'est prêt que si le processus principal a su charger
+       le SDK depuis l'archive et le lui donner ; le jeton d'essai vient de l'environnement, rien n'est appelé. Le
+       module de Microsoft 365 est dans l'archive : réglé, il répond (personne n'est connecté). */
+    fs.writeFileSync(path.join(donnees, 'blue.json'), JSON.stringify({ ia: { service: 'bedrock', region: 'eu-west-3' }, pilote: { service: 'bedrock', region: 'eu-west-3' }, microsoft: { client: '11111111-2222-4333-8444-555555555555' } }));
+    const emporte = await page.evaluate(async () => {
+      const dit = async f => { try { return await f(); } catch (e) { return { erreur: String(e && e.message || e) }; } };
+      return { ia: await dit(() => window.bureau.ia.etat()), pilote: await dit(() => window.bureau.pilote.etat()), microsoft: await dit(() => window.bureau.microsoft.etat()) };
+    });
+    chk(emporte.ia.ia === true && emporte.pilote.bedrock === true && emporte.pilote.pret === true && emporte.pilote.service === 'Amazon Bedrock, eu-west-3' && emporte.microsoft.regle === true && emporte.microsoft.connecte === false,
+      'dans le paquet, le SDK pour Amazon Bedrock se charge depuis l\'archive et arrive au relais (l\'IA est prête, sans rien appeler) ; le pilotage se règle sur Bedrock ; la connexion Microsoft 365 répond', emporte);
   } catch (e) { ko++; console.log('  ✘ ' + e.message); }
   finally { try { if (navigateur) await navigateur.close(); } catch (e) { } proc.kill(); await attendre(500); try { fs.rmSync(tmp, { recursive: true, force: true }); } catch (e) { } }
   console.log('\n' + ok + ' succès · ' + ko + ' échec(s)');

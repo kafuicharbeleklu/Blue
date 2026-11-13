@@ -3,7 +3,7 @@
    processus principal (main.cjs) vérifie chaque demande de son côté. */
 const { contextBridge, ipcRenderer, webUtils } = require('electron');
 const appel = (canal, ...a) => ipcRenderer.invoke(canal, ...a);
-const CANAUX = ['curseur', 'raccourci', 'rappel', 'rappel:montrer', 'nouvelle', 'pilote'];
+const CANAUX = ['curseur', 'raccourci', 'rappel', 'rappel:montrer', 'nouvelle', 'pilote', 'microsoft'];
 
 contextBridge.exposeInMainWorld('bureau', {
   config: () => appel('config'),
@@ -22,11 +22,18 @@ contextBridge.exposeInMainWorld('bureau', {
   agenda: { lire: (de, a) => appel('agenda:lire', de, a), rejoindre: (titre, debut) => appel('agenda:rejoindre', titre, debut) },
   /* une réunion ou un rendez-vous à préparer : { quoi, sujet, debut, fin, journee, invites } ; le processus principal
      écrit lui-même l'adresse de Teams ou le fichier .ics, puis l'ouvre */
-  reunion: { preparer: o => appel('reunion:preparer', o) },
+  /* connectée à Microsoft 365 : `creer` la pose dans son calendrier (une réunion Teams : les invités reçoivent
+     l'invitation), `retirer` défait ce que Blue vient de créer */
+  reunion: { preparer: o => appel('reunion:preparer', o), creer: o => appel('reunion:creer', o), retirer: id => appel('reunion:retirer', id) },
+  /* Microsoft 365 : l'état (réglé, connecté, le compte), la connexion (le navigateur s'ouvre sur la page de Microsoft ;
+     la suite arrive par le canal « microsoft »), la déconnexion, et ouvrir ce que Blue vient d'y créer ; aucun jeton
+     ne vient jusqu'ici */
+  microsoft: { etat: () => appel('microsoft:etat'), connecter: () => appel('microsoft:connecter'), deconnecter: () => appel('microsoft:deconnecter'), ouvrir: (id, quoi) => appel('microsoft:ouvrir', id, quoi) },
   /* un Word ou un PowerPoint fabriqués sur le poste : { type ('docx' ou 'pptx'), texte, titre, nom, dossier { r, p }, libre } */
   documents: { resume: o => appel('documents:resume', o), creer: o => appel('documents:creer', o) },
   /* un courriel à préparer : { a (des adresses), objet, corps, pieces (des fichiers : { r, p }) } ; la messagerie s'ouvre dessus */
-  courriel: { preparer: o => appel('courriel:preparer', o) },
+  /* `brouillon` : connectée à Microsoft 365, le message se pose dans ses brouillons (Outlook) et s'ouvre ; elle l'envoie elle-même */
+  courriel: { preparer: o => appel('courriel:preparer', o), brouillon: o => appel('courriel:brouillon', o) },
   /* le dossier Bureau de la personne, ajouté aux dossiers permis (après sa carte) : celui-là, et aucun autre */
   dossierBureau: { permettre: () => appel('bureau:permettre') },
   /* le pilotage (Claude voit l'écran et agit) : la page lance une tâche après sa carte, l'arrête, répond à un accord ;

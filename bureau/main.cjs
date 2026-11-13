@@ -56,12 +56,12 @@
    blueEtat.pilote.premierPlan simule l'application au premier plan),
    et, en essai seulement, BLUE_BUREAU_HORLOGE (la période de la vérification de
    l'heure, en millisecondes, 30 000 sinon). */
-const { app, BrowserWindow, screen, ipcMain, shell, Notification, Tray, Menu, globalShortcut, nativeImage, clipboard, protocol, powerMonitor } = require('electron');
+const { app, BrowserWindow, screen, ipcMain, shell, Notification, Tray, Menu, globalShortcut, nativeImage, clipboard, protocol, powerMonitor, safeStorage } = require('electron');
 const path = require('path');
 const fs = require('fs');
 const os = require('os');
 const { execFile, spawn } = require('child_process');
-const { relais, pret, regler: reglerIA } = require('../relais.cjs');
+const { relais, pret, regler: reglerIA, jetonBedrock, modeleBedrock, identiteAWS } = require('../relais.cjs');
 const agenda = require('./agenda.cjs');
 const reunion = require('./reunion.js');
 const office = require('./office.cjs');
@@ -102,7 +102,7 @@ const servir = req => new Promise(ok => {
 });
 
 /* l'état, lisible par les essais (blueEtat) */
-const etat = global.blueEtat = { halo: false, traverse: true, ouverts: [], lances: [], reunions: [], courriels: [], sonnes: [], notifications: [], raccourci: false, pilote: { taches: [], entrees: [], halo: false, arrets: [], bilans: [] } };
+const etat = global.blueEtat = { halo: false, traverse: true, ouverts: [], lances: [], reunions: [], courriels: [], sonnes: [], notifications: [], raccourci: false, pilote: { taches: [], entrees: [], halo: false, arrets: [], bilans: [] }, microsoft: { connexions: [], attente: 0 } };
 if (ESSAI) {
   /* en essai seulement : faire sonner un rappel tout de suite, sans attendre son heure */
   etat.declencher = id => { const r = rappels.find(x => x.id === id); if (r) { clearTimeout(minuteries.get(id)); sonner(r); } return !!r; };
@@ -269,16 +269,31 @@ repondre('stockage:reprise', async () => {
    poste, comme Ollama, n'a pas besoin de clé) ; relu à chaque demande, il suit
    une modification du fichier sans redémarrer. Sans « ia », l'environnement. */
 let iaVue = null;
+/* Claude sur Amazon Bedrock (« ia »: { « service »: « bedrock », « region », « modeles », « effort », « profil » }) :
+   le relais y va par le SDK officiel, que le bureau apporte (chargé seulement s'il sert). La région et le profil
+   peuvent se donner une fois pour la discussion et le pilotage (« bedrock »: { « region », « profil » }). Le jeton,
+   s'il y en a un, ne se lit que dans AWS_BEARER_TOKEN_BEDROCK ou ~/.blue/bedrock.cle, jamais dans blue.json. */
+let sdkB = null;
+const sdkBedrock = () => { if (!sdkB) { try { sdkB = { AnthropicBedrockMantle: require('@anthropic-ai/bedrock-sdk').AnthropicBedrockMantle, Anthropic: require('@anthropic-ai/sdk') }; } catch (e) { console.warn('[Blue] Bedrock :', e.message); } } return sdkB; };
+const reglageBedrock = () => { const b = config().bedrock; return b && typeof b === 'object' ? { region: b.region ? String(b.region) : '', profil: b.profil ? String(b.profil) : '' } : { region: '', profil: '' }; };
+const dit = v => typeof v === 'string' ? v.trim().toLowerCase() : '';
 function iaReglee() {
-  const o = config().ia || null, cle = JSON.stringify(o);
-  if (cle !== iaVue) { iaVue = cle; try { reglerIA(o && typeof o === 'object' ? { url: o.url, modeles: o.modeles } : null); } catch (e) { console.warn('[Blue] blue.json, ia :', e.message); reglerIA(null); } }
+  const o = config().ia || null, b = reglageBedrock(), cle = JSON.stringify([o, b]);
+  if (cle === iaVue) return;
+  iaVue = cle;
+  const bedrock = o && typeof o === 'object' ? dit(o.service) === 'bedrock' : dit(process.env.BLUE_IA_SERVICE) === 'bedrock';
+  try {
+    reglerIA(o && typeof o === 'object'
+      ? (bedrock ? { service: 'bedrock', region: o.region || b.region, profil: o.profil || b.profil, modeles: o.modeles, effort: o.effort, url: o.url, sdk: sdkBedrock() } : { url: o.url, modeles: o.modeles })
+      : bedrock ? { region: b.region, profil: b.profil, sdk: sdkBedrock() } : null);
+  } catch (e) { console.warn('[Blue] blue.json, ia :', e.message); try { reglerIA(null); } catch (x) { console.warn('[Blue] relais :', x.message); } }
 }
 repondre('halo', (e, oui) => haloAgit(oui));
 repondre('ia:etat', () => { iaReglee(); return { ia: pret() }; });
 repondre('ia:appeler', (e, messages, json) => { iaReglee(); return new Promise(ok => relais(JSON.stringify({ messages: messages, json: !!json }), (code, o) => ok(Object.assign({ code: code }, o)), () => {})); });
 
 /* ---- ouvrir ---- */
-repondre('config', () => { const c = config(); return { destinations: c.destinations, applications: c.applications.map(a => ({ nom: a.nom, mots: a.mots })), racines: c.racines.map(r => ({ nom: path.basename(r), chemin: r })), reunions: c.reunions, journee: c.journee, bureau: BUREAU() ? c.racines.indexOf(BUREAU()) : -1, plateforme: process.platform }; });
+repondre('config', () => { const c = config(); return { destinations: c.destinations, applications: c.applications.map(a => ({ nom: a.nom, mots: a.mots })), racines: c.racines.map(r => ({ nom: path.basename(r), chemin: r })), reunions: c.reunions, journee: c.journee, microsoft: !!microsoft.reglage(c.microsoft), bureau: BUREAU() ? c.racines.indexOf(BUREAU()) : -1, plateforme: process.platform }; });
 /* permettre le dossier Bureau (après la carte de la page) : ce dossier-là, et aucun autre ; les réglages gardent le reste */
 repondre('bureau:permettre', () => {
   config(); const b = BUREAU(); let c, st = null;
@@ -353,13 +368,87 @@ function evenements(de, a) {
       lus++; l.push(...agenda.entre(x.e, de, a));
     } catch (x) { }
   }
+  /* le calendrier de Microsoft 365, si la personne y est connectée : ce que le poste en a lu (plus bas) ; un
+     rendez-vous qu'un fichier .ics donne aussi n'est gardé qu'une fois, celui de Microsoft (ses invités, son lien) */
+  const cm = compteMS(), m = cm && cm.etat().connecte && MS_EVTS ? MS_EVTS.l.filter(o => o.fin > o.debut ? o.debut < a && o.fin > de : o.debut >= de && o.debut < a) : null;
+  if (m) { lus++; const vus = new Set(m.map(o => o.debut + '|' + o.titre)); for (let i = l.length - 1; i >= 0; i--) if (vus.has(l[i].debut + '|' + l[i].titre)) l.splice(i, 1); l.push(...m); }
   return { sources: lus, evenements: l.sort((x, y) => x.debut - y.debut || (y.journee - x.journee)) };
 }
-repondre('agenda:lire', (e, de, a) => {
+repondre('agenda:lire', async (e, de, a) => {
   de = Number(de); a = Number(a);
   if (!isFinite(de) || !isFinite(a) || a <= de || a - de > 62 * 864e5) throw new Error('période refusée');
+  /* le calendrier de Microsoft est relu s'il date de plus d'une minute, en 8 secondes au plus ; sinon ce qu'on en sait */
+  const c = compteMS();
+  /* après une lecture ratée (le réseau, Microsoft en panne), une minute avant de réessayer : l'agenda du poste n'attend pas */
+  if (c && c.etat().connecte && (!MS_EVTS || Date.now() - MS_EVTS.t > 60000) && Date.now() - msEchec > 60000) await Promise.race([lireMS(), new Promise(r => setTimeout(r, 8000))]);
   const r = evenements(de, a);
   return { sources: r.sources, evenements: r.evenements.slice(0, 300) };
+});
+
+/* ---- Microsoft 365 (microsoft.cjs) ----
+   « microsoft »: { « client », « locataire » } dans blue.json : l'application que l'organisation a enregistrée pour
+   Blue (un client public, sans secret). La personne se connecte dans son navigateur ; les jetons restent ici : celui
+   d'accès en mémoire, celui de renouvellement chiffré par le système (safeStorage : DPAPI, le trousseau), et
+   seulement s'il chiffre vraiment (sinon la connexion dure le temps de la session). La page n'en voit rien : elle
+   demande l'état, la connexion, la déconnexion, et ce que Blue fait avec (une réunion créée, un brouillon). */
+const microsoft = require('./microsoft.cjs');
+const F_MICROSOFT = () => path.join(DONNEES(), 'microsoft.jeton');
+/* en essai seulement : un faux service de Microsoft, sur le poste */
+const BASES_MS = (() => { if (!ESSAI || !process.env.BLUE_BUREAU_MICROSOFT) return null; try { const u = new URL(process.env.BLUE_BUREAU_MICROSOFT); return /^(127\.0\.0\.1|localhost)$/.test(u.hostname) ? { login: u.origin + '/login', graph: u.origin + '/graph' } : null; } catch (e) { return null; } })();
+const GRAPH = (BASES_MS || microsoft.BASES).graph + '/v1.0';
+const chiffre = () => { try { return safeStorage.isEncryptionAvailable() && !(process.platform === 'linux' && safeStorage.getSelectedStorageBackend() === 'basic_text'); } catch (e) { return false; } };
+let MS = null, msVu = null, MS_EVTS = null, msLecture = null, msEchec = 0;
+function compteMS() {
+  const r = microsoft.reglage(config().microsoft), cle = JSON.stringify(r);
+  if (cle !== msVu) {
+    msVu = cle; if (MS) MS.fermer(); MS_EVTS = null;
+    MS = r ? microsoft.compte({
+      reglage: r, bases: BASES_MS || undefined, attente: () => ESSAI ? etat.microsoft.attente : 0,
+      ouvrir: url => { etat.microsoft.connexions.push(url); return ouvrirCible(url, 'la page de connexion de Microsoft'); },
+      garder: t => { const f = F_MICROSOFT(); if (t == null || !chiffre()) { try { fs.unlinkSync(f); } catch (e) { } return; } fs.mkdirSync(path.dirname(f), { recursive: true }); fs.writeFileSync(f, safeStorage.encryptString(t), { mode: 0o600 }); },
+      lire: () => { try { return chiffre() ? safeStorage.decryptString(fs.readFileSync(F_MICROSOFT())) : null; } catch (e) { return null; } },
+      journal: t => console.warn('[Blue] Microsoft : ' + t)
+    }) : null;
+  }
+  return MS;
+}
+const connecteMS = () => { const c = compteMS(); if (!c || !c.etat().connecte) throw new Error('vous n\'êtes pas connecté à Microsoft 365 ; dites « connecte-moi à Microsoft 365 »'); return c; };
+/* le calendrier : de huit jours en arrière à soixante-deux en avant, relu d'un coup (une seule lecture à la fois) */
+function lireMS() {
+  const c = compteMS(); if (!c || !c.etat().connecte) { MS_EVTS = null; return Promise.resolve(null); }
+  if (!msLecture) {
+    const n = Date.now(), de = n - 8 * 864e5, a = n + 62 * 864e5;
+    msLecture = (async () => {
+      const l = []; let chemin = microsoft.cheminCalendrier(de, a);
+      for (let i = 0; chemin && i < 8; i++) {
+        const r = await c.appel('GET', chemin, null, { entetes: { Prefer: 'outlook.timezone="UTC"' } });
+        (r && Array.isArray(r.value) ? r.value : []).forEach(g => { const o = microsoft.evenementDe(g, agenda.lienReunion); if (o) l.push(o); });
+        /* la suite, seulement si elle est bien chez Graph : le jeton ne part nulle part ailleurs */
+        const suite = r && r['@odata.nextLink']; chemin = typeof suite === 'string' && suite.startsWith(GRAPH + '/') ? suite.slice(GRAPH.length) : null;
+      }
+      MS_EVTS = { l: l, t: Date.now() }; return MS_EVTS;
+    })().catch(e => { console.warn('[Blue] Microsoft, calendrier : ' + (e && e.message || e)); msEchec = Date.now(); if (e && e.expire) MS_EVTS = null; return null; }).finally(() => { msLecture = null; });
+  }
+  return msLecture;
+}
+const relireMS = () => { if (MS_EVTS) MS_EVTS.t = 0; lireMS(); };
+repondre('microsoft:etat', () => { const r = microsoft.reglage(config().microsoft), c = compteMS(), x = c ? c.etat() : { connecte: false, compte: null, enCours: false }; return { regle: !!r, connecte: x.connecte, compte: x.compte, enCours: x.enCours, garde: chiffre() }; });
+/* la connexion : le navigateur s'ouvre ; la page n'attend pas (la personne tape son mot de passe chez Microsoft), elle
+   apprend la suite par un message */
+repondre('microsoft:connecter', () => {
+  const c = compteMS(); if (!c) throw new Error('l\'application de Microsoft n\'est pas réglée (« microsoft » : { « client », « locataire » }, dans les réglages)');
+  c.connecter().fin.then(qui => { lireMS(); versPage('microsoft', { type: 'connecte', nom: qui.nom, adresse: qui.adresse, garde: chiffre() }); },
+    e => { if (!/une nouvelle connexion a commencé|déconnecté|les réglages ont changé/.test(String(e && e.message))) versPage('microsoft', { type: 'echec', pourquoi: String(e && e.message || e).slice(0, 300) }); });
+  return { ouvert: true };
+});
+repondre('microsoft:deconnecter', () => { const c = compteMS(); if (c) c.deconnecter(); MS_EVTS = null; msEchec = 0; CREES.clear(); return true; });
+/* ce que Blue a créé chez Microsoft dans cette session (les vingt derniers) : de quoi l'ouvrir, le rejoindre ou le retirer */
+const CREES = new Map();
+const noter = (id, x) => { CREES.set(id, x); while (CREES.size > 20) CREES.delete(CREES.keys().next().value); };
+repondre('microsoft:ouvrir', (e, id, quoi) => {
+  const x = CREES.get(String(id)), url = x && (quoi === 'rejoindre' ? x.rejoindre : x.lien);
+  if (!url) throw new Error('je n\'ai plus l\'adresse de cet élément');
+  return ouvrirCible(url, quoi === 'rejoindre' ? 'la réunion' : 'Outlook');
 });
 /* rejoindre une réunion en ligne : la page ne donne que le titre et l'instant du rendez-vous ; le lien est celui que
    le lecteur de l'agenda y a trouvé (https, un service de réunion connu : agenda.cjs), jamais une adresse de la page */
@@ -393,6 +482,25 @@ repondre('reunion:preparer', async (e, o) => {
   await ouvrirCible(f, 'votre agenda'); return { ou: 'agenda' };
 });
 
+/* connectée à Microsoft 365, la personne n'a plus à valider dans Teams : après la même carte, la réunion est créée
+   dans son calendrier (une réunion Teams : en ligne, les invités reçoivent l'invitation avec son lien). « Annuler »
+   la retire (les invités en sont prévenus). Un jour entier reste préparé dans l'agenda du poste. */
+repondre('reunion:creer', async (e, o) => {
+  const r = reunion.valide(o, Date.now()), c = connecteMS();
+  if (r.journee) throw new Error('un jour entier se prépare dans votre agenda, pas ici');
+  /* un poste réglé sans Teams (« reunions »: « agenda ») : un rendez-vous du calendrier, sans réunion en ligne */
+  const quoi = config().reunions === 'agenda' ? 'agenda' : r.quoi;
+  const g = await c.appel('POST', '/me/events', microsoft.corpsReunion(Object.assign({}, r, { quoi: quoi }))), id = String(g && g.id || '');
+  if (!id) throw new Error('Microsoft n\'a pas confirmé la création de la réunion');
+  const x = { type: 'reunion', lien: microsoft.lienMicrosoft(g.webLink), rejoindre: agenda.lienReunion([g.onlineMeeting && g.onlineMeeting.joinUrl]) };
+  noter(id, x); etat.reunions.push({ ou: 'microsoft', id: id }); relireMS();
+  return { ou: 'microsoft', id: id, teams: quoi === 'teams', lien: !!x.lien, rejoindre: !!x.rejoindre };
+});
+repondre('reunion:retirer', async (e, id) => {
+  id = String(id); const x = CREES.get(id); if (!x || x.type !== 'reunion') throw new Error('je ne retire que ce que je viens de créer');
+  await connecteMS().appel('DELETE', '/me/events/' + encodeURIComponent(id)); CREES.delete(id); relireMS(); return true;
+});
+
 /* ---- le pilotage : Claude voit l'écran et agit ----
    La page montre sa carte (la tâche, ce qui part, comment reprendre la main), puis lance la tâche ici. Pendant la
    tâche : un halo fait le tour de l'écran, avec ce que Blue fait (une fenêtre transparente que les clics traversent) ;
@@ -413,9 +521,18 @@ function reglagePilote() {
   let url = o.url ? String(o.url).trim().replace(/\/+$/, '') : '', permise = true;
   if (url) { try { const u = new URL(url); permise = u.protocol === 'https:' || (u.protocol === 'http:' && /^(127\.0\.0\.1|localhost|\[::1\])$/.test(u.hostname)); } catch (e) { permise = false; } }
   const budget = Math.round(+o.budget);
-  return { url: url, permise: permise, modele: o.modele ? String(o.modele) : 'claude-opus-5-5', effort: /^(low|medium|high|xhigh|max)$/.test(o.effort) ? o.effort : 'medium',
-    budget: typeof o.budget !== 'boolean' && Number.isFinite(budget) && budget > 0 ? budget : 0, prix: prixDe(o.prix) };
+  /* Claude sur Amazon Bedrock (« pilote »: { « service »: « bedrock », « region », « modele », « repli », « profil » }) :
+     la région d'AWS, un modèle au préfixe « anthropic. », et le modèle de repli si le premier refuse une demande
+     (Bedrock n'a pas de repli côté serveur : le SDK rejoue la demande ; « repli »: false pour s'en passer). Ni budget
+     de tâche (Bedrock ne l'a pas), ni clé d'Anthropic : le jeton de Bedrock ou les identifiants AWS du poste. */
+  const sur = dit(o.service) === 'bedrock', b = reglageBedrock(), region = String(o.region || b.region || process.env.AWS_REGION || process.env.AWS_DEFAULT_REGION || '').trim().toLowerCase(), profil = String(o.profil || b.profil || '').trim();
+  const bedrock = sur ? { region: /^[a-z]{2}(-[a-z]+)+-\d{1,2}$/.test(region) ? region : '', profil: /^[\w.@+-]{1,64}$/.test(profil) ? profil : '', url: url,
+    repli: o.repli === false || o.repli === '' ? '' : modeleBedrock(String(o.repli || 'anthropic.claude-opus-5')) } : null;
+  return { url: url, permise: permise, bedrock: bedrock, modele: o.modele ? (sur ? modeleBedrock(String(o.modele)) : String(o.modele)) : sur ? 'anthropic.claude-opus-5-5' : 'claude-opus-5-5', effort: /^(low|medium|high|xhigh|max)$/.test(o.effort) ? o.effort : 'medium',
+    budget: !sur && typeof o.budget !== 'boolean' && Number.isFinite(budget) && budget > 0 ? budget : 0, prix: prixDe(o.prix) };
 }
+/* de quoi appeler le service : la clé de Claude, ou, sur Bedrock, une région (ou l'adresse d'une passerelle) et une identité AWS */
+const identitePilote = r => r.bedrock ? (!!r.bedrock.region || !!r.bedrock.url) && identiteAWS(r.bedrock.profil) : !!clePilote();
 let tache = null;
 function haloPlein(seul) {
   const b = screen.getPrimaryDisplay().bounds;
@@ -457,15 +574,17 @@ function repris(p) {
 }
 function arreterTache(pourquoi) { if (!tache || tache.ctrl.signal.aborted) return; tache.pourquoi = pourquoi; etat.pilote.arrets.push(pourquoi); tache.ctrl.abort(); }
 function echap() { if (tache && Date.now() > tache.echapLibre) arreterTache('echap'); }
-repondre('pilote:etat', () => { const r = reglagePilote(); return { pret: !!clePilote() && r.permise, cle: !!clePilote(), permise: r.permise, modele: r.modele, service: r.url ? new URL(r.url).host : 'Claude (Anthropic)', occupe: !!tache }; });
+repondre('pilote:etat', () => { const r = reglagePilote(), cle = identitePilote(r); return { pret: cle && r.permise, cle: cle, permise: r.permise, modele: r.modele, bedrock: !!r.bedrock, region: r.bedrock ? r.bedrock.region : '',
+  service: r.bedrock ? 'Amazon Bedrock' + (r.bedrock.region ? ', ' + r.bedrock.region : '') : r.url ? new URL(r.url).host : 'Claude (Anthropic)', occupe: !!tache }; });
 repondre('pilote:arreter', () => { arreterTache('arreter'); return true; });
 repondre('pilote:accorder', (e, id, oui) => { const f = tache && tache.accords.get(id); if (!f) return false; f(!!oui, true); return true; });
 repondre('pilote:lancer', async (e, texte) => {
   texte = String(texte || '').replace(/\s+/g, ' ').trim().slice(0, 2000);
   if (!texte) throw new Error('la tâche est vide');
   if (tache) throw new Error('une tâche est déjà en cours');
-  const cle = clePilote(), r = reglagePilote();
-  if (!cle) throw new Error('aucune clé pour Claude (~/.blue/pilote.cle)');
+  const r = reglagePilote(), cle = r.bedrock ? '' : clePilote();
+  if (r.bedrock && !r.bedrock.region && !r.bedrock.url) throw new Error('aucune région pour Amazon Bedrock (« region », à la ligne « pilote » ou « bedrock » des réglages)');
+  if (!identitePilote(r)) throw new Error(r.bedrock ? 'aucune identité AWS pour Amazon Bedrock (un jeton dans ~/.blue/bedrock.cle, ou un profil AWS)' : 'aucune clé pour Claude (~/.blue/pilote.cle)');
   if (!r.permise) throw new Error('l\'adresse du service est refusée (https, ou http seulement sur ce poste)');
   const note = ESSAI && process.env.BLUE_BUREAU_PILOTE !== 'reel';
   const t = tache = { ctrl: new AbortController(), accords: new Map(), n: 0, enAccord: false, attendu: null, repit: Date.now() + 1500, echapLibre: 0, note: note };
@@ -486,6 +605,8 @@ repondre('pilote:lancer', async (e, texte) => {
   try {
     const res = await piloter({
       tache: texte, cle: cle, url: r.url, modele: r.modele, effort: r.effort, budget: r.budget, ecran: t.ecran, signal: t.ctrl.signal,
+      /* sur Bedrock : la région, le profil, le jeton s'il y en a un (relu à chaque tâche), le modèle de repli */
+      bedrock: r.bedrock ? Object.assign({ jeton: r.bedrock.profil ? '' : jetonBedrock() }, r.bedrock) : null,
       progres: dirEtat,
       /* ce que Claude collerait : la garde y cherche une adresse absente de la tâche */
       presse: () => String(clipboard.readText() || ''),
@@ -598,8 +719,8 @@ repondre('documents:creer', (e, o) => {
    dans les données de Blue (les cinq derniers : il porte une copie des pièces jointes). La page ne donne que des
    adresses, un objet, un texte et des fichiers de ses dossiers permis, revus ici ; un programme ne se joint pas, et
    15 Mo au plus en tout. */
-repondre('courriel:preparer', async (e, o) => {
-  const m = courriel.valide(o);
+/* les pièces jointes d'un message : des fichiers des dossiers permis, jamais un programme, 15 Mo au plus en tout */
+function piecesDe(m) {
   const pieces = m.pieces.map(id => {
     const abs = chemin(id), st = fs.statSync(abs);
     if (!st.isFile()) throw new Error('pas un fichier');
@@ -607,6 +728,26 @@ repondre('courriel:preparer', async (e, o) => {
     return { abs: abs, nom: path.basename(abs), taille: st.size };
   });
   if (pieces.reduce((n, x) => n + x.taille, 0) > courriel.PLAFOND.octets) throw new Error('ces pièces jointes dépassent 15 Mo ; joignez-les depuis votre messagerie');
+  return pieces;
+}
+/* connectée à Microsoft 365 : le brouillon se pose dans sa boîte (Outlook, sur tous ses appareils), pièces jointes
+   comprises, et s'ouvre pour qu'elle le relise et l'envoie elle-même ; Blue n'envoie jamais. Une pièce de plus de
+   3 Mo ne passe pas par cette voie : la page prépare alors le message sur le poste, comme sans connexion. */
+repondre('courriel:brouillon', async (e, o) => {
+  const m = courriel.valide(o), pieces = piecesDe(m), c = connecteMS();
+  if (pieces.some(x => x.taille > microsoft.PIECE_MAX)) throw Object.assign(new Error('une pièce jointe dépasse 3 Mo'), { tropGros: true });
+  const g = await c.appel('POST', '/me/messages', microsoft.corpsBrouillon(m)), id = String(g && g.id || '');
+  if (!id) throw new Error('Microsoft n\'a pas confirmé le brouillon');
+  try { for (const x of pieces) await c.appel('POST', '/me/messages/' + encodeURIComponent(id) + '/attachments', microsoft.corpsPiece(x.nom, courriel.typeDe(x.nom), fs.readFileSync(x.abs)), { delai: 60000 }); }
+  catch (x) { try { await c.appel('DELETE', '/me/messages/' + encodeURIComponent(id)); } catch (y) { } throw x; }
+  const lien = microsoft.lienMicrosoft(g.webLink); noter(id, { type: 'brouillon', lien: lien, rejoindre: '' });
+  etat.courriels.push({ ou: 'microsoft', id: id });
+  if (lien) await ouvrirCible(lien, 'Outlook');
+  return { ou: 'microsoft', id: id, ouvert: !!lien };
+});
+repondre('courriel:preparer', async (e, o) => {
+  const m = courriel.valide(o);
+  const pieces = piecesDe(m);
   const url = courriel.lien(m);
   if (!pieces.length && url.length <= 1800) { etat.courriels.push({ ou: 'lien', url: url }); await ouvrirCible(url, 'votre messagerie'); return { ou: 'lien' }; }
   const d = path.join(DONNEES(), 'courriels'), f = path.join(d, 'message-' + Date.now() + '.eml');
@@ -833,6 +974,8 @@ const PREVENUS = new Map(); let prevenirT = 0;
 const hhmm = ms => { const d = new Date(ms); return String(d.getHours()).padStart(2, '0') + ':' + String(d.getMinutes()).padStart(2, '0'); };
 const minutes = n => n + ' minute' + (n > 1 ? 's' : '');
 function prevenir(t) {
+  /* le calendrier de Microsoft, relu toutes les cinq minutes (sans attendre : ce tour prévient avec ce qu'on en sait) */
+  { const cm = compteMS(); if (cm && cm.etat().connecte && (!MS_EVTS || t - MS_EVTS.t > 5 * 60000) && t - msEchec > 60000) lireMS(); }
   clearTimeout(prevenirT); prevenirT = 0;
   const n = config().prevenir; if (!n) return;
   for (const [k, debut] of PREVENUS) if (debut < t - 864e5) PREVENUS.delete(k);

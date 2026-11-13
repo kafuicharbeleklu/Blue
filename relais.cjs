@@ -9,6 +9,18 @@
    http://127.0.0.1:11434/v1/chat/completions) n'a pas besoin de clé, mais de
    ses modèles (BLUE_IA_MODELES) ; rien ne quitte alors la machine.
 
+   Claude sur Amazon Bedrock (BLUE_IA_SERVICE=bedrock, ou regler({ service:
+   'bedrock', region, modeles, effort, profil, url })) : l'API Messages de
+   Bedrock (« bedrock-mantle »), par le SDK officiel (@anthropic-ai/bedrock-sdk,
+   à installer à côté du serveur ; le bureau l'apporte). La région :
+   BLUE_IA_REGION, sinon AWS_REGION. Les modèles portent le préfixe
+   « anthropic. » (anthropic.claude-opus-5-5 par défaut ; Claude 4.7 et après).
+   L'identité : un jeton de Bedrock (AWS_BEARER_TOKEN_BEDROCK, sinon le fichier
+   ~/.blue/bedrock.cle), ou les identifiants AWS du poste (un profil nommé :
+   BLUE_IA_PROFIL ; sinon la chaîne habituelle d'AWS : variables, ~/.aws, SSO).
+   Bedrock n'a ni recherche web ni repli côté serveur : un modèle qui refuse
+   une demande laisse la place au suivant de la liste.
+
    relais(texte, fini, abandon) : `texte` est le corps JSON reçu de la page
    ({ messages, json }), ou null s'il dépassait 48 Ko ; `fini(code, objet)`
    rend la réponse ; `abandon(stop)` donne de quoi interrompre l'appel quand
@@ -24,15 +36,63 @@ const os = require('os');
 const liste = v => (Array.isArray(v) ? v : String(v || '').split(',')).map(x => String(x).trim()).filter(Boolean);
 const DEFAUT = 'https://api.mistral.ai/v1/chat/completions', MODELES_DEFAUT = ['mistral-small-latest', 'ministral-14b-latest', 'ministral-8b-latest'];
 const fermes = new Set();
-let SERVICE = null, MODELES = [], LOCAL = false;
+let SERVICE = null, MODELES = [], LOCAL = false, BEDROCK = null;
+const surLePoste = h => /^(localhost|127\.0\.0\.1|\[::1\])$/.test(h);
 /* le service et ses modèles : https, ou http sur le poste lui-même ; un service du poste n'a pas de modèles par défaut */
 function regler(o) {
   o = o || {};
-  const url = new URL(o.url || process.env.BLUE_IA_URL || DEFAUT), local = /^(localhost|127\.0\.0\.1|\[::1\])$/.test(url.hostname);
+  if (String(o.service || process.env.BLUE_IA_SERVICE || '').trim().toLowerCase() === 'bedrock') return reglerBedrock(o);
+  const url = new URL(o.url || process.env.BLUE_IA_URL || DEFAUT), local = surLePoste(url.hostname);
   if (url.protocol !== 'https:' && !(local && url.protocol === 'http:')) throw new Error('BLUE_IA_URL : https obligatoire hors du poste (' + url.href + ')');
   const m = liste(o.modeles || process.env.BLUE_IA_MODELES);
-  SERVICE = url; LOCAL = local; MODELES = m.length ? m : local ? [] : MODELES_DEFAUT.slice(); fermes.clear();
+  BEDROCK = null; SERVICE = url; LOCAL = local; MODELES = m.length ? m : local ? [] : MODELES_DEFAUT.slice(); fermes.clear();
   return etat();
+}
+
+/* ---- Claude sur Amazon Bedrock ----
+   L'adresse est celle de la région (https://bedrock-mantle.<région>.api.aws/anthropic) ; `url` ne sert qu'à une
+   passerelle de l'entreprise ou aux essais (https, ou http sur le poste). Le SDK est celui du bureau (o.sdk), ou
+   celui installé à côté du serveur ; sans lui, le relais n'est pas prêt et le dit. */
+const BEDROCK_DEFAUT = ['anthropic.claude-opus-5-5'], EFFORTS = /^(low|medium|high|xhigh|max)$/;
+/* un identifiant de modèle de Bedrock : « claude-opus-5-5 » s'écrit « anthropic.claude-opus-5-5 » */
+const modeleBedrock = m => /^claude-/.test(m) ? 'anthropic.' + m : m;
+function reglerBedrock(o) {
+  const region = String(o.region || process.env.BLUE_IA_REGION || process.env.AWS_REGION || process.env.AWS_DEFAULT_REGION || '').trim().toLowerCase();
+  if (region && !/^[a-z]{2}(-[a-z]+)+-\d{1,2}$/.test(region)) throw new Error('Bedrock : région illisible (' + region + ')');
+  let url = null; const adresse = o.url || (o.service ? '' : process.env.BLUE_IA_URL) || '';
+  if (adresse) { url = new URL(adresse); if (url.protocol !== 'https:' && !(surLePoste(url.hostname) && url.protocol === 'http:')) throw new Error('Bedrock : https obligatoire hors du poste (' + url.href + ')'); }
+  if (!region && !url) throw new Error('Bedrock : aucune région (BLUE_IA_REGION, ou « region » dans les réglages)');
+  let sdk = o.sdk || null;
+  if (!sdk) { try { sdk = { AnthropicBedrockMantle: require('@anthropic-ai/bedrock-sdk').AnthropicBedrockMantle, Anthropic: require('@anthropic-ai/sdk') }; } catch (e) { sdk = null; } }
+  const m = liste(o.modeles || process.env.BLUE_IA_MODELES).map(modeleBedrock), effort = String(o.effort || process.env.BLUE_IA_EFFORT || 'low').trim().toLowerCase();
+  const profil = String(o.profil || process.env.BLUE_IA_PROFIL || '').trim();
+  if (profil && !/^[\w.@+-]{1,64}$/.test(profil)) throw new Error('Bedrock : nom de profil illisible');
+  BEDROCK = { region: region, url: url ? url.href.replace(/\/+$/, '') : '', sdk: sdk, effort: EFFORTS.test(effort) ? effort : 'low', profil: profil, client: null, pour: '' };
+  SERVICE = url || new URL('https://bedrock-mantle.' + region + '.api.aws/anthropic'); LOCAL = false; MODELES = m.length ? m : BEDROCK_DEFAUT.slice(); fermes.clear();
+  return etat();
+}
+/* le jeton de Bedrock, s'il y en a un : la variable d'AWS, sinon ~/.blue/bedrock.cle (hors du dépôt) */
+function jetonBedrock() {
+  const e = String(process.env.AWS_BEARER_TOKEN_BEDROCK || '').trim();
+  if (e) return e;
+  try { return fs.readFileSync(path.join(os.homedir(), '.blue', 'bedrock.cle'), 'utf8').trim(); } catch (x) { return ''; }
+}
+/* de quoi s'identifier auprès d'AWS, sans rien résoudre ici : un profil nommé, un jeton, des clés dans
+   l'environnement, ou le dossier ~/.aws (ses profils, son SSO) ; le SDK fait le reste à l'appel */
+function identiteAWS(profil) {
+  if (profil) return true;
+  if (jetonBedrock() || (process.env.AWS_ACCESS_KEY_ID && process.env.AWS_SECRET_ACCESS_KEY) || process.env.AWS_PROFILE || process.env.AWS_WEB_IDENTITY_TOKEN_FILE || process.env.AWS_CONTAINER_CREDENTIALS_RELATIVE_URI || process.env.AWS_CONTAINER_CREDENTIALS_FULL_URI) return true;
+  try { return fs.readdirSync(path.join(os.homedir(), '.aws')).some(f => f === 'credentials' || f === 'config'); } catch (e) { return false; }
+}
+/* le client du SDK, gardé tant que l'identité ne change pas (un jeton de Bedrock dure douze heures au plus) */
+function clientBedrock() {
+  const B = BEDROCK, jeton = B.profil ? '' : jetonBedrock(), pour = B.profil + '\n' + jeton;
+  if (!B.client || B.pour !== pour) {
+    B.client = new B.sdk.AnthropicBedrockMantle(Object.assign({ maxRetries: 1, timeout: 30000 }, B.region ? { awsRegion: B.region } : {}, B.url ? { baseURL: B.url } : {},
+      B.profil ? { awsProfile: B.profil, apiKey: null } : jeton ? { apiKey: jeton } : {}));
+    B.pour = pour;
+  }
+  return B.client;
 }
 
 function cleIA() {
@@ -41,8 +101,8 @@ function cleIA() {
   try { return fs.readFileSync(path.join(os.homedir(), '.blue', 'ia.cle'), 'utf8').trim(); } catch (x) { return ''; }
 }
 /* prêt : une clé, ou un service du poste avec ses modèles */
-const pret = () => MODELES.length > 0 && (LOCAL || !!cleIA());
-const etat = () => ({ service: SERVICE.host, local: LOCAL, modeles: MODELES.slice(), pret: pret() });
+const pret = () => BEDROCK ? !!BEDROCK.sdk && MODELES.length > 0 && identiteAWS(BEDROCK.profil) : MODELES.length > 0 && (LOCAL || !!cleIA());
+const etat = () => Object.assign({ service: SERVICE.host, local: LOCAL, modeles: MODELES.slice(), pret: pret() }, BEDROCK ? { bedrock: true, region: BEDROCK.region, module: !!BEDROCK.sdk } : {});
 regler();
 
 function relais(texte, fini, abandon) {
@@ -50,11 +110,13 @@ function relais(texte, fini, abandon) {
   abandon(() => { rendu = true; if (appel) appel.destroy(); });
   if (texte === null) return rendre(413, { erreur: 'demande trop longue' });
   let d; try { d = JSON.parse(texte); } catch (e) { return rendre(400, { erreur: 'json invalide' }); }
-  const cle = cleIA(); if (!pret()) return rendre(503, { erreur: LOCAL ? 'aucun modèle' : 'aucune clé' });
+  if (BEDROCK && !BEDROCK.sdk) return rendre(503, { erreur: 'module introuvable : @anthropic-ai/bedrock-sdk' });
+  const cle = BEDROCK ? '' : cleIA(); if (!pret()) return rendre(503, { erreur: LOCAL ? 'aucun modèle' : 'aucune clé' });
   const msgs = (Array.isArray(d && d.messages) ? d.messages : []).filter(m => m && (m.role === 'system' || m.role === 'user') && typeof m.content === 'string').slice(0, 6).map(m => ({ role: m.role, content: m.content }));
   if (!msgs.length) return rendre(400, { erreur: 'aucun message' });
   if (fermes.size >= MODELES.length) fermes.clear();
   const essais = MODELES.filter(m => !fermes.has(m));
+  if (BEDROCK) return versBedrock(msgs, essais, rendre, a => { appel = a; }, () => rendu);
   const essayer = i => {
     if (rendu) return;
     const modele = essais[i], demande = { model: modele, temperature: 0.1, max_tokens: 900, messages: msgs };
@@ -81,4 +143,41 @@ function relais(texte, fini, abandon) {
   essayer(0);
 }
 
-module.exports = { relais, cleIA, pret, etat, regler };
+/* Vers Bedrock : l'API Messages, par le SDK. Les messages « system » font le prompt système (avec son point de cache),
+   les « user » la demande ; ni température (ces modèles n'en veulent plus), ni longueur libre : la réflexion se règle
+   par l'effort (« low » par défaut : une réponse courte, vite). Un modèle qui refuse la demande, que l'identité n'ouvre
+   pas, saturé ou en panne laisse la place au suivant ; les erreurs sont lues par leur classe, jamais par leur texte. */
+function versBedrock(msgs, essais, rendre, poser, rendu) {
+  const A = BEDROCK.sdk.Anthropic, effort = BEDROCK.effort;
+  const systeme = msgs.filter(m => m.role === 'system').map(m => m.content).join('\n\n'), demandes = msgs.filter(m => m.role === 'user').map(m => ({ role: 'user', content: m.content }));
+  if (!demandes.length) return rendre(400, { erreur: 'aucun message' });
+  let client; try { client = clientBedrock(); } catch (e) { return rendre(503, { erreur: 'aucune clé' }); }
+  const ctrl = new AbortController(); poser({ destroy: () => ctrl.abort() });
+  const essayer = async i => {
+    if (rendu()) return;
+    const modele = essais[i], suivant = (c, o) => i + 1 < essais.length ? essayer(i + 1) : rendre(c, o);
+    try {
+      const r = await client.messages.create(Object.assign({ model: modele, max_tokens: 4096, output_config: { effort: effort }, messages: demandes },
+        systeme ? { system: [{ type: 'text', text: systeme, cache_control: { type: 'ephemeral' } }] } : {}), { signal: ctrl.signal });
+      if (r.stop_reason === 'refusal') return suivant(502, { erreur: 'demande refusée par le modèle' });
+      const texte = r.content.filter(b => b.type === 'text').map(b => b.text).join('');
+      if (!texte) return suivant(502, { erreur: 'réponse illisible (' + (r.stop_reason || 'vide') + ')' });
+      rendre(200, { ok: true, texte: texte, modele: modele });
+    } catch (e) {
+      if (rendu() || e instanceof A.APIUserAbortError) return;
+      if (e instanceof A.AuthenticationError) return rendre(401, { erreur: 'clé refusée' });
+      if (e instanceof A.PermissionDeniedError) return suivant(401, { erreur: 'clé refusée' });
+      if (e instanceof A.NotFoundError) return suivant(502, { erreur: 'modèle introuvable' });
+      if (e instanceof A.RateLimitError) return suivant(429, { erreur: 'quota atteint' });
+      if (e instanceof A.APIConnectionTimeoutError) return suivant(502, { erreur: 'délai dépassé' });
+      if (e instanceof A.APIConnectionError) return suivant(502, { erreur: 'service injoignable : ' + ((e.cause && (e.cause.code || e.cause.message)) || 'réseau') });
+      if (e instanceof A.APIError) return e.status >= 500 ? suivant(502, { erreur: 'service en panne (' + e.status + ')' }) : rendre(502, { erreur: 'réponse illisible (' + (e.status || '?') + ')' });
+      /* ni réponse ni erreur du service : le SDK n'a trouvé aucune identité AWS (ni jeton, ni profil, ni clés) */
+      console.warn('[Blue] relais, Bedrock : ' + (e && e.message || e));
+      rendre(503, { erreur: 'aucune clé' });
+    }
+  };
+  essayer(0);
+}
+
+module.exports = { relais, cleIA, pret, etat, regler, jetonBedrock, modeleBedrock, identiteAWS };

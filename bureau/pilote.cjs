@@ -36,7 +36,14 @@
    Rien n'est retiré de la conversation pendant une tâche : tout effacement
    casserait le cache. Les jetons de chaque tour (r.usage) sont additionnés, et
    les captures parties vers Claude comptées ; la tâche les rend à sa fin. Sur
-   l'API de Claude elle-même, un budget de tâche (pilote.budget) peut s'ajouter. */
+   l'API de Claude elle-même, un budget de tâche (pilote.budget) peut s'ajouter.
+
+   Sur Amazon Bedrock (op.bedrock) : le même toolset et la même boucle, par le
+   client du SDK pour Bedrock (AnthropicBedrockMantle : la région, un jeton de
+   Bedrock ou les identifiants AWS du poste), avec un modèle au préfixe
+   « anthropic. ». Bedrock n'a ni repli côté serveur ni budget de tâche : si le
+   modèle refuse une demande, le SDK la rejoue sur le modèle de repli
+   (op.bedrock.repli), et la tâche y reste jusqu'à sa fin. */
 'use strict';
 const Anthropic = require('@anthropic-ai/sdk');
 const { nouvelleGarde, cibles } = require('./garde.cjs');
@@ -94,13 +101,24 @@ function dire(nom, e) {
    presse() → le texte du presse-papiers (lu au moment de coller, pour la garde), plateforme (celle du poste par défaut) }
    ; rend { fin: 'fait' | 'refus' | 'limite' | 'arrete' | 'erreur', texte, actions, captures, jetons }, où jetons =
    { entree (hors cache), ecriture (du cache), lecture (du cache), sortie }, additionnés sur tous les tours */
+/* le client de Bedrock : chargé seulement s'il sert ; un profil nommé passe avant le jeton, le jeton avant la chaîne d'AWS */
+function clientBedrock(b) {
+  const { AnthropicBedrockMantle } = require('@anthropic-ai/bedrock-sdk');
+  return new AnthropicBedrockMantle(Object.assign({ maxRetries: 2, timeout: 120000 }, b.region ? { awsRegion: b.region } : {}, b.url ? { baseURL: b.url } : {},
+    b.profil ? { awsProfile: b.profil, apiKey: null } : b.jeton ? { apiKey: b.jeton } : {},
+    b.repli ? { middleware: [Anthropic.betaRefusalFallbackMiddleware([{ model: b.repli }])] } : {}));
+}
 async function piloter(op) {
-  const client = new Anthropic({ apiKey: op.cle, baseURL: op.url || undefined, maxRetries: 2, timeout: 120000 });
-  const modele = op.modele || 'claude-opus-5-5';
+  const bedrock = op.bedrock || null;
+  let client; try { client = bedrock ? clientBedrock(bedrock) : new Anthropic({ apiKey: op.cle, baseURL: op.url || undefined, maxRetries: 2, timeout: 120000 }); }
+  catch (e) { return { fin: 'erreur', texte: erreurLisible(e, !!bedrock), actions: 0, captures: 0, jetons: { entree: 0, ecriture: 0, lecture: 0, sortie: 0 } }; }
+  const modele = op.modele || (bedrock ? 'anthropic.claude-opus-5-5' : 'claude-opus-5-5');
+  /* sur Bedrock, une tâche garde le modèle qui a accepté après un refus (l'état du repli, partagé par ses tours) */
+  const repli = bedrock && bedrock.repli ? new Anthropic.BetaFallbackState() : null;
   /* sur l'API de Claude elle-même : si le modèle refuse, le service repasse la demande à un autre modèle (fallbacks) ;
      un budget de tâche s'y ajoute s'il est donné (20 000 jetons au moins), le même à chaque tour : le changer en route
      casserait le cache */
-  const directe = !op.url || /^https:\/\/api\.anthropic\.com(\/|$)/.test(op.url);
+  const directe = !bedrock && (!op.url || /^https:\/\/api\.anthropic\.com(\/|$)/.test(op.url));
   const budget = directe && typeof op.budget === 'number' && isFinite(op.budget) && op.budget > 0 ? Math.max(BUDGET_MIN, Math.round(op.budget)) : 0;
   const ecran = op.ecran, progres = op.progres || (() => {});
   /* la garde de cette tâche : ses accords et ses refus ne valent que pour elle */
@@ -135,7 +153,9 @@ async function piloter(op) {
     for (let tour = 0; tour < MAX_TOURS; tour++) {
       progres(tour ? 'réfléchit' : 'regarde l\'écran');
       captures += enAttente; enAttente = 0;
-      const r = directe ? await client.beta.messages.create(corps(), { signal: op.signal }) : await client.messages.create(corps(), { signal: op.signal });
+      const r = directe ? await client.beta.messages.create(corps(), { signal: op.signal })
+        : repli ? await client.beta.messages.create(corps(), { signal: op.signal, fallbackState: repli })
+          : await client.messages.create(corps(), { signal: op.signal });
       compter(r.usage);
       const dits = r.content.filter(b => b.type === 'text').map(b => b.text.trim()).filter(Boolean);
       if (dits.length) texte = dits.join(' ');
@@ -210,7 +230,7 @@ async function piloter(op) {
     return fini('limite', texte);
   } catch (e) {
     if ((e && e.arret) || e instanceof Anthropic.APIUserAbortError || (op.signal && op.signal.aborted)) return fini('arrete', texte);
-    return fini('erreur', erreurLisible(e));
+    return fini('erreur', erreurLisible(e, !!bedrock));
   }
 }
 
@@ -232,15 +252,17 @@ function cout(j, p) {
 }
 
 /* une erreur du service, dite simplement (les classes du SDK, jamais le texte du message) */
-function erreurLisible(e) {
-  if (e instanceof Anthropic.AuthenticationError) return 'la clé est refusée par le service';
-  if (e instanceof Anthropic.PermissionDeniedError) return 'cette clé n\'a pas accès à ce modèle';
+function erreurLisible(e, bedrock) {
+  if (e instanceof Anthropic.AuthenticationError) return bedrock ? 'Amazon Bedrock refuse cette identité (un jeton expiré, ou des identifiants AWS sans droit)' : 'la clé est refusée par le service';
+  if (e instanceof Anthropic.PermissionDeniedError) return bedrock ? 'cette identité AWS n\'a pas accès à ce modèle sur Amazon Bedrock' : 'cette clé n\'a pas accès à ce modèle';
   if (e instanceof Anthropic.NotFoundError) return 'le modèle ou l\'adresse du service est introuvable';
   if (e instanceof Anthropic.RateLimitError) return 'le service reçoit trop de demandes ; réessayez dans un moment';
   if (e instanceof Anthropic.BadRequestError) return 'le service a refusé la demande (' + String(e.message || '').slice(0, 160) + ')';
   if (e instanceof Anthropic.APIConnectionTimeoutError) return 'le service a mis trop de temps à répondre';
   if (e instanceof Anthropic.APIConnectionError) return 'le service est injoignable';
   if (e instanceof Anthropic.APIError) return 'le service a répondu par une erreur (' + (e.status || '?') + ')';
+  /* sur Bedrock, ni réponse ni erreur du service : le SDK n'a pas pu s'identifier auprès d'AWS (ou la région manque) */
+  if (bedrock) return e instanceof Anthropic.AnthropicError ? 'le réglage d\'Amazon Bedrock est incomplet (la région, ou l\'identité AWS)' : 'aucune identité AWS n\'a été trouvée sur ce poste (un jeton dans .blue/bedrock.cle, ou un profil AWS)';
   return String(e && e.message || e);
 }
 
