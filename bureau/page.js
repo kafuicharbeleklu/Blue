@@ -54,7 +54,12 @@
 
   /* ---- les noms de fichiers dans une phrase : entre guillemets, ou un mot avec son extension ---- */
   const NOM = /«\s*([^»]+?)\s*»|"([^"]+)"|\b([\p{L}\p{N}_\-]+\.[A-Za-z0-9]{1,6})\b/u;
-  const nomDans = t => { const m = NOM.exec(t); return m ? (m[1] || m[2] || m[3]).trim() : ''; };
+  /* une adresse de courriel n'est pas un nom de fichier : « exemple.fr » ou « jean.dupont » y ressemblent. Prise pour
+     un fichier, son domaine partait sous une étiquette de fichier et son début en clair (« awa@FICHIER_1 ») ; effacée
+     ici, l'adresse entière part masquée par le masquage de base (COURRIEL_1) */
+  const COURRIEL = /[A-Za-z0-9._%+\-]+@[A-Za-z0-9\-]+(?:\.[A-Za-z0-9\-]+)*\.[A-Za-z]{2,}/g;
+  const sansCourriel = t => String(t == null ? '' : t).replace(COURRIEL, a => ' '.repeat(a.length));
+  const nomDans = t => { const m = NOM.exec(sansCourriel(t)); return m ? (m[1] || m[2] || m[3]).trim() : ''; };
   /* le fichier nommé : un seul, sinon un choix, sinon la phrase qui le dit */
   async function fichier(ctx, nom, suite) {
     ctx.prive();
@@ -81,7 +86,7 @@
     ctx.agir('défait…');
     try {
       if (d.type === 'renommer') await B.fichiers.renommer(d.id, d.nom);
-      else if (d.type === 'ranger') for (const x of d.items) await B.fichiers.deplacer(x.id, x.vers, false);
+      else if (d.type === 'ranger') { for (const x of d.items) await B.fichiers.deplacer(x.id, x.vers, false); for (const x of d.dossiers || []) { try { await B.fichiers.retirerDossier(x); } catch (e) { } } }
       else if (d.type === 'creer') await B.fichiers.supprimer(d.id);
       else if (d.type === 'dossier') await B.fichiers.retirerDossier(d.d);
       else if (d.type === 'ecrire') await B.fichiers.ecrire(d.id, d.avant);
@@ -618,7 +623,8 @@
      « qu'est-ce que j'ai demain ? », « mon agenda cette semaine », « mes rendez-vous lundi », « ma prochaine
      réunion », « suis-je libre demain à 15h ? » : les fichiers .ics de l'agenda (exportés d'Outlook, de Google
      Agenda, de Calendrier), lus par le processus principal (agenda.cjs). Rien ne part : ni la question, ni
-     l'agenda ; la réponse est privée. Il lit l'agenda, il ne l'écrit pas. */
+     l'agenda ; la réponse est privée. Il lit l'agenda, il ne l'écrit pas : un rendez-vous à ajouter se prépare, et
+     c'est la personne qui l'enregistre dans son application (plus bas, reunion.js). */
   const MOIS = ['janvier', 'février', 'mars', 'avril', 'mai', 'juin', 'juillet', 'août', 'septembre', 'octobre', 'novembre', 'décembre'];
   const MOIS_PLATS = MOIS.map(m => plat(m).trim());
   /* minuit, n jours après aujourd'hui (ou après le jour de `d`), à l'heure du poste */
@@ -731,15 +737,127 @@
       dispo: async () => { const r = await B.agenda.lire(minuit(0), minuit(1)); return r && r.sources ? true : 'exportez-le au format .ics dans ' + dossier + ', ou donnez son chemin dans les réglages, à la ligne « agenda »'; } },
     async essayer(t, ctx) {
       const Q = plat(t);
-      /* il lit l'agenda, il ne l'écrit pas : « ajoute un rendez-vous… » le dit, et propose un rappel */
-      if (/^ (ajoute|ajouter|cree|creer|note|noter|mets|planifie|programme) /.test(Q) && / (rendez vous|rdv|reunion|evenement|agenda|calendrier) /.test(Q)) { ctx.prive(); return ctx.repondre('Je lis votre agenda, je ne l\'écris pas. Je peux vous le rappeler : dites par exemple « rappelle-moi demain à 10h de … ».', { prive: true, ton: 'neutre' }); }
-      if (/^ (comment|pourquoi|ouvre|ouvrir|lance|lancer|demarre|rappelle|pense a|previens|annule|supprime|efface|concentre) /.test(Q) || !parleAgenda(Q)) return false;
+      /* une demande d'écrire (« ajoute un rendez-vous… ») n'est pas une lecture : l'outil des réunions la prend, ou personne */
+      if (/^ (comment|pourquoi|ouvre|ouvrir|lance|lancer|demarre|rappelle|pense a|previens|annule|supprime|efface|concentre|ajoute|ajouter|cree|creer|note|noter|mets|mettre|planifie|planifier|programme|programmer|organise|organiser|bloque|bloquer|cale|caler|fixe|fixer|reserve|reserver|inscris|inscrire) /.test(Q) || !parleAgenda(Q)) return false;
       return agendaPour(ctx, Q);
     },
     modele: {
       description: 'lire l\'agenda de la personne, sur son ordinateur : une journée, une semaine, son prochain rendez-vous, ou si elle est libre à une heure',
       parametres: { quand: { type: 'texte', description: '« aujourd\'hui », « demain », « cette semaine », « la semaine prochaine », « lundi », « le 12 novembre », « prochain rendez-vous », ou « suis-je libre demain à 15h »' } },
       executer: (a, ctx) => agendaPour(ctx, plat(String(a.quand || '')))
+    }
+  };
+
+  /* ---- ranger un dossier par type (le propriétaire, 13/11/2026 : « organiser mon bureau ») ----
+     « range mon bureau », « organise mes documents », « mets de l'ordre sur mon bureau » : les fichiers posés à la
+     racine du dossier vont chacun dans le dossier de son type (Documents, PDF, Tableurs, Présentations, Images, Vidéos,
+     Audio, Archives), sur une seule carte, un type par ligne ; rien n'est écrasé, et les raccourcis, les programmes
+     et ce qu'il ne sait pas classer restent en place. « Annuler » remet tout à sa place et retire les dossiers créés,
+     s'ils sont vides. Le dossier Bureau n'est pas permis d'office : une carte le demande d'abord, et le processus
+     principal n'ajoute que ce dossier-là. Rien ne part (privé). */
+  const TYPES_RANGES = [['Documents', 'doc docx odt rtf txt md pages'], ['PDF', 'pdf'], ['Tableurs', 'xls xlsx xlsm csv ods numbers'], ['Présentations', 'ppt pptx odp key'],
+    ['Images', 'png jpg jpeg gif bmp webp svg heic tif tiff'], ['Vidéos', 'mp4 mov avi mkv webm'], ['Audio', 'mp3 wav m4a flac ogg'], ['Archives', 'zip rar 7z tar gz']].map(([nom, e]) => [nom, new Set(e.split(' '))]);
+  const VERBE_RANGER = /^ (?:(?:est ce que )?(?:tu peux|peux tu|pourrais tu|pouvez vous|pourriez vous) )?(?:range|ranger|rangez|organise|organiser|organisez|trie|trier|triez|classe|classer|classez|nettoie|nettoyer|nettoyez|mets de l ordre|fais du rangement|fais le menage)(?: moi)? (.*)$/;
+  /* le dossier dit, seul : « mon bureau », « le dossier Documents par type » ; avec un fichier ou un autre dossier, c'est l'affaire des fichiers */
+  function dossierARanger(P) {
+    const m = VERBE_RANGER.exec(P); if (!m) return null;
+    const x = /^(?:dans |sur )?(?:tout |tous )?(?:mon |ma |mes |le |la |les |l )?(?:dossier |fichiers (?:de |du |sur |dans )(?:mon |ma |mes |le |la )?)?(.+?)(?: par (?:type|types|categorie|categories|genre|genres|extension|extensions))? ?$/.exec(m[1]); if (!x) return null;
+    const dit = x[1].trim(), ri = cfg.racines.findIndex(r => plat(r.nom).trim() === dit);
+    if (dit === 'bureau' || dit === 'desktop') return { bureau: true, ri: cfg.bureau >= 0 ? cfg.bureau : ri };
+    return ri >= 0 ? { bureau: false, ri: ri } : null;
+  }
+  async function rangerDossier(ctx, ri) {
+    const nomR = cfg.racines[ri].nom, l = (await B.fichiers.lister()).filter(f => f.id.r === ri && !f.id.p.includes('/') && !/^(desktop\.ini|thumbs\.db)$/i.test(f.nom)), groupes = new Map(); let restes = 0;
+    for (const f of l) {
+      const e = (/\.([A-Za-z0-9]+)$/.exec(f.nom) || [])[1], g = e && TYPES_RANGES.find(x => x[1].has(e.toLowerCase()));
+      if (!g) { restes++; continue; }
+      if (!groupes.has(g[0])) groupes.set(g[0], []); groupes.get(g[0]).push(f);
+    }
+    if (!groupes.size) return ctx.repondre(l.length ? 'Rien à ranger dans ' + nomR + ' : je n\'y vois que des raccourcis, des programmes ou des fichiers que je ne sais pas classer.' : 'Rien à ranger : aucun fichier n\'est posé dans ' + nomR + '.', { prive: true, ton: 'neutre' });
+    const total = [...groupes.values()].reduce((n, x) => n + x.length, 0);
+    return ctx.carte({
+      texte: 'Je range ' + (total > 1 ? 'ces ' + total + ' fichiers' : 'ce fichier') + ' de ' + nomR + ' par type, chacun dans son dossier ? Rien n\'est écrasé.' + (restes ? ' ' + (restes > 1 ? restes + ' autres restent' : 'Un autre reste') + ' en place (raccourcis, programmes, types que je ne classe pas).' : ''),
+      resume: nomR + ' rangé par type',
+      /* toujours dans le même ordre : Documents, PDF, Tableurs, Présentations, Images, Vidéos, Audio, Archives */
+      items: TYPES_RANGES.filter(x => groupes.has(x[0])).map(x => [x[0], groupes.get(x[0])]).map(([nom, fs]) => ({ id: nom, titre: nom + ' (' + fs.length + ')', detail: fs.slice(0, 4).map(f => f.nom).join(', ') + (fs.length > 4 ? ', et ' + (fs.length - 4) + ' de plus' : ''), coche: true })),
+      appliquer: async (ids, c2) => {
+        c2.agir('range les fichiers…');
+        let avant = []; try { avant = await B.fichiers.dossiers(); } catch (e) { }
+        const faits = [], crees = [], dans = []; let rates = 0, err = null;
+        for (const nom of ids) {
+          const neuf = !avant.some(d => d.r === ri && d.p === nom); let n = 0;
+          for (const f of groupes.get(nom) || []) { try { const g = await B.fichiers.deplacer(f.id, { r: ri, p: nom }, true); faits.push({ id: g.id, vers: { r: ri, p: '' } }); n++; } catch (e) { err = e; rates++; } }
+          if (n) { dans.push('« ' + nom + ' »'); if (neuf) crees.push({ r: ri, p: nom }); }
+        }
+        if (!faits.length) return echec(c2, err || 'rien', true);
+        c2.annulable({ type: 'ranger', items: faits, dossiers: crees, dit: pluriel(faits.length, 'fichier est revenu à sa place', 'fichiers sont revenus à leur place') }, nomR + ' rangé par type : ' + pluriel(faits.length, 'fichier', 'fichiers'));
+        ecrit(c2, 'C\'est fait : ' + pluriel(faits.length, 'fichier rangé', 'fichiers rangés') + ' dans ' + et(dans) + '.' + (rates ? ' ' + (rates > 1 ? rates + ' n\'ont pas pu l\'être' : 'Un n\'a pas pu l\'être') + ' : ' + propre(err) + '.' : ''));
+      }
+    });
+  }
+  const ranger = {
+    nom: 'ranger',
+    defaire: defaireFichiers,
+    aide: { titre: 'ranger votre bureau, ou un dossier permis, par type de fichier, en une seule carte', exemples: ['Range mon bureau'] },
+    async essayer(t, ctx) {
+      if (nomDans(t)) return false;
+      const d = dossierARanger(plat(t)); if (!d) return false;
+      ctx.prive();
+      if (d.ri >= 0) return rangerDossier(ctx, d.ri);
+      /* le bureau n'est pas encore un dossier permis : une carte d'abord, puis le rangement, sur sa propre carte */
+      return ctx.carte({
+        texte: 'Je n\'ai pas encore accès à votre bureau. Vous me le permettez ? J\'y lirai et j\'y rangerai vos fichiers, toujours après votre accord.', ok: 'Permettre', resume: 'Dossier Bureau permis',
+        items: [{ id: 'b', titre: 'Le dossier Bureau', detail: 'Il s\'ajoute aux dossiers permis de vos réglages.', coche: true }],
+        appliquer: async (ids, c2) => {
+          let x; try { x = await B.dossierBureau.permettre(); } catch (e) { return echec(c2, e, true); }
+          cfg.racines.splice(0, cfg.racines.length, ...x.racines); cfg.bureau = x.bureau;
+          return rangerDossier(c2, x.bureau);
+        }
+      });
+    }
+  };
+
+  /* ---- une réunion, un rendez-vous (reunion.js) ----
+     « planifie une réunion Teams demain à 15h avec paul@exemple.fr sur le budget », « ajoute à mon agenda : dentiste
+     vendredi à 14h » : la phrase est lue sur le poste, et rien n'en part (privée). Blue ne crée rien lui-même : une
+     carte montre le jour, l'heure, le sujet et les invités ; à « Ouvrir », le processus principal ouvre Teams sur sa
+     fenêtre de nouvelle réunion déjà remplie, ou l'application d'agenda sur le rendez-vous ; la personne y vérifie,
+     puis envoie ou enregistre. Une réunion en ligne ou avec des invités va à Teams (dans les réglages, « reunions » :
+     « agenda » pour un poste sans Teams), le reste à l'agenda. */
+  const RV = window.BlueReunion, SANS_TEAMS = { agenda: cfg.reunions === 'agenda' };
+  function proposerReunion(ctx, r) {
+    if (r.manque === 'passe') return ctx.repondre('Cette heure est déjà passée. Dites par exemple « demain à 15h ».', { prive: true });
+    if (r.manque === 'heure') return ctx.repondre('À quelle heure ? Dites par exemple « demain à 15h » ou « lundi de 14h à 15h ».', { prive: true });
+    if (r.manque) return ctx.repondre('Quand ? Dites par exemple « demain à 15h », « lundi de 14h à 15h30 » ou « le 20 novembre à 10h ».', { prive: true });
+    const teams = r.quoi === 'teams';
+    const jour = majuscule(proche(r.debut) ? jourDit(r.debut) + ' (' + dateLisible(r.debut) + ')' : dateLisible(r.debut));
+    return ctx.carte({
+      texte: teams ? 'J\'ouvre Teams sur cette réunion, déjà remplie ? Vous y vérifiez les invités, puis vous l\'envoyez.' : 'J\'ouvre votre agenda sur ce rendez-vous, déjà rempli ? Il vous restera à l\'enregistrer.',
+      ok: 'Ouvrir', resume: (teams ? 'Réunion préparée dans Teams : ' : 'Rendez-vous préparé dans l\'agenda : ') + r.sujet,
+      items: [{ id: 'r', titre: jour + (r.journee ? ', toute la journée' : ', de ' + hhmm(r.debut) + ' à ' + hhmm(r.fin)), detail: r.sujet + (r.invites.length ? ' · avec ' + et(r.invites) : ''), coche: true }],
+      appliquer: async (ids, c2) => {
+        c2.agir(teams ? 'ouvre Teams…' : 'ouvre votre agenda…');
+        try {
+          const x = await B.reunion.preparer({ quoi: r.quoi, sujet: r.sujet, debut: r.debut, fin: r.fin, journee: r.journee, invites: r.invites });
+          c2.repondre(x && x.ou === 'teams' ? 'Teams s\'ouvre sur la réunion : vérifiez-la, puis envoyez-la.' : 'Votre agenda s\'ouvre sur le rendez-vous : il vous reste à l\'enregistrer.', { prive: true, ton: 'fait' });
+        } catch (e) { echec(c2, e, true); }
+        setTimeout(() => c2.agir(''), 1200);
+      }
+    });
+  }
+  const reunionOutil = {
+    nom: 'reunion',
+    aide: { titre: 'préparer une réunion Teams ou un rendez-vous dans votre agenda : l\'application s\'ouvre dessus, déjà remplie, et vous validez', exemples: [['Planifier une réunion Teams', 'Planifie une réunion Teams demain à 15h avec '], ['Ajouter à mon agenda', 'Ajoute à mon agenda : ']] },
+    essayer(t, ctx) { const r = RV.lire(t, Q, Date.now(), SANS_TEAMS); if (!r) return false; ctx.prive(); return proposerReunion(ctx, r); },
+    modele: {
+      description: 'préparer une réunion Teams ou un rendez-vous dans l\'agenda de la personne : son application s\'ouvre dessus, déjà remplie, et elle valide',
+      parametres: {
+        type: { type: 'liste', valeurs: ['réunion Teams', 'rendez-vous'] },
+        quand: { type: 'texte', description: '« demain à 15h », « lundi de 14h à 15h30 », « le 20 novembre à 10h pendant 45 minutes »' },
+        sujet: { type: 'texte', description: 'le sujet, en quelques mots', facultatif: true },
+        avec: { type: 'texte', description: 'les adresses de courriel des invités', facultatif: true }
+      },
+      executer: (a, ctx) => { ctx.prive(); return proposerReunion(ctx, RV.depuis(a, Q, Date.now(), SANS_TEAMS)); }
     }
   };
 
@@ -879,7 +997,7 @@
     suggestions: [['Mes fichiers', 1], ['Me rappeler quelque chose', 0, 'Rappelle-moi dans 10 minutes de '], ['Créer un fichier', 0, 'Crée un fichier notes.txt avec ']],
     textes: {
       modele: 'Blue · bureau',
-      salut: 'Bonjour ! Je suis Blue. J\'ouvre vos applications et vos sites, je lis, crée et modifie vos fichiers de ' + dossier + ' (toujours après votre accord), et je vous rappelle ce que vous voulez : « rappelle-moi à 15h d\'appeler Paul ». Je lis aussi votre agenda : « qu\'est-ce que j\'ai demain ? ».',
+      salut: 'Bonjour ! Je suis Blue. J\'ouvre vos applications et vos sites, je lis, crée et modifie vos fichiers de ' + dossier + ' (toujours après votre accord), et je vous rappelle ce que vous voulez : « rappelle-moi à 15h d\'appeler Paul ». Je lis aussi votre agenda (« qu\'est-ce que j\'ai demain ? ») et je prépare vos réunions Teams et vos rendez-vous.',
       deposerSous: 'Je vous dis ce qu\'il contient, puis je l\'ouvre si vous voulez.',
       /* « que sais-tu faire ? » : les destinations de blue.json ne sont pas des écrans */
       savoirEcrans: 'ouvrir vos sites et raccourcis ({ecrans})'
@@ -888,17 +1006,18 @@
     connaissances: async () => ({
       faq: [
         { q: 'Comment piloter mes applications ?', r: 'Dites la tâche : « dans Excel, fais la somme de la colonne B », « prends la main et enregistre ce document en PDF ». Une carte vous la montre ; à « Commencer », je vois l\'écran et j\'utilise la souris et le clavier, avec Claude : les captures d\'écran partent vers Claude le temps de la tâche, et seulement elles. Bougez la souris ou appuyez sur Échap pour reprendre la main. Avant d\'envoyer, d\'acheter, de supprimer ou de publier, je vous redemande ; et toujours avant un raccourci qui ouvre une invite de commande ou un terminal, avant d\'écrire une adresse web ou de courriel que votre tâche ne donne pas, et avant d\'agir dans un terminal, un gestionnaire de mots de passe, les réglages du système ou l\'éditeur du registre (une fois par application ; un refus vaut pour toute la tâche). À la fin, je vous dis ce que la tâche a demandé : les actions, les captures envoyées et les jetons lus par Claude (et leur prix, si vous le donnez dans les réglages, la ligne « pilote »). Il faut la clé de Claude dans .blue/pilote.cle, dans votre dossier personnel.' },
-        { q: 'Comment lire mon agenda ?', r: 'Exportez-le au format .ics (depuis Outlook, Google Agenda ou Calendrier) dans ' + dossier + ', ou donnez son chemin dans les réglages (le menu de mon icône, « Réglages… », la ligne « agenda »). Je le lis sur votre ordinateur, rien ne part ; je ne l\'écris pas. Je vous préviens 10 minutes avant chaque rendez-vous (la ligne « prevenir » des réglages, en minutes ; 0 pour ne pas être prévenu).' },
+        { q: 'Comment lire mon agenda ?', r: 'Exportez-le au format .ics (depuis Outlook, Google Agenda ou Calendrier) dans ' + dossier + ', ou donnez son chemin dans les réglages (le menu de mon icône, « Réglages… », la ligne « agenda »). Je le lis sur votre ordinateur, rien ne part ; je ne l\'écris pas moi-même : pour un rendez-vous à ajouter, j\'ouvre votre application d\'agenda dessus, et vous l\'enregistrez. Je vous préviens 10 minutes avant chaque rendez-vous (la ligne « prevenir » des réglages, en minutes ; 0 pour ne pas être prévenu).' },
+        { q: 'Comment planifier une réunion ou ajouter un rendez-vous ?', r: 'Dites-le : « planifie une réunion Teams demain à 15h avec paul@exemple.fr sur le budget », « ajoute à mon agenda : dentiste vendredi à 14h ». Une carte vous montre le jour, l\'heure, le sujet et les invités ; à « Ouvrir », Teams s\'ouvre sur sa fenêtre de nouvelle réunion déjà remplie, ou votre application d\'agenda sur le rendez-vous : vous vérifiez, puis vous envoyez ou enregistrez. Je ne crée rien à votre place et rien ne part vers l\'IA. Une réunion en ligne ou avec des invités va à Teams ; sans Teams sur ce poste, mettez « reunions » à « agenda » dans les réglages.' },
         { q: 'Quelles applications peux-tu ouvrir ?', r: 'Celles des réglages (la ligne « applications ») : ' + (APPS.map(a => a.nom).join(', ') || 'aucune pour l\'instant') + '. Chacune a un nom, des mots pour la reconnaître, et ce que le système ouvre (« lancer »). Je demande toujours votre accord avant.' },
         { q: 'Où sont les fichiers que tu touches ?', r: 'Seulement dans ' + cfg.racines.map(r => r.chemin).join(', ') + '. Une suppression va à la corbeille ; une modification garde l\'ancienne version.' },
         { q: 'Comment ajouter une application ou un site ?', r: 'Dans les réglages (le menu de mon icône, « Réglages… ») : une destination a un libellé et une cible, une adresse ou le chemin d\'une application.' }
       ],
       vocabulaire: []
     }),
-    outils: [fouille, presse, fichiers, rappel, concentration, ouvrir, applications, agenda, piloterOutil].concat(outilsFichiers),
+    outils: [fouille, presse, reunionOutil, fichiers, ranger, rappel, concentration, ouvrir, applications, agenda, piloterOutil].concat(outilsFichiers),
     /* les noms de fichiers et les dossiers des racines partent masqués : FICHIER_1, DOSSIER_1 (vrai : « racine:chemin ») */
     pseudonymes: async t => {
-      const l = []; let m; const re = new RegExp(NOM.source, 'gu'); while ((m = re.exec(t))) l.push({ valeur: m[1] || m[2] || m[3], type: 'fichier' });
+      const l = []; let m; const re = new RegExp(NOM.source, 'gu'), sc = sansCourriel(t); while ((m = re.exec(sc))) l.push({ valeur: m[1] || m[2] || m[3], type: 'fichier' });
       let ds = []; try { ds = await B.fichiers.dossiers(); } catch (e) { }
       ds.filter(d => d.nom.length >= 3).forEach(d => { const x = new RegExp('(^|[^\\p{L}\\p{N}])(' + d.nom.replace(/[.*+?^${}()|[\]\\]/g, '\\$&') + ')(?=$|[^\\p{L}\\p{N}])', 'iu').exec(t); if (x) l.push({ valeur: x[2], vrai: d.r + ':' + d.p, type: 'dossier' }); });
       return l;

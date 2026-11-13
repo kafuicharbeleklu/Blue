@@ -19,6 +19,11 @@ contextBridge.exposeInMainWorld('bureau', {
   applications: { lancer: (i, nom) => appel('applications:lancer', i, nom) },
   /* les événements de l'agenda du poste entre deux instants (62 jours au plus) */
   agenda: { lire: (de, a) => appel('agenda:lire', de, a) },
+  /* une réunion ou un rendez-vous à préparer : { quoi, sujet, debut, fin, journee, invites } ; le processus principal
+     écrit lui-même l'adresse de Teams ou le fichier .ics, puis l'ouvre */
+  reunion: { preparer: o => appel('reunion:preparer', o) },
+  /* le dossier Bureau de la personne, ajouté aux dossiers permis (après sa carte) : celui-là, et aucun autre */
+  dossierBureau: { permettre: () => appel('bureau:permettre') },
   /* le pilotage (Claude voit l'écran et agit) : la page lance une tâche après sa carte, l'arrête, répond à un accord ;
      la clé et les captures restent dans le processus principal */
   pilote: { etat: () => appel('pilote:etat'), lancer: tache => appel('pilote:lancer', tache), arreter: () => appel('pilote:arreter'), accorder: (id, oui) => appel('pilote:accorder', id, !!oui) },

@@ -44,7 +44,7 @@ let electron;
 try { electron = require(path.join(__dirname, '..', 'bureau', 'node_modules', 'electron')); } catch (e) { console.error('Electron est absent : cd bureau && npm install.'); process.exit(2); }
 
 let ok = 0, ko = 0;
-const chk = (c, lb, d) => { if (c) { ok++; console.log('  ✔ ' + lb); } else { ko++; console.log('  ✘ ' + lb + (d !== undefined ? '  → ' + JSON.stringify(d).slice(0, 300) : '')); } };
+const chk = (c, lb, d) => { if (c) { ok++; console.log('  ✔ ' + lb); } else { ko++; console.log('  ✘ ' + lb + (d !== undefined ? '  → ' + JSON.stringify(d).slice(0, +process.env.BLUE_VERIF_DETAIL || 300) : '')); } };
 const attendre = ms => new Promise(r => setTimeout(r, ms));
 /* une promesse, ou null passé `ms` (son échec, en { erreur }) : une vérification finit toujours */
 const borneEssai = (p, ms) => Promise.race([Promise.resolve(p).catch(e => ({ erreur: String(e && e.message || e) })), attendre(ms).then(() => null)]);
@@ -75,6 +75,7 @@ const proposer = d => {
   if (/factures/.test(d)) return { nom: 'ranger_par_motif', arguments: { motif: 'facture', nouveau_dossier: 'Mars' } };
   if (/DOSSIER_1/.test(d)) return { nom: 'ranger_fichiers', arguments: { fichiers: ['FICHIER_1', 'FICHIER_2'], dossier: ['DOSSIER_1'] } };
   if (/jeter/.test(d)) return { nom: 'corbeille', arguments: { fichiers: ['garder.txt'] } };
+  if (/créneau commun/.test(d)) return { nom: 'reunion', arguments: { type: 'réunion Teams', quand: 'mardi à 11h', sujet: 'Recrutement', avec: 'COURRIEL_1' } };
   return null;
 };
 const faux = http.createServer((rq, rs) => {
@@ -213,6 +214,53 @@ while True:
       const passes = ['aujourd\'hui à 8h', 'à 9h ce matin'].map(t => Q.lire(t, now)), heures = ['tous les lundis à 9h', 'tous les soirs', 'chaque matin à 7h30'].map(t => Q.heure(t));
       chk(passes.every(r => r.passe && r.quand === null) && Q.lire('dans un hôtel', now).quand === null && Q.lire('d\'appeler le garage', now).quand === null && JSON.stringify(heures) === '[[9,0],[18,0],[7,30]]',
         'une heure déjà passée d\'un jour dit n\'est pas devinée ; « dans un hôtel » n\'est pas une durée ; un rappel qui revient prend l\'heure dite ou celle du moment (le soir, 18 h)', { passes, heures });
+    }
+  }
+  console.log('═══ UNE RÉUNION, UN RENDEZ-VOUS (dans Node seul)');
+  {
+    /* le propriétaire, 13/11/2026 : « planifier une réunion dans Teams, ajouter un truc à mon agenda ». La phrase est lue
+       sur le poste (bureau/reunion.js, les mots du temps par quand.js) ; le processus principal revoit ce que la page
+       demande, puis écrit lui-même l'adresse de Teams ou le fichier .ics */
+    let RV = null, Q = null; try { RV = require(path.join(__dirname, '..', 'bureau', 'reunion.js')); Q = require(path.join(__dirname, '..', 'bureau', 'quand.js')); } catch (e) { }
+    if (!RV || !Q) chk(false, 'les réunions et les rendez-vous (bureau/reunion.js) se chargent');
+    else {
+      const now = new Date(2026, 10, 13, 10, 0).getTime(), j = (d, h, mi) => new Date(2026, 10, d, h || 0, mi || 0).getTime();
+      const CAS = [
+        ['Planifie une réunion Teams demain à 15h avec paul@exemple.fr et marie.durand@exemple.fr sur le budget', 'teams', 'Le budget', j(14, 15), j(14, 16), false, 'paul@exemple.fr,marie.durand@exemple.fr'],
+        ['Ajoute à mon agenda : dentiste vendredi à 14h', 'agenda', 'Dentiste', j(20, 14), j(20, 15), false, ''],
+        ['Ajoute un rendez-vous demain à 10h chez le coiffeur', 'agenda', 'Rendez-vous chez le coiffeur', j(14, 10), j(14, 11), false, ''],
+        ['Mets dans mon calendrier le déjeuner avec Paul jeudi à 12h30', 'agenda', 'Déjeuner avec Paul', j(19, 12, 30), j(19, 13, 30), false, ''],
+        ['Bloque-moi un créneau jeudi de 14h à 16h pour le rapport', 'agenda', 'Le rapport', j(19, 14), j(19, 16), false, ''],
+        ['Organise une visio avec l\'équipe lundi à 10h pendant 45 minutes', 'teams', 'Visio avec l\'équipe', j(16, 10), j(16, 10, 45), false, ''],
+        ['Peux-tu planifier un point Teams avec paul@exemple.fr jeudi à 9h30 ?', 'teams', 'Point', j(19, 9, 30), j(19, 10, 30), false, 'paul@exemple.fr'],
+        ['Crée une réunion d\'une heure et demie mardi à 9h au sujet du recrutement', 'agenda', 'Le recrutement', j(17, 9), j(17, 10, 30), false, ''],
+        ['Ajoute à mon agenda : congés le 24 décembre', 'agenda', 'Congés', new Date(2026, 11, 24).getTime(), new Date(2026, 11, 25).getTime(), true, ''],
+        ['Programme une réunion dans 10 minutes', 'agenda', 'Réunion', now + 6e5, now + 6e5 + 36e5, false, '']];
+      const vu = t => { const r = RV.lire(t, Q, now); return r && [r.quoi, r.sujet, r.debut, r.fin, r.journee, r.invites.join(), r.manque].join('|'); };
+      const faux = CAS.filter(c => vu(c[0]) !== c.slice(1).concat([null]).join('|')).map(c => [c[0], vu(c[0])]);
+      /* l'affaire d'un autre outil, ou de personne */
+      const pris = ['Programme un rappel pour la réunion de 15h', 'Crée un fichier réunion.txt avec bonjour', 'Mets le point sur la table', 'Quand est ma prochaine réunion ?', 'Rappelle-moi la réunion de demain', 'Crée un dossier Réunions', 'Dans Outlook, crée une réunion demain', 'Note que la réunion est reportée'].filter(t => RV.lire(t, Q, now));
+      const manques = ['Planifie une réunion Teams lundi', 'Planifie une réunion', 'Ajoute un rendez-vous aujourd\'hui à 8h'].map(t => (RV.lire(t, Q, now) || {}).manque);
+      const sansTeams = RV.lire(CAS[0][0], Q, now, { agenda: true }), duModele = RV.depuis({ type: 'réunion Teams', quand: 'mardi à 11h', sujet: 'recrutement', avec: 'awa@exemple.fr' }, Q, now);
+      chk(!faux.length && !pris.length && manques.join() === 'heure,quand,passe' && sansTeams.quoi === 'agenda' && sansTeams.invites.length === 2
+        && [duModele.quoi, duModele.sujet, duModele.debut, duModele.fin, duModele.invites.join()].join('|') === ['teams', 'Recrutement', j(17, 11), j(17, 12), 'awa@exemple.fr'].join('|'),
+        'une réunion ou un rendez-vous, lus sur le poste : Teams s\'il est en ligne ou a des invités, sinon l\'agenda ; le sujet, le jour, l\'heure, une plage (« de 14h à 16h »), une durée, la journée entière ; un rappel, un fichier ou une question ne sont pas pris ; sans jour ou sans heure, il le demande', { faux, pris, manques, sansTeams: sansTeams.quoi, duModele });
+      /* le processus principal : rien que ce qui a la forme d'un rendez-vous ; l'adresse de Teams, écrite par lui */
+      const bon = RV.lire(CAS[0][0], Q, now), v = RV.valide(bon, now), u = new URL(RV.lienTeams(v)), brut = RV.lienTeams(RV.valide(Object.assign({}, bon, { sujet: 'Point budget & co + suite' }), now));
+      const refuse = o => { try { RV.valide(Object.assign({}, bon, o), now); return false; } catch (e) { return true; } };
+      const refus = [{ quoi: 'autre' }, { sujet: '' }, { sujet: 'x'.repeat(201) }, { sujet: 5 }, { fin: bon.debut }, { fin: bon.debut + 40 * 864e5 }, { debut: now - 3 * 864e5 }, { debut: 'demain' }, { invites: ['https://exemple.fr/?a=b'] }, { invites: ['paul@exemple.fr&subject=autre'] }, { invites: 'paul@exemple.fr' }, { invites: new Array(31).fill(0).map((x, i) => 'a' + i + '@exemple.fr') }].map(refuse);
+      chk(u.origin === 'https://teams.microsoft.com' && u.pathname === '/l/meeting/new' && u.searchParams.get('subject') === 'Le budget' && /^\d{4}-\d\d-\d\dT\d\d:\d\d:00[+-]\d\d:\d\d$/.test(u.searchParams.get('startTime'))
+        && new Date(u.searchParams.get('startTime')).getTime() === bon.debut && new Date(u.searchParams.get('endTime')).getTime() === bon.fin && u.searchParams.get('attendees') === 'paul@exemple.fr,marie.durand@exemple.fr'
+        && /\?subject=Point%20budget%20%26%20co%20%2B%20suite&/.test(brut) && !/[+ ]/.test(brut) && refus.every(Boolean) && RV.valide(Object.assign({}, bon, { sujet: 'Bud\u0000get\r\nX' }), now).sujet === 'Bud get X',
+        'l\'adresse de Teams, écrite par le processus principal : sa fenêtre de nouvelle réunion, le sujet, les deux heures (ISO 8601, le décalage du poste), les invités ; jamais de « + » pour une espace ; une demande qui n\'a pas la forme d\'un rendez-vous est refusée (une adresse qui n\'en est pas une, une fin avant son début, un sujet vide)', { lien: u.href, brut, refus });
+      /* le fichier .ics : relu par le lecteur de Blue, il rend le même événement */
+      const longue = Object.assign({}, v, { sujet: 'Comité de pilotage élargi ; budget, recrutement et déménagement des équipes de Lomé à Cotonou, premier semestre' });
+      const texte = RV.ics(longue, { uid: 'essai', maintenant: now }), relu = A ? A.entre(A.lire(texte), bon.debut - 864e5, bon.debut + 864e5) : [];
+      const entier = RV.ics(RV.valide(RV.lire(CAS[8][0], Q, now), now), { uid: 'entier', maintenant: now }), reluE = A ? A.entre(A.lire(entier), new Date(2026, 11, 23).getTime(), new Date(2026, 11, 26).getTime()) : [];
+      chk(texte.split('\r\n').every(l => Buffer.byteLength(l) <= 75) && !/[^\r]\n/.test(texte) && /^BEGIN:VCALENDAR\r\nVERSION:2\.0\r\n/.test(texte) && /\r\nEND:VEVENT\r\nEND:VCALENDAR\r\n$/.test(texte) && /\r\nDESCRIPTION:Avec paul@exemple\.fr\\, marie\.durand@exemple\.fr\r\n/.test(texte)
+        && relu.length === 1 && relu[0].titre === longue.sujet && relu[0].debut === bon.debut && relu[0].fin === bon.fin && !relu[0].journee
+        && reluE.length === 1 && reluE[0].journee && reluE[0].titre === 'Congés' && reluE[0].debut === new Date(2026, 11, 24).getTime() && reluE[0].fin === new Date(2026, 11, 25).getTime(),
+        'le fichier .ics d\'un rendez-vous : des lignes de 75 octets au plus, pliées, et le même événement une fois relu (un sujet long et accentué avec « ; » et « , », ses heures ; une journée entière)', { relu, reluE, lignes: texte.split('\r\n').filter(l => Buffer.byteLength(l) > 75) });
     }
   }
   console.log('═══ LE PILOTAGE ÉCONOME : LE CACHE ET LE COMPTE (dans Node seul)');
@@ -432,7 +480,7 @@ while True:
      elles sont notées (il faudrait autoriser l'accessibilité, ce que la CI ne peut pas) */
   const REEL = process.platform === 'linux' || process.platform === 'win32';
   /* l'heure revue toutes les 3 s en essai (30 s sinon) */
-  const app = await pw._electron.launch({ executablePath: electron, args: ['--no-sandbox', path.join(__dirname, '..', 'bureau')], env: Object.assign({}, process.env, { BLUE_BUREAU_DONNEES: donnees, BLUE_BUREAU_RACINES: docs, BLUE_BUREAU_ESSAI: '1', BLUE_BUREAU_PILOTE: REEL ? 'reel' : '', BLUE_BUREAU_HORLOGE: '3000', BLUE_PILOTE_CLE: '', BLUE_IA_CLE: '', BLUE_IA_URL: '', BLUE_IA_MODELES: '', HOME: tmp, USERPROFILE: tmp }) });
+  const app = await pw._electron.launch({ executablePath: electron, args: ['--no-sandbox', path.join(__dirname, '..', 'bureau')], env: Object.assign({}, process.env, { BLUE_BUREAU_DONNEES: donnees, BLUE_BUREAU_RACINES: docs, BLUE_BUREAU_BUREAU: path.join(tmp, 'Bureau'), BLUE_BUREAU_ESSAI: '1', BLUE_BUREAU_PILOTE: REEL ? 'reel' : '', BLUE_BUREAU_HORLOGE: '3000', BLUE_PILOTE_CLE: '', BLUE_IA_CLE: '', BLUE_IA_URL: '', BLUE_IA_MODELES: '', HOME: tmp, USERPROFILE: tmp }) });
   const errs = [];
   try {
     const page = await app.firstWindow();
@@ -938,11 +986,45 @@ while True:
       r = await dire('Quel est mon prochain rendez-vous ?');
       const rappeler = await page.evaluate(() => [...document.querySelectorAll('#blueIle .blue-rep:last-child [data-demander]')].map(b => b.dataset.demander));
       chk(/^Votre prochain rendez-vous : demain à 09:30, Réunion d'équipe \(Salle B\)/.test(r) && rappeler[0] === 'Rappelle-moi demain à 9h15 de Réunion d\'équipe', 'son prochain rendez-vous, et « Me le rappeler » un quart d\'heure avant, qui passe par la carte du rappel', { r, rappeler });
-      r = await dire('Ajoute un rendez-vous demain à 10h chez le coiffeur');
-      const agendaApres = fs.readFileSync(f('agenda.ics'), 'utf8');
-      chk(/je ne l'écris pas/.test(r) && !/coiffeur/.test(agendaApres), 'il lit l\'agenda, il ne l\'écrit pas : il le dit, et propose un rappel', r);
       const fenetre = await page.evaluate(async () => { try { await window.bureau.agenda.lire(0, 1e15); return 'accepté'; } catch (e) { return 'refusé'; } });
       chk(recus.length === avantAgenda && !recus.some(x => /Réunion d|Anniversaire de Paul|Salle B/.test(x)) && fenetre === 'refusé', 'rien de l\'agenda ne part vers l\'IA (ni les questions, ni les événements) ; une période de plus de 62 jours est refusée par le processus principal', { envois: recus.length - avantAgenda, fenetre });
+      /* un rendez-vous à ajouter, une réunion à planifier (le propriétaire, 13/11/2026) : Blue les prépare, après sa carte,
+         et la personne enregistre ou envoie dans son application ; il n'écrit pas l'agenda, et rien ne part vers l'IA */
+      const reunions = () => app.evaluate(() => (global.blueEtat.reunions || []).slice()), dernierOuvert = () => app.evaluate(() => global.blueEtat.ouverts.slice(-1)[0]);
+      const demainA = h => { const d = new Date(); d.setDate(d.getDate() + 1); d.setHours(h, 0, 0, 0); return d.getTime(); };
+      const nR = (await reunions()).length;
+      r = await dire('Ajoute un rendez-vous demain à 10h chez le coiffeur');
+      const avantOui = (await reunions()).length, faitRv = await confirmer(), rv = (await reunions()).pop() || {}, agendaApres = fs.readFileSync(f('agenda.ics'), 'utf8');
+      let icsEcrit = ''; try { icsEcrit = fs.readFileSync(rv.fichier, 'utf8'); } catch (e) { }
+      const reluRv = A && icsEcrit ? A.entre(A.lire(icsEcrit), Date.now(), Date.now() + 3 * 864e5) : [];
+      chk(/J'ouvre votre agenda sur ce rendez-vous/.test(r) && /Rendez-vous chez le coiffeur/.test(r) && /de 10:00 à 11:00/.test(r) && avantOui === nR && /Votre agenda s'ouvre/.test(faitRv) && rv.ou === 'agenda' && path.dirname(rv.fichier || '') === path.join(donnees, 'rendez-vous')
+        && reluRv.length === 1 && reluRv[0].titre === 'Rendez-vous chez le coiffeur' && reluRv[0].debut === demainA(10) && reluRv[0].fin === demainA(11) && !/coiffeur/.test(agendaApres) && (await dernierOuvert()) === rv.fichier,
+        '« ajoute un rendez-vous demain à 10h chez le coiffeur » : une carte, et rien avant « Ouvrir » ; puis un fichier .ics de ce seul rendez-vous, dans les données de Blue, que l\'application d\'agenda ouvre ; l\'agenda de la personne n\'est pas écrit', { r, faitRv, rv, reluRv });
+      r = await dire('Planifie une réunion Teams demain à 15h avec paul@exemple.fr et awa@exemple.fr sur le budget');
+      const avantTeams = (await reunions()).length, faitT = await confirmer(), rt = (await reunions()).pop() || {}; let uT = null; try { uT = new URL(rt.url); } catch (e) { }
+      chk(/J'ouvre Teams sur cette réunion/.test(r) && /Le budget · avec paul@exemple\.fr et awa@exemple\.fr/.test(r) && /de 15:00 à 16:00/.test(r) && avantTeams === nR + 1 && /Teams s'ouvre/.test(faitT) && rt.ou === 'teams' && !!uT && uT.origin === 'https://teams.microsoft.com' && uT.pathname === '/l/meeting/new'
+        && uT.searchParams.get('subject') === 'Le budget' && new Date(uT.searchParams.get('startTime')).getTime() === demainA(15) && new Date(uT.searchParams.get('endTime')).getTime() === demainA(16) && uT.searchParams.get('attendees') === 'paul@exemple.fr,awa@exemple.fr' && (await dernierOuvert()) === rt.url,
+        '« planifie une réunion Teams demain à 15h avec … sur le budget » : une carte (le jour, l\'heure, le sujet, les invités), puis Teams ouvert sur sa fenêtre de nouvelle réunion déjà remplie', { r, faitT, rt });
+      const sansHeure = await dire('Planifie une réunion Teams lundi');
+      const forge = await page.evaluate(async () => {
+        const t = Date.now() + 864e5, essai = async o => { try { await window.bureau.reunion.preparer(Object.assign({ quoi: 'teams', sujet: 'x', debut: t, fin: t + 36e5, journee: false, invites: [] }, o)); return 'accepté'; } catch (e) { return 'refusé'; } };
+        return [await essai({ invites: ['https://exemple.fr/?a=b'] }), await essai({ invites: ['a@exemple.fr&subject=autre'] }), await essai({ quoi: 'autre' }), await essai({ sujet: '' }), await essai({ fin: t - 1 })];
+      });
+      const apresForge = (await reunions()).length;
+      /* un poste sans Teams (« reunions » : « agenda ») : même demandée par la page, une réunion va à l'agenda, ses invités dans la description */
+      reglage({ reunions: 'agenda' });
+      const versAgenda = await page.evaluate(async () => { const t = Date.now() + 864e5; try { return await window.bureau.reunion.preparer({ quoi: 'teams', sujet: 'Point', debut: t, fin: t + 36e5, journee: false, invites: ['paul@exemple.fr'] }); } catch (e) { return { erreur: String(e) }; } });
+      reglage();
+      const ra = (await reunions()).pop() || {}; let icsA = ''; try { icsA = fs.readFileSync(ra.fichier, 'utf8'); } catch (e) { }
+      chk(/À quelle heure/.test(sansHeure) && forge.every(x => x === 'refusé') && apresForge === nR + 2 && versAgenda.ou === 'agenda' && ra.ou === 'agenda' && /\r\nSUMMARY:Point\r\nDESCRIPTION:Avec paul@exemple\.fr\r\n/.test(icsA),
+        'une réunion Teams sans heure : il la demande ; le processus principal refuse ce qui n\'a pas la forme d\'un rendez-vous (une adresse qui porte autre chose, une fin avant le début), et sans Teams dans les réglages il ouvre l\'agenda', { sansHeure, forge, apresForge, versAgenda, ra });
+      /* une phrase qu'aucune règle ne prend va à l'IA, l'adresse masquée (COURRIEL_1) ; elle propose l'outil, et la carte montre la vraie adresse */
+      const avantIA = recus.length;
+      r = await dire('Trouve-nous un créneau commun avec awa@exemple.fr mardi à 11h pour parler recrutement');
+      const partiR = (() => { try { const m = JSON.parse(recus[recus.length - 1]).messages.filter(x => x.role === 'user').pop().content; return (/<demande>([\s\S]*?)<\/demande>/.exec(m) || [])[1] || ''; } catch (e) { return ''; } })(), avantOuiIA = (await reunions()).length, faitIA = await confirmer(), ri = (await reunions()).pop() || {}; let uI = null; try { uI = new URL(ri.url); } catch (e) { }
+      chk(recus.length === avantIA + 1 && /avec COURRIEL_1 mardi/.test(partiR) && !/awa|exemple|FICHIER_/.test(partiR) && !recus.slice(avantIA).some(x => /awa@/.test(x)) && /J'ouvre Teams sur cette réunion/.test(r) && /Recrutement · avec awa@exemple\.fr/.test(r) && avantOuiIA === apresForge + 1 && /Teams s'ouvre/.test(faitIA)
+        && !recus.slice(avantAgenda).some(x => /coiffeur|paul@|budget/.test(x)) && !!uI && uI.searchParams.get('attendees') === 'awa@exemple.fr' && uI.searchParams.get('subject') === 'Recrutement' && new Date(uI.searchParams.get('startTime')).getHours() === 11 && new Date(uI.searchParams.get('startTime')).getDay() === 2,
+        'l\'IA propose une réunion : l\'adresse de l\'invité est partie masquée, entière (COURRIEL_1, plus « awa@FICHIER_1 »), la carte montre la vraie, et Teams s\'ouvre après « Ouvrir » ; rien des rendez-vous préparés sur le poste n\'est parti (ni le sujet, ni les invités)', { parti: partiR, envois: recus.length - avantIA, r, faitIA, ri });
       /* un agenda donné dans les réglages remplace ceux de Documents ; un agenda introuvable est dit */
       fs.writeFileSync(path.join(tmp, 'perso.ics'), ics([['UID:p1', 'DTSTART:' + jour(1) + 'T180000', 'DTEND:' + jour(1) + 'T190000', 'SUMMARY:Cours de piano']]));
       reglage({ agenda: [path.join(tmp, 'perso.ics')] });
@@ -1027,11 +1109,11 @@ while True:
       reglage({ pilote: Object.assign({}, BASE.pilote, { url: 'http://exemple.com' }) });
       const sfAdresse = await savoir();
       reglage();
-      const titresSF = ['chercher un mot dans le contenu de vos fichiers', 'dire ce que vous avez copié', 'lire vos fichiers (dans Documents)', 'programmer des rappels', 'me faire discret le temps de votre concentration', 'ouvrir les applications permises (Calculatrice et Word), après votre accord', 'lire votre agenda', 'ouvrir vos sites et raccourcis (Messagerie)'];
+      const titresSF = ['chercher un mot dans le contenu de vos fichiers', 'dire ce que vous avez copié', 'préparer une réunion Teams ou un rendez-vous dans votre agenda', 'lire vos fichiers (dans Documents)', 'ranger votre bureau, ou un dossier permis, par type de fichier', 'programmer des rappels', 'me faire discret le temps de votre concentration', 'ouvrir les applications permises (Calculatrice et Word), après votre accord', 'lire votre agenda', 'ouvrir vos sites et raccourcis (Messagerie)'];
       const jamaisSF = ['Excel', 'Paint', 'Bloc-notes', 'PowerPoint', 'Outlook', 'Firefox', 'LibreOffice', 'Éditeur de texte', 'nouveau fichier texte', 'ajouter une ligne', 'renommer un fichier', 'un ou plusieurs fichiers', 'en voyant l\'écran', 'de la personne', 'J\'ouvre vos applications et vos sites'];
       chk(/^Voici ce que je sais faire ici : /.test(sf.texte) && titresSF.every(t => sf.texte.includes(t)) && !jamaisSF.some(t => sf.texte.includes(t))
         && / À régler sur ce poste : piloter vos applications à votre place avec Claude, une tâche à la fois, après votre accord \(posez la clé de Claude dans le fichier \.blue\/pilote\.cle de votre dossier personnel, ou dans la variable BLUE_PILOTE_CLE\)\. /.test(sf.texte)
-        && sf.exemples.join(' | ') === 'Chercher dans mes fichiers | Mes fichiers | Me rappeler quelque chose | Concentre-moi 25 minutes | Quelles applications peux-tu ouvrir ? | Qu\'est-ce que j\'ai demain ?'
+        && sf.exemples.join(' | ') === 'Chercher dans mes fichiers | Planifier une réunion Teams | Mes fichiers | Range mon bureau | Me rappeler quelque chose | Concentre-moi 25 minutes'
         && !!sf.route && sf.route.route === 'local' && sf.route.prive === true
         && /\(posez la clé de Claude [^)]*, et l'adresse du service, à la ligne « pilote » des réglages, doit être en https, ou en http sur cet ordinateur\)/.test(sfAdresse.texte)
         && recus.length === avantSF && claude.requetes.length === claudeSF,
@@ -1390,6 +1472,41 @@ while True:
       }
       await app.evaluate(() => { if (global.essaiFenetre) global.essaiFenetre.destroy(); });
       if (aide) aide.arreter();
+    }
+
+    console.log('═══ RANGER LE BUREAU, PAR TYPE');
+    {
+      /* le propriétaire, 13/11/2026 : « organiser mon bureau ». Le dossier Bureau n'est pas permis d'office : une carte le
+         demande, et le processus principal n'ajoute que ce dossier-là ; puis une seule carte, un type par ligne ; rien
+         n'est écrasé, les raccourcis et les programmes restent, « Annuler » remet tout à sa place ; rien ne part */
+      const bur = path.join(tmp, 'Bureau'), b = n => path.join(bur, n), la = n => fs.existsSync(b(n));
+      fs.mkdirSync(b('Projets'), { recursive: true }); fs.mkdirSync(b('Images'));
+      [['rapport.docx', 'r'], ['notes.txt', 'n'], ['budget.xlsx', 'b'], ['photo.png', 'la nouvelle'], ['vacances.JPG', 'v'], ['contrat.pdf', 'c'], ['archive.zip', 'z'], ['Blue.lnk', 'l'], ['outil.exe', 'x'], ['.cache', 'h'], ['Projets/plan.pdf', 'p'], ['Images/photo.png', 'celle d\'avant']].forEach(([n, c]) => fs.writeFileSync(b(n), c));
+      const racine = ['rapport.docx', 'notes.txt', 'budget.xlsx', 'photo.png', 'vacances.JPG', 'contrat.pdf', 'archive.zip', 'Blue.lnk', 'outil.exe'];
+      const reglages = () => { try { return JSON.parse(fs.readFileSync(path.join(donnees, 'blue.json'), 'utf8')); } catch (e) { return {}; } };
+      const lignes = () => page.evaluate(() => { const c = [...document.querySelectorAll('#blueIle .blue-carte')].pop(); return c ? [...c.querySelectorAll('.blue-coche')].map(x => x.textContent.replace(/\s+/g, ' ').trim()) : []; });
+      const avantR = recus.length;
+      r = await dire('Range mon bureau');
+      const demande = r, permisAvant = reglages().bureau === true, racinesAvant = (await page.evaluate(() => window.bureau.config())).racines.length;
+      await confirmer();
+      /* la seconde carte arrive une fois sa phrase écrite : on l'attend (en millisecondes), puis on la lit */
+      await page.waitForFunction(() => { const c = [...document.querySelectorAll('#blueIle .blue-carte')].pop(); return !!c && !!c.querySelector('[data-ok]') && /Documents \(\d/.test(c.textContent); }, null, { timeout: 8000, polling: 100 }).catch(() => {});
+      const carteR = await page.evaluate(() => ([...document.querySelectorAll('#blueIle .blue-rep')].pop() || {}).textContent || ''), types = await lignes(), racinesApres = (await page.evaluate(() => window.bureau.config())).racines.map(x => x.chemin), intact = racine.every(la) && !la('Documents') && !la('PDF');
+      chk(/Je n'ai pas encore accès à votre bureau/.test(demande) && !permisAvant && racinesAvant === 1 && reglages().bureau === true && racinesApres.length === 2 && racinesApres[1] === bur
+        && /Je range ces 7 fichiers de Bureau par type/.test(carteR) && /2 autres restent en place \(raccourcis, programmes, types que je ne classe pas\)/.test(carteR)
+        && types.length === 5 && /^Documents \(2\)/.test(types[0]) && types.some(x => /^Images \(2\)/.test(x) && /photo\.png/.test(x) && /vacances\.JPG/.test(x)) && types.some(x => /^PDF \(1\)/.test(x)) && types.some(x => /^Tableurs \(1\)/.test(x)) && types.some(x => /^Archives \(1\)/.test(x)) && intact,
+        '« range mon bureau » : d\'abord la carte qui permet le dossier Bureau (lui seul s\'ajoute aux dossiers permis), puis une seule carte, un type par ligne, avec ce qui reste en place ; rien ne bouge avant « Confirmer »', { demande, carteR, types, racinesApres, intact });
+      r = await confirmer();
+      const range = la('Documents/rapport.docx') && la('Documents/notes.txt') && la('Tableurs/budget.xlsx') && la('Images/vacances.JPG') && la('PDF/contrat.pdf') && la('Archives/archive.zip') && !['rapport.docx', 'notes.txt', 'budget.xlsx', 'vacances.JPG', 'contrat.pdf', 'archive.zip'].some(la);
+      const garde = la('photo.png') && fs.readFileSync(b('Images/photo.png'), 'utf8') === 'celle d\'avant' && la('Blue.lnk') && la('outil.exe') && la('.cache') && la('Projets/plan.pdf') && !la('PDF/plan.pdf');
+      chk(range && garde && /C'est fait : 6 fichiers rangés dans « Documents », /.test(r) && /Un n'a pas pu l'être/.test(r),
+        'après « Confirmer » : chaque fichier dans le dossier de son type ; une image du même nom déjà rangée n\'est pas écrasée (la nouvelle reste, et il le dit) ; le raccourci, le programme, le fichier caché et ce qui est dans un sous-dossier ne bougent pas', { r, range, garde, bureau: fs.readdirSync(bur) });
+      const offert = await cliquerAnnuler(), revenu = racine.every(la) && !la('Documents') && !la('Tableurs') && !la('PDF') && !la('Archives') && la('Images/photo.png') && !la('Images/vacances.JPG');
+      r = await dire('Range mes documents');
+      chk(/^Annuler/.test(offert || '') && revenu && /de Documents par type/.test(r) && !/accès à votre bureau/.test(r) && recus.length === avantR,
+        '« Annuler » remet les six fichiers à leur place et retire les dossiers créés pour eux (pas celui qui existait) ; « range mes documents » : un dossier déjà permis se range sans autre carte ; rien n\'est parti vers l\'IA', { offert, revenu, r, bureau: fs.readdirSync(bur), envois: recus.length - avantR });
+      await page.evaluate(() => { const n = [...document.querySelectorAll('#blueIle .blue-carte [data-non]')].pop(); if (n) n.click(); }); await attendre(400);
+      reglage();
     }
 
     console.log('═══ OUVRIR');

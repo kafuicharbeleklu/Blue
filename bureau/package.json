@@ -1,6 +1,6 @@
 {
   "name": "blue-bureau",
-  "version": "0.1.1",
+  "version": "0.1.2",
   "private": true,
   "description": "Blue sur le bureau : le même compagnon dans une fenêtre transparente, toujours au premier plan (Windows, macOS, Linux).",
   "main": "main.cjs",
@@ -33,6 +33,7 @@
       "page.css",
       "page.js",
       "quand.js",
+      "reunion.js",
       "package.json"
     ],
     "extraResources": [

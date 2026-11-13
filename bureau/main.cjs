@@ -63,6 +63,7 @@ const os = require('os');
 const { execFile, spawn } = require('child_process');
 const { relais, pret, regler: reglerIA } = require('../relais.cjs');
 const agenda = require('./agenda.cjs');
+const reunion = require('./reunion.js');
 
 const RACINE = path.join(__dirname, '..');
 const ESSAI = process.env.BLUE_BUREAU_ESSAI === '1';
@@ -74,7 +75,8 @@ if (process.platform === 'linux') app.commandLine.appendSwitch('enable-transpare
    La page et le halo n'ouvrent plus de file:// : la politique de sécurité
    d'une page de file:// devait admettre file:, donc n'importe quel fichier du
    disque comme script. blue://bureau ne sert qu'une liste fermée : page.html,
-   page.js, quand.js, page.css, halo.html, blue.js, blue.css et les images de Blue ; tout
+   page.js, quand.js, reunion.js, page.css, halo.html, blue.js, blue.css et les images de
+   Blue ; tout
    le reste répond 404. Les chemins relatifs de la page (« ../src/blue.js »)
    y restent valables. Le fusible GrantFileProtocolExtraPrivileges reste
    allumé pour cette version : sans lui, une page de file:// n'a pas de
@@ -86,7 +88,7 @@ function servi(url) {
   let u; try { u = new URL(url); } catch (e) { return null; }
   if (u.protocol !== 'blue:' || u.host !== 'bureau') return null;
   const p = u.pathname, im = /^\/assets\/([A-Za-z0-9-]+\.png)$/.exec(p);
-  if (['/page.html', '/page.js', '/quand.js', '/page.css', '/halo.html'].includes(p)) return path.join(__dirname, p.slice(1));
+  if (['/page.html', '/page.js', '/quand.js', '/reunion.js', '/page.css', '/halo.html'].includes(p)) return path.join(__dirname, p.slice(1));
   if (p === '/src/blue.js' || p === '/src/blue.css') return path.join(RACINE, 'src', p.slice(5));
   return im ? path.join(RACINE, 'assets', im[1]) : null;
 }
@@ -98,7 +100,7 @@ const servir = req => new Promise(ok => {
 });
 
 /* l'état, lisible par les essais (blueEtat) */
-const etat = global.blueEtat = { halo: false, traverse: true, ouverts: [], lances: [], sonnes: [], notifications: [], raccourci: false, pilote: { taches: [], entrees: [], halo: false, arrets: [], bilans: [] } };
+const etat = global.blueEtat = { halo: false, traverse: true, ouverts: [], lances: [], reunions: [], sonnes: [], notifications: [], raccourci: false, pilote: { taches: [], entrees: [], halo: false, arrets: [], bilans: [] } };
 if (ESSAI) {
   /* en essai seulement : faire sonner un rappel tout de suite, sans attendre son heure */
   etat.declencher = id => { const r = rappels.find(x => x.id === id); if (r) { clearTimeout(minuteries.get(id)); sonner(r); } return !!r; };
@@ -124,18 +126,24 @@ const APPLICATIONS = {
   darwin: [['Calculatrice', 'calculatrice calculette', 'Calculator'], ['Notes', 'notes', 'Notes'], ['TextEdit', 'textedit', 'TextEdit'], ['Finder', 'finder explorateur', 'Finder'], ['Calendrier', 'calendrier', 'Calendar'], ['Safari', 'safari', 'Safari'], ['Word', 'word', 'Microsoft Word'], ['Excel', 'excel tableur', 'Microsoft Excel'], ['PowerPoint', 'powerpoint', 'Microsoft PowerPoint']],
   linux: [['Calculatrice', 'calculatrice calculette', 'gnome-calculator'], ['Éditeur de texte', 'editeur', 'gnome-text-editor'], ['Gestionnaire de fichiers', 'explorateur gestionnaire', 'nautilus'], ['Firefox', 'firefox', 'firefox'], ['LibreOffice Writer', 'writer', 'libreoffice --writer'], ['LibreOffice Calc', 'tableur', 'libreoffice --calc']]
 };
+/* le dossier Bureau de la session (en essai, celui que la vérification donne) */
+const BUREAU = () => process.env.BLUE_BUREAU_BUREAU ? path.resolve(process.env.BLUE_BUREAU_BUREAU) : app.getPath('desktop');
 function config() {
-  const defaut = { racines: [app.getPath('documents')], destinations: [], applications: (APPLICATIONS[process.platform] || []).map(([nom, mots, lancer]) => ({ nom, mots, lancer })), agenda: [], prevenir: 10, raccourci: 'CommandOrControl+Alt+B', demarrage: false };
+  const defaut = { racines: [app.getPath('documents')], destinations: [], applications: (APPLICATIONS[process.platform] || []).map(([nom, mots, lancer]) => ({ nom, mots, lancer })), agenda: [], prevenir: 10, reunions: 'teams', bureau: false, raccourci: 'CommandOrControl+Alt+B', demarrage: false };
   if (!fs.existsSync(F_CONFIG())) ecrireJson(F_CONFIG(), defaut);
   const c = Object.assign({}, defaut, lireJson(F_CONFIG(), {}));
   if (process.env.BLUE_BUREAU_RACINES) c.racines = process.env.BLUE_BUREAU_RACINES.split(',').map(x => x.trim()).filter(Boolean);
   c.racines = (Array.isArray(c.racines) ? c.racines : []).map(r => path.resolve(String(r).replace(/^~(?=$|[\\/])/, os.homedir())));
+  /* le dossier Bureau de la personne, permis par sa carte (« range mon bureau ») : « bureau » : true */
+  if (c.bureau === true && !c.racines.includes(BUREAU())) c.racines.push(BUREAU());
   c.destinations = (Array.isArray(c.destinations) ? c.destinations : []).filter(d => d && d.libelle && d.cible).map(d => ({ libelle: String(d.libelle), cible: String(d.cible), description: d.description ? String(d.description) : '', mots: d.mots ? String(d.mots) : '' }));
   c.applications = (Array.isArray(c.applications) ? c.applications : []).filter(a => a && a.nom && (a.lancer || a.commande)).slice(0, 50).map(a => ({ nom: String(a.nom), mots: a.mots ? String(a.mots) : '', lancer: a.lancer ? String(a.lancer) : '', commande: a.commande ? String(a.commande) : '', arguments: Array.isArray(a.arguments) ? a.arguments.map(String) : [] }));
   c.agenda = (Array.isArray(c.agenda) ? c.agenda : c.agenda ? [c.agenda] : []).map(f => path.resolve(String(f).replace(/^~(?=$|[\\/])/, os.homedir()))).filter(f => /\.ics$/i.test(f)).slice(0, 10);
   /* en minutes, de 0 (ne pas prévenir) à 240 ; false vaut 0 ; true, vide ou une valeur illisible, le défaut */
   const p = c.prevenir === false ? 0 : c.prevenir === true || c.prevenir == null || c.prevenir === '' ? 10 : Math.round(+c.prevenir);
   c.prevenir = Number.isFinite(p) && p >= 0 ? Math.min(240, p) : 10;
+  /* une réunion avec des invités s'ouvre dans Teams ; « agenda » pour un poste sans Teams : tout va à l'agenda */
+  c.reunions = c.reunions === 'agenda' ? 'agenda' : 'teams';
   return c;
 }
 
@@ -265,7 +273,17 @@ repondre('ia:etat', () => { iaReglee(); return { ia: pret() }; });
 repondre('ia:appeler', (e, messages, json) => { iaReglee(); return new Promise(ok => relais(JSON.stringify({ messages: messages, json: !!json }), (code, o) => ok(Object.assign({ code: code }, o)), () => {})); });
 
 /* ---- ouvrir ---- */
-repondre('config', () => { const c = config(); return { destinations: c.destinations, applications: c.applications.map(a => ({ nom: a.nom, mots: a.mots })), racines: c.racines.map(r => ({ nom: path.basename(r), chemin: r })), plateforme: process.platform }; });
+repondre('config', () => { const c = config(); return { destinations: c.destinations, applications: c.applications.map(a => ({ nom: a.nom, mots: a.mots })), racines: c.racines.map(r => ({ nom: path.basename(r), chemin: r })), reunions: c.reunions, bureau: c.racines.indexOf(BUREAU()), plateforme: process.platform }; });
+/* permettre le dossier Bureau (après la carte de la page) : ce dossier-là, et aucun autre ; les réglages gardent le reste */
+repondre('bureau:permettre', () => {
+  config(); const b = BUREAU(); let c, st = null;
+  try { st = fs.statSync(b); } catch (e) { }
+  if (!st || !st.isDirectory()) throw new Error('le dossier Bureau est introuvable sur ce poste');
+  try { c = JSON.parse(fs.readFileSync(F_CONFIG(), 'utf8')); } catch (e) { c = null; }
+  if (!c || typeof c !== 'object' || Array.isArray(c)) throw new Error('vos réglages (blue.json) sont illisibles ; corrigez-les, puis réessayez');
+  c.bureau = true; ecrireJson(F_CONFIG(), c);
+  const n = config(); return { racines: n.racines.map(r => ({ nom: path.basename(r), chemin: r })), bureau: n.racines.indexOf(b) };
+});
 /* un programme ou un script ne s'ouvre jamais depuis un fichier (déposé ou des
    dossiers permis) : l'ouvrir, c'est le lancer, sans carte ; seules les
    destinations de blue.json, écrites par la personne, peuvent être des applications */
@@ -337,6 +355,27 @@ repondre('agenda:lire', (e, de, a) => {
   if (!isFinite(de) || !isFinite(a) || a <= de || a - de > 62 * 864e5) throw new Error('période refusée');
   const r = evenements(de, a);
   return { sources: r.sources, evenements: r.evenements.slice(0, 300) };
+});
+
+/* ---- une réunion, un rendez-vous (reunion.js) ----
+   Blue n'écrit ni dans Teams ni dans l'agenda : après la carte, il ouvre Teams sur sa fenêtre de nouvelle réunion,
+   déjà remplie, ou l'application d'agenda sur un fichier .ics d'un seul événement (gardé dans les données de Blue, les
+   vingt derniers) ; la personne y vérifie, puis envoie ou enregistre. La page n'envoie que le sujet, les deux
+   instants et les adresses, revus ici : l'adresse de Teams et le fichier sont écrits par le processus principal,
+   jamais par elle. */
+const F_RENDEZ_VOUS = () => path.join(DONNEES(), 'rendez-vous');
+repondre('reunion:preparer', async (e, o) => {
+  const r = reunion.valide(o, Date.now());
+  if (r.quoi === 'teams' && config().reunions !== 'agenda') {
+    const url = reunion.lienTeams(r); etat.reunions.push({ ou: 'teams', url: url });
+    await ouvrirCible(url, 'Teams'); return { ou: 'teams' };
+  }
+  const d = F_RENDEZ_VOUS(), f = path.join(d, 'rendez-vous-' + Date.now() + '.ics');
+  fs.mkdirSync(d, { recursive: true });
+  try { fs.readdirSync(d).filter(n => /^rendez-vous-\d+\.ics$/.test(n)).sort().slice(0, -19).forEach(n => { try { fs.unlinkSync(path.join(d, n)); } catch (x) { } }); } catch (x) { }
+  fs.writeFileSync(f, reunion.ics(r, { uid: require('crypto').randomUUID() }));
+  etat.reunions.push({ ou: 'agenda', fichier: f });
+  await ouvrirCible(f, 'votre agenda'); return { ou: 'agenda' };
 });
 
 /* ---- le pilotage : Claude voit l'écran et agit ----
