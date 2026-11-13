@@ -866,7 +866,11 @@ while True:
     };
     /* la carte de la dernière réponse : ses boutons n'arrivent qu'une fois sa phrase écrite ; on les attend, puis on clique
        l'élément lui-même (un clic à des coordonnées tombait parfois à côté pendant que l'île grandissait, en CI sous Linux) */
-    const confirmer = async () => { const ok = await page.waitForSelector('#blueIle .blue-log > div:last-child .blue-carte [data-ok]', { timeout: 8000 }).catch(() => null); if (ok) await ok.evaluate(b => b.click()); await attendre(1500); return page.evaluate(() => ([...document.querySelectorAll('#blueIle .blue-rep')].pop() || {}).textContent || ''); };
+    const confirmer = async () => { const ok = await page.waitForSelector('#blueIle .blue-log > div:last-child .blue-carte [data-ok]', { timeout: 8000 }).catch(() => null); if (ok) await ok.evaluate(b => b.click()); await attendre(1500);
+      /* la réponse se lit une fois écrite : sous Windows, en CI (13/11/2026), la corbeille a pris plus que cette seconde et demie,
+         et « C'est » a été lu au milieu de sa frappe ; tant que la carte écrit ou que Blue parle, on attend, six secondes au plus */
+      await page.waitForFunction(() => { const q = document.getElementById('blueQ'), b = window.blue; return !!q && !q.disabled && !(b && b.ile && b.ile.engine.parle); }, null, { polling: 100, timeout: 6000 }).catch(() => {});
+      return page.evaluate(() => ([...document.querySelectorAll('#blueIle .blue-rep')].pop() || {}).textContent || ''); };
     const f = n => path.join(docs, n);
     let r = await dire('Crée un fichier courses.txt avec du pain');
     chk(/Je crée ce fichier/.test(r) && !fs.existsSync(f('courses.txt')), 'créer : une carte d\'abord, rien n\'est écrit', r);
