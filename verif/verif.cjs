@@ -1617,6 +1617,32 @@ const chk = (c, lb, d) => { if (c) { ok++; console.log('  ✔ ' + lb); } else { 
       'fâché pendant que ses pétales jouent : leur pose, leur jeu et leur frémissement ensemble ne passent jamais 0,3 rad (le bord refait par vierge-blue.py reste couvert), puis ils reviennent au repos ; rien sous « réduire les animations »',
       { vif: pV.ensemble || pV.erreur, calme: pC.ensemble || pC.erreur });
 
+    console.log('═══ LES PROPORTIONS DE L\'ÎLE (celles de Valkyie)');
+    {
+      /* le propriétaire, 13/11/2026 : « l'île de blue est trop large, aligne le sur les mêmes proportions de valkyie » :
+         fermée 176 × 26, entrouverte 328 × 46, ouverte 640 × 480 quand on lui parle ou qu'on le personnalise ; une vue courte
+         garde la hauteur de son contenu. On lit la cible des ressorts : rien n'attend une image (WebKit en CI) */
+      const pr = await (await browser.newContext({ viewport: { width: 1440, height: 900 } })).newPage(); pr.setDefaultTimeout(8000);
+      pr.on('pageerror', e => errs.push(String(e.message).slice(0, 200)));
+      await pr.addInitScript(() => sessionStorage.setItem('atelier.blue.coucou', '1'));
+      await pr.goto(BASE + 'demo/', { waitUntil: 'load' });
+      const taille = (mode, vue) => pr.waitForFunction(([m, v]) => { const i = window.blue.ile; return i.mode === m && (!v || i.view === v); }, [mode, vue], { polling: 50, timeout: 6000 })
+        .then(() => pr.evaluate(() => { const i = window.blue.ile; return Math.round(i.w.target) + '×' + Math.round(i.h.target); }), () => 'pas ' + mode + (vue ? ' ' + vue : ''));
+      const tailles = {};
+      tailles.fermee = await taille('hidden');
+      await pr.evaluate(() => { window.blue.etats.pinned = true; window.blue.ouvrir(); });
+      tailles.discussion = await taille('expanded', 'prompt');
+      await pr.evaluate(() => { const b = document.querySelector('#blueIle [data-r="reglages"]'); if (b) b.click(); });
+      tailles.reglages = await taille('expanded', 'reglages');
+      await pr.evaluate(() => { const i = window.blue.ile; i.view = 'overview'; i.updateTargets(); });
+      tailles.accueil = await taille('expanded', 'overview');
+      await pr.evaluate(() => { window.blue.etats.pinned = false; window.blue.ile.view = 'prompt'; window.blue.fermer(); });
+      tailles.entrouverte = await taille('compact');
+      chk(tailles.fermee === '176×26' && tailles.entrouverte === '328×46' && tailles.discussion === '640×480' && tailles.reglages === '640×480' && tailles.accueil === '640×160',
+        'l\'île a les proportions de Valkyie : fermée 176 × 26, entrouverte 328 × 46, ouverte 640 × 480 pour parler et personnaliser, une vue courte à sa hauteur', tailles);
+      await pr.close();
+    }
+
     console.log('═══ PERSONNALISER (D3)');
     const perso = await (await browser.newContext({ viewport: { width: 1440, height: 900 } })).newPage(); perso.setDefaultTimeout(8000);
     perso.on('pageerror', e => errs.push(String(e.message).slice(0, 200)));

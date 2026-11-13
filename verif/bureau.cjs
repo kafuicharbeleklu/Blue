@@ -443,6 +443,10 @@ while True:
     const fen = await app.evaluate(({ BrowserWindow, screen }) => { const w = BrowserWindow.getAllWindows()[0], b = w.getBounds(), wa = screen.getPrimaryDisplay().workArea; return { fond: w.getBackgroundColor(), premierPlan: w.isAlwaysOnTop(), haut: b.y === wa.y, centre: Math.abs(b.x + b.width / 2 - (wa.x + wa.width / 2)) <= 1, traverse: global.blueEtat.traverse }; });
     chk(/^#0{6,8}$/.test(fen.fond) && fen.premierPlan && fen.haut && fen.centre, 'une fenêtre transparente, toujours au premier plan, en haut au centre de l\'écran', fen);
     chk(fen.traverse === true, 'au repos, les clics la traversent', fen);
+    /* l'île ouverte (640 × 480, les proportions de Valkyie) et Blue qui dépasse tiennent dans la fenêtre : à 440 px de haut,
+       le bas de la discussion et son champ étaient coupés */
+    const tient = await page.evaluate(() => { const i = window.blue.ile, b = window.Blue && i; if (!b) return null; const v = i.view; i.view = 'prompt'; const m = i.mode; i.mode = 'expanded'; i.updateTargets(); const r = { w: i.w.target, h: i.h.target, W: innerWidth, H: innerHeight }; i.mode = m; i.view = v; i.updateTargets(); return r; });
+    chk(tient && tient.h >= 480 && tient.w <= tient.W && tient.h + 60 <= tient.H, 'l\'île ouverte pour parler (640 × 480) et Blue qui dépasse tiennent dans la fenêtre du bureau', tient);
     const W = await page.evaluate(() => innerWidth);
     /* le processus principal lit aussi le vrai curseur (toutes les 40 ms) et
        l'envoie s'il bouge : on redonne la position voulue jusqu'à l'état

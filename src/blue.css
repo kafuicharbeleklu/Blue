@@ -48,13 +48,13 @@
      s'efface. */
   .blue-ile.cachee,.blue-ile.repliee{border-radius:0!important;background:transparent}
   .blue-ile.cachee .blue-clip,.blue-ile.repliee .blue-clip{border-radius:0;background:var(--blue-fond);-webkit-mask:var(--blue-forme) center/100% 100% no-repeat;mask:var(--blue-forme) center/100% 100% no-repeat}
-  .blue-ile.cachee{--blue-forme:url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 140 18' preserveAspectRatio='none'%3E%3Cpath d='M0 0H140C135 0 133 2 131 6L127 12C125 16.5 122 18 117 18H23C18 18 15 16.5 13 12L9 6C7 2 5 0 0 0Z'/%3E%3C/svg%3E")}
-  .blue-ile.repliee{--blue-forme:url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 288 32' preserveAspectRatio='none'%3E%3Cpath d='M0 0H288C281 0 278 3 276 8L270 22C267 29 262 32 254 32H34C26 32 21 29 18 22L12 8C10 3 7 0 0 0Z'/%3E%3C/svg%3E")}
-  /* la lèvre de l'île cachée (140 × 18, posée par le script) porte le point ambre de la miniature en son centre */
+  .blue-ile.cachee{--blue-forme:url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 176 26' preserveAspectRatio='none'%3E%3Cpath d='M0 0H176C170 0 167 3 165 9L160 17C157 23.5 153 26 147 26H29C23 26 19 23.5 16 17L11 9C9 3 6 0 0 0Z'/%3E%3C/svg%3E")}
+  .blue-ile.repliee{--blue-forme:url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 328 46' preserveAspectRatio='none'%3E%3Cpath d='M0 0H328C320 0 317 4 315 10L308 30C304 41 298 46 288 46H40C30 46 24 41 20 30L13 10C11 4 8 0 0 0Z'/%3E%3C/svg%3E")}
+  /* la lèvre de l'île cachée (176 × 26, posée par le script) porte le point ambre de la miniature en son centre */
   .blue-levre{position:absolute;left:50%;bottom:6px;width:6px;height:6px;margin-left:-3px;border-radius:var(--blue-rond);background:var(--blue-or);opacity:0;transition:opacity var(--blue-d150)}
   .blue-ile:not(.ouverte):not(.repliee) .blue-levre{opacity:1}
   .blue-compact{position:absolute;inset:0;display:flex;align-items:center;gap:4px;padding:0 4px 0 0;opacity:0;transition:opacity var(--blue-d200)}
-  .blue-compact-o{flex:1 1 auto;min-width:0;height:100%;display:flex;align-items:center;gap:8px;padding:0 8px 0 62px;border:0;background:none;color:var(--blue-texte);font-family:inherit;font-size:var(--blue-t11);font-weight:500;line-height:1;white-space:nowrap;overflow:hidden;cursor:pointer}
+  .blue-compact-o{flex:1 1 auto;min-width:0;height:100%;display:flex;align-items:center;gap:8px;padding:0 24px 0 70px;border:0;background:none;color:var(--blue-texte);font-family:inherit;font-size:var(--blue-t13);font-weight:500;line-height:1;white-space:nowrap;overflow:hidden;cursor:pointer}
   .blue-compact-o i{width:7px;height:7px;border-radius:var(--blue-rond);background:var(--blue-or);flex:none}
   .blue-compact-o span{overflow:hidden;text-overflow:ellipsis}
   .blue-compact-o:focus-visible{outline:2px solid var(--blue-texte-fort);outline-offset:-3px}

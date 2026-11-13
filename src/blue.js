@@ -403,24 +403,25 @@
   Tracked.bouge = () => {};
 
   /* ---- core/layout : les dimensions de l'île ---- */
-  const L = { NOTCH_W: 184, NOTCH_H: 32, COMPACT_W: 288, EXPANDED_W: 640, ROUNDED: 14, EXPANDED_CORNER: 22, BOT_OVERHANG: 40, BOT_SIDE: 24, HIT: 14 };
-  const VIEWS = { overview: { h: 160, cx: 68, d: 58 }, prompt: { h: 160, cx: 52, d: 44 }, upload: { h: 176, cx: 140, cy: 104, d: 62 }, uploading: { h: 176, cx: 46, cy: 103, d: 20 }, choose: { h: 176, cx: 60, cy: 101, d: 52 }, finished: { h: 160, cx: 62, d: 58 }, confused: { h: 160, cx: 76, d: 66 }, note: { h: 160, cx: 60, d: 50 }, greeting: { h: 150, cx: 320, cy: 90, d: 0 }, reglages: { h: 306, cx: 98, cy: 172, d: 86 } };
-  const chatH = n => Math.min(300, 240 + n * 40);
-  let chatMsgs = [];
-  const chatCount = () => chatMsgs.length;
+  const L = { NOTCH_W: 184, NOTCH_H: 46, COMPACT_W: 328, EXPANDED_W: 640, EXPANDED_H: 480, ROUNDED: 14, EXPANDED_CORNER: 22, BOT_OVERHANG: 40, BOT_SIDE: 24, HIT: 14 };
+  const VIEWS = { overview: { h: 160, cx: 68, d: 58 }, prompt: { h: 160, cx: 52, d: 44 }, upload: { h: 176, cx: 140, cy: 104, d: 62 }, uploading: { h: 176, cx: 46, cy: 103, d: 20 }, choose: { h: 176, cx: 60, cy: 101, d: 52 }, finished: { h: 160, cx: 62, d: 58 }, confused: { h: 160, cx: 76, d: 66 }, note: { h: 160, cx: 60, d: 50 }, greeting: { h: 150, cx: 320, cy: 90, d: 0 }, reglages: { h: 480, cx: 98, d: 110 } };
   /* la discussion, pour la retrouver sur l'écran suivant */
   const JOURNAL = [];
-  /* cachée, l'île garde une lèvre de 10 px au bord haut : elle dit où Blue sort
+  /* cachée, l'île garde une lèvre au bord haut : elle dit où Blue sort
      (le propriétaire, 15/10/2026 : « un truc simple mais original pour attirer
-     l'attention », puis « trop petit ou trop plat » à 4 px). Elle gonfle à 16
-     quand le curseur approche, à 26 quand il cogne : toujours dans la bande de
-     32 px au-dessus du titre. Chez Mochi, une île cachée a 0 px de haut. */
-  const LEVRE = 18, LEVRE_W = 140;
-  function islandSize(mode, view, n) { if (mode === 'hidden') return { w: LEVRE_W, h: LEVRE }; if (mode === 'compact') return { w: L.COMPACT_W, h: L.NOTCH_H }; return { w: L.EXPANDED_W, h: view === 'prompt' ? chatH(n) : VIEWS[view].h }; }
+     l'attention », puis « trop petit ou trop plat » à 4 px). Elle gonfle de 6 px
+     quand le curseur approche, de 12 quand il cogne. Chez Mochi, une île cachée
+     a 0 px de haut. Les proportions de l'île sont celles de Valkyie (le
+     propriétaire, 13/11/2026 : « l'île de blue est trop large, aligne le sur les
+     mêmes proportions ») : fermée 176 × 26, entrouverte 328 × 46, ouverte 640 de
+     large et 480 de haut quand on lui parle ou qu'on le personnalise ; les vues
+     courtes (accueil, note, fichier, fin) gardent la hauteur de leur contenu. */
+  const LEVRE = 26, LEVRE_W = 176;
+  function islandSize(mode, view) { if (mode === 'hidden') return { w: LEVRE_W, h: LEVRE }; if (mode === 'compact') return { w: L.COMPACT_W, h: L.NOTCH_H }; return { w: L.EXPANDED_W, h: view === 'prompt' || view === 'reglages' ? L.EXPANDED_H : VIEWS[view].h }; }
   function botPlace(mode, view, progress) {
-    if (mode === 'hidden') return { cx: LEVRE_W / 2, cy: 16, d: 6, o: 0 };
-    if (mode === 'compact') return { cx: 40, cy: 16, d: 20, o: 1 };
-    const v = VIEWS[view], h = islandSize('expanded', view, chatCount()).h;
+    if (mode === 'hidden') return { cx: LEVRE_W / 2, cy: LEVRE / 2 + 4, d: 6, o: 0 };
+    if (mode === 'compact') return { cx: 46, cy: L.NOTCH_H / 2 + 1, d: 30, o: 1 };
+    const v = VIEWS[view], h = islandSize('expanded', view).h;
     /* il garde un fichier : à sa taille, à gauche de la barre, pour qu'on le voie mâcher */
     if (view === 'uploading') return { cx: 68, cy: 104, d: 58, o: 1 };
     return { cx: v.cx, cy: v.cy != null ? v.cy : 42 + (h - 42 - 84) / 2 + 42, d: v.d, o: 1 };
@@ -1366,7 +1367,7 @@
     expand(v) { this.view = v; FSM.forceHome(); this.updateTargets(); this.render(); },
     collapse() { taire(); FSM.forcePetit(); },
     updateTargets() {
-      const s = islandSize(this.mode, this.view, chatCount()), grow = s.w > this.w.target || s.h > this.h.target;
+      const s = islandSize(this.mode, this.view), grow = s.w > this.w.target || s.h > this.h.target;
       if (grow) { this.w.springTo(s.w); this.h.springTo(s.h); } else { this.w.curveTowards(s.w); this.h.curveTowards(s.h); }
       this.r.springTo(this.mode === 'expanded' ? L.EXPANDED_CORNER : L.ROUNDED);
       const p = this.view === 'confused' ? { cx: this.bx.target, cy: this.by.target, d: this.bs.target * .6 } : botPlace(this.mode, this.view, this.progress); this.bx.springTo(p.cx); this.by.springTo(p.cy); this.bs.springTo(p.d / .6);
@@ -1949,7 +1950,7 @@
   /* une question dans le fil ; rend son entrée du fil (`p` : privée dès son entrée, une question restée sur le poste
      que « Réessayer » repose, I56) */
   function bulle(t, muet, p) {
-    const row = document.createElement('div'); row.className = 'blue-u'; const b = document.createElement('div'); b.className = 'blue-bulle'; b.textContent = t; row.appendChild(b); R.log.appendChild(row); chatMsgs.push('u'); R.log.scrollTop = R.log.scrollHeight;
+    const row = document.createElement('div'); row.className = 'blue-u'; const b = document.createElement('div'); b.className = 'blue-bulle'; b.textContent = t; row.appendChild(b); R.log.appendChild(row); R.log.scrollTop = R.log.scrollHeight;
     const e = muet ? null : p ? { k: 'u', t: t, p: 1 } : { k: 'u', t: t };
     if (e) { JOURNAL.push(e); island.updateTargets(); }
     majNeuf(); return e;
@@ -1965,7 +1966,7 @@
      que la session gardait pour l'écran suivant s'effacent */
   function nouvelle() {
     couper();
-    JOURNAL.length = 0; NOTES.length = 0; chatMsgs = []; R.log.innerHTML = ''; ATTENTE = null; CARTES.clear();
+    JOURNAL.length = 0; NOTES.length = 0; R.log.innerHTML = ''; ATTENTE = null; CARTES.clear();
     majNeuf(); island.updateTargets(); sauver(); R.input.value = ''; R.input.focus();
   }
   /* un geste sous une réponse : [libellé, url] ouvre l'écran ; [libellé, null, question] cherche partout ;
@@ -1996,7 +1997,7 @@
      privée et ne peut pas atteindre le modèle ; partie vers le modèle (masquée, avec l'accord), elle peut y repartir,
      telle qu'elle était partie : rien ne part qui n'était déjà parti. Rend une liste de gestes, vide sans question. */
   const reessai = q => q && q.t ? [[T.reessayer, null, null, null, null, q.t, q.e && q.e.p && !q.parti ? 1 : 0]] : [];
-  function reponseDom(text, gestes) { const r = document.createElement('div'); r.className = 'blue-rep'; r.textContent = text; poserGestes(r, gestes); R.log.appendChild(r); chatMsgs.push('a'); majNeuf(); return r; }
+  function reponseDom(text, gestes) { const r = document.createElement('div'); r.className = 'blue-rep'; r.textContent = text; poserGestes(r, gestes); R.log.appendChild(r); majNeuf(); return r; }
   /* L'île se retrouve telle quelle sur l'écran suivant : son état, sa vue et
      la discussion sont gardés dix minutes dans la session ; à l'arrivée, les
      ressorts sont posés sur leur cible, sans animation. */
@@ -2079,7 +2080,7 @@
         island.engine.parle = false;
         /* ses gestes se posent sous le texte, et restent en vue */
         poserGestes(r, gestes); if (gestes && gestes.length) R.log.scrollTop = R.log.scrollHeight;
-        chatMsgs.push('a'); JOURNAL.push(prive ? { k: 'a', t: text, g: gestes || [], p: 1 } : { k: 'a', t: text, g: gestes || [] }); penser(false); island.updateTargets(); exprimer(ton); R.dire.textContent = text; lire(text); majNeuf();
+        JOURNAL.push(prive ? { k: 'a', t: text, g: gestes || [], p: 1 } : { k: 'a', t: text, g: gestes || [] }); penser(false); island.updateTargets(); exprimer(ton); R.dire.textContent = text; lire(text); majNeuf();
         if (apres) setTimeout(() => { if (vivant()) apres(r); }, calme() ? 0 : 500);
       };
       suite();
