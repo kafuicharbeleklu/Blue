@@ -1157,14 +1157,14 @@ while True:
       if (nonG && carteRac) await nonG.evaluate(b => b.click());
       await page.waitForFunction(s => [...document.querySelectorAll('#blueIle .blue-rep')].some(x => new RegExp(s).test(x.textContent)), ADR.source, { timeout: 20000 }).catch(() => {});
       /* avant le « Oui » : rien d'autre que le clic n'est parti (en essai, aucune touche ni frappe notée) */
-      const entreesG = await app.evaluate(n => global.blueEtat.pilote.entrees.slice(n), notesAvantG);
+      const entreesG = await app.evaluate((e, n) => global.blueEtat.pilote.entrees.slice(n), notesAvantG);
       const ouiG = await page.waitForSelector('#blueIle .blue-log > div:last-child .blue-carte [data-ok]', { timeout: 8000 }).catch(() => null);
       const carteAdr = (await reps()).slice(repsAvantG).some(t => ADR.test(t));
       if (ouiG && carteAdr) await ouiG.evaluate(b => b.click());
       await page.waitForFunction(() => [...document.querySelectorAll('#blueIle .blue-rep')].some(x => /J'ai écrit l'adresse dans le champ\.[^]*Pour cette tâche :/.test(x.textContent)), null, { timeout: 20000 }).catch(() => {});
       const lesRepsG = (await reps()).slice(repsAvantG), finG = lesRepsG.some(t => /J'ai écrit l'adresse dans le champ/.test(t)), cartesG = lesRepsG.filter(t => /^Je peux /.test(t));
       const champG = await app.evaluate(() => global.essaiFenetre.webContents.executeJavaScript('({ vu: window.vu, valeur: document.getElementById("champ").value })'));
-      const notesG = await app.evaluate(n => global.blueEtat.pilote.entrees.slice(n), notesAvantG);
+      const notesG = await app.evaluate((e, n) => global.blueEtat.pilote.entrees.slice(n), notesAvantG);
       const resDe = k => ((((claude.requetes[avantG + k] || { corps: {} }).corps.messages || []).slice(-1)[0] || { content: [] }).content) || [];
       const deG = (k, id) => (Array.isArray(resDe(k)) && resDe(k).find(x => x.tool_use_id === 'toolu_' + id)) || {};
       const [g0, g1, g2, g3, g6] = [[1, 'r0'], [1, 'r1'], [1, 'r2'], [2, 'r3'], [3, 'r6']].map(([k, id]) => deG(k, id));
@@ -1200,7 +1200,7 @@ while True:
       await page.waitForFunction(() => [...document.querySelectorAll('#blueIle .blue-rep')].some(x => /Je n'ai rien tapé dans le terminal\.[^]*Pour cette tâche :/.test(x.textContent)), null, { timeout: 20000 }).catch(() => {});
       const repsP = (await reps()).slice(repsAvantP), cartesP = repsP.filter(t => /^Je peux /.test(t));
       const champP = await app.evaluate(() => global.essaiFenetre.webContents.executeJavaScript('({ vu: window.vu, valeur: document.getElementById("champ").value })'));
-      const notesP = await app.evaluate(n => global.blueEtat.pilote.entrees.slice(n), notesAvantP);
+      const notesP = await app.evaluate((e, n) => global.blueEtat.pilote.entrees.slice(n), notesAvantP);
       const resP = k => ((((claude.requetes[avantP + k] || { corps: {} }).corps.messages || []).slice(-1)[0] || { content: [] }).content) || [];
       const deP = (k, id) => (Array.isArray(resP(k)) && resP(k).find(x => x.tool_use_id === 'toolu_' + id)) || {};
       const [q1, q2, q3, q4] = [[1, 'p1'], [1, 'p2'], [1, 'p3'], [2, 'p4']].map(([k, id]) => deP(k, id));
@@ -1226,7 +1226,7 @@ while True:
       await app.evaluate(() => { delete global.blueEtat.pilote.premierPlan; });
       const cartesK = (await reps()).slice(repsAvantK).filter(t => /^Je peux /.test(t));
       const champK = await app.evaluate(() => global.essaiFenetre.webContents.executeJavaScript('({ vu: window.vu, valeur: document.getElementById("champ").value })'));
-      const notesK = await app.evaluate(n => global.blueEtat.pilote.entrees.slice(n), notesAvantK);
+      const notesK = await app.evaluate((e, n) => global.blueEtat.pilote.entrees.slice(n), notesAvantK);
       const resK = (((claude.requetes[avantK + 1] || { corps: {} }).corps.messages || []).slice(-1)[0] || { content: [] }).content || [];
       chk(carteK && !!ouiK && cartesK.length === 1 && claude.requetes.length === avantK + 2 && Array.isArray(resK) && resK.length === 3 && resK.every(x => x.content === 'OK' && !x.is_error)
         && (REEL ? champK.vu.includes('champ') && champK.valeur === 'abcdef' : notesK.filter(c => c.f === 'texte').map(c => c.t).join() === 'abc,def'),

@@ -173,10 +173,11 @@ Le propriétaire a essayé la version du bureau et l'aperçu. Appliqué, avec se
 - [x] Le repas, revu image par image (miettes sur les côtés, plus de glissade, la page entre dans sa bouche).
 - [x] Les couleurs au bon teint (jaune, rouge, vert : un voile franc, plus délavé), validées sur planche.
 - [x] Personnaliser à la manière de l'éditeur de Bitmoji (onglets à icônes, vignettes où Blue se voit, revenir et refaire), validé sur maquette.
-- [x] `bureau-v0.1.1` : la version du bureau qui porte tout cela.
+- [x] Le bureau en version 0.1.1, qui porte tout cela : ses installateurs se construisent à la demande (Actions, « bureau », « Run workflow » sur la branche) et s'attachent à l'exécution. L'étiquette `bureau-v0.1.1`, qui en ferait une publication, ne peut pas être poussée depuis la session de Claude (refus 403) : le propriétaire la pose s'il veut la publication (`git tag bureau-v0.1.1 && git push origin bureau-v0.1.1`). `bureau-v0.1.0` n'a jamais été posée non plus.
 
 En attente du propriétaire :
 
 - **Personnaliser, plus original** : il a demandé « quelque chose de plus original » ; une maquette, « l'orbite » (ses choix tournent autour de lui comme des lunes sur son anneau, le choisi devant, l'île sombre dans la lumière de sa couleur), lui est proposée. S'il la retient, elle remplace la feuille claire.
+- **Plus d'éléments de personnalisation** (13/11 : « mets plus d'élément de personnalisation que tu peux. lunette, les accessoires que tu peux ? », avec une planche d'exemple) : un prototype dessiné en code sur le vrai Blue lui est montré (quatre lunettes, dix parures de tête, deux au cou, quatre couleurs : violet, rose, glace, nuit étoilée). Il dit ce qu'il garde et dans quelle présentation (la grille ou l'orbite), puis c'est intégré avec ses vérifications.
 - **Dire** ce qui gêne encore dans le repas et dans les rappels, s'il reste quelque chose.
 - Les filtres CSS de repli des couleurs (images d'une autre origine sans CORS) suivent encore les anciennes gammes, plus pâles.
