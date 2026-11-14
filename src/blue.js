@@ -2486,21 +2486,24 @@
     const lignes = r.querySelectorAll('.blue-txt .blue-l');
     (gestes || []).forEach(g => {
       const b = document.createElement('button'); b.type = 'button'; b.className = 'blue-go';
+      /* son libellé est dessiné par la feuille de style (`data-l`) : le texte de la réponse (`textContent`) reste celui qui
+         se lit, pour la voix, les lecteurs d'écran et le copier ; son nom accessible dit la ligne (« Supprimer : 15:00, … ») ;
+         un exemple à poser dans le champ s'y pose aussi (« Changer » au bout d'un réglage) */
+      const l = Number.isInteger(g[9]) ? lignes[g[9]] : null;
+      const auBout = () => {
+        const dit = (l.textContent || '').replace(/^\s*(?:•|\d{1,2}\.)\s*/, '').trim().slice(0, 120);
+        b.textContent = ''; b.dataset.l = g[0]; b.setAttribute('aria-label', g[0] + (dit ? ' : ' + dit : '')); b.classList.add('blue-go-l'); l.appendChild(b);
+      };
       if (g[4]) {
         b.textContent = g[0]; b.dataset.poser = g[4];
+        if (l) { auBout(); return; }
         if (!exemples) { exemples = document.createElement('div'); exemples.className = 'blue-exemples'; r.appendChild(exemples); }
         exemples.appendChild(b); return;
       }
       b.textContent = g[0] + ' ›'; if (g[1]) b.dataset.href = g[1]; if (g[2]) b.dataset.q = g[2]; if (g[3]) b.dataset.demander = g[3];
       if (g[5]) { b.dataset.reessayer = g[5]; if (g[6]) b.dataset.prive = '1'; if (g[8]) b.disabled = true; GESTE_DE.set(b, g); }
       if (g[7] && typeof g[7] === 'object') { b.dataset.signal = String(g[7].signal); b.dataset.geste = String(g[7].geste); if (g[7].id != null) b.dataset.signalId = String(g[7].id); }
-      /* son libellé est dessiné par la feuille de style (`data-l`) : le texte de la réponse (`textContent`) reste celui qui
-         se lit, pour la voix, les lecteurs d'écran et le copier ; son nom accessible dit la ligne (« Supprimer : 15:00, … ») */
-      const l = Number.isInteger(g[9]) ? lignes[g[9]] : null;
-      if (l) {
-        const dit = (l.textContent || '').replace(/^\s*(?:•|\d{1,2}\.)\s*/, '').trim().slice(0, 120);
-        b.textContent = ''; b.dataset.l = g[0]; b.setAttribute('aria-label', g[0] + (dit ? ' : ' + dit : '')); b.classList.add('blue-go-l'); l.appendChild(b); return;
-      }
+      if (l) { auBout(); return; }
       r.appendChild(b);
     });
   }
@@ -2545,15 +2548,17 @@
      (`copier(texte)`, le bureau) ou par le presse-papiers du navigateur. Rien ne part : le presse-papiers est sur le poste. */
   function poserCopier(r, text) {
     if (C.copier === false || !(String(text || '').length >= 160 || /\n/.test(String(text || '')))) return;
-    const b = document.createElement('button'); b.type = 'button'; b.className = 'blue-copier'; b.textContent = T.copier; b.setAttribute('aria-label', T.copierNom); r.appendChild(b);
+    /* son libellé est dessiné par la feuille de style (`data-l`), comme celui d'un geste au bout d'une ligne : le texte de la
+       bulle reste celui de la réponse */
+    const b = document.createElement('button'); b.type = 'button'; b.className = 'blue-copier'; b.dataset.l = T.copier; b.setAttribute('aria-label', T.copierNom); r.appendChild(b);
   }
   async function copierReponse(b) {
     const t = ((b.closest('.blue-rep') || {}).querySelector ? (b.closest('.blue-rep').querySelector('.blue-txt') || {}).textContent : '') || '';
     let ok = false;
     try { if (typeof C.copier === 'function') ok = (await borne(Promise.resolve(C.copier(t)), C.delaiOutil)) !== false; else if (navigator.clipboard && navigator.clipboard.writeText) { await navigator.clipboard.writeText(t); ok = true; } }
     catch (e) { if (racine.console) console.warn('[Blue] copier :', e && e.message || e); }
-    b.textContent = ok ? T.copie : T.copieRatee; b.classList.toggle('rate', !ok);
-    setTimeout(() => { if (b.isConnected) { b.textContent = T.copier; b.classList.remove('rate'); } }, 1600);
+    b.dataset.l = ok ? T.copie : T.copieRatee; b.setAttribute('aria-label', b.dataset.l); b.classList.toggle('rate', !ok);
+    setTimeout(() => { if (b.isConnected) { b.dataset.l = T.copier; b.setAttribute('aria-label', T.copierNom); b.classList.remove('rate'); } }, 1600);
   }
   /* L'île se retrouve telle quelle sur l'écran suivant : son état, sa vue et
      la discussion sont gardés dix minutes dans la session ; à l'arrivée, les

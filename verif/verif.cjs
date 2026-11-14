@@ -1869,15 +1869,16 @@ const chk = (c, lb, d) => { if (c) { ok++; console.log('  ✔ ' + lb); } else { 
         const dureeLongue = Date.now() - ecrite0;
         const cop = await mf.evaluate(async () => {
           const r = [...document.querySelectorAll('#blueIle .blue-rep')].pop(), b = r && r.querySelector('.blue-copier'); if (!b) return null;
-          b.click(); await new Promise(x => setTimeout(x, 200)); const dit = b.textContent, copie = window.copieEssai, texte = r.querySelector('.blue-txt').textContent;
-          window.copieRefus = true; b.click(); await new Promise(x => setTimeout(x, 200)); return { dit, copie, texte, rate: b.textContent, nom: b.getAttribute('aria-label') };
+          const nom = b.getAttribute('aria-label'), avant = b.dataset.l, bulle = r.textContent;
+          b.click(); await new Promise(x => setTimeout(x, 200)); const dit = b.dataset.l, copie = window.copieEssai, texte = r.querySelector('.blue-txt').textContent;
+          window.copieRefus = true; b.click(); await new Promise(x => setTimeout(x, 200)); return { avant, dit, copie, texte, rate: b.dataset.l, nom, seule: bulle === texte };
         });
         await mf.evaluate(() => window.blue.dire('Une phrase courte.')); await mf.waitForFunction(() => /Une phrase courte/.test(([...document.querySelectorAll('#blueIle .blue-rep')].pop() || {}).textContent || '') && !window.blue.ile.engine.parle, null, { polling: 100, timeout: 8000 }).catch(() => {});
         const courte = await mf.evaluate(() => !![...document.querySelectorAll('#blueIle .blue-rep')].pop().querySelector('.blue-copier'));
         await mf.reload({ waitUntil: 'load' }); await mf.waitForTimeout(400);
         const copierRelu = await mf.evaluate(() => [...document.querySelectorAll('#blueIle .blue-rep')].filter(r => /Lot 24/.test(r.textContent)).some(r => !!r.querySelector('.blue-copier')));
-        chk(dureeLongue < 7000 && !!cop && cop.dit === 'Copié' && cop.copie === cop.texte && /^Voici le point complet/.test(cop.copie || '') && !/\*/.test(cop.copie || '') && /\n• Lot 24 : vérifier/.test(cop.copie || '') && cop.rate === 'Impossible de copier' && cop.nom === 'Copier la réponse' && !courte && copierRelu,
-          'une longue réponse s\'écrit en quelques secondes ; « Copier » sous elle donne son texte tel qu\'il se lit, et dit « Copié » ou son échec ; une réponse courte n\'en a pas ; le fil relu le garde', { dureeLongue, cop: cop && Object.assign({}, cop, { copie: String(cop.copie || '').slice(0, 80), texte: String(cop.texte || '').slice(0, 80) }), courte, copierRelu });
+        chk(dureeLongue < 7000 && !!cop && cop.dit === 'Copié' && cop.copie === cop.texte && /^Voici le point complet/.test(cop.copie || '') && !/\*/.test(cop.copie || '') && /\n• Lot 24 : vérifier/.test(cop.copie || '') && cop.rate === 'Impossible de copier' && cop.nom === 'Copier la réponse' && cop.avant === 'Copier' && cop.seule && !courte && copierRelu,
+          'une longue réponse s\'écrit en quelques secondes ; « Copier » sous elle donne son texte tel qu\'il se lit (son libellé hors du texte de la bulle), et dit « Copié » ou son échec ; une réponse courte n\'en a pas ; le fil relu le garde', { dureeLongue, cop: cop && Object.assign({}, cop, { copie: String(cop.copie || '').slice(0, 80), texte: String(cop.texte || '').slice(0, 80) }), courte, copierRelu });
       } catch (e) { chk(false, 'la mise en forme des réponses : ' + String(e && e.message || e).slice(0, 200)); }
       await mf.close();
     }
@@ -2272,7 +2273,7 @@ const chk = (c, lb, d) => { if (c) { ok++; console.log('  ✔ ' + lb); } else { 
     const lent = await ab.evaluate(() => new Promise(ok => {
       const b = document.querySelector('#blueIle [data-annuler]'); if (!b) return ok({ bouton: false });
       const n = window.__annules.length, t0 = performance.now();
-      const fil = () => [...document.querySelectorAll('#blueIle .blue-rep')].map(r => [...r.childNodes].filter(x => x.nodeType === 3).map(x => x.nodeValue).join(''));
+      const fil = () => [...document.querySelectorAll('#blueIle .blue-rep')].map(r => ((r.querySelector('.blue-txt') || {}).textContent || ''));
       const libre = () => !document.getElementById('blueQ').disabled && !document.querySelector('#blueIle .blue-send.arret');
       b.click();
       const arret = !!document.querySelector('#blueIle .blue-send.arret'), attend = document.getElementById('blueQ').disabled;
@@ -2296,7 +2297,7 @@ const chk = (c, lb, d) => { if (c) { ok++; console.log('  ✔ ' + lb); } else { 
     const stopAb = await ab.evaluate(() => new Promise(ok => {
       const b = document.querySelector('#blueIle [data-annuler]'); if (!b) return ok({ bouton: false });
       const n = window.__annules.length;
-      const fil = () => [...document.querySelectorAll('#blueIle .blue-rep')].map(r => [...r.childNodes].filter(x => x.nodeType === 3).map(x => x.nodeValue).join(''));
+      const fil = () => [...document.querySelectorAll('#blueIle .blue-rep')].map(r => ((r.querySelector('.blue-txt') || {}).textContent || ''));
       b.click();
       setTimeout(() => {
         const s = document.querySelector('#blueIle .blue-send.arret'), attend = document.getElementById('blueQ').disabled; if (s) s.click();
@@ -2368,7 +2369,7 @@ const chk = (c, lb, d) => { if (c) { ok++; console.log('  ✔ ' + lb); } else { 
         const b = document.querySelector('#blueIle [data-annuler]'); if (!b) return ok({ bouton: false, fil: [] });
         window.__lentDefaire = 1500; window.__defaits = [];
         let annule = null; document.addEventListener('blue:annule', e => { annule = { issue: e.detail.issue, defaites: e.detail.defaites }; }, { once: true });
-        const fil = () => [...document.querySelectorAll('#blueIle .blue-rep')].map(r => [...r.childNodes].filter(x => x.nodeType === 3).map(x => x.nodeValue).join(''));
+        const fil = () => [...document.querySelectorAll('#blueIle .blue-rep')].map(r => ((r.querySelector('.blue-txt') || {}).textContent || ''));
         const n = fil().length, t0 = performance.now(); b.click();
         const arret = !!document.querySelector('#blueIle .blue-send.arret');
         if (arreter) setTimeout(() => { const s = document.querySelector('#blueIle .blue-send.arret'); if (s) s.click(); }, 500);

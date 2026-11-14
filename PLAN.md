@@ -227,3 +227,21 @@ Le propriétaire : « fais preuve de créativité pour nous trouver des suggesti
 14. **La dictée.** Parler à Blue au lieu d'écrire, avec un moteur de reconnaissance sur le poste. *Pas faite : il faut un moteur de reconnaissance sur le poste (un modèle de plusieurs centaines de Mo à livrer), ou la dictée du système (Win+H sous Windows) que Blue déclencherait ; au propriétaire de choisir.*
 
 Trouvé en les faisant, et corrigé dans le cœur : un geste qui mène à un écran, sous une réponse, appelait l'hôte deux fois (« Rejoindre » ouvrait deux fois la réunion) ; une vérification web le compte (226).
+
+## Les suggestions du 14/11/2026
+
+Le propriétaire a demandé d'autres suggestions d'amélioration (« autre suggestion d'amélioration ? »), puis « ok vas y ». Appliqué, avec ses vérifications, qui échouent sur le code d'avant :
+
+- [x] **La CI moins coûteuse** (les minutes du compte épuisées de nouveau) : une pull request ne lance plus que Chromium et le bureau sous Linux ; l'étiquette `complet` y lance Firefox, WebKit et Windows.
+- [x] **Des listes sur lesquelles on agit** : un geste se pose au bout de sa ligne (« Supprimer » au bout d'un rappel, « Préparer » et « Rejoindre » au bout d'une réunion de l'agenda et de « ma journée », « Ouvrir » au bout d'un fichier trouvé, « Changer » au bout d'un réglage) ; son libellé reste hors du texte de la réponse.
+- [x] **Les réglages du bureau dans Blue** : « mes réglages », puis « dis-moi ma journée chaque matin à 8h30 », « préviens-moi 15 minutes avant mes rendez-vous », « ouvre mes réunions dans l'agenda », « passe en mode réunion tout seul », « lance-toi au démarrage » : une carte, puis `blue.json` ; « Annuler » remet l'ancien.
+- [x] **L'écriture plus rapide des longues réponses** : quelques secondes au plus (« que sais-tu faire ? » en prenait plus de dix).
+- [x] **« Copier »** sous une longue réponse (le presse-papiers du système sur le bureau).
+- [x] **Les quatre branches laissées de côté le 04/11** (`limite-masquage`, `limite-cadres`, `limite-defaire`, `limite-bureau`), intégrées : chaque numéro d'une suite part masqué et une étiquette n'est jamais réécrite ; une donnée n'ouvre ni ne ferme aucun cadre de l'invite ; « annule » dit son issue réelle et le bouton « Annuler » garde la parole ; « Arrêter » ferme aussi l'appel au modèle sur le bureau, une date n'est pas un nom de fichier, un signal gardé n'arrive plus sous la carte d'un accord.
+- [x] Trouvé en les vérifiant : « préviens-moi 10 minutes avant ma réunion de 15h » partait vers l'IA (la règle du rappel attendait « previens », que la normalisation du cœur rend « previen »), et l'avance était ignorée ; il sonne maintenant à 14 h 50, « ma réunion » pour texte.
+
+En attente du propriétaire :
+
+- **Signer les installateurs et la mise à jour automatique** : il faut ses certificats (Windows, Apple), payants.
+- **Microsoft 365, la suite** (les tâches To Do, la disponibilité des invités, les pièces jointes de plus de 3 Mo) : à essayer sur un vrai locataire, après l'inscription de l'application.
+- **Les minutes d'Actions** : la CI ne tourne pas tant que le compte n'en a plus (Settings, Billing and plans) ; créer les étiquettes `complet` et `macos`.

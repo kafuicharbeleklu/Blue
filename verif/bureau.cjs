@@ -306,6 +306,12 @@ while True:
       chk(!faux.length && textes.join('|') === 'Rappelle-moi de sortir le linge|rappelle-moi d\'appeler Paul|de relancer Awa',
         'les mots du temps d\'un rappel, lus sur le poste : durées (2h30, une demi-heure, un quart d\'heure, en lettres), heures (9 heures, 9:30, 8h du soir, midi, minuit), jours (ce soir, demain matin, lundi, le 15 novembre, le 20/11), et le texte rendu sans eux', { faux, textes });
       const passes = ['aujourd\'hui à 8h', 'à 9h ce matin'].map(t => Q.lire(t, now)), heures = ['tous les lundis à 9h', 'tous les soirs', 'chaque matin à 7h30'].map(t => Q.heure(t));
+      /* une avance sur l'instant dit (le propriétaire, 14/11/2026 : « préviens-moi 10 minutes avant ma réunion de 15h » sonnait à 15 h) */
+      const avances = [['10 minutes avant ma réunion de 15h', j(10, 13, 14, 50)], ['une heure avant le train de demain à 9h', j(10, 14, 8)], ['un quart d\'heure avant la réunion de lundi à 10h', j(10, 16, 9, 45)], ['5 min avant midi', j(10, 13, 11, 55)]];
+      const fauxAv = avances.filter(([t, v]) => Q.lire(t, now).quand !== v).map(([t, v]) => [t, new Date(v).toString().slice(0, 21), Q.lire(t, now).quand && new Date(Q.lire(t, now).quand).toString().slice(0, 21)]);
+      const resteAv = Q.lire('Préviens-moi 10 minutes avant ma réunion de 15h', now).reste, troptard = Q.lire('20 minutes avant 10h10', now);
+      chk(!fauxAv.length && resteAv === 'Préviens-moi ma réunion' && troptard.passe && troptard.quand === null && Q.lire('à 15h', now).quand === j(10, 13, 15),
+        'une avance sur l\'instant dit : « 10 minutes avant ma réunion de 15h » sonne à 14 h 50 (« une heure avant », « un quart d\'heure avant ») ; le texte du rappel garde « ma réunion » ; une avance qui tombe dans le passé est dite, pas devinée', { fauxAv, resteAv, troptard });
       chk(passes.every(r => r.passe && r.quand === null) && Q.lire('dans un hôtel', now).quand === null && Q.lire('d\'appeler le garage', now).quand === null && JSON.stringify(heures) === '[[9,0],[18,0],[7,30]]',
         'une heure déjà passée d\'un jour dit n\'est pas devinée ; « dans un hôtel » n\'est pas une durée ; un rappel qui revient prend l\'heure dite ou celle du moment (le soir, 18 h)', { passes, heures });
     }
@@ -974,7 +980,7 @@ while True:
     const tArret = Date.now();
     for (let i = 0; i < 30 && tenue && !tenue.coupee; i++) await attendre(100);
     /* les phrases seules, sans le bouton « Annuler · N s » qui suit la dernière réponse */
-    const phrasesDepuis = n => page.evaluate(n => [...document.querySelectorAll('#blueIle .blue-rep')].slice(n).map(r => [...r.childNodes].filter(x => x.nodeType === 3).map(x => x.nodeValue).join('')), n);
+    const phrasesDepuis = n => page.evaluate(n => [...document.querySelectorAll('#blueIle .blue-rep')].slice(n).map(r => ((r.querySelector('.blue-txt') || {}).textContent || '')), n);
     for (let i = 0; i < 50 && !(await phrasesDepuis(nArret)).length; i++) await attendre(100);
     await attendre(500);
     const apresArret = await phrasesDepuis(nArret), coupee = tenue && tenue.coupee ? tenue.coupee - tArret : null;
@@ -1237,7 +1243,7 @@ while True:
     r = await dire('Mes rappels');
     const lr = await lignesRep(), nAvantSup = lesRappels().length, clicSup = await cliquerSur(/sortir la poubelle/, 'Supprimer');
     await page.waitForSelector('#blueIle .blue-log > div:last-child .blue-carte [data-ok]', { timeout: 8000 }).catch(() => null);
-    const carteSup = await page.evaluate(() => { const c = [...document.querySelectorAll('#blueIle .blue-carte')].pop(); return c ? { texte: c.textContent, lignes: [...c.querySelectorAll('input[type=checkbox]')].map(x => x.checked) } : null; });
+    const carteSup = await page.evaluate(() => { const r = [...document.querySelectorAll('#blueIle .blue-rep')].pop(), c = [...document.querySelectorAll('#blueIle .blue-carte')].pop(); return c ? { texte: (r ? r.textContent : '') + ' ' + c.textContent, lignes: [...c.querySelectorAll('input[type=checkbox]')].map(x => x.checked) } : null; });
     const finSup = await confirmer(), apresSup = lesRappels();
     const lignesR = lr.filter(l => /^• /.test(l.t));
     chk(lignesR.length >= 2 && lignesR.every(l => l.g.length === 1 && l.g[0][0] === 'Supprimer' && l.g[0][1] === 'demande') && lignesR.some(l => /sortir la poubelle/.test(l.t) && l.g[0][2] === 'Annule le rappel « sortir la poubelle »')
@@ -1545,7 +1551,7 @@ while True:
       const sf = await savoir();
       /* « Copier » sous cette longue réponse : son texte tel qu'il se lit, dans le presse-papiers du système, par le processus principal */
       const copierSF = await page.evaluate(() => { const b = [...document.querySelectorAll('#blueIle .blue-rep')].pop().querySelector('.blue-copier'); if (b) b.click(); return !!b; }); await attendre(500);
-      const copieSF = await app.evaluate(() => global.blueEtat.copie), copieDit = await page.evaluate(() => ([...document.querySelectorAll('#blueIle .blue-copier')].pop() || {}).textContent);
+      const copieSF = await app.evaluate(() => global.blueEtat.copie), copieDit = await page.evaluate(() => (([...document.querySelectorAll('#blueIle .blue-copier')].pop() || {}).dataset || {}).l);
       chk(copierSF && copieSF === sf.texte && copieDit === 'Copié', '« Copier » sous une longue réponse : son texte tel qu\'il se lit va dans le presse-papiers du système', { copierSF, copieDit, copie: String(copieSF || '').slice(0, 80) });
       reglage({ pilote: Object.assign({}, BASE.pilote, { url: 'http://exemple.com' }) });
       const sfAdresse = await savoir();
@@ -2597,7 +2603,7 @@ while True:
       /* le propriétaire, 14/11/2026 (« autre suggestion d'amélioration ? », puis « ok vas y ») : « mes réglages » les dit, un
          par ligne, « Changer » au bout ; une phrase en change un après sa carte, le processus principal l'écrit dans
          blue.json (le reste gardé tel quel) ; « Annuler » remet l'ancien ; des réglages illisibles ne sont pas écrasés ; un
-         rappel « avant ma réunion de 15h » reste un rappel ; rien ne part */
+         rappel « préviens-moi 10 minutes avant ma réunion de 15h » reste un rappel, dix minutes avant ; rien ne part */
       const avantR = recus.length, lu = () => JSON.parse(fs.readFileSync(path.join(donnees, 'blue.json'), 'utf8'));
       const annulerCarte = async () => { await page.evaluate(() => { const b = [...document.querySelectorAll('#blueIle .blue-log > div:last-child .blue-carte button')].find(x => !x.hasAttribute('data-ok')); if (b) b.click(); }); await attendre(600); };
       reglage();
@@ -2613,7 +2619,9 @@ while True:
       r = await dire('Lance-toi au démarrage'); await confirmer(); const apresD = lu(), demarre = await app.evaluate(() => global.blueEtat.demarrage);
       const annule = await cliquerAnnuler(), apresA = lu(), plusDemarre = await app.evaluate(() => global.blueEtat.demarrage);
       const carteMode = await dire('Passe en mode réunion tout seul'); await annulerCarte();
-      const unRappel = await dire('Préviens-moi 10 minutes avant ma réunion de 15h'); await annulerCarte();
+      /* une heure loin de maintenant (dans trois heures) : la veille de 14 h 50, un rappel à 15 h moins dix serait déjà passé */
+      const hR = (new Date().getHours() + 3) % 24, hAv = String((hR + 23) % 24).padStart(2, '0') + ':50';
+      const unRappel = await dire('Préviens-moi 10 minutes avant ma réunion de ' + hR + 'h'); await annulerCarte();
       fs.writeFileSync(path.join(donnees, 'blue.json'), '{ illisible');
       r = await dire('Dis-moi ma journée chaque matin à ' + hJ + 'h45'); const rateI = await confirmer(), resteI = fs.readFileSync(path.join(donnees, 'blue.json'), 'utf8');
       reglage();
@@ -2623,11 +2631,11 @@ while True:
         && apresP.prevenir === 15 && /^C'est déjà réglé : vous prévenir avant un rendez-vous, 15 minutes avant\./.test(deja)
         && apresRe.reunions === 'agenda' && apresRe.journee === hJ + ':30' && apresRe.prevenir === 15 && garde
         && apresD.demarrage === true && demarre === true && /Annuler/.test(annule || '') && apresA.demarrage === false && plusDemarre === false && apresA.reunions === 'agenda'
-        && /Le mode réunion : de lui-même, au début de chaque rendez-vous/.test(carteMode) && !/réglage|Vous prévenir/.test(unRappel)
+        && /Le mode réunion : de lui-même, au début de chaque rendez-vous/.test(carteMode) && /Je programme ce rappel/.test(unRappel) && unRappel.includes(hAv) && /ma réunion/.test(unRappel)
         && /^Ce n'a pas été fait : vos réglages \(blue\.json\) sont illisibles ; corrigez-les, puis réessayez\./.test(rateI) && resteI === '{ illisible'
         && recus.length === avantR,
-        'ses réglages depuis Blue : « mes réglages » un par ligne, « Changer » au bout ; « ma journée chaque matin à … », « préviens-moi 15 minutes avant mes rendez-vous », « ouvre mes réunions dans l\'agenda », « lance-toi au démarrage » : une carte, puis blue.json (le reste gardé) ; déjà réglé, il le dit ; « Annuler » remet l\'ancien ; « le mode réunion tout seul » a sa carte ; « avant ma réunion de 15h » reste un rappel ; illisibles, ils ne sont pas écrasés ; rien ne part',
-        { lRe, carteJ, faitJ, carteMJ, apresJ, apresP, deja, apresRe, apresD, demarre, annule, apresA, plusDemarre, carteMode: carteMode.slice(0, 200), unRappel: unRappel.slice(0, 120), rateI, resteI, envois: recus.length - avantR });
+        'ses réglages depuis Blue : « mes réglages » un par ligne, « Changer » au bout ; « ma journée chaque matin à … », « préviens-moi 15 minutes avant mes rendez-vous », « ouvre mes réunions dans l\'agenda », « lance-toi au démarrage » : une carte, puis blue.json (le reste gardé) ; déjà réglé, il le dit ; « Annuler » remet l\'ancien ; « le mode réunion tout seul » a sa carte ; « préviens-moi 10 minutes avant ma réunion de 15h » reste un rappel, dix minutes avant ; illisibles, ils ne sont pas écrasés ; rien ne part',
+        { lRe: lRe.length, faitJ: faitJ.slice(0, 80), carteMJ, journee: apresJ.journee, prevenir: apresP.prevenir, deja: deja.slice(0, 90), reunions: apresRe.reunions, garde, demarrage: [apresD.demarrage, demarre, apresA.demarrage, plusDemarre, apresA.reunions], annule, carteMode: carteMode.slice(0, 200), unRappel: unRappel.slice(0, 120), rateI: rateI.slice(0, 160), resteI, envois: recus.length - avantR });
     }
 
     console.log('═══ OUVRIR');

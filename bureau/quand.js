@@ -35,6 +35,9 @@
     + '(une\\s+demi[- ]heure)|(un\\s+quart\\s+d' + APOS + 'heure)|(trois\\s+quarts?\\s+d' + APOS + 'heure)|'
     + NOMBRE + '\\s*(?:(h|heures?)(?:\\s*(?:et\\s+(demie?|quart)|(\\d{1,2})(?:\\s*(?:minutes?|min|mn))?))?|(secondes?|sec|s|minutes?|min|mn|jours?|j|semaines?|mois))'
     + ')' + FIN, 'i');
+  /* « 10 minutes avant », « une heure avant », « un quart d'heure avant » : une avance sur l'instant dit ensuite (« préviens-moi
+     10 minutes avant ma réunion de 15h » : 14 h 50 ; le propriétaire, 14/11/2026 : le rappel sonnait à 15 h) */
+  const AVANT = new RegExp('(?:^|\\s)(?:(une\\s+demi[- ]heure)|(un\\s+quart\\s+d' + APOS + 'heure)|' + NOMBRE + '\\s*(h|heures?|minutes?|min|mn))\\s+(?:avant|plus\\s+t[oô]t)' + FIN, 'i');
   /* les moments de la journée, et l'heure qu'ils donnent quand aucune n'est dite */
   const MOMENTS = [['matin', 9], ['midi', 12], ['apres-midi', 14], ['soir', 18], ['nuit', 21]];
   const MOMENT = '(matin(?:ée)?|midi|apr[eè]s[- ]midi|aprem|soir(?:ée)?|nuit)';
@@ -61,7 +64,19 @@
     const pris = [];
     const prendre = re => { const m = re.exec(t.split('').map((c, i) => pris.some(p => i >= p[0] && i < p[1]) ? '\u0001' : c).join('')); if (m) pris.push([m.index, m.index + m[0].length]); return m; };
     const res = { quand: null, h: null, m: null, passe: false, reste: t };
-    const fin = () => { pris.sort((a, b) => b[0] - a[0]); let r = t; pris.forEach(p => { r = r.slice(0, p[0]) + ' ' + r.slice(p[1]); }); res.reste = r.replace(/\s+/g, ' ').trim(); return res; };
+    /* une avance (« 10 minutes avant ») : ôtée de l'instant trouvé ; ce qui reste du texte perd la préposition laissée seule
+       devant l'heure prise (« ma réunion de ») */
+    let avance = 0;
+    const fin = () => {
+      pris.sort((a, b) => b[0] - a[0]); let r = t; pris.forEach(p => { r = r.slice(0, p[0]) + ' ' + r.slice(p[1]); }); res.reste = r.replace(/\s+/g, ' ').trim();
+      if (avance) {
+        res.reste = res.reste.replace(/\s+(?:de|du|d['’]|à|a|pour|vers)$/i, '');
+        if (res.quand != null) { const x = res.quand - avance * 6e4; if (x <= now.getTime()) { res.quand = null; res.h = null; res.m = null; res.passe = true; } else { res.quand = x; const y = new Date(x); res.h = y.getHours(); res.m = y.getMinutes(); } }
+      }
+      return res;
+    };
+    const av = prendre(AVANT);
+    if (av) { avance = av[1] ? 30 : av[2] ? 15 : (nombre(av[3]) || 0) * (/^h/i.test(av[4]) ? 60 : 1); if (!(avance > 0 && avance <= 24 * 60)) avance = 0; }
     /* une durée */
     const d = prendre(DANS);
     if (d) {
