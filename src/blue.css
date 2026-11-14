@@ -14,7 +14,8 @@
   --blue-fond:#0A191D;--blue-survol:#16303A;--blue-ligne:#16303A;--blue-texte:#A9C0C4;--blue-texte-fort:#FFFFFF;
   --blue-accent:#1742C4;--blue-accent-survol:#12379E;--blue-sur-accent:#FFFFFF;--blue-electrique:#238BFF;--blue-ciel:#65DFFF;--blue-violet:#B9A1FF;--blue-or:#FFD32F;--blue-erreur:#B3261E;--blue-encre:#1A1917;
   --blue-police:"Inter",ui-sans-serif,system-ui,sans-serif;--blue-police-mono:"IBM Plex Mono",ui-monospace,SFMono-Regular,monospace;
-  --blue-t11:11px;--blue-t12:12px;--blue-t13:13px;--blue-t16:16px;
+  --blue-t11:11px;--blue-t12:12px;--blue-t13:13px;--blue-t14:14px;--blue-t16:16px;
+  --blue-actif:#25406E;--blue-sur-actif:#DCEBFF;--blue-rouge-doux:#F89B95;--blue-rouge-sombre:#9B3738;
   --blue-rayon:4px;--blue-rayon-fin:2px;--blue-rayon-carte:8px;--blue-rond:999px;
   --blue-d50:50ms;--blue-d100:100ms;--blue-d150:150ms;--blue-d200:200ms;--blue-d300:300ms;--blue-d400:400ms;
   --blue-courbe-sortie:cubic-bezier(0.05,0.7,0.1,1);--blue-courbe-accent:cubic-bezier(0.2,0,0,1);
@@ -96,29 +97,43 @@
   .blue-pills{position:absolute;left:12px;right:12px;bottom:10px;height:44px;display:flex;align-items:center;gap:6px;padding:0 6px;overflow-x:auto;scrollbar-width:none;border-radius:var(--blue-rayon-carte);background:var(--blue-survol)}
   .blue-pills .blue-pill{flex:none;max-width:180px}
   /* l'historique des discussions, comme chez Valkyie (14/11/2026) : sa liste, ses titres, son heure, « … » */
-  .blue-hist{position:absolute;inset:0 0 10px;display:flex;flex-direction:column;padding:0 12px 0 18px}
-  .blue-hist-tete{display:flex;align-items:center;justify-content:space-between;gap:12px;height:30px;flex:none;font-size:var(--blue-t12);color:var(--blue-texte)}
-  .blue-hist-tete .blue-neuf{margin:0}
-  .blue-hist-liste{flex:1 1 auto;min-height:0;overflow-y:auto;overscroll-behavior:contain;scrollbar-width:thin;scrollbar-color:var(--blue-defile) transparent}
-  .blue-hist-groupe{margin:8px 0 2px;font-size:var(--blue-t12);font-weight:500;color:var(--blue-texte)}
-  .blue-hist-ligne{display:flex;flex-wrap:wrap;align-items:center;gap:4px;border-bottom:1px solid color-mix(in srgb,var(--blue-texte) 12%,transparent)}
-  .blue-hist-item{flex:1 1 0;min-width:0;display:flex;align-items:center;gap:10px;min-height:39px;padding:8px 2px;border:0;background:transparent;color:var(--blue-texte-fort);font-family:inherit;text-align:left;cursor:pointer}
-  .blue-hist-item:hover{background:color-mix(in srgb,var(--blue-texte-fort) 4%,transparent)}
-  .blue-hist-item strong{flex:1;min-width:0;overflow:hidden;text-overflow:ellipsis;white-space:nowrap;font-size:var(--blue-t13);font-weight:400}
+  /* les discussions, dans la forme sobre de Valkyie (14/11/2026) : textes gris et fins, lignes de 36 px, filets légers,
+     « Nouvelle discussion » et les actions en simple texte, « Supprimer » rouge clair */
+  .blue-hist{position:absolute;inset:0 0 10px;display:flex;flex-direction:column;padding:0 14px}
+  .blue-hist-tete{display:flex;align-items:center;justify-content:space-between;gap:12px;height:30px;flex:none;margin-bottom:4px;padding:0 22px 0 6px;font-size:var(--blue-t12);color:var(--blue-texte)}
+  .blue-ile .blue-hist-tete .blue-neuf{margin:0;height:28px;padding:4px 0;background:transparent;color:var(--blue-texte);font-weight:400}
+  .blue-ile .blue-hist-tete .blue-neuf:hover{background:transparent;color:var(--blue-texte-fort)}
+  .blue-hist-liste{flex:1 1 auto;min-height:0;overflow-y:auto;overscroll-behavior:contain;padding:0 17px 0 6px;scrollbar-gutter:stable;scrollbar-width:thin;scrollbar-color:var(--blue-defile) transparent}
+  .blue-hist-groupe{margin:8px 0 2px;font-size:var(--blue-t12);font-weight:400;color:var(--blue-texte)}
+  .blue-hist-ligne{display:flex;flex-wrap:wrap;align-items:center;column-gap:6px;border-bottom:1px solid color-mix(in srgb,var(--blue-texte) 17%,transparent)}
+  .blue-hist-item{flex:1 1 0;min-width:0;display:flex;align-items:center;gap:12px;min-height:35px;padding:8px 0;border:0;border-radius:0;background:transparent;color:var(--blue-texte-fort);font-family:inherit;text-align:left;cursor:pointer}
+  .blue-hist-item:hover{background:color-mix(in srgb,var(--blue-texte-fort) 3%,transparent)}
+  .blue-hist-item strong{flex:1;min-width:0;overflow:hidden;text-overflow:ellipsis;white-space:nowrap;font-size:var(--blue-t13);font-weight:400;color:color-mix(in srgb,var(--blue-texte-fort) 88%,var(--blue-fond))}
   .blue-hist-item small{flex:none;font-size:var(--blue-t12);color:var(--blue-texte)}
-  .blue-hist-item[aria-current="true"] strong{font-weight:600}
   .blue-hist-item:focus-visible{outline:2px solid var(--blue-texte-fort);outline-offset:-2px}
-  .blue-hist-actions{flex:0 0 100%;display:flex;gap:4px;padding:0 0 8px}
-  .blue-hist-actions .blue-neuf{margin:0;height:28px}
-  .blue-ile .blue-hist-rouge{color:#F89B95}
-  .blue-hist-nom{flex:1 1 100%;display:flex;align-items:center;gap:4px;min-height:39px}
-  .blue-hist-nom input{flex:1;min-width:0;height:28px;padding:0 8px;border:1px solid var(--blue-ligne);border-radius:var(--blue-rayon);background:var(--blue-survol);color:var(--blue-texte-fort);font-family:inherit;font-size:var(--blue-t13)}
-  .blue-hist-nom input:focus{outline:2px solid color-mix(in srgb,var(--blue-ciel) 60%,transparent);outline-offset:0}
-  .blue-hist-vide{margin:8px 0 12px;font-size:var(--blue-t13);color:var(--blue-texte)}
-  .blue-hist-sup{flex:none;margin-top:8px;padding:12px 14px;border-radius:var(--blue-rayon-carte);background:var(--blue-survol);color:var(--blue-texte-fort);font-size:var(--blue-t13)}
-  .blue-hist-sup p{margin:4px 0 0;color:var(--blue-texte)}
-  .blue-ile .blue-hist-oui{background:#C2423B}
-  .blue-ile .blue-hist-oui:hover{background:#A8362F}
+  .blue-hist-ligne>.blue-x{width:30px;height:30px;border-radius:5px}
+  .blue-hist-actions{flex:0 0 100%;display:flex;flex-wrap:wrap;gap:4px 8px;padding:2px 0 8px}
+  .blue-ile .blue-hist-actions .blue-neuf{margin:0;height:30px;padding:4px 6px;background:transparent;color:var(--blue-texte);font-weight:400}
+  .blue-ile .blue-hist-actions .blue-neuf:hover{background:transparent;color:var(--blue-texte-fort)}
+  .blue-ile .blue-hist-actions .blue-hist-rouge,.blue-ile .blue-hist-actions .blue-hist-rouge:hover{color:var(--blue-rouge-doux)}
+  .blue-hist-nom{flex:1 1 100%;display:flex;align-items:center;gap:4px;min-height:35px;padding:4px 0}
+  .blue-hist-nom input{flex:1;min-width:0;height:28px;padding:0 8px;border:1px solid color-mix(in srgb,var(--blue-texte) 30%,transparent);border-radius:var(--blue-rayon);background:var(--blue-fond);color:var(--blue-texte-fort);font-family:inherit;font-size:var(--blue-t13)}
+  .blue-hist-nom input:focus{outline:1px solid var(--blue-electrique);outline-offset:-1px}
+  .blue-hist-vide{margin:8px 6px 12px;font-size:var(--blue-t13);color:var(--blue-texte)}
+  /* « Supprimer la discussion ? » : la boîte de Valkyie, posée dans l'île (Blue vit sur la page d'un autre, et en bande sur le bureau) */
+  .blue-hist-sup{flex:none;margin:8px 6px 0;padding:16px 18px;border:1px solid color-mix(in srgb,var(--blue-texte) 26%,transparent);border-radius:7px;background:color-mix(in srgb,var(--blue-texte-fort) 4%,var(--blue-fond));box-shadow:0 16px 40px rgba(0,0,0,.38);color:var(--blue-texte-fort);font-size:var(--blue-t13)}
+  .blue-hist-sup b{display:block;font-size:var(--blue-t16);font-weight:600}
+  .blue-hist-sup p{margin:8px 0 12px;line-height:1.5}
+  .blue-hist-sup-b{display:flex;justify-content:flex-end;gap:4px}
+  .blue-hist-sup-b button{border:0;border-radius:5px;font-family:inherit;line-height:1.2;cursor:pointer}
+  .blue-hist-non{padding:8px 6px;background:transparent;color:var(--blue-texte);font-size:var(--blue-t13)}
+  .blue-hist-non:hover{color:var(--blue-texte-fort)}
+  .blue-hist-oui{padding:8px 10px;background:var(--blue-rouge-sombre);color:var(--blue-texte-fort);font-size:var(--blue-t12);font-weight:500}
+  .blue-hist-oui:hover{background:color-mix(in srgb,var(--blue-rouge-sombre) 85%,#000)}
+  .blue-hist-sup-b button:focus-visible{outline:2px solid var(--blue-texte-fort);outline-offset:1px}
+  /* l'en-tête de cette page : son titre, « Discussions », et le bouton de l'historique rempli de bleu */
+  .blue-ile.en-historique .blue-head b{font-size:var(--blue-t14);font-weight:500;letter-spacing:-.01em}
+  .blue-ile .blue-x[data-r="discussions"][aria-pressed="true"]{background:var(--blue-actif);color:var(--blue-sur-actif)}
   .blue-pills .blue-pill span{overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
   .blue-pill{display:flex;align-items:center;gap:8px;height:32px;padding:0 10px;border:1px solid var(--blue-ligne);border-radius:var(--blue-rayon);background:var(--blue-fond);color:var(--blue-texte-fort);font-family:inherit;font-size:var(--blue-t11);font-weight:500;line-height:1;text-align:left;cursor:pointer;transition:transform var(--blue-d200) var(--blue-courbe-accent),border-color var(--blue-d150)}
   .blue-pill:hover{transform:scale(1.04);border-color:var(--blue-accent)}

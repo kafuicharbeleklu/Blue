@@ -1699,16 +1699,21 @@ const chk = (c, lb, d) => { if (c) { ok++; console.log('  ✔ ' + lb); } else { 
         await direH('Où est la page des lieux ?');
         const bouton = await clic('#blueIle [data-r="discussions"]'), enVue = await vue('historique');
         const liste1 = await lignes(), taille1 = await hi.evaluate(() => Math.round(window.blue.ile.w.target) + '×' + Math.round(window.blue.ile.h.target)).catch(() => '');
-        chk(bouton && enVue && filVide === 0 && liste1.length === 2 && liste1[0][0] === 'Où est la page des lieux ?' && liste1[0][1] === 'En cours' && liste1[0][2] === 'true' && liste1[1][0] === 'Combien de matériels sont en panne ?' && /^\d\d:\d\d$/.test(liste1[1][1]) && liste1[1][2] === 'false' && /^420×/.test(taille1),
-          'l\'historique, comme chez Valkyie : « Nouvelle discussion » range la discussion au lieu de l\'effacer ; le bouton de l\'en-tête ouvre « Discussions » (420 de large), celle en cours d\'abord (« En cours »), puis l\'autre, titrée de sa première question, avec son heure', { bouton, enVue, filVide, liste1, taille1, r1 });
+        /* la forme sobre de Valkyie (le propriétaire, 14/11/2026) : son titre dans l'en-tête, des coins de 14 px, des textes fins, le bouton actif rempli de bleu */
+        await hi.waitForFunction(() => { const b = document.querySelector('#blueIle [data-r="discussions"]'); return b && getComputedStyle(b).backgroundColor === 'rgb(37, 64, 110)'; }, null, { polling: 50, timeout: 2000 }).catch(() => {});
+        const forme = await hi.evaluate(() => { const q = s => document.querySelector('#blueIle ' + s), g = (s, k) => q(s) ? getComputedStyle(q(s))[k] : ''; return { titre: q('.blue-head b').textContent, coins: window.blue.ile.r.target, neuf: g('[data-r="histNeuf"]', 'fontWeight'), courante: g('.blue-hist-item[aria-current="true"] strong', 'fontWeight'), bouton: g('[data-r="discussions"]', 'backgroundColor') }; }).catch(() => ({}));
+        chk(bouton && enVue && filVide === 0 && liste1.length === 2 && liste1[0][0] === 'Où est la page des lieux ?' && /^\d\d:\d\d$/.test(liste1[0][1]) && liste1[0][2] === 'true' && liste1[1][0] === 'Combien de matériels sont en panne ?' && /^\d\d:\d\d$/.test(liste1[1][1]) && liste1[1][2] === 'false' && /^420×/.test(taille1)
+          && forme.titre === 'Discussions' && forme.coins === 14 && forme.neuf === '400' && forme.courante === '400' && forme.bouton === 'rgb(37, 64, 110)',
+          'l\'historique, dans la forme sobre de Valkyie : « Nouvelle discussion » range la discussion au lieu de l\'effacer ; le bouton de l\'en-tête (rempli de bleu) ouvre « Discussions », son titre dans l\'en-tête, 420 de large, des coins fins ; celle en cours d\'abord, puis l\'autre, titrée de sa première question, chacune avec son heure, en texte fin', { bouton, enVue, filVide, liste1, taille1, forme, r1 });
         /* la rouvrir : elle revient telle qu'elle était, et la suite de la discussion part avec ses échanges, sauf ce qui était privé */
         await hi.evaluate(() => { const b = document.querySelectorAll('#blueIle [data-hist] .blue-hist-item')[1]; if (b) b.click(); }).catch(() => {}); await vue('prompt'); await hi.waitForTimeout(300);
         const rouverte = await hi.evaluate(() => [...document.querySelectorAll('#blueIle .blue-log .blue-bulle')].map(b => b.textContent)).catch(() => []);
+        const horsHisto = await hi.evaluate(() => document.querySelector('#blueIle .blue-head b').textContent + ' ' + window.blue.ile.r.target).catch(() => '');
         const avantIA = partisH.length; await direH('Que me conseillez-vous pour organiser la semaine ?'); const parti = partisH.slice(avantIA).join('\n');
         await clic('#blueIle [data-r="discussions"]'); await vue('historique'); const liste2 = await lignes();
         chk(rouverte.join('|') === 'Combien de matériels sont en panne ?|Que veut dire « réservé » ?' && partisH.length === avantIA + 1 && /r[ée]serv[ée]/i.test(parti) && !/en panne|9 860|9860/.test(parti) && !/page des lieux/.test(parti)
-          && liste2.length === 2 && liste2[0][0] === 'Combien de matériels sont en panne ?' && liste2[0][1] === 'En cours' && liste2[1][0] === 'Où est la page des lieux ?',
-          'un clic rouvre une discussion telle qu\'elle était (l\'autre est rangée à sa place) ; la question suivante part avec ses échanges, sans ce qui y était privé (le chiffre lu par un outil), ni rien de l\'autre discussion', { rouverte, parti: parti.slice(0, 300), liste2 });
+          && liste2.length === 2 && liste2[0][0] === 'Combien de matériels sont en panne ?' && liste2[0][2] === 'true' && liste2[1][0] === 'Où est la page des lieux ?' && horsHisto === 'Blue 22',
+          'un clic rouvre une discussion telle qu\'elle était (l\'autre est rangée à sa place) ; la question suivante part avec ses échanges, sans ce qui y était privé (le chiffre lu par un outil), ni rien de l\'autre discussion ; hors de l\'historique, l\'en-tête et les coins de la discussion reviennent', { rouverte, horsHisto, parti: parti.slice(0, 300), liste2 });
         /* renommer (Échap annule, l'île reste ouverte), épingler, supprimer après confirmation dans l'île */
         await menuDe(1, 'renommer'); const champ = await hi.$('#blueIle [data-hist-form] input'); if (champ) await champ.press('Escape'); await hi.waitForTimeout(200);
         const apresEchap = await hi.evaluate(() => ({ vue: window.blue.ile.view, mode: window.blue.ile.mode, form: !!document.querySelector('#blueIle [data-hist-form]') })).catch(() => ({}));
@@ -1728,7 +1733,7 @@ const chk = (c, lb, d) => { if (c) { ok++; console.log('  ✔ ' + lb); } else { 
         /* rechargée, la session garde ses discussions */
         await hi.reload({ waitUntil: 'load' }); await hi.evaluate(() => { window.blue.etats.pinned = true; window.blue.ouvrir(); }).catch(() => {}); await hi.waitForTimeout(400);
         await clic('#blueIle [data-r="discussions"]'); await vue('historique'); const liste5 = await lignes();
-        chk(liste5.length === 1 && liste5[0][0] === 'Le parc' && liste5[0][1] === 'En cours', 'rechargée, la page retrouve les discussions de la session (sur le poste, dans la session du navigateur)', liste5);
+        chk(liste5.length === 1 && liste5[0][0] === 'Le parc' && liste5[0][2] === 'true', 'rechargée, la page retrouve les discussions de la session (sur le poste, dans la session du navigateur)', liste5);
         await clic('#blueIle [data-r="discussions"]'); await vue('prompt');
         /* l'heure et le jour du poste, sur le poste */
         const avantHeure = partisH.length, heure = await direH('Quelle heure est-il ?'), jour = await direH('Quel jour sommes-nous ?');

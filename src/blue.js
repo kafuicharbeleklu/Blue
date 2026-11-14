@@ -49,7 +49,7 @@
     nouvelle: 'Nouvelle discussion',
     /* l'historique des discussions, comme chez Valkyie (14/11/2026) */
     discussions: 'Discussions', histSession: 'Cette session', histVide: 'Vos discussions apparaîtront ici.', sansTitre: 'Discussion',
-    histEnCours: 'En cours', histEpinglees: 'Épinglées', histRecentes: 'Récentes', histGerer: 'Gérer la discussion « {titre} »',
+    histEpinglees: 'Épinglées', histRecentes: 'Récentes', histGerer: 'Gérer la discussion « {titre} »',
     histGestion: 'Gestion de la discussion', histRenommer: 'Renommer', histEpingler: 'Épingler', histDesepingler: 'Désépingler',
     histSupprimer: 'Supprimer', histTitre: 'Titre de la discussion', histEnregistrer: 'Enregistrer le titre', histAnnulerNom: 'Annuler le renommage',
     histTitreVide: 'Écrivez un titre pour la discussion.', histRenommee: 'Discussion renommée.', histSupprimerQ: 'Supprimer la discussion ?',
@@ -716,7 +716,7 @@
   ile.innerHTML = '<div class="blue-clip">'
     + '<canvas class="blue-fx" aria-hidden="true"></canvas><i class="blue-levre" aria-hidden="true"></i>'
     + '<div class="blue-compact" data-r="compact"><button type="button" class="blue-compact-o" data-r="compactO" aria-label="' + E(T.ouvrirNom) + '"><i aria-hidden="true"></i><span data-r="compactTxt">' + E(C.nom) + '</span></button></div>'
-    + '<div class="blue-head" data-r="head"><b>' + E(C.nom) + '</b><i class="blue-point" aria-hidden="true"></i><span class="blue-etat" data-r="etat"></span><button type="button" class="blue-x" data-r="retour" aria-label="' + E(T.revenir) + '" hidden>' + CHEVRON + '</button>' + (libre('sons') ? '<button type="button" class="blue-x" data-r="son" aria-pressed="false">' + HP_COUPE + '</button>' : '') + (C.historique !== false ? '<button type="button" class="blue-x" data-r="discussions" aria-label="' + E(T.discussions) + '" title="' + E(T.discussions) + '" aria-pressed="false">' + HORLOGE + '</button>' : '') + (MENU_PERSO ? '<button type="button" class="blue-x" data-r="reglages" aria-label="' + E(T.personnaliser) + '" title="' + E(T.personnaliser) + '" aria-pressed="false">' + CURSEURS + '</button>' : '') + '<button type="button" class="blue-x" data-r="fermer" aria-label="' + E(T.replier) + '">' + CROIX + '</button></div>'
+    + '<div class="blue-head" data-r="head"><b data-r="titreIle">' + E(C.nom) + '</b><i class="blue-point" aria-hidden="true"></i><span class="blue-etat" data-r="etat"></span><button type="button" class="blue-x" data-r="retour" aria-label="' + E(T.revenir) + '" hidden>' + CHEVRON + '</button>' + (libre('sons') ? '<button type="button" class="blue-x" data-r="son" aria-pressed="false">' + HP_COUPE + '</button>' : '') + (C.historique !== false ? '<button type="button" class="blue-x" data-r="discussions" aria-label="' + E(T.discussions) + '" title="' + E(T.discussions) + '" aria-pressed="false">' + HORLOGE + '</button>' : '') + (MENU_PERSO ? '<button type="button" class="blue-x" data-r="reglages" aria-label="' + E(T.personnaliser) + '" title="' + E(T.personnaliser) + '" aria-pressed="false">' + CURSEURS + '</button>' : '') + '<button type="button" class="blue-x" data-r="fermer" aria-label="' + E(T.replier) + '">' + CROIX + '</button></div>'
     + '<div class="blue-content" data-r="content">'
     + '<div class="blue-v" data-v="overview"><div class="blue-card blue-card-ov"><div class="blue-hd" data-r="ovHd"></div><div class="blue-title" data-r="ovTitle"></div><div class="blue-sub" data-r="ovSub"></div><div class="blue-row" data-r="ovRow"><button type="button" class="blue-btn blue-pri" data-go="prompt">' + E(T.demander) + '</button></div></div><div class="blue-pills" data-r="pills"></div></div>'
     + '<div class="blue-v" data-v="prompt"><div class="blue-chat"><div class="blue-chips" data-r="chips"></div><div class="blue-log" data-r="log"></div><div class="blue-model"><button type="button" class="blue-neuf" data-r="neuf" hidden>' + E(T.nouvelle) + '</button><span class="blue-model-b" data-r="model"><i aria-hidden="true"></i><span data-r="modelTxt">' + E(T.modele) + '</span></span></div>'
@@ -732,7 +732,7 @@
        change sous les yeux de la personne ; ses choix tournent autour de lui comme des lunes sur son anneau, le choisi
        devant, son nom dessous ; les onglets en bas, « revenir » et « refaire » en haut à gauche, « Par défaut » à droite */
     + '<div class="blue-v" data-v="historique"><div class="blue-hist" data-r="hist"><div class="blue-hist-tete"><span>' + E(T.histSession) + '</span><button type="button" class="blue-neuf" data-act="histNeuf" data-r="histNeuf">' + E(T.nouvelle) + '</button></div><div class="blue-hist-liste" data-r="histListe"></div><p class="blue-hist-vide" data-r="histVide">' + E(T.histVide) + '</p>'
-    + '<div class="blue-hist-sup" data-r="histSup" role="group" aria-labelledby="blueHistSupQ" hidden><b id="blueHistSupQ">' + E(T.histSupprimerQ) + '</b><p data-r="histSupTexte"></p><div class="blue-row"><button type="button" class="blue-btn blue-sec" data-act="histNon" data-r="histNon">' + E(T.annuler) + '</button><button type="button" class="blue-btn blue-pri blue-hist-oui" data-act="histOui">' + E(T.histSupprimer) + '</button></div></div></div></div>'
+    + '<div class="blue-hist-sup" data-r="histSup" role="group" aria-labelledby="blueHistSupQ" hidden><b id="blueHistSupQ">' + E(T.histSupprimerQ) + '</b><p data-r="histSupTexte"></p><div class="blue-hist-sup-b"><button type="button" class="blue-hist-non" data-act="histNon" data-r="histNon">' + E(T.annuler) + '</button><button type="button" class="blue-hist-oui" data-act="histOui">' + E(T.histSupprimer) + '</button></div></div></div></div>'
     + '<div class="blue-v" data-v="reglages"><div class="blue-anneau" aria-hidden="true"></div><div class="blue-orbite-nom" data-r="orbiteNom" aria-hidden="true"></div><div class="blue-histo" data-r="histo"><button type="button" data-act="reglPrec" aria-label="' + E(T.reglPrec) + '" title="' + E(T.reglPrec) + '">' + ICONES.prec + '</button><button type="button" data-act="reglSuiv" aria-label="' + E(T.reglSuiv) + '" title="' + E(T.reglSuiv) + '">' + ICONES.suiv + '</button></div><div class="blue-regl" data-r="regl" role="group" aria-label="' + E(T.personnaliser) + '"></div></div>'
     + '</div><div class="blue-count" data-r="count"></div></div>'
     + '<canvas class="blue-bot" data-r="bot" aria-hidden="true"></canvas>'
@@ -1644,7 +1644,7 @@
     updateTargets() {
       const s = islandSize(this.mode, this.view), grow = s.w > this.w.target || s.h > this.h.target;
       if (grow) { this.w.springTo(s.w); this.h.springTo(s.h); } else { this.w.curveTowards(s.w); this.h.curveTowards(s.h); }
-      this.r.springTo(this.mode === 'expanded' ? L.EXPANDED_CORNER : L.ROUNDED);
+      this.r.springTo(this.mode === 'expanded' && this.view !== 'historique' ? L.EXPANDED_CORNER : L.ROUNDED);
       const p = this.view === 'confused' ? { cx: this.bx.target, cy: this.by.target, d: this.bs.target * .6 } : botPlace(this.mode, this.view, this.progress); this.bx.springTo(p.cx); this.by.springTo(p.cy); this.bs.springTo(p.d / .6);
     },
     render() {
@@ -1658,6 +1658,8 @@
       R.retour.hidden = !(ouvert && this.view !== 'overview'); R.retour.tabIndex = R.fermer.tabIndex = ouvert ? 0 : -1;
       if (R.reglages) { R.reglages.tabIndex = ouvert ? 0 : -1; R.reglages.setAttribute('aria-pressed', this.view === 'reglages' ? 'true' : 'false'); }
       if (R.discussions) { R.discussions.tabIndex = ouvert ? 0 : -1; R.discussions.setAttribute('aria-pressed', this.view === 'historique' ? 'true' : 'false'); }
+      /* la page des discussions a la forme sobre de Valkyie : son titre dans l'en-tête, des coins plus fins */
+      R.titreIle.textContent = this.view === 'historique' ? T.discussions : C.nom; ile.classList.toggle('en-historique', this.view === 'historique');
       ile.classList.toggle('ouverte', ouvert); ile.classList.toggle('repliee', this.mode === 'compact'); ile.classList.toggle('cachee', this.mode === 'hidden');
       R.content.querySelectorAll('.blue-v').forEach(v => { const on = ouvert && v.dataset.v === this.view; v.classList.toggle('on', on); v.inert = !on; });
       /* la question chez le modèle passe avant tout le reste : on voit quand elle quitte le poste (I16) */
@@ -2435,7 +2437,7 @@
     const items = lesDiscussions(), focus = document.activeElement, idFocus = focus && focus.closest ? (focus.closest('[data-hist]') || {}).dataset : null;
     const groupes = [[items.filter(d => d.epingle), T.histEpinglees], [items.filter(d => !d.epingle), items.some(d => d.epingle) ? T.histRecentes : '']];
     R.histListe.innerHTML = groupes.map(([l, nom]) => !l.length ? '' : (nom ? '<h3 class="blue-hist-groupe">' + E(nom) + '</h3>' : '') + l.map(d => {
-      const titre = titreDe(d), etat = d.courante ? T.histEnCours : heureDe(d.t), menu = HIST_MENU === d.id, nom = HIST_NOM === d.id;
+      const titre = titreDe(d), etat = heureDe(d.t), menu = HIST_MENU === d.id, nom = HIST_NOM === d.id;
       return '<div class="blue-hist-ligne" data-hist="' + E(d.id) + '"' + (menu ? ' data-menu' : '') + '>'
         + (nom ? '<form class="blue-hist-nom" data-hist-form><input name="titre" maxlength="100" autocomplete="off" aria-label="' + E(T.histTitre) + '" value="' + E(titre === T.sansTitre ? '' : titre) + '"><button type="submit" class="blue-x" aria-label="' + E(T.histEnregistrer) + '" title="' + E(T.histEnregistrer) + '">' + COCHE + '</button><button type="button" class="blue-x" data-hist-op="annulerNom" aria-label="' + E(T.histAnnulerNom) + '" title="' + E(T.histAnnulerNom) + '">' + CROIX + '</button></form>'
           : '<button type="button" class="blue-hist-item" data-hist-op="ouvrir" aria-current="' + (d.courante ? 'true' : 'false') + '" aria-label="' + E(titre + ' · ' + etat) + '" title="' + E(titre) + '"><strong>' + E(titre) + '</strong><small>' + E(etat) + '</small></button>'
@@ -2448,7 +2450,7 @@
     R.histSup.hidden = !s; if (s) R.histSupTexte.textContent = T.histSupprimerTexte.replace('{titre}', titreDe(s));
     /* sa hauteur suit son contenu, comme chez Valkyie (au plus 330, la liste défile au-delà) */
     const lignes = items.length + (HIST_MENU ? 1 : 0), titres = groupes.filter(g => g[0].length && g[1]).length;
-    HIST_H = Math.max(176, Math.min(330, 42 + 40 + Math.max(1, lignes) * 40 + titres * 26 + 14 + (s ? 96 : 0)));
+    HIST_H = Math.max(176, Math.min(330, 76 + Math.max(1, lignes) * 36 + (HIST_MENU ? 4 : 0) + titres * 28 + 18 + (s ? (R.histSup.offsetHeight || 143) + 8 : 0)));
     if (island.view === 'historique') island.updateTargets();
     if (idFocus && idFocus.hist) { const r = R.histListe.querySelector('[data-hist="' + idFocus.hist + '"]'); const b = r && (r.querySelector('input') || r.querySelector('[data-hist-op="' + (focus.dataset.histOp === 'ouvrir' ? 'ouvrir' : 'menu') + '"]')); if (b) b.focus({ preventScroll: true }); }
     if (HIST_NOM) { const i = R.histListe.querySelector('[data-hist-form] input'); if (i && document.activeElement !== i) { i.focus(); i.select(); } }
