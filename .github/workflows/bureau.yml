@@ -20,8 +20,9 @@ on:
       - 'package*.json'
       - '.github/workflows/bureau.yml'
   pull_request:
-    # labeled : poser l'étiquette macos sur une pull request qui touche ces chemins y lance macOS
-    # (sur une pull request qui ne les touche pas, rien ; une autre étiquette, rien)
+    # labeled : poser l'étiquette macos sur une pull request qui touche ces chemins y lance macOS,
+    # l'étiquette complet y lance Windows (sur une pull request qui ne les touche pas, rien ; une
+    # autre étiquette, rien)
     types: [opened, synchronize, reopened, labeled]
     paths:
       - 'bureau/**'
@@ -38,8 +39,8 @@ jobs:
   # le bureau sur les trois systèmes : la corbeille, le démarrage avec la
   # session, les chemins (C:\, \\serveur) et la fenêtre changent avec eux
   bureau:
-    # une étiquette autre que macos, posée sur la pull request, ne lance rien
-    if: github.event.action != 'labeled' || github.event.label.name == 'macos'
+    # une étiquette autre que macos ou complet, posée sur la pull request, ne lance rien
+    if: github.event.action != 'labeled' || github.event.label.name == 'macos' || github.event.label.name == 'complet'
     runs-on: ${{ matrix.systeme }}
     # un blocage s'arrête là (le bureau prend de 1 à 4 minutes)
     timeout-minutes: 15
@@ -60,6 +61,13 @@ jobs:
           # l'étiquette macos tout juste posée : macOS seul, Linux et Windows ont déjà vérifié ce commit
           - systeme: ${{ github.event.label.name == 'macos' && 'ubuntu-latest' || 'aucun' }}
           - systeme: ${{ github.event.label.name == 'macos' && 'windows-latest' || 'aucun' }}
+          # Windows (chaque minute y compte pour deux) : sur main, une étiquette bureau-v* et à la demande ;
+          # sur une pull request, seulement avec l'étiquette complet (le 14/11/2026, les minutes du compte
+          # se sont de nouveau épuisées)
+          - systeme: ${{ github.event_name == 'pull_request' && github.event.label.name != 'complet' && !contains(github.event.pull_request.labels.*.name, 'complet') && 'windows-latest' || 'aucun' }}
+          # l'étiquette complet tout juste posée : Windows seul, Linux a déjà vérifié ce commit (macOS a la sienne)
+          - systeme: ${{ github.event.label.name == 'complet' && 'ubuntu-latest' || 'aucun' }}
+          - systeme: ${{ github.event.label.name == 'complet' && 'macos-latest' || 'aucun' }}
     steps:
       - uses: actions/checkout@v5
       - uses: actions/setup-node@v5

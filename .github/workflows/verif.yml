@@ -21,6 +21,8 @@ on:
       - 'package*.json'
       - '.github/workflows/verif.yml'
   pull_request:
+    # labeled : poser l'étiquette complet sur une pull request y lance Firefox et WebKit
+    types: [opened, synchronize, reopened, labeled]
     paths:
       - 'src/**'
       - 'assets/**'
@@ -34,20 +36,31 @@ on:
       - '.github/workflows/verif.yml'
   # à la demande (onglet Actions, « verif », « Run workflow »)
   workflow_dispatch:
-# une pull request a son groupe : un envoi plus récent annule la vérification de l'ancien, déjà
-# remplacé. Sur main ou à la demande, chaque exécution a le sien : rien ne s'annule ni n'attend.
-concurrency:
-  group: ${{ github.workflow }}-${{ github.event_name == 'pull_request' && format('pr-{0}', github.event.pull_request.number) || github.run_id }}
-  cancel-in-progress: ${{ github.event_name == 'pull_request' }}
 jobs:
   verif:
+    # une étiquette autre que complet, posée sur la pull request, ne lance rien
+    if: github.event.action != 'labeled' || github.event.label.name == 'complet'
     runs-on: ubuntu-latest
     # un blocage s'arrête là (une vérification prend de 2 à 11 minutes)
     timeout-minutes: 15
+    # une pull request a un groupe par moteur : un envoi plus récent y annule la vérification de
+    # l'ancien, déjà remplacé, et l'étiquette complet posée ne touche pas à Chromium. Sur main ou à la
+    # demande, chaque exécution a le sien : rien ne s'annule ni n'attend.
+    concurrency:
+      group: ${{ github.workflow }}-${{ matrix.navigateur }}-${{ github.event_name == 'pull_request' && format('pr-{0}', github.event.pull_request.number) || github.run_id }}
+      cancel-in-progress: ${{ github.event_name == 'pull_request' }}
     strategy:
       fail-fast: false
       matrix:
         navigateur: [chromium, firefox, webkit]
+        # sur une pull request, Chromium seul (le 14/11/2026, les minutes du compte se sont de nouveau
+        # épuisées) ; Firefox et WebKit sur main, à la demande, ou avec l'étiquette complet ('aucun'
+        # n'exclut rien)
+        exclude:
+          - navigateur: ${{ github.event_name == 'pull_request' && github.event.label.name != 'complet' && !contains(github.event.pull_request.labels.*.name, 'complet') && 'firefox' || 'aucun' }}
+          - navigateur: ${{ github.event_name == 'pull_request' && github.event.label.name != 'complet' && !contains(github.event.pull_request.labels.*.name, 'complet') && 'webkit' || 'aucun' }}
+          # l'étiquette complet tout juste posée : Chromium a déjà vérifié ce commit
+          - navigateur: ${{ github.event.label.name == 'complet' && 'chromium' || 'aucun' }}
     steps:
       - uses: actions/checkout@v5
       - uses: actions/setup-node@v5
