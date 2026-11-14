@@ -2222,15 +2222,18 @@ while True:
         && !!boutonT && /Annulé : « suivi\.xlsx » a retrouvé sa version d'avant\./.test(annuleT) && apresT === 3 && forgeT.length === 6 && forgeT.every(x => x === 'refusé') && recus.length === avantIA,
         'un classeur Excel se fabrique après une carte, depuis un .csv ou depuis ce qui est copié (rien avant « Créer ») ; une ligne s\'ajoute à un classeur existant après sa carte, et « Annuler » remet la version d\'avant ; le processus principal refuse un chemin qui sort, un fichier qui n\'est pas un tableau, un programme, une version qui n\'est pas la sienne',
         { carteX, avantX, luX, carteC, luC, carteA, ajoutee, luA, boutonT, annuleT, apresT, forgeT });
-      /* le carnet de bord : le temps par dossier ; l'essai recule l'heure de début dans le fichier du carnet */
-      const carnet = path.join(donnees, 'carnet.json'), reculer = min => { const c = JSON.parse(fs.readFileSync(carnet, 'utf8')); c.courant.debut -= min * 60000; fs.writeFileSync(carnet, JSON.stringify(c)); };
+      /* le carnet de bord : le temps par dossier ; l'essai recule l'heure de début dans le fichier du carnet (depuis maintenant :
+         sur le Windows de la CI, « Sur quoi je travaille ? » s'écrit en plusieurs secondes), puis, avant l'export, ramène chaque
+         période à ses minutes : l'export compte en centièmes d'heure, et 80 min plus 6 s y font 1,34 (14/11/2026) */
+      const carnet = path.join(donnees, 'carnet.json'), reculer = min => { const c = JSON.parse(fs.readFileSync(carnet, 'utf8')); c.courant.debut = Date.now() - min * 60000; fs.writeFileSync(carnet, JSON.stringify(c)); };
+      const auxMinutes = () => { const c = JSON.parse(fs.readFileSync(carnet, 'utf8')); c.entrees.forEach(x => { x.fin = x.debut + Math.round((x.fin - x.debut) / 60000) * 60000; }); fs.writeFileSync(carnet, JSON.stringify(c)); };
       const rienEnCours = await dire('J\'arrête'), avantCarnet = recus.length;
       const debut = await dire('Je commence le dossier Martin'); let quoi = '', fin1 = '', debut2 = '', fin2 = '', semaine = '', carteE = '';
       try {
         quoi = await dire('Sur quoi je travaille ?'); reculer(80); fin1 = await dire('J\'arrête');
         debut2 = await dire('Je travaille sur le projet Alpha'); reculer(30); fin2 = await dire('Pause');
         semaine = await dire('Mon carnet de bord de la semaine');
-        carteE = await dire('Exporte mon carnet de bord de la semaine'); await confirmer(); await lireFin(/« Carnet de bord semaine du [\d-]+\.xlsx » est dans Documents\./);
+        auxMinutes(); carteE = await dire('Exporte mon carnet de bord de la semaine'); await confirmer(); await lireFin(/« Carnet de bord semaine du [\d-]+\.xlsx » est dans Documents\./);
       } catch (e) { quoi = quoi || String(e && e.message || e); }
       const exporte = fs.readdirSync(docs).find(n => /^Carnet de bord semaine du .*\.xlsx$/.test(n)) || '', luE = (exporte && lu(exporte)) || [];
       chk(!/C'est noté/.test(rienEnCours) && /C'est noté : vous travaillez sur « Martin » depuis \d\d:\d\d\./.test(debut) && /Vous travaillez sur « Martin » depuis/.test(quoi) && /C'est noté : 1 h 20 sur « Martin »\./.test(fin1)
