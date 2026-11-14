@@ -1790,7 +1790,8 @@ const chk = (c, lb, d) => { if (c) { ok++; console.log('  ✔ ' + lb); } else { 
       const lin = c => (c /= 255) <= .04045 ? c / 12.92 : Math.pow((c + .055) / 1.055, 2.4);
       const lab = (r, g, b) => { r = lin(r); g = lin(g); b = lin(b); const l = Math.cbrt(.4122214708 * r + .5363325363 * g + .0514459929 * b), m = Math.cbrt(.2119034982 * r + .6806995451 * g + .1073969566 * b), s = Math.cbrt(.0883024619 * r + .2817188376 * g + .6299787005 * b); return [.2104542553 * l + .793617785 * m - .0040720468 * s, 1.9779984951 * l - 2.428592205 * m + .4505937099 * s, .0259040371 * l + .7827717662 * m - .808675766 * s]; };
       const e = window.blue.ile.engine;
-      const dessin = pose => { const vrai = performance.now, h = vrai.call(performance); performance.now = () => h;
+      /* T : un instant fixe de son horloge (en secondes), pour ce qui scintille ; sans T, l'instant présent */
+      const dessin = (pose, T) => { const vrai = performance.now, h = T == null ? vrai.call(performance) : (e.t0 + T) * 1000; performance.now = () => h;
         try { e.tw = {}; Object.assign(e, { lookX: 0, lookY: 0, yaw: 0, pitch: 0, iris: { x: 0, y: 0 }, micro: { x: 0, y: 0 }, ox: 0, oy: 0, tilt: 0, tiltW: 0, sx: 1, sy: 1, es: 1, open: 1, paupiere: 1, respire: 0, flotte: 0, physX: 0, physY: 0, mache: 0, phaseV: 0, ideeT0: null, petalesT0: null }); if (e.soft) e.soft.x = e.soft.y = 0; e.petale = { a: pose || 0, y: 0, f: 0 }; e.c.style.width = '348px'; e.c.style.height = '340px'; e.size = 300; e.draw(); } finally { performance.now = vrai; }
         return { d: e.c.getContext('2d').getImageData(0, 0, e.c.width, e.c.height).data, W: e.c.width, H: e.c.height, z: e.c.width / 348 }; };
       /* les pixels d'une famille de teinte, hors de sa tête (au-dessus de son centre) et dans son disque (le disque de l'image : son centre, son rayon) */
@@ -1808,10 +1809,14 @@ const chk = (c, lb, d) => { if (c) { ok++; console.log('  ✔ ' + lb); } else { 
       if (!out.refus.length) {
         window.blue.regler({ tete: 'feuilles' }); out.humeur = [compte(dessin(.24), 122, 172).pointe, compte(dessin(-.26), 122, 172).pointe];
         window.blue.regler({ tete: 'soleil' }); out.rayons = [compte(dessin(.24), 122, 172).dehors, compte(dessin(-.26), 122, 172).dehors];
-        /* ce qui scintille sur sa peau : des points clairs dans son disque (paillettes), des carrés cyan (pixels) */
-        const clairs = () => { const im = dessin(), k = 90 * 2.28 / 610 * im.z, cx = im.W / 2 + 6.3 * k, cy = (340 / 2 + 20) * im.z - 14.7 * k, r = 308.7 * k; let blancs = 0, cyans = 0;
+        /* ce qui scintille sur sa peau : des points clairs dans son disque (paillettes), des carrés cyan (pixels). Leur éclat suit
+           son horloge : compté à huit instants fixes d'un cycle, on garde le plus fort de chaque famille. Compté à l'instant du
+           hasard, un instant terne passait sous le seuil (sous WebKit, en CI, 13/11/2026 : 86 pixels cyan pour plus de 90 ; sous
+           Chromium, de 145 à 373 selon l'instant) */
+        const clairs = () => { let bl = 0, cya = 0; for (let i = 0; i < 8; i++) { const im = dessin(0, i * .75), k = 90 * 2.28 / 610 * im.z, cx = im.W / 2 + 6.3 * k, cy = (340 / 2 + 20) * im.z - 14.7 * k, r = 308.7 * k; let blancs = 0, cyans = 0;
           for (let y = 0; y < im.H; y++) for (let x = 0; x < im.W; x++) { const o = (y * im.W + x) * 4; if (im.d[o + 3] < 200) continue; const q = Math.hypot(x - cx, y - cy) / r; if (q > .95 || (q < .62 && y > cy - r * .45)) continue; const c = lab(im.d[o], im.d[o + 1], im.d[o + 2]), C = Math.hypot(c[1], c[2]), t = (Math.atan2(c[2], c[1]) * 180 / Math.PI + 360) % 360; if (c[0] > .5 && C < .1) blancs++; if (c[0] > .38 && C > .05 && t > 195 && t < 250) cyans++; }
-          return [blancs, cyans]; };
+          bl = Math.max(bl, blancs); cya = Math.max(cya, cyans); }
+          return [bl, cya]; };
         window.blue.regler({ couleur: 'nuit', tete: 'petales', petales: 'jaune', effet: 'aucun' }); const sans = clairs();
         window.blue.regler({ effet: 'etoiles' }); const paillettes = clairs(); window.blue.regler({ effet: 'pixels' }); const pixels = clairs();
         out.effets = { sans, paillettes, pixels };
