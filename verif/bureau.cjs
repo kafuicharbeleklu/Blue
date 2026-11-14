@@ -1470,13 +1470,14 @@ while True:
       reglage();
       const titresSF = ['chercher un mot dans le contenu de vos fichiers', 'dire ce que vous avez copié', 'faire le point de votre journée', 'suivre une réunion de votre agenda', 'ranger un fichier que vous déposez sur moi', 'préparer une réunion Teams ou un rendez-vous dans votre agenda', 'fabriquer un document Word ou une présentation PowerPoint', 'préparer un courriel avec ses pièces jointes', 'lire vos fichiers (dans Documents)', 'ranger votre bureau, ou un dossier permis, par type de fichier', 'programmer des rappels', 'me faire discret le temps de votre concentration', 'ouvrir les applications permises (Calculatrice et Word), après votre accord', 'lire votre agenda', 'ouvrir vos sites et raccourcis (Messagerie)'];
       const jamaisSF = ['Excel', 'Paint', 'Bloc-notes', 'Outlook', 'Firefox', 'LibreOffice', 'Éditeur de texte', 'nouveau fichier texte', 'ajouter une ligne', 'renommer un fichier', 'un ou plusieurs fichiers', 'en voyant l\'écran', 'de la personne', 'J\'ouvre vos applications et vos sites'];
-      chk(/^Voici ce que je sais faire ici : /.test(sf.texte) && titresSF.every(t => sf.texte.includes(t)) && !jamaisSF.some(t => sf.texte.includes(t))
-        && / À régler sur ce poste : piloter vos applications à votre place avec Claude, une tâche à la fois, après votre accord \(posez la clé de Claude dans le fichier \.blue\/pilote\.cle de votre dossier personnel, ou dans la variable BLUE_PILOTE_CLE\)\. /.test(sf.texte)
+      /* une chose par ligne (le propriétaire, 14/11/2026 : en une phrase de 2 000 caractères, la liste ne se lisait pas) */
+      chk(/^Voici ce que je sais faire ici :\n• /.test(sf.texte) && sf.texte.split('\n').filter(l => /^• /.test(l)).length > 20 && titresSF.every(t => sf.texte.includes(t)) && !jamaisSF.some(t => sf.texte.includes(t))
+        && /\nÀ régler sur ce poste :\n• piloter vos applications à votre place avec Claude, une tâche à la fois, après votre accord \(posez la clé de Claude dans le fichier \.blue\/pilote\.cle de votre dossier personnel, ou dans la variable BLUE_PILOTE_CLE\)\nChoisissez un exemple/.test(sf.texte)
         && sf.exemples.join(' | ') === 'Chercher dans mes fichiers | Ma journée | Préparer ma prochaine réunion | Planifier une réunion Teams | Un Word depuis un fichier | Envoyer un fichier par courriel'
         && !!sf.route && sf.route.route === 'local' && sf.route.prive === true
         && /\(posez la clé de Claude [^)]*, et l'adresse du service, à la ligne « pilote » des réglages, doit être en https, ou en http sur cet ordinateur\)/.test(sfAdresse.texte)
         && recus.length === avantSF && claude.requetes.length === claudeSF,
-        '« que sais-tu faire ? » sur le bureau : la réponse vient du poste, depuis l\'aide de chaque outil, avec ce qui est permis ici seulement, ses exemples, et le pilotage à régler (sans clé, puis avec une adresse refusée) ; rien ne part', { sf, adresse: sfAdresse.texte, envois: recus.length - avantSF, claude: claude.requetes.length - claudeSF });
+        '« que sais-tu faire ? » sur le bureau : une chose par ligne ; la réponse vient du poste, depuis l\'aide de chaque outil, avec ce qui est permis ici seulement, ses exemples, et le pilotage à régler (sans clé, puis avec une adresse refusée) ; rien ne part', { sf, adresse: sfAdresse.texte, envois: recus.length - avantSF, claude: claude.requetes.length - claudeSF });
     }
 
     console.log('═══ LE PILOTAGE DE L\'ÉCRAN (CLAUDE)');
@@ -1765,7 +1766,7 @@ while True:
       const apresS = await discretDe(), finS = await page.evaluate(n => [...document.querySelectorAll('#blueIle .blue-rep')].slice(n).map(r => [...r.childNodes].filter(x => x.nodeType === 3).map(x => x.nodeValue).join('')), repsAvantS);
       const statutS = await page.evaluate(s => { const c = [...document.querySelectorAll('#blueIle .blue-rep')].filter(x => new RegExp(s).test(x.textContent)).pop(), m = c && c.querySelector('.blue-carte-m'); return m ? m.textContent : ''; }, reS.source);
       await app.evaluate(() => { delete global.blueEtat.pilote.attenteAccord; });
-      chk(!!okS && tacheS && pendantS.discret === true && ouiS && finS[finS.length - 1] === 'Trop tard : cette demande n\'attend plus de réponse.' && statutS === 'Non enregistré.' && apresS.discret === false && claude.requetes.length === avantS + 3,
+      chk(!!okS && tacheS && pendantS.discret === true && ouiS && finS[finS.length - 1] === 'Trop tard : cette demande n\'attend plus de réponse.' && statutS === 'Non accordé.' && apresS.discret === false && claude.requetes.length === avantS + 3,
         'un accord resté sans réponse : la tâche continue sans lui, et Blue se remet aussitôt de côté ; sa carte, restée dans le fil, ne change plus rien (« Oui » dit qu\'il est trop tard), et Blue n\'en devient pas discret', { carte: !!okS, tacheS, pendantS, ouiS, statutS, apresS, n: claude.requetes.length - avantS, fin: finS.map(t => t.slice(0, 70)) });
       /* sous Linux, un caractère absent du clavier passe par une touche libre : la fenêtre doit voir la touche posée, puis
          lire la frappe avant qu'elle soit reprise ; sans ces attentes, un accent sur vingt se perdait ou devenait un autre,
@@ -2440,20 +2441,27 @@ while True:
       /* le propriétaire, 14/11/2026, à l'essai du bureau : « il est quelle heure ? », « as-tu accès à mon ordinateur ? »,
          « ajoute divine dans le formulaire de reunion », « ferme teams » n'avaient pour réponse que « Je n'ai pas trouvé cela
          dans ce que je sais », et « … réunion Teams demain à 15h avec Divine » n'invitait personne, sans le dire */
+      /* ses mots exacts, tels qu'il les a tapés (minuscules, sans trait d'union ni accent) */
       const avantIA = recus.length;
       await page.evaluate(() => { window.blue.etats.pinned = true; window.blue.ouvrir(); }); await attendre(300);
-      await dire('Il est quelle heure ?'); const heure = await lireFin(/nous sommes le .+\./);
-      await dire('As-tu accès à mon ordinateur ?'); const acces = await lireFin(/./);
+      await dire('il est quelle heure?'); const heure = await lireFin(/nous sommes le .+\./);
+      await dire('as tu accès à mon ordinateur?'); const acces = await lireFin(/./);
       await dire('Planifie une réunion Teams demain à 15h avec Divine'); const carteDivine = await lireFin(/prochaine fois|Teams/);
+      /* « Ouvrir » : Teams s'ouvre, rien n'est enregistré ; la carte le dit (elle disait « Enregistré. ») */
+      await confirmer(); await repFinie(/s'ouvre sur/);
+      const ouvert = await page.evaluate(() => ([...document.querySelectorAll('#blueIle .blue-carte-m')].pop() || {}).textContent || '');
+      await dire('ajoute divine dans le formulaire de reunion'); const remplir = await lireFin(/Divine/);
+      await dire('ferme teams'); const ferme = await lireFin(/Teams/);
+      await dire('Planifie une réunion Teams demain à 16h avec paul@exemple.fr et lucie'); const carteZoe = await lireFin(/prochaine fois|Teams/);
       await page.evaluate(() => { const b = [...document.querySelectorAll('#blueIle .blue-log > div:last-child .blue-carte button')].find(x => !x.hasAttribute('data-ok')); if (b) b.click(); }); await attendre(600);
-      await dire('Ferme Teams'); const ferme = await lireFin(/Teams/);
-      await dire('Ajoute Divine dans le formulaire de réunion'); const remplir = await lireFin(/Divine/);
       chk(/^Il est \d{1,2} h \d\d, nous sommes le /.test(heure) && /je lis et modifie seulement les fichiers de Documents/.test(acces) && /Je ne vois votre écran que pendant une tâche/.test(acces)
-        && /Je n'ai pas l'adresse de Divine : ajoutez-la dans Teams, ou dites « retiens que Divine est … » pour la prochaine fois\./.test(carteDivine)
+        && /J'ouvre Teams sur cette réunion, déjà remplie \? Vous la vérifiez, puis vous l'envoyez\. Je n'ai pas l'adresse de Divine : ajoutez-la dans Teams, ou dites « retiens que Divine est … » pour la prochaine fois\./.test(carteDivine) && !/vérifiez les invités/.test(carteDivine)
+        && ouvert === 'Ouvert.'
         && /^Je ne ferme pas les applications moi-même : fermez Teams de votre côté\./.test(ferme) && /^Je ne remplis pas Teams moi-même une fois ouvert : ajoutez Divine dans la réunion\. Pour l'inviter d'office la prochaine fois, donnez-moi son adresse : « retiens que Divine est … »\./.test(remplir)
+        && /Je n'ai pas l'adresse de Lucie : ajoutez-la dans Teams/.test(carteZoe) && /Vous y vérifiez les invités/.test(carteZoe)
         && recus.length === avantIA,
-        'l\'heure et le jour, sur le poste ; « as-tu accès à mon ordinateur ? » : ce qu\'il lit et ne lit pas ; une réunion avec une personne sans adresse le dit sur sa carte ; « ferme Teams », « ajoute Divine dans le formulaire » : ce qu\'il ne fait pas lui-même, et comment faire ; rien ne part vers l\'IA',
-        { heure, acces: acces.slice(0, 160), carteDivine: carteDivine.slice(0, 260), ferme, remplir });
+        'ses mots exacts : l\'heure et le jour, sur le poste ; « as tu accès à mon ordinateur? » : ce qu\'il lit et ne lit pas ; une réunion avec une personne sans adresse le dit sur sa carte (aussi tapée en minuscules, après une adresse), et « Ouvrir » dit « Ouvert. », pas « Enregistré. » ; « ferme teams », « ajoute divine dans le formulaire » : ce qu\'il ne fait pas lui-même, et comment faire, le nom avec sa majuscule ; rien ne part vers l\'IA',
+        { heure, acces: acces.slice(0, 160), carteDivine: carteDivine.slice(0, 300), ouvert, ferme, remplir, carteZoe: carteZoe.slice(0, 300) });
     }
 
     console.log('═══ OUVRIR');

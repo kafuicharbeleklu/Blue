@@ -146,6 +146,7 @@
     savoirDepot: 'recevoir un fichier que vous déposez sur moi',
     savoirAide: 'répondre à vos questions sur un terme ou un geste',
     savoirRegler: 'À régler sur ce poste : {liste}.',
+    savoirFaireLignes: 'Voici ce que je sais faire ici :\n{liste}', savoirReglerLignes: 'À régler sur ce poste :\n{liste}',
     savoirExemples: 'Choisissez un exemple : il se pose dans le champ.',
     /* les tâches en plusieurs étapes (D6) */
     planTexte: 'Je fais ces {n} étapes, dans l\'ordre ? Rien ne change avant « Confirmer ».',
@@ -3690,7 +3691,10 @@
     const ids = [...boite.querySelectorAll('input[type=checkbox]:checked')].map(x => op.items[+x.dataset.i].id);
     if (!ids.length) { repondre(T.cocher, null, null, 80, true, 'neutre'); return; }
     /* « Confirmer » : il approuve d'un signe de tête */
-    CARTES.delete(k); fige(boite, T.enregistrement); island.engine.emote('approval');
+    /* ce que la carte dit pendant et après : « Enregistrement… », « Enregistré. » ; une carte qui ne fait qu'ouvrir
+       (Teams, une messagerie, une application) donne les siens (`enCours`, `fait`, `rate`) : « Enregistré. » y mentait */
+    const enCours = op.enCours ? String(op.enCours) : T.enregistrement, faitTxt = op.fait ? String(op.fait) : T.enregistre, rateTxt = op.rate ? String(op.rate) : T.nonEnregistre;
+    CARTES.delete(k); fige(boite, enCours); island.engine.emote('approval');
     emettre('carte', Object.assign({ etape: 'confirmee' }, carteDe(k, op), { ids: ids.map(ident) }));
     /* L'écriture a la parole (son tour, `prendre`) : le champ attend et l'envoi devient « Arrêter » (patienter). Elle est
        bornée comme un outil, par delaiOutil ; un plan borne chacune de ses étapes, et l'appel au modèle d'une explication
@@ -3711,20 +3715,20 @@
     const t0 = performance.now(), limite = op.plan ? 0 : C.delaiOutil; let issue = 'echoue', minuterie = 0, fini = false;
     /* passé le délai, s'il n'a encore rien dit : il rend la parole, et le dit */
     const armer = ms => { clearTimeout(minuterie); minuterie = !fini && ms > 0 ? setTimeout(() => { if (vivant() && !suivi.ecrit) { couper(); repondre(T.carteLongue, null, null, 120, true, 'echec'); } }, ms) : 0; };
-    const statut = t => { const m = boite.querySelector('.blue-carte-m'); if (m && m.textContent === T.enregistrement) m.textContent = t; };
+    const statut = t => { const m = boite.querySelector('.blue-carte-m'); if (m && m.textContent === enCours) m.textContent = t; };
     BORNES.set(c2, attendModele => armer(attendModele ? 0 : limite));
     APPLIQUE = tour; patienter(true); armer(limite);
     try {
       /* un plan rend faux quand une étape a échoué et arrêté la suite : son écriture n'a pas réussi */
       const rendu = await op.appliquer(ids, c2), rate = (op.plan && rendu === false) || !!suivi.echec; issue = rate ? 'echoue' : 'reussi';
       if (!rate && !c2.journalise && !op.sansJournal) journaliser(op.resume || titres, op.outil);
-      statut(rate ? T.nonEnregistre : T.enregistre);
+      statut(rate ? rateTxt : faitTxt);
       /* fini, il rend la parole, sauf s'il écrit encore (une réponse, un choix, une carte : sa fin la rendra) ; après un
          appel au modèle (expliquer), la parole lui était revenue, même s'il avait parlé avant */
       if (vivant() && !island.engine.parle && island.engine.state !== 'thinking') patienter(false);
     } catch (err) {
       /* un échec dans son tour se dit ; après le délai ou « Arrêter », seule la carte le montre */
-      statut(T.nonEnregistre);
+      statut(rateTxt);
       if (vivant()) { agit(''); repondre(err && err.dite ? String(err.message) : T.echec + (err && err.message || err) + '.', err && err.reessayer === false ? null : reessai(op.question), null, 120, true, 'echec'); }
     } finally { fini = true; clearTimeout(minuterie); BORNES.delete(c2); if (APPLIQUE === tour) APPLIQUE = 0; }
     /* l'issue de l'écriture, pour l'hôte : jamais le message d'une erreur (I8) */
@@ -3983,12 +3987,15 @@
     const items = prets.map(f => f.titre).filter(Boolean);
     if (ecrans.length) items.push(T.savoirEcrans.replace('{ecrans}', () => enListe(ecrans)));
     if (aideHote || ia) items.push(T.savoirAide);
-    let texte = items.length ? T.savoirFaire.replace('{liste}', () => items.join(' ; ')) : T.savoirRien;
-    if (aRegler.length) texte += ' ' + T.savoirRegler.replace('{liste}', () => aRegler.join(' ; '));
+    /* au-delà de six choses, une par ligne : en une phrase, la liste du bureau (vingt-cinq choses, 2 000 caractères
+       joints par « ; ») ne se lisait pas (le propriétaire, 14/11/2026) */
+    const lignes = items.length > 6, sep = lignes ? '\n' : ' ', puces = l => l.map(x => '• ' + x).join('\n');
+    let texte = !items.length ? T.savoirRien : lignes ? T.savoirFaireLignes.replace('{liste}', () => puces(items)) : T.savoirFaire.replace('{liste}', () => items.join(' ; '));
+    if (aRegler.length) texte += sep + (lignes ? T.savoirReglerLignes.replace('{liste}', () => puces(aRegler)) : T.savoirRegler.replace('{liste}', () => aRegler.join(' ; ')));
     /* les exemples des outils prêts, tour à tour : le premier de chacun, puis le deuxième… */
     const exemples = [];
     for (let k = 0; exemples.length < 6 && prets.some(f => f.exemples.length > k); k++) prets.forEach(f => { if (exemples.length < 6 && f.exemples[k]) exemples.push(f.exemples[k]); });
-    if (exemples.length) texte += ' ' + T.savoirExemples;
+    if (exemples.length) texte += sep + T.savoirExemples;
     return { texte: texte, gestes: exemples.map(x => [x[0], null, null, null, x[1]]) };
   }
 

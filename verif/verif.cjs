@@ -708,6 +708,7 @@ const chk = (c, lb, d) => { if (c) { ok++; console.log('  ✔ ' + lb); } else { 
         outils: [
           { nom: 'relevé', essayer(t, ctx) { if (!/ releve /.test(ctx.plat)) return false; if (compte('relevé') === 1) { ctx.prive(); throw new Error('lecture impossible'); } return false; } },
           { nom: 'note', essayer(t, ctx) { if (!/ enregistre la note /.test(ctx.plat)) return false; ctx.prive(); compte('note'); return ctx.carte({ texte: 'J\'enregistre la note ?', items: [{ id: 'n', titre: 'La note' }], appliquer: async (ids, c2) => { if (++window.__ecritures === 1) throw new Error('le disque est plein'); c2.repondre('Enregistrée.', { prive: true, ton: 'fait' }); } }); } },
+          { nom: 'ouvre', essayer(t, ctx) { if (!/ ouvre la fiche /.test(ctx.plat)) return false; ctx.prive(); return ctx.carte({ texte: 'J\'ouvre la fiche ?', ok: 'Ouvrir', enCours: 'Ouverture…', fait: 'Ouvert.', rate: 'Non ouvert.', items: [{ id: 'f', titre: 'La fiche' }], appliquer: async (ids, c2) => { c2.repondre('La fiche s\'ouvre.', { prive: true, ton: 'fait' }); } }); } },
           { nom: 'copie', essayer(t, ctx) { if (!/ copie la fiche /.test(ctx.plat)) return false; ctx.prive(); return compte('copie') === 1 ? ctx.repondre('La copie a échoué : le dossier est verrouillé.', { prive: true, ton: 'echec', reessayer: true }) : ctx.repondre('Copiée.', { prive: true, ton: 'fait' }); } },
           { nom: 'ranger', essayer: () => false, modele: { description: 'ranger une note', parametres: {}, executer: (a, ctx) => { if (compte('ranger') === 1) throw new Error('lecture impossible'); ctx.prive(); return ctx.repondre('Rangée.', { prive: true, ton: 'fait' }); } } },
           { nom: 'confier', essayer(t, ctx) { if (!/ explique le texte /.test(ctx.plat)) return false; ctx.prive(); return ctx.carte({ texte: 'Je l\'envoie ?', items: [{ id: 't', titre: 'Le texte', detail: 'un texte confié' }], ok: 'Envoyer', appliquer: async (ids, c2) => { c2.repondre(await c2.expliquer('un texte confié', 'l\'expliquer'), { prive: true }); } }); } }
@@ -786,6 +787,12 @@ const chk = (c, lb, d) => { if (c) { ok++; console.log('  ✔ ' + lb); } else { 
     chk(rateD.texte === 'Ce n\'a pas été enregistré : le disque est plein.' && !!rateD.reessayer && rateD.reessayer[2] && repriseD.clic && carteD && avantD.ecritures === 1 && avantD.appels === 2 && finD.texte === 'Enregistrée.' && ecrituresD === 2
       && copieD.texte === 'La copie a échoué : le dossier est verrouillé.' && !!copieD.reessayer && copieD.reessayer[2] && recopieD.texte === 'Copiée.' && envoisR.length === nD,
       '« Réessayer » après une écriture ratée : la demande repasse par son outil et sa carte, rien ne s\'écrit avant « Confirmer », rien ne part ; un outil qui dit lui-même son échec l\'offre aussi', { rate: rateD, carte: carteD, avant: avantD, fin: finD, ecritures: ecrituresD, copie: copieD, recopie: recopieD, envois: envoisR.length - nD });
+    /* une carte qui n'enregistre rien (elle ouvre une application, une messagerie, Teams) dit ses propres mots, jamais
+       « Enregistré. » (le propriétaire, 14/11/2026 : après « Ouvrir » sur la réunion Teams, la carte disait « Enregistré. ») */
+    const nOuv = envoisR.length; await demanderR('Ouvre la fiche du jour'); const carteF = await carteR(), ouvreF = await confirmerR();
+    const statutF = await rp.evaluate(() => ([...document.querySelectorAll('#blueIle .blue-carte-m')].pop() || {}).textContent || '').catch(() => '');
+    chk(carteF && ouvreF.texte === 'La fiche s\'ouvre.' && statutF === 'Ouvert.' && envoisR.length === nOuv,
+      'une carte qui ouvre (sans rien enregistrer) dit ses propres mots une fois faite, « Ouvert. », et non « Enregistré. »', { carte: carteF, ouvre: ouvreF, statut: statutF });
     /* un outil proposé par le modèle échoue : la question était partie (masquée, avec l'accord) ; « Réessayer » la repose
        au modèle, telle qu'elle était partie (rien de plus ne part), et l'outil proposé de nouveau répond */
     const QRange = 'Range la note de ce matin dans le classeur', proposeE = modeleR({ reponse: 'Je la range.', choix: 0, outil: { nom: 'ranger', arguments: {} } });

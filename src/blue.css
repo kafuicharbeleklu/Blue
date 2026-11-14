@@ -146,7 +146,7 @@
   .blue-log{flex:1 1 auto;min-height:0;overflow:auto;display:flex;flex-direction:column;gap:8px;padding:4px 4px 6px 0}
   .blue-u{display:flex;justify-content:flex-end}
   .blue-bulle{max-width:86%;padding:6px 10px;border-radius:var(--blue-rayon-carte);background:var(--blue-ligne);color:var(--blue-texte-fort);font-size:var(--blue-t13);line-height:17px}
-  .blue-rep{display:flex;flex-direction:column;gap:6px;padding-right:8px;color:var(--blue-texte);font-size:var(--blue-t13);line-height:18px}
+  .blue-rep{display:flex;flex-direction:column;gap:6px;padding-right:8px;color:var(--blue-texte);font-size:var(--blue-t13);line-height:18px;white-space:pre-line}
   .blue-go{align-self:flex-start;height:28px;padding:0 10px;border:0;border-radius:var(--blue-rayon);background:var(--blue-ligne);color:var(--blue-texte-fort);font-family:inherit;font-size:var(--blue-t12);font-weight:500;line-height:1;cursor:pointer}
   .blue-go:hover{background:color-mix(in srgb,var(--blue-texte-fort) 18%,var(--blue-fond))}
   .blue-typing{display:flex;gap:4px;padding:4px 2px}

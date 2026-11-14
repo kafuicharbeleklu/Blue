@@ -546,7 +546,7 @@
       return ctx.carte({
         texte: 'Je l\'envoie à l\'IA pour ' + quoi + ' ? Seulement ce texte, et seulement cette fois.',
         items: [{ id: 't', titre: 'Le texte copié (' + compte + ')', detail: '« ' + debut + ' »', coche: true }],
-        ok: 'Envoyer', resume: 'le texte copié, envoyé à l\'IA pour ' + quoi,
+        ok: 'Envoyer', enCours: 'Envoi…', fait: 'Envoyé.', rate: 'Non envoyé.', resume: 'le texte copié, envoyé à l\'IA pour ' + quoi,
         /* une panne du service est déjà dite simplement par le cœur (`dite`, la phrase de la discussion, avec
            « Réessayer » là où il peut servir) : elle remonte à la carte, qui l'affiche telle quelle */
         appliquer: async (ids, c2) => {
@@ -597,7 +597,7 @@
   function carteApp(ctx, i) {
     const a = APPS[i];
     return ctx.carte({
-      texte: 'J\'ouvre cette application ?', ok: 'Ouvrir', resume: a.nom + ' ouvert',
+      texte: 'J\'ouvre cette application ?', ok: 'Ouvrir', enCours: 'Ouverture…', fait: 'Ouvert.', rate: 'Non ouvert.', resume: a.nom + ' ouvert',
       items: [{ id: 'a', titre: a.nom, detail: 'Une application de votre ordinateur, permise dans vos réglages.', coche: true }],
       appliquer: async (ids, c2) => {
         c2.agir('ouvre ' + a.nom + '…');
@@ -945,7 +945,7 @@
       const ms = await connecteMS(), message = { a: c.a, objet: objet, corps: c.corps, pieces: joints.map(f => f.id) };
       return ctx.carte({
         texte: ms ? 'Je pose ce message dans vos brouillons Outlook, déjà écrit ? Il s\'ouvre, vous le relisez, puis vous l\'envoyez.' : 'J\'ouvre votre messagerie sur ce message, déjà écrit ? Vous le relisez, puis vous l\'envoyez.',
-        ok: ms ? 'Préparer' : 'Ouvrir', resume: 'Courriel préparé' + (c.a.length ? ' pour ' + et(c.a) : '') + (objet ? ' : ' + objet : ''),
+        ok: ms ? 'Préparer' : 'Ouvrir', enCours: ms ? 'Préparation…' : 'Ouverture…', fait: ms ? 'Brouillon enregistré.' : 'Ouvert.', rate: ms ? 'Non préparé.' : 'Non ouvert.', resume: 'Courriel préparé' + (c.a.length ? ' pour ' + et(c.a) : '') + (objet ? ' : ' + objet : ''),
         items: [{ id: 'm', titre: c.a.length ? 'À ' + et(c.a) : 'Destinataire à compléter', detail: detail.join(' · '), coche: true }],
         appliquer: async (ids, c2) => {
           c2.agir(ms ? 'prépare le brouillon…' : 'ouvre votre messagerie…');
@@ -1217,10 +1217,19 @@
   const connecteMS = async () => { try { const e = await B.microsoft.etat(); return e && e.connecte ? e : null; } catch (x) { return null; } };
   /* les personnes nommées après « avec » sans adresse ni contact : Blue ne peut pas les inviter, il le dit sur la carte */
   function sansAdresse(t) {
-    const m = /\bavec\s+(.+?)(?=\s+(?:sur|pour|au sujet|a propos|à propos|concernant|demain|aujourd'hui|lundi|mardi|mercredi|jeudi|vendredi|samedi|dimanche|ce\s+soir|ce\s+matin|cet|cette|la\s+semaine|pendant|en\s+visio|de\s+\d|à\s+\d|a\s+\d|le\s+\d)\b|[.;:!?(]|$)/i.exec(String(t || ''));
+    const m = /\bavec\s+(.+?)(?=\s+(?:sur|pour|au sujet|a propos|à propos|concernant|demain|aujourd'hui|lundi|mardi|mercredi|jeudi|vendredi|samedi|dimanche|ce\s+soir|ce\s+matin|cet|cette|la\s+semaine|pendant|en\s+visio|de\s+\d|à\s+\d|a\s+\d|le\s+\d)\b|[.;:!?(]|$)/i.exec(String(t || '').replace(COURRIEL, 'adresse@courriel'));
     if (!m) return [];
-    return m[1].split(/\s*(?:,|\bet\b)\s*/i).map(x => x.trim()).filter(x => x && !/@/.test(x) && /^\p{Lu}[\p{L}'’-]*(?:\s+\p{Lu}[\p{L}'’-]*){0,2}$/u.test(x)).slice(0, 5);
+    /* un nom tapé en minuscules compte aussi (« avec divine ») tant qu'il n'est ni un pronom, ni un déterminant, ni un
+       rôle (« avec moi », « avec les commerciaux », « avec mon manager ») ; « Teams » ou « Zoom » ne sont jamais des noms */
+    return m[1].split(/\s*(?:,|\bet\b)\s*/i).map(x => x.trim()).filter(x => x && !/@/.test(x) && !pasUnNom(x)
+      && (/^\p{Lu}[\p{L}'’-]*(?:\s+\p{Lu}[\p{L}'’-]*){0,2}$/u.test(x) || /^\p{Ll}[\p{L}'’-]*(?:\s+\p{L}[\p{L}'’-]*){0,2}$/u.test(x))).map(personne).slice(0, 5);
   }
+  const MOTS_NON_NOMS = new Set(['moi', 'toi', 'lui', 'elle', 'elles', 'eux', 'nous', 'vous', 'le', 'la', 'les', 'l', 'un', 'une', 'des', 'du', 'de', 'd', 'mon', 'ma', 'mes', 'ton', 'ta', 'tes', 'son', 'sa', 'ses', 'notre', 'nos', 'votre', 'vos', 'leur', 'leurs', 'tout', 'tous', 'toute', 'toutes', 'quelqu', 'personne', 'equipe', 'client', 'clients', 'cliente', 'clientes', 'collegue', 'collegues', 'service', 'direction', 'manager', 'chef', 'patron', 'responsable', 'lien', 'invitation']);
+  const PLATEFORMES = new Set(['teams', 'zoom', 'visio', 'skype', 'meet', 'webex', 'outlook']);
+  const motNu = w => w.toLowerCase().normalize('NFD').replace(/[\u0300-\u036f]/g, '');
+  const pasUnNom = x => { const ws = x.split(/\s+/).map(motNu); return ws.some(w => PLATEFORMES.has(w)) || (/^\p{Ll}/u.test(x) && ws.some(w => MOTS_NON_NOMS.has(w.split(/['’]/)[0]))); };
+  /* un nom de personne s'écrit avec ses majuscules, même tapé sans (« divine » : Divine, « jean-pierre » : Jean-Pierre) */
+  const personne = x => String(x).replace(/(^|[\s-])(\p{Ll})/gu, (m, a, b) => a + b.toUpperCase());
   const noteAdresse = r => r.sansAdresse && r.sansAdresse.length ? ' Je n\'ai pas l\'adresse de ' + et(r.sansAdresse) + ' : ajoutez-' + (r.sansAdresse.length > 1 ? 'les' : 'la') + ' dans ' + (r.quoi === 'teams' ? 'Teams' : 'l\'agenda') + ', ou dites « retiens que ' + r.sansAdresse[0] + ' est … » pour la prochaine fois.' : '';
   async function proposerReunion(ctx, r) {
     if (r.manque === 'passe') return ctx.repondre('Cette heure est déjà passée. Dites par exemple « demain à 15h ».', { prive: true });
@@ -1246,8 +1255,8 @@
       }
     });
     return ctx.carte({
-      texte: (teams ? 'J\'ouvre Teams sur cette réunion, déjà remplie ? Vous y vérifiez les invités, puis vous l\'envoyez.' : 'J\'ouvre votre agenda sur ce rendez-vous, déjà rempli ? Il vous restera à l\'enregistrer.') + noteAdresse(r),
-      ok: 'Ouvrir', resume: (teams ? 'Réunion préparée dans Teams : ' : 'Rendez-vous préparé dans l\'agenda : ') + r.sujet,
+      texte: (teams ? 'J\'ouvre Teams sur cette réunion, déjà remplie ? ' + (r.invites.length ? 'Vous y vérifiez les invités, puis vous l\'envoyez.' : 'Vous la vérifiez, puis vous l\'envoyez.') : 'J\'ouvre votre agenda sur ce rendez-vous, déjà rempli ? Il vous restera à l\'enregistrer.') + noteAdresse(r),
+      ok: 'Ouvrir', enCours: 'Ouverture…', fait: 'Ouvert.', rate: 'Non ouvert.', resume: (teams ? 'Réunion préparée dans Teams : ' : 'Rendez-vous préparé dans l\'agenda : ') + r.sujet,
       items: [{ id: 'r', titre: jour + (r.journee ? ', toute la journée' : ', de ' + hhmm(r.debut) + ' à ' + hhmm(r.fin)), detail: r.sujet + (r.invites.length ? ' · avec ' + et(r.invites) : ''), coche: true }],
       appliquer: async (ids, c2) => {
         c2.agir(teams ? 'ouvre Teams…' : 'ouvre votre agenda…');
@@ -1857,7 +1866,7 @@
       if (quoi === 'non') {
         if (!e.connecte) return ctx.repondre('Vous n\'êtes pas connecté à Microsoft 365.', { prive: true, ton: 'neutre' });
         return ctx.carte({
-          texte: 'Je vous déconnecte de Microsoft 365' + qui + ' ? J\'oublie l\'accès gardé sur ce poste ; vos réunions et vos brouillons restent où ils sont.', ok: 'Déconnecter', resume: 'Déconnexion de Microsoft 365',
+          texte: 'Je vous déconnecte de Microsoft 365' + qui + ' ? J\'oublie l\'accès gardé sur ce poste ; vos réunions et vos brouillons restent où ils sont.', ok: 'Déconnecter', enCours: 'Déconnexion…', fait: 'Déconnecté.', rate: 'Non déconnecté.', resume: 'Déconnexion de Microsoft 365',
           items: [{ id: 'd', titre: 'Microsoft 365', detail: 'je ne lirai plus votre calendrier et je préparerai de nouveau vos réunions dans Teams', coche: true }],
           appliquer: async (ids, c2) => { try { await B.microsoft.deconnecter(); c2.repondre('C\'est fait : je ne suis plus connecté à Microsoft 365.', { prive: true, ton: 'fait' }); } catch (x) { echec(c2, x); } }
         });
@@ -1866,7 +1875,7 @@
       if (e.connecte) return ctx.repondre('Vous êtes déjà connecté à Microsoft 365' + qui + '.', { prive: true, ton: 'neutre' });
       return ctx.carte({
         texte: 'Je vous connecte à Microsoft 365 ? Votre navigateur s\'ouvre sur la page de connexion de Microsoft : je ne vois pas votre mot de passe. Ensuite je pourrai lire votre calendrier, créer vos réunions Teams et poser vos brouillons dans Outlook, toujours après une carte. Rien de votre compte ne part vers l\'IA.',
-        ok: 'Se connecter', resume: 'Connexion à Microsoft 365 demandée',
+        ok: 'Se connecter', enCours: 'Ouverture…', fait: 'Ouvert dans le navigateur.', rate: 'Non ouvert.', resume: 'Connexion à Microsoft 365 demandée',
         items: [{ id: 'c', titre: 'Microsoft 365', detail: 'votre calendrier, vos réunions, vos brouillons de courriel', coche: true }],
         /* la carte n'attend pas la connexion (la personne tape son mot de passe chez Microsoft) : sa fin arrive par un signal */
         appliquer: async (ids, c2) => {
@@ -1948,7 +1957,7 @@
     return ctx.carte({
       texte: 'Je prends la main sur votre écran pour cette tâche ? Je verrai l\'écran et j\'utiliserai la souris et le clavier. Pendant la tâche, les captures d\'écran partent vers Claude (' + e.service + '), et seulement elles. Bougez la souris ou appuyez sur Échap pour reprendre la main ; je vous redemanderai avant d\'envoyer, d\'acheter, de supprimer ou de publier, et toujours avant d\'ouvrir une invite de commande, d\'écrire une adresse que vous n\'avez pas donnée, ou d\'agir dans un terminal, un gestionnaire de mots de passe ou les réglages du système.',
       items: [{ id: 't', titre: tache, detail: '', coche: true }],
-      ok: 'Commencer', resume: 'le pilotage de l\'écran : ' + tache,
+      ok: 'Commencer', enCours: 'Lancement…', fait: 'Commencé.', rate: 'Non commencé.', resume: 'le pilotage de l\'écran : ' + tache,
       /* la tâche court d'elle-même, bornée par ses garde-fous (40 tours au plus ; Échap, la souris ou Ctrl+Alt+B rendent la
          main) : la carte ne l'attend pas (sa borne, delaiOutil, lui couperait la parole), et sa fin se dit par le contexte de
          la carte, ou par celui du dernier accord */
@@ -1993,7 +2002,7 @@
     blue.discret(false); blue.ouvrir();
     const repondu = oui => { B.pilote.accorder(m.id, oui).catch(() => {}); };
     PILOTE.ctx.carte({
-      texte: 'Je peux ' + m.action + ' ?', items: [{ id: 'a', titre: m.action, detail: '', coche: true }], ok: 'Oui, allez-y', annuler: 'Non',
+      texte: 'Je peux ' + m.action + ' ?', items: [{ id: 'a', titre: m.action, detail: '', coche: true }], ok: 'Oui, allez-y', annuler: 'Non', fait: 'Accordé.', rate: 'Non accordé.',
       resume: 'accord pendant le pilotage : ' + m.action, sansJournal: false,
       /* la carte confirmée prend la parole : la fin de la tâche se dira dans ce nouveau tour ; trop tard, elle le dit, et
          l'accord ne compte pas (ni dans le journal, ni pour l'hôte) */
@@ -2019,7 +2028,7 @@
         const nom = majuscule((/(?:ferme|fermer|fermez|quitte|quitter|quittez)\s+(?:l'application\s+|le logiciel\s+|la fenêtre\s+(?:de\s+|d')?)?(.+?)\s*[.!?]*$/i.exec(t) || [])[1] || 'cette application');
         return ctx.repondre('Je ne ferme pas les applications moi-même : fermez ' + nom + ' de votre côté.' + (pilote ? ' Ou dites « prends la main et ferme ' + nom + ' » : je le ferai avec Claude, après votre accord.' : ''), { prive: true, ton: 'neutre' });
       }
-      const qui = (/(?:ajoute|ajouter|ajoutez|mets|mettre|mettez|invite|inviter|invitez|rajoute|rajoutez)\s+(.+?)\s+(?:dans|à|a|au|sur)\s/i.exec(t) || [])[1] || 'cette personne', adr = /@/.test(qui);
+      const dit = (/(?:ajoute|ajouter|ajoutez|mets|mettre|mettez|invite|inviter|invitez|rajoute|rajoutez)\s+(.+?)\s+(?:dans|à|a|au|sur)\s/i.exec(t) || [])[1], adr = /@/.test(dit || ''), qui = !dit ? 'cette personne' : adr ? dit : personne(dit);
       return ctx.repondre('Je ne remplis pas Teams moi-même une fois ouvert : ajoutez ' + qui + ' dans la réunion.' + (adr ? '' : ' Pour l\'inviter d\'office la prochaine fois, donnez-moi son adresse : « retiens que ' + qui + ' est … ».') + (pilote ? ' Ou dites « prends la main et ajoute ' + qui + ' à la réunion Teams » : je le ferai avec Claude, après votre accord.' : ''), { prive: true, ton: 'neutre' });
     }
   };
