@@ -79,17 +79,17 @@ const attendre = ms => new Promise(r => setTimeout(r, ms));
     });
     chk(pont.racines === 1 && pont.fichiers.includes('note.txt') && pont.ia === false && pont.evade === 'refusé', 'le pont répond, le relais commun est chargé, un chemin hors du dossier permis est refusé', pont);
 
-    console.log('═══ CE QUE LE PAQUET EMPORTE : LE SDK POUR BEDROCK, LA CONNEXION MICROSOFT');
+    console.log('═══ CE QUE LE PAQUET EMPORTE : LE SDK POUR BEDROCK, LA CONNEXION MICROSOFT, L\'EXTENSION DU NAVIGATEUR');
     /* blue.json choisit Bedrock : le relais (hors de l'archive) n'est prêt que si le processus principal a su charger
        le SDK depuis l'archive et le lui donner ; le jeton d'essai vient de l'environnement, rien n'est appelé. Le
        module de Microsoft 365 est dans l'archive : réglé, il répond (personne n'est connecté). */
     fs.writeFileSync(path.join(donnees, 'blue.json'), JSON.stringify({ ia: { service: 'bedrock', region: 'eu-west-3' }, pilote: { service: 'bedrock', region: 'eu-west-3' }, microsoft: { client: '11111111-2222-4333-8444-555555555555' } }));
     const emporte = await page.evaluate(async () => {
       const dit = async f => { try { return await f(); } catch (e) { return { erreur: String(e && e.message || e) }; } };
-      return { ia: await dit(() => window.bureau.ia.etat()), pilote: await dit(() => window.bureau.pilote.etat()), microsoft: await dit(() => window.bureau.microsoft.etat()), pdf: await dit(() => window.bureau.pdf.pages({ r: 0, p: 'essai.pdf' })), modeles: await dit(() => window.bureau.modeles.lister()) };
+      return { ia: await dit(() => window.bureau.ia.etat()), pilote: await dit(() => window.bureau.pilote.etat()), microsoft: await dit(() => window.bureau.microsoft.etat()), pdf: await dit(() => window.bureau.pdf.pages({ r: 0, p: 'essai.pdf' })), modeles: await dit(() => window.bureau.modeles.lister()), navigateur: await dit(() => window.bureau.navigateur.etat()) };
     });
-    chk(emporte.ia.ia === true && emporte.pilote.bedrock === true && emporte.pilote.pret === true && emporte.pilote.service === 'Amazon Bedrock, eu-west-3' && emporte.microsoft.regle === true && emporte.microsoft.connecte === false && emporte.pdf.pages === 1 && Array.isArray(emporte.modeles),
-      'dans le paquet, le SDK pour Amazon Bedrock se charge depuis l\'archive et arrive au relais (l\'IA est prête, sans rien appeler) ; le pilotage se règle sur Bedrock ; la connexion Microsoft 365 répond ; la bibliothèque des PDF se charge (un PDF d\'une page est compté)', emporte);
+    chk(emporte.ia.ia === true && emporte.pilote.bedrock === true && emporte.pilote.pret === true && emporte.pilote.service === 'Amazon Bedrock, eu-west-3' && emporte.microsoft.regle === true && emporte.microsoft.connecte === false && emporte.pdf.pages === 1 && Array.isArray(emporte.modeles) && emporte.navigateur.dossier === true && emporte.navigateur.appaire === false,
+      'dans le paquet, le SDK pour Amazon Bedrock se charge depuis l\'archive et arrive au relais (l\'IA est prête, sans rien appeler) ; le pilotage se règle sur Bedrock ; la connexion Microsoft 365 répond ; la bibliothèque des PDF se charge (un PDF d\'une page est compté) ; l\'extension du navigateur est à côté de l\'archive, et le lien répond', emporte);
   } catch (e) { ko++; console.log('  ✘ ' + e.message); }
   finally { try { if (navigateur) await navigateur.close(); } catch (e) { } proc.kill(); await attendre(500); try { fs.rmSync(tmp, { recursive: true, force: true }); } catch (e) { } }
   console.log('\n' + ok + ' succès · ' + ko + ' échec(s)');

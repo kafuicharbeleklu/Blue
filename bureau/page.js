@@ -1535,6 +1535,217 @@
       return false;
     }
   };
+  /* ---- le navigateur de la personne (le propriétaire, 14/11/2026 : « si Blue peut aussi remplir de formulaire ce serait
+     bien, naviguer sur internet depuis mon navigateur, scroller ») ----
+     Par l'extension « Blue pour le navigateur » (dossier navigateur/), reliée une fois (« relie mon navigateur » : un code
+     à entrer dans sa fenêtre). Puis, dans l'onglet actif : « remplis ce formulaire avec mes coordonnées », « mets Dupont
+     dans le champ Nom », « remplis le formulaire : nom Dupont, prénom Paul » (une carte, champ par champ ; jamais un mot
+     de passe, un code ni une carte bancaire ; Blue n'envoie pas le formulaire, sauf « clique sur Envoyer », avec sa
+     carte) ; « clique sur Suivant » (une carte) ; « descends », « remonte », « en haut de la page » ; « va sur
+     exemple.fr » ; « page précédente », « recharge la page » ; « que dit cette page ? », « quels champs a ce
+     formulaire ? » (lu sur le poste) ; « résume cette page » (avec l'IA, après une carte qui dit ce qui part). Ses
+     coordonnées (« mes coordonnées : prénom Awa, nom Koffi, … », « retiens que mon téléphone est … ») restent sur le poste.
+     Rien de ce que la page montre ne part, sauf le texte d'une page à résumer, après sa carte. */
+  const PROFIL_CLES = [['prenom', 'Prénom'], ['nom', 'Nom'], ['courriel', 'Courriel'], ['telephone', 'Téléphone'], ['adresse', 'Adresse'], ['codePostal', 'Code postal'], ['ville', 'Ville'], ['pays', 'Pays'], ['entreprise', 'Entreprise'], ['fonction', 'Fonction']];
+  const PROFIL_MOTS = [['codePostal', /\b(?:code postal|cp|zip|postal|postcode)\b/], ['prenom', /\b(?:prenom|first ?name|given ?name|forename)\b/], ['courriel', /\b(?:e ?mail|courriel|mail|adresse electronique|adresse mail)\b/], ['telephone', /\b(?:telephone|tel|mobile|portable|phone|gsm)\b/],
+    ['entreprise', /\b(?:entreprise|societe|company|organisation|organization|raison sociale|employeur)\b/], ['fonction', /\b(?:fonction|poste occupe|job ?title|titre du poste|metier)\b/], ['ville', /\b(?:ville|city|commune|localite|town)\b/], ['pays', /\b(?:pays|country)\b/],
+    ['adresse', /\b(?:adresse|address|rue|street|voie)\b/], ['nom', /\b(?:nom de famille|nom|last ?name|family ?name|surname|name)\b/]];
+  const AUTO_PROFIL = { 'given-name': 'prenom', 'family-name': 'nom', email: 'courriel', tel: 'telephone', 'tel-national': 'telephone', 'street-address': 'adresse', 'address-line1': 'adresse', 'postal-code': 'codePostal', 'address-level2': 'ville', country: 'pays', 'country-name': 'pays', organization: 'entreprise', 'organization-title': 'fonction' };
+  /* la clé du profil d'un champ : son autocomplete, sinon les mots de son intitulé (« nom d'utilisateur » n'est pas un nom) */
+  const cleDuChamp = c => {
+    const a = String(c.auto || '').toLowerCase().split(/\s+/).find(x => AUTO_PROFIL[x]); if (a) return AUTO_PROFIL[a];
+    if (String(c.auto || '').toLowerCase() === 'name') return 'nomComplet';
+    const t = plat(c.etiquette + ' ' + c.nom.replace(/[_-]+/g, ' ')).trim();
+    if (/\b(?:utilisateur|identifiant|login|username|pseudo)\b/.test(t)) return null;
+    if (/\bnom complet\b|\bfull ?name\b|\bnom et prenom\b|\bprenom et nom\b/.test(t)) return 'nomComplet';
+    const m = PROFIL_MOTS.find(x => x[1].test(t)); return m ? m[0] : null;
+  };
+  const valeurProfil = (p, k) => k === 'nomComplet' ? [p.prenom, p.nom].filter(Boolean).join(' ') : p[k] || '';
+  const champDit = c => (c.etiquette || c.nom || 'un champ').replace(/\s*[:*]+$/, '');
+  /* un champ nommé par la personne (« le champ Nom », « courriel ») : le meilleur intitulé, en mots pleins */
+  function champNomme(champs, dit) {
+    const d = plat(dit).trim(); if (!d) return null;
+    const notes = champs.filter(c => !c.secret).map(c => { const e = plat(c.etiquette + ' ' + c.nom.replace(/[_-]+/g, ' ')).trim(); return [c, e === d ? 3 : (' ' + e + ' ').includes(' ' + d + ' ') ? 2 : e.startsWith(d) ? 1.5 : d.split(' ').every(m => e.includes(m)) ? 1 : 0]; }).filter(x => x[1] > 0).sort((a, b) => b[1] - a[1]);
+    return notes.length ? notes[0][0] : null;
+  }
+  let PROFIL = null;
+  const profil = async () => { if (!PROFIL) { try { PROFIL = await B.profil.lire(); } catch (e) { PROFIL = {}; } } return PROFIL || {}; };
+  const NAV_RELIER = /^ (?:relie|relier|connecte|connecter|appaire|appairer|associe|branche|brancher)(?: moi)? (?:a )?(?:le |mon |au |mon propre )?navigateur\b/;
+  const NAV_OUBLIER = /^ (?:oublie|deconnecte|delie|debranche)(?: le| mon)? navigateur\b/;
+  const NAV_ETAT = /^ (?:(?:est ce que |es tu |tu es )?(?:le |mon )?navigateur (?:est )?(?:relie|connecte)|es tu relie (?:a|au) (?:mon |le )?navigateur)/;
+  const NAV_DEFILER = [['bas', /^ (?:descends|descend|defile|fais defiler(?: la page)?(?: vers le bas)?|scrolle?|scroll|va plus bas|plus bas|page suivante en dessous)(?: (?:la page|un peu|encore|vers le bas))*\s*$/], ['haut', /^ (?:remonte|monte|va plus haut|plus haut|fais defiler(?: la page)? vers le haut|defile vers le haut|scrolle? vers le haut)(?: (?:la page|un peu|encore))*\s*$/],
+    ['debut', /^ (?:(?:remonte|va|retourne|reviens)(?: tout)? en haut(?: de la page)?|tout en haut|en haut de la page|debut de la page|haut de la page)\s*$/], ['fin', /^ (?:(?:descends|va|defile)(?: tout)? en bas(?: de la page)?|tout en bas|en bas de la page|fin de la page|bas de la page)\s*$/]];
+  const NAV_PRECEDENT = /^ (?:(?:va a la |reviens a la |retourne a la )?page precedente|recule d une page|reviens a la page d avant)\s*$/;
+  const NAV_SUIVANT = /^ (?:(?:va a la )?page suivante|avance d une page)\s*$/;
+  const NAV_RECHARGER = /^ (?:recharge|actualise|rafraichis)(?: la page| cette page)?\s*$/;
+  const NAV_LIRE = /^ (?:que dit|qu y a t il sur|qu est ce qu il y a sur|de quoi parle|lis|lis moi|resume|resume moi|explique moi|quel est le titre de) (?:cette|la) page\b|^ (?:quels|quel|liste les|montre moi les) champs?(?: a| de| du| sur)? (?:ce|le|la) (?:formulaire|page)\b/;
+  const NAV_REMPLIR = /^ (?:remplis|remplir|complete|completer)(?: moi)? (?:ce|le|la|mon|cette) (?:formulaire|page|fiche)\b|^ (?:remplis|complete) (?:le |la )?(?:formulaire|fiche)\b/;
+  const NAV_CHAMP = /^\s*(?:mets|met|mettre|ecris|écris|tape|saisis|inscris|entre)\s+(.+?)\s+(?:dans|sur)\s+(?:le\s+champ\s+|la\s+case\s+|le\s+champs\s+|la\s+zone\s+)?(?:«\s*)?(.+?)(?:\s*»)?\s*[.!]*$/i;
+  const NAV_CHAMP2 = /^\s*(?:remplis|complète|complete)\s+(?:le\s+champ\s+|la\s+case\s+|la\s+zone\s+)(?:«\s*)?(.+?)(?:\s*»)?\s+(?:avec|par)\s+(.+?)\s*[.!]*$/i;
+  const NAV_CLIQUER = /^\s*(?:clique|cliquer|appuie|appuyer|presse|appuie)\s+(?:sur|dans)\s+(?:le\s+bouton\s+|le\s+lien\s+|le\s+bouton\s+de\s+)?(?:«\s*|")?(.+?)(?:\s*»|")?\s*[.!]*$/i;
+  const NAV_ALLER = /^\s*(?:va|vas|aller|allez|ouvre|ouvrir|navigue|affiche)\s+(?:sur|vers|à|a)?\s*(?:le\s+site\s+(?:de\s+|d['’])?|la\s+page\s+)?((?:https?:\/\/)?[\w-]+(?:\.[\w-]+)+(?::\d{2,5})?(?:\/\S*)?)(?:\s+(?:dans|sur)\s+(?:le|mon)\s+navigateur)?(?:\s+dans\s+un\s+nouvel\s+onglet)?\s*[.!?]*$/i;
+  const TLD = /\.(?:fr|com|org|net|io|eu|be|ch|ca|info|co|uk|de|it|es|pt|tg|bj|sn|ci|ma|tn|dz|cm|ga|cd|app|dev|gouv\.fr|ai|tv|me|xyz|biz)(?:$|\/)/i;
+  /* une commande au navigateur ; sans navigateur relié, il le dit, et comment le relier */
+  async function nav(ctx, quoi, args) {
+    try { return await B.navigateur.commande(quoi, args || {}); }
+    catch (e) {
+      const p = propre(e);
+      if (/navigateur n'est (?:pas )?relié|aucun navigateur/.test(p)) { ctx.repondre(majuscule(p) + '.', { prive: true, ton: 'neutre', gestes: [['Relier mon navigateur', null, null, 'Relie mon navigateur']] }); return null; }
+      echec(ctx, e); return null;
+    }
+  }
+  function carteRemplir(ctx, lu, choix, phrase) {
+    if (!choix.length) return ctx.repondre('Je ne trouve rien à remplir ici' + (lu.champs.some(c => c.secret) ? ' (je ne remplis jamais un mot de passe, un code ni une carte bancaire)' : '') + '.', { prive: true, ton: 'neutre' });
+    return ctx.carte({
+      texte: (phrase || 'Je remplis ' + (choix.length > 1 ? 'ces ' + choix.length + ' champs' : 'ce champ') + ' sur « ' + (lu.titre || 'la page') + ' » ?') + ' Je n\'envoie pas le formulaire : vous vérifiez, puis vous l\'envoyez.', ok: 'Remplir', enCours: 'Remplissage…', fait: 'Rempli.', rate: 'Non rempli.',
+      resume: 'formulaire rempli : ' + (lu.titre || 'une page'),
+      items: choix.map(x => ({ id: String(x.c.i), titre: champDit(x.c), detail: x.valeur, coche: true })),
+      appliquer: async (ids, c2) => {
+        const l = choix.filter(x => ids.includes(String(x.c.i)));
+        let r; try { r = await B.navigateur.commande('remplir', { champs: l.map(x => ({ i: x.c.i, etiquette: x.c.etiquette, valeur: x.valeur })) }); } catch (e) { return echec(c2, e, true); }
+        const faits = l.filter(x => (r.faits || []).includes(x.c.i));
+        /* « Annuler » remet les valeurs d'avant (celles que la page avait, lues avant la carte) */
+        if (faits.length) c2.annulable({ type: 'champs', champs: faits.map(x => ({ i: x.c.i, etiquette: x.c.etiquette, valeur: x.c.valeur || '' })) }, faits.length + ' champ' + (faits.length > 1 ? 's' : '') + ' rempli' + (faits.length > 1 ? 's' : '') + ' sur « ' + (lu.titre || 'une page') + ' »');
+        const rates = l.length - faits.length;
+        if (!faits.length) return c2.repondre('Ce n\'a pas été fait : la page a changé depuis que je l\'ai lue. Redemandez-le-moi.', { prive: true, ton: 'echec' });
+        c2.repondre('C\'est fait : ' + nb(faits.length, 'champ rempli', 'champs remplis') + (rates ? ' (' + nb(rates, 'autre n\'a', 'autres n\'ont') + ' pas pu l\'être : la page a changé)' : '') + '. Vérifiez-les, puis envoyez le formulaire vous-même, ou dites « clique sur Envoyer ».', { prive: true, ton: 'fait' });
+      }
+    });
+  }
+  const navigateurOutil = {
+    nom: 'navigateur',
+    aide: { titre: 'dans votre navigateur (Chrome, Edge), une fois relié : lire la page, remplir un formulaire après votre accord, faire défiler, ouvrir une adresse', exemples: [['Remplir un formulaire', 'Remplis ce formulaire avec mes coordonnées'], ['Descendre dans la page', 'Descends']],
+      dispo: async () => { try { const e = await B.navigateur.etat(); return e.relie || 'installez l\'extension « Blue pour le navigateur », puis dites « relie mon navigateur »'; } catch (e) { return false; } } },
+    async defaire(d, ctx) {
+      if (!d || d.type !== 'champs') return false;
+      try { await B.navigateur.commande('remplir', { champs: d.champs }); ctx.repondre('Annulé : les champs ont retrouvé leur valeur d\'avant.', { prive: true, ton: 'fait' }); } catch (e) { echec(ctx, e); }
+      return true;
+    },
+    async essayer(t, ctx) {
+      const P = plat(t);
+      /* se relier : une carte, puis le code (5 minutes) à entrer dans la fenêtre de l'extension */
+      if (NAV_RELIER.test(P)) {
+        ctx.prive();
+        return ctx.carte({
+          texte: 'Je relie votre navigateur à Blue ? Il faut l\'extension « Blue pour le navigateur » (Chrome ou Edge : page des extensions, mode développeur, « Charger l\'extension non empaquetée », puis son dossier). Je vous donne ensuite un code à y entrer. Le lien reste sur cet ordinateur.',
+          ok: 'Relier', enCours: 'Un instant…', fait: 'Code donné.', rate: 'Pas de code.', resume: 'navigateur : code d\'appairage donné', sansJournal: true,
+          items: [{ id: 'n', titre: 'Votre navigateur', detail: 'Chrome ou Edge, avec l\'extension de Blue', coche: true }],
+          appliquer: async (ids, c2) => {
+            let r; try { r = await B.navigateur.appairer(); } catch (e) { return echec(c2, e, true); }
+            c2.repondre('Le code : ' + r.code.replace(/(\d{3})(\d{3})/, '$1 $2') + ', valable 5 minutes. Ouvrez l\'extension Blue dans la barre du navigateur, entrez-le, puis « Relier ».', { prive: true, ton: 'ok', gestes: [['Ouvrir le dossier de l\'extension', null, null, 'Ouvre le dossier de l\'extension du navigateur']] });
+          }
+        });
+      }
+      if (/^ ouvre le dossier de l extension(?: du navigateur)?\s*$/.test(P)) { ctx.prive(); try { await B.navigateur.dossier(); } catch (e) { return echec(ctx, e); } return ctx.repondre('J\'ouvre le dossier de l\'extension. Dans la page des extensions du navigateur (chrome://extensions ou edge://extensions), activez le mode développeur, puis « Charger l\'extension non empaquetée » et choisissez ce dossier.', { prive: true, ton: 'neutre' }); }
+      if (NAV_OUBLIER.test(P)) {
+        ctx.prive();
+        return ctx.carte({ texte: 'J\'oublie votre navigateur ? Il faudra un nouveau code pour le relier.', ok: 'Oublier', enCours: 'Un instant…', fait: 'Oublié.', rate: 'Non oublié.', items: [{ id: 'n', titre: 'Votre navigateur', detail: 'le lien avec Blue', coche: true }],
+          appliquer: async (ids, c2) => { try { await B.navigateur.oublier(); c2.repondre('C\'est fait : votre navigateur n\'est plus relié.', { prive: true, ton: 'fait' }); } catch (e) { echec(c2, e); } } });
+      }
+      if (NAV_ETAT.test(P)) { ctx.prive(); let e = {}; try { e = await B.navigateur.etat(); } catch (x) { } return ctx.repondre(e.relie ? 'Oui : votre navigateur est relié.' : e.appaire ? 'Il a été relié, mais il ne répond pas en ce moment : ouvrez-le, l\'extension se relie seule.' : 'Non. Installez l\'extension « Blue pour le navigateur », puis dites « relie mon navigateur ».', { prive: true, ton: 'neutre' }); }
+      /* ses coordonnées : « mes coordonnées : prénom Awa, nom Koffi », « retiens que mon téléphone est 06… » ; « mes coordonnées » */
+      {
+        const m = /^\s*(?:mes\s+coordonn[ée]es|mon\s+profil)\s*:\s*([\s\S]+)$/i.exec(t), r = /^\s*(?:retiens|retenez|note|notez|sache)\s+que\s+(?:mon|ma)\s+([\p{L} ]+?)\s+(?:est|c['’]est)\s+(.+?)\s*[.!]*$/iu.exec(t);
+        let paires = [];
+        if (m) paires = m[1].split(/\s*[,;]\s*/).map(x => { const k = PROFIL_CLES.find(([c, l]) => plat(x).startsWith(' ' + plat(l).trim() + ' ')); return k ? [k[0], x.trim().slice(k[1].length).replace(/^\s*[:=]?\s*/, '').trim()] : null; }).filter(x => x && x[1]);
+        else if (r) { const k = PROFIL_CLES.find(([c, l]) => plat(r[1]).trim() === plat(l).trim() || (c === 'courriel' && / (mail|e mail|adresse mail|email) /.test(plat(r[1]))) || (c === 'telephone' && / (portable|mobile|numero|tel) /.test(plat(r[1])))); if (k) paires = [[k[0], r[2].trim()]]; }
+        if (paires.length) {
+          ctx.prive(); const p = await profil();
+          return ctx.carte({ texte: 'Je garde ' + (paires.length > 1 ? 'ces coordonnées' : 'cette coordonnée') + ' pour remplir vos formulaires ? Elles restent sur cet ordinateur.', ok: 'Garder', resume: 'coordonnées notées',
+            items: paires.map(([k, v]) => ({ id: k, titre: PROFIL_CLES.find(x => x[0] === k)[1], detail: v + (p[k] && p[k] !== v ? ' · à la place de ' + p[k] : ''), coche: true })),
+            appliquer: async (ids, c2) => { try { PROFIL = await B.profil.ecrire(Object.fromEntries(paires.filter(([k]) => ids.includes(k)))); c2.repondre('C\'est noté. Dites « remplis ce formulaire avec mes coordonnées » dans une page.', { prive: true, ton: 'fait' }); } catch (e) { echec(c2, e, true); } } });
+        }
+        if (/^ (?:mes coordonnees|mon profil|quelles sont mes coordonnees)\s*$/.test(P)) {
+          ctx.prive(); const p = await profil(), l = PROFIL_CLES.filter(([k]) => p[k]).map(([k, lb]) => lb + ' : ' + p[k]);
+          return ctx.repondre(l.length ? enLignes('Vos coordonnées, pour vos formulaires', l) : 'Je n\'ai pas encore vos coordonnées. Dites par exemple « mes coordonnées : prénom Awa, nom Koffi, courriel awa@exemple.fr, téléphone 06 12 34 56 78, ville Lomé ».', { prive: true, ton: 'neutre' });
+        }
+      }
+      /* faire défiler, revenir, avancer, recharger : sans carte (rien ne s'écrit) */
+      const sens = (NAV_DEFILER.find(x => x[1].test(P)) || [])[0];
+      if (sens) { ctx.prive(); const r = await nav(ctx, 'defiler', { sens: sens }); if (!r) return true; return ctx.repondre(sens === 'debut' ? 'Voilà, en haut de la page.' : sens === 'fin' || r.fin ? 'Voilà, en bas de la page.' : r.debut ? 'Voilà, en haut de la page.' : 'Voilà.', { prive: true, ton: 'neutre', attente: 60 }); }
+      if (NAV_PRECEDENT.test(P)) { ctx.prive(); if (!(await nav(ctx, 'precedent'))) return true; return ctx.repondre('Voilà, la page précédente.', { prive: true, ton: 'neutre', attente: 60 }); }
+      if (NAV_SUIVANT.test(P)) { ctx.prive(); if (!(await nav(ctx, 'suivant'))) return true; return ctx.repondre('Voilà, la page suivante.', { prive: true, ton: 'neutre', attente: 60 }); }
+      if (NAV_RECHARGER.test(P)) { ctx.prive(); if (!(await nav(ctx, 'recharger'))) return true; return ctx.repondre('Voilà, la page est rechargée.', { prive: true, ton: 'neutre', attente: 60 }); }
+      /* une adresse : « va sur exemple.fr », « ouvre https://… » ; dans le navigateur relié, sinon par le système */
+      const al = NAV_ALLER.exec(t);
+      if (al && (/^https?:\/\//i.test(al[1]) || TLD.test(al[1])) && !/\.(?:md|txt|csv|docx?|xlsx?|pptx?|pdf|png|jpe?g)$/i.test(al[1])) {
+        ctx.prive(); const url = /^https?:\/\//i.test(al[1]) ? al[1] : 'https://' + al[1];
+        let r; try { r = await B.navigateur.ouvrir(url, / nouvel onglet /.test(P)); } catch (e) { return echec(ctx, e); }
+        return ctx.repondre('J\'ouvre ' + url.replace(/^https?:\/\//, '').replace(/\/$/, '') + (r && r.par === 'systeme' ? ' (votre navigateur n\'est pas relié : je l\'ouvre par le système).' : '.'), { prive: true, ton: 'neutre', attente: 60 });
+      }
+      /* lire la page : sur le poste ; la résumer : avec l'IA, après une carte qui dit ce qui part */
+      if (NAV_LIRE.test(P)) {
+        ctx.prive(); const lu = await nav(ctx, 'lire', { max: 8000 }); if (!lu) return true;
+        if (/ champs? /.test(P)) {
+          const l = lu.champs.map(c => champDit(c) + (c.secret ? ' (un secret : je n\'y touche pas)' : c.valeur ? ' : « ' + c.valeur.slice(0, 40) + ' »' : c.requis ? ' (obligatoire)' : ''));
+          return ctx.repondre(l.length ? enLignes('« ' + (lu.titre || 'Cette page') + ' » a ' + nb(l.length, 'champ', 'champs'), l) : 'Je ne vois aucun champ à remplir sur cette page.', { prive: true, ton: 'neutre' });
+        }
+        if (/^ (?:resume|resume moi|explique moi) /.test(P)) {
+          if (!(await ctx.ia())) return ctx.repondre('Pour la résumer, il me faudrait une IA (une clé, ou une IA du poste dans blue.json). Je peux vous dire ses titres : dites « que dit cette page ? ».', { prive: true, ton: 'neutre' });
+          const texte = String(lu.texte || '').slice(0, 6000);
+          return ctx.carte({ texte: 'J\'envoie le texte de cette page à l\'IA pour le résumer ? Seulement ce texte, et seulement cette fois.', ok: 'Envoyer', enCours: 'Envoi…', fait: 'Envoyé.', rate: 'Non envoyé.', resume: 'page envoyée à l\'IA pour la résumer',
+            items: [{ id: 'p', titre: lu.titre || lu.url, detail: nb(texte.split(/\s+/).filter(Boolean).length, 'mot', 'mots') + ', depuis ' + String(lu.url || '').replace(/^https?:\/\//, '').slice(0, 60), coche: true }],
+            appliquer: async (ids, c2) => { try { const r = await c2.expliquer(texte, 'le résumer en quelques lignes'); c2.repondre(r || 'L\'IA n\'a rien répondu.', { prive: true }); } catch (e) { if (e && e.dite) throw e; echec(c2, e); } } });
+        }
+        const debut = String(lu.texte || '').split('\n').map(x => x.trim()).filter(x => x.length > 30).slice(0, 2).join(' ').slice(0, 300);
+        return ctx.repondre('« ' + (lu.titre || 'Cette page') + ' »' + (lu.titres.length ? ' :\n' + lu.titres.slice(0, 8).map(x => '• ' + x).join('\n') : '.') + (debut ? '\n\n' + debut + (debut.length >= 300 ? '…' : '') : '') + (lu.champs.length ? '\n\nElle a un formulaire de ' + nb(lu.champs.length, 'champ', 'champs') + ' : dites « quels champs a ce formulaire ? » ou « remplis ce formulaire avec mes coordonnées ».' : ''), { prive: true, ton: 'neutre' });
+      }
+      /* remplir : avec ses coordonnées, ou les paires « intitulé valeur » qu'elle dit après « : » */
+      if (NAV_REMPLIR.test(P)) {
+        ctx.prive(); const lu = await nav(ctx, 'lire', { max: 500 }); if (!lu) return true;
+        const libres = lu.champs.filter(c => !c.secret), apres = /:\s*([\s\S]+)$/.exec(t);
+        let choix = [];
+        if (apres) {
+          for (const seg of apres[1].split(/\s*[,;]\s*/)) {
+            const s = seg.trim(); if (!s) continue;
+            /* l'intitulé le plus long qui commence le segment (« code postal 75001 », « nom Dupont ») */
+            const cands = libres.map(c => [c, plat(champDit(c)).trim()]).filter(([c, e]) => e && plat(s).startsWith(' ' + e + ' ')).sort((a, b) => b[1].length - a[1].length);
+            const m = cands[0] || (() => { const k = PROFIL_CLES.find(([, l]) => plat(s).startsWith(' ' + plat(l).trim() + ' ')); const c = k && libres.find(c => cleDuChamp(c) === k[0]); return c ? [c, plat(k[1]).trim()] : null; })();
+            if (!m) continue;
+            const nmots = m[1].split(' ').length, valeur = s.split(/\s+/).slice(nmots).join(' ').replace(/^[:=]\s*/, '').trim();
+            if (valeur && !choix.some(x => x.c.i === m[0].i)) choix.push({ c: m[0], valeur: valeur });
+          }
+          if (!choix.length) return ctx.repondre('Je ne retrouve pas ces champs sur la page. Ses champs : ' + et(libres.slice(0, 12).map(champDit)) + '.', { prive: true, ton: 'neutre' });
+        } else {
+          const p = await profil();
+          if (!PROFIL_CLES.some(([k]) => p[k])) return ctx.repondre('Je n\'ai pas encore vos coordonnées. Dites par exemple « mes coordonnées : prénom Awa, nom Koffi, courriel awa@exemple.fr, téléphone 06 12 34 56 78, ville Lomé », ou donnez les valeurs : « remplis le formulaire : nom Dupont, prénom Paul ».', { prive: true, ton: 'neutre', gestes: [['Donner mes coordonnées', null, null, null, 'Mes coordonnées : prénom , nom , courriel , téléphone ']] });
+          for (const c of libres) { const k = cleDuChamp(c), v = k ? valeurProfil(p, k) : ''; if (v && c.type !== 'checkbox' && c.type !== 'radio' && c.valeur !== v) choix.push({ c: c, valeur: v }); }
+        }
+        return carteRemplir(ctx, lu, choix);
+      }
+      /* un champ : « mets Dupont dans le champ Nom », « remplis le champ Nom avec Dupont » (un mot de passe, jamais) */
+      const ch = NAV_CHAMP2.exec(t) ? (x => [x[2], x[1]])(NAV_CHAMP2.exec(t)) : NAV_CHAMP.exec(t) ? (x => [x[1], x[2]])(NAV_CHAMP.exec(t)) : null;
+      /* « le champ … » dit, il le prend ; sans ce mot (« mets Dupont dans Nom »), seulement si la page a ce champ : sinon
+         la phrase suit son chemin (« mets de l'ordre sur mon bureau ») */
+      if (ch && !nomDans(ch[1]) && !/(?:dossier|fichier|rappel|agenda|calendrier|contacts?|corbeille|presse-papiers?|carnet|bureau)\b/i.test(ch[1])) {
+        const ditChamp = /\b(?:champs?|case|zone)\b/i.test(t);
+        let e = {}; try { e = await B.navigateur.etat(); } catch (x) { }
+        if (e.relie) {
+          const lu = await B.navigateur.commande('lire', { max: 500 }).catch(() => null);
+          if (!lu) { if (!ditChamp) return false; ctx.prive(); return !!(await nav(ctx, 'lire', { max: 500 })); }
+          const s = lu.champs.find(c => c.secret && plat(champDit(c)).includes(plat(ch[1]).trim()));
+          if (s || (ditChamp && /mot de passe|password|\bcode\b|carte bancaire/i.test(ch[1]))) { ctx.prive(); return ctx.repondre('Je ne remplis jamais un mot de passe, un code ni une carte bancaire : tapez-le vous-même.', { prive: true, ton: 'neutre' }); }
+          const c = champNomme(lu.champs, ch[1].replace(/^(?:le |la |l['’])/i, ''));
+          if (!c) { if (!ditChamp) return false; ctx.prive(); return ctx.repondre('Je ne trouve pas le champ « ' + ch[1] + ' » sur cette page. Ses champs : ' + et(lu.champs.filter(x => !x.secret).slice(0, 12).map(champDit)) + '.', { prive: true, ton: 'neutre' }); }
+          ctx.prive(); return carteRemplir(ctx, lu, [{ c: c, valeur: ch[0].replace(/^[«"]\s*|\s*[»"]$/g, '') }]);
+        }
+        if (ditChamp) { ctx.prive(); return !!(await nav(ctx, 'lire', { max: 500 })) || true; }
+      }
+      /* un bouton ou un lien : une carte (envoyer un formulaire est l'affaire de la personne : la carte le dit) */
+      const cl = NAV_CLIQUER.exec(t);
+      if (cl) {
+        let e = {}; try { e = await B.navigateur.etat(); } catch (x) { }
+        if (!e.relie) return false;
+        ctx.prive(); const lu = await nav(ctx, 'lire', { max: 500 }); if (!lu) return true;
+        const d = plat(cl[1]).trim(), b = lu.boutons.find(x => plat(x.texte).trim() === d) || lu.boutons.find(x => plat(x.texte).trim().startsWith(d)) || lu.boutons.find(x => plat(x.texte).includes(' ' + d + ' '));
+        if (!b) return ctx.repondre('Je ne trouve pas « ' + cl[1] + ' » sur cette page.' + (lu.boutons.length ? ' Ses boutons : ' + et(lu.boutons.filter(x => !x.lien).slice(0, 8).map(x => '« ' + x.texte + ' »')) + '.' : ''), { prive: true, ton: 'neutre' });
+        return ctx.carte({ texte: 'Je clique sur « ' + b.texte + ' » ?' + (b.envoie ? ' Ce bouton envoie le formulaire.' : b.lien ? ' C\'est un lien.' : ''), ok: 'Cliquer', enCours: 'Un instant…', fait: 'Cliqué.', rate: 'Non cliqué.', resume: 'clic sur « ' + b.texte + ' »',
+          items: [{ id: 'b', titre: b.texte, detail: b.lien ? b.lien.replace(/^https?:\/\//, '').slice(0, 60) : lu.titre || '', coche: true }],
+          appliquer: async (ids, c2) => { try { await B.navigateur.commande('cliquer', { i: b.i, texte: b.texte }); c2.repondre('C\'est fait : j\'ai cliqué sur « ' + b.texte + ' ».', { prive: true, ton: 'fait' }); } catch (e) { echec(c2, e, true); } } });
+      }
+      return false;
+    }
+  };
   const reunionModeOutil = {
     nom: 'mode-reunion',
     defaire: defaireFichiers,
@@ -2252,7 +2463,7 @@
       vocabulaire: []
     }),
     /* avant le presse-papiers : « fais un Word de ce que j'ai copié », « le compte rendu avec ce que j'ai copié » sont des demandes de document */
-    outils: [fouille, reglagesOutil, reunionModeOutil, routineOutil, journeeOutil, suiviOutil, reunionOutil, documentsOutil, courrielOutil, depotOutil, microsoftOutil, tableurOutil, carnetOutil, contactsOutil, relanceOutil, renommerOutil, doublonsOutil, captureOutil, pdfOutil, modelesOutil, presse, fichiers, ranger, rappel, concentration, ouvrir, applications, agenda, piloterOutil, limitesOutil].concat(outilsFichiers),
+    outils: [fouille, reglagesOutil, navigateurOutil, reunionModeOutil, routineOutil, journeeOutil, suiviOutil, reunionOutil, documentsOutil, courrielOutil, depotOutil, microsoftOutil, tableurOutil, carnetOutil, contactsOutil, relanceOutil, renommerOutil, doublonsOutil, captureOutil, pdfOutil, modelesOutil, presse, fichiers, ranger, rappel, concentration, ouvrir, applications, agenda, piloterOutil, limitesOutil].concat(outilsFichiers),
     /* les noms de fichiers et les dossiers des racines partent masqués : FICHIER_1, DOSSIER_1 (vrai : « racine:chemin ») */
     pseudonymes: async t => {
       const l = []; let m; const re = new RegExp(NOM.source, 'gu'), sc = sansCourriel(t); while ((m = re.exec(sc))) l.push({ valeur: m[1] || m[2] || m[3], type: 'fichier' });

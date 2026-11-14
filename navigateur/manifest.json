@@ -1,0 +1,11 @@
+{
+  "manifest_version": 3,
+  "name": "Blue pour le navigateur",
+  "version": "0.1.0",
+  "description": "Relie ce navigateur à Blue, sur cet ordinateur : il lit la page, remplit un formulaire après votre accord, fait défiler et ouvre une adresse. Rien ne part ailleurs.",
+  "permissions": ["scripting", "tabs", "storage", "alarms"],
+  "host_permissions": ["<all_urls>"],
+  "background": { "service_worker": "fond.js" },
+  "action": { "default_title": "Blue", "default_popup": "appairage.html" },
+  "minimum_chrome_version": "116"
+}

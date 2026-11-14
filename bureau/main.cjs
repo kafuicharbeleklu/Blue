@@ -345,6 +345,40 @@ repondre('reglages:changer', (e, cle, valeur) => {
   refaireMenu();
   return reglagesDits();
 });
+/* ---- le navigateur de la personne, par l'extension « Blue pour le navigateur » (navigateur.cjs) ----
+   Blue écoute sur 127.0.0.1 seulement, et seulement une fois un navigateur relié (ou pendant qu'il s'y relie) ; la page
+   ne demande que des commandes d'une liste fermée, que navigateur.cjs valide. Ses coordonnées (pour remplir un
+   formulaire) sont dans profil.json, sur le poste : une liste fermée de clés, des valeurs courtes. */
+const Nav = require('./navigateur.cjs');
+const F_NAVIGATEUR = () => path.join(DONNEES(), 'navigateur.json'), F_PROFIL = () => path.join(DONNEES(), 'profil.json');
+const DOSSIER_EXTENSION = () => path.join(RACINE, 'navigateur');
+const portNavigateur = () => { const e = ESSAI && +process.env.BLUE_BUREAU_NAVIGATEUR_PORT; if (e) return e; const p = config().navigateur; return p && Number.isInteger(p.port) ? p.port : Nav.PORT_DEFAUT; };
+let LIEN = null;
+const lienNav = () => LIEN || (LIEN = Nav.lien({ port: portNavigateur(), essai: ESSAI, lire: () => lireJson(F_NAVIGATEUR(), null), garder: o => { if (o) ecrireJson(F_NAVIGATEUR(), o); else { try { fs.unlinkSync(F_NAVIGATEUR()); } catch (e) { } } } }));
+if (ESSAI) etat.navigateur = { recus: null, systeme: [] };
+/* au démarrage : écouter seulement si un navigateur a déjà été relié */
+app.whenReady().then(() => { if (fs.existsSync(F_NAVIGATEUR())) lienNav().demarrer().catch(e => console.warn('[Blue] navigateur :', e.message)); if (ESSAI) etat.navigateur.recus = lienNav().recus; });
+repondre('navigateur:etat', () => Object.assign(lienNav().etat(), { dossier: fs.existsSync(DOSSIER_EXTENSION()) }));
+repondre('navigateur:appairer', async () => { await lienNav().demarrer(); return lienNav().appairer(); });
+repondre('navigateur:oublier', () => { lienNav().oublier(); return true; });
+repondre('navigateur:commande', (e, quoi, args) => lienNav().commande(String(quoi || ''), args));
+repondre('navigateur:dossier', async () => { const d = DOSSIER_EXTENSION(); if (!fs.existsSync(d)) throw new Error('le dossier de l\'extension est introuvable'); if (ESSAI) { etat.ouverts.push(d); return true; } const r = await shell.openPath(d); if (r) throw new Error('le dossier ne s\'ouvre pas'); return true; });
+/* une adresse que la personne a dite : dans le navigateur relié, sinon par le système (http et https seulement) */
+repondre('navigateur:ouvrir', async (e, url, nouvel) => {
+  const a = Nav.valider('aller', { url: url, nouvel: nouvel === true });
+  if (lienNav().etat().relie) { await lienNav().commande('aller', a); return { par: 'navigateur' }; }
+  if (ESSAI) { etat.navigateur.systeme.push(a.url); return { par: 'systeme' }; }
+  await shell.openExternal(a.url); return { par: 'systeme' };
+});
+const PROFIL_CLES = ['prenom', 'nom', 'courriel', 'telephone', 'adresse', 'codePostal', 'ville', 'pays', 'entreprise', 'fonction'];
+repondre('profil:lire', () => { const p = lireJson(F_PROFIL(), {}) || {}; const r = {}; PROFIL_CLES.forEach(k => { if (typeof p[k] === 'string') r[k] = p[k]; }); return r; });
+repondre('profil:ecrire', (e, o) => {
+  if (!o || typeof o !== 'object' || Array.isArray(o)) throw new Error('rien à garder');
+  const p = lireJson(F_PROFIL(), {}) || {};
+  for (const [k, v] of Object.entries(o)) { if (!PROFIL_CLES.includes(k) || typeof v !== 'string' || v.length > 200 || /[\r\n]/.test(v)) throw new Error('une coordonnée mal formée'); p[k] = v.trim(); }
+  ecrireJson(F_PROFIL(), p);
+  const r = {}; PROFIL_CLES.forEach(k => { if (typeof p[k] === 'string') r[k] = p[k]; }); return r;
+});
 /* un programme ou un script ne s'ouvre jamais depuis un fichier (déposé ou des
    dossiers permis) : l'ouvrir, c'est le lancer, sans carte ; seules les
    destinations de blue.json, écrites par la personne, peuvent être des applications */

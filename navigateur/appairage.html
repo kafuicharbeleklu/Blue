@@ -1,0 +1,34 @@
+<!doctype html>
+<html lang="fr">
+<head>
+<meta charset="utf-8">
+<title>Blue</title>
+<style>
+  :root { --fond: #0E1726; --texte: #D5DFE1; --fort: #FFFFFF; --ciel: #65DFFF; --accent: #1742C4; --ligne: #23324A; --rouge: #F89B95; }
+  body { margin: 0; width: 300px; padding: 16px; background: var(--fond); color: var(--texte); font: 13px/1.45 system-ui, sans-serif; }
+  h1 { margin: 0 0 8px; font-size: 15px; font-weight: 600; color: var(--fort); }
+  p { margin: 0 0 12px; }
+  label { display: block; margin: 10px 0 4px; font-size: 12px; }
+  input { box-sizing: border-box; width: 100%; height: 34px; padding: 0 10px; border: 1px solid var(--ligne); border-radius: 6px; background: #0A1220; color: var(--fort); font: inherit; letter-spacing: .08em; }
+  button { margin-top: 12px; height: 32px; padding: 0 14px; border: 0; border-radius: 6px; background: var(--accent); color: var(--fort); font: inherit; font-weight: 500; cursor: pointer; }
+  button.texte { background: transparent; color: var(--texte); padding: 0; margin-left: 12px; }
+  .etat { margin-top: 12px; font-size: 12px; }
+  .etat.oui { color: var(--ciel); }
+  .etat.non { color: var(--rouge); }
+  details { margin-top: 10px; font-size: 12px; }
+</style>
+</head>
+<body>
+  <h1>Blue pour le navigateur</h1>
+  <p>Dans Blue, dites « relie mon navigateur » : il montre un code. Entrez-le ici.</p>
+  <label for="code">Le code de Blue</label>
+  <input id="code" inputmode="numeric" autocomplete="off" maxlength="6" placeholder="6 chiffres">
+  <details><summary>Réglage avancé</summary>
+    <label for="port">Le port de Blue sur cet ordinateur</label>
+    <input id="port" inputmode="numeric" autocomplete="off" maxlength="5">
+  </details>
+  <button id="relier" type="button">Relier</button><button id="oublier" type="button" class="texte">Oublier</button>
+  <div id="etat" class="etat" role="status"></div>
+  <script src="appairage.js"></script>
+</body>
+</html>

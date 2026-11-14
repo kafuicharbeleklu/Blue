@@ -288,6 +288,59 @@ while True:
       && de('Zoom').lien === 'https://entreprise.zoom.us/j/123456789' && de('Outlook').lien === 'https://teams.microsoft.com/l/meetup-join/le-bon',
       'le lecteur .ics rend les participants d\'un rendez-vous (une fois chacun) et son lien de réunion : en https, vers Teams, Zoom, Meet ou Webex seulement (ni une imitation du nom, ni un mot de passe dans l\'adresse), celui que la messagerie pose passant d\'abord', lus.map(o => [o.titre, o.invites, o.lien]));
   }
+  console.log('═══ LE LIEN AVEC LE NAVIGATEUR (dans Node seul)');
+  {
+    /* le propriétaire, 14/11/2026 : « remplir de formulaire, naviguer sur internet depuis mon navigateur, scroller ». Le
+       lien (bureau/navigateur.cjs) n'accepte qu'une extension (son origine) sur 127.0.0.1, appairée par un code de
+       6 chiffres ; il ne garde que l'empreinte du jeton ; il ne fait que des commandes d'une liste fermée */
+    let Nv = null; try { Nv = require(path.join(__dirname, '..', 'bureau', 'navigateur.cjs')); } catch (e) { }
+    if (!Nv) chk(false, 'le lien avec le navigateur (bureau/navigateur.cjs) se charge');
+    else {
+      const portNv = (+process.env.BLUE_PORT || 8095) + 8, crypto = require('crypto'), net = require('net');
+      let garde = null; const lienNv = Nv.lien({ port: portNv, essai: true, lire: () => garde, garder: o => { garde = o; } });
+      await lienNv.demarrer();
+      /* un client WebSocket minimal : l'origine et l'hôte qu'on veut, des trames masquées */
+      const client = (origine, hote) => new Promise(ok => {
+        const s = net.connect(portNv, '127.0.0.1'), cle = crypto.randomBytes(16).toString('base64'), recus = []; let tampon = Buffer.alloc(0), ouvert = false;
+        const envoyer = o => { const d = Buffer.from(JSON.stringify(o)), m = crypto.randomBytes(4), n = d.length, h = n < 126 ? Buffer.from([0x81, 0x80 | n]) : Buffer.from([0x81, 0x80 | 126, n >> 8, n & 255]); const x = Buffer.alloc(n); for (let i = 0; i < n; i++) x[i] = d[i] ^ m[i & 3]; s.write(Buffer.concat([h, m, x])); };
+        s.on('data', d => {
+          tampon = Buffer.concat([tampon, d]);
+          if (!ouvert) { const i = tampon.indexOf('\r\n\r\n'); if (i < 0) return; ouvert = /^HTTP\/1\.1 101/.test(tampon.slice(0, i).toString()); tampon = tampon.slice(i + 4); ok({ ouvert: ouvert, envoyer: envoyer, recus: recus, fermer: () => s.destroy(), ferme: () => s.destroyed }); }
+          while (tampon.length >= 2) { let n = tampon[1] & 127, p = 2; if (n === 126) { n = tampon.readUInt16BE(2); p = 4; } if (tampon.length < p + n) break; const op = tampon[0] & 15, d2 = tampon.slice(p, p + n); tampon = tampon.slice(p + n); if (op === 1) { try { recus.push(JSON.parse(d2.toString())); } catch (e) { } } }
+        });
+        s.on('error', () => { }); s.on('close', () => { if (!ouvert) ok({ ouvert: false, recus: recus, ferme: () => true }); });
+        s.write('GET /navigateur HTTP/1.1\r\nHost: ' + (hote || '127.0.0.1:' + portNv) + '\r\nUpgrade: websocket\r\nConnection: Upgrade\r\nSec-WebSocket-Key: ' + cle + '\r\nSec-WebSocket-Version: 13\r\n' + (origine ? 'Origin: ' + origine + '\r\n' : '') + '\r\n');
+      });
+      const attendreQue = async (f, ms) => { for (let t = 0; t < (ms || 3000) && !f(); t += 25) await attendre(25); return f(); };
+      const ORI = 'chrome-extension://abcdefghijklmnopabcdefghijklmnop';
+      const page = await client('http://evil.exemple'), sans = await client(''), hote = await client(ORI, 'evil.exemple:' + portNv);
+      const faux = await client(ORI); faux.envoyer({ type: 'bonjour', jeton: 'au hasard' }); await attendreQue(() => faux.recus.length);
+      const { code } = lienNv.appairer();
+      const mauvais = await client(ORI); mauvais.envoyer({ type: 'appairer', code: code === '000000' ? '111111' : '000000' }); await attendreQue(() => mauvais.recus.length);
+      const bon = await client(ORI); bon.envoyer({ type: 'appairer', code: code }); await attendreQue(() => bon.recus.length);
+      const jeton = (bon.recus[0] || {}).jeton || '', gardeVu = garde ? Object.assign({}, garde) : null;
+      const reutilise = await client(ORI); reutilise.envoyer({ type: 'appairer', code: code }); await attendreQue(() => reutilise.recus.length);
+      /* une commande : elle arrive à l'extension, qui répond */
+      const enCours = lienNv.commande('lire', { max: 1000 });
+      await attendreQue(() => bon.recus.some(m => m.type === 'commande'));
+      const cmd = bon.recus.find(m => m.type === 'commande') || {};
+      bon.envoyer({ type: 'reponse', id: cmd.id, ok: true, resultat: { titre: 'Essai', champs: [] } });
+      const lu = await enCours.catch(e => ({ erreur: e.message }));
+      const refusees = await Promise.all([lienNv.commande('evaluer', { code: '1+1' }), lienNv.commande('aller', { url: 'javascript:alert(1)' }), lienNv.commande('aller', { url: 'https://moi:mdp@exemple.fr' }), lienNv.commande('remplir', { champs: Array.from({ length: 81 }, (_, i) => ({ i: i, etiquette: 'x', valeur: 'y' })) }), lienNv.commande('defiler', { sens: 'nulle part' })].map(p => p.then(() => 'acceptée', e => e.message)));
+      /* le même jeton depuis une autre extension : refusé ; depuis la sienne : la connexion d'avant cède sa place */
+      const autre = await client('chrome-extension://zzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzz'); autre.envoyer({ type: 'bonjour', jeton: jeton }); await attendreQue(() => autre.recus.length);
+      const retour = await client(ORI); retour.envoyer({ type: 'bonjour', jeton: jeton }); await attendreQue(() => retour.recus.length); await attendreQue(() => bon.ferme(), 1500);
+      const etatNv = lienNv.etat();
+      lienNv.oublier(); const oublie = garde;
+      [faux, mauvais, bon, reutilise, autre, retour].forEach(c => { try { c.fermer(); } catch (e) { } });
+      lienNv.arreter();
+      chk(!page.ouvert && !sans.ouvert && !hote.ouvert && (faux.recus[0] || {}).type === 'refus' && (mauvais.recus[0] || {}).type === 'refus' && /^[0-9a-f]{64}$/.test(jeton)
+        && !!gardeVu && gardeVu.origine === ORI && gardeVu.empreinte === Nv.empreinte(jeton) && !JSON.stringify(gardeVu).includes(jeton) && oublie === null && (reutilise.recus[0] || {}).type === 'refus',
+        'le lien avec le navigateur : une page web, une connexion sans origine ou vers un autre hôte ne s\'y relient pas ; un jeton inventé, un mauvais code et un code déjà servi sont refusés ; le bon code donne un jeton, dont seule l\'empreinte est gardée, avec l\'origine ; l\'oubli efface ce qui est gardé', { page: page.ouvert, sans: sans.ouvert, hote: hote.ouvert, faux: faux.recus, mauvais: mauvais.recus, reutilise: reutilise.recus, jeton: jeton.length });
+      chk(cmd.quoi === 'lire' && cmd.args && cmd.args.max === 1000 && lu && lu.titre === 'Essai' && refusees.every(x => x !== 'acceptée') && (autre.recus[0] || {}).type === 'refus' && (retour.recus[0] || {}).type === 'bienvenue' && bon.ferme() && etatNv.relie && etatNv.appaire,
+        'une commande va à l\'extension reliée et sa réponse revient ; une commande hors de la liste, une adresse javascript: ou avec identifiant, trop de champs, un sens inconnu sont refusés ici ; le jeton ne vaut que pour son extension, et la nouvelle connexion remplace l\'ancienne', { cmd, lu, refusees, autre: autre.recus, retour: retour.recus, etatNv });
+    }
+  }
   console.log('═══ LES MOTS DU TEMPS D\'UN RAPPEL (dans Node seul)');
   {
     /* le propriétaire, 12/11/2026 : « rappel qui ne fonctionne pas encore bien ». Avant, seuls « dans N minutes/heures »,
@@ -826,8 +879,10 @@ while True:
   /* le pilotage : sous Linux (un affichage virtuel, XTest) et sous Windows (SendInput), de vraies entrées ; sous macOS,
      elles sont notées (il faudrait autoriser l'accessibilité, ce que la CI ne peut pas) */
   const REEL = process.platform === 'linux' || process.platform === 'win32';
+  /* le port où Blue attend l'extension du navigateur, en essai */
+  const PORT_NAV = (+process.env.BLUE_PORT || 8095) + 9;
   /* l'heure revue toutes les 3 s en essai (30 s sinon) */
-  const app = await pw._electron.launch({ executablePath: electron, args: ['--no-sandbox', path.join(__dirname, '..', 'bureau')], env: Object.assign({}, process.env, { BLUE_BUREAU_DONNEES: donnees, BLUE_BUREAU_RACINES: docs, BLUE_BUREAU_BUREAU: path.join(tmp, 'Bureau'), BLUE_BUREAU_ESSAI: '1', BLUE_BUREAU_PILOTE: REEL ? 'reel' : '', BLUE_BUREAU_HORLOGE: '3000', BLUE_BUREAU_MICROSOFT: 'http://127.0.0.1:' + fauxMicrosoft.address().port, BLUE_PILOTE_CLE: '', BLUE_IA_CLE: '', BLUE_IA_URL: '', BLUE_IA_MODELES: '', BLUE_IA_SERVICE: '', BLUE_IA_REGION: '', BLUE_IA_PROFIL: '', AWS_BEARER_TOKEN_BEDROCK: '', AWS_ACCESS_KEY_ID: '', AWS_SECRET_ACCESS_KEY: '', AWS_SESSION_TOKEN: '', AWS_PROFILE: '', AWS_REGION: '', AWS_DEFAULT_REGION: '', AWS_WEB_IDENTITY_TOKEN_FILE: '', AWS_CONTAINER_CREDENTIALS_RELATIVE_URI: '', AWS_CONTAINER_CREDENTIALS_FULL_URI: '', HOME: tmp, USERPROFILE: tmp }) });
+  const app = await pw._electron.launch({ executablePath: electron, args: ['--no-sandbox', path.join(__dirname, '..', 'bureau')], env: Object.assign({}, process.env, { BLUE_BUREAU_DONNEES: donnees, BLUE_BUREAU_RACINES: docs, BLUE_BUREAU_BUREAU: path.join(tmp, 'Bureau'), BLUE_BUREAU_ESSAI: '1', BLUE_BUREAU_NAVIGATEUR_PORT: String(PORT_NAV), BLUE_BUREAU_PILOTE: REEL ? 'reel' : '', BLUE_BUREAU_HORLOGE: '3000', BLUE_BUREAU_MICROSOFT: 'http://127.0.0.1:' + fauxMicrosoft.address().port, BLUE_PILOTE_CLE: '', BLUE_IA_CLE: '', BLUE_IA_URL: '', BLUE_IA_MODELES: '', BLUE_IA_SERVICE: '', BLUE_IA_REGION: '', BLUE_IA_PROFIL: '', AWS_BEARER_TOKEN_BEDROCK: '', AWS_ACCESS_KEY_ID: '', AWS_SECRET_ACCESS_KEY: '', AWS_SESSION_TOKEN: '', AWS_PROFILE: '', AWS_REGION: '', AWS_DEFAULT_REGION: '', AWS_WEB_IDENTITY_TOKEN_FILE: '', AWS_CONTAINER_CREDENTIALS_RELATIVE_URI: '', AWS_CONTAINER_CREDENTIALS_FULL_URI: '', HOME: tmp, USERPROFILE: tmp }) });
   const errs = [];
   try {
     const page = await app.firstWindow();
@@ -1562,7 +1617,7 @@ while True:
       const jamaisSF = ['Excel', 'Paint', 'Bloc-notes', 'Outlook', 'Firefox', 'LibreOffice', 'Éditeur de texte', 'nouveau fichier texte', 'ajouter une ligne', 'renommer un fichier', 'un ou plusieurs fichiers', 'en voyant l\'écran', 'de la personne', 'J\'ouvre vos applications et vos sites'];
       /* une chose par ligne (le propriétaire, 14/11/2026 : en une phrase de 2 000 caractères, la liste ne se lisait pas) */
       chk(/^Voici ce que je sais faire ici :\n• /.test(sf.texte) && sf.texte.split('\n').filter(l => /^• /.test(l)).length > 20 && titresSF.every(t => sf.texte.includes(t)) && !jamaisSF.some(t => sf.texte.includes(t))
-        && /\nÀ régler sur ce poste :\n• piloter vos applications à votre place avec Claude, une tâche à la fois, après votre accord \(posez la clé de Claude dans le fichier \.blue\/pilote\.cle de votre dossier personnel, ou dans la variable BLUE_PILOTE_CLE\)\nChoisissez un exemple/.test(sf.texte)
+        && /\nÀ régler sur ce poste :\n(?:• dans votre navigateur \(Chrome, Edge\)[^\n]*\(installez l'extension « Blue pour le navigateur », puis dites « relie mon navigateur »\)\n)• piloter vos applications à votre place avec Claude, une tâche à la fois, après votre accord \(posez la clé de Claude dans le fichier \.blue\/pilote\.cle de votre dossier personnel, ou dans la variable BLUE_PILOTE_CLE\)\nChoisissez un exemple/.test(sf.texte)
         && sf.exemples.join(' | ') === 'Chercher dans mes fichiers | Ma journée | Préparer ma prochaine réunion | Planifier une réunion Teams | Un Word depuis un fichier | Envoyer un fichier par courriel'
         && !!sf.route && sf.route.route === 'local' && sf.route.prive === true
         && /\(posez la clé de Claude [^)]*, et l'adresse du service, à la ligne « pilote » des réglages, doit être en https, ou en http sur cet ordinateur\)/.test(sfAdresse.texte)
@@ -2598,6 +2653,88 @@ while True:
         && recus.length === avantIA,
         'ses mots exacts : l\'heure et le jour, sur le poste ; « as tu accès à mon ordinateur? » : ce qu\'il lit et ne lit pas ; une réunion avec une personne sans adresse le dit sur sa carte (aussi tapée en minuscules, après une adresse), et « Ouvrir » dit « Ouvert. », pas « Enregistré. » ; « ferme teams », « ajoute divine dans le formulaire » : ce qu\'il ne fait pas lui-même, et comment faire, le nom avec sa majuscule ; rien ne part vers l\'IA',
         { heure, acces: acces.slice(0, 160), carteDivine: carteDivine.slice(0, 300), ouvert, ferme, remplir, carteZoe: carteZoe.slice(0, 300) });
+    }
+
+    console.log('═══ BLUE DANS LE NAVIGATEUR (L\'EXTENSION, UN VRAI CHROMIUM)');
+    {
+      /* le propriétaire, 14/11/2026 : « si blue peut aussi remplir de formulaire ce serait bien, naviguer sur internet
+         depuis mon navigateur, scroller ». L'extension (navigateur/) chargée dans un vrai Chromium, appairée par le code
+         que Blue montre ; puis, dans l'onglet actif, une page de formulaire : ses coordonnées gardées sur le poste, le
+         formulaire rempli après une carte (jamais le mot de passe, dont la valeur ne vient jamais à Blue), « Annuler »,
+         un champ nommé, défiler, cliquer, lire la page, aller ailleurs et revenir ; rien ne part vers l'IA */
+      const avantNv = recus.length, extNv = path.join(__dirname, '..', 'navigateur');
+      const pagesNv = http.createServer((rq, rs) => {
+        const corps = rq.url.startsWith('/deux') ? '<!doctype html><title>Deuxième page</title><h1>Deux</h1><p>Une autre page.</p>'
+          : '<!doctype html><meta charset="utf-8"><title>Inscription à l\'atelier</title><h1>Inscription</h1><h2>Vos coordonnées</h2>'
+          + '<form onsubmit="event.preventDefault(); window.envoye = 1"><label for="p">Prénom</label><input id="p" name="prenom" autocomplete="given-name">'
+          + '<label for="n">Nom</label><input id="n" name="nom" autocomplete="family-name"><label for="c">Adresse e-mail</label><input id="c" name="email" type="email">'
+          + '<label for="t">Téléphone</label><input id="t" name="tel" type="tel"><label for="v">Ville</label><input id="v" name="ville">'
+          + '<label for="u">Nom d\'utilisateur</label><input id="u" name="login"><label for="m">Mot de passe</label><input id="m" name="motdepasse" type="password" value="Secret-1234">'
+          + '<label for="x">Message</label><textarea id="x" name="message"></textarea><button type="button" onclick="window.clique = (window.clique || 0) + 1">Suivant</button><button type="submit">Envoyer</button></form>'
+          + '<div style="height:3000px"></div><p>Fin de la page.</p>';
+        rs.writeHead(200, { 'Content-Type': 'text/html; charset=utf-8' }); rs.end(corps);
+      });
+      await new Promise(ok => pagesNv.listen(0, '127.0.0.1', ok));
+      const urlNv = 'http://127.0.0.1:' + pagesNv.address().port + '/';
+      let ctxNv = null;
+      try {
+        /* sans navigateur relié : il le dit ; une adresse s'ouvre par le système */
+        r = await dire('Descends'); const sansLien = r;
+        r = await dire('Va sur exemple.fr'); const parSysteme = (await app.evaluate(() => (global.blueEtat.navigateur || {}).systeme || [])).slice();
+        ctxNv = await pw.chromium.launchPersistentContext(fs.mkdtempSync(path.join(os.tmpdir(), 'blue-chromium-')), { headless: false, args: ['--disable-extensions-except=' + extNv, '--load-extension=' + extNv, '--no-first-run'] });
+        ctxNv.setDefaultTimeout(10000);
+        let sw = ctxNv.serviceWorkers()[0]; if (!sw) sw = await ctxNv.waitForEvent('serviceworker', { timeout: 15000 });
+        const idNv = new URL(sw.url()).host;
+        /* « relie mon navigateur » : une carte, puis le code, entré dans la fenêtre de l'extension */
+        r = await dire('Relie mon navigateur'); const carteRelier = r;
+        r = await confirmer(); const codeNv = ((/Le code : (\d{3}) (\d{3})/.exec(r) || []).slice(1).join(''));
+        const fenetre = await ctxNv.newPage(); await fenetre.goto('chrome-extension://' + idNv + '/appairage.html');
+        await fenetre.evaluate(() => { const d = document.querySelector('details'); if (d) d.open = true; });
+        await fenetre.fill('#port', String(PORT_NAV)); await fenetre.fill('#code', codeNv); await fenetre.click('#relier');
+        const relie = await page.waitForFunction(() => window.bureau.navigateur.etat().then(e => e.relie), null, { timeout: 10000, polling: 200 }).then(() => true, () => false);
+        const dit = await fenetre.waitForFunction(() => /Relié à Blue/.test(document.getElementById('etat').textContent), null, { timeout: 5000 }).then(() => true, () => false);
+        await fenetre.close();
+        const formNv = await ctxNv.newPage(); await formNv.goto(urlNv); await formNv.bringToFront();
+        /* ses coordonnées, sur le poste ; puis le formulaire, rempli après une carte */
+        r = await dire('Mes coordonnées : prénom Awa, nom Koffi, courriel awa@exemple.fr, téléphone 0612345678, ville Lomé'); await confirmer();
+        const profilNv = JSON.parse(fs.readFileSync(path.join(donnees, 'profil.json'), 'utf8'));
+        r = await dire('Remplis ce formulaire avec mes coordonnées'); const carteRemplir = r;
+        const lignesRemplir = await page.evaluate(() => [...([...document.querySelectorAll('#blueIle .blue-carte')].pop() || document).querySelectorAll('.blue-coche')].map(x => x.textContent));
+        const finRemplir = await confirmer();
+        const valeurs = () => formNv.evaluate(() => ['p', 'n', 'c', 't', 'v', 'u', 'm', 'x'].map(i => document.getElementById(i).value));
+        await formNv.waitForFunction(() => document.getElementById('p').value === 'Awa', null, { timeout: 5000 }).catch(() => {});
+        const remplies = await valeurs();
+        const annule = await cliquerAnnuler();
+        await formNv.waitForFunction(() => document.getElementById('p').value === '', null, { timeout: 5000 }).catch(() => {});
+        const defaites = await valeurs();
+        /* un champ nommé ; un mot de passe, jamais */
+        r = await dire('Mets Bonjour à tous dans le champ Message'); await confirmer();
+        await formNv.waitForFunction(() => document.getElementById('x').value === 'Bonjour à tous', null, { timeout: 5000 }).catch(() => {});
+        const message = (await valeurs())[7];
+        r = await dire('Mets 0000 dans le champ Mot de passe'); const pasDeSecret = r;
+        /* défiler, cliquer, lire, aller et revenir */
+        r = await dire('Descends'); await formNv.waitForFunction(() => scrollY > 100, null, { timeout: 5000 }).catch(() => {}); const bas = await formNv.evaluate(() => scrollY);
+        r = await dire('Tout en haut'); await formNv.waitForFunction(() => scrollY < 5, null, { timeout: 5000 }).catch(() => {}); const haut = await formNv.evaluate(() => scrollY);
+        r = await dire('Clique sur Suivant'); const carteClic = r; await confirmer();
+        const clique = await formNv.evaluate(() => window.clique || 0);
+        r = await dire('Que dit cette page ?'); const lue = r;
+        r = await dire('Quels champs a ce formulaire ?'); const champsDits = r;
+        r = await dire('Va sur ' + urlNv + 'deux.html'); await formNv.waitForURL(/deux\.html/, { timeout: 5000 }).catch(() => {}); const ailleurs = formNv.url();
+        r = await dire('Page précédente'); await formNv.waitForURL(u => !/deux\.html/.test(String(u)), { timeout: 5000 }).catch(() => {}); const revenu = formNv.url();
+        const recusNv = await app.evaluate(() => ((global.blueEtat.navigateur || {}).recus || []).join('\n'));
+        chk(/navigateur n'est relié|aucun navigateur/i.test(sansLien) && parSysteme.includes('https://exemple.fr/') && /Je relie votre navigateur/.test(carteRelier) && /^\d{6}$/.test(codeNv) && relie && dit,
+          'sans navigateur relié, il le dit, et une adresse s\'ouvre par le système ; « relie mon navigateur » : une carte, puis un code de 6 chiffres que la fenêtre de l\'extension accepte, et le navigateur est relié', { sansLien: sansLien.slice(0, 160), parSysteme, carteRelier: carteRelier.slice(0, 120), codeNv, relie, dit });
+        chk(profilNv.prenom === 'Awa' && profilNv.ville === 'Lomé' && lignesRemplir.length === 5 && !lignesRemplir.some(l => /Mot de passe|utilisateur/.test(l)) && /Je remplis ces 5 champs/.test(carteRemplir) && /Je n'envoie pas le formulaire/.test(carteRemplir)
+          && /^C'est fait : 5 champs remplis/.test(finRemplir) && remplies.join('|') === 'Awa|Koffi|awa@exemple.fr|0612345678|Lomé||Secret-1234|' && /Annuler/.test(annule || '') && defaites.join('|') === '||||||Secret-1234|'
+          && !recusNv.includes('Secret-1234'),
+          'ses coordonnées gardées sur le poste ; « remplis ce formulaire avec mes coordonnées » : une carte des cinq champs (ni le mot de passe, ni le nom d\'utilisateur), puis la page remplie, son mot de passe intact et jamais lu par Blue ; « Annuler » rend les champs d\'avant', { profilNv, lignesRemplir, finRemplir, remplies, annule, defaites, secretLu: recusNv.includes('Secret-1234') });
+        chk(message === 'Bonjour à tous' && /mot de passe/.test(pasDeSecret) && /tapez-le vous-même/.test(pasDeSecret) && bas > 100 && haut < 5 && /Je clique sur « Suivant » \?/.test(carteClic) && clique === 1
+          && /Inscription à l'atelier/.test(lue) && /Vos coordonnées/.test(lue) && /Prénom/.test(champsDits) && /Mot de passe \(un secret/.test(champsDits) && /deux\.html$/.test(ailleurs) && !/deux\.html/.test(revenu) && recus.length === avantNv,
+          'un champ nommé se remplit (après sa carte), un mot de passe jamais ; « descends » et « tout en haut » font défiler ; « clique sur Suivant » : une carte, puis le clic ; « que dit cette page ? » et « quels champs a ce formulaire ? » se lisent sur le poste ; « va sur … » et « page précédente » ; rien ne part vers l\'IA',
+          { message, pasDeSecret: pasDeSecret.slice(0, 120), bas, haut, carteClic: carteClic.slice(0, 80), clique, lue: lue.slice(0, 160), champsDits: champsDits.slice(0, 300), ailleurs, revenu, envois: recus.length - avantNv });
+      } catch (e) { chk(false, 'Blue dans le navigateur : ' + String(e && e.message || e).slice(0, 300)); }
+      if (ctxNv) await ctxNv.close().catch(() => {});
+      pagesNv.close();
     }
 
     console.log('═══ SES RÉGLAGES, CHANGÉS DEPUIS BLUE');

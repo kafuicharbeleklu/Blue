@@ -53,6 +53,10 @@ contextBridge.exposeInMainWorld('bureau', {
   dossierBureau: { permettre: () => appel('bureau:permettre') },
   /* ses réglages changés depuis Blue (après sa carte) : une liste fermée, que le processus principal valide */
   reglages: { lire: () => appel('reglages:lire'), changer: (cle, valeur) => appel('reglages:changer', cle, valeur) },
+  /* le navigateur relié par l'extension « Blue pour le navigateur » : l'état, l'appairage (un code), une commande d'une
+     liste fermée (le processus principal la valide), une adresse ; et ses coordonnées, pour remplir un formulaire */
+  navigateur: { etat: () => appel('navigateur:etat'), appairer: () => appel('navigateur:appairer'), oublier: () => appel('navigateur:oublier'), commande: (quoi, args) => appel('navigateur:commande', quoi, args), dossier: () => appel('navigateur:dossier'), ouvrir: (url, nouvel) => appel('navigateur:ouvrir', url, !!nouvel) },
+  profil: { lire: () => appel('profil:lire'), ecrire: o => appel('profil:ecrire', o) },
   /* le pilotage (Claude voit l'écran et agit) : la page lance une tâche après sa carte, l'arrête, répond à un accord ;
      la clé et les captures restent dans le processus principal */
   pilote: { etat: () => appel('pilote:etat'), lancer: tache => appel('pilote:lancer', tache), arreter: () => appel('pilote:arreter'), accorder: (id, oui) => appel('pilote:accorder', id, !!oui) },

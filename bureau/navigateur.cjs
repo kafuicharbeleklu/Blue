@@ -1,0 +1,166 @@
+/* Le lien entre Blue (le bureau) et son extension « Blue pour le navigateur » (dossier navigateur/), sur ce poste.
+
+   Un module pur, sans Electron ni dépendance, que main.cjs utilise et que la vérification essaie seul.
+
+   - Blue écoute sur 127.0.0.1 seulement (un port, 47811 par défaut), un WebSocket au chemin /navigateur. Seule une
+     extension s'y relie : son origine est celle d'une extension (chrome-extension://…, extension://…), qu'une page web
+     ne peut pas imiter, et l'hôte demandé est 127.0.0.1 ou localhost.
+   - L'appairage, une fois : Blue montre un code de 6 chiffres (5 minutes, 5 essais), que la personne entre dans la
+     fenêtre de l'extension ; Blue lui rend un jeton (32 octets au hasard) dont il ne garde que l'empreinte (SHA-256),
+     avec l'origine de l'extension (`garder`). Ensuite l'extension se présente par ce jeton, depuis la même origine ;
+     une seule extension à la fois.
+   - Blue lui demande des commandes d'une liste fermée, chacune validée ici (`valider`) : lire la page de l'onglet
+     actif, remplir des champs, cliquer un bouton, faire défiler, ouvrir une adresse, revenir, avancer, recharger.
+     Une réponse attend 10 s au plus. Ce que l'extension lit vient ici, sur le poste, et nulle part ailleurs. */
+'use strict';
+const http = require('http');
+const crypto = require('crypto');
+
+const PORT_DEFAUT = 47811, MAX_TRAME = 4 * 1024 * 1024, DUREE_CODE = 5 * 60 * 1000, ESSAIS_CODE = 5, DELAI = 10000;
+const ORIGINE = /^(?:chrome-extension|extension|moz-extension):\/\/[a-z0-9-]{8,64}\/?$/i;
+const empreinte = j => crypto.createHash('sha256').update(String(j)).digest('hex');
+const egal = (a, b) => { const x = Buffer.from(String(a)), y = Buffer.from(String(b)); return x.length === y.length && crypto.timingSafeEqual(x, y); };
+
+/* les commandes permises, et la forme de leurs arguments */
+const SENS = new Set(['bas', 'haut', 'debut', 'fin']);
+function valider(quoi, a) {
+  a = a && typeof a === 'object' ? a : {};
+  const txt = (v, n) => typeof v === 'string' && v.length <= n;
+  switch (quoi) {
+    case 'onglet': case 'precedent': case 'suivant': case 'recharger': return {};
+    case 'lire': return { max: Number.isInteger(a.max) ? Math.max(500, Math.min(20000, a.max)) : 8000 };
+    case 'defiler': if (!SENS.has(a.sens)) throw new Error('un sens : bas, haut, début ou fin'); return { sens: a.sens };
+    case 'aller': {
+      const u = String(a.url || ''); let x = null; try { x = new URL(u); } catch (e) { }
+      if (!x || !/^https?:$/.test(x.protocol) || u.length > 2000 || x.username || x.password) throw new Error('une adresse http:// ou https://, sans identifiant');
+      return { url: x.href, nouvel: a.nouvel === true };
+    }
+    case 'cliquer': if (!Number.isInteger(a.i) || a.i < 0 || a.i > 500 || !txt(a.texte, 80)) throw new Error('quel bouton ?'); return { i: a.i, texte: a.texte };
+    case 'remplir': {
+      if (!Array.isArray(a.champs) || !a.champs.length || a.champs.length > 80) throw new Error('quels champs ?');
+      return { champs: a.champs.map(c => { if (!c || !Number.isInteger(c.i) || c.i < 0 || c.i > 500 || !txt(c.etiquette, 80) || typeof c.valeur !== 'string' || c.valeur.length > 4000) throw new Error('un champ mal formé'); return { i: c.i, etiquette: c.etiquette, valeur: c.valeur }; }) };
+    }
+  }
+  throw new Error('commande inconnue');
+}
+
+/* les trames WebSocket (RFC 6455) : du client, masquées ; vers lui, non masquées ; les fragments rassemblés */
+function trame(op, donnees) {
+  const d = Buffer.isBuffer(donnees) ? donnees : Buffer.from(String(donnees), 'utf8'), n = d.length; let h;
+  if (n < 126) h = Buffer.from([0x80 | op, n]);
+  else if (n < 65536) { h = Buffer.alloc(4); h[0] = 0x80 | op; h[1] = 126; h.writeUInt16BE(n, 2); }
+  else { h = Buffer.alloc(10); h[0] = 0x80 | op; h[1] = 127; h.writeBigUInt64BE(BigInt(n), 2); }
+  return Buffer.concat([h, d]);
+}
+function lireTrame(b) {
+  if (b.length < 2) return null;
+  const fin = !!(b[0] & 0x80), op = b[0] & 0x0f, masque = !!(b[1] & 0x80); let n = b[1] & 0x7f, p = 2;
+  if (n === 126) { if (b.length < 4) return null; n = b.readUInt16BE(2); p = 4; }
+  else if (n === 127) { if (b.length < 10) return null; const g = b.readBigUInt64BE(2); if (g > BigInt(MAX_TRAME)) return { mauvaise: true }; n = Number(g); p = 10; }
+  if (!masque || n > MAX_TRAME) return { mauvaise: true };
+  if (b.length < p + 4 + n) return null;
+  const m = b.subarray(p, p + 4), d = Buffer.alloc(n);
+  for (let i = 0; i < n; i++) d[i] = b[p + 4 + i] ^ m[i & 3];
+  return { fin: fin, op: op, donnees: d, taille: p + 4 + n };
+}
+
+/* `lire()` rend ce qui est gardé ({ origine, empreinte } ou null) ; `garder(o)` l'écrit (null : l'oublie) */
+function lien(o) {
+  o = o || {};
+  const port = Number.isInteger(o.port) && o.port > 1023 && o.port < 65536 ? o.port : PORT_DEFAUT;
+  let serveur = null, ecoute = null, client = null, code = null, n = 0;
+  const attentes = new Map(), recus = [];
+  const garde = () => { try { const g = o.lire ? o.lire() : null; return g && typeof g.empreinte === 'string' && typeof g.origine === 'string' ? g : null; } catch (e) { return null; } };
+  const envoyer = (c, obj) => { try { c.socket.write(trame(1, JSON.stringify(obj))); } catch (e) { } };
+  const fermer = (c, raison) => { if (raison) envoyer(c, { type: 'refus', raison: raison }); try { c.socket.write(trame(8, Buffer.alloc(0))); c.socket.end(); } catch (e) { } setTimeout(() => { try { c.socket.destroy(); } catch (e) { } }, 300); };
+  const lacher = raison => { for (const [id, a] of attentes) { clearTimeout(a.t); a.ko(new Error(raison)); attentes.delete(id); } };
+
+  function message(c, m) {
+    if (o.essai) { recus.push(JSON.stringify(m).slice(0, 40000)); if (recus.length > 80) recus.shift(); }
+    if (!m || typeof m !== 'object') return;
+    if (m.type === 'appairer') {
+      const ok = code && Date.now() < code.fin && typeof m.code === 'string' && egal(m.code, code.valeur);
+      if (!ok) { if (code && ++code.essais >= ESSAIS_CODE) code = null; return fermer(c, code ? 'Ce code ne va pas : vérifiez les 6 chiffres que Blue montre.' : 'Demandez un nouveau code à Blue : « relie mon navigateur ».'); }
+      code = null;
+      const jeton = crypto.randomBytes(32).toString('hex');
+      if (o.garder) o.garder({ origine: c.origine, empreinte: empreinte(jeton), depuis: Date.now() });
+      c.ok = true; if (client && client !== c) fermer(client); client = c;
+      envoyer(c, { type: 'appaire', jeton: jeton });
+      return;
+    }
+    if (m.type === 'bonjour') {
+      const g = garde();
+      if (!g || typeof m.jeton !== 'string' || g.origine !== c.origine || !egal(empreinte(m.jeton), g.empreinte)) return fermer(c, 'Ce navigateur n\'est plus relié à Blue : demandez-lui un nouveau code (« relie mon navigateur »).');
+      c.ok = true; if (client && client !== c) fermer(client); client = c;
+      envoyer(c, { type: 'bienvenue' });
+      return;
+    }
+    if (!c.ok) return fermer(c, 'non relié');
+    if (m.type === 'reponse' && typeof m.id === 'string' && attentes.has(m.id)) {
+      const a = attentes.get(m.id); attentes.delete(m.id); clearTimeout(a.t);
+      if (m.ok) a.ok(m.resultat); else a.ko(new Error(String(m.erreur || 'le navigateur n\'a pas pu le faire').slice(0, 300)));
+    }
+  }
+
+  function brancher(req, socket) {
+    const origine = String(req.headers.origin || ''), hote = String(req.headers.host || ''), cle = req.headers['sec-websocket-key'];
+    if (req.url !== '/navigateur' || !ORIGINE.test(origine) || !/^(?:127\.0\.0\.1|localhost):\d+$/.test(hote) || !cle || String(req.headers.upgrade || '').toLowerCase() !== 'websocket') { socket.destroy(); return; }
+    const accepte = crypto.createHash('sha1').update(cle + '258EAFA5-E914-47DA-95CA-C5AB0DC85B11').digest('base64');
+    socket.write('HTTP/1.1 101 Switching Protocols\r\nUpgrade: websocket\r\nConnection: Upgrade\r\nSec-WebSocket-Accept: ' + accepte + '\r\n\r\n');
+    const c = { origine: origine.replace(/\/$/, ''), socket: socket, ok: false };
+    let tampon = Buffer.alloc(0), morceaux = null;
+    /* présenté dans les 10 s, ou fermé */
+    const presente = setTimeout(() => { if (!c.ok) fermer(c); }, 10000);
+    socket.on('data', d => {
+      tampon = Buffer.concat([tampon, d]);
+      if (tampon.length > MAX_TRAME + 16) { socket.destroy(); return; }
+      for (;;) {
+        const t = lireTrame(tampon); if (!t) break;
+        if (t.mauvaise) { socket.destroy(); return; }
+        tampon = tampon.subarray(t.taille);
+        if (t.op === 8) { fermer(c); return; }
+        if (t.op === 9) { try { socket.write(trame(10, t.donnees)); } catch (e) { } continue; }
+        if (t.op === 10) continue;
+        if (t.op === 1 || t.op === 0) {
+          morceaux = t.op === 1 ? [t.donnees] : morceaux ? morceaux.concat([t.donnees]) : null;
+          if (!morceaux) { socket.destroy(); return; }
+          if (!t.fin) continue;
+          const texte = Buffer.concat(morceaux).toString('utf8'); morceaux = null;
+          let m = null; try { m = JSON.parse(texte); } catch (e) { continue; }
+          message(c, m);
+        }
+      }
+    });
+    socket.on('close', () => { clearTimeout(presente); if (client === c) { client = null; lacher('le navigateur s\'est déconnecté'); } });
+    socket.on('error', () => { });
+  }
+
+  return {
+    port: port,
+    /* écouter (une fois) ; rend une promesse, rejetée si le port est pris */
+    demarrer() {
+      if (ecoute) return ecoute;
+      serveur = http.createServer((req, res) => { res.writeHead(404); res.end(); });
+      serveur.on('upgrade', brancher);
+      ecoute = new Promise((ok, ko) => { serveur.once('error', e => { ecoute = null; ko(new Error(e && e.code === 'EADDRINUSE' ? 'le port ' + port + ' est déjà pris sur cet ordinateur' : String(e && e.message || e))); }); serveur.listen(port, '127.0.0.1', () => ok(port)); });
+      return ecoute;
+    },
+    arreter() { lacher('Blue s\'arrête'); if (client) fermer(client); client = null; if (serveur) serveur.close(); serveur = null; ecoute = null; },
+    etat() { return { relie: !!(client && client.ok), appaire: !!garde(), ecoute: !!ecoute, port: port }; },
+    appairer() { code = { valeur: String(crypto.randomInt(0, 1000000)).padStart(6, '0'), fin: Date.now() + DUREE_CODE, essais: 0 }; return { code: code.valeur, fin: code.fin }; },
+    oublier() { if (o.garder) o.garder(null); code = null; if (client) fermer(client, 'Blue a oublié ce navigateur.'); client = null; lacher('le navigateur a été oublié'); },
+    commande(quoi, args, ms) {
+      let a; try { a = valider(quoi, args); } catch (e) { return Promise.reject(e); }
+      if (!client || !client.ok) return Promise.reject(new Error(garde() ? 'le navigateur n\'est pas relié en ce moment : ouvrez-le (l\'extension « Blue pour le navigateur » se relie seule)' : 'aucun navigateur n\'est relié : installez l\'extension « Blue pour le navigateur », puis dites « relie mon navigateur »'));
+      const id = 'c' + (++n), c = client;
+      return new Promise((ok, ko) => {
+        const t = setTimeout(() => { attentes.delete(id); ko(new Error('le navigateur n\'a pas répondu à temps')); }, ms || DELAI);
+        attentes.set(id, { ok: ok, ko: ko, t: t });
+        envoyer(c, { type: 'commande', id: id, quoi: quoi, args: a });
+      });
+    },
+    recus: recus
+  };
+}
+
+module.exports = { lien: lien, valider: valider, trame: trame, lireTrame: lireTrame, PORT_DEFAUT: PORT_DEFAUT, empreinte: empreinte };

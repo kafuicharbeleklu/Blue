@@ -40,6 +40,7 @@
       "tableur.cjs",
       "pdf.cjs",
       "modeles.cjs",
+      "navigateur.cjs",
       "!node_modules/pdf-lib/{dist,es,src,ts3.4}/**",
       "package.json"
     ],
@@ -62,6 +63,15 @@
       {
         "from": "../relais.cjs",
         "to": "relais.cjs"
+      },
+      {
+        "from": "../navigateur",
+        "to": "navigateur",
+        "filter": [
+          "manifest.json",
+          "*.js",
+          "*.html"
+        ]
       }
     ],
     "icon": "../assets/corps.png",

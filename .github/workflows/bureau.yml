@@ -12,6 +12,7 @@ on:
     tags: ['bureau-v*']
     paths:
       - 'bureau/**'
+      - 'navigateur/**'
       - 'src/**'
       - 'assets/**'
       - 'relais.cjs'
@@ -27,6 +28,7 @@ on:
     types: [opened, synchronize, reopened, labeled]
     paths:
       - 'bureau/**'
+      - 'navigateur/**'
       - 'src/**'
       - 'assets/**'
       - 'relais.cjs'
@@ -84,6 +86,8 @@ jobs:
       - run: npm ci
       - run: npm ci
         working-directory: bureau
+      # un vrai Chromium, où la vérification charge l'extension « Blue pour le navigateur » (navigateur/)
+      - run: npx playwright install --with-deps chromium
       - if: runner.os == 'Linux'
         run: xvfb-run -a npm run verif:bureau
       - if: runner.os != 'Linux'

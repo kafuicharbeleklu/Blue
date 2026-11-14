@@ -797,6 +797,86 @@
       "outil:applications"
     ],
     [
+      "navigateur",
+      "Relie mon navigateur",
+      "outil:navigateur"
+    ],
+    [
+      "navigateur",
+      "Remplis ce formulaire avec mes coordonnées",
+      "outil:navigateur"
+    ],
+    [
+      "navigateur",
+      "Remplissez le formulaire : nom Dupont, prénom Paul",
+      "outil:navigateur"
+    ],
+    [
+      "navigateur",
+      "Mets Dupont dans le champ Nom",
+      "outil:navigateur"
+    ],
+    [
+      "navigateur",
+      "Descends",
+      "outil:navigateur"
+    ],
+    [
+      "navigateur",
+      "Fais défiler la page",
+      "outil:navigateur"
+    ],
+    [
+      "navigateur",
+      "Remonte tout en haut",
+      "outil:navigateur"
+    ],
+    [
+      "navigateur",
+      "Page précédente",
+      "outil:navigateur"
+    ],
+    [
+      "navigateur",
+      "Recharge la page",
+      "outil:navigateur"
+    ],
+    [
+      "navigateur",
+      "Va sur exemple.fr",
+      "outil:navigateur"
+    ],
+    [
+      "navigateur",
+      "Peux-tu ouvrir https://exemple.fr/contact ?",
+      "outil:navigateur"
+    ],
+    [
+      "navigateur",
+      "Que dit cette page ?",
+      "outil:navigateur"
+    ],
+    [
+      "navigateur",
+      "Quels champs a ce formulaire ?",
+      "outil:navigateur"
+    ],
+    [
+      "navigateur",
+      "Mes coordonnées : prénom Awa, nom Koffi, ville Lomé",
+      "outil:navigateur"
+    ],
+    [
+      "navigateur",
+      "Retiens que mon téléphone est 0612345678",
+      "outil:navigateur"
+    ],
+    [
+      "navigateur",
+      "Mes coordonnées",
+      "outil:navigateur"
+    ],
+    [
       "pilotage",
       "Prends la main et remplis le formulaire de congés",
       "outil:piloter"

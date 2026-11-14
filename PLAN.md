@@ -245,3 +245,14 @@ En attente du propriétaire :
 - **Signer les installateurs et la mise à jour automatique** : il faut ses certificats (Windows, Apple), payants.
 - **Microsoft 365, la suite** (les tâches To Do, la disponibilité des invités, les pièces jointes de plus de 3 Mo) : à essayer sur un vrai locataire, après l'inscription de l'application.
 - **Les minutes d'Actions** : la CI ne tourne pas tant que le compte n'en a plus (Settings, Billing and plans) ; créer les étiquettes `complet` et `macos`.
+
+### Les suggestions validées le 14/11/2026 au soir (« je valide », et le navigateur)
+
+- [x] **Un corpus pour le bureau** (`verif/corpus-bureau.json`, 190 phrases, `npm run corpus:bureau`, dans la CI du bureau) ; ce qu'il a trouvé est corrigé : le vouvoiement et les tournures polies n'atteignaient aucune règle (le cœur passe maintenant aux outils la demande au tutoiement, `versTu`), « liste mes documents », « mets … à la corbeille », « quel fichier parle du … », l'adresse d'une personne inconnue, une note juste après « je suis en réunion ».
+- [x] **Blue dans le navigateur** (« si blue peut aussi remplir de formulaire ce serait bien, naviguer sur internet depuis mon navigateur, scroller ») : l'extension « Blue pour le navigateur » (Chrome, Edge), reliée une fois par un code ; remplir un formulaire après une carte (jamais un mot de passe), cliquer, défiler, ouvrir une adresse, revenir, lire la page.
+- [ ] Les demandes en plusieurs étapes sur le bureau, une routine en une carte, « Lesquels ? ».
+- [ ] Les dossiers permis choisis depuis Blue, et un accueil au premier lancement.
+- [ ] Reprendre une tâche de pilotage, et « ce que j'ai fait ».
+- [ ] Un rapport à partir de pages données ; le bon écran ; un kit d'intégration.
+
+En attente du propriétaire : charger l'extension dans son navigateur (mode développeur, « Charger l'extension non empaquetée », le dossier `navigateur` à côté de Blue), puis « relie mon navigateur ».
