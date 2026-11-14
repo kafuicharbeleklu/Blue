@@ -862,6 +862,9 @@ while True:
       await page.fill('#blueQ', q); await page.press('#blueQ', 'Enter');
       await page.waitForFunction(n => document.querySelectorAll('#blueIle .blue-rep').length > n && !document.getElementById('blueQ').disabled, n, { timeout: 10000 }).catch(() => {});
       await attendre(700);
+      /* la réponse se lit une fois écrite : le champ revient dès qu'elle commence, et sous Windows, en CI (14/11/2026), une
+         phrase longue s'écrivait encore 0,7 s plus tard (le carnet de bord, lu à moitié) ; on attend qu'il ait fini, 15 s au plus */
+      await page.waitForFunction(() => !window.blue.ile.engine.parle && !document.getElementById('blueQ').disabled, null, { polling: 100, timeout: 15000 }).catch(() => {});
       return page.evaluate(() => ([...document.querySelectorAll('#blueIle .blue-rep')].pop() || {}).textContent || '');
     };
     /* la carte de la dernière réponse : ses boutons n'arrivent qu'une fois sa phrase écrite ; on les attend, puis on clique
