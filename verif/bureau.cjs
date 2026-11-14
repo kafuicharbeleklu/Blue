@@ -2427,6 +2427,27 @@ while True:
       ['a-essai.pdf', 'b-essai.pdf', 'a-essai (fusion).pdf', 'a-essai (pages 2 à 3).pdf', 'rapport-essai.docx', 'rapport-essai.pdf', cree].filter(Boolean).forEach(n => { try { fs.unlinkSync(f(n)); } catch (e) { } });
     }
 
+    console.log('═══ CE QU\'IL NE FAIT PAS LUI-MÊME, DIT SIMPLEMENT');
+    {
+      /* le propriétaire, 14/11/2026, à l'essai du bureau : « il est quelle heure ? », « as-tu accès à mon ordinateur ? »,
+         « ajoute divine dans le formulaire de reunion », « ferme teams » n'avaient pour réponse que « Je n'ai pas trouvé cela
+         dans ce que je sais », et « … réunion Teams demain à 15h avec Divine » n'invitait personne, sans le dire */
+      const avantIA = recus.length;
+      await page.evaluate(() => { window.blue.etats.pinned = true; window.blue.ouvrir(); }); await attendre(300);
+      await dire('Il est quelle heure ?'); const heure = await lireFin(/nous sommes le .+\./);
+      await dire('As-tu accès à mon ordinateur ?'); const acces = await lireFin(/./);
+      await dire('Planifie une réunion Teams demain à 15h avec Divine'); const carteDivine = await lireFin(/prochaine fois|Teams/);
+      await page.evaluate(() => { const b = [...document.querySelectorAll('#blueIle .blue-log > div:last-child .blue-carte button')].find(x => !x.hasAttribute('data-ok')); if (b) b.click(); }); await attendre(600);
+      await dire('Ferme Teams'); const ferme = await lireFin(/Teams/);
+      await dire('Ajoute Divine dans le formulaire de réunion'); const remplir = await lireFin(/Divine/);
+      chk(/^Il est \d{1,2} h \d\d, nous sommes le /.test(heure) && /je lis et modifie seulement les fichiers de Documents/.test(acces) && /Je ne vois votre écran que pendant une tâche/.test(acces)
+        && /Je n'ai pas l'adresse de Divine : ajoutez-la dans Teams, ou dites « retiens que Divine est … » pour la prochaine fois\./.test(carteDivine)
+        && /^Je ne ferme pas les applications moi-même : fermez Teams de votre côté\./.test(ferme) && /^Je ne remplis pas Teams moi-même une fois ouvert : ajoutez Divine dans la réunion\. Pour l'inviter d'office la prochaine fois, donnez-moi son adresse : « retiens que Divine est … »\./.test(remplir)
+        && recus.length === avantIA,
+        'l\'heure et le jour, sur le poste ; « as-tu accès à mon ordinateur ? » : ce qu\'il lit et ne lit pas ; une réunion avec une personne sans adresse le dit sur sa carte ; « ferme Teams », « ajoute Divine dans le formulaire » : ce qu\'il ne fait pas lui-même, et comment faire ; rien ne part vers l\'IA',
+        { heure, acces: acces.slice(0, 160), carteDivine: carteDivine.slice(0, 260), ferme, remplir });
+    }
+
     console.log('═══ OUVRIR');
     r = await dire('Ouvre la messagerie');
     const ouverts = await app.evaluate(() => global.blueEtat.ouverts);

@@ -14,7 +14,6 @@
   --blue-fond:#0A191D;--blue-survol:#16303A;--blue-ligne:#16303A;--blue-texte:#A9C0C4;--blue-texte-fort:#FFFFFF;
   --blue-accent:#1742C4;--blue-accent-survol:#12379E;--blue-sur-accent:#FFFFFF;--blue-electrique:#238BFF;--blue-ciel:#65DFFF;--blue-violet:#B9A1FF;--blue-or:#FFD32F;--blue-erreur:#B3261E;--blue-encre:#1A1917;
   --blue-police:"Inter",ui-sans-serif,system-ui,sans-serif;--blue-police-mono:"IBM Plex Mono",ui-monospace,SFMono-Regular,monospace;
-  --blue-studio-haut:#F8F8FA;--blue-studio-bas:#D8DADF;--blue-histo:rgba(28,28,32,.42);--blue-histo-texte:#fff;--blue-feuille:#FFFFFF;--blue-feuille-texte:#16161A;--blue-feuille-doux:#8E8E93;--blue-feuille-ligne:#ECECF0;--blue-tuile:#F1F1F4;--blue-tuile-survol:#E7E7EC;--blue-tuile-choisie:#E4F4FC;--blue-tuile-bord:#2FA9E1;--blue-rayon-feuille:18px;--blue-rayon-tuile:14px;
   --blue-t11:11px;--blue-t12:12px;--blue-t13:13px;--blue-t16:16px;
   --blue-rayon:4px;--blue-rayon-fin:2px;--blue-rayon-carte:8px;--blue-rond:999px;
   --blue-d50:50ms;--blue-d100:100ms;--blue-d150:150ms;--blue-d200:200ms;--blue-d300:300ms;--blue-d400:400ms;
@@ -76,7 +75,7 @@
   .blue-v{position:absolute;inset:0;opacity:0;transform:translateY(4px);transition:opacity var(--blue-d150);pointer-events:none}
   .blue-v.on{opacity:1;transform:none;transition:opacity var(--blue-d300) var(--blue-d150),transform var(--blue-d300) var(--blue-courbe-accent) var(--blue-d150);pointer-events:auto}
   .blue-card{position:absolute;left:12px;right:12px;top:0;bottom:10px;display:flex;flex-direction:column;justify-content:center;gap:4px;padding:0 18px 0 118px;border-radius:var(--blue-rayon-carte);background:var(--blue-survol);overflow:hidden}
-  .blue-card-ov{right:244px}
+  .blue-avec-pills .blue-card-ov{bottom:58px}
   .blue-vert::after,.blue-rose::after{content:'';position:absolute;inset:0;pointer-events:none;background:radial-gradient(280px 280px at 50% 130%,var(--blue-wash) 0%,transparent 70%)}
   .blue-vert{--blue-wash:color-mix(in srgb,var(--blue-accent) 32%,transparent)}
   .blue-rose{--blue-wash:color-mix(in srgb,var(--blue-erreur) 24%,transparent);padding-left:128px}
@@ -94,7 +93,33 @@
   .blue-sec:hover{background:color-mix(in srgb,var(--blue-texte-fort) 18%,var(--blue-fond))}
   /* la zone de saisie n'a pas de cadre de focus (le propriétaire, 17/10/2026) : le curseur qui clignote suffit */
   .blue-ile :is(.blue-btn,.blue-send,.blue-pill,.blue-go):focus-visible{outline:2px solid var(--blue-texte-fort);outline-offset:2px}
-  .blue-pills{position:absolute;right:12px;top:0;bottom:10px;width:220px;display:flex;flex-direction:column;justify-content:center;gap:4px;padding:8px 10px;border-radius:var(--blue-rayon-carte);background:var(--blue-survol)}
+  .blue-pills{position:absolute;left:12px;right:12px;bottom:10px;height:44px;display:flex;align-items:center;gap:6px;padding:0 6px;overflow-x:auto;scrollbar-width:none;border-radius:var(--blue-rayon-carte);background:var(--blue-survol)}
+  .blue-pills .blue-pill{flex:none;max-width:180px}
+  /* l'historique des discussions, comme chez Valkyie (14/11/2026) : sa liste, ses titres, son heure, « … » */
+  .blue-hist{position:absolute;inset:0 0 10px;display:flex;flex-direction:column;padding:0 12px 0 18px}
+  .blue-hist-tete{display:flex;align-items:center;justify-content:space-between;gap:12px;height:30px;flex:none;font-size:var(--blue-t12);color:var(--blue-texte)}
+  .blue-hist-tete .blue-neuf{margin:0}
+  .blue-hist-liste{flex:1 1 auto;min-height:0;overflow-y:auto;overscroll-behavior:contain;scrollbar-width:thin;scrollbar-color:var(--blue-defile) transparent}
+  .blue-hist-groupe{margin:8px 0 2px;font-size:var(--blue-t12);font-weight:500;color:var(--blue-texte)}
+  .blue-hist-ligne{display:flex;flex-wrap:wrap;align-items:center;gap:4px;border-bottom:1px solid color-mix(in srgb,var(--blue-texte) 12%,transparent)}
+  .blue-hist-item{flex:1 1 0;min-width:0;display:flex;align-items:center;gap:10px;min-height:39px;padding:8px 2px;border:0;background:transparent;color:var(--blue-texte-fort);font-family:inherit;text-align:left;cursor:pointer}
+  .blue-hist-item:hover{background:color-mix(in srgb,var(--blue-texte-fort) 4%,transparent)}
+  .blue-hist-item strong{flex:1;min-width:0;overflow:hidden;text-overflow:ellipsis;white-space:nowrap;font-size:var(--blue-t13);font-weight:400}
+  .blue-hist-item small{flex:none;font-size:var(--blue-t12);color:var(--blue-texte)}
+  .blue-hist-item[aria-current="true"] strong{font-weight:600}
+  .blue-hist-item:focus-visible{outline:2px solid var(--blue-texte-fort);outline-offset:-2px}
+  .blue-hist-actions{flex:0 0 100%;display:flex;gap:4px;padding:0 0 8px}
+  .blue-hist-actions .blue-neuf{margin:0;height:28px}
+  .blue-ile .blue-hist-rouge{color:#F89B95}
+  .blue-hist-nom{flex:1 1 100%;display:flex;align-items:center;gap:4px;min-height:39px}
+  .blue-hist-nom input{flex:1;min-width:0;height:28px;padding:0 8px;border:1px solid var(--blue-ligne);border-radius:var(--blue-rayon);background:var(--blue-survol);color:var(--blue-texte-fort);font-family:inherit;font-size:var(--blue-t13)}
+  .blue-hist-nom input:focus{outline:2px solid color-mix(in srgb,var(--blue-ciel) 60%,transparent);outline-offset:0}
+  .blue-hist-vide{margin:8px 0 12px;font-size:var(--blue-t13);color:var(--blue-texte)}
+  .blue-hist-sup{flex:none;margin-top:8px;padding:12px 14px;border-radius:var(--blue-rayon-carte);background:var(--blue-survol);color:var(--blue-texte-fort);font-size:var(--blue-t13)}
+  .blue-hist-sup p{margin:4px 0 0;color:var(--blue-texte)}
+  .blue-ile .blue-hist-oui{background:#C2423B}
+  .blue-ile .blue-hist-oui:hover{background:#A8362F}
+  .blue-pills .blue-pill span{overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
   .blue-pill{display:flex;align-items:center;gap:8px;height:32px;padding:0 10px;border:1px solid var(--blue-ligne);border-radius:var(--blue-rayon);background:var(--blue-fond);color:var(--blue-texte-fort);font-family:inherit;font-size:var(--blue-t11);font-weight:500;line-height:1;text-align:left;cursor:pointer;transition:transform var(--blue-d200) var(--blue-courbe-accent),border-color var(--blue-d150)}
   .blue-pill:hover{transform:scale(1.04);border-color:var(--blue-accent)}
   .blue-pill i{width:7px;height:7px;border-radius:var(--blue-rond);background:var(--blue-accent);flex:none}
@@ -141,39 +166,36 @@
   /* Personnaliser, à la manière de l'éditeur de Bitmoji (le propriétaire, 12/11/2026) : Blue sur un fond de studio gris
      clair, « revenir » et « refaire » en bas à gauche ; une feuille claire, des onglets à icônes soulignés, des vignettes
      grises aux coins doux, la choisie teintée et cerclée de bleu */
-  .blue-studio{position:absolute;left:12px;top:0;bottom:10px;width:220px;border-radius:var(--blue-rayon-feuille);background:radial-gradient(130% 95% at 50% 32%,var(--blue-studio-haut),var(--blue-studio-bas))}
-  .blue-histo{position:absolute;left:24px;bottom:22px;z-index:4;display:flex;gap:2px}
-  .blue-histo button{display:grid;place-items:center;width:38px;height:32px;padding:0;border:0;background:var(--blue-histo);color:var(--blue-histo-texte);cursor:pointer;transition:opacity var(--blue-d150)}
-  .blue-histo button:first-child{border-radius:16px 4px 4px 16px}.blue-histo button:last-child{border-radius:4px 16px 16px 4px}
-  .blue-histo button:disabled{opacity:.45;cursor:default}
-  .blue-histo svg{width:18px;height:18px}
-  .blue-regl{position:absolute;left:244px;right:12px;top:0;bottom:10px;display:flex;flex-direction:column;border-radius:var(--blue-rayon-feuille);background:var(--blue-feuille);color:var(--blue-feuille-texte);overflow:hidden}
-  .blue-onglets{flex:none;display:flex;height:48px;padding:0 8px;border-bottom:1px solid var(--blue-feuille-ligne)}
-  .blue-onglet{position:relative;flex:1 1 0;display:grid;place-items:center;padding:0;border:0;background:none;color:var(--blue-feuille-doux);cursor:pointer;transition:color var(--blue-d150)}
-  .blue-onglet svg{width:24px;height:24px}
-  .blue-onglet:hover{color:var(--blue-feuille-texte)}
-  .blue-onglet[aria-selected="true"]{color:var(--blue-feuille-texte)}
-  .blue-onglet[aria-selected="true"]::after{content:"";position:absolute;left:18%;right:18%;bottom:-1px;height:3px;border-radius:3px 3px 0 0;background:currentColor}
+  /* Personnaliser, « l'orbite » (14/11/2026) : l'île sombre prend la lueur de sa couleur ; ses choix tournent sur un
+     anneau autour de lui (leur place est posée par orbite() : left, top, taille, z-index, opacité) */
+  .blue-v[data-v="reglages"]{--blue-ambiance:35,139,255;background:radial-gradient(62% 46% at 50% 26%,rgba(var(--blue-ambiance),.26),transparent 72%)}
+  .blue-anneau{position:absolute;left:52px;top:156px;width:316px;height:76px;border:1px solid rgba(var(--blue-ambiance),.42);border-radius:50%;pointer-events:none;transition:border-color var(--blue-d400)}
+  .blue-orbite-nom{position:absolute;left:0;right:0;top:268px;z-index:12;font-size:var(--blue-t13);font-weight:600;line-height:18px;text-align:center;color:var(--blue-texte-fort);pointer-events:none}
+  .blue-histo{position:absolute;left:12px;top:6px;z-index:14;display:flex;gap:2px}
+  .blue-histo button{display:grid;place-items:center;width:34px;height:28px;padding:0;border:0;background:var(--blue-survol);color:var(--blue-texte-fort);cursor:pointer;transition:opacity var(--blue-d150)}
+  .blue-histo button:first-child{border-radius:14px 4px 4px 14px}.blue-histo button:last-child{border-radius:4px 14px 14px 4px}
+  .blue-histo button:disabled{opacity:.38;cursor:default}
+  .blue-histo svg{width:16px;height:16px}
+  .blue-regl{position:absolute;inset:0 0 10px;color:var(--blue-texte-fort)}
+  .blue-onglets{position:absolute;left:50%;bottom:10px;z-index:14;transform:translateX(-50%);display:flex;gap:2px;height:38px;padding:3px;border-radius:19px;background:var(--blue-survol)}
+  .blue-onglet{display:grid;place-items:center;width:34px;height:32px;padding:0;border:0;border-radius:16px;background:none;color:var(--blue-texte);cursor:pointer;transition:background var(--blue-d200),color var(--blue-d150)}
+  .blue-onglet svg{width:18px;height:18px}
+  .blue-onglet:hover{color:var(--blue-texte-fort)}
+  .blue-onglet[aria-selected="true"]{background:rgb(var(--blue-ambiance));color:var(--blue-fond)}
   .blue-planche[hidden]{display:none}
-  .blue-planche{flex:1 1 auto;min-height:0;display:grid;grid-template-columns:repeat(4,minmax(0,1fr));align-content:start;gap:8px;padding:12px;overflow:auto}
-  .blue-tuile{position:relative;aspect-ratio:1;display:grid;place-items:center;min-width:0;padding:0;border:2px solid transparent;border-radius:var(--blue-rayon-tuile);background:var(--blue-tuile);color:var(--blue-feuille-texte);font-family:inherit;cursor:pointer;transition:background var(--blue-d150),border-color var(--blue-d150),transform var(--blue-d150) var(--blue-courbe-accent)}
-  .blue-tuile:hover{background:var(--blue-tuile-survol)}
-  .blue-tuile:active{transform:scale(.96)}
-  .blue-tuile[aria-pressed="true"]{background:var(--blue-tuile-choisie);border-color:var(--blue-tuile-bord)}
-  .blue-tuile canvas{width:96%;height:auto;aspect-ratio:1}
-  /* un compagnon : sa vignette et son nom dessous */
-  .blue-compagnon{aspect-ratio:auto;align-content:start;gap:0;padding:2px 2px 8px;font-size:var(--blue-t12);font-weight:600;line-height:1}
-  .blue-compagnon canvas{width:86%}
-  .blue-mot{align-content:center;gap:8px;padding:6px;font-size:var(--blue-t12);font-weight:600;line-height:1.2;text-align:center}
-  .blue-mot svg{width:28px;height:28px;justify-self:center}
-  .blue-mot span{max-width:100%;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
-  .blue-ecoute{background:transparent;border:2px solid var(--blue-tuile)}
-  .blue-regl-m{grid-column:1/-1;font-size:var(--blue-t12);color:var(--blue-feuille-doux)}
+  .blue-planche{position:absolute;inset:0}
+  .blue-tuile{position:absolute;display:grid;place-items:center;width:40px;height:40px;padding:0;border:2px solid transparent;border-radius:50%;background:color-mix(in srgb,var(--blue-texte-fort) 9%,var(--blue-fond));color:var(--blue-texte-fort);font-family:inherit;overflow:hidden;cursor:pointer;transition:left var(--blue-d400) var(--blue-courbe-accent),top var(--blue-d400) var(--blue-courbe-accent),width var(--blue-d400) var(--blue-courbe-accent),height var(--blue-d400) var(--blue-courbe-accent),opacity var(--blue-d400),border-color var(--blue-d200),background var(--blue-d200)}
+  .blue-tuile:hover{background:color-mix(in srgb,var(--blue-texte-fort) 16%,var(--blue-fond))}
+  .blue-tuile[aria-pressed="true"]{border-color:rgb(var(--blue-ambiance));background:color-mix(in srgb,rgb(var(--blue-ambiance)) 18%,var(--blue-fond));box-shadow:0 0 18px rgba(var(--blue-ambiance),.45)}
+  .blue-tuile canvas{width:100%;height:100%}
+  .blue-tuile > span{display:none}
+  .blue-mot svg{width:46%;height:46%}
+  .blue-regl-m{position:absolute;left:0;right:0;top:288px;font-size:var(--blue-t12);text-align:center;color:var(--blue-texte)}
   .blue-regl-m:empty{display:none}
-  .blue-regl-p{flex:none;display:flex;justify-content:flex-end;padding:0 14px 12px}
-  .blue-regl-p .blue-neuf{margin:0;height:30px;padding:0 14px;border-radius:15px;background:var(--blue-tuile);color:var(--blue-feuille-texte);font-weight:600}
-  .blue-regl-p .blue-neuf:hover{background:var(--blue-tuile-survol)}
-  .blue-ile :is(.blue-onglet,.blue-tuile,.blue-histo button,.blue-regl-p .blue-neuf):focus-visible{outline:2px solid var(--blue-tuile-bord);outline-offset:2px}
+  .blue-regl-p{position:absolute;right:12px;top:6px;z-index:14}
+  .blue-regl-p .blue-neuf{margin:0;height:28px;padding:0 12px;border-radius:14px;background:var(--blue-survol);color:var(--blue-texte-fort);font-weight:600}
+  .blue-regl-p .blue-neuf:hover{background:color-mix(in srgb,var(--blue-texte-fort) 16%,var(--blue-fond))}
+  .blue-ile :is(.blue-onglet,.blue-tuile,.blue-histo button,.blue-regl-p .blue-neuf):focus-visible{outline:2px solid var(--blue-texte-fort);outline-offset:2px}
   /* les barres de défilement (la discussion, la liste d'une carte) : un fil
      arrondi sur fond transparent, à peine visible au repos, qui s'éclaire
      quand le curseur est sur la zone, sans flèches. ::-webkit-scrollbar
@@ -241,12 +263,12 @@
   .blue-send.arret{background:color-mix(in srgb,var(--blue-texte-fort) 14%,var(--blue-ligne));color:var(--blue-texte-fort)}
   .blue-send.arret:hover{background:color-mix(in srgb,var(--blue-texte-fort) 24%,var(--blue-ligne))}
   /* le dépôt */
-  .blue-drop{position:absolute;left:12px;right:12px;top:0;bottom:10px;display:flex;align-items:center;gap:14px;padding:0 18px 0 220px;border-radius:var(--blue-rayon-carte);background:var(--blue-survol);transition:background var(--blue-d200)}
+  .blue-drop{position:absolute;left:12px;right:12px;top:0;bottom:10px;display:flex;align-items:center;gap:14px;padding:0 18px 0 146px;border-radius:var(--blue-rayon-carte);background:var(--blue-survol);transition:background var(--blue-d200)}
   .blue-drop.over{background:color-mix(in srgb,var(--blue-accent) 24%,var(--blue-survol))}
   .blue-frame{position:absolute;inset:8px;width:calc(100% - 16px);height:calc(100% - 16px);pointer-events:none}
   .blue-frame rect{fill:none;stroke:var(--blue-texte);stroke-width:1.5;stroke-dasharray:6 5}
   .blue-v.on .blue-frame rect{animation:blueIleDash 1.1s linear infinite}
-  .blue-up{position:absolute;left:12px;right:12px;top:0;bottom:10px;display:flex;flex-direction:column;justify-content:center;padding:18px 24px 18px 220px;border-radius:var(--blue-rayon-carte);background:color-mix(in srgb,var(--blue-accent) 14%,var(--blue-fond))}
+  .blue-up{position:absolute;left:12px;right:12px;top:0;bottom:10px;display:flex;flex-direction:column;justify-content:center;padding:18px 24px 18px 146px;border-radius:var(--blue-rayon-carte);background:color-mix(in srgb,var(--blue-accent) 14%,var(--blue-fond))}
   .blue-up-l{display:flex;justify-content:space-between;margin-bottom:10px;font-size:var(--blue-t12);font-weight:500;line-height:1;color:var(--blue-texte-fort)}
   .blue-track{position:relative;width:100%;height:var(--blue-jauge);border-radius:var(--blue-rayon-fin);background:var(--blue-ligne)}
   .blue-fill{height:100%;width:0;border-radius:var(--blue-rayon-fin);background:var(--blue-texte-fort)}

@@ -1215,6 +1215,13 @@
   const RV = window.BlueReunion, SANS_TEAMS = { agenda: cfg.reunions === 'agenda' };
   /* Microsoft 365 : la personne y est-elle connectée ? (l'état vient du processus principal ; aucun jeton ici) */
   const connecteMS = async () => { try { const e = await B.microsoft.etat(); return e && e.connecte ? e : null; } catch (x) { return null; } };
+  /* les personnes nommées après « avec » sans adresse ni contact : Blue ne peut pas les inviter, il le dit sur la carte */
+  function sansAdresse(t) {
+    const m = /\bavec\s+(.+?)(?=\s+(?:sur|pour|au sujet|a propos|à propos|concernant|demain|aujourd'hui|lundi|mardi|mercredi|jeudi|vendredi|samedi|dimanche|ce\s+soir|ce\s+matin|cet|cette|la\s+semaine|pendant|en\s+visio|de\s+\d|à\s+\d|a\s+\d|le\s+\d)\b|[.;:!?(]|$)/i.exec(String(t || ''));
+    if (!m) return [];
+    return m[1].split(/\s*(?:,|\bet\b)\s*/i).map(x => x.trim()).filter(x => x && !/@/.test(x) && /^\p{Lu}[\p{L}'’-]*(?:\s+\p{Lu}[\p{L}'’-]*){0,2}$/u.test(x)).slice(0, 5);
+  }
+  const noteAdresse = r => r.sansAdresse && r.sansAdresse.length ? ' Je n\'ai pas l\'adresse de ' + et(r.sansAdresse) + ' : ajoutez-' + (r.sansAdresse.length > 1 ? 'les' : 'la') + ' dans ' + (r.quoi === 'teams' ? 'Teams' : 'l\'agenda') + ', ou dites « retiens que ' + r.sansAdresse[0] + ' est … » pour la prochaine fois.' : '';
   async function proposerReunion(ctx, r) {
     if (r.manque === 'passe') return ctx.repondre('Cette heure est déjà passée. Dites par exemple « demain à 15h ».', { prive: true });
     if (r.manque === 'heure') return ctx.repondre('À quelle heure ? Dites par exemple « demain à 15h » ou « lundi de 14h à 15h ».', { prive: true });
@@ -1224,7 +1231,7 @@
     /* connectée à Microsoft 365 : la réunion se crée dans son calendrier, après la même carte (un jour entier reste
        préparé dans l'agenda du poste) */
     if (!r.journee && await connecteMS()) return ctx.carte({
-      texte: (teams ? 'Je crée cette réunion Teams dans votre calendrier Microsoft 365 ?' : 'J\'ajoute ce rendez-vous à votre calendrier Microsoft 365 ?') + (r.invites.length ? ' ' + (r.invites.length > 1 ? 'Les invités recevront' : 'L\'invité recevra') + ' l\'invitation' + (teams ? ', avec son lien' : '') + '.' : teams ? ' Elle aura son lien Teams.' : ''),
+      texte: (teams ? 'Je crée cette réunion Teams dans votre calendrier Microsoft 365 ?' : 'J\'ajoute ce rendez-vous à votre calendrier Microsoft 365 ?') + noteAdresse(r) + (r.invites.length ? ' ' + (r.invites.length > 1 ? 'Les invités recevront' : 'L\'invité recevra') + ' l\'invitation' + (teams ? ', avec son lien' : '') + '.' : teams ? ' Elle aura son lien Teams.' : ''),
       ok: 'Créer', resume: (teams ? 'Réunion Teams créée : ' : 'Rendez-vous créé : ') + r.sujet,
       items: [{ id: 'r', titre: jour + ', de ' + hhmm(r.debut) + ' à ' + hhmm(r.fin), detail: r.sujet + (r.invites.length ? ' · avec ' + et(r.invites) : ''), coche: true }],
       appliquer: async (ids, c2) => {
@@ -1239,7 +1246,7 @@
       }
     });
     return ctx.carte({
-      texte: teams ? 'J\'ouvre Teams sur cette réunion, déjà remplie ? Vous y vérifiez les invités, puis vous l\'envoyez.' : 'J\'ouvre votre agenda sur ce rendez-vous, déjà rempli ? Il vous restera à l\'enregistrer.',
+      texte: (teams ? 'J\'ouvre Teams sur cette réunion, déjà remplie ? Vous y vérifiez les invités, puis vous l\'envoyez.' : 'J\'ouvre votre agenda sur ce rendez-vous, déjà rempli ? Il vous restera à l\'enregistrer.') + noteAdresse(r),
       ok: 'Ouvrir', resume: (teams ? 'Réunion préparée dans Teams : ' : 'Rendez-vous préparé dans l\'agenda : ') + r.sujet,
       items: [{ id: 'r', titre: jour + (r.journee ? ', toute la journée' : ', de ' + hhmm(r.debut) + ' à ' + hhmm(r.fin)), detail: r.sujet + (r.invites.length ? ' · avec ' + et(r.invites) : ''), coche: true }],
       appliquer: async (ids, c2) => {
@@ -1882,7 +1889,7 @@
       return true;
     },
     aide: { titre: 'préparer une réunion Teams ou un rendez-vous dans votre agenda : l\'application s\'ouvre dessus, déjà remplie, et vous validez', exemples: [['Planifier une réunion Teams', 'Planifie une réunion Teams demain à 15h avec '], ['Ajouter à mon agenda', 'Ajoute à mon agenda : ']] },
-    essayer(t, ctx) { const r = RV.lire(avecContacts(t), Q, Date.now(), SANS_TEAMS); if (!r) return false; ctx.prive(); return proposerReunion(ctx, r); },
+    essayer(t, ctx) { const tc = avecContacts(t), r = RV.lire(tc, Q, Date.now(), SANS_TEAMS); if (!r) return false; ctx.prive(); r.sansAdresse = sansAdresse(tc); return proposerReunion(ctx, r); },
     modele: {
       description: 'préparer une réunion Teams ou un rendez-vous dans l\'agenda de la personne : son application s\'ouvre dessus, déjà remplie, et elle valide',
       parametres: {
@@ -1997,6 +2004,25 @@
       non: () => { if (!ACCORDS.delete(m.id)) return; repondu(false); blue.discret(true); }
     });
   });
+  /* ce qu'il ne fait pas lui-même (le propriétaire, 14/11/2026 : « ferme teams », « ajoute divine dans le formulaire de
+     reunion » n'avaient pour réponse que « je n'ai pas trouvé cela ») : il le dit, et comment faire. En dernier, après
+     tous les outils qui agissent ; rien ne part */
+  const FERMER_APP = new RegExp('^ ' + POLI + '(?:ferme|fermer|fermez|quitte|quitter|quittez) (?:l application |le logiciel |la fenetre (?:de |d )?)?(.+?) $');
+  const REMPLIR = new RegExp('^ ' + POLI + '(?:ajoute|ajouter|ajoutez|mets|mettre|mettez|invite|inviter|invitez|rajoute|rajoutez) (.+?) (?:dans|a|au|sur) (?:le formulaire|formulaire|la reunion|reunion|l invitation|invitation|teams|le rendez vous|la visio)\\b');
+  const limitesOutil = {
+    nom: 'limites', aide: false,
+    async essayer(t, ctx) {
+      const q = plat(t), f = FERMER_APP.exec(q), a = !f && REMPLIR.exec(q); if (!f && !a) return false;
+      ctx.prive();
+      let pilote = false; try { const e = await B.pilote.etat(); pilote = !!(e && e.cle && e.permise); } catch (x) { }
+      if (f) {
+        const nom = majuscule((/(?:ferme|fermer|fermez|quitte|quitter|quittez)\s+(?:l'application\s+|le logiciel\s+|la fenêtre\s+(?:de\s+|d')?)?(.+?)\s*[.!?]*$/i.exec(t) || [])[1] || 'cette application');
+        return ctx.repondre('Je ne ferme pas les applications moi-même : fermez ' + nom + ' de votre côté.' + (pilote ? ' Ou dites « prends la main et ferme ' + nom + ' » : je le ferai avec Claude, après votre accord.' : ''), { prive: true, ton: 'neutre' });
+      }
+      const qui = (/(?:ajoute|ajouter|ajoutez|mets|mettre|mettez|invite|inviter|invitez|rajoute|rajoutez)\s+(.+?)\s+(?:dans|à|a|au|sur)\s/i.exec(t) || [])[1] || 'cette personne', adr = /@/.test(qui);
+      return ctx.repondre('Je ne remplis pas Teams moi-même une fois ouvert : ajoutez ' + qui + ' dans la réunion.' + (adr ? '' : ' Pour l\'inviter d\'office la prochaine fois, donnez-moi son adresse : « retiens que ' + qui + ' est … ».') + (pilote ? ' Ou dites « prends la main et ajoute ' + qui + ' à la réunion Teams » : je le ferai avec Claude, après votre accord.' : ''), { prive: true, ton: 'neutre' });
+    }
+  };
   const piloterOutil = {
     nom: 'piloter',
     /* à régler sans la clé de Claude, ou quand les réglages donnent une adresse que Blue refuse : la marche à suivre */
@@ -2036,7 +2062,9 @@
       salut: 'Bonjour ! Je suis Blue. J\'ouvre vos applications et vos sites, je lis, crée et modifie vos fichiers de ' + dossier + ' (toujours après votre accord), et je vous rappelle ce que vous voulez : « rappelle-moi à 15h d\'appeler Paul ». Je lis aussi votre agenda (« qu\'est-ce que j\'ai demain ? ») et je prépare vos réunions Teams et vos rendez-vous.',
       deposerSous: 'Je vous dis ce qu\'il contient, puis je l\'ouvre si vous voulez.',
       /* « que sais-tu faire ? » : les destinations de blue.json ne sont pas des écrans */
-      savoirEcrans: 'ouvrir vos sites et raccourcis ({ecrans})'
+      savoirEcrans: 'ouvrir vos sites et raccourcis ({ecrans})',
+      /* quand ni un outil ni l'aide ne savent (le propriétaire, 14/11/2026) : dire où trouver ce qu'il sait faire */
+      pasTrouveSeul: 'Je ne sais pas encore faire cela ici. Demandez-moi « que sais-tu faire ? » pour voir ce que je fais sur cet ordinateur.'
     },
     accueil: () => ({ titre: 'Que voulez-vous faire ?', sousTitre: 'Un fichier, un rappel, une application : demandez-moi.' }),
     connaissances: async () => ({
@@ -2050,13 +2078,15 @@
         { q: 'Comment avoir le point de ma journée ou de ma semaine ?', r: '« Ma journée » : vos rendez-vous qui restent aujourd\'hui, vos rappels du jour et vos derniers fichiers. Pour qu\'elle se dise d\'elle-même le matin, réglez « journee » dans les réglages, par exemple « 8:30 ». « Fais le point de ma semaine » : un document Word avec vos réunions, ce que j\'ai fait pour vous et les fichiers touchés, à compléter puis à envoyer.' },
         { q: 'Que fais-tu d\'un fichier que je dépose ?', r: 'Je vous dis ce qu\'il contient et je l\'ouvre si vous voulez. Si son nom dit ce que c\'est (une facture, un devis, un contrat, un bulletin de paie, un relevé, une commande, un CV), je vous propose d\'en garder une copie dans le dossier de son genre, par mois, son nom daté. Pour tout autre fichier, dites « range le fichier déposé » : la copie va dans le dossier de son type. L\'original ne bouge pas, rien n\'est écrasé, et « Annuler » met la copie à la corbeille. Une pièce jointe glissée depuis votre messagerie se garde de la même façon.' },
         { q: 'Quelles applications peux-tu ouvrir ?', r: 'Celles des réglages (la ligne « applications ») : ' + (APPS.map(a => a.nom).join(', ') || 'aucune pour l\'instant') + '. Chacune a un nom, des mots pour la reconnaître, et ce que le système ouvre (« lancer »). Je demande toujours votre accord avant.' },
+        { q: 'As-tu accès à mon ordinateur ?', r: 'En partie, et toujours sur cet ordinateur : je lis et modifie seulement les fichiers de ' + cfg.racines.map(r => r.nom).join(', ') + ' (après votre accord pour toute écriture), j\'ouvre les applications et les sites des réglages, je lis votre agenda (.ics) et ce que vous avez copié quand vous me le demandez. Je ne vois votre écran que pendant une tâche que vous me confiez avec « prends la main », après une carte. Rien de ce que je lis ne part vers l\'IA ; les noms de vos fichiers y partent masqués.' },
+        { q: 'Vois-tu mon écran ?', r: 'Non, sauf pendant une tâche que vous me confiez (« prends la main et … ») : une carte vous la montre d\'abord, puis les captures d\'écran partent vers Claude, et seulement elles, le temps de la tâche. Bougez la souris ou appuyez sur Échap pour reprendre la main.' },
         { q: 'Où sont les fichiers que tu touches ?', r: 'Seulement dans ' + cfg.racines.map(r => r.chemin).join(', ') + '. Une suppression va à la corbeille ; une modification garde l\'ancienne version.' },
         { q: 'Comment ajouter une application ou un site ?', r: 'Dans les réglages (le menu de mon icône, « Réglages… ») : une destination a un libellé et une cible, une adresse ou le chemin d\'une application.' }
       ],
       vocabulaire: []
     }),
     /* avant le presse-papiers : « fais un Word de ce que j'ai copié », « le compte rendu avec ce que j'ai copié » sont des demandes de document */
-    outils: [fouille, reunionModeOutil, routineOutil, journeeOutil, suiviOutil, reunionOutil, documentsOutil, courrielOutil, depotOutil, microsoftOutil, tableurOutil, carnetOutil, contactsOutil, relanceOutil, renommerOutil, doublonsOutil, captureOutil, pdfOutil, modelesOutil, presse, fichiers, ranger, rappel, concentration, ouvrir, applications, agenda, piloterOutil].concat(outilsFichiers),
+    outils: [fouille, reunionModeOutil, routineOutil, journeeOutil, suiviOutil, reunionOutil, documentsOutil, courrielOutil, depotOutil, microsoftOutil, tableurOutil, carnetOutil, contactsOutil, relanceOutil, renommerOutil, doublonsOutil, captureOutil, pdfOutil, modelesOutil, presse, fichiers, ranger, rappel, concentration, ouvrir, applications, agenda, piloterOutil, limitesOutil].concat(outilsFichiers),
     /* les noms de fichiers et les dossiers des racines partent masqués : FICHIER_1, DOSSIER_1 (vrai : « racine:chemin ») */
     pseudonymes: async t => {
       const l = []; let m; const re = new RegExp(NOM.source, 'gu'), sc = sansCourriel(t); while ((m = re.exec(sc))) l.push({ valeur: m[1] || m[2] || m[3], type: 'fichier' });

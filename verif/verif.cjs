@@ -951,7 +951,7 @@ const chk = (c, lb, d) => { if (c) { ok++; console.log('  ✔ ' + lb); } else { 
     await au.evaluate(() => {
       window.blue.detruire();
       window.__evts = []; window.__journalA = []; window.__accordOui = false; window.__rate = 0; window.__vus = '';
-      ['carte', 'applique', 'annule', 'plan', 'ia', 'accord', 'signal', 'refus'].forEach(n => document.addEventListener('blue:' + n, e => window.__evts.push([e.type, e.detail])));
+      ['carte', 'applique', 'annule', 'plan', 'ia', 'accord', 'signal', 'refus', 'discussion'].forEach(n => document.addEventListener('blue:' + n, e => window.__evts.push([e.type, e.detail])));
       const lu = 'lu dans la fiche, ornithorynque';
       const carteRanger = (ctx, fiches) => ctx.carte({
         texte: 'Je range ces fiches, axolotl ?',
@@ -1638,8 +1638,10 @@ const chk = (c, lb, d) => { if (c) { ok++; console.log('  ✔ ' + lb); } else { 
     console.log('═══ LES PROPORTIONS DE L\'ÎLE (celles de Valkyie)');
     {
       /* le propriétaire, 13/11/2026 : « l'île de blue est trop large, aligne le sur les mêmes proportions de valkyie » :
-         fermée 176 × 26, entrouverte 328 × 46, ouverte 640 × 480 quand on lui parle ou qu'on le personnalise ; une vue courte
-         garde la hauteur de son contenu. On lit la cible des ressorts : rien n'attend une image (WebKit en CI) */
+         fermée 176 × 26, entrouverte 328 × 46, ouverte 640 × 480 quand on lui parle ; puis, le 14/11/2026, « les proportions
+         de l'île de blue sont trop larges » : comme chez Valkyie, ses autres vues font 420 de large (Personnaliser, les
+         discussions, l'accueil et ses raccourcis dessous, une note), à la hauteur de leur contenu ; à 640, l'accueil et la
+         note faisaient une bande de 640 × 160. On lit la cible des ressorts : rien n'attend une image (WebKit en CI) */
       const pr = await (await browser.newContext({ viewport: { width: 1440, height: 900 } })).newPage(); pr.setDefaultTimeout(8000);
       pr.on('pageerror', e => errs.push(String(e.message).slice(0, 200)));
       await pr.addInitScript(() => sessionStorage.setItem('atelier.blue.coucou', '1'));
@@ -1654,13 +1656,88 @@ const chk = (c, lb, d) => { if (c) { ok++; console.log('  ✔ ' + lb); } else { 
       tailles.reglages = await taille('expanded', 'reglages');
       await pr.evaluate(() => { const i = window.blue.ile; i.view = 'overview'; i.updateTargets(); });
       tailles.accueil = await taille('expanded', 'overview');
+      await pr.evaluate(() => { const i = window.blue.ile; i.view = 'note'; i.updateTargets(); });
+      tailles.note = await taille('expanded', 'note');
+      await pr.evaluate(() => { const b = document.querySelector('#blueIle [data-r="discussions"]'); if (b) b.click(); });
+      tailles.discussions = await taille('expanded', 'historique');
       await pr.evaluate(() => { window.blue.etats.pinned = false; window.blue.ile.view = 'prompt'; window.blue.fermer(); });
       tailles.entrouverte = await taille('compact');
-      chk(tailles.fermee === '176×26' && tailles.entrouverte === '328×46' && tailles.discussion === '640×480' && tailles.reglages === '640×480' && tailles.accueil === '640×160',
-        'l\'île a les proportions de Valkyie : fermée 176 × 26, entrouverte 328 × 46, ouverte 640 × 480 pour parler et personnaliser, une vue courte à sa hauteur', tailles);
+      chk(tailles.fermee === '176×26' && tailles.entrouverte === '328×46' && tailles.discussion === '640×480' && tailles.reglages === '420×412' && tailles.accueil === '420×210' && tailles.note === '420×160' && tailles.discussions === '420×176',
+        'l\'île a les proportions de Valkyie : fermée 176 × 26, entrouverte 328 × 46, ouverte 640 × 480 pour parler ; ses autres vues font 420 de large, à la hauteur de leur contenu (Personnaliser 420 × 412, l\'accueil et ses raccourcis 420 × 210, une note 420 × 160, les discussions)', tailles);
       await pr.close();
     }
 
+    console.log('═══ L\'HISTORIQUE DES DISCUSSIONS (comme Valkyie), ET L\'HEURE');
+    {
+      /* le propriétaire, 14/11/2026 : « implémente l'historique des discussions comme valkyie », et « il est quelle heure ? »
+         n'avait pas de réponse. La démo, son IA simulée : on lit ce qui part */
+      const hi = await (await browser.newContext({ viewport: { width: 1440, height: 900 } })).newPage(); hi.setDefaultTimeout(8000);
+      hi.on('pageerror', e => errs.push(String(e.message).slice(0, 200))); hi.on('dialog', d => d.accept());
+      const partisH = [];
+      await hi.route('**/__blue/etat', r => r.fulfill({ status: 200, contentType: 'application/json', body: '{"app":"Blue","ia":true}' }));
+      await hi.route('**/__blue/ia', r => { partisH.push(r.request().postData() || ''); r.fulfill({ status: 200, contentType: 'application/json', body: JSON.stringify({ ok: true, texte: '{"reponse":"Voici une piste pour la semaine."}' }) }); });
+      await hi.addInitScript(() => { sessionStorage.setItem('atelier.blue.coucou', '1'); window.__discussions = []; document.addEventListener('blue:discussion', e => window.__discussions.push(e.detail)); });
+      try {
+        await hi.goto(BASE + 'demo/', { waitUntil: 'load' });
+        await hi.evaluate(() => { window.blue.etats.pinned = true; window.blue.ouvrir(); });
+        const direH = async q => {
+          const n = await hi.evaluate(() => document.querySelectorAll('#blueIle .blue-rep').length);
+          await hi.fill('#blueQ', q); await hi.press('#blueQ', 'Enter');
+          await hi.waitForFunction(n => document.querySelectorAll('#blueIle .blue-rep').length > n && !document.getElementById('blueQ').disabled && !window.blue.ile.engine.parle, n, { timeout: 12000, polling: 100 }).catch(() => {});
+          await hi.waitForTimeout(300);
+          return hi.evaluate(() => { const x = [...document.querySelectorAll('#blueIle .blue-rep')].pop(); return x ? x.textContent.replace(/\s+/g, ' ') : ''; });
+        };
+        const lignes = () => hi.evaluate(() => [...document.querySelectorAll('#blueIle [data-hist]')].map(l => { const b = l.querySelector('.blue-hist-item'); return b ? [b.querySelector('strong').textContent, b.querySelector('small').textContent, b.getAttribute('aria-current')] : ['(renommage)']; })).catch(() => []);
+        const groupes = () => hi.evaluate(() => [...document.querySelectorAll('#blueIle .blue-hist-groupe')].map(g => g.textContent)).catch(() => []);
+        const clic = sel => hi.evaluate(sel => { const b = document.querySelector(sel); if (b) b.click(); return !!b; }, sel).catch(() => false);
+        const vue = v => hi.waitForFunction(v => window.blue.ile.view === v, v, { polling: 50, timeout: 4000 }).then(() => true, () => false);
+        const menuDe = async (i, op) => { await hi.evaluate(i => { const b = document.querySelectorAll('#blueIle [data-hist] [data-hist-op="menu"]')[i]; if (b) b.click(); }, i).catch(() => {}); await hi.waitForTimeout(150); return clic('#blueIle [data-hist-op="' + op + '"]'); };
+        /* une discussion (un chiffre lu par un outil, privé ; une définition de l'aide), puis « Nouvelle discussion » */
+        const r1 = await direH('Combien de matériels sont en panne ?'); await direH('Que veut dire « réservé » ?');
+        await clic('#blueIle [data-r="neuf"]'); await hi.waitForTimeout(300);
+        const filVide = await hi.evaluate(() => document.querySelectorAll('#blueIle .blue-log .blue-bulle').length);
+        await direH('Où est la page des lieux ?');
+        const bouton = await clic('#blueIle [data-r="discussions"]'), enVue = await vue('historique');
+        const liste1 = await lignes(), taille1 = await hi.evaluate(() => Math.round(window.blue.ile.w.target) + '×' + Math.round(window.blue.ile.h.target)).catch(() => '');
+        chk(bouton && enVue && filVide === 0 && liste1.length === 2 && liste1[0][0] === 'Où est la page des lieux ?' && liste1[0][1] === 'En cours' && liste1[0][2] === 'true' && liste1[1][0] === 'Combien de matériels sont en panne ?' && /^\d\d:\d\d$/.test(liste1[1][1]) && liste1[1][2] === 'false' && /^420×/.test(taille1),
+          'l\'historique, comme chez Valkyie : « Nouvelle discussion » range la discussion au lieu de l\'effacer ; le bouton de l\'en-tête ouvre « Discussions » (420 de large), celle en cours d\'abord (« En cours »), puis l\'autre, titrée de sa première question, avec son heure', { bouton, enVue, filVide, liste1, taille1, r1 });
+        /* la rouvrir : elle revient telle qu'elle était, et la suite de la discussion part avec ses échanges, sauf ce qui était privé */
+        await hi.evaluate(() => { const b = document.querySelectorAll('#blueIle [data-hist] .blue-hist-item')[1]; if (b) b.click(); }).catch(() => {}); await vue('prompt'); await hi.waitForTimeout(300);
+        const rouverte = await hi.evaluate(() => [...document.querySelectorAll('#blueIle .blue-log .blue-bulle')].map(b => b.textContent)).catch(() => []);
+        const avantIA = partisH.length; await direH('Que me conseillez-vous pour organiser la semaine ?'); const parti = partisH.slice(avantIA).join('\n');
+        await clic('#blueIle [data-r="discussions"]'); await vue('historique'); const liste2 = await lignes();
+        chk(rouverte.join('|') === 'Combien de matériels sont en panne ?|Que veut dire « réservé » ?' && partisH.length === avantIA + 1 && /r[ée]serv[ée]/i.test(parti) && !/en panne|9 860|9860/.test(parti) && !/page des lieux/.test(parti)
+          && liste2.length === 2 && liste2[0][0] === 'Combien de matériels sont en panne ?' && liste2[0][1] === 'En cours' && liste2[1][0] === 'Où est la page des lieux ?',
+          'un clic rouvre une discussion telle qu\'elle était (l\'autre est rangée à sa place) ; la question suivante part avec ses échanges, sans ce qui y était privé (le chiffre lu par un outil), ni rien de l\'autre discussion', { rouverte, parti: parti.slice(0, 300), liste2 });
+        /* renommer (Échap annule, l'île reste ouverte), épingler, supprimer après confirmation dans l'île */
+        await menuDe(1, 'renommer'); const champ = await hi.$('#blueIle [data-hist-form] input'); if (champ) await champ.press('Escape'); await hi.waitForTimeout(200);
+        const apresEchap = await hi.evaluate(() => ({ vue: window.blue.ile.view, mode: window.blue.ile.mode, form: !!document.querySelector('#blueIle [data-hist-form]') })).catch(() => ({}));
+        await menuDe(0, 'renommer'); const champ2 = await hi.$('#blueIle [data-hist-form] input'); if (champ2) { await champ2.fill('Le parc'); await champ2.press('Enter'); } await hi.waitForTimeout(200);
+        await menuDe(1, 'epingler'); await hi.waitForTimeout(200);
+        const liste3 = await lignes(), groupes3 = await groupes();
+        await menuDe(0, 'supprimer'); await hi.waitForTimeout(200);
+        const question = await hi.evaluate(() => { const s = document.querySelector('#blueIle [data-r="histSup"]'); return s && !s.hidden ? s.textContent : ''; }).catch(() => '');
+        await clic('#blueIle [data-act="histNon"]'); await hi.waitForTimeout(150); const apresNon = await lignes();
+        await menuDe(0, 'supprimer'); await clic('#blueIle [data-act="histOui"]'); await hi.waitForTimeout(200); const liste4 = await lignes();
+        const evts = await hi.evaluate(() => window.__discussions).catch(() => []);
+        chk(apresEchap.vue === 'historique' && apresEchap.mode === 'expanded' && !apresEchap.form
+          && liste3.length === 2 && liste3[0][0] === 'Où est la page des lieux ?' && liste3[1][0] === 'Le parc' && groupes3.join() === 'Épinglées,Récentes'
+          && /Supprimer la discussion \?La discussion « Où est la page des lieux \? » sera retirée de cette session\./.test(question) && apresNon.length === 2 && liste4.length === 1 && liste4[0][0] === 'Le parc'
+          && ['rangee', 'rouverte', 'renommee', 'epinglee', 'supprimee'].every(q => evts.some(e => e.quoi === q)) && evts.every(e => e.v === 1 && Object.keys(e).every(k => /^(v|t|quoi|discussions)$/.test(k))),
+          'dans « … » : renommer (Échap annule, l\'île reste ouverte), épingler (les épinglées passent devant, sous leur titre), supprimer, après « Supprimer la discussion ? » dans l\'île ; blue:discussion dit chaque geste, sans aucun texte', { apresEchap, liste3, groupes3, question, apresNon, liste4, evts });
+        /* rechargée, la session garde ses discussions */
+        await hi.reload({ waitUntil: 'load' }); await hi.evaluate(() => { window.blue.etats.pinned = true; window.blue.ouvrir(); }).catch(() => {}); await hi.waitForTimeout(400);
+        await clic('#blueIle [data-r="discussions"]'); await vue('historique'); const liste5 = await lignes();
+        chk(liste5.length === 1 && liste5[0][0] === 'Le parc' && liste5[0][1] === 'En cours', 'rechargée, la page retrouve les discussions de la session (sur le poste, dans la session du navigateur)', liste5);
+        await clic('#blueIle [data-r="discussions"]'); await vue('prompt');
+        /* l'heure et le jour du poste, sur le poste */
+        const avantHeure = partisH.length, heure = await direH('Quelle heure est-il ?'), jour = await direH('Quel jour sommes-nous ?');
+        const attendue = await hi.evaluate(() => { const d = new Date(); return [d.getHours() + ' h ' + String(d.getMinutes()).padStart(2, '0'), d.toLocaleDateString('fr-FR', { weekday: 'long', day: 'numeric', month: 'long', year: 'numeric' })]; });
+        chk(/^Il est \d{1,2} h \d\d, nous sommes le .+ \d{4}\.$/.test(heure) && heure.includes(attendue[1]) && /^Il est \d{1,2} h \d\d, nous sommes le /.test(jour) && jour.includes(attendue[1]) && partisH.length === avantHeure,
+          '« quelle heure est-il ? », « quel jour sommes-nous ? » : l\'heure et le jour de ce poste, dits sur le poste ; rien ne part', { heure, jour, attendue });
+      } catch (e) { chk(false, 'l\'historique des discussions : ' + String(e && e.message || e).slice(0, 200)); }
+      await hi.close();
+    }
     console.log('═══ PERSONNALISER (D3)');
     const perso = await (await browser.newContext({ viewport: { width: 1440, height: 900 } })).newPage(); perso.setDefaultTimeout(8000);
     perso.on('pageerror', e => errs.push(String(e.message).slice(0, 200)));
@@ -1693,14 +1770,29 @@ const chk = (c, lb, d) => { if (c) { ok++; console.log('  ✔ ' + lb); } else { 
         tons: ['couleur', 'petales'].map(k => [...document.querySelectorAll('#blueIle .blue-tuile[data-regle="' + k + '"]')].map(x => x.dataset.val).join()).join('|'),
         compagnons: [...document.querySelectorAll('#blueIle [data-compagnon]')].map(x => x.dataset.compagnon).join() + '|' + [...document.querySelectorAll('#blueIle [data-compagnon][aria-pressed="true"]')].map(x => x.dataset.compagnon).join(),
         vignettes: toiles().map(peint), bord: choisie && autre ? { choisie: getComputedStyle(choisie).borderTopColor, autre: getComputedStyle(autre).borderTopColor } : null,
-        studio: (() => { const st = document.querySelector('#blueIle .blue-studio'), bot = document.querySelector('#blueIle .blue-bot'); if (!st || !bot) return null; const S = st.getBoundingClientRect(), B = bot.getBoundingClientRect(); return { dedans: B.left + B.width / 2 > S.left && B.left + B.width / 2 < S.right && B.top + B.height / 2 > S.top && B.top + B.height / 2 < S.bottom, fond: getComputedStyle(st).backgroundImage !== 'none' }; })(),
+        /* l'orbite (14/11/2026) : Blue au milieu ; le choisi devant lui, en bas, le plus grand, centré sous lui ; les autres plus
+           petits, de part et d'autre, sur l'anneau ; son nom dessous */
+        orbite: (() => {
+          const I = ile.getBoundingClientRect(), bot = document.querySelector('#blueIle .blue-bot'), an = document.querySelector('#blueIle .blue-anneau'), nom = document.querySelector('#blueIle .blue-orbite-nom');
+          const p = document.querySelector('#blueIle .blue-planche:not([hidden])'); if (!bot || !an || !p) return null;
+          const B = bot.getBoundingClientRect(), t = [...p.querySelectorAll('.blue-tuile')].map(b => ({ b, r: b.getBoundingClientRect() })), d = t.find(x => x.b.getAttribute('aria-pressed') === 'true');
+          if (!d) return { devant: false };
+          const cx = r => r.left + r.width / 2;
+          return { blueAuMilieu: Math.abs(cx(B) - cx(I)) < 6, devantCentre: Math.abs(cx(d.r) - cx(B)) < 6, devantSous: d.r.top > B.top + B.height / 2,
+            plusGrand: t.every(x => x === d || x.r.width < d.r.width), plusBas: t.every(x => x === d || x.r.top + x.r.height / 2 < d.r.top + d.r.height / 2),
+            deuxCotes: t.some(x => cx(x.r) < cx(B) - 40) && t.some(x => cx(x.r) > cx(B) + 40), nom: nom && nom.textContent, attendu: d.b.getAttribute('aria-label'), anneau: an.getBoundingClientRect().width > 200 };
+        })(),
         histo: histo.map(x => x.disabled).join(),
         /* « Par défaut » en bas du panneau, sous les choix (le propriétaire, 31/10/2026 : « le bouton par défaut en bas ») */
-        bas: (() => { const p = document.querySelector('#blueIle .blue-regl'), n = document.querySelector('#blueIle [data-act="parDefaut"]'), l = document.querySelector('#blueIle .blue-planche:not([hidden])'); if (!p || !n || !l) return null; const P = p.getBoundingClientRect(), N = n.getBoundingClientRect(), L = l.getBoundingClientRect(); return { fond: Math.round(P.bottom - N.bottom), sous: N.top >= L.bottom - 1 }; })() };
+        /* « Par défaut » en haut à droite, « revenir » et « refaire » en haut à gauche, les onglets en bas, au milieu */
+        coins: (() => { const I = ile.getBoundingClientRect(), n = document.querySelector('#blueIle [data-act="parDefaut"]'), h = document.querySelector('#blueIle .blue-histo'), o = document.querySelector('#blueIle .blue-onglets'); if (!n || !h || !o) return null; const N = n.getBoundingClientRect(), H = h.getBoundingClientRect(), O = o.getBoundingClientRect();
+          return { defautHautDroite: I.right - N.right < 24 && N.top - I.top < 90, histoHautGauche: H.left - I.left < 24 && H.top - I.top < 90, ongletsBas: I.bottom - O.bottom < 30 && Math.abs(O.left + O.width / 2 - (I.left + I.width / 2)) < 4 }; })() };
     });
     chk(menu.bouton && menu.vue === 'reglages' && menu.onglets.join() === 'compagnon,couleur,tete,petales,effet,annonce' && menu.icones && menu.choisi === 'compagnon' && menu.planches === 'compagnon' && menu.presses.join() === 'bleu,petales,jaune,aucun,carillon' && menu.compagnons === 'aqua,nova,flora,sol,frost,shadow,bloom,pixel|aqua' && menu.tons === 'bleu,jaune,rouge,vert,orange,violet,rose,glace,nuit|bleu,jaune,rouge,vert,rose,violet,ciel,noir' && !menu.retires.length
-      && menu.vignettes.length === 37 && menu.vignettes.every(n => n > 400) && menu.bord && menu.bord.choisie !== menu.bord.autre && menu.studio && menu.studio.dedans && menu.studio.fond && menu.histo === 'true,true' && menu.bas && menu.bas.fond >= 0 && menu.bas.fond <= 16 && menu.bas.sous,
-      'le bouton « Personnaliser » ouvre ses choix à la manière de Bitmoji : un onglet à icône par choix (ses huit compagnons d\'abord, puis sa couleur, ce qui pousse sur sa tête et sa couleur, ce qui scintille sur sa peau, l\'annonce ; ni taille, ni yeux, ni vous ou tu, ni langue), une grille de vignettes où Blue se voit dans chaque choix, la choisie cerclée, Blue en grand sur son fond de studio, et « Par défaut » en bas du panneau', menu);
+      && menu.vignettes.length === 37 && menu.vignettes.every(n => n > 400) && menu.bord && menu.bord.choisie !== menu.bord.autre && menu.histo === 'true,true'
+      && menu.orbite && menu.orbite.blueAuMilieu && menu.orbite.devantCentre && menu.orbite.devantSous && menu.orbite.plusGrand && menu.orbite.plusBas && menu.orbite.deuxCotes && menu.orbite.anneau && menu.orbite.nom === 'Aqua' && menu.orbite.attendu === 'Aqua'
+      && menu.coins && menu.coins.defautHautDroite && menu.coins.histoHautGauche && menu.coins.ongletsBas,
+      'le bouton « Personnaliser » ouvre « l\'orbite » : un onglet à icône par choix, en bas (ses huit compagnons d\'abord, puis sa couleur, ce qui pousse sur sa tête et sa couleur, ce qui scintille sur sa peau, l\'annonce ; ni taille, ni yeux, ni vous ou tu, ni langue) ; Blue au milieu, ses choix autour de lui sur un anneau, où il se voit dans chacun ; le choisi devant lui, le plus grand, cerclé, son nom dessous ; « revenir » et « refaire » en haut à gauche, « Par défaut » en haut à droite', menu);
     /* les onglets changent de planche, à la souris et au clavier ; « revenir » et « refaire » rejouent les choix faits depuis l'ouverture du menu */
     const menuGestes = await perso.evaluate(() => {
       const q = s => document.querySelector('#blueIle ' + s), reg = () => window.blue.reglages(), vue = () => [...document.querySelectorAll('#blueIle .blue-planche')].filter(p => getComputedStyle(p).display !== 'none').map(p => p.dataset.planche).join();
