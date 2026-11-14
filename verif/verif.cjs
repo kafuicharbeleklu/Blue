@@ -492,7 +492,7 @@ const chk = (c, lb, d) => { if (c) { ok++; console.log('  ✔ ' + lb); } else { 
       try { avant = await bm.evaluate(suite => { if (!suite) window.blue.nouvelle(); return document.querySelectorAll('#blueIle .blue-rep').length; }, !!suite); await bm.fill('#blueQ', q); await bm.press('#blueQ', 'Enter'); } catch (e) { return { texte: '(champ bloqué)', envoi: '' }; }
       await bm.waitForFunction(n => !document.getElementById('blueQ').disabled && document.querySelectorAll('#blueIle .blue-rep').length > n, avant, { polling: 100, timeout: 10000 }).catch(() => {});
       await bm.waitForTimeout(600);
-      const texte = await bm.evaluate(() => { const r = [...document.querySelectorAll('#blueIle .blue-rep')].pop(); return r ? [...r.childNodes].filter(x => x.nodeType === 3).map(x => x.nodeValue).join('') : ''; }).catch(() => '');
+      const texte = await bm.evaluate(() => { const r = [...document.querySelectorAll('#blueIle .blue-rep')].pop(); return r ? ((r.querySelector('.blue-txt') || {}).textContent || '') : ''; }).catch(() => '');
       return { texte, envoi: envoisB.length > n ? envoisB[envoisB.length - 1] : '' };
     };
     const contenu = c => { try { return JSON.parse(c).messages; } catch (e) { return []; } };
@@ -627,7 +627,7 @@ const chk = (c, lb, d) => { if (c) { ok++; console.log('  ✔ ' + lb); } else { 
       await dr.waitForTimeout(700);
       return dr.evaluate(() => {
         const r = [...document.querySelectorAll('#blueIle .blue-rep')].pop();
-        return { texte: r ? [...r.childNodes].filter(n => n.nodeType === 3).map(n => n.nodeValue).join('') : '', liens: [...document.querySelectorAll('#blueIle .blue-log [data-href]')].map(b => b.dataset.href), essayes: window.__essayes || [], executes: window.__executes || [], plan: !!document.querySelector('#blueIle .blue-plan') };
+        return { texte: r ? ((r.querySelector('.blue-txt') || {}).textContent || '') : '', liens: [...document.querySelectorAll('#blueIle .blue-log [data-href]')].map(b => b.dataset.href), essayes: window.__essayes || [], executes: window.__executes || [], plan: !!document.querySelector('#blueIle .blue-plan') };
       }).catch(() => RIEN_D);
     };
     /* l'aide parle d'un écran réservé (sa description répond à « où », une question fréquente le cite), sans y mener */
@@ -720,7 +720,7 @@ const chk = (c, lb, d) => { if (c) { ok++; console.log('  ✔ ' + lb); } else { 
     /* la dernière réponse : son texte (sans ses gestes), son « Réessayer » ([libellé, question, privée, servi]), les bulles du fil */
     const lireR = () => rp.evaluate(() => {
       const r = [...document.querySelectorAll('#blueIle .blue-rep')].pop(), b = r && r.querySelector('[data-reessayer]');
-      return { texte: r ? [...r.childNodes].filter(n => n.nodeType === 3).map(n => n.nodeValue).join('') : '', reessayer: b ? [b.textContent, b.dataset.reessayer, b.dataset.prive === '1', b.disabled] : null, bulles: [...document.querySelectorAll('#blueIle .blue-bulle')].map(x => x.textContent) };
+      return { texte: r ? ((r.querySelector('.blue-txt') || {}).textContent || '') : '', reessayer: b ? [b.textContent, b.dataset.reessayer, b.dataset.prive === '1', b.disabled] : null, bulles: [...document.querySelectorAll('#blueIle .blue-bulle')].map(x => x.textContent) };
     }).catch(() => ({ texte: '', reessayer: null, bulles: [] }));
     /* une réponse de plus que `n`, écrite, et le champ rendu */
     const apresR = async n => { if (n >= 0) { await rp.waitForFunction(n => document.querySelectorAll('#blueIle .blue-rep').length > n && !document.getElementById('blueQ').disabled, n, { polling: 100, timeout: 10000 }).catch(() => {}); await rp.waitForTimeout(250); } return Object.assign(await lireR(), { clic: n >= 0 }); };
@@ -867,7 +867,7 @@ const chk = (c, lb, d) => { if (c) { ok++; console.log('  ✔ ' + lb); } else { 
       /* ce que la page montre : les réponses (leur texte seul), le statut de la dernière carte, la parole (le champ libre,
          l'envoi qui n'est pas « Arrêter »), l'en-tête de l'appel au modèle, les « Réessayer » */
       const etatX = () => cx.evaluate(() => ({
-        fil: [...document.querySelectorAll('#blueIle .blue-rep')].map(r => [...r.childNodes].filter(n => n.nodeType === 3).map(n => n.nodeValue).join('')),
+        fil: [...document.querySelectorAll('#blueIle .blue-rep')].map(r => ((r.querySelector('.blue-txt') || {}).textContent || '')),
         statut: ([...document.querySelectorAll('#blueIle .blue-carte-m')].pop() || {}).textContent || '',
         libre: !document.getElementById('blueQ').disabled && !document.querySelector('#blueIle .blue-send.arret'),
         demandeIA: !!window.blue.ile.engine.demandeIA,
@@ -990,7 +990,8 @@ const chk = (c, lb, d) => { if (c) { ok++; console.log('  ✔ ' + lb); } else { 
         ]
       });
       /* tout ce qui s'écrit dans le fil, pour montrer que chaque mot s'est bien montré */
-      new MutationObserver(ms => ms.forEach(m => m.addedNodes.forEach(n => { window.__vus += ' ' + (n.textContent || ''); }))).observe(document.querySelector('#blueIle .blue-log'), { childList: true, subtree: true });
+      /* les mots d'une réponse arrivent en grandissant un nœud de texte déjà posé (sa mise en forme) : on regarde aussi le texte qui change */
+      new MutationObserver(ms => ms.forEach(m => { if (m.type === 'characterData') window.__vus += ' ' + (m.target.data || ''); else m.addedNodes.forEach(n => { window.__vus += ' ' + (n.textContent || ''); }); })).observe(document.querySelector('#blueIle .blue-log'), { childList: true, subtree: true, characterData: true });
       window.blue.etats.pinned = true; window.blue.ouvrir();
     }).catch(e => errs.push('montage : ' + String(e.message).slice(0, 200)));
     await au.waitForTimeout(400);
@@ -1750,6 +1751,35 @@ const chk = (c, lb, d) => { if (c) { ok++; console.log('  ✔ ' + lb); } else { 
       } catch (e) { chk(false, 'l\'historique des discussions : ' + String(e && e.message || e).slice(0, 200)); }
       await hi.close();
     }
+
+    console.log('═══ LA MISE EN FORME DES RÉPONSES');
+    {
+      /* le propriétaire, 14/11/2026 : « améliore la mise en forme des réponses de Blue ». Une réponse de l'IA garde ses
+         lignes, sa liste numérotée et son gras (elle était aplatie en un seul bloc, ses astérisques effacés) ; une ligne qui
+         porte un nombre de trois chiffres ou plus s'efface seule (sansChiffres, ligne à ligne) ; le fil relu la remet en
+         forme ; le texte est plus clair que le gris d'avant */
+      const mf = await (await browser.newContext({ viewport: { width: 1440, height: 900 } })).newPage(); mf.setDefaultTimeout(8000);
+      mf.on('pageerror', e => errs.push(String(e.message).slice(0, 200))); mf.on('dialog', d => d.accept());
+      const REPONSE_MF = 'Pour la semaine, trois étapes.\n\n1. **Lundi** : faites l\'inventaire.\n2. **Mercredi** : rangez la réserve.\n3. Prévoyez 1500 euros de budget.\n\nPensez aussi au journal.';
+      await mf.route('**/__blue/etat', r => r.fulfill({ status: 200, contentType: 'application/json', body: '{"app":"Blue","ia":true}' }));
+      await mf.route('**/__blue/ia', r => r.fulfill({ status: 200, contentType: 'application/json', body: JSON.stringify({ ok: true, texte: JSON.stringify({ reponse: REPONSE_MF, choix: 0 }) }) }));
+      await mf.addInitScript(() => { sessionStorage.setItem('atelier.blue.coucou', '1'); });
+      const formeMF = () => mf.evaluate(() => { const r = [...document.querySelectorAll('#blueIle .blue-rep')].pop(), t = r && r.querySelector('.blue-txt'); return t ? { texte: t.textContent, lignes: [...t.querySelectorAll('.blue-l')].map(l => (l.classList.contains('blue-li') ? 'li' : 'l') + (l.classList.contains('blue-para') ? '+' : '')), puces: [...t.querySelectorAll('.blue-puce')].map(p => p.textContent), gras: [...t.querySelectorAll('strong')].map(b => b.textContent), couleur: getComputedStyle(t).color } : { texte: r ? r.textContent : '' }; }).catch(() => ({}));
+      try {
+        await mf.goto(BASE + 'demo/', { waitUntil: 'load' });
+        await mf.evaluate(() => { window.blue.etats.pinned = true; window.blue.ouvrir(); });
+        await mf.fill('#blueQ', 'Que me conseillez-vous pour organiser la semaine ?'); await mf.press('#blueQ', 'Enter');
+        await mf.waitForFunction(() => /journal/.test(([...document.querySelectorAll('#blueIle .blue-rep')].pop() || {}).textContent || '') && !window.blue.ile.engine.parle, null, { polling: 100, timeout: 15000 }).catch(() => {});
+        const ecrite = await formeMF();
+        await mf.reload({ waitUntil: 'load' }); await mf.waitForTimeout(400);
+        const relue = await formeMF();
+        chk(ecrite.texte === 'Pour la semaine, trois étapes.\n\n1. Lundi : faites l\'inventaire.\n2. Mercredi : rangez la réserve.\n\nPensez aussi au journal.'
+          && (ecrite.lignes || []).join() === 'l,li+,li,l+' && (ecrite.puces || []).join('|') === '1. |2. ' && (ecrite.gras || []).join() === 'Lundi,Mercredi' && ecrite.couleur === 'rgb(213, 223, 225)'
+          && JSON.stringify(relue) === JSON.stringify(ecrite),
+          'une réponse de l\'IA garde sa forme : ses paragraphes, sa liste numérotée (des puces qui s\'alignent), son gras, sans astérisques ; la ligne qui porte un montant s\'efface seule ; le fil relu la remet en forme ; un texte plus clair', { ecrite, relue });
+      } catch (e) { chk(false, 'la mise en forme des réponses : ' + String(e && e.message || e).slice(0, 200)); }
+      await mf.close();
+    }
     console.log('═══ PERSONNALISER (D3)');
     const perso = await (await browser.newContext({ viewport: { width: 1440, height: 900 } })).newPage(); perso.setDefaultTimeout(8000);
     perso.on('pageerror', e => errs.push(String(e.message).slice(0, 200)));
@@ -2127,7 +2157,7 @@ const chk = (c, lb, d) => { if (c) { ok++; console.log('  ✔ ' + lb); } else { 
       await p.waitForTimeout(300);
       return p.evaluate(() => {
         const r = [...document.querySelectorAll('#blueIle .blue-rep')].pop();
-        return { texte: r ? [...r.childNodes].filter(n => n.nodeType === 3).map(n => n.nodeValue).join('') : '', exemples: r ? [...r.querySelectorAll('[data-poser]')].map(b => [b.textContent, b.dataset.poser]) : [], liens: r ? [...r.querySelectorAll('[data-href]')].map(b => b.dataset.href) : [], route: window.__routeSF };
+        return { texte: r ? ((r.querySelector('.blue-txt') || {}).textContent || '') : '', exemples: r ? [...r.querySelectorAll('[data-poser]')].map(b => [b.textContent, b.dataset.poser]) : [], liens: r ? [...r.querySelectorAll('[data-href]')].map(b => b.dataset.href) : [], route: window.__routeSF };
       }).catch(() => ({ texte: '', exemples: [], liens: [], route: null }));
     };
     const LISTE_DEMO = 'Voici ce que je sais faire ici : déplacer des matériels d\'un lieu à un autre ; donner la valeur ou le nombre des matériels ; recevoir un fichier .csv ou .xlsx que vous déposez sur moi ; vous emmener à un écran (Tableau de bord, Inventaire et Aide) ; répondre à vos questions sur un terme ou un geste. Choisissez un exemple : il se pose dans le champ.';
@@ -2249,7 +2279,7 @@ const chk = (c, lb, d) => { if (c) { ok++; console.log('  ✔ ' + lb); } else { 
       await o.p.waitForTimeout(300);
       const x = await o.p.evaluate(() => {
         const r = [...document.querySelectorAll('#blueIle .blue-rep')].pop();
-        return { texte: r ? [...r.childNodes].filter(n => n.nodeType === 3).map(n => n.nodeValue).join('') : '', gestes: r ? [...r.querySelectorAll('.blue-go')].map(b => [b.textContent, b.dataset.href || null]) : [], route: window.__routeDoc ? window.__routeDoc.route : null, ile: document.getElementById('blueIle').innerHTML };
+        return { texte: r ? ((r.querySelector('.blue-txt') || {}).textContent || '') : '', gestes: r ? [...r.querySelectorAll('.blue-go')].map(b => [b.textContent, b.dataset.href || null]) : [], route: window.__routeDoc ? window.__routeDoc.route : null, ile: document.getElementById('blueIle').innerHTML };
       }).catch(() => ({ texte: '', gestes: [], route: null, ile: '' }));
       x.parti = null;
       if (o.envois.length > n) { try { const m = JSON.parse(o.envois[o.envois.length - 1]).messages; x.parti = { systeme: m[0].content, demande: m[1].content }; } catch (e) { x.parti = { systeme: '', demande: '' }; } }
@@ -2430,7 +2460,7 @@ const chk = (c, lb, d) => { if (c) { ok++; console.log('  ✔ ' + lb); } else { 
         await sl.waitForTimeout(200);
         const x = await sl.evaluate(() => {
           const r = [...document.querySelectorAll('#blueIle .blue-rep')].pop();
-          return { texte: r ? [...r.childNodes].filter(n => n.nodeType === 3).map(n => n.nodeValue).join('') : '', carte: r ? [...r.querySelectorAll('.blue-coche b')].map(b => b.textContent) : [], routes: window.__routesS.map(e => e.route + (e.outil ? ':' + e.outil : '')), prive: window.__routesS.length ? window.__routesS[0].prive : null, suivis: (window.blue.ile.suivis || []).map(e => e.dataset ? e.dataset.id : null) };
+          return { texte: r ? ((r.querySelector('.blue-txt') || {}).textContent || '') : '', carte: r ? [...r.querySelectorAll('.blue-coche b')].map(b => b.textContent) : [], routes: window.__routesS.map(e => e.route + (e.outil ? ':' + e.outil : '')), prive: window.__routesS.length ? window.__routesS[0].prive : null, suivis: (window.blue.ile.suivis || []).map(e => e.dataset ? e.dataset.id : null) };
         }).catch(() => ({ texte: '', carte: [], routes: [], prive: null, suivis: [] }));
         x.envoi = envoisS.length > n ? envoisS[envoisS.length - 1] : '';
         return x;
@@ -2541,7 +2571,7 @@ const chk = (c, lb, d) => { if (c) { ok++; console.log('  ✔ ' + lb); } else { 
         if (avant >= 0) await es.waitForFunction(n => document.querySelectorAll('#blueIle .blue-rep').length > n && !document.getElementById('blueQ').disabled, avant, { polling: 100, timeout: attente || 8000 }).catch(() => {});
         const duree = Date.now() - t0;
         await es.waitForTimeout(200);
-        const texte = await es.evaluate(() => { const r = [...document.querySelectorAll('#blueIle .blue-rep')].pop(); return r ? [...r.childNodes].filter(n => n.nodeType === 3).map(n => n.nodeValue).join('') : ''; }).catch(() => '');
+        const texte = await es.evaluate(() => { const r = [...document.querySelectorAll('#blueIle .blue-rep')].pop(); return r ? ((r.querySelector('.blue-txt') || {}).textContent || '') : ''; }).catch(() => '');
         return { texte, duree, envoi: envoisE2.length > n ? envoisE2[envoisE2.length - 1] : '' };
       };
       const ITEMS_E = [{ valeur: ' Dossier Zorglub ', vrai: 17, type: 'dossier' }, { valeur: 'Ticket ornithorynque', vrai: 'T-88', type: 'ticket' }, { vrai: 'R-5' }, { valeur: '' }, { valeur: 'Dossier Zorglub', vrai: 17, type: 'dossier' }, null, 'texte'];
@@ -2859,7 +2889,7 @@ const chk = (c, lb, d) => { if (c) { ok++; console.log('  ✔ ' + lb); } else { 
         return Object.assign({ vue }, await vu.evaluate(arreter => new Promise(ok => {
           const boite = [...document.querySelectorAll('#blueIle .blue-plan')].pop(), lignes = boite ? [...boite.querySelectorAll('.blue-coche')] : [];
           const etats = () => lignes.map(l => l.classList.contains('rate') ? 'r' : l.classList.contains('fait') ? 'f' : l.classList.contains('en-cours') ? 'c' : '-').join('');
-          const textes = () => [...document.querySelectorAll('#blueIle .blue-rep')].map(r => [...r.childNodes].filter(n => n.nodeType === 3).map(n => n.nodeValue).join('')).slice(-2);
+          const textes = () => [...document.querySelectorAll('#blueIle .blue-rep')].map(r => ((r.querySelector('.blue-txt') || {}).textContent || '')).slice(-2);
           let plan = null; document.addEventListener('blue:plan', e => { plan = { etapes: e.detail.etapes, faites: e.detail.faites, arret: e.detail.arret }; }, { once: true });
           const b = boite && boite.querySelector('[data-ok]'); if (!b) return ok({ carte: false });
           b.click(); const t0 = performance.now();

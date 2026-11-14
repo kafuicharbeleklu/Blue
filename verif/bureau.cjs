@@ -834,7 +834,7 @@ while True:
        donne : une seule notification, un seul signal, avec de quoi les reporter */
     await ditEnEntier(/^Pendant votre absence/);
     const auDemarrage = (await reps()).filter(t => /arroser les plantes|appeler le garage/.test(t)), notesDemarrage = (await notes()).map(x => x.corps);
-    chk(auDemarrage.length === 1 && /^Pendant votre absence : arroser les plantes, (hier )?à \d\d:\d\d ; appeler le garage, (hier )?à \d\d:\d\d\./.test(auDemarrage[0]) && notesDemarrage.length === 1 && notesDemarrage[0] === 'Pendant votre absence : arroser les plantes ; appeler le garage' && lesRappels().length === 0,
+    chk(auDemarrage.length === 1 && /^Pendant votre absence :\n• arroser les plantes, (hier )?à \d\d:\d\d\n• appeler le garage, (hier )?à \d\d:\d\d/.test(auDemarrage[0]) && notesDemarrage.length === 1 && notesDemarrage[0] === 'Pendant votre absence : arroser les plantes ; appeler le garage' && lesRappels().length === 0,
       'deux rappels manqués pendant que Blue était fermé : au démarrage, une seule notification, et Blue les dit en une fois, la page à l\'écoute', { auDemarrage, notesDemarrage, reste: lesRappels() });
     await page.evaluate(() => window.blue.fermer()); await attendre(800);
 
@@ -1158,7 +1158,7 @@ while True:
       'sous le rappel dit : « Dans 10 minutes », « Dans une heure », « Demain à 9h » ; « Dans une heure » passe par la carte du rappel, puis il revient dans une heure', { reportsEau, uneHeure, reporte });
     await toutAnnuler();
     /* les rappels manqués au démarrage se reportent ensemble : une carte, une ligne par rappel */
-    const reportsAbsence = await gestesDe(/^Pendant votre absence : arroser/), dix = await reporter(/^Pendant votre absence : arroser/, 'Dans 10 minutes'), reportes = lesRappels();
+    const reportsAbsence = await gestesDe(/^Pendant votre absence :\n• arroser/), dix = await reporter(/^Pendant votre absence :\n• arroser/, 'Dans 10 minutes'), reportes = lesRappels();
     chk(reportsAbsence.length === 3 && reportsAbsence[0][1] === 'Rappelle-moi dans 10 minutes : arroser les plantes ; appeler le garage' && /Je programme ces 2 rappels/.test(dix.carte)
       && reportes.map(x => x.texte).sort().join('|') === 'appeler le garage|arroser les plantes' && reportes.every(x => Math.abs(x.quand - (Date.now() + 6e5)) < 12e4) && /je vous les rappelle/.test(dix.apres),
       'les rappels manqués se reportent ensemble : « Dans 10 minutes », une carte avec une ligne pour chacun, puis chacun revient dans 10 minutes', { reportsAbsence, dix, reportes });
@@ -1198,9 +1198,9 @@ while True:
       const n = e.notifications.length, endormis = e.dormir(ids, 36e5); powerMonitor.emit('resume');
       return { endormis: endormis, notes: e.notifications.slice(n).map(x => x.corps) };
     }, idsVeille);
-    await ditEnEntier(/^Pendant votre absence : fermer les volets/);
+    await ditEnEntier(/^Pendant votre absence :\n• fermer les volets/);
     const ditReveil = (await reps()).filter(t => /fermer les volets|sortir le chien/.test(t));
-    chk(reveil && reveil.endormis === 2 && reveil.notes.length === 1 && reveil.notes[0] === 'Pendant votre absence : fermer les volets ; sortir le chien' && ditReveil.length === 1 && /^Pendant votre absence : fermer les volets, (hier )?à \d\d:\d\d ; sortir le chien, (hier )?à \d\d:\d\d\./.test(ditReveil[0]) && !lireRappels().length,
+    chk(reveil && reveil.endormis === 2 && reveil.notes.length === 1 && reveil.notes[0] === 'Pendant votre absence : fermer les volets ; sortir le chien' && ditReveil.length === 1 && /^Pendant votre absence :\n• fermer les volets, (hier )?à \d\d:\d\d\n• sortir le chien, (hier )?à \d\d:\d\d/.test(ditReveil[0]) && !lireRappels().length,
       'au réveil de l\'ordinateur, ce qui est dû pendant la veille sonne aussitôt : deux rappels manqués, une seule notification et un seul signal', { reveil, ditReveil, reste: lireRappels() });
     /* sans réveil signalé par le système : l'heure revue toutes les 30 s (3 s en essai) fait sonner ce qu'un minuteur
        endormi a manqué */
@@ -1316,7 +1316,7 @@ while True:
     panneTexte = 1;
     r = await dire('Explique ce que j\'ai copié'); const carteQ = /Je l'envoie à l'IA/.test(r), avantQ = recus.length;
     await confirmer(); await repFinie(/quota|pas été/);
-    const quotaQ = await page.evaluate(() => { const x = [...document.querySelectorAll('#blueIle .blue-rep')].pop(); return x ? { texte: [...x.childNodes].filter(n => n.nodeType === 3).map(n => n.nodeValue).join(''), reessayer: [...x.querySelectorAll('[data-reessayer]')].map(b => [b.dataset.reessayer, b.dataset.prive === '1']) } : {}; });
+    const quotaQ = await page.evaluate(() => { const x = [...document.querySelectorAll('#blueIle .blue-rep')].pop(); return x ? { texte: ((x.querySelector('.blue-txt') || {}).textContent || ''), reessayer: [...x.querySelectorAll('[data-reessayer]')].map(b => [b.dataset.reessayer, b.dataset.prive === '1']) } : {}; });
     const repriseQ = await page.evaluate(() => { const b = [...document.querySelectorAll('#blueIle .blue-rep [data-reessayer]')].pop(); if (b) b.click(); return !!b; });
     await page.waitForSelector('#blueIle .blue-log > div:last-child .blue-carte [data-ok]', { timeout: 8000 }).catch(() => {});
     const avantEnvoiQ = recus.length; r = await confirmer(); await repFinie(/dentiste/);
@@ -1337,7 +1337,7 @@ while True:
         ['UID:a3', 'DTSTART:' + jour(1) + 'T160000', 'SUMMARY:Rendez-vous annulé', 'STATUS:CANCELLED']]));
       const avantAgenda = recus.length;
       r = await dire('Qu\'est-ce que j\'ai demain ?');
-      chk(/^Demain, \S+ \S+ \S+ : toute la journée, Anniversaire de Paul ; 09:30 à 10:30, Réunion d'équipe \(Salle B\)\./.test(r) && !/annulé/.test(r), '« qu\'est-ce que j\'ai demain ? » : l\'agenda posé dans Documents, la journée entière d\'abord, puis les heures ; pas l\'annulé', r);
+      chk(/^Demain, \S+ \S+ \S+ :\n• toute la journée, Anniversaire de Paul\n• 09:30 à 10:30, Réunion d'équipe \(Salle B\)/.test(r) && !/annulé/.test(r), '« qu\'est-ce que j\'ai demain ? » : l\'agenda posé dans Documents, la journée entière d\'abord, puis les heures ; pas l\'annulé', r);
       const libre10 = await dire('Suis-je libre demain à 10h ?'), libre15 = await dire('Est-ce que je suis libre demain à 15h ?');
       chk(/^Non : demain à 10:00, vous avez Réunion d'équipe \(09:30 à 10:30\)/.test(libre10) && /^Oui, vous êtes libre demain à 15:00/.test(libre15), '« suis-je libre demain à 10h ? » : non, la réunion ; à 15h : oui', { libre10, libre15 });
       r = await dire('Quel est mon prochain rendez-vous ?');
@@ -1462,7 +1462,7 @@ while True:
       const avantSF = recus.length, claudeSF = claude.requetes.length;
       const savoir = async () => {
         await dire('Que sais-tu faire ?'); await repFinie(/il se pose dans le champ\./, 30000);
-        return page.evaluate(() => { const x = [...document.querySelectorAll('#blueIle .blue-rep')].pop(); return { texte: x ? [...x.childNodes].filter(n => n.nodeType === 3).map(n => n.nodeValue).join('') : '', exemples: x ? [...x.querySelectorAll('[data-poser]')].map(b => b.textContent) : [], route: window.__routeSF }; });
+        return page.evaluate(() => { const x = [...document.querySelectorAll('#blueIle .blue-rep')].pop(); return { texte: x ? ((x.querySelector('.blue-txt') || {}).textContent || '') : '', exemples: x ? [...x.querySelectorAll('[data-poser]')].map(b => b.textContent) : [], route: window.__routeSF }; });
       };
       const sf = await savoir();
       reglage({ pilote: Object.assign({}, BASE.pilote, { url: 'http://exemple.com' }) });
@@ -1763,7 +1763,7 @@ while True:
       const ouiS = await page.evaluate(s => { const c = [...document.querySelectorAll('#blueIle .blue-rep')].filter(x => new RegExp(s).test(x.textContent)).pop(), b = c && c.querySelector('.blue-carte [data-ok]'); if (!b || b.disabled) return false; b.click(); return true; }, reS.source);
       await page.waitForFunction(() => /^Trop tard/.test(([...document.querySelectorAll('#blueIle .blue-rep')].pop() || {}).textContent || '') && !window.blue.ile.engine.parle, null, { timeout: 8000 }).catch(() => {});
       await attendre(600);
-      const apresS = await discretDe(), finS = await page.evaluate(n => [...document.querySelectorAll('#blueIle .blue-rep')].slice(n).map(r => [...r.childNodes].filter(x => x.nodeType === 3).map(x => x.nodeValue).join('')), repsAvantS);
+      const apresS = await discretDe(), finS = await page.evaluate(n => [...document.querySelectorAll('#blueIle .blue-rep')].slice(n).map(r => ((r.querySelector('.blue-txt') || {}).textContent || '')), repsAvantS);
       const statutS = await page.evaluate(s => { const c = [...document.querySelectorAll('#blueIle .blue-rep')].filter(x => new RegExp(s).test(x.textContent)).pop(), m = c && c.querySelector('.blue-carte-m'); return m ? m.textContent : ''; }, reS.source);
       await app.evaluate(() => { delete global.blueEtat.pilote.attenteAccord; });
       chk(!!okS && tacheS && pendantS.discret === true && ouiS && finS[finS.length - 1] === 'Trop tard : cette demande n\'attend plus de réponse.' && statutS === 'Non accordé.' && apresS.discret === false && claude.requetes.length === avantS + 3,
@@ -2004,7 +2004,7 @@ while True:
       const bonjours = await page.evaluate(n => [...document.querySelectorAll('#blueIle .blue-rep')].slice(n).filter(x => /^Bonjour ! /.test(x.textContent)).map(x => x.textContent.slice(0, 60)), avantSignal);
       reglage({ journee: '' }); const sansReglage = await page.evaluate(async () => { try { localStorage.removeItem('blue.bureau.journee'); } catch (e) { } if (!window.blueBureau) return 'absent'; await window.blueBureau.journee(); return localStorage.getItem('blue.bureau.journee'); }).catch(e => 'échec : ' + e.message);
       reglage();
-      chk(/^\S+ \d+(er)? \S+\. /.test(r) && (!aujourdhui || /Vos rendez-vous : .*Comité de pilotage \(Salle B\)/.test(r)) && /Vos rappels : .*appeler le notaire/.test(r) && /Vos derniers fichiers : /.test(r) && (!aujourdhui || gJ.some(g => /^Préparer « Comité de pilotage »/.test(g[0]) && /^Prépare ma réunion de \d+h\d\d$/.test(g[2])))
+      chk(/^\S+ \d+(er)? \S+\.\n\n/.test(r) && (!aujourdhui || /Vos rendez-vous :[\s\S]*Comité de pilotage \(Salle B\)/.test(r)) && /Vos rappels :[\s\S]*appeler le notaire/.test(r) && /Vos derniers fichiers :/.test(r) && (!aujourdhui || gJ.some(g => /^Préparer « Comité de pilotage »/.test(g[0]) && /^Prépare ma réunion de \d+h\d\d$/.test(g[2])))
         && bonjours.length === 1 && dite === iso(Date.now()) && sansReglage === null && recus.length === avantF,
         '« ma journée » : les rendez-vous qui restent, les rappels du jour, les derniers fichiers, et la prochaine réunion à préparer d\'un clic ; réglée (« journee »), elle se dit d\'elle-même à son heure, une seule fois par jour ; sans réglage, jamais ; rien ne part', { r, gJ, bonjours, dite, sansReglage });
       r = await dire('Fais le point de ma semaine');
@@ -2238,7 +2238,7 @@ while True:
       } catch (e) { quoi = quoi || String(e && e.message || e); }
       const exporte = fs.readdirSync(docs).find(n => /^Carnet de bord semaine du .*\.xlsx$/.test(n)) || '', luE = (exporte && lu(exporte)) || [];
       chk(!/C'est noté/.test(rienEnCours) && /C'est noté : vous travaillez sur « Martin » depuis \d\d:\d\d\./.test(debut) && /Vous travaillez sur « Martin » depuis/.test(quoi) && /C'est noté : 1 h 20 sur « Martin »\./.test(fin1)
-        && /vous travaillez sur « Alpha »/.test(debut2) && /C'est noté : 30 min sur « Alpha »\./.test(fin2) && /Cette semaine : Martin, 1 h 20 ; Alpha, 30 min ; en tout, 1 h 50\./.test(semaine)
+        && /vous travaillez sur « Alpha »/.test(debut2) && /C'est noté : 30 min sur « Alpha »\./.test(fin2) && /Cette semaine :\n• Martin, 1 h 20\n• Alpha, 30 min\nEn tout, 1 h 50\./.test(semaine)
         && /J'exporte votre carnet de bord \(cette semaine\) en classeur Excel/.test(carteE) && /2 périodes de travail, 2 dossiers, 1 h 50/.test(carteE) && !!exporte && JSON.stringify(luE[0]) === JSON.stringify(['Date', 'Dossier', 'Début', 'Fin', 'Durée (heures)'])
         && luE.some(l => l[1] === 'Martin' && l[4] === 1.33) && luE.some(l => l[1] === 'Alpha' && l[4] === 0.5) && luE.some(l => l[1] === 'Total' && l[4] === 1.83) && recus.length === avantCarnet,
         'le carnet de bord : « je commence le dossier … » note l\'heure, « j\'arrête » ou « pause » referme et dit le temps passé (rien si aucun dossier n\'est en cours) ; le temps par dossier se dit pour la semaine, et s\'exporte en classeur Excel après une carte ; rien ne part',
@@ -2261,7 +2261,7 @@ while True:
       const forgeC = await page.evaluate(async () => { const essai = async g => { try { await g(); return 'accepté'; } catch (e) { return 'refusé'; } }; return [await essai(() => window.bureau.contacts.ajouter({ nom: 'Léa', adresse: 'pas une adresse' })), await essai(() => window.bureau.contacts.ajouter({ nom: 'a@b.fr', adresse: 'lea@exemple.fr' })), await essai(() => window.bureau.contacts.retirer('Inconnu'))]; }).catch(e => [String(e && e.message || e)]);
       let surDisque = []; try { surDisque = JSON.parse(fs.readFileSync(fContacts, 'utf8')); } catch (e) { }
       chk(/J'ajoute ce contact à votre carnet \?/.test(carteC) && /Paul Martin/.test(carteC) && !avantC && /Vous pouvez dire « invite Paul Martin »/.test(note) && JSON.stringify(surDisque) === JSON.stringify([{ nom: 'Paul Martin', adresse: 'paul.martin@exemple.fr' }, { nom: 'Zoé', adresse: 'zoe@exemple.fr' }])
-        && /Vos contacts : Paul Martin \(paul\.martin@exemple\.fr\) ; Zoé \(zoe@exemple\.fr\)\./.test(liste) && /L'adresse de Paul Martin : paul\.martin@exemple\.fr\./.test(adresse) && forgeC.length === 3 && forgeC.every(x => x === 'refusé') && recus.length === avantIA,
+        && /Vos contacts :\n• Paul Martin \(paul\.martin@exemple\.fr\)\n• Zoé \(zoe@exemple\.fr\)/.test(liste) && /L'adresse de Paul Martin : paul\.martin@exemple\.fr\./.test(adresse) && forgeC.length === 3 && forgeC.every(x => x === 'refusé') && recus.length === avantIA,
         'les contacts : « ajoute Paul Martin (…) à mes contacts », « retiens que Zoé est … » passent par une carte, puis le carnet (sur le poste) ; « mes contacts », « quelle est l\'adresse de … ? » ; le processus principal refuse ce qui n\'est pas une adresse ou un nom ; rien ne part',
         { carteC, avantC, note, surDisque, liste, adresse, forgeC });
       /* une réunion et un courriel sans dicter l'adresse (le nom, sans ses accents ni sa casse) ; vers l'IA, le nom part masqué */
@@ -2387,7 +2387,7 @@ while True:
       chk(/Je me fais discret jusqu'à \d\d:\d\d, et je garde vos rappels pour la fin\./.test(debutM) && discretM && /Me revoici\./.test(finM) && revenu && /Je n'étais pas en mode réunion\./.test(pasEnReunion)
         && /J'enregistre cette routine \? Tous les vendredis à 17:00, je vous proposerai ces 2 actions/.test(carteRt) && /C'est enregistré : tous les vendredis à 17:00, je vous proposerai 2 actions\./.test(enregistree)
         && !!rt.repete && JSON.stringify(rt.repete) === JSON.stringify({ jours: [5], h: 17, m: 0 }) && JSON.stringify(rt.routine) === JSON.stringify(['range mon bureau', 'fais le point de ma semaine']) && /Vos routines : range mon bureau ; fais le point de ma semaine \(tous les vendredis à 17:00\)/.test(liste)
-        && /C'est l'heure de votre routine : range mon bureau ; fais le point de ma semaine\./.test(sonnee) && JSON.stringify(gestesRt) === JSON.stringify(['range mon bureau', 'fais le point de ma semaine']) && /Je crée ce document Word/.test(carteEtape) && !/J'enregistre cette routine/.test(unSeul),
+        && /C'est l'heure de votre routine :\n• range mon bureau\n• fais le point de ma semaine/.test(sonnee) && JSON.stringify(gestesRt) === JSON.stringify(['range mon bureau', 'fais le point de ma semaine']) && /Je crée ce document Word/.test(carteEtape) && !/J'enregistre cette routine/.test(unSeul),
         'à la main : « je suis en réunion pendant 30 minutes » le rend discret, « la réunion est finie » le ramène ; une routine (« chaque vendredi à 17h : … ; … ») s\'enregistre après une carte, se liste, et à son heure propose ses actions, chacune d\'un clic vers son outil et sa carte ; une seule action n\'est pas une routine',
         { debutM, discretM, finM, revenu, pasEnReunion, carteRt, enregistree, rt, liste, sonnee, gestesRt, carteEtape: carteEtape.slice(0, 120), unSeul: unSeul.slice(0, 120) });
       for (const x of [rg, rt]) if (x && x.id) await page.evaluate(id => window.bureau.rappels.annuler(id), x.id).catch(() => {});

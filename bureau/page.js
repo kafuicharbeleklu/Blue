@@ -406,7 +406,7 @@
       /* « rappels » arrive ici sans son « s » (la normalisation de Blue) */
       if (/ (mes|les|quel|quelle|des|tou me) rappel /.test(P) && !/ annule/.test(P) && !/^ (rappelle|pense a me|n oublie|previen)/.test(P)) {
         ctx.prive(); const l = await lesRappels();
-        return ctx.repondre(l.length ? 'Vos rappels : ' + l.map(r => quandLisible(r) + ', ' + r.texte).join(' ; ') + '.' : 'Vous n\'avez aucun rappel programmé.', { prive: true, ton: 'neutre' });
+        return ctx.repondre(l.length ? enLignes('Vos rappels', l.map(r => quandLisible(r) + ', ' + r.texte)) : 'Vous n\'avez aucun rappel programmé.', { prive: true, ton: 'neutre' });
       }
       if (/ annule\w* (le |les |mes |mon |un )?rappels? /.test(P)) {
         ctx.prive(); const l = await lesRappels();
@@ -509,7 +509,7 @@
     ctx.agir('');
     if (!l.length) return ctx.repondre('Je ne trouve « ' + texte + ' » dans aucun fichier de ' + cfg.racines.map(r => r.nom).join(', ') + '.', { prive: true, ton: 'neutre' });
     const dits = l.slice(0, 5).map(f => f.nom + ' (' + f.dossier + ', ligne ' + f.ligne + ' : « ' + f.extrait + ' »)');
-    return ctx.repondre((l.length === 1 ? '« ' + texte + ' » est dans ' : '« ' + texte + ' » est dans ' + l.length + ' fichiers' + (l.length > 5 ? ', dont ' : ' : ')) + dits.join(' ; ') + '.', { prive: true, gestes: l.slice(0, 3).map(f => ['Ouvrir ' + f.nom, lien(f.id)]) });
+    return ctx.repondre(l.length === 1 ? '« ' + texte + ' » est dans ' + dits[0] + '.' : enLignes('« ' + texte + ' » est dans ' + l.length + ' fichiers' + (l.length > 5 ? ', dont' : ''), dits), { prive: true, gestes: l.slice(0, 3).map(f => ['Ouvrir ' + f.nom, lien(f.id)]) });
   }
   const fouille = {
     nom: 'fouiller',
@@ -642,6 +642,10 @@
   const jourDit = ms => { const n = Math.round((minuit(0, ms) - minuit(0)) / 864e5); return n === 0 ? 'aujourd\'hui' : n === 1 ? 'demain' : n === 2 ? 'après-demain' : dateLisible(ms); };
   const proche = ms => jourDit(ms) !== dateLisible(ms);
   const majuscule = x => x.charAt(0).toUpperCase() + x.slice(1);
+  /* une liste dite : une seule chose reste dans la phrase ; plusieurs, une par ligne avec sa puce, que le cœur met en
+     forme (le propriétaire, 14/11/2026 : « améliore la mise en forme des réponses » ; « Vos rappels : a ; b ; c ; d »
+     se lisait mal). `fin` : une phrase après la liste */
+  const enLignes = (tete, l, fin) => l.length > 1 ? tete + ' :\n' + l.map(x => '• ' + x).join('\n') + (fin ? '\n' + fin : '') : tete + ' : ' + (l[0] || '') + '.' + (fin ? ' ' + fin : '');
   const AGENDA_NOMS = '(agenda|calendrier|planning|programme|rendez vous|rdv|reunion|reunions|evenement|evenements)';
   const AGENDA_TEMPS = / (aujourd hui|demain|apres demain|ce matin|cet apres midi|ce soir|cette semaine|semaine prochaine|de la semaine|week end|weekend|lundi|mardi|mercredi|jeudi|vendredi|samedi|dimanche|ce mois|le \d{1,2}) /;
   const AGENDA_QUOI = /^ (qu est ce que j ai|qu ai je|j ai quoi|qu est ce qui m attend|ai je quelque chose|est ce que j ai quelque chose|est ce que j ai des|ai je des|quoi de prevu|qu est ce qui est prevu|qu est ce que j ai de prevu|j ai quelque chose)/;
@@ -694,7 +698,7 @@
     if (de === minuit(0)) { const reste = l.filter(o => o.journee || o.fin > Date.now()); passes = l.length - reste.length; l = reste; }
     if (!l.length) return ctx.repondre(passes ? 'Plus rien dans votre agenda aujourd\'hui (' + nb(passes, 'rendez-vous déjà passé', 'rendez-vous déjà passés') + ').' : 'Rien dans votre agenda ' + quand + '.', { prive: true, ton: 'neutre' });
     const tete = proche(de) ? majuscule(jourDit(de)) + ', ' + dateLisible(de) : majuscule(dateLisible(de));
-    return ctx.repondre(tete + ' : ' + l.slice(0, MAX_DITS).map(o => quoiEvt(o, de)).join(' ; ') + (l.length > MAX_DITS ? ', et ' + (l.length - MAX_DITS) + ' autres.' : '.'), { prive: true, ton: 'neutre' });
+    return ctx.repondre(enLignes(tete, l.slice(0, MAX_DITS).map(o => quoiEvt(o, de)), l.length > MAX_DITS ? 'Et ' + (l.length - MAX_DITS) + ' autres.' : ''), { prive: true, ton: 'neutre' });
   }
   function direPeriode(ctx, p, l) {
     if (!l.length) return ctx.repondre('Rien dans votre agenda ' + p.libelle + '.', { prive: true, ton: 'neutre' });
@@ -704,9 +708,9 @@
     for (const [j, evts] of [...jours].sort((x, y) => x[0] - y[0])) {
       if (n >= MAX_DITS) break;
       const pris = evts.slice(0, MAX_DITS - n); n += pris.length;
-      dits.push(majuscule(proche(j) ? jourDit(j) + ' (' + dateLisible(j) + ')' : dateLisible(j)) + ' : ' + pris.map(o => quoiEvt(o, j)).join(' ; '));
+      dits.push(enLignes(majuscule(proche(j) ? jourDit(j) + ' (' + dateLisible(j) + ')' : dateLisible(j)), pris.map(o => quoiEvt(o, j))));
     }
-    return ctx.repondre(majuscule(p.libelle) + '. ' + dits.join('. ') + (n < l.length ? '. Et ' + (l.length - n) + ' autres.' : '.'), { prive: true, ton: 'neutre' });
+    return ctx.repondre(majuscule(p.libelle) + ' :\n\n' + dits.join('\n\n') + (n < l.length ? '\n\nEt ' + (l.length - n) + ' autres.' : ''), { prive: true, ton: 'neutre' });
   }
   /* le prochain rendez-vous (une heure plutôt qu'un jour entier), et le rappeler un quart d'heure avant s'il est dans les deux jours */
   async function direProchain(ctx) {
@@ -1108,7 +1112,7 @@
     let ag = null; try { ag = await B.agenda.lire(minuit(0), minuit(1)); } catch (e) { }
     if (ag && ag.sources) {
       const l = (ag.evenements || []).filter(o => o.journee || o.fin > now), s = l.find(o => !o.journee && o.debut > now);
-      lignes.push(l.length ? 'Vos rendez-vous : ' + l.slice(0, 8).map(o => quoiEvt(o, minuit(0))).join(' ; ') + '.' : 'Plus aucun rendez-vous aujourd\'hui.');
+      lignes.push(l.length ? enLignes('Vos rendez-vous', l.slice(0, 8).map(o => quoiEvt(o, minuit(0)))) : 'Plus aucun rendez-vous aujourd\'hui.');
       if (s) gestes.push(['Préparer « ' + s.titre.slice(0, 30) + (s.titre.length > 30 ? '…' : '') + ' »', null, null, 'Prépare ma réunion de ' + new Date(s.debut).getHours() + 'h' + deuxChiffres(new Date(s.debut).getMinutes())]);
     }
     let rp = []; try { rp = await lesRappels(); } catch (e) { }
@@ -1116,11 +1120,11 @@
       if (r.repete) { const d = new Date(); d.setHours(r.repete.h, r.repete.m, 0, 0); return (r.repete.jours || []).includes(w) && d.getTime() > now ? { q: d.getTime(), x: r.texte } : null; }
       return r.quand >= now && r.quand < minuit(1) ? { q: r.quand, x: r.texte } : null;
     }).filter(Boolean).sort((a, b) => a.q - b.q);
-    if (dus.length) lignes.push('Vos rappels : ' + dus.slice(0, 6).map(r => 'à ' + hhmm(r.q) + ', ' + r.x).join(' ; ') + '.');
+    if (dus.length) lignes.push(enLignes('Vos rappels', dus.slice(0, 6).map(r => 'à ' + hhmm(r.q) + ', ' + r.x)));
     let fs = []; try { fs = await B.fichiers.lister(); } catch (e) { }
     const recents = fs.filter(f => f.modifie >= minuit(-1)).slice(0, 5);
-    if (recents.length) { lignes.push('Vos derniers fichiers : ' + recents.map(f => f.nom + (f.modifie < minuit(0) ? ' (hier)' : '')).join(', ') + '.'); gestes.push(['Ouvrir ' + recents[0].nom, lien(recents[0].id)]); }
-    return { texte: majuscule(dateLisible(now)) + '. ' + (lignes.length ? lignes.join(' ') : 'Rien de prévu, et aucun fichier touché depuis hier.'), gestes: gestes.length ? gestes : null };
+    if (recents.length) { lignes.push(enLignes('Vos derniers fichiers', recents.map(f => f.nom + (f.modifie < minuit(0) ? ' (hier)' : '')))); gestes.push(['Ouvrir ' + recents[0].nom, lien(recents[0].id)]); }
+    return { texte: majuscule(dateLisible(now)) + '.\n\n' + (lignes.length ? lignes.join('\n\n') : 'Rien de prévu, et aucun fichier touché depuis hier.'), gestes: gestes.length ? gestes : null };
   }
   async function pointSemaine(ctx) {
     const now = Date.now(), lundi = minuit(-((new Date().getDay() + 6) % 7)), parties = [];
@@ -1347,7 +1351,7 @@
       let l; try { l = await B.modeles.lister(); } catch (e) { if (liste) { ctx.prive(); return echec(ctx, e); } return false; }
       if (liste) {
         ctx.prive();
-        return ctx.repondre(l.length ? 'Vos modèles : ' + l.map(x => x.nom + (x.champs.length ? ' (' + x.champs.map(c => '{{' + c + '}}').join(', ') + ')' : ' (sans champ)')).join(' ; ') + '. Dites par exemple « nouveau ' + plat(sansExtension(l[0].nom)).trim().split(' ').pop() + ' pour Dupont ».'
+        return ctx.repondre(l.length ? enLignes('Vos modèles', l.map(x => x.nom + (x.champs.length ? ' (' + x.champs.map(c => '{{' + c + '}}').join(', ') + ')' : ' (sans champ)')), 'Dites par exemple « nouveau ' + plat(sansExtension(l[0].nom)).trim().split(' ').pop() + ' pour Dupont ».')
           : 'Je ne trouve aucun modèle. Posez vos documents Word ou PowerPoint dans un dossier « Modèles » de ' + dossier + ', avec des champs entre doubles accolades : {{client}}, {{date}}, {{référence}}.', { prive: true, ton: 'neutre' });
       }
       /* le modèle dont le nom porte le mot dit (« devis », « bon de commande ») ; aucun : la demande n'est pas pour cet outil */
@@ -1632,7 +1636,7 @@
           }
           if (CONTACT_LISTE.test(P)) {
             ctx.prive(); await chargerContacts();
-            return ctx.repondre(CONTACTS.length ? 'Vos contacts : ' + CONTACTS.slice(0, 30).map(c => c.nom + ' (' + c.adresse + ')').join(' ; ') + (CONTACTS.length > 30 ? ' ; et ' + (CONTACTS.length - 30) + ' autres' : '') + '.' : 'Votre carnet de contacts est vide. Dites par exemple « ajoute Paul Martin (paul@exemple.fr) à mes contacts ».', { prive: true, ton: 'neutre' });
+            return ctx.repondre(CONTACTS.length ? enLignes('Vos contacts', CONTACTS.slice(0, 30).map(c => c.nom + ' (' + c.adresse + ')'), CONTACTS.length > 30 ? 'Et ' + (CONTACTS.length - 30) + ' autres.' : '') : 'Votre carnet de contacts est vide. Dites par exemple « ajoute Paul Martin (paul@exemple.fr) à mes contacts ».', { prive: true, ton: 'neutre' });
           }
           if ((m = CONTACT_QUI.exec(t))) { const c = contactDit(m[1]); if (c) { ctx.prive(); return ctx.repondre('L\'adresse de ' + c.nom + ' : ' + c.adresse + '.', { prive: true, ton: 'neutre', gestes: [['Lui écrire', null, null, null, 'Écris un mail à ' + c.adresse + ' : objet , message ']] }); } }
         }
@@ -1835,7 +1839,7 @@
           const enCours = e.courant ? 'Vous travaillez sur « ' + e.courant.dossier + ' » depuis ' + hhmm(e.courant.debut) + '. ' : '';
           if (!totaux.size) return ctx.repondre('Votre carnet de bord est vide ' + p.dit + '. Dites « je commence le dossier Martin » pour noter votre temps.', { prive: true, ton: 'neutre' });
           const l = [...totaux].sort((a, b) => b[1] - a[1]);
-          return ctx.repondre(enCours + majuscule(p.dit) + ' : ' + l.slice(0, 8).map(([d, ms]) => d + ', ' + tempsDit(ms)).join(' ; ') + (l.length > 1 ? ' ; en tout, ' + tempsDit(l.reduce((n, x) => n + x[1], 0)) : '') + '.', { prive: true, ton: 'neutre', gestes: [['L\'exporter en classeur', null, null, 'Exporte mon carnet de bord ' + (p.dit === 'ce mois-ci' ? 'du mois' : p.dit === 'aujourd\'hui' ? 'd\'aujourd\'hui' : 'de la semaine')]] });
+          return ctx.repondre(enCours + enLignes(majuscule(p.dit), l.slice(0, 8).map(([d, ms]) => d + ', ' + tempsDit(ms)), l.length > 1 ? 'En tout, ' + tempsDit(l.reduce((n, x) => n + x[1], 0)) + '.' : ''), { prive: true, ton: 'neutre', gestes: [['L\'exporter en classeur', null, null, 'Exporte mon carnet de bord ' + (p.dit === 'ce mois-ci' ? 'du mois' : p.dit === 'aujourd\'hui' ? 'd\'aujourd\'hui' : 'de la semaine')]] });
         }
       } catch (e) { return echec(ctx, e); }
       return false;
@@ -2186,9 +2190,9 @@
     if (r.type === 'reunion-debut') { if (!REUNION && !PILOTE && !blue.discret()) { blue.signaler({ id: 'reunion', texte: 'Vous êtes en réunion (« ' + r.titre + ' », jusqu\'à ' + hhmm(r.fin) + ') : je me fais discret, et je garde vos rappels pour la fin.', gestes: [['Noter un point', null, null, null, 'Note pour ma réunion : ']] }); debutReunion(r.titre, r.fin, true); } return; }
     if (r.type === 'reunion-fin') { if (REUNION && REUNION.auto) finReunion(true); return; }
     /* une routine : ses actions, chacune d'un clic (elle passe par son outil et sa carte) */
-    if (Array.isArray(r.routine) && r.routine.length) return annoncer(r.annonce, { texte: 'C\'est l\'heure de votre routine' + (r.retard ? ' (elle a sonné pendant mon absence)' : '') + ' : ' + r.routine.join(' ; ') + '.', gestes: r.routine.map(x => [majuscule(x).slice(0, 48), null, null, x]) });
+    if (Array.isArray(r.routine) && r.routine.length) return annoncer(r.annonce, { texte: enLignes('C\'est l\'heure de votre routine' + (r.retard ? ' (elle a sonné pendant mon absence)' : ''), r.routine), gestes: r.routine.map(x => [majuscule(x).slice(0, 48), null, null, x]) });
     if (r.type === 'agenda') return annoncer(r.annonce, { texte: r.texte, gestes: r.rejoindre ? [['Rejoindre', 'reunion:' + JSON.stringify({ t: r.rejoindre.titre, d: r.rejoindre.debut })]] : null });
-    if (r.type === 'absence') return annoncer(r.annonce, { texte: 'Pendant votre absence : ' + r.rappels.map(x => x.texte + ', ' + manque(x.quand)).join(' ; ') + '.', gestes: reporter(r.rappels.map(x => x.texte)) });
+    if (r.type === 'absence') return annoncer(r.annonce, { texte: enLignes('Pendant votre absence', r.rappels.map(x => x.texte + ', ' + manque(x.quand))), gestes: reporter(r.rappels.map(x => x.texte)) });
     annoncer(r.annonce, { texte: 'Rappel : ' + r.texte + (r.retard ? ' (c\'était pendant mon absence)' : '') + '.', gestes: (r.relance && r.relance.a ? [['Préparer la relance', null, null, demandeRelance(r.relance)]] : []).concat(reporter([r.texte])) });
   });
   /* « ma journée », d'elle-même (« journee » : « 8:30 » dans blue.json) : une fois par jour, à cette heure ou dans les
