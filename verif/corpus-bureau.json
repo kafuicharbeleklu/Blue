@@ -1,0 +1,875 @@
+{
+  "note": "Le routage de Blue sur le bureau : chaque phrase, posée seule (discussion remise à neuf), doit être prise par l'outil attendu (outil:<nom>), ou rester sur le poste (local, aide). Rejoué par verif/corpus-bureau.cjs. Les phrases sont écrites comme on les tape : avec ou sans accents, en minuscules, tu ou vous, au pluriel.",
+  "phrases": [
+    [
+      "rappels",
+      "Rappelle-moi dans 10 minutes de faire une pause",
+      "outil:rappel"
+    ],
+    [
+      "rappels",
+      "rappelle moi demain a 9h d appeler le garage",
+      "outil:rappel"
+    ],
+    [
+      "rappels",
+      "Peux-tu me rappeler lundi à 14h de relancer Awa ?",
+      "outil:relance"
+    ],
+    [
+      "rappels",
+      "Pouvez-vous me rappeler ce soir de sortir le linge ?",
+      "outil:rappel"
+    ],
+    [
+      "rappels",
+      "Préviens-moi dans une heure de rappeler Paul",
+      "outil:rappel"
+    ],
+    [
+      "rappels",
+      "Préviens-moi 10 minutes avant ma réunion de 15h",
+      "outil:rappel"
+    ],
+    [
+      "rappels",
+      "previens moi dans 20 minutes",
+      "outil:rappel"
+    ],
+    [
+      "rappels",
+      "Fais-moi penser à acheter du pain demain matin",
+      "outil:rappel"
+    ],
+    [
+      "rappels",
+      "Fais-moi un rappel dans 20 minutes pour le four",
+      "outil:rappel"
+    ],
+    [
+      "rappels",
+      "Mets un rappel vendredi à 17h pour la réunion",
+      "outil:rappel"
+    ],
+    [
+      "rappels",
+      "Crée un rappel demain à 8h pour le train",
+      "outil:rappel"
+    ],
+    [
+      "rappels",
+      "Rappelle-moi tous les jours à 8h de prendre mes médicaments",
+      "outil:rappel"
+    ],
+    [
+      "rappels",
+      "N'oublie pas de me rappeler d'appeler maman à 19h",
+      "outil:rappel"
+    ],
+    [
+      "rappels",
+      "Alerte-moi dans 5 minutes",
+      "outil:rappel"
+    ],
+    [
+      "rappels",
+      "Mes rappels",
+      "outil:rappel"
+    ],
+    [
+      "rappels",
+      "Quels sont mes rappels ?",
+      "outil:rappel"
+    ],
+    [
+      "rappels",
+      "Montre-moi mes rappels",
+      "outil:rappel"
+    ],
+    [
+      "rappels",
+      "Annule le rappel de demain",
+      "outil:rappel"
+    ],
+    [
+      "rappels",
+      "Annule mes rappels",
+      "outil:rappel"
+    ],
+    [
+      "rappels",
+      "Rappelez-moi demain de payer la facture",
+      "outil:rappel"
+    ],
+    [
+      "rappels",
+      "Pourriez-vous me rappeler jeudi à 16h d'envoyer le devis ?",
+      "outil:rappel"
+    ],
+    [
+      "rappels",
+      "Prévenez-moi dans 15 minutes",
+      "outil:rappel"
+    ],
+    [
+      "rappels",
+      "Mets-moi un rappel demain à 10h pour la banque",
+      "outil:rappel"
+    ],
+    [
+      "rappels",
+      "Programme un rappel lundi à 9h : réunion d'équipe",
+      "outil:rappel"
+    ],
+    [
+      "rappels",
+      "Tu peux me rappeler dans une demi-heure de vérifier le four ?",
+      "outil:rappel"
+    ],
+    [
+      "concentration",
+      "Concentre-moi 25 minutes",
+      "outil:concentration"
+    ],
+    [
+      "concentration",
+      "Combien de temps reste-t-il ?",
+      "outil:concentration"
+    ],
+    [
+      "concentration",
+      "Arrête la concentration",
+      "outil:concentration"
+    ],
+    [
+      "concentration",
+      "Concentrez-moi 30 minutes",
+      "outil:concentration"
+    ],
+    [
+      "concentration",
+      "Je veux me concentrer pendant 45 minutes",
+      "outil:concentration"
+    ],
+    [
+      "agenda",
+      "Qu'est-ce que j'ai demain ?",
+      "outil:agenda"
+    ],
+    [
+      "agenda",
+      "qu est ce que j ai aujourd hui",
+      "outil:agenda"
+    ],
+    [
+      "agenda",
+      "Mon agenda de la semaine",
+      "outil:agenda"
+    ],
+    [
+      "agenda",
+      "Mes rendez-vous lundi",
+      "outil:agenda"
+    ],
+    [
+      "agenda",
+      "Mes rendez-vous de la semaine prochaine",
+      "outil:agenda"
+    ],
+    [
+      "agenda",
+      "Suis-je libre demain à 15h ?",
+      "outil:agenda"
+    ],
+    [
+      "agenda",
+      "Est-ce que je suis disponible jeudi à 10h ?",
+      "outil:agenda"
+    ],
+    [
+      "agenda",
+      "Ma prochaine réunion",
+      "outil:agenda"
+    ],
+    [
+      "agenda",
+      "À quelle heure est ma prochaine réunion ?",
+      "outil:agenda"
+    ],
+    [
+      "agenda",
+      "Qu'est-ce que j'ai le 20 novembre ?",
+      "outil:agenda"
+    ],
+    [
+      "agenda",
+      "Est-ce que j'ai des réunions cette semaine ?",
+      "outil:agenda"
+    ],
+    [
+      "agenda",
+      "Quelles sont mes réunions demain ?",
+      "outil:agenda"
+    ],
+    [
+      "agenda",
+      "Qu'est-ce que j'ai de prévu aujourd'hui ?",
+      "outil:agenda"
+    ],
+    [
+      "agenda",
+      "Qu'est-ce que j'ai cette semaine ?",
+      "outil:agenda"
+    ],
+    [
+      "agenda",
+      "Ai-je des rendez-vous demain ?",
+      "outil:agenda"
+    ],
+    [
+      "agenda",
+      "Mes réunions de la semaine",
+      "outil:agenda"
+    ],
+    [
+      "agenda",
+      "Qu'avez-vous dans mon agenda pour demain ?",
+      "outil:agenda"
+    ],
+    [
+      "reunions",
+      "Planifie une réunion Teams demain à 15h avec paul@exemple.fr sur le budget",
+      "outil:reunion"
+    ],
+    [
+      "reunions",
+      "Ajoute à mon agenda : dentiste vendredi à 14h",
+      "outil:reunion"
+    ],
+    [
+      "reunions",
+      "Bloque-moi un créneau jeudi de 14h à 16h pour le rapport",
+      "outil:reunion"
+    ],
+    [
+      "reunions",
+      "planifie une reunion demain a 11h",
+      "outil:reunion"
+    ],
+    [
+      "reunions",
+      "Organise une réunion Teams avec Awa lundi à 10h",
+      "outil:reunion"
+    ],
+    [
+      "reunions",
+      "Prépare une réunion avec paul@exemple.fr demain à 10h",
+      "outil:reunion"
+    ],
+    [
+      "reunions",
+      "Ajoute un rendez-vous chez le médecin mardi à 9h",
+      "outil:reunion"
+    ],
+    [
+      "reunions",
+      "Planifiez une réunion Teams lundi à 10h avec paul@exemple.fr",
+      "outil:reunion"
+    ],
+    [
+      "suivi",
+      "Prépare ma réunion de 15h",
+      "outil:suivi"
+    ],
+    [
+      "suivi",
+      "Prépare ma prochaine réunion",
+      "outil:suivi"
+    ],
+    [
+      "suivi",
+      "Rejoins ma réunion",
+      "outil:suivi"
+    ],
+    [
+      "suivi",
+      "Fais le compte rendu de ma réunion",
+      "outil:suivi"
+    ],
+    [
+      "journee",
+      "Ma journée",
+      "outil:journee"
+    ],
+    [
+      "journee",
+      "Le point du matin",
+      "outil:journee"
+    ],
+    [
+      "journee",
+      "Fais le point de ma semaine",
+      "outil:journee"
+    ],
+    [
+      "journee",
+      "Faites le point de ma journée",
+      "outil:journee"
+    ],
+    [
+      "fichiers",
+      "Mes fichiers",
+      "outil:fichiers"
+    ],
+    [
+      "fichiers",
+      "Liste mes documents",
+      "outil:fichiers"
+    ],
+    [
+      "fichiers",
+      "Montre-moi mes fichiers",
+      "outil:fichiers"
+    ],
+    [
+      "fichiers",
+      "Lis notes.md",
+      "outil:fichiers"
+    ],
+    [
+      "fichiers",
+      "Ouvre notes.md",
+      "outil:fichiers"
+    ],
+    [
+      "fichiers",
+      "Crée un fichier idees.txt avec acheter du lait",
+      "outil:fichiers"
+    ],
+    [
+      "fichiers",
+      "Crée un dossier Factures",
+      "outil:fichiers"
+    ],
+    [
+      "fichiers",
+      "Crée le dossier « Devis » dans Documents",
+      "outil:fichiers"
+    ],
+    [
+      "fichiers",
+      "Renomme notes.md en compte-rendu.md",
+      "outil:fichiers"
+    ],
+    [
+      "fichiers",
+      "Range notes.md dans Archives",
+      "outil:fichiers"
+    ],
+    [
+      "fichiers",
+      "Supprime brouillon.txt",
+      "outil:fichiers"
+    ],
+    [
+      "fichiers",
+      "Mets brouillon.txt à la corbeille",
+      "outil:fichiers"
+    ],
+    [
+      "fichiers",
+      "Pouvez-vous lister mes fichiers ?",
+      "outil:fichiers"
+    ],
+    [
+      "fichiers",
+      "Créez un dossier Projets",
+      "outil:fichiers"
+    ],
+    [
+      "fichiers",
+      "Lisez notes.md",
+      "outil:fichiers"
+    ],
+    [
+      "fouille",
+      "Dans quel fichier j'ai noté le code du portail ?",
+      "outil:fouiller"
+    ],
+    [
+      "fouille",
+      "Cherche « facture » dans mes fichiers",
+      "outil:fouiller"
+    ],
+    [
+      "fouille",
+      "Quel fichier parle du budget ?",
+      "outil:fouiller"
+    ],
+    [
+      "fouille",
+      "Cherchez « devis » dans mes fichiers",
+      "outil:fouiller"
+    ],
+    [
+      "fouille",
+      "Dans quel document j'ai écrit le mot de passe du wifi ?",
+      "outil:fouiller"
+    ],
+    [
+      "ranger",
+      "Range mon bureau",
+      "outil:ranger"
+    ],
+    [
+      "ranger",
+      "Organise mes documents",
+      "outil:ranger"
+    ],
+    [
+      "ranger",
+      "Mets de l'ordre sur mon bureau",
+      "outil:ranger"
+    ],
+    [
+      "ranger",
+      "Rangez mon bureau",
+      "outil:ranger"
+    ],
+    [
+      "ranger",
+      "Peux-tu ranger mes documents ?",
+      "outil:ranger"
+    ],
+    [
+      "documents",
+      "Transforme notes.md en Word",
+      "outil:documents"
+    ],
+    [
+      "documents",
+      "Fais une présentation de notes.md",
+      "outil:documents"
+    ],
+    [
+      "documents",
+      "Fais un PowerPoint de notes.md",
+      "outil:documents"
+    ],
+    [
+      "documents",
+      "Fais un Word de ce que j'ai copié",
+      "outil:documents"
+    ],
+    [
+      "documents",
+      "Crée un document Word « Compte rendu » avec : budget validé ; recrutement en janvier",
+      "outil:documents"
+    ],
+    [
+      "documents",
+      "Transformez notes.md en Word",
+      "outil:documents"
+    ],
+    [
+      "courriel",
+      "Envoie un mail à paul@exemple.fr avec notes.md en pièce jointe : objet Notes",
+      "outil:courriel"
+    ],
+    [
+      "courriel",
+      "Écris un mail à awa@exemple.fr pour lui dire que la réunion est reportée",
+      "outil:courriel"
+    ],
+    [
+      "courriel",
+      "Envoie notes.md à paul@exemple.fr",
+      "outil:courriel"
+    ],
+    [
+      "courriel",
+      "Envoie un courriel à paul@exemple.fr : objet Budget, message Bonjour Paul",
+      "outil:courriel"
+    ],
+    [
+      "courriel",
+      "Envoyez un mail à paul@exemple.fr : objet Test, message Bonjour",
+      "outil:courriel"
+    ],
+    [
+      "tableur",
+      "Quel est le total de la colonne C de ventes.csv ?",
+      "outil:tableur"
+    ],
+    [
+      "tableur",
+      "La moyenne des montants de ventes.csv",
+      "outil:tableur"
+    ],
+    [
+      "tableur",
+      "Combien de lignes dans ventes.csv ?",
+      "outil:tableur"
+    ],
+    [
+      "tableur",
+      "Que contient ventes.csv ?",
+      "outil:fichiers"
+    ],
+    [
+      "tableur",
+      "Transforme ventes.csv en Excel",
+      "outil:tableur"
+    ],
+    [
+      "tableur",
+      "Crée un tableau Excel « Suivi » avec : a, b ; c, d",
+      "outil:tableur"
+    ],
+    [
+      "tableur",
+      "Ajoute à suivi.xlsx : 13/11, Martin, 800",
+      "outil:tableur"
+    ],
+    [
+      "tableur",
+      "Calcule le total de la colonne Montant de ventes.csv",
+      "outil:tableur"
+    ],
+    [
+      "pdf",
+      "Fusionne a.pdf et b.pdf",
+      "outil:pdf"
+    ],
+    [
+      "pdf",
+      "Extrais les pages 2 à 5 de rapport.pdf",
+      "outil:pdf"
+    ],
+    [
+      "pdf",
+      "Combien de pages a rapport.pdf ?",
+      "outil:pdf"
+    ],
+    [
+      "pdf",
+      "Mets notes.md en PDF",
+      "outil:pdf"
+    ],
+    [
+      "pdf",
+      "Fusionnez a.pdf et b.pdf",
+      "outil:pdf"
+    ],
+    [
+      "modeles",
+      "Mes modèles",
+      "outil:modeles"
+    ],
+    [
+      "contacts",
+      "Ajoute Paul Martin (paul@exemple.fr) à mes contacts",
+      "outil:contacts"
+    ],
+    [
+      "contacts",
+      "Retiens que Zoé est zoe@exemple.fr",
+      "outil:contacts"
+    ],
+    [
+      "contacts",
+      "Mes contacts",
+      "outil:contacts"
+    ],
+    [
+      "contacts",
+      "Quelle est l'adresse de Paul ?",
+      "outil:contacts"
+    ],
+    [
+      "contacts",
+      "Retire Zoé de mes contacts",
+      "outil:contacts"
+    ],
+    [
+      "contacts",
+      "Retenez que Paul est paul@exemple.fr",
+      "outil:contacts"
+    ],
+    [
+      "contacts",
+      "Quels sont mes contacts ?",
+      "outil:contacts"
+    ],
+    [
+      "relance",
+      "Relance-moi si Paul n'a pas répondu vendredi",
+      "outil:relance"
+    ],
+    [
+      "relance",
+      "Rappelle-moi de relancer Paul lundi au sujet du devis",
+      "outil:relance"
+    ],
+    [
+      "relance",
+      "Relancez-moi si Awa n'a pas répondu lundi",
+      "outil:relance"
+    ],
+    [
+      "carnet",
+      "Je commence le dossier Martin",
+      "outil:carnet"
+    ],
+    [
+      "carnet",
+      "Je travaille sur le projet Alpha",
+      "outil:carnet"
+    ],
+    [
+      "carnet",
+      "Sur quoi je travaille ?",
+      "outil:carnet"
+    ],
+    [
+      "carnet",
+      "J'arrête",
+      "outil:carnet"
+    ],
+    [
+      "carnet",
+      "Mon carnet de bord de la semaine",
+      "outil:carnet"
+    ],
+    [
+      "carnet",
+      "Exporte mon carnet de bord du mois",
+      "outil:carnet"
+    ],
+    [
+      "nombre",
+      "Renomme les fichiers de Scans par date",
+      "outil:renommer"
+    ],
+    [
+      "nombre",
+      "Ajoute Dupont devant les fichiers de Scans",
+      "outil:renommer"
+    ],
+    [
+      "nombre",
+      "Retrouve les doublons",
+      "outil:doublons"
+    ],
+    [
+      "nombre",
+      "Range les doublons",
+      "outil:doublons"
+    ],
+    [
+      "nombre",
+      "Capture l'écran",
+      "outil:capture"
+    ],
+    [
+      "nombre",
+      "Fais une capture d'écran",
+      "outil:capture"
+    ],
+    [
+      "mode-reunion",
+      "Je suis en réunion",
+      "outil:mode-reunion"
+    ],
+    [
+      "mode-reunion",
+      "Note : penser au devis",
+      "outil:mode-reunion"
+    ],
+    [
+      "mode-reunion",
+      "La réunion est finie",
+      "outil:mode-reunion"
+    ],
+    [
+      "mode-reunion",
+      "Je suis en réunion pendant 30 minutes",
+      "outil:mode-reunion"
+    ],
+    [
+      "mode-reunion",
+      "Fin de la réunion",
+      "outil:mode-reunion"
+    ],
+    [
+      "routines",
+      "Chaque vendredi à 17h : range mon bureau ; fais le point de ma semaine",
+      "outil:routine"
+    ],
+    [
+      "routines",
+      "Mes routines",
+      "outil:routine"
+    ],
+    [
+      "reglages",
+      "Mes réglages",
+      "outil:reglages"
+    ],
+    [
+      "reglages",
+      "Quels sont tes réglages ?",
+      "outil:reglages"
+    ],
+    [
+      "reglages",
+      "Dis-moi ma journée chaque matin à 8h30",
+      "outil:reglages"
+    ],
+    [
+      "reglages",
+      "Préviens-moi 15 minutes avant mes rendez-vous",
+      "outil:reglages"
+    ],
+    [
+      "reglages",
+      "Ne me préviens plus avant mes réunions",
+      "outil:reglages"
+    ],
+    [
+      "reglages",
+      "Ouvre mes réunions dans l'agenda",
+      "outil:reglages"
+    ],
+    [
+      "reglages",
+      "Passe en mode réunion tout seul",
+      "outil:reglages"
+    ],
+    [
+      "reglages",
+      "Lance-toi au démarrage",
+      "outil:reglages"
+    ],
+    [
+      "presse",
+      "Qu'est-ce que j'ai copié ?",
+      "outil:presse-papiers"
+    ],
+    [
+      "presse",
+      "Explique ce que j'ai copié",
+      "outil:presse-papiers"
+    ],
+    [
+      "presse",
+      "Résume le texte copié",
+      "outil:presse-papiers"
+    ],
+    [
+      "applications",
+      "Ouvre la calculatrice",
+      "outil:applications"
+    ],
+    [
+      "applications",
+      "ouvre la calculette",
+      "outil:applications"
+    ],
+    [
+      "applications",
+      "Lance Word",
+      "outil:applications"
+    ],
+    [
+      "applications",
+      "Ouvre la messagerie",
+      "outil:ouvrir"
+    ],
+    [
+      "applications",
+      "Peux-tu ouvrir la calculatrice ?",
+      "outil:applications"
+    ],
+    [
+      "applications",
+      "Ouvrez Word",
+      "outil:applications"
+    ],
+    [
+      "pilotage",
+      "Prends la main et remplis le formulaire de congés",
+      "outil:piloter"
+    ],
+    [
+      "pilotage",
+      "À ma place, ouvre Excel et fais un tableau des ventes",
+      "outil:piloter"
+    ],
+    [
+      "pilotage",
+      "Dans Excel, fais la somme de la colonne B",
+      "outil:piloter"
+    ],
+    [
+      "limites",
+      "Ferme Teams",
+      "outil:limites"
+    ],
+    [
+      "limites",
+      "ferme teams",
+      "outil:limites"
+    ],
+    [
+      "limites",
+      "Ajoute Divine dans le formulaire de réunion",
+      "outil:limites"
+    ],
+    [
+      "limites",
+      "Quitte Teams",
+      "outil:limites"
+    ],
+    [
+      "microsoft",
+      "Connecte-moi à Microsoft 365",
+      "outil:microsoft"
+    ],
+    [
+      "poste",
+      "Il est quelle heure ?",
+      "local"
+    ],
+    [
+      "poste",
+      "Quel jour sommes-nous ?",
+      "local"
+    ],
+    [
+      "poste",
+      "Que sais-tu faire ?",
+      "local"
+    ],
+    [
+      "poste",
+      "Qu'as-tu fait aujourd'hui ?",
+      "local"
+    ],
+    [
+      "poste",
+      "Quelle heure est-il ?",
+      "local"
+    ],
+    [
+      "poste",
+      "Quelle est la date d'aujourd'hui ?",
+      "local"
+    ],
+    [
+      "poste",
+      "Qu'est-ce que tu sais faire ?",
+      "local"
+    ]
+  ]
+}

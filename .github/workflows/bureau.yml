@@ -16,6 +16,7 @@ on:
       - 'assets/**'
       - 'relais.cjs'
       - 'verif/bureau.cjs'
+      - 'verif/corpus-bureau.*'
       - 'verif/paquet.cjs'
       - 'package*.json'
       - '.github/workflows/bureau.yml'
@@ -30,6 +31,7 @@ on:
       - 'assets/**'
       - 'relais.cjs'
       - 'verif/bureau.cjs'
+      - 'verif/corpus-bureau.*'
       - 'verif/paquet.cjs'
       - 'package*.json'
       - '.github/workflows/bureau.yml'
@@ -86,6 +88,11 @@ jobs:
         run: xvfb-run -a npm run verif:bureau
       - if: runner.os != 'Linux'
         run: npm run verif:bureau
+      # le routage du bureau sur son jeu de phrases (verif/corpus-bureau.json) : chacune va où elle doit
+      - if: runner.os == 'Linux'
+        run: xvfb-run -a npm run corpus:bureau
+      - if: runner.os != 'Linux'
+        run: npm run corpus:bureau
       # l'application empaquetée (sans installateur) : ses fichiers hors de
       # l'archive, son pont, ses fusibles (verif/paquet.cjs)
       - run: npx electron-builder --dir --publish never

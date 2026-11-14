@@ -145,7 +145,8 @@
       if (/^ (cree|creer|fais|ajoute|ajouter|nouveau|nouvel) (moi )?(un |le |une )?(nouveau )?(dossier|repertoire) /.test(P)) return creerDossier(t, ctx);
       const nom = nomDans(t);
       if (!nom) {
-        if (!/ (fichier|fichiers|documents) /.test(P) || !/^ (liste|montre|affiche|quels|quelles|quel|mes|qu est ce)/.test(P)) return false;
+        /* (`ctx.plat` : le cœur ôte le « s » final, « documents » y est « document ») */
+        if (!/ (fichier|fichiers|document|documents) /.test(P) || !/^ (liste|montre|affiche|quels|quelles|quel|mes|qu est ce)/.test(P)) return false;
         ctx.prive();
         const l = await B.fichiers.lister();
         if (!l.length) return ctx.repondre('Je ne vois aucun fichier dans ' + dossier + '.', { prive: true, ton: 'neutre' });
@@ -156,7 +157,7 @@
       /* privé seulement quand une branche agit (elle cherche, lit ou propose
          une carte) : une phrase qu'il ne sait pas faire part à l'IA, les noms
          masqués (C2) */
-      if (/^ (supprime|efface|jette|detrui|retire|mets a la corbeille)/.test(P)) return fichier(ctx, nom, (f, c) => c.carte({
+      if (/^ (supprime|efface|jette|detrui|retire|mets a la corbeille)/.test(P) || (/^ (met|mets|mettre|envoie|deplace|place) /.test(P) && / (a|dans) la corbeille $/.test(P))) return fichier(ctx, nom, (f, c) => c.carte({
         texte: 'Je mets ce fichier à la corbeille ? Vous pourrez l\'en ressortir.', items: [{ id: 'f', titre: f.nom, detail: f.dossier }],
         appliquer: async (ids, c2) => { c2.agir('met à la corbeille…'); try { await B.fichiers.supprimer(f.id); ecrit(c2, 'C\'est fait : « ' + f.nom + ' » est à la corbeille.'); } catch (e) { echec(c2, e, true); } }
       }));
@@ -500,7 +501,7 @@
   const FOUILLE = [
     /(?:cherche|recherche|trouve)\s+(?:le mot\s+|l'expression\s+|la phrase\s+)?[«"]\s*([^»"]+?)\s*[»"]\s+(?:dans|parmi)\s+(?:mes|les|tous mes)\s+(?:fichiers|documents)/i,
     /(?:dans quel|quel|quels)\s+(?:fichier|fichiers|document|documents)\s+(?:j'ai|ai-je|j’ai)\s+(?:noté|écrit|ecrit|mis|parlé de|parle de)\s+(.+?)\s*[?.!]*$/i,
-    /(?:quel|quels|le|les)\s+(?:fichier|fichiers|document|documents)\s+(?:qui\s+)?(?:parle(?:nt)?\s+de|contien(?:t|nent)|mentionne(?:nt)?|où il y a|ou il y a)\s+(?:le mot\s+|l'expression\s+)?(.+?)\s*[?.!]*$/i,
+    /(?:quel|quels|le|les)\s+(?:fichier|fichiers|document|documents)\s+(?:qui\s+)?(?:parle(?:nt)?\s+(?:de\s+la|de\s+l['’]|d['’]|du|des|de)|contien(?:t|nent)|mentionne(?:nt)?|où il y a|ou il y a)\s*(?:le mot\s+|l'expression\s+)?(.+?)\s*[?.!]*$/i,
     /(?:où|ou)\s+(?:ai-je|j'ai|j’ai)\s+(?:noté|écrit|ecrit)\s+(.+?)\s*[?.!]*$/i,
     /^\s*(?:cherche|recherche)\s+(?:le mot\s+|l'expression\s+|la phrase\s+)?(.+?)\s+(?:dans|parmi)\s+(?:mes|les|tous mes)\s+(?:fichiers|documents)\s*[?.!]*$/i
   ];
@@ -1355,6 +1356,9 @@
       const P = plat(t), noms = fichiersDits(t), pdfs = noms.filter(n => extDe(n) === 'pdf'), imgs = noms.filter(n => IMAGE.test(extDe(n))), docs = noms.filter(n => PDF_DOC.test(extDe(n)));
       if (PDF_PAGES.test(P) && pdfs.length === 1) return fichier(ctx, pdfs[0], async (f, c) => { try { const r = await B.pdf.pages(f.id); return c.repondre('« ' + f.nom + ' » a ' + pluriel(r.pages, 'page', 'pages') + '.', { prive: true, ton: 'neutre', gestes: [['Ouvrir', lien(f.id)]] }); } catch (e) { return echec(c, e); } });
       if (PDF_CONVERTIR.test(P) && docs.length === 1 && !pdfs.length) return fichier(ctx, docs[0], (f, c) => { const ou = aCoteDe(f), nom = nomPropre(sansExtension(f.nom)) + '.pdf'; return cartePdf(c, { texte: 'Je mets « ' + f.nom + ' » en PDF, avec le logiciel de ce poste ?', nom: nom, ou: ou, detail: 'depuis « ' + f.nom + ' »', faire: () => B.pdf.depuis({ fichier: f.id, nom: nom, dossier: ou.id }) }); });
+      /* un texte (.md, .txt, .csv) : le logiciel du poste ne met en PDF qu'un document ; il le dit, et comment faire */
+      const textes = noms.filter(n => /^(?:md|txt|csv)$/.test(extDe(n)));
+      if (PDF_CONVERTIR.test(P) && textes.length === 1 && !docs.length && !pdfs.length) { ctx.prive(); return ctx.repondre('Je mets en PDF un document Word, PowerPoint ou Excel. Pour « ' + textes[0] + ' », faites-en d\'abord un ' + (extDe(textes[0]) === 'csv' ? 'classeur Excel' : 'Word') + ', puis mettez-le en PDF.', { prive: true, ton: 'neutre', gestes: [[extDe(textes[0]) === 'csv' ? 'En faire un Excel' : 'En faire un Word', null, null, 'Transforme ' + textes[0] + ' en ' + (extDe(textes[0]) === 'csv' ? 'Excel' : 'Word')]] }); }
       if (PDF_EXTRAIRE.test(P) && pdfs.length === 1) return fichier(ctx, pdfs[0], async (f, c) => {
         let total; try { total = (await B.pdf.pages(f.id)).pages; } catch (e) { return echec(c, e); }
         const dites = t.replace(pdfs[0], ' ').replace(/^[\s\S]*?pages?/i, ' '), l = [], re = /(\d+)\s*(?:-|–|à|a|au)\s*(\d+)|(\d+)/g; let m;
@@ -1545,7 +1549,10 @@
         if (!fin) { try { const a = await B.agenda.lire(now - 4 * 36e5, now + 6e4), o = (a.evenements || []).find(x => !x.journee && x.debut <= now && x.fin > now); if (o) { fin = o.fin; titre = o.titre; } } catch (e) { } }
         if (!fin) fin = now + 36e5;
         fin = Math.min(fin, now + 8 * 36e5);
-        return ctx.repondre('Je me fais discret jusqu\'à ' + hhmm(fin) + (titre ? ' (la fin de « ' + titre + ' »)' : '') + ', et je garde vos rappels pour la fin. Dites « note : … » pour noter un point.', { prive: true, ton: 'ok', apres: () => debutReunion(titre, fin, false) });
+        /* le mode commence tout de suite (il commençait une fois la réponse lue : une demande tapée juste après, « note : … »,
+           l'en empêchait) ; il se fait discret un peu plus tard, la réponse écrite */
+        debutReunion(titre, fin, false);
+        return ctx.repondre('Je me fais discret jusqu\'à ' + hhmm(fin) + (titre ? ' (la fin de « ' + titre + ' »)' : '') + ', et je garde vos rappels pour la fin. Dites « note : … » pour noter un point.', { prive: true, ton: 'ok' });
       }
       if (note && (REUNION || / reunion /.test(plat(t.slice(0, t.indexOf(':')))))) {
         ctx.prive(); const texte = note[1].replace(/\s+/g, ' ').trim().slice(0, 500); if (!texte) return false;
@@ -1765,7 +1772,16 @@
             ctx.prive(); await chargerContacts();
             return ctx.repondre(CONTACTS.length ? enLignes('Vos contacts', CONTACTS.slice(0, 30).map(c => c.nom + ' (' + c.adresse + ')'), CONTACTS.length > 30 ? 'Et ' + (CONTACTS.length - 30) + ' autres.' : '') : 'Votre carnet de contacts est vide. Dites par exemple « ajoute Paul Martin (paul@exemple.fr) à mes contacts ».', { prive: true, ton: 'neutre' });
           }
-          if ((m = CONTACT_QUI.exec(t))) { const c = contactDit(m[1]); if (c) { ctx.prive(); return ctx.repondre('L\'adresse de ' + c.nom + ' : ' + c.adresse + '.', { prive: true, ton: 'neutre', gestes: [['Lui écrire', null, null, null, 'Écris un mail à ' + c.adresse + ' : objet , message ']] }); } }
+          if ((m = CONTACT_QUI.exec(t))) {
+            const c = contactDit(m[1]); if (c) { ctx.prive(); return ctx.repondre('L\'adresse de ' + c.nom + ' : ' + c.adresse + '.', { prive: true, ton: 'neutre', gestes: [['Lui écrire', null, null, null, 'Écris un mail à ' + c.adresse + ' : objet , message ']] }); }
+            /* une personne (un ou trois mots, sans article : « Paul », « Paul Martin ») qu'il ne connaît pas : il le dit, et
+               comment la retenir ; « l'adresse de la mairie » n'est pas une personne, elle suit son chemin */
+            const qui = m[1].trim().replace(/[?.!]+$/, '').trim();
+            if (/^[\p{L}][\p{L}'’-]*(?:\s+[\p{L}][\p{L}'’-]*){0,2}$/u.test(qui) && !/^(?:la|le|les|l['’]|un|une|des|du|mon|ma|mes|ton|ta|tes|son|sa|ses|notre|nos|votre|vos|leur|leurs|ce|cette|ces)\b/i.test(qui) && !(/\s/.test(qui) ? false : MOTS_NON_NOMS.has(plat(qui).trim()))) {
+              const n = personne(qui); ctx.prive();
+              return ctx.repondre('Je n\'ai pas l\'adresse de ' + n + ' dans vos contacts. Pour la retenir : « retiens que ' + n + ' est … ».', { prive: true, ton: 'neutre', gestes: [['La retenir', null, null, null, 'Retiens que ' + n + ' est ']] });
+            }
+          }
         }
       } catch (e) { return echec(ctx, e); }
       return false;

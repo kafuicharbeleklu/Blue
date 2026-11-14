@@ -28,7 +28,8 @@
     "corpus": "node verif/corpus.cjs",
     "mesures": "node verif/mesures.cjs",
     "bureau": "npm --prefix bureau start",
-    "verif:bureau": "node verif/bureau.cjs"
+    "verif:bureau": "node verif/bureau.cjs",
+    "corpus:bureau": "node verif/corpus-bureau.cjs"
   },
   "devDependencies": {
     "playwright": "1.64.1"

@@ -948,7 +948,9 @@ while True:
     chk(carteRange.length === 2 && carteRange.every(x => /facture-mars/.test(x)) && fs.existsSync(f('Mars/facture-mars-1.txt')) && fs.existsSync(f('Mars/facture-mars-2.txt')) && fs.existsSync(f('garder.txt')), 'ranger par motif : une seule carte avec les deux factures, puis un nouveau dossier qui les reçoit', { carteRange, r });
     r = await dire('Peux-tu mettre courses.txt et final.txt dans Archives ?'); r = await confirmer();
     chk(fs.existsSync(f('Archives/courses.txt')) && fs.existsSync(f('Archives/final.txt')), 'ranger deux fichiers nommés dans un dossier existant, nommé masqué (DOSSIER_1)', { r, archives: fs.readdirSync(f('Archives')) });
-    r = await dire('Peux-tu jeter garder.txt ?');
+    /* une tournure qu'aucune règle du poste ne prend (« peux-tu jeter garder.txt ? » se lit maintenant « jette garder.txt »,
+       une carte du poste) : elle part vers le modèle, qui y invente un nom en clair */
+    r = await dire('garder.txt ne sert plus, il faudrait le jeter');
     const carteForgee = await page.evaluate(() => !!document.querySelector('#blueIle .blue-rep:last-child .blue-carte'));
     chk(!carteForgee && fs.existsSync(f('garder.txt')), 'un nom de fichier en clair inventé par le modèle est refusé : pas de carte, rien ne bouge', { carteForgee, r });
     const tout = recus.join('\n');

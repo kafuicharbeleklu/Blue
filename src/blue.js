@@ -2723,8 +2723,11 @@
       if (JOURNAL_Q.test(plat(t))) { prive(); route('local'); direJournal(t); return; }
       if (SAVOIR_Q.test(plat(t))) { prive(); route('local'); const s = await savoirFaire(); if (vivant()) repondre(s.texte, s.gestes, null, 160, true, 'ok'); return; }
       if (HEURE_Q.test(plat(t))) { prive(); route('local'); repondre(direHeure(), null, null, 160, true, 'ok'); return; }
-      for (const outil of C.outils || []) { if (!vivant()) return; ctx.outil = outil && outil.nom || null; if (outil && outil.essayer && peut(outil.droit) && await borne(outil.essayer(t, ctx), C.delaiOutil)) { route('outil', outil.nom); return libere(); } }
-      ctx.outil = null;
+      /* les outils lisent la demande au tutoiement, sans sa tournure polie (versTu) ; la question gardée, affichée et
+         envoyée reste celle de la personne */
+      const tOutils = versTu(t), ctxO = tOutils === t ? ctx : contexte(tOutils, tour, suivi, q);
+      for (const outil of C.outils || []) { if (!vivant()) return; ctxO.outil = outil && outil.nom || null; if (outil && outil.essayer && peut(outil.droit) && await borne(outil.essayer(tOutils, ctxO), C.delaiOutil)) { route('outil', outil.nom); return libere(); } }
+      ctxO.outil = null;
     } catch (err) { echec = err; if (racine.console) console.warn('[Blue] un outil a échoué :', err); }
     if (!vivant()) return;
     /* « Réessayer » la repose privée : elle repasse par les outils, sur le poste */
@@ -2748,6 +2751,45 @@
      question fréquente la plus proche, puis au passage de la documentation qui
      nomme tout ce qu'elle nomme (plus bas, I19). */
   const plat = s => ' ' + String(s || '').toLowerCase().normalize('NFD').replace(/\p{M}/gu, '').replace(/[^a-z0-9]+/g, ' ').trim().split(' ').map(m => m.length > 3 ? m.replace(/s$/, '') : m).join(' ') + ' ';
+  /* La demande telle que les outils de l'hôte la lisent (le 14/11/2026, le corpus du bureau : « Rappelez-moi demain de
+     payer la facture », « Pouvez-vous lister mes fichiers ? », « Peux-tu ouvrir la calculatrice ? » n'étaient compris par
+     aucune règle, écrites à l'impératif, au tutoiement). La tournure polie du début est ôtée (« peux-tu », « pourriez-vous »,
+     « est-ce que tu peux », « merci de », « s'il vous plaît ») et l'infinitif qui la suit devient un impératif (« me
+     rappeler » : « rappelle-moi ») ; un impératif au vouvoiement passe au tutoiement (« Rangez », « Faites-moi ») ; « s'il
+     te plaît » final s'en va. Le reste ne change pas, ni ce qui s'affiche, ni ce qui part vers l'IA : seuls les outils (et
+     leur `plat`) lisent cette forme. Sans regard en arrière (un Safari ancien refuserait tout le fichier). */
+  const IMPERATIFS = { ouvrir: 'ouvre', faire: 'fais', dire: 'dis', mettre: 'mets', lire: 'lis', ecrire: 'écris', écrire: 'écris', prendre: 'prends', retenir: 'retiens', prevenir: 'préviens', prévenir: 'préviens', rejoindre: 'rejoins', extraire: 'extrais', reunir: 'réunis', réunir: 'réunis', convertir: 'convertis', remplir: 'remplis', choisir: 'choisis', aller: 'va', envoyer: 'envoie', rappeler: 'rappelle', appeler: 'appelle', jeter: 'jette', enlever: 'enlève', sortir: 'sors', partir: 'pars', venir: 'viens', voir: 'vois', tenir: 'tiens', finir: 'finis', offrir: 'offre', interrompre: 'interromps' };
+  const VOUS_TU = { faites: 'fais', dites: 'dis', mettez: 'mets', lisez: 'lis', ecrivez: 'écris', écrivez: 'écris', prenez: 'prends', retenez: 'retiens', prevenez: 'préviens', prévenez: 'préviens', rejoignez: 'rejoins', extrayez: 'extrais', reunissez: 'réunis', réunissez: 'réunis', convertissez: 'convertis', remplissez: 'remplis', choisissez: 'choisis', allez: 'va', envoyez: 'envoie', rappelez: 'rappelle', appelez: 'appelle', jetez: 'jette', enlevez: 'enlève', sortez: 'sors', venez: 'viens', voyez: 'vois', tenez: 'tiens', finissez: 'finis', interrompez: 'interromps', essayez: 'essaie', payez: 'paie' };
+  const PAS_VOUS = new Set(['chez', 'assez', 'nez', 'avez', 'êtes', 'etes', 'pouvez', 'voulez', 'savez', 'devez', 'connaissez', 'pensez', 'croyez', 'trouvez']);
+  const POLI_DEBUT = /^\s*(?:(?:est[- ]ce\s+que|est\s+ce\s+que)\s+)?(?:tu\s+peux|tu\s+pourrais|peux[- ]tu|pourrais[- ]tu|vous\s+pouvez|vous\s+pourriez|pouvez[- ]vous|pourriez[- ]vous|tu\s+veux\s+bien|veux[- ]tu|voulez[- ]vous|voudriez[- ]vous|merci\s+de|j['’]aimerais\s+que\s+tu|je\s+voudrais\s+que\s+tu)\s+/i;
+  const POLI_FIN = /[\s,]*(?:s['’]il\s+(?:te|vous)\s+pla[iî]t|stp|svp)\s*([?.!]*)\s*$/i;
+  function infinitifImperatif(m) {
+    const b = m.toLowerCase(), dico = IMPERATIFS[b] || IMPERATIFS[b.normalize('NFD').replace(/\p{M}/gu, '')];
+    if (dico) return dico;
+    return /er$/.test(b) && b.length > 3 ? b.slice(0, -1) : null;
+  }
+  function versTu(texte) {
+    let t = String(texte == null ? '' : texte);
+    const avant = t;
+    t = t.replace(POLI_FIN, '$1');
+    const p = POLI_DEBUT.exec(t);
+    if (p) {
+      /* « (me|m') infinitif » : l'impératif suivi de « -moi » ; sinon l'infinitif seul ; un mot qui n'en est pas un laisse tout */
+      const suite = t.slice(p[0].length), m = /^(?:(me|m['’])\s*)?([\p{L}]+)(?=[\s,.!?]|$)/u.exec(suite), imp = m && infinitifImperatif(m[2]);
+      if (imp) {
+        const debut = /^\s*\p{Lu}/u.test(t) ? imp.charAt(0).toUpperCase() + imp.slice(1) : imp;
+        t = debut + (m[1] ? '-moi' : '') + suite.slice(m[0].length);
+      }
+    } else {
+      /* un impératif au vouvoiement en tête : « Rangez mon bureau », « Faites-moi », « Rappelez-moi » */
+      const v = /^(\s*)([\p{L}]+ez|faites|dites)(?=[\s,.!?-]|$)/iu.exec(t);
+      if (v && !PAS_VOUS.has(v[2].toLowerCase()) && v[2].length >= 5) {
+        const b = v[2].toLowerCase(), tu = VOUS_TU[b] || VOUS_TU[b.normalize('NFD').replace(/\p{M}/gu, '')] || b.slice(0, -2) + 'e';
+        t = v[1] + (/^\p{Lu}/u.test(v[2]) ? tu.charAt(0).toUpperCase() + tu.slice(1) : tu) + t.slice(v[0].length);
+      }
+    }
+    return t === avant ? avant : t;
+  }
   /* les mots vides passent par la même normalisation que les questions (« vous » y devient « vou ») */
   const VIDES = new Set(plat('le la les un une des du de au aux et ou en est sont ce cet cette ces que qui quoi quel quelle quels quelles comment pourquoi quand je me mon ma mes tu te ton ta tes vous nous votre vos il elle on se sur dans par pour avec sans pas ne plus faire fais fait peut peux puis dois doit veux voudrais faut moi mais donc car bien très sert servir ça cela alors suis avez avoir être ' + C.nom).trim().split(' '));
   const jetons = s => plat(s).trim().split(' ').filter(m => m.length > 1 && !VIDES.has(m));

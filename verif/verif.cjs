@@ -1882,6 +1882,30 @@ const chk = (c, lb, d) => { if (c) { ok++; console.log('  ✔ ' + lb); } else { 
       } catch (e) { chk(false, 'la mise en forme des réponses : ' + String(e && e.message || e).slice(0, 200)); }
       await mf.close();
     }
+    console.log('═══ LA DEMANDE TELLE QUE LES OUTILS LA LISENT (TU, SANS TOURNURE POLIE)');
+    {
+      /* le 14/11/2026, le corpus du bureau : « Rappelez-moi … », « Pouvez-vous lister … », « Peux-tu ouvrir … » n'étaient
+         compris par aucune règle. Les outils lisent maintenant la demande au tutoiement, sans sa tournure polie (versTu) ;
+         la bulle garde la phrase de la personne */
+      const vt = await (await browser.newContext({ viewport: { width: 1440, height: 900 } })).newPage(); vt.setDefaultTimeout(8000);
+      vt.on('pageerror', e => errs.push(String(e.message).slice(0, 200)));
+      await vt.addInitScript(() => { sessionStorage.setItem('atelier.blue.coucou', '1'); });
+      try {
+        await vt.goto(BASE + 'demo/', { waitUntil: 'load' });
+        await vt.evaluate(() => { window.blue.etats.pinned = true; window.blue.ouvrir(); document.addEventListener('blue:route', e => { window.__routeVT = e.detail; }); });
+        const poser = q => vt.evaluate(async q => {
+          window.blue.nouvelle(); window.__routeVT = null; window.blue.demander(q);
+          for (const t0 = performance.now(); performance.now() - t0 < 6000 && !window.__routeVT;) await new Promise(r => setTimeout(r, 25));
+          for (const t0 = performance.now(); performance.now() - t0 < 4000 && !document.querySelector('#blueIle .blue-log .blue-carte');) await new Promise(r => setTimeout(r, 50));
+          const r = window.__routeVT, b = [...document.querySelectorAll('#blueIle .blue-bulle')].pop();
+          return { route: r ? r.route + (r.outil ? ':' + r.outil : '') : null, carte: !!document.querySelector('#blueIle .blue-log .blue-carte'), bulle: b ? b.textContent : null };
+        }, q);
+        const a = await poser('Est-ce que tu peux ranger PC-02 à l\'atelier ?'), b = await poser('Pourriez-vous déplacer EC-01 vers la réserve, s\'il vous plaît ?'), c = await poser('Rangez PC-03 au bureau');
+        chk(a.route === 'outil:déplacer' && a.carte && b.route === 'outil:déplacer' && b.carte && c.route === 'outil:déplacer' && c.carte && a.bulle === 'Est-ce que tu peux ranger PC-02 à l\'atelier ?',
+          'une demande polie ou au vouvoiement (« est-ce que tu peux ranger … ? », « pourriez-vous déplacer …, s\'il vous plaît ? », « Rangez … ») va à son outil, et à sa carte ; la bulle garde la phrase de la personne', { a, b, c });
+      } catch (e) { chk(false, 'la demande lue au tutoiement : ' + String(e && e.message || e).slice(0, 200)); }
+      await vt.close();
+    }
     console.log('═══ PERSONNALISER (D3)');
     const perso = await (await browser.newContext({ viewport: { width: 1440, height: 900 } })).newPage(); perso.setDefaultTimeout(8000);
     perso.on('pageerror', e => errs.push(String(e.message).slice(0, 200)));
