@@ -941,7 +941,12 @@ while True:
 
     console.log('═══ ANNULER (D5)');
     /* « Annuler », offert 30 s sous « C'est fait » : renommer à l'envers, remettre un fichier rangé à sa place */
-    const cliquerAnnuler = async () => { const b = await page.waitForSelector('#blueIle [data-annuler]', { timeout: 4000 }).catch(() => null); const t = b ? await b.evaluate(x => x.textContent) : null; if (b) await b.evaluate(x => x.click()); await attendre(1500); return t; };
+    /* « Annuler » : on attend la fin réelle de ce qui se défait (l'événement blue:annule, que le cœur émet à la fin, bornée par
+       delaiOutil), puis on laisse la réponse s'écrire. Sous Windows, en CI (13/11/2026), la corbeille a pris plus que la seconde
+       et demie fixe d'avant, et le dossier d'une réunion préparée était encore là quand on l'a cherché */
+    const cliquerAnnuler = async () => { const b = await page.waitForSelector('#blueIle [data-annuler]', { timeout: 4000 }).catch(() => null); const t = b ? await b.evaluate(x => x.textContent) : null;
+      if (b) { await page.evaluate(() => { window.annulesEssai = 0; document.addEventListener('blue:annule', () => { window.annulesEssai++; }, { once: true }); }); await b.evaluate(x => x.click()); await page.waitForFunction(() => window.annulesEssai > 0, null, { polling: 100, timeout: 16000 }).catch(() => {}); }
+      await attendre(1500); return t; };
     fs.writeFileSync(f('lettre.txt'), 'bonjour\n');
     r = await dire('Renomme lettre.txt en courrier.txt'); r = await confirmer();
     const renomme = fs.existsSync(f('courrier.txt')) && !fs.existsSync(f('lettre.txt')), boutonRenommer = await cliquerAnnuler();
