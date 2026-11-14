@@ -1307,7 +1307,9 @@ while True:
        écrit ; « Réessayer », privé, refait la carte (rien ne part avant « Envoyer »), puis l'IA l'explique */
     /* la dernière réponse, lue une fois écrite jusqu'à ce qu'on y attend (jamais au milieu de sa frappe) */
     const lireFin = async re => { await repFinie(re); return page.evaluate(() => ([...document.querySelectorAll('#blueIle .blue-rep')].pop() || {}).textContent || ''); };
-    const repFinie = re => page.waitForFunction(s => { const x = [...document.querySelectorAll('#blueIle .blue-rep')].pop(); return !!x && new RegExp(s).test(x.textContent) && !window.blue.ile.engine.parle && !document.getElementById('blueQ').disabled; }, re.source, { polling: 100, timeout: 10000 }).then(() => true, () => false);
+    /* `ms` : une réponse très longue (« que sais-tu faire ? », plus de 2 000 caractères) s'écrit en plus de 10 s sur la machine
+       Windows de la CI (14/11/2026 : lue au milieu de sa frappe, elle manquait des titres) */
+    const repFinie = (re, ms) => page.waitForFunction(s => { const x = [...document.querySelectorAll('#blueIle .blue-rep')].pop(); return !!x && new RegExp(s).test(x.textContent) && !window.blue.ile.engine.parle && !document.getElementById('blueQ').disabled; }, re.source, { polling: 100, timeout: ms || 10000 }).then(() => true, () => false);
     panneTexte = 1;
     r = await dire('Explique ce que j\'ai copié'); const carteQ = /Je l'envoie à l'IA/.test(r), avantQ = recus.length;
     await confirmer(); await repFinie(/quota|pas été/);
@@ -1456,7 +1458,7 @@ while True:
       await page.evaluate(() => { window.__routeSF = null; document.addEventListener('blue:route', e => { window.__routeSF = e.detail; }); });
       const avantSF = recus.length, claudeSF = claude.requetes.length;
       const savoir = async () => {
-        await dire('Que sais-tu faire ?'); await repFinie(/il se pose dans le champ\./);
+        await dire('Que sais-tu faire ?'); await repFinie(/il se pose dans le champ\./, 30000);
         return page.evaluate(() => { const x = [...document.querySelectorAll('#blueIle .blue-rep')].pop(); return { texte: x ? [...x.childNodes].filter(n => n.nodeType === 3).map(n => n.nodeValue).join('') : '', exemples: x ? [...x.querySelectorAll('[data-poser]')].map(b => b.textContent) : [], route: window.__routeSF }; });
       };
       const sf = await savoir();
