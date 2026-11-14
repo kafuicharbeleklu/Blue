@@ -115,6 +115,8 @@
     iaLongue: 'La demande est trop longue pour le service d\'IA : recommencez la discussion, ou posez-la plus brièvement. ',
     /* sous un échec, la même question reposée par le même chemin (I56) */
     reessayer: 'Réessayer',
+    /* sous une longue réponse : la copier telle qu'elle se lit, sans ses astérisques */
+    copier: 'Copier', copierNom: 'Copier la réponse', copie: 'Copié', copieRatee: 'Impossible de copier',
     accordSurtitre: 'Intelligence artificielle',
     accordTitre: 'Envoyer votre question à un service d\'IA ?',
     accordCorps: 'Votre question, les derniers échanges de la discussion et la description des écrans partent chez un service d\'IA, hors du poste. Aucune donnée lue par {nom} ne part. Le modèle répond et propose où vous emmener ; c\'est l\'application qui ouvre l\'écran.',
@@ -2239,7 +2241,8 @@
      L'hôte signale un événement (`blue.signaler({ texte, gestes, prive, ton, id })`) :
      Blue sort, sonne si la personne a activé les sons, et le dit, avec des
      gestes qu'elle choisit (`{ libelle, url }` un écran, `{ libelle, demander }`
-     une demande à lui faire, qui passe par ses outils et leurs cartes) ; il ne
+     une demande à lui faire, qui passe par ses outils et leurs cartes ; `ligne`,
+     le rang d'une ligne du texte, le pose au bout de cette ligne) ; il ne
      fait rien de lui-même. S'il a la parole (le coucou, il écrit, il attend un
      outil ou le modèle, il garde un fichier), il attend son tour ; si elle est
      occupée (elle tape, dans la page ou dans son champ, choisit quoi faire d'un
@@ -2257,7 +2260,7 @@
   };
   function signaler(o) {
     o = typeof o === 'string' ? { texte: o } : (o || {}); const texte = String(o.texte || '').trim(); if (!texte || DETRUIT) return false;
-    const gestes = (Array.isArray(o.gestes) ? o.gestes : []).map(g => Array.isArray(g) ? g : g && [g.libelle, g.url || null, null, g.demander || null]).filter(g => g && g[0]);
+    const gestes = (Array.isArray(o.gestes) ? o.gestes : []).map(g => Array.isArray(g) ? g : g && [g.libelle, g.url || null, null, g.demander || null, null, null, null, null, null, Number.isInteger(g.ligne) ? g.ligne : null]).filter(g => g && g[0]);
     /* `devant` : il passe avant ceux qui attendent (la fin d'une concentration, avant ce qu'elle a gardé) */
     SIGNAUX[o.devant ? 'unshift' : 'push']({ texte: texte.slice(0, 600), gestes: gestes, prive: o.prive !== false, ton: o.ton || null, t: Date.now(), id: o.id == null ? null : String(o.id).slice(0, 100) });
     if (!signalT) livrer(); return true;
@@ -2268,7 +2271,7 @@
     if (aLaParole() || (occupee() && Date.now() - SIGNAUX[0].t < 60000)) { signalT = setTimeout(livrer, 1000); return; }
     const s = SIGNAUX.shift(), n = ++nSignaux; sonner(); island.expand('prompt');
     /* chaque geste garde de quel signal il vient (son huitième élément), même après un rechargement */
-    const gestes = s.gestes.map((g, i) => { const c = g.slice(0, 7); c[7] = { signal: n, id: s.id, geste: i }; return c; });
+    const gestes = s.gestes.map((g, i) => { const c = g.slice(0, 7); c[7] = { signal: n, id: s.id, geste: i }; if (Number.isInteger(g[9])) { c[8] = null; c[9] = g[9]; } return c; });
     emettre('signal', { etape: 'montre', signal: n, id: s.id, gestes: gestes.length, prive: s.prive });
     repondre(s.texte, gestes.length ? gestes : null, null, 200, s.prive, s.ton || (/\?\s*$/.test(s.texte) ? 'question' : 'neutre'));
     if (SIGNAUX.length) signalT = setTimeout(livrer, 2500);
@@ -2473,8 +2476,12 @@
      privée ; le huitième élément, { signal, id, geste }, dit de quel signal de l'hôte vient un geste (I8) ; le
      neuvième, 1, dit qu'un « Réessayer » a servi : gardé avec le fil, il revient désactivé après un rechargement */
   const GESTE_DE = new WeakMap();
+  /* Un geste peut se poser au bout d'une ligne de la réponse (son dixième élément, `g[9]` : le rang de la ligne dans la
+     réponse mise en forme) : « Supprimer » au bout d'un rappel, « Préparer » au bout d'un rendez-vous, « Ouvrir » au bout
+     d'un fichier (le propriétaire, 14/11/2026 : des listes sur lesquelles on agit) ; sans ligne, il se pose dessous. */
   function poserGestes(r, gestes) {
     let exemples = null;
+    const lignes = r.querySelectorAll('.blue-txt .blue-l');
     (gestes || []).forEach(g => {
       const b = document.createElement('button'); b.type = 'button'; b.className = 'blue-go';
       if (g[4]) {
@@ -2485,6 +2492,13 @@
       b.textContent = g[0] + ' ›'; if (g[1]) b.dataset.href = g[1]; if (g[2]) b.dataset.q = g[2]; if (g[3]) b.dataset.demander = g[3];
       if (g[5]) { b.dataset.reessayer = g[5]; if (g[6]) b.dataset.prive = '1'; if (g[8]) b.disabled = true; GESTE_DE.set(b, g); }
       if (g[7] && typeof g[7] === 'object') { b.dataset.signal = String(g[7].signal); b.dataset.geste = String(g[7].geste); if (g[7].id != null) b.dataset.signalId = String(g[7].id); }
+      /* son libellé est dessiné par la feuille de style (`data-l`) : le texte de la réponse (`textContent`) reste celui qui
+         se lit, pour la voix, les lecteurs d'écran et le copier ; son nom accessible dit la ligne (« Supprimer : 15:00, … ») */
+      const l = Number.isInteger(g[9]) ? lignes[g[9]] : null;
+      if (l) {
+        const dit = (l.textContent || '').replace(/^\s*(?:•|\d{1,2}\.)\s*/, '').trim().slice(0, 120);
+        b.textContent = ''; b.dataset.l = g[0]; b.setAttribute('aria-label', g[0] + (dit ? ' : ' + dit : '')); b.classList.add('blue-go-l'); l.appendChild(b); return;
+      }
       r.appendChild(b);
     });
   }
@@ -2523,7 +2537,22 @@
   }
   /* le texte d'une réponse tel qu'il se lit (sans ses astérisques) : pour la voix et les lecteurs d'écran */
   const texteLu = t => miseEnForme(t, true).boite.textContent;
-  function reponseDom(text, gestes) { const r = document.createElement('div'); r.className = 'blue-rep'; r.appendChild(miseEnForme(text, true).boite); poserGestes(r, gestes); R.log.appendChild(r); majNeuf(); return r; }
+  function reponseDom(text, gestes) { const r = document.createElement('div'); r.className = 'blue-rep'; r.appendChild(miseEnForme(text, true).boite); poserGestes(r, gestes); poserCopier(r, text); R.log.appendChild(r); majNeuf(); return r; }
+  /* « Copier » sous une longue réponse (plusieurs lignes, ou 160 caractères et plus ; le propriétaire, 14/11/2026, parmi les
+     suggestions retenues) : le texte tel qu'il se lit, sans ses astérisques ni les libellés de ses gestes ; par l'hôte
+     (`copier(texte)`, le bureau) ou par le presse-papiers du navigateur. Rien ne part : le presse-papiers est sur le poste. */
+  function poserCopier(r, text) {
+    if (C.copier === false || !(String(text || '').length >= 160 || /\n/.test(String(text || '')))) return;
+    const b = document.createElement('button'); b.type = 'button'; b.className = 'blue-copier'; b.textContent = T.copier; b.setAttribute('aria-label', T.copierNom); r.appendChild(b);
+  }
+  async function copierReponse(b) {
+    const t = ((b.closest('.blue-rep') || {}).querySelector ? (b.closest('.blue-rep').querySelector('.blue-txt') || {}).textContent : '') || '';
+    let ok = false;
+    try { if (typeof C.copier === 'function') ok = (await borne(Promise.resolve(C.copier(t)), C.delaiOutil)) !== false; else if (navigator.clipboard && navigator.clipboard.writeText) { await navigator.clipboard.writeText(t); ok = true; } }
+    catch (e) { if (racine.console) console.warn('[Blue] copier :', e && e.message || e); }
+    b.textContent = ok ? T.copie : T.copieRatee; b.classList.toggle('rate', !ok);
+    setTimeout(() => { if (b.isConnected) { b.textContent = T.copier; b.classList.remove('rate'); } }, 1600);
+  }
   /* L'île se retrouve telle quelle sur l'écran suivant : son état, sa vue et
      la discussion sont gardés dix minutes dans la session ; à l'arrivée, les
      ressorts sont posés sur leur cible, sans animation. */
@@ -2598,15 +2627,18 @@
       if (!vivant()) return;
       arretable(false);
       const r = document.createElement('div'); r.className = 'blue-rep'; const f = miseEnForme(text); r.appendChild(f.boite); R.log.appendChild(r); const mots = f.jetons; let i = 0;
+      /* une longue réponse s'écrit plus vite : quelques secondes au plus, quelle que soit sa longueur (« que sais-tu faire ? »
+         sur le bureau, plus de 2 000 caractères, prenait plus de dix secondes) */
+      const pas = Math.max(1, Math.round(mots.length / 100));
       island.engine.parle = true; island.engine.state = 'idle'; island.engine.badge = null; if (ton !== 'echec' && ton !== 'neutre') { island.engine.emote('idee'); son('bulle'); }
       const suite = () => {
         if (!vivant()) { r.remove(); return; }
-        for (let k = 1 + Math.floor(Math.random() * 2); k > 0 && i < mots.length; k--, i++) { const m = mots[i]; m.n.data += m.t; m.l.hidden = false; }
+        for (let k = (1 + Math.floor(Math.random() * 2)) * pas; k > 0 && i < mots.length; k--, i++) { const m = mots[i]; m.n.data += m.t; m.l.hidden = false; }
         R.log.scrollTop = R.log.scrollHeight; island.engine.syllabe = island.engine.now();
         if (i < mots.length) { setTimeout(suite, calme() ? 5 : 28 + Math.random() * 40); return; }
         island.engine.parle = false;
         /* ses gestes se posent sous le texte, et restent en vue */
-        poserGestes(r, gestes); if (gestes && gestes.length) R.log.scrollTop = R.log.scrollHeight;
+        poserGestes(r, gestes); poserCopier(r, text); if (gestes && gestes.length) R.log.scrollTop = R.log.scrollHeight;
         JOURNAL.push(prive ? { k: 'a', t: text, g: gestes || [], p: 1 } : { k: 'a', t: text, g: gestes || [] }); penser(false); island.updateTargets(); exprimer(ton); const lu = f.boite.textContent; R.dire.textContent = lu; lire(lu); majNeuf();
         if (apres) setTimeout(() => { if (vivant()) apres(r); }, calme() ? 0 : 500);
       };
@@ -2616,6 +2648,7 @@
   /* un geste : un écran à ouvrir, une recherche, une demande à lui faire (elle passe par ses outils et leurs
      cartes), un exemple à poser dans le champ (la personne l'envoie, ou le complète), ou une question à reposer */
   R.log.addEventListener('click', e => {
+    const cp = e.target.closest('.blue-copier'); if (cp) { FSM.userInteracted(); copierReponse(cp); return; }
     const b = e.target.closest('.blue-go'); if (!b || b.dataset.choix) return;
     /* le geste d'un signal de l'hôte : son rang et ce qu'il fait, jamais son libellé (I8) */
     if (b.dataset.signal) emettre('signal', { etape: 'geste', signal: +b.dataset.signal, id: b.dataset.signalId == null ? null : b.dataset.signalId, rang: +b.dataset.geste, quoi: b.dataset.href ? 'ecran' : b.dataset.demander ? 'demande' : b.dataset.q ? 'cherche' : null });

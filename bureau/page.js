@@ -406,12 +406,19 @@
       /* « rappels » arrive ici sans son « s » (la normalisation de Blue) */
       if (/ (mes|les|quel|quelle|des|tou me) rappel /.test(P) && !/ annule/.test(P) && !/^ (rappelle|pense a me|n oublie|previen)/.test(P)) {
         ctx.prive(); const l = await lesRappels();
-        return ctx.repondre(l.length ? enLignes('Vos rappels', l.map(r => quandLisible(r) + ', ' + r.texte)) : 'Vous n\'avez aucun rappel programmé.', { prive: true, ton: 'neutre' });
+        if (!l.length) return ctx.repondre('Vous n\'avez aucun rappel programmé.', { prive: true, ton: 'neutre' });
+        /* « Supprimer » au bout de chacun : une demande, qui passe par la carte plus bas, ce rappel-là coché */
+        return ctx.repondre(enLignes('Vos rappels', l.map(r => quandLisible(r) + ', ' + r.texte)), { prive: true, ton: 'neutre', gestes: gestesEnLignes(l, r => [['Supprimer', null, null, 'Annule le rappel « ' + uneLigne(r.texte) + ' »']]) });
       }
       if (/ annule\w* (le |les |mes |mon |un )?rappels? /.test(P)) {
-        ctx.prive(); const l = await lesRappels();
+        ctx.prive(); let l = await lesRappels();
         if (!l.length) return ctx.repondre('Vous n\'avez aucun rappel à annuler.', { prive: true, ton: 'neutre' });
-        return ctx.carte({ texte: 'Lesquels j\'annule ?', items: l.map(r => ({ id: r.id, titre: quandLisible(r), detail: r.texte, coche: l.length === 1 })),
+        /* « Annule le rappel « … » » (« Supprimer » au bout d'un rappel de la liste) : ceux qui ont ce texte, seuls sur la
+           carte ; un seul, il y est coché. Aucun n'a ce texte : tous, comme sans texte */
+        const a = t.indexOf('«'), b = t.lastIndexOf('»'), dit = a >= 0 && b > a ? plat(t.slice(a + 1, b)) : '';
+        const vises = dit.trim() ? l.filter(r => plat(r.texte) === dit) : [];
+        if (vises.length) l = vises;
+        return ctx.carte({ texte: l.length === 1 && vises.length ? 'J\'annule ce rappel ?' : 'Lesquels j\'annule ?', items: l.map(r => ({ id: r.id, titre: quandLisible(r), detail: r.texte, coche: l.length === 1 })),
           /* « Réessayer » refait la carte avec les rappels qui restent : un rappel déjà annulé n'y revient pas */
           appliquer: async (ids, c2) => {
             let n = 0, err = null;
@@ -509,7 +516,9 @@
     ctx.agir('');
     if (!l.length) return ctx.repondre('Je ne trouve « ' + texte + ' » dans aucun fichier de ' + cfg.racines.map(r => r.nom).join(', ') + '.', { prive: true, ton: 'neutre' });
     const dits = l.slice(0, 5).map(f => f.nom + ' (' + f.dossier + ', ligne ' + f.ligne + ' : « ' + f.extrait + ' »)');
-    return ctx.repondre(l.length === 1 ? '« ' + texte + ' » est dans ' + dits[0] + '.' : enLignes('« ' + texte + ' » est dans ' + l.length + ' fichiers' + (l.length > 5 ? ', dont' : ''), dits), { prive: true, gestes: l.slice(0, 3).map(f => ['Ouvrir ' + f.nom, lien(f.id)]) });
+    /* « Ouvrir » au bout de chaque fichier dit (avant, les trois premiers seulement, sous la liste) */
+    const dites = l.slice(0, 5);
+    return ctx.repondre(l.length === 1 ? '« ' + texte + ' » est dans ' + dits[0] + '.' : enLignes('« ' + texte + ' » est dans ' + l.length + ' fichiers' + (l.length > 5 ? ', dont' : ''), dits), { prive: true, gestes: dites.length > 1 ? gestesEnLignes(dites, f => [['Ouvrir', lien(f.id)]]) : [['Ouvrir ' + l[0].nom, lien(l[0].id)]] });
   }
   const fouille = {
     nom: 'fouiller',
@@ -645,7 +654,14 @@
   /* une liste dite : une seule chose reste dans la phrase ; plusieurs, une par ligne avec sa puce, que le cœur met en
      forme (le propriétaire, 14/11/2026 : « améliore la mise en forme des réponses » ; « Vos rappels : a ; b ; c ; d »
      se lisait mal). `fin` : une phrase après la liste */
-  const enLignes = (tete, l, fin) => l.length > 1 ? tete + ' :\n' + l.map(x => '• ' + x).join('\n') + (fin ? '\n' + fin : '') : tete + ' : ' + (l[0] || '') + '.' + (fin ? ' ' + fin : '');
+  const uneLigne = x => String(x == null ? '' : x).replace(/\s*[\r\n]+\s*/g, ' ');
+  const enLignes = (tete, l, fin) => (l = l.map(uneLigne), tete = uneLigne(tete), l.length > 1 ? tete + ' :\n' + l.map(x => '• ' + x).join('\n') + (fin ? '\n' + fin : '') : tete + ' : ' + (l[0] || '') + '.' + (fin ? ' ' + fin : ''));
+  /* une liste sur laquelle on agit (le propriétaire, 14/11/2026) : les gestes de chaque chose se posent au bout de sa
+     ligne (le cœur, dixième élément d'un geste : le rang de la ligne, la tête étant la ligne 0, `depart` celle de la tête
+     d'un groupe) ; une seule chose reste dans sa phrase, et ses gestes se posent dessous. `gestesDe(x, i)` rend les
+     gestes d'une chose, une liste (vide : rien sur sa ligne) */
+  const surLigne = (g, n) => { const x = g.slice(); while (x.length < 9) x.push(null); x[9] = n; return x; };
+  const gestesEnLignes = (l, gestesDe, depart) => l.flatMap((x, i) => (gestesDe(x, i) || []).map(g => l.length > 1 ? surLigne(g, (depart || 0) + i + 1) : g));
   const AGENDA_NOMS = '(agenda|calendrier|planning|programme|rendez vous|rdv|reunion|reunions|evenement|evenements)';
   const AGENDA_TEMPS = / (aujourd hui|demain|apres demain|ce matin|cet apres midi|ce soir|cette semaine|semaine prochaine|de la semaine|week end|weekend|lundi|mardi|mercredi|jeudi|vendredi|samedi|dimanche|ce mois|le \d{1,2}) /;
   const AGENDA_QUOI = /^ (qu est ce que j ai|qu ai je|j ai quoi|qu est ce qui m attend|ai je quelque chose|est ce que j ai quelque chose|est ce que j ai des|ai je des|quoi de prevu|qu est ce qui est prevu|qu est ce que j ai de prevu|j ai quelque chose)/;
@@ -691,6 +707,15 @@
   const quoiEvt = (o, j) => (o.journee ? (o.fin - o.debut > 1.5 * 864e5 ? 'jusqu\'au ' + dateLisible(o.fin - 864e5) : 'toute la journée')
     : o.debut < j ? 'jusqu\'à ' + hhmm(o.fin) : hhmm(o.debut) + (o.fin > o.debut ? ' à ' + hhmm(o.fin) : '')) + ', ' + o.titre + (o.lieu ? ' (' + o.lieu + ')' : '');
   const MAX_DITS = 20;
+  /* au bout d'un rendez-vous dit : « Préparer » s'il est à venir, à une heure, avec des participants ou un lien de réunion
+     (une demande, par le fil d'une réunion et sa carte, plus bas : son heure et son jour le retrouvent) ; « Rejoindre »
+     s'il a un lien et n'est pas fini, dans les vingt-quatre heures (le processus principal y retrouve son lien) */
+  const gestesEvt = o => {
+    const now = Date.now(), d = new Date(o.debut), g = [];
+    if (!o.journee && o.debut > now && ((o.invites && o.invites.length) || o.lien)) g.push(['Préparer', null, null, 'Prépare ma réunion de ' + d.getHours() + 'h' + (d.getMinutes() ? deuxChiffres(d.getMinutes()) : '') + ' le ' + d.getDate() + '/' + (d.getMonth() + 1)]);
+    if (o.lien && !o.journee && o.fin > now && o.debut - now < 864e5) g.push(['Rejoindre', lienReunion(o)]);
+    return g;
+  };
   function direJour(ctx, de, l) {
     const quand = proche(de) ? jourDit(de) + ' (' + dateLisible(de) + ')' : 'le ' + dateLisible(de);
     /* aujourd'hui : ce qui n'est pas encore fini */
@@ -698,19 +723,24 @@
     if (de === minuit(0)) { const reste = l.filter(o => o.journee || o.fin > Date.now()); passes = l.length - reste.length; l = reste; }
     if (!l.length) return ctx.repondre(passes ? 'Plus rien dans votre agenda aujourd\'hui (' + nb(passes, 'rendez-vous déjà passé', 'rendez-vous déjà passés') + ').' : 'Rien dans votre agenda ' + quand + '.', { prive: true, ton: 'neutre' });
     const tete = proche(de) ? majuscule(jourDit(de)) + ', ' + dateLisible(de) : majuscule(dateLisible(de));
-    return ctx.repondre(enLignes(tete, l.slice(0, MAX_DITS).map(o => quoiEvt(o, de)), l.length > MAX_DITS ? 'Et ' + (l.length - MAX_DITS) + ' autres.' : ''), { prive: true, ton: 'neutre' });
+    const dits = l.slice(0, MAX_DITS);
+    return ctx.repondre(enLignes(tete, dits.map(o => quoiEvt(o, de)), l.length > MAX_DITS ? 'Et ' + (l.length - MAX_DITS) + ' autres.' : ''), { prive: true, ton: 'neutre', gestes: gestesEnLignes(dits, gestesEvt) });
   }
   function direPeriode(ctx, p, l) {
     if (!l.length) return ctx.repondre('Rien dans votre agenda ' + p.libelle + '.', { prive: true, ton: 'neutre' });
     const jours = new Map();
     for (const o of l) { const j = minuit(0, Math.max(o.debut, p.de)); if (!jours.has(j)) jours.set(j, []); jours.get(j).push(o); }
-    const dits = []; let n = 0;
+    /* les gestes de chaque rendez-vous au bout de sa ligne : la ligne 0 est la période, puis chaque jour, sa tête et ses
+       rendez-vous (un jour d'un seul rendez-vous tient en une ligne, ses gestes au bout) */
+    const dits = [], gestes = []; let n = 0, ligne = 1;
     for (const [j, evts] of [...jours].sort((x, y) => x[0] - y[0])) {
       if (n >= MAX_DITS) break;
       const pris = evts.slice(0, MAX_DITS - n); n += pris.length;
       dits.push(enLignes(majuscule(proche(j) ? jourDit(j) + ' (' + dateLisible(j) + ')' : dateLisible(j)), pris.map(o => quoiEvt(o, j))));
+      if (pris.length > 1) { pris.forEach((o, i) => gestesEvt(o).forEach(g => gestes.push(surLigne(g, ligne + 1 + i)))); ligne += 1 + pris.length; }
+      else { gestesEvt(pris[0]).forEach(g => gestes.push(surLigne(g, ligne))); ligne++; }
     }
-    return ctx.repondre(majuscule(p.libelle) + ' :\n\n' + dits.join('\n\n') + (n < l.length ? '\n\nEt ' + (l.length - n) + ' autres.' : ''), { prive: true, ton: 'neutre' });
+    return ctx.repondre(majuscule(p.libelle) + ' :\n\n' + dits.join('\n\n') + (n < l.length ? '\n\nEt ' + (l.length - n) + ' autres.' : ''), { prive: true, ton: 'neutre', gestes: gestes });
   }
   /* le prochain rendez-vous (une heure plutôt qu'un jour entier), et le rappeler un quart d'heure avant s'il est dans les deux jours */
   async function direProchain(ctx) {
@@ -1109,21 +1139,28 @@
   const SEMAINE_DITE = / (?:point|bilan|resume|recap|recapitulatif) (?:de|sur) (?:ma|la|cette) semaine /;
   async function maJournee() {
     const now = Date.now(), lignes = [], gestes = [];
+    /* une partie de la journée : ses lignes, et les gestes de chaque chose au bout de sa ligne (la ligne 0 est la date ;
+       une partie d'une seule chose tient en une ligne, ses gestes au bout) */
+    let ligne = 1;
+    const partie = (tete, l, dit, gestesDe) => {
+      lignes.push(enLignes(tete, l.map(dit)));
+      l.forEach((x, i) => gestesDe(x).forEach(g => gestes.push(surLigne(g, l.length > 1 ? ligne + 1 + i : ligne))));
+      ligne += l.length > 1 ? 1 + l.length : 1;
+    };
     let ag = null; try { ag = await B.agenda.lire(minuit(0), minuit(1)); } catch (e) { }
     if (ag && ag.sources) {
-      const l = (ag.evenements || []).filter(o => o.journee || o.fin > now), s = l.find(o => !o.journee && o.debut > now);
-      lignes.push(l.length ? enLignes('Vos rendez-vous', l.slice(0, 8).map(o => quoiEvt(o, minuit(0)))) : 'Plus aucun rendez-vous aujourd\'hui.');
-      if (s) gestes.push(['Préparer « ' + s.titre.slice(0, 30) + (s.titre.length > 30 ? '…' : '') + ' »', null, null, 'Prépare ma réunion de ' + new Date(s.debut).getHours() + 'h' + deuxChiffres(new Date(s.debut).getMinutes())]);
+      const l = (ag.evenements || []).filter(o => o.journee || o.fin > now);
+      if (l.length) partie('Vos rendez-vous', l.slice(0, 8), o => quoiEvt(o, minuit(0)), gestesEvt); else { lignes.push('Plus aucun rendez-vous aujourd\'hui.'); ligne++; }
     }
     let rp = []; try { rp = await lesRappels(); } catch (e) { }
     const w = new Date().getDay(), dus = rp.map(r => {
       if (r.repete) { const d = new Date(); d.setHours(r.repete.h, r.repete.m, 0, 0); return (r.repete.jours || []).includes(w) && d.getTime() > now ? { q: d.getTime(), x: r.texte } : null; }
       return r.quand >= now && r.quand < minuit(1) ? { q: r.quand, x: r.texte } : null;
     }).filter(Boolean).sort((a, b) => a.q - b.q);
-    if (dus.length) lignes.push(enLignes('Vos rappels', dus.slice(0, 6).map(r => 'à ' + hhmm(r.q) + ', ' + r.x)));
+    if (dus.length) partie('Vos rappels', dus.slice(0, 6), r => 'à ' + hhmm(r.q) + ', ' + r.x, () => []);
     let fs = []; try { fs = await B.fichiers.lister(); } catch (e) { }
     const recents = fs.filter(f => f.modifie >= minuit(-1)).slice(0, 5);
-    if (recents.length) { lignes.push(enLignes('Vos derniers fichiers', recents.map(f => f.nom + (f.modifie < minuit(0) ? ' (hier)' : '')))); gestes.push(['Ouvrir ' + recents[0].nom, lien(recents[0].id)]); }
+    if (recents.length) partie('Vos derniers fichiers', recents, f => f.nom + (f.modifie < minuit(0) ? ' (hier)' : ''), f => [['Ouvrir', lien(f.id)]]);
     return { texte: majuscule(dateLisible(now)) + '.\n\n' + (lignes.length ? lignes.join('\n\n') : 'Rien de prévu, et aucun fichier touché depuis hier.'), gestes: gestes.length ? gestes : null };
   }
   async function pointSemaine(ctx) {
@@ -1404,6 +1441,90 @@
     REUNION = { titre: titre || '', fin: fin, auto: !!auto, minuterie: auto ? 0 : setTimeout(() => finReunion(true), Math.max(1000, fin - Date.now())) };
     setTimeout(() => { if (REUNION && !PILOTE) blue.discret(true); }, auto ? 6000 : 1800);
   }
+  /* ---- ses réglages, changés depuis Blue (le propriétaire, 14/11/2026, parmi les suggestions retenues : « ok vas y ») ----
+     « mes réglages » les dit, un par ligne, « Changer » au bout ; « dis-moi ma journée chaque matin à 8h30 », « préviens-moi
+     15 minutes avant mes rendez-vous », « ouvre mes réunions dans l'agenda », « passe en mode réunion tout seul »,
+     « lance-toi au démarrage » (et leurs contraires) : une carte, puis le processus principal écrit blue.json (une liste
+     fermée, chaque valeur validée là-bas) ; « Annuler » remet l'ancienne. Rien ne part. */
+  const REGLAGE_NOMS = { journee: 'Ma journée, dite d\'elle-même', prevenir: 'Vous prévenir avant un rendez-vous', reunions: 'Une réunion à préparer s\'ouvre', modeReunion: 'Le mode réunion', demarrage: 'Me lancer à l\'ouverture de la session' };
+  const reglageDit = (cle, v) => cle === 'journee' ? (v ? 'chaque jour à ' + v.replace(':', 'h') : 'seulement quand vous me la demandez')
+    : cle === 'prevenir' ? (v ? nb(v, 'minute avant', 'minutes avant') : 'jamais')
+    : cle === 'reunions' ? (v === 'agenda' ? 'dans votre application d\'agenda' : 'dans Teams (en ligne ou avec des invités)')
+    : cle === 'modeReunion' ? (v ? 'de lui-même, au début de chaque rendez-vous' : 'quand vous me le dites')
+    : v ? 'oui' : 'non';
+  /* « Changer » : une phrase à compléter (une heure, des minutes), ou le contraire du réglage, demandé tel quel (sa carte suit) */
+  const reglageGeste = (cle, v) => cle === 'journee' ? ['Changer', null, null, null, v ? 'Ne me dis plus ma journée' : 'Dis-moi ma journée chaque matin à ']
+    : cle === 'prevenir' ? ['Changer', null, null, null, 'Préviens-moi 15 minutes avant mes rendez-vous']
+    : cle === 'reunions' ? ['Changer', null, null, v === 'agenda' ? 'Ouvre mes réunions dans Teams' : 'Ouvre mes réunions dans l\'agenda']
+    : cle === 'modeReunion' ? ['Changer', null, null, v ? 'Ne passe plus en mode réunion tout seul' : 'Passe en mode réunion tout seul']
+    : ['Changer', null, null, v ? 'Ne te lance plus au démarrage' : 'Lance-toi au démarrage'];
+  const MES_REGLAGES = /^ (?:(?:quels sont |montre moi |dis moi |affiche )?(?:mes|tes|vos|les) reglages(?: du bureau| de blue)?|(?:quels sont |montre moi |dis moi )?(?:mes|tes|vos|les) preferences) $/;
+  const JOURNEE_REGLE = /^ (?:(?:peux tu |pourrais tu )?(?:dis|donne|fais|lis|presente|annonce) moi (?:ma journee|le point du matin|le point de ma journee)|ma journee) (?:.* )?(?:chaque (?:jour|matin)|tous les (?:jours|matins)|le matin|automatiquement|tout seul|d elle meme)\b/;
+  const JOURNEE_PLUS = /^ (?:ne (?:me )?(?:dis|donne|fais|lis|presente|annonce) plus (?:ma journee|le point du matin)|arrete de me (?:dire|donner|faire|lire) (?:ma journee|le point du matin)|plus de point du matin) /;
+  /* « mes rendez-vous », « chaque réunion » : un réglage ; « avant ma réunion de 15h » reste un rappel */
+  const RDV = '(?:mes|les|chaque) (?:reunions?|rendez vous|rdv|evenements?)';
+  const PREVENIR_REGLE = new RegExp('^ (?:previens|avertis|alerte) moi (.+?) avant ' + RDV + ' ');
+  const PREVENIR_PLUS = new RegExp('^ (?:ne (?:me )?(?:previens|avertis|alerte) plus avant ' + RDV + '|ne me previens plus de ' + RDV + ') ');
+  const REUNIONS_REGLE = /^ (?:ouvre|prepare|mets|met|planifie) (?:mes|les) reunions (?:dans|avec|sur) (l agenda|mon agenda|le calendrier|mon calendrier|l application d agenda|teams|microsoft teams)\b|^ (?:n utilise pas|n utilise plus|sans) teams pour (?:mes|les) reunions\b/;
+  const MODE_AUTO = /^ (?:passe|mets toi|met toi) (?:tout seul |automatiquement |de toi meme )?en mode reunion (?:tout seul|automatiquement|de toi meme|a chaque (?:reunion|rendez vous))\b|^ (?:ne passe plus|ne te mets plus|ne te met plus|arrete de passer|ne passe pas) (?:tout seul |automatiquement |de toi meme )?en mode reunion\b/;
+  const DEMARRAGE_REGLE = /^ (?:(?:ne )?(?:te )?lance(?: toi)?(?: plus| pas)?|demarre(?: toi)?|ouvre toi) (?:au|a l|avec le|des le) (?:demarrage|ouverture de (?:la )?session|allumage)\b|^ ne te lance (?:plus|pas) (?:au|a l) (?:demarrage|ouverture de (?:la )?session)\b|^ (?:ne )?(?:me )?lance (?:blue|toi) (?:plus |pas )?(?:au|a l) demarrage\b/;
+  const minutesDites = x => { const P = ' ' + x + ' ', m = / (\d{1,3}) ?(?:min|mn|minute|minutes)? /.exec(P);
+    if (/ une heure /.test(P)) return 60; if (/ (?:une )?demi heure /.test(P)) return 30; if (/ (?:un )?quart d heure /.test(P)) return 15; if (/ (\d) heures? /.test(P)) return +/ (\d) heures? /.exec(P)[1] * 60;
+    return m ? +m[1] : null; };
+  async function changerReglage(ctx, cle, v) {
+    ctx.prive();
+    let r; try { r = await B.reglages.lire(); } catch (e) { return echec(ctx, e); }
+    const avant = r[cle];
+    if (avant === v) return ctx.repondre('C\'est déjà réglé : ' + REGLAGE_NOMS[cle].toLowerCase() + ', ' + reglageDit(cle, v) + '.', { prive: true, ton: 'neutre' });
+    return ctx.carte({
+      texte: 'Je change ce réglage ?', ok: 'Changer', enCours: 'Changement…', fait: 'Changé.', rate: 'Non changé.',
+      items: [{ id: cle, titre: REGLAGE_NOMS[cle] + ' : ' + reglageDit(cle, v), detail: 'avant : ' + reglageDit(cle, avant), coche: true }],
+      resume: 'réglage changé : ' + REGLAGE_NOMS[cle].toLowerCase(),
+      appliquer: async (ids, c2) => {
+        let n; try { n = await B.reglages.changer(cle, v); } catch (e) { return echec(c2, e, true); }
+        c2.annulable({ cle: cle, avant: avant }, 'réglage « ' + REGLAGE_NOMS[cle].toLowerCase() + ' »');
+        c2.repondre('C\'est fait : ' + REGLAGE_NOMS[cle].toLowerCase() + ', ' + reglageDit(cle, n[cle]) + '.' + (cle === 'journee' && n[cle] ? ' Je vous la dirai à cette heure-là, ou dans les quatre heures qui suivent si l\'ordinateur était éteint.' : ''), { prive: true, ton: 'fait' });
+      }
+    });
+  }
+  const reglagesOutil = {
+    nom: 'reglages',
+    /* sans exemple : les six de « que sais-tu faire ? » restent aux tâches de la journée */
+    aide: { titre: 'changer mes réglages sur cet ordinateur (« mes réglages » : ma journée chaque matin, vous prévenir avant un rendez-vous, Teams ou l\'agenda, le mode réunion, le lancement)' },
+    async defaire(d, ctx) {
+      if (!d || !d.cle) return false;
+      try { const n = await B.reglages.changer(d.cle, d.avant); ctx.repondre('Annulé : ' + REGLAGE_NOMS[d.cle].toLowerCase() + ', ' + reglageDit(d.cle, n[d.cle]) + ', comme avant.', { prive: true, ton: 'fait' }); }
+      catch (e) { echec(ctx, e); }
+      return true;
+    },
+    async essayer(t, ctx) {
+      const P = plat(t);
+      if (MES_REGLAGES.test(P)) {
+        ctx.prive(); let r; try { r = await B.reglages.lire(); } catch (e) { return echec(ctx, e); }
+        const cles = Object.keys(REGLAGE_NOMS);
+        return ctx.repondre(enLignes('Vos réglages sur cet ordinateur', cles.map(k => REGLAGE_NOMS[k] + ' : ' + reglageDit(k, r[k])), 'Les dossiers permis, les applications et les sites se règlent dans blue.json (menu de l\'icône, « Réglages… »).'),
+          { prive: true, ton: 'neutre', gestes: gestesEnLignes(cles, k => [reglageGeste(k, r[k])]) });
+      }
+      if (JOURNEE_PLUS.test(P)) return changerReglage(ctx, 'journee', '');
+      if (JOURNEE_REGLE.test(P)) {
+        const h = heureDite(P) || (/ (?:a|vers) (\d{1,2}) heures?(?: (\d{2}))? /.exec(P) || []).slice(1).filter(Boolean).map(Number);
+        if (!h || !h.length || h[0] > 23 || (h[1] || 0) > 59) { ctx.prive(); return ctx.repondre('À quelle heure ? Dites par exemple « dis-moi ma journée chaque matin à 8h30 ».', { prive: true }); }
+        return changerReglage(ctx, 'journee', h[0] + ':' + deuxChiffres(h[1] || 0));
+      }
+      if (PREVENIR_PLUS.test(P)) return changerReglage(ctx, 'prevenir', 0);
+      const pv = PREVENIR_REGLE.exec(P);
+      if (pv) {
+        const n = minutesDites(pv[1]);
+        if (n == null || n > 240) { ctx.prive(); return ctx.repondre('Combien de minutes avant ? Dites par exemple « préviens-moi 15 minutes avant mes rendez-vous » (jusqu\'à 240).', { prive: true }); }
+        return changerReglage(ctx, 'prevenir', n);
+      }
+      const ru = REUNIONS_REGLE.exec(P);
+      if (ru) return changerReglage(ctx, 'reunions', ru[1] && / teams /.test(' ' + ru[1] + ' ') ? 'teams' : 'agenda');
+      if (MODE_AUTO.test(P)) return changerReglage(ctx, 'modeReunion', !/^ (?:ne |arrete )/.test(P));
+      if (DEMARRAGE_REGLE.test(P)) return changerReglage(ctx, 'demarrage', !/ (?:ne|plus|pas) /.test(P.replace(/ (?:des|au|a l) .*$/, ' ')));
+      return false;
+    }
+  };
   const reunionModeOutil = {
     nom: 'mode-reunion',
     defaire: defaireFichiers,
@@ -2066,6 +2187,9 @@
     nom: 'Blue',
     assets: '../assets/',
     cle: 'blue.bureau',
+    /* « Copier » sous une longue réponse : par le processus principal (le presse-papiers du système ; la page n'a pas
+       la permission du navigateur) */
+    copier: t => B.presse.ecrire(t),
     application: 'l\'ordinateur de la personne : ses applications, ses sites, ses fichiers (dans ' + cfg.racines.map(r => r.nom).join(', ') + ') et ses rappels',
     destinations: DEST.map(d => ({ libelle: d.libelle, url: d.cible, description: d.description || 'J\'ouvre ' + d.libelle + '.', mots: d.mots || plat(d.libelle).trim() })),
     raccourcis: DEST.slice(0, 3).map((d, i) => i),
@@ -2099,7 +2223,7 @@
       vocabulaire: []
     }),
     /* avant le presse-papiers : « fais un Word de ce que j'ai copié », « le compte rendu avec ce que j'ai copié » sont des demandes de document */
-    outils: [fouille, reunionModeOutil, routineOutil, journeeOutil, suiviOutil, reunionOutil, documentsOutil, courrielOutil, depotOutil, microsoftOutil, tableurOutil, carnetOutil, contactsOutil, relanceOutil, renommerOutil, doublonsOutil, captureOutil, pdfOutil, modelesOutil, presse, fichiers, ranger, rappel, concentration, ouvrir, applications, agenda, piloterOutil, limitesOutil].concat(outilsFichiers),
+    outils: [fouille, reglagesOutil, reunionModeOutil, routineOutil, journeeOutil, suiviOutil, reunionOutil, documentsOutil, courrielOutil, depotOutil, microsoftOutil, tableurOutil, carnetOutil, contactsOutil, relanceOutil, renommerOutil, doublonsOutil, captureOutil, pdfOutil, modelesOutil, presse, fichiers, ranger, rappel, concentration, ouvrir, applications, agenda, piloterOutil, limitesOutil].concat(outilsFichiers),
     /* les noms de fichiers et les dossiers des racines partent masqués : FICHIER_1, DOSSIER_1 (vrai : « racine:chemin ») */
     pseudonymes: async t => {
       const l = []; let m; const re = new RegExp(NOM.source, 'gu'), sc = sansCourriel(t); while ((m = re.exec(sc))) l.push({ valeur: m[1] || m[2] || m[3], type: 'fichier' });

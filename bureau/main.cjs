@@ -305,6 +305,32 @@ repondre('bureau:permettre', () => {
   c.bureau = true; ecrireJson(F_CONFIG(), c);
   const n = config(); return { racines: n.racines.map(r => ({ nom: path.basename(r), chemin: r })), bureau: n.racines.indexOf(b) };
 });
+/* ses réglages changés depuis Blue (le propriétaire, 14/11/2026, parmi les suggestions retenues), après la carte de la
+   page : une liste fermée, chacun validé ici (la page ne choisit ni la clé ni la forme de la valeur) ; le reste de
+   blue.json est gardé tel quel, et des réglages illisibles sont dits, jamais écrasés */
+const REGLABLES = {
+  /* « ma journée » dite d'elle-même : une heure (« 8:30 »), ou '' pour seulement à la demande */
+  journee: v => { if (v === '' || v == null || v === false) return ''; const m = /^(\d{1,2}):(\d{2})$/.exec(String(v)); if (!m || +m[1] > 23 || +m[2] > 59) throw new Error('l\'heure de « ma journée » se dit comme 8:30'); return +m[1] + ':' + m[2]; },
+  /* prévenir avant un rendez-vous : de 0 (jamais) à 240 minutes */
+  prevenir: v => { const n = typeof v === 'number' ? Math.round(v) : NaN; if (!Number.isFinite(n) || n < 0 || n > 240) throw new Error('on prévient de 0 à 240 minutes avant un rendez-vous'); return n; },
+  reunions: v => { if (v !== 'teams' && v !== 'agenda') throw new Error('les réunions s\'ouvrent dans Teams ou dans l\'agenda'); return v; },
+  modeReunion: v => v === true,
+  demarrage: v => v === true
+};
+const reglagesDits = () => { const c = config(); return { journee: c.journee ? c.journee[0] + ':' + String(c.journee[1]).padStart(2, '0') : '', prevenir: c.prevenir, reunions: c.reunions, modeReunion: c.modeReunion === true, demarrage: c.demarrage === true }; };
+let refaireMenu = () => {};
+repondre('reglages:lire', () => reglagesDits());
+repondre('reglages:changer', (e, cle, valeur) => {
+  if (typeof cle !== 'string' || !Object.prototype.hasOwnProperty.call(REGLABLES, cle)) throw new Error('ce réglage ne se change pas depuis Blue');
+  const v = REGLABLES[cle](valeur);
+  config(); let c; try { c = JSON.parse(fs.readFileSync(F_CONFIG(), 'utf8')); } catch (x) { c = null; }
+  if (!c || typeof c !== 'object' || Array.isArray(c)) throw new Error('vos réglages (blue.json) sont illisibles ; corrigez-les, puis réessayez');
+  /* le lancement au démarrage passe par le système (en essai : seulement noté) ; la case du menu de l'icône le suit */
+  if (cle === 'demarrage' && !ESSAI) demarrage(v);
+  else { if (cle === 'demarrage') etat.demarrage = v; c[cle] = v; ecrireJson(F_CONFIG(), c); }
+  refaireMenu();
+  return reglagesDits();
+});
 /* un programme ou un script ne s'ouvre jamais depuis un fichier (déposé ou des
    dossiers permis) : l'ouvrir, c'est le lancer, sans carte ; seules les
    destinations de blue.json, écrites par la personne, peuvent être des applications */
@@ -1061,6 +1087,8 @@ repondre('fichiers:fouiller', (e, texte) => {
   return l;
 });
 /* le presse-papiers (D8) : son texte, lu à la demande de la personne (4 000 caractères au plus) */
+/* « Copier » sous une réponse de Blue : un texte, 20 000 caractères au plus */
+repondre('presse:ecrire', (e, t) => { if (typeof t !== 'string') throw new Error('rien à copier'); clipboard.writeText(t.slice(0, 20000)); if (ESSAI) etat.copie = t.slice(0, 20000); return true; });
 repondre('presse:lire', () => { const t = String(clipboard.readText() || ''); return { texte: t.slice(0, 4000), coupe: t.length > 4000 }; });
 /* la corbeille : l'erreur d'Electron n'a pas de code ; sous Windows, un fichier ouvert dans une application ne la
    rejoint pas, ailleurs un disque peut ne pas en avoir */
@@ -1270,7 +1298,7 @@ function icone() {
     { type: 'separator' },
     { label: 'Quitter', click: () => app.quit() }
   ]);
-  tray.setContextMenu(menu());
+  tray.setContextMenu(menu()); refaireMenu = () => tray.setContextMenu(menu());
   tray.on('click', () => montrer());
 }
 function montrer() { if (!win) return; if (tache) arreterTache('raccourci'); win.showInactive(); win.focus(); win.webContents.send('raccourci'); }

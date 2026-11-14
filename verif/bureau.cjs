@@ -1177,6 +1177,23 @@ while True:
     chk(carteRepete && rep && rep.repete && rep.repete.jours.join() === '1' && d0.getDay() === 1 && d0.getHours() === 9 && d0.getMinutes() === 0 && rep.quand > Date.now() && rep.quand - Date.now() <= 7 * 864e5 + 36e5, 'un rappel qui revient (« tous les lundis à 9h ») : une carte, puis il est gardé avec sa prochaine fois, un lundi à 9 h', { carteRepete, r, rep });
     r = await dire('Mes rappels');
     chk(/tous les lundis à 09:00, faire le point/.test(r), '« mes rappels » les liste, avec leur répétition', r);
+    /* des listes sur lesquelles on agit (le propriétaire, 14/11/2026) : les gestes posés au bout des lignes de la dernière
+       réponse (leur libellé est dans `data-l`, hors du texte), et un clic sur l'un d'eux, sa ligne dite par son texte */
+    const lignesRep = () => page.evaluate(() => { const r = [...document.querySelectorAll('#blueIle .blue-rep')].pop(); return r ? [...r.querySelectorAll('.blue-txt .blue-l')].map(l => ({ t: l.textContent, g: [...l.querySelectorAll('.blue-go-l')].map(b => [b.dataset.l, b.dataset.href ? 'lien' : b.dataset.demander ? 'demande' : '', b.dataset.demander || b.dataset.href || '']) })) : []; });
+    const cliquerSur = (re, lb) => page.evaluate(([s, lb]) => { const r = [...document.querySelectorAll('#blueIle .blue-rep')].pop(), l = r && [...r.querySelectorAll('.blue-txt .blue-l')].find(x => new RegExp(s).test(x.textContent)), b = l && [...l.querySelectorAll('.blue-go-l')].find(x => x.dataset.l === lb); if (b) b.click(); return !!b; }, [re.source, lb]);
+    /* « Supprimer » au bout de chaque rappel : son clic demande « Annule le rappel « … » », et la carte ne montre que
+       celui-là, coché ; à « Confirmer », lui seul s'en va */
+    await page.evaluate(q => window.bureau.rappels.programmer({ quand: q, texte: 'sortir la poubelle' }), Date.now() + 5 * 36e5);
+    r = await dire('Mes rappels');
+    const lr = await lignesRep(), nAvantSup = lesRappels().length, clicSup = await cliquerSur(/sortir la poubelle/, 'Supprimer');
+    await page.waitForSelector('#blueIle .blue-log > div:last-child .blue-carte [data-ok]', { timeout: 8000 }).catch(() => null);
+    const carteSup = await page.evaluate(() => { const c = [...document.querySelectorAll('#blueIle .blue-carte')].pop(); return c ? { texte: c.textContent, lignes: [...c.querySelectorAll('input[type=checkbox]')].map(x => x.checked) } : null; });
+    const finSup = await confirmer(), apresSup = lesRappels();
+    const lignesR = lr.filter(l => /^• /.test(l.t));
+    chk(lignesR.length >= 2 && lignesR.every(l => l.g.length === 1 && l.g[0][0] === 'Supprimer' && l.g[0][1] === 'demande') && lignesR.some(l => /sortir la poubelle/.test(l.t) && l.g[0][2] === 'Annule le rappel « sortir la poubelle »')
+      && clicSup && !!carteSup && /J'annule ce rappel \?/.test(carteSup.texte) && /sortir la poubelle/.test(carteSup.texte) && !/faire le point/.test(carteSup.texte) && carteSup.lignes.join() === 'true'
+      && /1 rappel annulé/.test(finSup) && apresSup.length === nAvantSup - 1 && !apresSup.some(x => x.texte === 'sortir la poubelle') && apresSup.some(x => x.texte === 'faire le point'),
+      '« Supprimer » au bout de chaque rappel de la liste : la carte ne montre que celui-là, coché ; lui seul s\'en va', { lr, carteSup, finSup, apres: apresSup.map(x => x.texte) });
     /* son heure, provoquée ici (en essai) : la notification, puis il reste, pour le lundi suivant */
     const sonnes0 = await app.evaluate(() => global.blueEtat.sonnes.length);
     const declenche = await app.evaluate((e, id) => !!(global.blueEtat.declencher && global.blueEtat.declencher(id)), rep ? rep.id : '');
@@ -1276,6 +1293,14 @@ while True:
     r = await dire('Cherche « CHANTIER ELEVE » dans mes fichiers');
     const gestesFouille = await page.evaluate(() => [...document.querySelectorAll('#blueIle .blue-rep:last-child .blue-go')].map(b => b.textContent));
     chk(/projet\.md/.test(r) && /Travail/.test(r) && /ligne 2/.test(r) && gestesFouille.some(g => /Ouvrir projet\.md/.test(g)), 'sans casse ni accent, jusque dans un sous-dossier ; « Ouvrir » à portée de clic', { r, gestesFouille });
+    /* plusieurs fichiers : « Ouvrir » au bout de chacun (avant, les trois premiers, sous la liste), et il ouvre le sien */
+    fs.writeFileSync(f('zeb-a.txt'), 'premier zébulon\n'); fs.writeFileSync(f('Travail/zeb-b.txt'), 'un autre\nsecond ZEBULON\n');
+    r = await dire('Cherche « zébulon » dans mes fichiers');
+    const lf = (await lignesRep()).filter(l => /^• zeb-[ab]\.txt/.test(l.t)), ouvZeb = await cliquerSur(/^• zeb-b\.txt/, 'Ouvrir'); await attendre(700);
+    const ouvertZeb = await app.evaluate(() => global.blueEtat.ouverts.slice(-1)[0]);
+    fs.unlinkSync(f('zeb-a.txt')); fs.unlinkSync(f('Travail/zeb-b.txt'));
+    chk(lf.length === 2 && lf.every(l => l.g.length === 1 && l.g[0][0] === 'Ouvrir' && l.g[0][1] === 'lien') && ouvZeb && /zeb-b\.txt$/.test(String(ouvertZeb)),
+      'plusieurs fichiers trouvés : « Ouvrir » au bout de chacun, et le clic ouvre le sien', { r, lf, ouvertZeb });
     r = await dire('Cherche « hors du dossier permis » dans mes fichiers');
     chk(/Je ne trouve/.test(r) && recus.length === avantFouille, 'hors des dossiers permis, rien ; et ni la recherche ni ce qu\'il trouve ne part vers l\'IA', { r, envois: recus.length - avantFouille });
 
@@ -1465,6 +1490,10 @@ while True:
         return page.evaluate(() => { const x = [...document.querySelectorAll('#blueIle .blue-rep')].pop(); return { texte: x ? ((x.querySelector('.blue-txt') || {}).textContent || '') : '', exemples: x ? [...x.querySelectorAll('[data-poser]')].map(b => b.textContent) : [], route: window.__routeSF }; });
       };
       const sf = await savoir();
+      /* « Copier » sous cette longue réponse : son texte tel qu'il se lit, dans le presse-papiers du système, par le processus principal */
+      const copierSF = await page.evaluate(() => { const b = [...document.querySelectorAll('#blueIle .blue-rep')].pop().querySelector('.blue-copier'); if (b) b.click(); return !!b; }); await attendre(500);
+      const copieSF = await app.evaluate(() => global.blueEtat.copie), copieDit = await page.evaluate(() => ([...document.querySelectorAll('#blueIle .blue-copier')].pop() || {}).textContent);
+      chk(copierSF && copieSF === sf.texte && copieDit === 'Copié', '« Copier » sous une longue réponse : son texte tel qu\'il se lit va dans le presse-papiers du système', { copierSF, copieDit, copie: String(copieSF || '').slice(0, 80) });
       reglage({ pilote: Object.assign({}, BASE.pilote, { url: 'http://exemple.com' }) });
       const sfAdresse = await savoir();
       reglage();
@@ -1951,10 +1980,20 @@ while True:
         ['UID:f0', 'DTSTART:' + utc(d0), 'DTEND:' + utc(d0 + 36e5), 'SUMMARY:Point budget', 'ATTENDEE:mailto:awa@exemple.fr']]));
       const iso = ms => { const d = new Date(ms); return d.getFullYear() + '-' + String(d.getMonth() + 1).padStart(2, '0') + '-' + String(d.getDate()).padStart(2, '0'); };
       const dos1 = 'Réunions/' + iso(d1) + ' Comité de pilotage', dos0 = 'Réunions/' + iso(d0) + ' Point budget', reunions = () => app.evaluate(() => (global.blueEtat.reunions || []).slice());
-      const gestesFil = () => page.evaluate(() => { const r = [...document.querySelectorAll('#blueIle .blue-rep')].pop(); return r ? [...r.querySelectorAll('[data-href],[data-demander],[data-poser]')].map(b => [b.textContent.replace(/\s*›\s*$/, ''), b.dataset.href ? 'lien' : b.dataset.demander ? 'demande' : 'pose', b.dataset.demander || b.dataset.poser || '']) : []; });
-      const cliquer = lb => page.evaluate(lb => { const b = [...document.querySelectorAll('#blueIle .blue-rep [data-href],#blueIle .blue-rep [data-demander],#blueIle .blue-rep [data-poser]')].filter(x => x.textContent.startsWith(lb)).pop(); if (b) b.click(); return !!b; }, lb);
+      const gestesFil = () => page.evaluate(() => { const r = [...document.querySelectorAll('#blueIle .blue-rep')].pop(); return r ? [...r.querySelectorAll('[data-href],[data-demander],[data-poser]')].map(b => [b.dataset.l || b.textContent.replace(/\s*›\s*$/, ''), b.dataset.href ? 'lien' : b.dataset.demander ? 'demande' : 'pose', b.dataset.demander || b.dataset.poser || '']) : []; });
+      const cliquer = lb => page.evaluate(lb => { const b = [...document.querySelectorAll('#blueIle .blue-rep [data-href],#blueIle .blue-rep [data-demander],#blueIle .blue-rep [data-poser]')].filter(x => (x.dataset.l || x.textContent).startsWith(lb)).pop(); if (b) b.click(); return !!b; }, lb);
       /* la carte qu'un geste fait venir : on attend ses boutons (sa phrase est alors écrite), puis on la lit */
       const carteVenue = async () => { await page.waitForSelector('#blueIle .blue-log > div:last-child .blue-carte [data-ok]', { timeout: 8000 }).catch(() => null); return page.evaluate(() => ([...document.querySelectorAll('#blueIle .blue-rep')].pop() || {}).textContent || ''); };
+      /* des listes sur lesquelles on agit : au bout d'un rendez-vous de la semaine, « Préparer » (à venir, avec des
+         participants) et « Rejoindre » (son lien, dans les vingt-quatre heures) ; rien au bout d'un rendez-vous passé ;
+         « Préparer » fait venir la carte du fil de la réunion (laissée là : la demande suivante prend la parole) */
+      const finSem = (() => { const w = new Date().getDay(), d = new Date(); d.setHours(0, 0, 0, 0); d.setDate(d.getDate() + (w === 0 ? 1 : 8 - w)); return d.getTime(); })();
+      r = await dire('Qu\'est-ce que j\'ai ' + (d1 < finSem ? 'cette semaine' : 'la semaine prochaine') + ' ?');
+      const la = await lignesRep(), lComite = la.find(l => /Comité de pilotage/.test(l.t)), lBudget = la.find(l => /Point budget/.test(l.t));
+      const clicPrep = await cliquerSur(/Comité de pilotage/, 'Préparer'), cartePrep = clicPrep ? await carteVenue() : '';
+      chk(!!lComite && lComite.g.map(g => g[0] + ':' + g[1]).join() === 'Préparer:demande,Rejoindre:lien' && /^Prépare ma réunion de \d{1,2}h(\d\d)? le \d{1,2}\/\d{1,2}$/.test(lComite.g[0][2]) && (!lBudget || !lBudget.g.length)
+        && /Je prépare « Comité de pilotage »/.test(cartePrep) && !fs.existsSync(f('Réunions')),
+        'l\'agenda de la semaine : « Préparer » et « Rejoindre » au bout d\'une réunion à venir, rien au bout d\'un rendez-vous passé ; « Préparer » fait venir sa carte', { r, la, cartePrep });
       r = await dire('Prépare ma prochaine réunion');
       const carteF = r, avantPrep = fs.existsSync(f('Réunions'));
       await confirmer(); r = await lireFin(/dites « fais le compte rendu »\./);
@@ -1994,7 +2033,7 @@ while True:
       const finJour = new Date(); finJour.setHours(23, 59, 0, 0);
       await page.evaluate(q => window.bureau.rappels.programmer({ quand: q, texte: 'appeler le notaire' }), Math.min(now + 3 * 36e5, finJour.getTime()));
       r = await dire('Ma journée');
-      const gJ = await gestesFil(), aujourdhui = new Date(d1).toDateString() === new Date().toDateString();
+      const lJ = await lignesRep(), gJ = await gestesFil(), aujourdhui = new Date(d1).toDateString() === new Date().toDateString();
       const maintenant = new Date(), hDit = maintenant.getHours() + ':' + String(maintenant.getMinutes()).padStart(2, '0');
       reglage({ journee: hDit });
       const avantSignal = await page.evaluate(() => document.querySelectorAll('#blueIle .blue-rep').length);
@@ -2004,9 +2043,9 @@ while True:
       const bonjours = await page.evaluate(n => [...document.querySelectorAll('#blueIle .blue-rep')].slice(n).filter(x => /^Bonjour ! /.test(x.textContent)).map(x => x.textContent.slice(0, 60)), avantSignal);
       reglage({ journee: '' }); const sansReglage = await page.evaluate(async () => { try { localStorage.removeItem('blue.bureau.journee'); } catch (e) { } if (!window.blueBureau) return 'absent'; await window.blueBureau.journee(); return localStorage.getItem('blue.bureau.journee'); }).catch(e => 'échec : ' + e.message);
       reglage();
-      chk(/^\S+ \d+(er)? \S+\.\n\n/.test(r) && (!aujourdhui || /Vos rendez-vous :[\s\S]*Comité de pilotage \(Salle B\)/.test(r)) && /Vos rappels :[\s\S]*appeler le notaire/.test(r) && /Vos derniers fichiers :/.test(r) && (!aujourdhui || gJ.some(g => /^Préparer « Comité de pilotage »/.test(g[0]) && /^Prépare ma réunion de \d+h\d\d$/.test(g[2])))
+      chk(/^\S+ \d+(er)? \S+\.\n\n/.test(r) && (!aujourdhui || /Vos rendez-vous :[\s\S]*Comité de pilotage \(Salle B\)/.test(r)) && /Vos rappels :[\s\S]*appeler le notaire/.test(r) && /Vos derniers fichiers :/.test(r) && (!aujourdhui || lJ.some(l => /Comité de pilotage/.test(l.t) && l.g.some(g => g[0] === 'Préparer' && /^Prépare ma réunion de \d+h(\d\d)? le \d+\/\d+$/.test(g[2])))) && lJ.some(l => l.g.some(g => g[0] === 'Ouvrir' && g[1] === 'lien'))
         && bonjours.length === 1 && dite === iso(Date.now()) && sansReglage === null && recus.length === avantF,
-        '« ma journée » : les rendez-vous qui restent, les rappels du jour, les derniers fichiers, et la prochaine réunion à préparer d\'un clic ; réglée (« journee »), elle se dit d\'elle-même à son heure, une seule fois par jour ; sans réglage, jamais ; rien ne part', { r, gJ, bonjours, dite, sansReglage });
+        '« ma journée » : les rendez-vous qui restent, les rappels du jour, les derniers fichiers, chaque réunion à préparer et chaque fichier à ouvrir d\'un clic au bout de sa ligne ; réglée (« journee »), elle se dit d\'elle-même à son heure, une seule fois par jour ; sans réglage, jamais ; rien ne part', { r, lJ, gJ, bonjours, dite, sansReglage });
       r = await dire('Fais le point de ma semaine');
       const carteS = r; await confirmer(); r = await lireFin(/est créé dans Documents\./);
       const nomS = (/« (Point de la semaine du [^»]+\.docx) »/.exec(r) || [])[1] || ''; let sem = null; try { sem = dezip(fs.readFileSync(f(nomS))); } catch (e) { }
@@ -2462,6 +2501,44 @@ while True:
         && recus.length === avantIA,
         'ses mots exacts : l\'heure et le jour, sur le poste ; « as tu accès à mon ordinateur? » : ce qu\'il lit et ne lit pas ; une réunion avec une personne sans adresse le dit sur sa carte (aussi tapée en minuscules, après une adresse), et « Ouvrir » dit « Ouvert. », pas « Enregistré. » ; « ferme teams », « ajoute divine dans le formulaire » : ce qu\'il ne fait pas lui-même, et comment faire, le nom avec sa majuscule ; rien ne part vers l\'IA',
         { heure, acces: acces.slice(0, 160), carteDivine: carteDivine.slice(0, 300), ouvert, ferme, remplir, carteZoe: carteZoe.slice(0, 300) });
+    }
+
+    console.log('═══ SES RÉGLAGES, CHANGÉS DEPUIS BLUE');
+    {
+      /* le propriétaire, 14/11/2026 (« autre suggestion d'amélioration ? », puis « ok vas y ») : « mes réglages » les dit, un
+         par ligne, « Changer » au bout ; une phrase en change un après sa carte, le processus principal l'écrit dans
+         blue.json (le reste gardé tel quel) ; « Annuler » remet l'ancien ; des réglages illisibles ne sont pas écrasés ; un
+         rappel « avant ma réunion de 15h » reste un rappel ; rien ne part */
+      const avantR = recus.length, lu = () => JSON.parse(fs.readFileSync(path.join(donnees, 'blue.json'), 'utf8'));
+      const annulerCarte = async () => { await page.evaluate(() => { const b = [...document.querySelectorAll('#blueIle .blue-log > div:last-child .blue-carte button')].find(x => !x.hasAttribute('data-ok')); if (b) b.click(); }); await attendre(600); };
+      reglage();
+      r = await dire('Mes réglages');
+      const lRe = (await lignesRep()).filter(l => /^• /.test(l.t));
+      /* une heure qui n'est pas dans les quatre prochaines : « ma journée » ne se dit pas d'elle-même pendant la vérification */
+      const hJ = (new Date().getHours() + 6) % 24;
+      r = await dire('Dis-moi ma journée chaque matin à ' + hJ + 'h30');
+      const carteJ = r, faitJ = await confirmer(), apresJ = lu(), carteMJ = await page.evaluate(() => ([...document.querySelectorAll('#blueIle .blue-carte-m')].pop() || {}).textContent || '');
+      r = await dire('Préviens-moi 15 minutes avant mes rendez-vous'); await confirmer(); const apresP = lu();
+      const deja = await dire('Préviens-moi un quart d\'heure avant mes réunions');
+      r = await dire('Ouvre mes réunions dans l\'agenda'); await confirmer(); const apresRe = lu();
+      r = await dire('Lance-toi au démarrage'); await confirmer(); const apresD = lu(), demarre = await app.evaluate(() => global.blueEtat.demarrage);
+      const annule = await cliquerAnnuler(), apresA = lu(), plusDemarre = await app.evaluate(() => global.blueEtat.demarrage);
+      const carteMode = await dire('Passe en mode réunion tout seul'); await annulerCarte();
+      const unRappel = await dire('Préviens-moi 10 minutes avant ma réunion de 15h'); await annulerCarte();
+      fs.writeFileSync(path.join(donnees, 'blue.json'), '{ illisible');
+      r = await dire('Dis-moi ma journée chaque matin à ' + hJ + 'h45'); const rateI = await confirmer(), resteI = fs.readFileSync(path.join(donnees, 'blue.json'), 'utf8');
+      reglage();
+      const garde = Object.keys(BASE).every(k => JSON.stringify(apresRe[k]) === JSON.stringify(BASE[k]));
+      chk(lRe.length === 5 && lRe.every(l => l.g.length === 1 && l.g[0][0] === 'Changer') && lRe.some(l => /^• Ma journée, dite d'elle-même : seulement quand vous me la demandez/.test(l.t))
+        && /Je change ce réglage \?/.test(carteJ) && new RegExp('chaque jour à ' + hJ + 'h30').test(carteJ) && /avant : seulement quand vous me la demandez/.test(carteJ) && carteMJ === 'Changé.' && /^C'est fait : ma journée, dite d'elle-même, chaque jour à /.test(faitJ) && apresJ.journee === hJ + ':30'
+        && apresP.prevenir === 15 && /^C'est déjà réglé : vous prévenir avant un rendez-vous, 15 minutes avant\./.test(deja)
+        && apresRe.reunions === 'agenda' && apresRe.journee === hJ + ':30' && apresRe.prevenir === 15 && garde
+        && apresD.demarrage === true && demarre === true && /Annuler/.test(annule || '') && apresA.demarrage === false && plusDemarre === false && apresA.reunions === 'agenda'
+        && /Le mode réunion : de lui-même, au début de chaque rendez-vous/.test(carteMode) && !/réglage|Vous prévenir/.test(unRappel)
+        && /^Ce n'a pas été fait : vos réglages \(blue\.json\) sont illisibles ; corrigez-les, puis réessayez\./.test(rateI) && resteI === '{ illisible'
+        && recus.length === avantR,
+        'ses réglages depuis Blue : « mes réglages » un par ligne, « Changer » au bout ; « ma journée chaque matin à … », « préviens-moi 15 minutes avant mes rendez-vous », « ouvre mes réunions dans l\'agenda », « lance-toi au démarrage » : une carte, puis blue.json (le reste gardé) ; déjà réglé, il le dit ; « Annuler » remet l\'ancien ; « le mode réunion tout seul » a sa carte ; « avant ma réunion de 15h » reste un rappel ; illisibles, ils ne sont pas écrasés ; rien ne part',
+        { lRe, carteJ, faitJ, carteMJ, apresJ, apresP, deja, apresRe, apresD, demarre, annule, apresA, plusDemarre, carteMode: carteMode.slice(0, 200), unRappel: unRappel.slice(0, 120), rateI, resteI, envois: recus.length - avantR });
     }
 
     console.log('═══ OUVRIR');

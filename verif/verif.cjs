@@ -1777,6 +1777,47 @@ const chk = (c, lb, d) => { if (c) { ok++; console.log('  ✔ ' + lb); } else { 
           && (ecrite.lignes || []).join() === 'l,li+,li,l+' && (ecrite.puces || []).join('|') === '1. |2. ' && (ecrite.gras || []).join() === 'Lundi,Mercredi' && ecrite.couleur === 'rgb(213, 223, 225)'
           && JSON.stringify(relue) === JSON.stringify(ecrite),
           'une réponse de l\'IA garde sa forme : ses paragraphes, sa liste numérotée (des puces qui s\'alignent), son gras, sans astérisques ; la ligne qui porte un montant s\'efface seule ; le fil relu la remet en forme ; un texte plus clair', { ecrite, relue });
+        /* des listes sur lesquelles on agit (le propriétaire, 14/11/2026) : un geste dont le dixième élément est le rang
+           d'une ligne se pose au bout de cette ligne, petit ; son libellé est dessiné par la feuille de style, si bien que le
+           texte de la réponse reste celui qui se lit ; son nom accessible dit la ligne ; un geste sans ligne se pose dessous ;
+           le fil relu les remet en place ; le geste d'un signal de l'hôte prend `ligne` */
+        const poses = () => mf.evaluate(() => {
+          const r = [...document.querySelectorAll('#blueIle .blue-rep')].pop(), t = r && r.querySelector('.blue-txt'); if (!t) return null;
+          const ls = [...t.querySelectorAll('.blue-l')];
+          return { texte: t.textContent, au: [...t.querySelectorAll('.blue-go-l')].map(b => [ls.indexOf(b.closest('.blue-l')), getComputedStyle(b, '::before').content, b.getAttribute('aria-label'), b.textContent]), sous: [...r.children].filter(x => x.classList.contains('blue-go')).map(x => x.textContent) };
+        });
+        const fini = re => mf.waitForFunction(s => { const r = [...document.querySelectorAll('#blueIle .blue-rep')].pop(); return r && new RegExp(s).test(r.textContent) && r.querySelector('.blue-go') && !window.blue.ile.engine.parle; }, re.source, { polling: 100, timeout: 10000 }).catch(() => {});
+        await mf.evaluate(() => { history.replaceState(null, '', location.pathname); window.blue.dire('Trois matériels :\n• PC-01, au bureau\n• EC-02, en réserve\n• IM-03, prêté', [['Voir', '#inventaire', null, null, null, null, null, null, null, 2], ['Tout voir', '#inventaire']]); });
+        await fini(/IM-03/); const auBout = await poses();
+        await mf.reload({ waitUntil: 'load' }); await mf.waitForTimeout(400);
+        const auBoutRelu = await poses();
+        const clic = await mf.evaluate(() => { const b = [...document.querySelectorAll('#blueIle .blue-rep')].pop().querySelector('.blue-go-l'); if (!b) return null; b.click(); return location.hash; });
+        await mf.evaluate(() => window.blue.signaler({ texte: 'Deux alertes :\n• PC-01 à réviser\n• EC-02 à réviser', gestes: [{ libelle: 'Voir', url: '#inventaire', ligne: 1 }] }));
+        await fini(/EC-02 à réviser/); const duSignal = await poses();
+        chk(!!auBout && auBout.texte === 'Trois matériels :\n• PC-01, au bureau\n• EC-02, en réserve\n• IM-03, prêté' && JSON.stringify(auBout.au) === JSON.stringify([[2, '"Voir"', 'Voir : EC-02, en réserve', '']]) && auBout.sous.join() === 'Tout voir ›'
+          && JSON.stringify(auBoutRelu) === JSON.stringify(auBout) && clic === '#inventaire'
+          && !!duSignal && JSON.stringify(duSignal.au) === JSON.stringify([[1, '"Voir"', 'Voir : PC-01 à réviser', '']]) && !duSignal.sous.length,
+          'un geste se pose au bout de sa ligne (son libellé hors du texte de la réponse, son nom accessible avec la ligne), un autre dessous ; le fil relu les remet en place ; un clic mène à son écran ; un signal de l\'hôte fait de même', { auBout, auBoutRelu, clic, duSignal });
+        /* une longue réponse s'écrit en quelques secondes (« que sais-tu faire ? » sur le bureau, plus de 2 000 caractères,
+           en prenait plus de dix) ; « Copier » sous elle donne son texte tel qu'il se lit (sans astérisques), « Copié » le
+           dit, un échec aussi ; une réponse courte n'en a pas ; le fil relu le garde */
+        const LONGUE = 'Voici le point complet sur le matériel du service.\n\n' + Array.from({ length: 24 }, (_, i) => '- **Lot ' + (i + 1) + '** : vérifier les câbles, les étiquettes et la batterie, puis noter son lieu dans le journal.').join('\n');
+        await mf.evaluate(() => { window.copieEssai = null; window.copieRefus = false; Object.defineProperty(navigator, 'clipboard', { configurable: true, value: { writeText: t => window.copieRefus ? Promise.reject(new Error('refus')) : (window.copieEssai = t, Promise.resolve()) } }); });
+        const ecrite0 = Date.now();
+        await mf.evaluate(t => window.blue.dire(t), LONGUE);
+        await mf.waitForFunction(() => { const r = [...document.querySelectorAll('#blueIle .blue-rep')].pop(); return r && /Lot 24/.test(r.textContent) && !window.blue.ile.engine.parle; }, null, { polling: 50, timeout: 20000 }).catch(() => {});
+        const dureeLongue = Date.now() - ecrite0;
+        const cop = await mf.evaluate(async () => {
+          const r = [...document.querySelectorAll('#blueIle .blue-rep')].pop(), b = r && r.querySelector('.blue-copier'); if (!b) return null;
+          b.click(); await new Promise(x => setTimeout(x, 200)); const dit = b.textContent, copie = window.copieEssai, texte = r.querySelector('.blue-txt').textContent;
+          window.copieRefus = true; b.click(); await new Promise(x => setTimeout(x, 200)); return { dit, copie, texte, rate: b.textContent, nom: b.getAttribute('aria-label') };
+        });
+        await mf.evaluate(() => window.blue.dire('Une phrase courte.')); await mf.waitForFunction(() => /Une phrase courte/.test(([...document.querySelectorAll('#blueIle .blue-rep')].pop() || {}).textContent || '') && !window.blue.ile.engine.parle, null, { polling: 100, timeout: 8000 }).catch(() => {});
+        const courte = await mf.evaluate(() => !![...document.querySelectorAll('#blueIle .blue-rep')].pop().querySelector('.blue-copier'));
+        await mf.reload({ waitUntil: 'load' }); await mf.waitForTimeout(400);
+        const copierRelu = await mf.evaluate(() => [...document.querySelectorAll('#blueIle .blue-rep')].filter(r => /Lot 24/.test(r.textContent)).some(r => !!r.querySelector('.blue-copier')));
+        chk(dureeLongue < 7000 && !!cop && cop.dit === 'Copié' && cop.copie === cop.texte && /^Voici le point complet/.test(cop.copie || '') && !/\*/.test(cop.copie || '') && /\n• Lot 24 : vérifier/.test(cop.copie || '') && cop.rate === 'Impossible de copier' && cop.nom === 'Copier la réponse' && !courte && copierRelu,
+          'une longue réponse s\'écrit en quelques secondes ; « Copier » sous elle donne son texte tel qu\'il se lit, et dit « Copié » ou son échec ; une réponse courte n\'en a pas ; le fil relu le garde', { dureeLongue, cop: cop && Object.assign({}, cop, { copie: String(cop.copie || '').slice(0, 80), texte: String(cop.texte || '').slice(0, 80) }), courte, copierRelu });
       } catch (e) { chk(false, 'la mise en forme des réponses : ' + String(e && e.message || e).slice(0, 200)); }
       await mf.close();
     }

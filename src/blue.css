@@ -159,6 +159,13 @@
   .blue-txt strong{color:var(--blue-texte-fort);font-weight:600}
   .blue-go{align-self:flex-start;height:28px;padding:0 10px;border:0;border-radius:var(--blue-rayon);background:var(--blue-ligne);color:var(--blue-texte-fort);font-family:inherit;font-size:var(--blue-t12);font-weight:500;line-height:1;cursor:pointer}
   .blue-go:hover{background:color-mix(in srgb,var(--blue-texte-fort) 18%,var(--blue-fond))}
+  /* un geste au bout d'une ligne de liste : petit, discret, à la suite du texte */
+  .blue-go-l{height:22px;margin-left:8px;padding:0 8px;text-indent:0;vertical-align:1px;background:color-mix(in srgb,var(--blue-texte-fort) 7%,var(--blue-fond));color:var(--blue-ciel);font-size:var(--blue-t11)}
+  .blue-go-l::before{content:attr(data-l)}
+  /* « Copier » sous une longue réponse : discret, à droite */
+  .blue-copier{align-self:flex-end;height:22px;padding:0 8px;border:0;border-radius:var(--blue-rayon);background:transparent;color:var(--blue-texte);font-family:inherit;font-size:var(--blue-t11);cursor:pointer;opacity:.7}
+  .blue-copier:hover,.blue-copier:focus-visible{opacity:1;background:var(--blue-ligne);color:var(--blue-texte-fort)}
+  .blue-copier.rate{color:var(--blue-rouge-doux);opacity:1}
   .blue-typing{display:flex;gap:4px;padding:4px 2px}
   .blue-typing i{width:5px;height:5px;border-radius:var(--blue-rond);background:var(--blue-texte);animation:blueIleTyping .9s ease-in-out infinite}
   .blue-typing i:nth-child(2){animation-delay:.14s}

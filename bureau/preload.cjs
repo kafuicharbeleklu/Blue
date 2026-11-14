@@ -50,6 +50,8 @@ contextBridge.exposeInMainWorld('bureau', {
   courriel: { preparer: o => appel('courriel:preparer', o), brouillon: o => appel('courriel:brouillon', o) },
   /* le dossier Bureau de la personne, ajouté aux dossiers permis (après sa carte) : celui-là, et aucun autre */
   dossierBureau: { permettre: () => appel('bureau:permettre') },
+  /* ses réglages changés depuis Blue (après sa carte) : une liste fermée, que le processus principal valide */
+  reglages: { lire: () => appel('reglages:lire'), changer: (cle, valeur) => appel('reglages:changer', cle, valeur) },
   /* le pilotage (Claude voit l'écran et agit) : la page lance une tâche après sa carte, l'arrête, répond à un accord ;
      la clé et les captures restent dans le processus principal */
   pilote: { etat: () => appel('pilote:etat'), lancer: tache => appel('pilote:lancer', tache), arreter: () => appel('pilote:arreter'), accorder: (id, oui) => appel('pilote:accorder', id, !!oui) },
@@ -74,7 +76,7 @@ contextBridge.exposeInMainWorld('bureau', {
   },
   /* `ecoute` : la page est prête à recevoir ce qui sonne (après Blue.monter) ; avant, le processus principal le garde */
   rappels: { programmer: r => appel('rappels:programmer', r), lister: () => appel('rappels:lister'), annuler: id => appel('rappels:annuler', id), ecoute: () => appel('rappels:ecoute') },
-  presse: { lire: () => appel('presse:lire') },
+  presse: { lire: () => appel('presse:lire'), ecrire: t => appel('presse:ecrire', t) },
   /* un fichier déposé : son chemin, lu ici, puis ouvert avec son application */
   deposer: fichier => appel('depot:ouvrir', webUtils.getPathForFile(fichier)),
   /* en garder une copie dans un dossier permis : par son chemin, ou par son contenu s'il n'en a pas (une pièce jointe glissée) */
