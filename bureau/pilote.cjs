@@ -99,7 +99,10 @@ function dire(nom, e) {
 
 /* Une tâche : op = { tache, cle, url, modele, effort, budget, ecran, signal, progres(texte), accord(action) → Promise<bool>,
    presse() → le texte du presse-papiers (lu au moment de coller, pour la garde), plateforme (celle du poste par défaut) }
-   ; rend { fin: 'fait' | 'refus' | 'limite' | 'arrete' | 'erreur', texte, actions, captures, jetons }, où jetons =
+   ; rend { fin: 'fait' | 'refus' | 'limite' | 'arrete' | 'erreur', texte, actions, captures, jetons, fait, suite }, où `fait`
+   dit ses gestes dans l'ordre (« clique », « tape « … » », 40 au plus, les regards à l'écran laissés), `suite` (seulement
+   à 'limite') la conversation, que `op.reprise` redonne pour continuer la même tâche (une capture neuve, et la consigne
+   de continuer, ajoutées au dernier message), et jetons =
    { entree (hors cache), ecriture (du cache), lecture (du cache), sortie }, additionnés sur tous les tours */
 /* le client de Bedrock : chargé seulement s'il sert ; un profil nommé passe avant le jeton, le jeton avant la chaîne d'AWS */
 function clientBedrock(b) {
@@ -133,12 +136,22 @@ async function piloter(op) {
     const n = v => typeof v === 'number' && isFinite(v) && v > 0 ? v : 0;
     jetons.entree += n(u.input_tokens); jetons.ecriture += n(u.cache_creation_input_tokens); jetons.lecture += n(u.cache_read_input_tokens); jetons.sortie += n(u.output_tokens);
   };
-  const fini = (fin, t) => ({ fin: fin, texte: t, actions: actions, captures: captures, jetons: Object.assign({}, jetons) });
+  const fait = [];
+  const fini = (fin, t) => Object.assign({ fin: fin, texte: t, actions: actions, captures: captures, jetons: Object.assign({}, jetons), fait: fait.slice(-40) }, fin === 'limite' ? { suite: messages } : {});
   const premiere = await ecran.capturer();
-  const messages = [{ role: 'user', content: [
+  /* une reprise : la conversation d'avant (finie sur les résultats de ses dernières actions), puis l'écran d'aujourd'hui et
+     la consigne de continuer, dans le même message ; sinon, la tâche et la première capture */
+  const reprise = op.reprise && Array.isArray(op.reprise) && op.reprise.length ? op.reprise : null;
+  const messages = reprise || [{ role: 'user', content: [
     { type: 'image', source: { type: 'base64', media_type: premiere.media, data: premiere.data } },
     { type: 'text', text: 'La tâche : ' + op.tache + '\n\n(L\'écran mesure ' + premiere.w + ' × ' + premiere.h + ' pixels dans tes captures.)' }
   ] }];
+  if (reprise) {
+    const dernier = messages[messages.length - 1];
+    const ajout = [{ type: 'image', source: { type: 'base64', media_type: premiere.media, data: premiere.data } }, { type: 'text', text: 'La personne te demande de continuer la même tâche. Voici l\'écran maintenant (' + premiere.w + ' × ' + premiere.h + ' pixels).' }];
+    if (dernier && dernier.role === 'user') dernier.content = (Array.isArray(dernier.content) ? dernier.content : [{ type: 'text', text: String(dernier.content) }]).concat(ajout);
+    else messages.push({ role: 'user', content: ajout });
+  }
   const corps = () => Object.assign({
     model: modele, max_tokens: 16000,
     /* le point de cache de la requête : sur le dernier bloc, il avance avec la conversation */
@@ -215,6 +228,7 @@ async function piloter(op) {
         try {
           progres(dire(a.name, a.input));
           const res = await ecran.agir(a.name, a.input, op.signal); actions++;
+          if (a.name !== 'screenshot' && a.name !== 'zoom' && a.name !== 'cursor_position') fait.push(dire(a.name, a.input));
           garde.jouee(v);
           if (res.image) enAttente++;
           reponse({ content: res.image ? [{ type: 'image', source: { type: 'base64', media_type: res.image.media, data: res.image.data } }] : (res.texte || 'OK') });

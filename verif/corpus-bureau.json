@@ -752,6 +752,26 @@
       "outil:reglages"
     ],
     [
+      "reglages",
+      "Ajoute un dossier permis",
+      "outil:reglages"
+    ],
+    [
+      "reglages",
+      "Mes dossiers permis",
+      "outil:reglages"
+    ],
+    [
+      "reglages",
+      "Autorise un autre dossier",
+      "outil:reglages"
+    ],
+    [
+      "reglages",
+      "Quels dossiers peux-tu lire ?",
+      "outil:reglages"
+    ],
+    [
       "presse",
       "Qu'est-ce que j'ai copié ?",
       "outil:presse-papiers"
@@ -950,6 +970,56 @@
       "poste",
       "Qu'est-ce que tu sais faire ?",
       "local"
+    ],
+    [
+      "plans",
+      "Range mon bureau puis fais le point de ma semaine",
+      "outil:enchainer"
+    ],
+    [
+      "plans",
+      "Crée un fichier a.txt avec un puis crée un fichier b.txt avec deux",
+      "outil:enchainer"
+    ],
+    [
+      "plans",
+      "Rangez mon bureau, puis faites le point de ma semaine",
+      "outil:enchainer"
+    ],
+    [
+      "plans",
+      "Fais ces étapes : range mon bureau ; ma journée",
+      "outil:enchainer"
+    ],
+    [
+      "plans",
+      "Rappelle-moi demain à 9h de ranger puis de partir",
+      "outil:rappel"
+    ],
+    [
+      "rapport",
+      "Fais un rapport à partir de ces pages : https://exemple.fr/guide https://exemple.org/tarifs",
+      "outil:rapport"
+    ],
+    [
+      "rapport",
+      "Pouvez-vous rédiger une synthèse de https://exemple.fr/guide ?",
+      "outil:rapport"
+    ],
+    [
+      "rapport",
+      "fais moi un rapport sur https://exemple.fr/actualites",
+      "outil:rapport"
+    ],
+    [
+      "rapport",
+      "Résume ces pages : https://exemple.fr/a https://exemple.fr/b",
+      "outil:rapport"
+    ],
+    [
+      "rapport",
+      "Fais un rapport Word de notes.md",
+      "outil:documents"
     ]
   ]
 }

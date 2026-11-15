@@ -114,6 +114,8 @@ const faux = http.createServer((rq, rs) => {
     recus.push(b); let d = '';
     /* une explication (D8, le presse-papiers) : du texte, pas du JSON */
     if (/<texte>/.test(b)) {
+      /* un rapport (op.long) : des parties en gras, des points, et une phrase à chiffres que Blue ne garde pas */
+      if (/en faire un rapport/.test(b)) { rs.writeHead(200, { 'Content-Type': 'application/json' }); return rs.end(JSON.stringify({ choices: [{ message: { content: 'Ces pages présentent le port.\n\n**Ce que disent ces pages**\n- Le port est ouvert la nuit.\n- Les visites guidées durent une heure.\n- En 2026, le port a reçu 1500 bateaux.\n\n**À retenir**\n- Réserver à l\'avance.' } }] })); }
       if (panneTexte > 0) { panneTexte--; rs.writeHead(429, { 'Content-Type': 'application/json' }); return rs.end(JSON.stringify({ error: { message: 'trop de demandes' } })); }
       rs.writeHead(200, { 'Content-Type': 'application/json' }); return rs.end(JSON.stringify({ choices: [{ message: { content: 'Ce texte parle d\'un rendez-vous chez le dentiste.' } }] }));
     }
@@ -492,6 +494,18 @@ while True:
       const px = typeof P.prixDe === 'function' && typeof P.cout === 'function' ? [P.cout(j, P.prixDe({ entree: 4, sortie: 20, lecture: 0.2, ecriture: 5 })), P.prixDe({ entree: 4, sortie: 20 }), P.prixDe({ entree: 4 }), P.prixDe(null), P.prixDe({ entree: 'beaucoup', sortie: 20 }), P.prixDe({ entree: 4, sortie: 20, devise: '€' })] : [];
       chk(px.length === 6 && px[0] && Math.abs(px[0].montant - 0.123) < 1e-9 && px[0].devise === '$' && px[1] && px[1].lecture === 0.4 && px[1].ecriture === 5 && px[2] === null && px[3] === null && px[4] === null && px[5] && px[5].devise === '€',
         'le prix d\'une tâche, seulement si pilote.prix le donne (l\'entrée et la sortie au moins, par million de jetons)', px);
+      /* une tâche arrêtée à sa limite (40 tours) rend sa conversation (suite) et ses gestes (fait) ; la reprise continue la
+         même conversation, une capture neuve et la consigne de continuer ajoutées aux derniers résultats */
+      const c = await tacheNode(0, tour => [action('l' + tour, 'left_click', { coordinate: [5, 5] })]);
+      const suite = c.res.suite, nSuite = Array.isArray(suite) ? suite.length : 0, n0 = claude.requetes.length;
+      claude.scenario = () => [{ type: 'text', text: 'Fini pour de bon.' }];
+      /* vers le faux Claude, comme chaque tâche ici (tacheNode retire l'adresse à la fin de la sienne) */
+      process.env.ANTHROPIC_BASE_URL = 'http://127.0.0.1:' + fauxClaude.address().port;
+      let d = null; try { d = await P.piloter({ tache: 'essai du compte', cle: 'cle-essai', url: '', modele: 'claude-opus-5-5', effort: 'medium', budget: 0, ecran: ecranFaux, progres: () => {}, accord: async () => true, reprise: suite }); } catch (e) { d = { fin: 'exception : ' + e.message }; } finally { delete process.env.ANTHROPIC_BASE_URL; claude.scenario = null; }
+      const rqD = claude.requetes.slice(n0), msgs = rqD[0] ? rqD[0].corps.messages : [], der = msgs[msgs.length - 1] || { content: [] };
+      chk(c.res.fin === 'limite' && nSuite > 40 && (c.res.fait || []).length === 40 && c.res.fait.every(x => x === 'clique') && d.fin === 'fait' && rqD.length === 1 && msgs.length === nSuite
+        && der.role === 'user' && der.content.some(b => b.type === 'tool_result') && der.content.some(b => b.type === 'image') && der.content.some(b => b.type === 'text' && /continuer la même tâche/.test(b.text)),
+        'une tâche arrêtée à sa limite de tours rend sa conversation et ses gestes ; la reprise continue la même conversation, une capture neuve et la consigne de continuer ajoutées aux derniers résultats', { fin: c.res.fin, nSuite, fait: (c.res.fait || []).length, d: d.fin, n: rqD.length, msgs: msgs.length });
     }
     /* les requêtes de l'application, plus bas, se comptent depuis zéro */
     claude.requetes.length = 0;
@@ -867,6 +881,8 @@ while True:
   }
   const tmp = fs.mkdtempSync(path.join(os.tmpdir(), 'blue-bureau-')), donnees = path.join(tmp, 'donnees'), docs = path.join(tmp, 'Documents');
   fs.mkdirSync(donnees); fs.mkdirSync(docs);
+  /* le mot d'accueil du premier lancement est déjà passé (la vérification le provoque à la demande) */
+  fs.writeFileSync(path.join(donnees, 'accueilli'), 'essai');
   /* la configuration : une destination, l'IA du poste (sans clé), deux applications ; `reglage(o)` en change une partie (l'agenda) */
   const BASE = { destinations: [{ libelle: 'Messagerie', cible: 'https://messagerie.exemple', mots: 'messagerie courriel mail' }], ia: { url: 'http://127.0.0.1:' + faux.address().port + '/v1/chat/completions', modeles: ['llama3.2'] }, applications: [{ nom: 'Calculatrice', mots: 'calculatrice calculette', lancer: 'calc' }, { nom: 'Word', mots: 'word', lancer: 'winword' }], pilote: { url: 'http://127.0.0.1:' + fauxClaude.address().port, modele: 'claude-opus-5-5', budget: 50000, prix: { entree: 4, sortie: 20, lecture: 0.2, ecriture: 5 } } };
   const reglage = o => fs.writeFileSync(path.join(donnees, 'blue.json'), JSON.stringify(Object.assign({}, BASE, o || {})));
@@ -1694,8 +1710,8 @@ while True:
       const bilans = await app.evaluate(() => (global.blueEtat.pilote.bilans || []).slice()), b0 = bilans[0] || {}, j0 = b0.jetons || {}, rqF = claude.requetes.slice(0, 3);
       chk(rqF.length === 3 && rqF.every(q => cacheDemande(q.corps) && !q.beta && !q.corps.fallbacks && !(q.corps.output_config || {}).task_budget)
         && b0.fin === 'fait' && b0.actions === 4 && b0.captures === 2 && j0.entree === 4500 && j0.ecriture === 9000 && j0.lecture === 180000 && j0.sortie === 1200 && b0.cout && Math.abs(b0.cout.montant - 0.123) < 1e-9 && b0.cout.devise === '$'
-        && / le formulaire est envoyé\. Pour cette tâche : 4 actions, 2 captures envoyées, environ 190 000 jetons lus, dont 180 000 en cache, et 1 200 écrits, soit environ 0,12 \$\.$/.test(finCompte),
-        'à la fin, il dit ce que la tâche a demandé (« 4 actions, 2 captures envoyées, environ 190 000 jetons lus, dont 180 000 en cache, et 1 200 écrits ») et son prix, celui des réglages ; derrière un autre service que l\'API de Claude, le cache est demandé à chaque tour, sans bêta ni budget', { finCompte, bilan: b0, cache: rqF.map(q => cacheDemande(q.corps)), betas: rqF.map(q => q.beta), budgets: rqF.map(q => (q.corps.output_config || {}).task_budget) });
+        && / le formulaire est envoyé\. Pour cette tâche : 4 actions, 2 captures envoyées, environ 190 000 jetons lus, dont 180 000 en cache, et 1 200 écrits, soit environ 0,12 \$\. Ce que j'ai fait : • \S/.test(finCompte),
+        'à la fin, il dit ce que la tâche a demandé (« 4 actions, 2 captures envoyées, environ 190 000 jetons lus, dont 180 000 en cache, et 1 200 écrits ») et son prix, celui des réglages, puis ce qu\'il a fait, geste par geste ; derrière un autre service que l\'API de Claude, le cache est demandé à chaque tour, sans bêta ni budget', { finCompte, bilan: b0, cache: rqF.map(q => cacheDemande(q.corps)), betas: rqF.map(q => q.beta), budgets: rqF.map(q => (q.corps.output_config || {}).task_budget) });
       /* un « Non » arrête le tour : Claude demande l'accord et met dans le même tour le clic sur « Valider », puis une
          seconde demande ; la personne refuse : le clic n'est ni joué (la fenêtre d'essai ne le voit pas) ni noté (en
          essai), la seconde demande n'est pas posée, et Claude reçoit pour chacun une erreur qui dit le refus */
@@ -2183,7 +2199,7 @@ while True:
 
       /* « ma journée », à la demande, puis d'elle-même à l'heure réglée, une fois par jour ; le point de la semaine, en Word */
       const finJour = new Date(); finJour.setHours(23, 59, 0, 0);
-      await page.evaluate(q => window.bureau.rappels.programmer({ quand: q, texte: 'appeler le notaire' }), Math.min(now + 3 * 36e5, finJour.getTime()));
+      const notaire = await page.evaluate(q => window.bureau.rappels.programmer({ quand: q, texte: 'appeler le notaire' }), Math.min(now + 3 * 36e5, finJour.getTime())).catch(() => null);
       r = await dire('Ma journée');
       const lJ = await lignesRep(), gJ = await gestesFil(), aujourdhui = new Date(d1).toDateString() === new Date().toDateString();
       const maintenant = new Date(), hDit = maintenant.getHours() + ':' + String(maintenant.getMinutes()).padStart(2, '0');
@@ -2198,6 +2214,8 @@ while True:
       chk(/^\S+ \d+(er)? \S+\.\n\n/.test(r) && (!aujourdhui || /Vos rendez-vous :[\s\S]*Comité de pilotage \(Salle B\)/.test(r)) && /Vos rappels :[\s\S]*appeler le notaire/.test(r) && /Vos derniers fichiers :/.test(r) && (!aujourdhui || lJ.some(l => /Comité de pilotage/.test(l.t) && l.g.some(g => g[0] === 'Préparer' && /^Prépare ma réunion de \d+h(\d\d)? le \d+\/\d+$/.test(g[2])))) && lJ.some(l => l.g.some(g => g[0] === 'Ouvrir' && g[1] === 'lien'))
         && bonjours.length === 1 && dite === iso(Date.now()) && sansReglage === null && recus.length === avantF,
         '« ma journée » : les rendez-vous qui restent, les rappels du jour, les derniers fichiers, chaque réunion à préparer et chaque fichier à ouvrir d\'un clic au bout de sa ligne ; réglée (« journee »), elle se dit d\'elle-même à son heure, une seule fois par jour ; sans réglage, jamais ; rien ne part', { r, lJ, gJ, bonjours, dite, sansReglage });
+      /* retiré aussitôt lu : lancée vers minuit, la suite l'entendait sonner à 23:59, au milieu d'une autre vérification (15/11/2026) */
+      if (notaire && notaire.id) await page.evaluate(id => window.bureau.rappels.annuler(id), notaire.id).catch(() => {});
       r = await dire('Fais le point de ma semaine');
       const carteS = r; await confirmer(); r = await lireFin(/est créé dans Documents\./);
       const nomS = (/« (Point de la semaine du [^»]+\.docx) »/.exec(r) || [])[1] || ''; let sem = null; try { sem = dezip(fs.readFileSync(f(nomS))); } catch (e) { }
@@ -2571,19 +2589,45 @@ while True:
       await ouvrirBlue();
       const sonnee = (await lesReps()).filter(x => /C'est l'heure de votre routine/.test(x)).pop() || '';
       const gestesRt = await page.evaluate(() => { const r = [...document.querySelectorAll('#blueIle .blue-rep')].filter(x => /C'est l'heure de votre routine/.test(x.textContent)).pop(); return r ? [...r.querySelectorAll('[data-demander]')].map(b => b.dataset.demander) : []; });
-      await page.evaluate(() => { const r = [...document.querySelectorAll('#blueIle .blue-rep')].filter(x => /C'est l'heure de votre routine/.test(x.textContent)).pop(), b = r && [...r.querySelectorAll('[data-demander]')].pop(); if (b) b.click(); });
+      await page.evaluate(() => { const r = [...document.querySelectorAll('#blueIle .blue-rep')].filter(x => /C'est l'heure de votre routine/.test(x.textContent)).pop(), b = r && [...r.querySelectorAll('[data-demander]')].find(x => x.dataset.demander === 'fais le point de ma semaine'); if (b) b.click(); });
       await page.waitForSelector('#blueIle .blue-log > div:last-child .blue-carte [data-ok]', { timeout: 10000 }).catch(() => null);
       const carteEtape = (await lesReps()).pop() || ''; await renoncer();
+      /* « Tout faire » : les deux actions sous une seule carte (laissée sans suite ici) */
+      await page.evaluate(() => { const r = [...document.querySelectorAll('#blueIle .blue-rep')].filter(x => /C'est l'heure de votre routine/.test(x.textContent)).pop(), b = r && [...r.querySelectorAll('[data-demander]')].find(x => /^Fais ces étapes/.test(x.dataset.demander)); if (b) b.click(); });
+      await page.waitForSelector('#blueIle .blue-log > div:last-child .blue-carte [data-ok]', { timeout: 10000 }).catch(() => null);
+      const carteTout = (await lesReps()).pop() || ''; await renoncer();
       const unSeul = await dire('Chaque lundi à 9h : appeler le notaire');
       chk(/Je me fais discret jusqu'à \d\d:\d\d, et je garde vos rappels pour la fin\./.test(debutM) && discretM && /Me revoici\./.test(finM) && revenu && /Je n'étais pas en mode réunion\./.test(pasEnReunion)
         && /J'enregistre cette routine \? Tous les vendredis à 17:00, je vous proposerai ces 2 actions/.test(carteRt) && /C'est enregistré : tous les vendredis à 17:00, je vous proposerai 2 actions\./.test(enregistree)
         && !!rt.repete && JSON.stringify(rt.repete) === JSON.stringify({ jours: [5], h: 17, m: 0 }) && JSON.stringify(rt.routine) === JSON.stringify(['range mon bureau', 'fais le point de ma semaine']) && /Vos routines : range mon bureau ; fais le point de ma semaine \(tous les vendredis à 17:00\)/.test(liste)
-        && /C'est l'heure de votre routine :\n• range mon bureau\n• fais le point de ma semaine/.test(sonnee) && JSON.stringify(gestesRt) === JSON.stringify(['range mon bureau', 'fais le point de ma semaine']) && /Je crée ce document Word/.test(carteEtape) && !/J'enregistre cette routine/.test(unSeul),
-        'à la main : « je suis en réunion pendant 30 minutes » le rend discret, « la réunion est finie » le ramène ; une routine (« chaque vendredi à 17h : … ; … ») s\'enregistre après une carte, se liste, et à son heure propose ses actions, chacune d\'un clic vers son outil et sa carte ; une seule action n\'est pas une routine',
-        { debutM, discretM, finM, revenu, pasEnReunion, carteRt, enregistree, rt, liste, sonnee, gestesRt, carteEtape: carteEtape.slice(0, 120), unSeul: unSeul.slice(0, 120) });
+        && /C'est l'heure de votre routine :\n• range mon bureau\n• fais le point de ma semaine/.test(sonnee) && JSON.stringify(gestesRt) === JSON.stringify(['range mon bureau', 'fais le point de ma semaine', 'Fais ces étapes : range mon bureau ; fais le point de ma semaine']) && /Je crée ce document Word/.test(carteEtape) && /Je fais ces 2 étapes, dans l'ordre \?/.test(carteTout) && /range mon bureau/.test(carteTout) && !/J'enregistre cette routine/.test(unSeul),
+        'à la main : « je suis en réunion pendant 30 minutes » le rend discret, « la réunion est finie » le ramène ; une routine (« chaque vendredi à 17h : … ; … ») s\'enregistre après une carte, se liste, et à son heure propose ses actions, chacune d\'un clic vers son outil et sa carte, ou toutes sous une seule carte (« Tout faire ») ; une seule action n\'est pas une routine',
+        { debutM, discretM, finM, revenu, pasEnReunion, carteRt, enregistree, rt, liste, sonnee, gestesRt, carteEtape: carteEtape.slice(0, 120), carteTout: carteTout.slice(0, 160), unSeul: unSeul.slice(0, 120) });
       for (const x of [rg, rt]) if (x && x.id) await page.evaluate(id => window.bureau.rappels.annuler(id), x.id).catch(() => {});
       try { fs.rmSync(f('Réunions'), { recursive: true, force: true }); fs.unlinkSync(icsR); } catch (e) { }
       await ouvrirBlue();
+    }
+
+    console.log('═══ PLUSIEURS DEMANDES À LA SUITE, SOUS UNE SEULE CARTE');
+    {
+      /* le propriétaire, 14/11/2026 (« je valide ») : « … puis … » ne fait qu'une carte ; chaque demande passe par son outil,
+         sa propre carte faite aussitôt ; « Annuler » défait tout, à l'envers ; une demande qu'aucun outil ne sait faire
+         arrête la suite, et le dit ; un rappel qui dit « puis » reste un rappel ; rien ne part vers l'IA */
+      const avantP = recus.length, renoncer = async () => { await page.evaluate(() => { const n = [...document.querySelectorAll('#blueIle .blue-carte [data-non]')].pop(); if (n) n.click(); }); await attendre(500); };
+      fs.mkdirSync(f('Archives'), { recursive: true }); fs.writeFileSync(f('plan-c.txt'), 'trois\n');
+      r = await dire('Crée un fichier plan-a.txt avec un puis crée un fichier plan-b.txt avec deux'); const carteP = r;
+      const lignesP = await page.evaluate(() => (([...document.querySelectorAll('#blueIle .blue-carte')].pop() || {}).textContent || ''));
+      const finP = await confirmer();
+      const deux = fs.existsSync(f('plan-a.txt')) && fs.existsSync(f('plan-b.txt')) && fs.readFileSync(f('plan-b.txt'), 'utf8') === 'deux\n';
+      const annuleP = await cliquerAnnuler(); await attendre(800);
+      const aucun = !fs.existsSync(f('plan-a.txt')) && !fs.existsSync(f('plan-b.txt'));
+      r = await dire('Rangez plan-c.txt dans Archives puis faites la vaisselle'); await confirmer(); const arretP = await lireFin(/arrêté/);
+      const rappelPuis = await dire('Rappelle-moi demain à 9h de vider la boîte puis de la ranger'); await renoncer();
+      chk(/Je fais ces 2 étapes, dans l'ordre \?/.test(carteP) && /1\.[\s\S]*plan-a\.txt[\s\S]*2\.[\s\S]*plan-b\.txt/.test(lignesP) && /^C'est fait : les 2 étapes\./.test(finP) && deux && /Annuler/.test(annuleP || '') && aucun,
+        '« crée … puis crée … » : une seule carte, deux lignes ; à « Confirmer », les deux fichiers ; « Annuler » défait les deux', { carteP: carteP.slice(0, 160), lignesP, finP: finP.slice(0, 200), deux, annuleP, aucun });
+      chk(/Je me suis arrêté après \d étape\(s\) sur 2\./.test(arretP) && /je ne sais pas faire « faites la vaisselle » ici|Je ne sais pas faire « faites la vaisselle » ici/.test(arretP) && /Je programme ce rappel/.test(rappelPuis) && recus.length === avantP,
+        'une demande qu\'aucun outil ne sait faire arrête la suite, et le dit (le vouvoiement compris) ; un rappel qui dit « puis » reste un rappel ; rien ne part vers l\'IA', { arretP: arretP.slice(0, 240), rappelPuis: rappelPuis.slice(0, 120), envois: recus.length - avantP });
+      try { fs.unlinkSync(f('plan-c.txt')); } catch (e) { } try { fs.unlinkSync(f('Archives/plan-c.txt')); } catch (e) { }
     }
 
     console.log('═══ LES PDF, ET LES MODÈLES DE L\'ENTREPRISE');
@@ -2735,6 +2779,74 @@ while True:
       } catch (e) { chk(false, 'Blue dans le navigateur : ' + String(e && e.message || e).slice(0, 300)); }
       if (ctxNv) await ctxNv.close().catch(() => {});
       pagesNv.close();
+    }
+
+    console.log('═══ UN RAPPORT À PARTIR DE PAGES WEB DONNÉES');
+    {
+      /* suggestion validée le 14/11/2026 (F3 sans service de recherche) : Blue lit les pages que la personne donne, sur le
+         poste ; une carte dit ce qui part (leur texte seulement, vers l'IA) ; la réponse devient un Word, ses sources à la
+         fin, écrites par Blue ; rien ne part avant la carte, et ni les scripts ni les styles des pages */
+      const pagesR = http.createServer((rq, rs) => {
+        if (rq.url.startsWith('/absente')) { rs.writeHead(404); return rs.end('non'); }
+        if (rq.url.startsWith('/ailleurs')) { rs.writeHead(302, { Location: '/visites' }); return rs.end(); }
+        const corps = rq.url.startsWith('/visites') ? '<!doctype html><meta charset="utf-8"><title>Les visites</title><p>Les visites guidées durent une heure.</p>'
+          : '<!doctype html><meta charset="utf-8"><title>Le port de Lom&#233;</title><style>.SECRET_STYLE{}</style><script>var x = "SECRET_SCRIPT";</script><h1>Le port</h1><p>Le port est ouvert la nuit &amp; le jour, l&#x27;&eacute;t&#233; aussi&#99999999;.</p><ul><li>Accès par la route</li></ul>';
+        rs.writeHead(200, { 'Content-Type': 'text/html; charset=utf-8' }); rs.end(corps);
+      });
+      await new Promise(ok => pagesR.listen(0, '127.0.0.1', ok));
+      const uR = 'http://127.0.0.1:' + pagesR.address().port;
+      try {
+        const avantR = recus.length;
+        r = await dire('Fais un rapport « Port de Lomé » à partir de ces pages : ' + uR + '/port ' + uR + '/ailleurs ' + uR + '/absente');
+        await page.waitForSelector('#blueIle .blue-log > div:last-child .blue-carte [data-ok]', { timeout: 8000 }).catch(() => {});
+        const carteR = r, avantEnvoiR = recus.length, lignesR = await page.evaluate(() => [...([...document.querySelectorAll('#blueIle .blue-carte')].pop() || document).querySelectorAll('.blue-coche')].map(x => x.textContent));
+        await confirmer(); r = await lireFin(/C'est fait|pas été/);
+        const envoiR = recus.slice(avantEnvoiR).join('\n');
+        let motR = null; try { motR = (dezip(fs.readFileSync(f('Port de Lomé.docx'))) || {})['word/document.xml'] || ''; } catch (e) { }
+        chk(/J'envoie le texte de ces 2 pages à l'IA pour en faire un rapport, que j'écris en Word dans Documents \? Seulement ce texte, et seulement cette fois\./.test(carteR) && /Je n'ai pas pu lire 127\.0\.0\.1:\d+\/absente \(127\.0\.0\.1 répond 404\)/.test(carteR)
+          && lignesR.length === 2 && /Le port de Lomé/.test(lignesR[0]) && /Les visites/.test(lignesR[1]) && avantEnvoiR === avantR
+          && recus.length === avantEnvoiR + 1 && /ouvert la nuit & le jour, l'été aussi/.test(envoiR) && /durent une heure/.test(envoiR) && !/SECRET_SCRIPT|SECRET_STYLE/.test(envoiR) && /chaque titre de partie seul sur sa ligne/.test(envoiR)
+          && /^C'est fait : « Port de Lomé\.docx » est dans Documents, avec ses 2 sources à la fin\./.test(r) && !!motR
+          && /<w:pStyle w:val="Heading2"\/><\/w:pPr><w:r><w:t[^>]*>Ce que disent ces pages/.test(motR) && /ouvert la nuit/.test(motR) && !/1500/.test(motR) && /Sources/.test(motR) && motR.includes(uR + '/port') && motR.includes(uR + '/visites'),
+          '« fais un rapport à partir de ces pages : … » : les pages lues sur le poste (la redirection suivie, l\'absente dite, leurs entités lues, même une impossible) ; une carte, page par page, et rien ne part avant elle ; puis leur texte seul (ni script ni style) part une fois ; la réponse devient un Word, ses parties en titres, sans la phrase à chiffres, ses sources à la fin', { carteR: carteR.slice(0, 300), lignesR, envois: recus.length - avantR, r, motR: (motR || '').replace(/<[^>]+>/g, ' ').replace(/\s+/g, ' ').slice(0, 400) });
+        const annuleR = await cliquerAnnuler(), partiR = !fs.existsSync(f('Port de Lomé.docx'));
+        r = await dire('Résume cette page : ' + uR + '/visites'); const carteRs = r, avantRs = recus.length;
+        await confirmer(); const resumeR = await lireFin(/dentiste|pas été/), envoisRs = recus.length - avantRs;
+        const tropR = await dire('Fais un rapport à partir de ces pages : ' + [1, 2, 3, 4, 5, 6].map(i => uR + '/p' + i).join(' '));
+        chk(/Annuler/.test(annuleR || '') && partiR && /J'envoie le texte de cette page à l'IA pour le résumer \?/.test(carteRs) && envoisRs === 1 && /rendez-vous chez le dentiste/i.test(resumeR) && /cinq pages au plus : j'en ai compté 6/.test(tropR) && recus.length === avantRs + 1,
+          '« Annuler » met le rapport à la corbeille ; « résume cette page : … » : une carte, puis la réponse dans la discussion ; six pages : il en demande cinq au plus, et rien ne part', { annuleR, partiR, carteRs: carteRs.slice(0, 120), resumeR: resumeR.slice(0, 120), envoisRs, tropR });
+      } catch (e) { chk(false, 'un rapport à partir de pages web : ' + String(e && e.message || e).slice(0, 300)); }
+      pagesR.close();
+    }
+
+    console.log('═══ LES DOSSIERS PERMIS CHOISIS DEPUIS BLUE, ET L\'ACCUEIL DU PREMIER LANCEMENT');
+    {
+      /* le propriétaire, 14/11/2026 (« je valide ») : « ajoute un dossier permis » ouvre la fenêtre du système (en essai, le
+         choix est donné), le dossier rejoint blue.json ; « Annuler » le retire ; jamais tout le dossier personnel ; « mes
+         dossiers permis », « retire le dossier « … » des dossiers permis » ; et le mot d'accueil, une seule fois */
+      const projets = path.join(tmp, 'Projets'); fs.mkdirSync(projets, { recursive: true }); fs.writeFileSync(path.join(projets, 'cahier.txt'), 'le cahier des charges\n');
+      const choisir = p => app.evaluate((e, p) => { global.blueEtat.dossierChoisi = p; }, p), lu = () => JSON.parse(fs.readFileSync(path.join(donnees, 'blue.json'), 'utf8'));
+      await choisir(projets);
+      r = await dire('Ajoute un dossier permis'); const carteD = r; const finD = await confirmer();
+      const apresD = lu(), vus = await page.evaluate(() => window.bureau.fichiers.lister().then(l => l.map(f => f.nom)));
+      const liste = await dire('Mes dossiers permis'), lignesD = await page.evaluate(() => { const r = [...document.querySelectorAll('#blueIle .blue-rep')].pop(); return r ? [...r.querySelectorAll('.blue-txt .blue-l')].map(l => ({ t: l.textContent, g: [...l.querySelectorAll('.blue-go-l')].map(b => b.dataset.l) })) : []; });
+      const annuleD = await cliquerAnnuler(); const apresA = lu();
+      await choisir(projets); r = await dire('Ajoute un dossier permis'); await confirmer();
+      r = await dire('Retire le dossier « Projets » des dossiers permis'); await confirmer(); const apresR = lu();
+      await choisir(path.parse(tmp).root); r = await dire('Autorise un autre dossier'); const tropLarge = await confirmer();
+      await choisir(null); r = await dire('Ajoute un dossier permis'); const aucun = await confirmer();
+      const nAvantAccueil = await page.evaluate(() => document.querySelectorAll('#blueIle .blue-rep').length);
+      try { fs.unlinkSync(path.join(donnees, 'accueilli')); } catch (e) { }
+      const premier = await page.evaluate(() => window.blueBureau.accueil()), second = await page.evaluate(() => window.blueBureau.accueil());
+      /* ses gestes viennent une fois sa phrase écrite (elle est longue) */
+      await page.waitForFunction(n => [...document.querySelectorAll('#blueIle .blue-rep')].slice(n).some(x => /^Bonjour, je suis Blue\./.test(x.textContent) && x.querySelector('[data-demander]')) && !window.blue.ile.engine.parle, nAvantAccueil, { timeout: 15000, polling: 200 }).catch(() => {});
+      const accueil = await page.evaluate(n => { const r = [...document.querySelectorAll('#blueIle .blue-rep')].slice(n).find(x => /^Bonjour, je suis Blue\./.test(x.textContent)); return r ? { texte: (r.querySelector('.blue-txt') || {}).textContent || '', gestes: [...r.querySelectorAll('[data-demander]')].map(b => b.dataset.demander) } : null; }, nAvantAccueil);
+      reglage();
+      chk(/Je vous ouvre la fenêtre du système pour choisir un dossier/.test(carteD) && /^C'est fait : « Projets » est un dossier permis/.test(finD) && (apresD.racines || []).includes(projets) && vus.includes('cahier.txt')
+        && lignesD.some(l => /^• Projets/.test(l.t) && l.g.join() === 'Retirer') && /Annuler/.test(annuleD || '') && !(apresA.racines || []).includes(projets) && !(apresR.racines || []).includes(projets),
+        '« ajoute un dossier permis » : une carte, la fenêtre du système, puis le dossier rejoint blue.json et ses fichiers se lisent ; « mes dossiers permis » avec « Retirer » au bout ; « Annuler » le retire, « retire le dossier « … » » aussi', { carteD: carteD.slice(0, 120), finD: finD.slice(0, 120), racines: apresD.racines, vus, lignesD, annuleD, apresA: apresA.racines, apresR: apresR.racines });
+      chk(/trop large/.test(tropLarge) && /aucun dossier choisi/.test(aucun) && premier === true && second === false && !!accueil && /Rien de ce que je lis ne part ailleurs/.test(accueil.texte) && accueil.gestes.join('|') === 'Que sais-tu faire ?|Ajoute un dossier permis|Mes réglages|Relie mon navigateur',
+        'un disque entier est refusé, un choix abandonné ne change rien ; au premier lancement, un mot d\'accueil (ce qu\'il fait ici, rien ne part, de quoi commencer), une seule fois', { tropLarge: tropLarge.slice(0, 160), aucun: aucun.slice(0, 100), premier, second, accueil });
     }
 
     console.log('═══ SES RÉGLAGES, CHANGÉS DEPUIS BLUE');

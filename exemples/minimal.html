@@ -1,0 +1,78 @@
+<!doctype html>
+<html lang="fr">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Commandes · Blue en dix minutes</title>
+<!-- 1. Les deux fichiers de Blue (le style, puis le script) -->
+<link rel="stylesheet" href="../src/blue.css">
+<style>
+  body { margin: 0; padding: 72px 24px 24px; font: 15px/1.5 system-ui, sans-serif; background: #F4F6FA; color: #1D2433; }
+  table { border-collapse: collapse; background: #fff; min-width: 420px; }
+  th, td { padding: 8px 14px; border-bottom: 1px solid #E3E7EF; text-align: left; }
+  td.statut { font-weight: 600; }
+</style>
+</head>
+<body>
+<h1>Commandes</h1>
+<p>Un exemple à copier : une application (ici, inventée) et Blue branché dessus en quelques lignes.</p>
+<table>
+  <thead><tr><th>Commande</th><th>Client</th><th>Statut</th></tr></thead>
+  <tbody id="commandes"></tbody>
+</table>
+<script src="../src/blue.js"></script>
+<script>
+/* L'application : ses données (inventées), et ce qui les montre */
+const COMMANDES = [{ id: 'C-101', client: 'Atelier Martin', statut: 'en préparation' }, { id: 'C-102', client: 'Librairie Awa', statut: 'expédiée' }, { id: 'C-103', client: 'Café du port', statut: 'en préparation' }];
+const montrer = () => { document.getElementById('commandes').innerHTML = ''; COMMANDES.forEach(c => { const tr = document.createElement('tr'); tr.dataset.id = c.id; [c.id, c.client, c.statut].forEach((v, i) => { const td = document.createElement('td'); td.textContent = v; if (i === 2) td.className = 'statut'; tr.appendChild(td); }); document.getElementById('commandes').appendChild(tr); }); };
+montrer();
+const trouver = t => COMMANDES.find(c => new RegExp('\\b' + c.id + '\\b', 'i').test(t));
+
+/* 2. Blue, monté une fois : son nom, ce que l'application sait d'elle-même, et ses outils */
+const blue = Blue.monter({
+  nom: 'Blue',
+  cle: 'exemple',
+  /* où se trouvent les images de Blue, depuis cette page */
+  assets: '../assets/',
+  application: 'le suivi des commandes d\'une petite entreprise',
+  /* l'aide : des questions fréquentes, des mots ; Blue y répond sans IA */
+  connaissances: () => ({
+    faq: [{ q: 'Que veut dire « expédiée » ?', r: 'La commande a quitté l\'entrepôt : le transporteur l\'a.' }],
+    vocabulaire: []
+  }),
+  outils: [
+    /* un outil qui lit : il répond sur le poste (rien ne part) */
+    {
+      nom: 'statut',
+      aide: { titre: 'dire où en est une commande', exemples: ['Où en est la commande C-101 ?'] },
+      async essayer(t, ctx) {
+        if (!/\b(?:o[uù] en est|statut|o[uù] est)\b/i.test(t)) return false;
+        const c = trouver(t); if (!c) return false;
+        ctx.prive();
+        return ctx.repondre('La commande ' + c.id + ' (' + c.client + ') est ' + c.statut + '.', { prive: true, ton: 'neutre' });
+      }
+    },
+    /* un outil qui écrit : toujours une carte d'abord ; rien ne change avant « Confirmer » */
+    {
+      nom: 'marquer',
+      aide: { titre: 'marquer une commande comme livrée', exemples: ['Marque la commande C-102 comme livrée'] },
+      async essayer(t, ctx) {
+        if (!/\bmarque\b.*\blivr[ée]e?\b/i.test(t)) return false;
+        const c = trouver(t); if (!c) return false;
+        ctx.prive();
+        return ctx.carte({
+          texte: 'Je marque cette commande comme livrée ?',
+          items: [{ id: c.id, titre: c.id + ' · ' + c.client, detail: c.statut + ' → livrée', coche: true }],
+          appliquer: async (ids, c2) => {
+            COMMANDES.filter(x => ids.includes(x.id)).forEach(x => { x.statut = 'livrée'; });
+            montrer();
+            c2.repondre('C\'est fait : ' + c.id + ' est livrée.', { prive: true, ton: 'fait' });
+          }
+        });
+      }
+    }
+  ]
+});
+</script>
+</body>
+</html>

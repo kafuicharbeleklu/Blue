@@ -910,6 +910,70 @@
       }
     });
   }
+  /* ---- un rapport à partir des pages web que la personne donne (F3, sans service de recherche) ----
+     « fais un rapport à partir de ces pages : https://… https://… » : le processus principal lit les pages sur le poste
+     (http ou https, 5 au plus ; leur texte, sans balises ni scripts) ; puis une carte dit ce qui part : le texte de ces
+     pages seulement, vers l'IA, pour cette fois ; sa réponse (des parties et des points, sans chiffre précis : ils ne
+     sont pas gardés) devient un Word dans le premier dossier permis, avec ses sources à la fin. « résume ces pages :
+     … » répond dans la discussion. Sans IA, il le dit ; « Annuler » met le Word à la corbeille. */
+  const ADRESSE_WEB = /\bhttps?:\/\/[^\s<>«»"']+/gi;
+  const RAPPORT_MOTS = / (?:rapport|synthese|note de synthese|dossier de synthese) /;
+  const RESUME_PAGES = /^ (?:resume|resumes|resumez|resumer|resume moi|fais un resume|fais moi un resume|faites un resume|synthetise|synthetisez) /;
+  const adressesWeb = t => [...new Set((String(t).match(ADRESSE_WEB) || []).map(u => u.replace(/[.,;:!?)\]]+$/, '')))];
+  const pageDite = p => (p.titre || p.url.replace(/^https?:\/\//, '').replace(/\/$/, '')).slice(0, 80);
+  const rapportOutil = {
+    nom: 'rapport',
+    defaire: defaireFichiers,
+    /* sans exemple à poser : il faut des adresses, que la personne a, et les six premiers exemples restent ceux de tous les jours */
+    aide: { titre: 'écrire un rapport Word à partir des pages web que vous me donnez (« fais un rapport à partir de ces pages : … »)', dispo: async () => !!(await B.ia.etat()).ia || 'il me faut une IA (une clé, ou une IA du poste dans blue.json)' },
+    async essayer(t, ctx) {
+      const P = plat(t), urls = adressesWeb(t), rapport = RAPPORT_MOTS.test(P) && DOC_FAIRE.test(P), resume = RESUME_PAGES.test(P);
+      if (!urls.length || !(rapport || resume)) return false;
+      ctx.prive();
+      if (urls.length > 5) return ctx.repondre('Donnez-moi cinq pages au plus : j\'en ai compté ' + urls.length + '.', { prive: true, ton: 'neutre' });
+      if (!(await ctx.ia())) return ctx.repondre('Pour en faire ' + (rapport ? 'un rapport' : 'un résumé') + ', il me faudrait une IA (une clé, ou une IA du poste dans blue.json). Je peux ouvrir ces pages : dites « va sur » et l\'adresse.', { prive: true, ton: 'neutre' });
+      ctx.agir(urls.length > 1 ? 'lit les pages…' : 'lit la page…');
+      let lues; try { lues = await B.pages.lire(urls); } catch (e) { return echec(ctx, e); }
+      ctx.agir('');
+      const ok = lues.filter(p => !p.erreur && String(p.texte || '').trim()), rates = lues.filter(p => !ok.includes(p));
+      const rateDit = rates.map(p => p.url.replace(/^https?:\/\//, '').slice(0, 60) + (p.erreur ? ' (' + p.erreur + ')' : ' (rien à lire)'));
+      if (!ok.length) return ctx.repondre(enLignes(urls.length > 1 ? 'Je n\'ai pu lire aucune de ces pages' : 'Je n\'ai pas pu lire cette page', rateDit), { prive: true, ton: 'echec' });
+      const entre = /«\s*([^»]+?)\s*»|"([^"]+)"/.exec(t), titre = (entre ? (entre[1] || entre[2]).trim() : '') || 'Rapport · ' + pageDite(ok[0]).slice(0, 60);
+      const nom = nomPropre(titre.replace(/ · /g, ' - ')) + '.docx', part = Math.floor(24000 / ok.length);
+      const texte = ok.map((p, i) => 'Page ' + (i + 1) + ' : ' + pageDite(p) + '\n\n' + String(p.texte).slice(0, part - 200)).join('\n\n');
+      const mots = n => nb(String(n).split(/\s+/).filter(Boolean).length, 'mot', 'mots');
+      return ctx.carte({
+        texte: (rapport ? 'J\'envoie le texte de ' + (ok.length > 1 ? 'ces ' + ok.length + ' pages' : 'cette page') + ' à l\'IA pour en faire un rapport, que j\'écris en Word dans ' + dossier + ' ?'
+          : 'J\'envoie le texte de ' + (ok.length > 1 ? 'ces ' + ok.length + ' pages' : 'cette page') + ' à l\'IA pour le résumer ?') + ' Seulement ce texte, et seulement cette fois.'
+          + (rates.length ? ' Je n\'ai pas pu lire ' + rateDit.join(', ') + '.' : ''),
+        items: ok.map((p, i) => ({ id: String(i), titre: pageDite(p), detail: mots(p.texte) + ', depuis ' + p.url.replace(/^https?:\/\//, '').slice(0, 60), coche: true })),
+        ok: rapport ? 'Rédiger' : 'Envoyer', enCours: rapport ? 'Rédaction…' : 'Envoi…', fait: rapport ? 'Rédigé.' : 'Envoyé.', rate: rapport ? 'Non rédigé.' : 'Non envoyé.',
+        resume: (ok.length > 1 ? ok.length + ' pages web envoyées' : 'une page web envoyée') + ' à l\'IA pour ' + (rapport ? 'un rapport' : 'un résumé'),
+        appliquer: async (ids, c2) => {
+          const choisies = ok.filter((p, i) => ids.includes(String(i)));
+          if (!choisies.length) return c2.repondre('Je n\'envoie rien : aucune page n\'est cochée.', { prive: true, ton: 'neutre' });
+          const t2 = choisies.length === ok.length ? texte : choisies.map((p, i) => 'Page ' + (i + 1) + ' : ' + pageDite(p) + '\n\n' + String(p.texte).slice(0, Math.floor(24000 / choisies.length) - 200)).join('\n\n');
+          let r;
+          try {
+            r = rapport ? await c2.expliquer(t2, 'en faire un rapport structuré : une courte introduction, puis des parties avec leurs points, puis une conclusion ; seulement ce que disent ces pages, sans rien inventer ; pas de chiffres précis', { long: true })
+              : await c2.expliquer(t2, choisies.length > 1 ? 'résumer ces pages en quelques lignes' : 'résumer cette page en quelques lignes');
+          } catch (e) { if (e && e.dite) throw e; return echec(c2, e); }
+          if (!rapport) return c2.repondre(r || 'L\'IA n\'a rien répondu.', { prive: true });
+          if (!String(r || '').trim()) return c2.repondre('L\'IA n\'a rien répondu : je n\'écris pas de rapport vide.', { prive: true, ton: 'echec' });
+          /* ses titres de partie (une ligne en gras) deviennent ceux du Word ; ses sources, écrites ici, à la fin */
+          const corps = String(r).split('\n').map(l => { const g = /^\s*\*\*([^*]+)\*\*\s*:?\s*$/.exec(l); return g ? '## ' + g[1].trim() : l; }).join('\n');
+          const doc = corps + '\n\n## Sources\n\n' + choisies.map(p => '- ' + (p.titre ? p.titre + ' : ' : '') + p.url).join('\n')
+            + '\n\nRédigé par l\'IA à partir de ces pages, à la demande de Blue ; relisez-le avant de le diffuser.';
+          c2.agir('écrit le rapport…');
+          try {
+            const f = await B.documents.creer({ type: 'docx', texte: doc, titre: titre, nom: nom, dossier: { r: R0, p: '' }, libre: true });
+            c2.annulable({ type: 'creer', id: f.id, dit: '« ' + f.nom + ' » est à la corbeille' }, 'rapport « ' + f.nom + ' » écrit');
+            c2.agir(''); c2.repondre('C\'est fait : « ' + f.nom + ' » est dans ' + dossier + ', avec ses ' + nb(choisies.length, 'source', 'sources') + ' à la fin. Relisez-le : l\'IA a pu se tromper.', { prive: true, ton: 'fait', gestes: [['Ouvrir', lien(f.id)]] });
+          } catch (e) { echec(c2, e, true); }
+        }
+      });
+    }
+  };
   const documentsOutil = {
     nom: 'documents',
     defaire: defaireFichiers,
@@ -1468,6 +1532,8 @@
     : cle === 'reunions' ? ['Changer', null, null, v === 'agenda' ? 'Ouvre mes réunions dans Teams' : 'Ouvre mes réunions dans l\'agenda']
     : cle === 'modeReunion' ? ['Changer', null, null, v ? 'Ne passe plus en mode réunion tout seul' : 'Passe en mode réunion tout seul']
     : ['Changer', null, null, v ? 'Ne te lance plus au démarrage' : 'Lance-toi au démarrage'];
+  const DOSSIER_PERMIS = /^ (?:(?:ajoute|ajouter) (?:un |une )?(?:autre |nouveau )?dossier (?:a tes |aux |dans tes |dans les )?(?:dossiers )?permis|(?:permets|permettre|autorise|autoriser)(?: moi)? (?:l acces a )?(?:un |une )?(?:autre |nouveau )?dossier|donne toi acces a (?:un |une )?(?:autre )?dossier|choisis (?:un )?dossier (?:a lire|permis))/;
+  const MES_DOSSIERS = /^ (?:(?:quels sont |montre moi |liste )?(?:mes|tes|les) dossiers permis|quels dossiers (?:peux tu|tu peux) (?:lire|voir|ranger))/;
   const MES_REGLAGES = /^ (?:(?:quels sont |montre moi |dis moi |affiche )?(?:mes|tes|vos|les) reglages(?: du bureau| de blue)?|(?:quels sont |montre moi |dis moi )?(?:mes|tes|vos|les) preferences) $/;
   const JOURNEE_REGLE = /^ (?:(?:peux tu |pourrais tu )?(?:dis|donne|fais|lis|presente|annonce) moi (?:ma journee|le point du matin|le point de ma journee)|ma journee) (?:.* )?(?:chaque (?:jour|matin)|tous les (?:jours|matins)|le matin|automatiquement|tout seul|d elle meme)\b/;
   const JOURNEE_PLUS = /^ (?:ne (?:me )?(?:dis|donne|fais|lis|presente|annonce) plus (?:ma journee|le point du matin)|arrete de me (?:dire|donner|faire|lire) (?:ma journee|le point du matin)|plus de point du matin) /;
@@ -1502,6 +1568,8 @@
     /* sans exemple : les six de « que sais-tu faire ? » restent aux tâches de la journée */
     aide: { titre: 'changer mes réglages sur cet ordinateur (« mes réglages » : ma journée chaque matin, vous prévenir avant un rendez-vous, Teams ou l\'agenda, le mode réunion, le lancement)' },
     async defaire(d, ctx) {
+      /* un dossier permis ajouté : il est retiré */
+      if (d && d.chemin) { try { const r = await B.racines.retirer(d.chemin); cfg.racines = r.racines; ctx.repondre('Annulé : « ' + d.nom + ' » n\'est plus un dossier permis.', { prive: true, ton: 'fait' }); } catch (e) { echec(ctx, e); } return true; }
       if (!d || !d.cle) return false;
       try { const n = await B.reglages.changer(d.cle, d.avant); ctx.repondre('Annulé : ' + REGLAGE_NOMS[d.cle].toLowerCase() + ', ' + reglageDit(d.cle, n[d.cle]) + ', comme avant.', { prive: true, ton: 'fait' }); }
       catch (e) { echec(ctx, e); }
@@ -1531,6 +1599,33 @@
       const ru = REUNIONS_REGLE.exec(P);
       if (ru) return changerReglage(ctx, 'reunions', ru[1] && / teams /.test(' ' + ru[1] + ' ') ? 'teams' : 'agenda');
       if (MODE_AUTO.test(P)) return changerReglage(ctx, 'modeReunion', !/^ (?:ne |arrete )/.test(P));
+      /* ses dossiers permis : en ajouter un (la personne le choisit dans la fenêtre du système), les dire, en retirer un */
+      if (DOSSIER_PERMIS.test(P)) {
+        ctx.prive();
+        return ctx.carte({
+          texte: 'Je vous ouvre la fenêtre du système pour choisir un dossier que je pourrai lire et ranger ? Il rejoindra vos dossiers permis (' + et(cfg.racines.map(r => r.nom)) + ').', ok: 'Choisir', enCours: 'Choix…', fait: 'Choisi.', rate: 'Non choisi.', resume: 'dossier permis ajouté',
+          items: [{ id: 'd', titre: 'Un dossier de cet ordinateur', detail: 'vous le choisissez ; jamais un disque entier', coche: true }],
+          appliquer: async (ids, c2) => {
+            let r; try { r = await B.racines.ajouter(); } catch (e) { return echec(c2, e, true); }
+            if (r.annule) return c2.repondre('Rien n\'a changé : aucun dossier choisi.', { prive: true, ton: 'echec' });
+            cfg.racines = r.racines;
+            if (r.deja) return c2.repondre('« ' + r.nom + ' » est déjà un dossier permis.', { prive: true, ton: 'neutre' });
+            c2.annulable({ chemin: r.racines[r.racines.length - 1].chemin, nom: r.nom }, 'dossier permis « ' + r.nom + ' » ajouté');
+            c2.repondre('C\'est fait : « ' + r.nom + ' » est un dossier permis. J\'y lis, j\'y cherche et j\'y range vos fichiers, toujours après votre accord.', { prive: true, ton: 'fait' });
+          }
+        });
+      }
+      if (MES_DOSSIERS.test(P)) {
+        ctx.prive(); let c = cfg; try { c = await B.config(); cfg.racines = c.racines; } catch (e) { }
+        return ctx.repondre(enLignes('Vos dossiers permis', c.racines.map(r => r.nom + ' (' + r.chemin + ')')), { prive: true, ton: 'neutre', gestes: gestesEnLignes(c.racines, r => c.racines.length > 1 ? [['Retirer', null, null, 'Retire le dossier « ' + r.nom + ' » des dossiers permis']] : []).concat([['Ajouter un dossier', null, null, 'Ajoute un dossier permis']]) });
+      }
+      const rd = /^\s*(?:retire|retirez|enl[eè]ve|supprime)\s+(?:le dossier\s+)?«\s*(.+?)\s*»\s+(?:de mes|des|de tes)\s+dossiers permis/i.exec(t);
+      if (rd) {
+        ctx.prive(); const d = cfg.racines.find(r => plat(r.nom) === plat(rd[1]));
+        if (!d) return ctx.repondre('« ' + rd[1] + ' » n\'est pas un de vos dossiers permis.', { prive: true, ton: 'neutre' });
+        return ctx.carte({ texte: 'Je retire ce dossier de vos dossiers permis ? Ses fichiers ne bougent pas : je ne les lirai plus.', ok: 'Retirer', enCours: 'Un instant…', fait: 'Retiré.', rate: 'Non retiré.', resume: 'dossier permis retiré', items: [{ id: 'd', titre: d.nom, detail: d.chemin, coche: true }],
+          appliquer: async (ids, c2) => { try { const r = await B.racines.retirer(d.chemin); cfg.racines = r.racines; c2.repondre('C\'est fait : je ne lis plus « ' + d.nom + ' ».', { prive: true, ton: 'fait' }); } catch (e) { echec(c2, e); } } });
+      }
       if (DEMARRAGE_REGLE.test(P)) return changerReglage(ctx, 'demarrage', !/ (?:ne|plus|pas) /.test(P.replace(/ (?:des|au|a l) .*$/, ' ')));
       return false;
     }
@@ -1744,6 +1839,31 @@
           appliquer: async (ids, c2) => { try { await B.navigateur.commande('cliquer', { i: b.i, texte: b.texte }); c2.repondre('C\'est fait : j\'ai cliqué sur « ' + b.texte + ' ».', { prive: true, ton: 'fait' }); } catch (e) { echec(c2, e, true); } } });
       }
       return false;
+    }
+  };
+  /* ---- plusieurs demandes à la suite, sous une seule carte (le propriétaire, 14/11/2026, parmi les suggestions validées) ----
+     « range mon bureau puis fais le point de ma semaine » (chaque partie commence par un verbe d'action), « fais ces
+     étapes : … ; … » (la routine qui sonne le propose d'un clic). Chaque demande passe ensuite par son outil, sa carte faite
+     aussitôt (le cœur, `ctx.plan`) ; un rappel (son texte peut dire « puis ») ou une routine à programmer suivent leur
+     chemin. */
+  const VERBES_ACTION = new Set('range,fais,prepare,cree,ouvre,envoie,mets,transforme,fusionne,extrais,renomme,capture,lance,cherche,rejoins,ajoute,exporte,relie,remplis,va,descends,remonte,lis,retrouve,organise,planifie,bloque,ecris,concentre,montre,affiche,donne,dis,calcule,convertis,reunis,supprime,retire,deplace,copie,enregistre,note,commence,arrete,connecte,clique,actualise,recharge,trie,classe,archive,imprime'.split(','));
+  const ENCHAINE = /\s*(?:,\s*)?\b(?:puis|ensuite|et\s+ensuite|et\s+apr[eè]s|apr[eè]s\s+quoi|et\s+enfin)\b\s*,?\s*/i;
+  const enchainerOutil = {
+    nom: 'enchainer',
+    aide: { titre: 'faire plusieurs choses à la suite, sous une seule carte (« range mon bureau puis fais le point de ma semaine »)' },
+    async essayer(t, ctx) {
+      const e = /^\s*(?:fais|enchaîne|enchaine)\s+(?:ces|les)\s+(?:étapes|etapes|actions)\s*:\s*([\s\S]+)$/i.exec(t);
+      let parts = e ? e[1].split(/\s*;\s*/) : null;
+      if (!parts) {
+        if (/^ (?:rappelle|previens|fais moi penser|n oublie|chaque|tous les|toutes les|relance|cree une routine|ajoute une routine)/.test(plat(t))) return false;
+        parts = t.split(ENCHAINE);
+        if (parts.length < 2 || !parts.every(x => VERBES_ACTION.has(plat(blue.versTu(x)).trim().split(' ')[0]))) return false;
+      }
+      parts = parts.map(x => x.replace(/[\s.!]+$/, '').trim()).filter(Boolean);
+      if (parts.length < 2) return false;
+      ctx.prive();
+      if (parts.length > 8) return ctx.repondre('Huit demandes au plus à la suite : découpez-la en deux.', { prive: true, ton: 'neutre' });
+      return ctx.plan(parts);
     }
   };
   const reunionModeOutil = {
@@ -2322,13 +2442,15 @@
       appliquer: (ids, c2) => { piloterAvec(c2, tache).catch(x => { PILOTE = null; ACCORDS.clear(); blue.discret(false); c2.repondre('Je n\'ai pas pu piloter l\'écran : ' + propre(x) + '.', { prive: true, ton: 'echec' }); }); }
     });
   }
-  async function piloterAvec(c2, tache) {
+  /* ce qu'il a fait, en lignes : les gestes semblables qui se suivent comptés ensemble (« clique (3 fois) ») */
+  const gestesFaits = l => { const r = []; for (const x of l || []) { const d = r[r.length - 1]; if (d && d[0] === x) d[1]++; else r.push([x, 1]); } return r.map(([x, n]) => x + (n > 1 ? ' (' + n + ' fois)' : '')); };
+  async function piloterAvec(c2, tache, reprendre) {
     PILOTE = { ctx: c2 };
     /* il se met de côté : la discussion n'est pas dans les captures, et il ne gêne pas ; ouvert pendant une concentration
        (déjà discret), il se cache aussi */
     blue.discret(true);
     let r;
-    try { r = await B.pilote.lancer(tache); } catch (x) { r = { fin: 'erreur', texte: propre(x) }; }
+    try { r = await B.pilote.lancer(tache, reprendre === true); } catch (x) { r = { fin: 'erreur', texte: propre(x) }; }
     /* la tâche finie, aucun accord n'attend plus : une carte restée dans le fil ne change plus rien */
     const ctx = PILOTE.ctx; PILOTE = null; ACCORDS.clear();
     /* discret ensuite seulement si une concentration court encore (elle a pu finir pendant la tâche) */
@@ -2343,7 +2465,9 @@
       : r.fin === 'refus' ? avec('Le service a refusé cette tâche' + (r.texte ? ' : ' + r.texte : '.'))
       : r.fin === 'limite' ? avec('J\'arrête : la tâche demandait plus de tours que je n\'en fais d\'une traite.') + ' Dites-moi si je continue.'
       : avec('Je n\'ai pas pu piloter l\'écran : ' + (r.texte || 'une erreur') + '.');
-    ctx.repondre(dit, { prive: true, ton: r.fin === 'fait' ? 'fait' : r.fin === 'arrete' ? 'neutre' : 'echec' });
+    /* ce qu'il a fait, geste par geste (les douze derniers) ; arrêté à sa limite, « Continuer » reprend la même tâche */
+    const faits = gestesFaits(r.fait).slice(-12);
+    ctx.repondre(dit + (faits.length ? '\n\n' + enLignes('Ce que j\'ai fait', faits) : ''), { prive: true, ton: r.fin === 'fait' ? 'fait' : r.fin === 'arrete' ? 'neutre' : 'echec', gestes: r.fin === 'limite' ? [['Continuer', null, null, 'Continue la tâche']] : null });
     /* puis, après cette réponse, ce qui a attendu la fin de la tâche ; encore discret pour une concentration, il le reste
        sans se cacher de nouveau (discret(true) le cacherait avant qu'on lise cette réponse) */
     if (blue.discret() !== enCours) blue.discret(enCours);
@@ -2409,7 +2533,22 @@
       }
     },
     async essayer(t, ctx) {
-      const P = plat(t), x = tacheEcran(t, P);
+      const P = plat(t);
+      /* « continue » : la tâche arrêtée à sa limite de tours, reprise là où elle en était (sa conversation est gardée dans
+         le processus principal, 30 minutes), après une carte */
+      if (/^ (?:continue|continuer|poursuis|reprends)(?: la tache| ma tache| le pilotage)?(?: stp| s il te plait)?\s*$|^ vas y continue\s*$/.test(P)) {
+        let r = null; try { r = await B.pilote.reprise(); } catch (e) { }
+        if (!r || !r.tache) return false;
+        ctx.prive();
+        let e; try { e = await B.pilote.etat(); } catch (x) { return echec(ctx, x); }
+        if (e.occupe) return ctx.repondre('Je pilote déjà une tâche. Bougez la souris ou appuyez sur Échap pour l\'arrêter.', { prive: true, ton: 'neutre' });
+        return ctx.carte({
+          texte: 'Je reprends la main pour continuer cette tâche, là où je m\'étais arrêté ? Les captures d\'écran repartent vers Claude (' + e.service + '), et seulement elles. Bougez la souris ou appuyez sur Échap pour reprendre la main.',
+          items: [{ id: 't', titre: r.tache, detail: 'la suite', coche: true }], ok: 'Continuer', enCours: 'Lancement…', fait: 'Commencé.', rate: 'Non commencé.', resume: 'le pilotage de l\'écran, repris : ' + r.tache,
+          appliquer: (ids, c2) => { piloterAvec(c2, r.tache, true).catch(x => { PILOTE = null; ACCORDS.clear(); blue.discret(false); c2.repondre('Je n\'ai pas pu reprendre : ' + propre(x) + '.', { prive: true, ton: 'echec' }); }); }
+        });
+      }
+      const x = tacheEcran(t, P);
       if (!x) return false;
       return proposerPilotage(ctx, x);
     },
@@ -2463,7 +2602,7 @@
       vocabulaire: []
     }),
     /* avant le presse-papiers : « fais un Word de ce que j'ai copié », « le compte rendu avec ce que j'ai copié » sont des demandes de document */
-    outils: [fouille, reglagesOutil, navigateurOutil, reunionModeOutil, routineOutil, journeeOutil, suiviOutil, reunionOutil, documentsOutil, courrielOutil, depotOutil, microsoftOutil, tableurOutil, carnetOutil, contactsOutil, relanceOutil, renommerOutil, doublonsOutil, captureOutil, pdfOutil, modelesOutil, presse, fichiers, ranger, rappel, concentration, ouvrir, applications, agenda, piloterOutil, limitesOutil].concat(outilsFichiers),
+    outils: [enchainerOutil, fouille, reglagesOutil, rapportOutil, navigateurOutil, reunionModeOutil, routineOutil, journeeOutil, suiviOutil, reunionOutil, documentsOutil, courrielOutil, depotOutil, microsoftOutil, tableurOutil, carnetOutil, contactsOutil, relanceOutil, renommerOutil, doublonsOutil, captureOutil, pdfOutil, modelesOutil, presse, fichiers, ranger, rappel, concentration, ouvrir, applications, agenda, piloterOutil, limitesOutil].concat(outilsFichiers),
     /* les noms de fichiers et les dossiers des racines partent masqués : FICHIER_1, DOSSIER_1 (vrai : « racine:chemin ») */
     pseudonymes: async t => {
       const l = []; let m; const re = new RegExp(NOM.source, 'gu'), sc = sansCourriel(t); while ((m = re.exec(sc))) l.push({ valeur: m[1] || m[2] || m[3], type: 'fichier' });
@@ -2563,7 +2702,8 @@
     if (r.type === 'reunion-debut') { if (!REUNION && !PILOTE && !blue.discret()) { blue.signaler({ id: 'reunion', texte: 'Vous êtes en réunion (« ' + r.titre + ' », jusqu\'à ' + hhmm(r.fin) + ') : je me fais discret, et je garde vos rappels pour la fin.', gestes: [['Noter un point', null, null, null, 'Note pour ma réunion : ']] }); debutReunion(r.titre, r.fin, true); } return; }
     if (r.type === 'reunion-fin') { if (REUNION && REUNION.auto) finReunion(true); return; }
     /* une routine : ses actions, chacune d'un clic (elle passe par son outil et sa carte) */
-    if (Array.isArray(r.routine) && r.routine.length) return annoncer(r.annonce, { texte: enLignes('C\'est l\'heure de votre routine' + (r.retard ? ' (elle a sonné pendant mon absence)' : ''), r.routine), gestes: r.routine.map(x => [majuscule(x).slice(0, 48), null, null, x]) });
+    /* « Faire » au bout de chaque étape (sa demande, par son outil et sa carte), et « Tout faire » sous une seule carte */
+    if (Array.isArray(r.routine) && r.routine.length) return annoncer(r.annonce, { texte: enLignes('C\'est l\'heure de votre routine' + (r.retard ? ' (elle a sonné pendant mon absence)' : ''), r.routine), gestes: (r.routine.length > 1 ? [['Tout faire', null, null, 'Fais ces étapes : ' + r.routine.join(' ; ')]] : []).concat(gestesEnLignes(r.routine, x => [[r.routine.length > 1 ? 'Faire' : majuscule(x).slice(0, 48), null, null, x]])) });
     if (r.type === 'agenda') return annoncer(r.annonce, { texte: r.texte, gestes: r.rejoindre ? [['Rejoindre', 'reunion:' + JSON.stringify({ t: r.rejoindre.titre, d: r.rejoindre.debut })]] : null });
     if (r.type === 'absence') return annoncer(r.annonce, { texte: enLignes('Pendant votre absence', r.rappels.map(x => x.texte + ', ' + manque(x.quand))), gestes: reporter(r.rappels.map(x => x.texte)) });
     annoncer(r.annonce, { texte: 'Rappel : ' + r.texte + (r.retard ? ' (c\'était pendant mon absence)' : '') + '.', gestes: (r.relance && r.relance.a ? [['Préparer la relance', null, null, demandeRelance(r.relance)]] : []).concat(reporter([r.texte])) });
@@ -2583,7 +2723,18 @@
       const j = await maJournee(); blue.signaler({ id: 'journee', texte: 'Bonjour ! ' + j.texte, gestes: j.gestes });
     };
     setTimeout(direJournee, 3000); setInterval(direJournee, 60000);
-    window.blueBureau = { journee: direJournee };
+    /* le premier lancement : un mot d'accueil, une seule fois (le repère est dans les données de Blue) : ce qu'il fait
+       ici, que rien de ce qu'il lit ne part, et de quoi commencer d'un clic */
+    const accueillir = async () => {
+      let premier = false; try { premier = await B.accueil.premier(); } catch (e) { }
+      if (!premier) return false;
+      let ia = false; try { ia = !!(await B.ia.etat()).ia; } catch (e) { }
+      blue.signaler({ id: 'accueil', texte: 'Bonjour, je suis Blue. Sur cet ordinateur, je lis et range vos fichiers de ' + et(cfg.racines.map(r => r.nom)) + ', je vous rappelle ce que vous voulez, je lis votre agenda et je prépare vos documents, vos courriels et vos réunions, toujours après votre accord. Rien de ce que je lis ne part ailleurs.' + (ia ? '' : ' Pour discuter librement, branchez une IA dans mes réglages (blue.json : Amazon Bedrock, ou Ollama sur cet ordinateur).'),
+        gestes: [{ libelle: 'Que sais-tu faire ?', demander: 'Que sais-tu faire ?' }, { libelle: 'Ajouter un dossier permis', demander: 'Ajoute un dossier permis' }, { libelle: 'Mes réglages', demander: 'Mes réglages' }, { libelle: 'Relier mon navigateur', demander: 'Relie mon navigateur' }] });
+      return true;
+    };
+    setTimeout(accueillir, 2500);
+    window.blueBureau = { journee: direJournee, accueil: accueillir };
   }
   /* le clic sur sa notification : Blue s'ouvre sur ce qu'elle annonce ; gardé, il le dit maintenant ; s'il l'a déjà
      dit et que ce n'est plus la dernière chose dite (ou que la discussion a été effacée), il le redit, avec ses gestes */

@@ -44,6 +44,8 @@ const attendre = ms => new Promise(r => setTimeout(r, ms));
 
   const tmp = fs.mkdtempSync(path.join(os.tmpdir(), 'blue-paquet-')), donnees = path.join(tmp, 'donnees'), docs = path.join(tmp, 'Documents');
   fs.mkdirSync(donnees); fs.mkdirSync(docs); fs.writeFileSync(path.join(docs, 'note.txt'), 'une note\n');
+  /* le mot d'accueil du premier lancement est déjà passé (la vérification le provoque à la demande) */
+  fs.writeFileSync(path.join(donnees, 'accueilli'), 'essai');
   /* un PDF d'une page, pour vérifier que la bibliothèque des PDF se charge depuis l'archive */
   try { const L = require(require.resolve('pdf-lib', { paths: [path.join(__dirname, '..', 'bureau')] })), d = await L.PDFDocument.create(); d.addPage([200, 300]); fs.writeFileSync(path.join(docs, 'essai.pdf'), Buffer.from(await d.save())); } catch (e) { }
   const PORT = 9339;

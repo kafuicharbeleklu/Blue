@@ -57,7 +57,7 @@
    blueEtat.pilote.premierPlan simule l'application au premier plan),
    et, en essai seulement, BLUE_BUREAU_HORLOGE (la période de la vérification de
    l'heure, en millisecondes, 30 000 sinon). */
-const { app, BrowserWindow, screen, ipcMain, shell, Notification, Tray, Menu, globalShortcut, nativeImage, clipboard, protocol, powerMonitor, safeStorage } = require('electron');
+const { app, BrowserWindow, screen, ipcMain, shell, Notification, Tray, Menu, globalShortcut, nativeImage, clipboard, protocol, powerMonitor, safeStorage, dialog } = require('electron');
 const path = require('path');
 const fs = require('fs');
 const os = require('os');
@@ -137,7 +137,9 @@ function config() {
   const defaut = { racines: [app.getPath('documents')], destinations: [], applications: (APPLICATIONS[process.platform] || []).map(([nom, mots, lancer]) => ({ nom, mots, lancer })), agenda: [], prevenir: 10, reunions: 'teams', bureau: false, raccourci: 'CommandOrControl+Alt+B', demarrage: false };
   if (!fs.existsSync(F_CONFIG())) ecrireJson(F_CONFIG(), defaut);
   const c = Object.assign({}, defaut, lireJson(F_CONFIG(), {}));
-  if (process.env.BLUE_BUREAU_RACINES) c.racines = process.env.BLUE_BUREAU_RACINES.split(',').map(x => x.trim()).filter(Boolean);
+  /* en essai, les dossiers de l'environnement, puis ceux que Blue a ajoutés dans blue.json (« ajoute un dossier permis ») ;
+     jamais le dossier Documents du défaut, écrit au premier lancement (le paquet, vérifié sans blue.json, le recevait) */
+  if (process.env.BLUE_BUREAU_RACINES) { const f = lireJson(F_CONFIG(), {}) || {}; c.racines = process.env.BLUE_BUREAU_RACINES.split(',').map(x => x.trim()).filter(Boolean).concat((Array.isArray(f.racines) ? f.racines : []).filter(r => !defaut.racines.includes(r))); }
   c.racines = (Array.isArray(c.racines) ? c.racines : []).map(r => path.resolve(String(r).replace(/^~(?=$|[\\/])/, os.homedir())));
   /* le dossier Bureau de la personne, permis par sa carte (« range mon bureau ») : « bureau » : true */
   const b = BUREAU(); if (c.bureau === true && b && !c.racines.includes(b)) c.racines.push(b);
@@ -344,6 +346,69 @@ repondre('reglages:changer', (e, cle, valeur) => {
   else { if (cle === 'demarrage') etat.demarrage = v; c[cle] = v; ecrireJson(F_CONFIG(), c); }
   refaireMenu();
   return reglagesDits();
+});
+/* ---- un dossier permis choisi depuis Blue (après sa carte) : la personne le choisit dans la fenêtre du système (jamais un
+   disque entier ni tout son dossier personnel) ; il s'ajoute à `racines` de blue.json, le reste gardé ; retirer de même un
+   dossier que blue.json porte (jamais le dernier permis). En essai, le choix est `blueEtat.dossierChoisi`. ---- */
+const reglagesLus = () => { config(); let c; try { c = JSON.parse(fs.readFileSync(F_CONFIG(), 'utf8')); } catch (x) { c = null; } if (!c || typeof c !== 'object' || Array.isArray(c)) throw new Error('vos réglages (blue.json) sont illisibles ; corrigez-les, puis réessayez'); return c; };
+const racinesDites = () => config().racines.map(r => ({ nom: path.basename(r), chemin: r }));
+repondre('racines:ajouter', async () => {
+  const c = reglagesLus();
+  let choisi = null;
+  if (ESSAI) choisi = etat.dossierChoisi || null;
+  else { const r = await dialog.showOpenDialog(win, { title: 'Le dossier que Blue peut lire et ranger', properties: ['openDirectory', 'createDirectory'] }); choisi = r.canceled || !r.filePaths.length ? null : r.filePaths[0]; }
+  if (!choisi) return { annule: true };
+  const abs = path.resolve(String(choisi)); let st = null; try { st = fs.statSync(abs); } catch (e) { }
+  if (!st || !st.isDirectory()) throw new Error('ce n\'est pas un dossier de cet ordinateur');
+  if (abs === path.parse(abs).root || abs === path.resolve(os.homedir())) throw new Error('un disque entier ou tout votre dossier personnel, c\'est trop large : choisissez un dossier précis');
+  if (config().racines.includes(abs)) return { deja: true, nom: path.basename(abs), racines: racinesDites() };
+  c.racines = (Array.isArray(c.racines) ? c.racines : []).concat([abs]); ecrireJson(F_CONFIG(), c);
+  return { nom: path.basename(abs), racines: racinesDites() };
+});
+repondre('racines:retirer', (e, chemin) => {
+  const c = reglagesLus(), l = Array.isArray(c.racines) ? c.racines.map(r => path.resolve(String(r).replace(/^~(?=$|[\\/])/, os.homedir()))) : [];
+  const i = l.indexOf(path.resolve(String(chemin || '')));
+  if (i < 0) throw new Error('ce dossier ne se retire que dans blue.json (menu de l\'icône, « Réglages… »)');
+  if (config().racines.length <= 1) throw new Error('c\'est le seul dossier permis : il en faut au moins un');
+  c.racines = c.racines.filter((x, k) => k !== i); ecrireJson(F_CONFIG(), c);
+  return { racines: racinesDites() };
+});
+/* le premier lancement : une seule fois (un repère dans les données de Blue) ; en essai, seulement à la demande */
+repondre('accueil:premier', () => { const f = path.join(DONNEES(), 'accueilli'); if (fs.existsSync(f)) return false; fs.writeFileSync(f, new Date().toISOString()); return true; });
+/* ---- des pages web données par la personne, lues ici pour un rapport (après la carte de la page) : http ou https, sans
+   identifiant, 5 au plus, 2 Mo et 10 s chacune, quatre redirections ; leur texte sans balises, scripts ni styles,
+   12 000 caractères chacune ; il ne va qu'à la page de Blue, qui ne l'envoie à l'IA qu'après sa carte ---- */
+function telecharger(u, n) {
+  return new Promise((ok, ko) => {
+    let x; try { x = new URL(u); } catch (e) { return ko(new Error('« ' + String(u).slice(0, 60) + ' » n\'est pas une adresse')); }
+    if (!/^https?:$/.test(x.protocol) || x.username || x.password) return ko(new Error('une adresse http:// ou https://, sans identifiant'));
+    const rq = (x.protocol === 'https:' ? require('https') : require('http')).get(x, { timeout: 10000, headers: { 'User-Agent': 'Blue (bureau)', Accept: 'text/html,text/plain;q=0.9,*/*;q=0.1', 'Accept-Language': 'fr,en;q=0.5' } }, rs => {
+      if (rs.statusCode >= 300 && rs.statusCode < 400 && rs.headers.location && (n || 0) < 4) { rs.resume(); return telecharger(new URL(rs.headers.location, x).href, (n || 0) + 1).then(ok, ko); }
+      if (rs.statusCode !== 200) { rs.resume(); return ko(new Error(x.hostname + ' répond ' + rs.statusCode)); }
+      const b = []; let t = 0;
+      rs.on('data', c => { t += c.length; if (t > 2e6) { rq.destroy(); ko(new Error(x.hostname + ' : la page est trop lourde')); } else b.push(c); });
+      rs.on('end', () => ok({ url: x.href, type: String(rs.headers['content-type'] || ''), corps: Buffer.concat(b).toString('utf8') }));
+    });
+    rq.on('timeout', () => rq.destroy(new Error(x.hostname + ' n\'a pas répondu à temps'))); rq.on('error', e => ko(e && /ENOTFOUND|EAI_AGAIN/.test(e.code || '') ? new Error(x.hostname + ' est introuvable') : e));
+  });
+}
+const ENTITES = { amp: '&', lt: '<', gt: '>', quot: '"', apos: "'", nbsp: ' ', eacute: 'é', egrave: 'è', agrave: 'à', ccedil: 'ç', ecirc: 'ê', ocirc: 'ô', rsquo: '’', laquo: '«', raquo: '»', hellip: '…', ndash: '–', mdash: '—' };
+/* une entité : nommée (une liste courte), ou numérique ; un code impossible (au-delà d'Unicode) devient une espace */
+const entite = (m, e) => { if (e[0] !== '#') return ENTITES[e.toLowerCase()] || m; const n = e[1] === 'x' || e[1] === 'X' ? parseInt(e.slice(2), 16) : +e.slice(1); return n > 0 && n <= 0x10FFFF ? String.fromCodePoint(n) : ' '; };
+function texteDePage(corps, type) {
+  if (/text\/plain/.test(type)) return { titre: '', texte: corps.replace(/\s+\n/g, '\n').slice(0, 12000) };
+  const titre = ((/<title[^>]*>([\s\S]*?)<\/title>/i.exec(corps) || [])[1] || '').replace(/\s+/g, ' ').trim();
+  let t = corps.replace(/<(script|style|noscript|svg|template|head)\b[\s\S]*?<\/\1>/gi, ' ').replace(/<!--[\s\S]*?-->/g, ' ')
+    .replace(/<\/(p|div|h[1-6]|li|tr|section|article|header|footer|blockquote)>|<br\s*\/?>/gi, '\n').replace(/<h([1-6])[^>]*>/gi, '\n').replace(/<li[^>]*>/gi, '\n- ').replace(/<[^>]+>/g, ' ');
+  t = t.replace(/&(#x[0-9a-f]+|#\d+|[a-z]+);/gi, entite);
+  t = t.split('\n').map(l => l.replace(/[ \t ]+/g, ' ').trim()).filter(Boolean).join('\n');
+  return { titre: titre.replace(/&(#x[0-9a-f]+|#\d+|[a-z]+);/gi, entite).replace(/\s+/g, ' ').trim().slice(0, 200), texte: t.slice(0, 12000) };
+}
+repondre('pages:lire', async (e, urls) => {
+  if (!Array.isArray(urls) || !urls.length || urls.length > 5) throw new Error('de 1 à 5 adresses');
+  /* 12 s en tout par page, redirections comprises (l'outil de la page est borné à 15 s) */
+  const borne = (p, u) => Promise.race([p, new Promise((ok, ko) => setTimeout(() => ko(new Error(String(u).replace(/^https?:\/\//, '').split('/')[0] + ' n\'a pas répondu à temps')), 12000).unref())]);
+  return Promise.all(urls.map(u => borne(telecharger(String(u)), u).then(r => Object.assign({ url: r.url }, texteDePage(r.corps, r.type))).then(r => r, x => ({ url: String(u).slice(0, 300), erreur: String(x && x.message || x).slice(0, 200) }))));
 });
 /* ---- le navigateur de la personne, par l'extension « Blue pour le navigateur » (navigateur.cjs) ----
    Blue écoute sur 127.0.0.1 seulement, et seulement une fois un navigateur relié (ou pendant qu'il s'y relie) ; la page
@@ -653,10 +718,17 @@ repondre('pilote:etat', () => { const r = reglagePilote(), cle = identitePilote(
   service: r.bedrock ? 'Amazon Bedrock' + (r.bedrock.region ? ', ' + r.bedrock.region : '') : r.url ? new URL(r.url).host : 'Claude (Anthropic)', occupe: !!tache }; });
 repondre('pilote:arreter', () => { arreterTache('arreter'); return true; });
 repondre('pilote:accorder', (e, id, oui) => { const f = tache && tache.accords.get(id); if (!f) return false; f(!!oui, true); return true; });
-repondre('pilote:lancer', async (e, texte) => {
+/* une tâche arrêtée à sa limite de tours : sa conversation, gardée ici (jamais envoyée à la page), 30 minutes, pour la
+   reprendre (« continue ») ; une autre tâche l'efface */
+let REPRISE_PILOTE = null;
+repondre('pilote:reprise', () => REPRISE_PILOTE && Date.now() - REPRISE_PILOTE.t < 30 * 60000 ? { tache: REPRISE_PILOTE.tache } : null);
+repondre('pilote:lancer', async (e, texte, reprendre) => {
   texte = String(texte || '').replace(/\s+/g, ' ').trim().slice(0, 2000);
   if (!texte) throw new Error('la tâche est vide');
   if (tache) throw new Error('une tâche est déjà en cours');
+  const suite = reprendre === true && REPRISE_PILOTE && REPRISE_PILOTE.tache === texte && Date.now() - REPRISE_PILOTE.t < 30 * 60000 ? REPRISE_PILOTE.messages : null;
+  if (reprendre === true && !suite) throw new Error('il n\'y a plus de tâche à reprendre : redonnez-la-moi');
+  REPRISE_PILOTE = null;
   const r = reglagePilote(), cle = r.bedrock ? '' : clePilote();
   if (r.bedrock && !r.bedrock.region && !r.bedrock.url) throw new Error('aucune région pour Amazon Bedrock (« region », à la ligne « pilote » ou « bedrock » des réglages)');
   if (!identitePilote(r)) throw new Error(r.bedrock ? 'aucune identité AWS pour Amazon Bedrock (un jeton dans ~/.blue/bedrock.cle, ou un profil AWS)' : 'aucune clé pour Claude (~/.blue/pilote.cle)');
@@ -679,7 +751,7 @@ repondre('pilote:lancer', async (e, texte) => {
   try { globalShortcut.register('Escape', echap); } catch (x) { }
   try {
     const res = await piloter({
-      tache: texte, cle: cle, url: r.url, modele: r.modele, effort: r.effort, budget: r.budget, ecran: t.ecran, signal: t.ctrl.signal,
+      tache: texte, cle: cle, url: r.url, modele: r.modele, effort: r.effort, budget: r.budget, ecran: t.ecran, signal: t.ctrl.signal, reprise: suite,
       /* sur Bedrock : la région, le profil, le jeton s'il y en a un (relu à chaque tâche), le modèle de repli */
       bedrock: r.bedrock ? Object.assign({ jeton: r.bedrock.profil ? '' : jetonBedrock() }, r.bedrock) : null,
       progres: dirEtat,
@@ -699,6 +771,9 @@ repondre('pilote:lancer', async (e, texte) => {
       })
     });
     if (res.fin === 'arrete') res.pourquoi = t.pourquoi || 'arreter';
+    /* arrêtée à sa limite : sa conversation reste ici, pour « continue » ; la page n'en reçoit que l'issue */
+    if (res.fin === 'limite' && res.suite) REPRISE_PILOTE = { tache: texte, messages: res.suite, t: Date.now() };
+    delete res.suite;
     /* ce que la tâche a coûté : son prix, seulement si blue.json le donne ; le compte reste lisible par les essais */
     res.cout = cout(res.jetons, r.prix);
     etat.pilote.bilans.push({ fin: res.fin, actions: res.actions, captures: res.captures, jetons: res.jetons, cout: res.cout });

@@ -1906,6 +1906,28 @@ const chk = (c, lb, d) => { if (c) { ok++; console.log('  ✔ ' + lb); } else { 
       } catch (e) { chk(false, 'la demande lue au tutoiement : ' + String(e && e.message || e).slice(0, 200)); }
       await vt.close();
     }
+    console.log('═══ L\'EXEMPLE À COPIER (BLUE EN DIX MINUTES)');
+    {
+      /* exemples/minimal.html, le point de départ du guide « Blue en dix minutes » : il se monte, son outil qui lit répond sur
+         le poste, celui qui écrit passe par sa carte, puis la page change ; aucune erreur de script */
+      const ex = await (await browser.newContext({ viewport: { width: 1280, height: 860 } })).newPage(); ex.setDefaultTimeout(8000);
+      const errEx = []; ex.on('pageerror', e => errEx.push(String(e.message).slice(0, 200)));
+      try {
+        /* son coucou déjà passé (il prendrait la parole) ; l'exemple garde Blue dans sa propre variable, `blue` (const) */
+        await ex.addInitScript(() => sessionStorage.setItem('exemple.coucou', '1'));
+        await ex.goto(BASE + 'exemples/minimal.html', { waitUntil: 'load' });
+        await ex.evaluate(() => { blue.etats.pinned = true; blue.ouvrir(); });
+        const dire = q => ex.evaluate(async q => { blue.demander(q); for (const t0 = performance.now(); performance.now() - t0 < 6000;) { await new Promise(r => setTimeout(r, 100)); const r = [...document.querySelectorAll('#blueIle .blue-rep')].pop(); if (r && !blue.ile.engine.parle && !document.getElementById('blueQ').disabled) break; } return (([...document.querySelectorAll('#blueIle .blue-rep')].pop() || {}).textContent || ''); }, q);
+        const statut = await dire('Où en est la commande C-101 ?');
+        const carte = await dire('Marque la commande C-102 comme livrée');
+        const okEx = await ex.waitForSelector('#blueIle .blue-log > div:last-child .blue-carte [data-ok]', { timeout: 6000 }).catch(() => null); if (okEx) await okEx.evaluate(b => b.click());
+        await ex.waitForFunction(() => /livrée/.test(document.querySelector('#commandes tr[data-id="C-102"] .statut').textContent), null, { timeout: 6000 }).catch(() => {});
+        const ligne = await ex.evaluate(() => document.querySelector('#commandes tr[data-id="C-102"] .statut').textContent);
+        chk(/^La commande C-101 \(Atelier Martin\) est en préparation\./.test(statut) && /Je marque cette commande comme livrée \?/.test(carte) && ligne === 'livrée' && !errEx.length,
+          'l\'exemple à copier (exemples/minimal.html) : Blue s\'y monte ; son outil qui lit répond sur le poste ; celui qui écrit passe par sa carte, puis la page change', { statut, carte: carte.slice(0, 80), ligne, errEx });
+      } catch (e) { chk(false, 'l\'exemple à copier : ' + String(e && e.message || e).slice(0, 200)); }
+      await ex.close();
+    }
     console.log('═══ PERSONNALISER (D3)');
     const perso = await (await browser.newContext({ viewport: { width: 1440, height: 900 } })).newPage(); perso.setDefaultTimeout(8000);
     perso.on('pageerror', e => errs.push(String(e.message).slice(0, 200)));

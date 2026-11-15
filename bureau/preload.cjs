@@ -57,9 +57,15 @@ contextBridge.exposeInMainWorld('bureau', {
      liste fermée (le processus principal la valide), une adresse ; et ses coordonnées, pour remplir un formulaire */
   navigateur: { etat: () => appel('navigateur:etat'), appairer: () => appel('navigateur:appairer'), oublier: () => appel('navigateur:oublier'), commande: (quoi, args) => appel('navigateur:commande', quoi, args), dossier: () => appel('navigateur:dossier'), ouvrir: (url, nouvel) => appel('navigateur:ouvrir', url, !!nouvel) },
   profil: { lire: () => appel('profil:lire'), ecrire: o => appel('profil:ecrire', o) },
+  /* un dossier permis choisi par la personne dans la fenêtre du système, ou retiré (après la carte de la page) */
+  racines: { ajouter: () => appel('racines:ajouter'), retirer: chemin => appel('racines:retirer', chemin) },
+  /* le premier lancement (vrai une seule fois) */
+  accueil: { premier: () => appel('accueil:premier') },
+  /* des pages web données par la personne, lues par le processus principal (pour un rapport, après la carte) */
+  pages: { lire: urls => appel('pages:lire', urls) },
   /* le pilotage (Claude voit l'écran et agit) : la page lance une tâche après sa carte, l'arrête, répond à un accord ;
      la clé et les captures restent dans le processus principal */
-  pilote: { etat: () => appel('pilote:etat'), lancer: tache => appel('pilote:lancer', tache), arreter: () => appel('pilote:arreter'), accorder: (id, oui) => appel('pilote:accorder', id, !!oui) },
+  pilote: { etat: () => appel('pilote:etat'), lancer: (tache, reprendre) => appel('pilote:lancer', tache, reprendre === true), reprise: () => appel('pilote:reprise'), arreter: () => appel('pilote:arreter'), accorder: (id, oui) => appel('pilote:accorder', id, !!oui) },
   fichiers: {
     lister: () => appel('fichiers:lister'),
     /* les fichiers posés dans un dossier permis ; les fichiers de même contenu (comparés dans le processus principal) */

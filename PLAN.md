@@ -248,11 +248,13 @@ En attente du propriétaire :
 
 ### Les suggestions validées le 14/11/2026 au soir (« je valide », et le navigateur)
 
-- [x] **Un corpus pour le bureau** (`verif/corpus-bureau.json`, 190 phrases, `npm run corpus:bureau`, dans la CI du bureau) ; ce qu'il a trouvé est corrigé : le vouvoiement et les tournures polies n'atteignaient aucune règle (le cœur passe maintenant aux outils la demande au tutoiement, `versTu`), « liste mes documents », « mets … à la corbeille », « quel fichier parle du … », l'adresse d'une personne inconnue, une note juste après « je suis en réunion ».
+- [x] **Un corpus pour le bureau** (`verif/corpus-bureau.json`, 204 phrases, `npm run corpus:bureau`, dans la CI du bureau) ; ce qu'il a trouvé est corrigé : le vouvoiement et les tournures polies n'atteignaient aucune règle (le cœur passe maintenant aux outils la demande au tutoiement, `versTu`), « liste mes documents », « mets … à la corbeille », « quel fichier parle du … », l'adresse d'une personne inconnue, une note juste après « je suis en réunion ».
 - [x] **Blue dans le navigateur** (« si blue peut aussi remplir de formulaire ce serait bien, naviguer sur internet depuis mon navigateur, scroller ») : l'extension « Blue pour le navigateur » (Chrome, Edge), reliée une fois par un code ; remplir un formulaire après une carte (jamais un mot de passe), cliquer, défiler, ouvrir une adresse, revenir, lire la page.
-- [ ] Les demandes en plusieurs étapes sur le bureau, une routine en une carte, « Lesquels ? ».
-- [ ] Les dossiers permis choisis depuis Blue, et un accueil au premier lancement.
-- [ ] Reprendre une tâche de pilotage, et « ce que j'ai fait ».
-- [ ] Un rapport à partir de pages données ; le bon écran ; un kit d'intégration.
+- [x] Les demandes en plusieurs étapes sur le bureau (« … puis … », « fais ces étapes : … ») sous une seule carte, et une routine en une carte (« Tout faire ») ; « Lesquels ? » ne s'applique pas au bureau, qui n'a pas de sélection à l'écran.
+- [x] Les dossiers permis choisis depuis Blue (la fenêtre du système), et un mot d'accueil au premier lancement.
+- [x] Reprendre une tâche de pilotage arrêtée à ses 40 tours (« Continuer »), et « Ce que j'ai fait » à la fin de chaque tâche.
+- [x] **Un rapport à partir des pages que vous donnez** (sans service de recherche) : « fais un rapport à partir de ces pages : https://… » ; Blue lit les pages sur le poste (5 au plus), une carte dit ce qui part vers l'IA (leur texte seulement), puis il écrit un Word, ses sources à la fin ; « résume ces pages : … » répond dans la discussion. Limites : les phrases de l'IA qui portent un nombre de trois chiffres ou plus ne sont pas gardées (la règle de toutes ses réponses), et sur un service de type chat-completions sa réponse tient en une page environ (900 jetons, fixés par le relais).
+- [x] **Un kit d'intégration** : `exemples/minimal.html` (une application inventée, un outil qui lit, un outil qui écrit derrière sa carte), « Blue en dix minutes » dans le README, et sa vérification.
+- [ ] **Le bon écran** (Blue sur l'écran où l'on travaille, le pilotage sur cet écran) : pas fait ; il faut un poste à deux écrans pour l'essayer, ce que la session dans le nuage n'a pas.
 
 En attente du propriétaire : charger l'extension dans son navigateur (mode développeur, « Charger l'extension non empaquetée », le dossier `navigateur` à côté de Blue), puis « relie mon navigateur ».
