@@ -1056,13 +1056,12 @@
           c2.agir(ms ? 'prépare le brouillon…' : 'ouvre votre messagerie…');
           const reste = c.a.length ? '' : ' Il reste à écrire l\'adresse du destinataire.';
           try {
-            let x = null, lourd = false;
-            /* une pièce jointe de plus de 3 Mo ne passe pas par Microsoft d'un coup : le message se prépare alors sur le poste */
-            if (ms) { try { x = await B.courriel.brouillon(message); } catch (e) { if (!/dépasse 3 Mo/.test(propre(e))) throw e; lourd = true; } }
+            /* une pièce jointe de plus de 3 Mo passe par Microsoft morceau par morceau (le processus principal s'en charge) */
+            const x = ms ? await B.courriel.brouillon(message) : null;
             if (x) c2.repondre('Le brouillon est dans votre boîte Outlook' + (x.ouvert ? ', et il s\'ouvre' : '') + ' : relisez-le, puis envoyez-le.' + reste, { prive: true, ton: 'fait' });
             else {
               await B.courriel.preparer(message);
-              c2.repondre((lourd ? 'Une pièce jointe est trop lourde pour passer par Microsoft d\'un coup : j\'ai préparé le message sur ce poste. ' : '') + 'Votre messagerie s\'ouvre sur le message : relisez-le, puis envoyez-le.' + reste, { prive: true, ton: 'fait' });
+              c2.repondre('Votre messagerie s\'ouvre sur le message : relisez-le, puis envoyez-le.' + reste, { prive: true, ton: 'fait' });
             }
           } catch (e) { echec(c2, e, true); }
           setTimeout(() => c2.agir(''), 1200);
@@ -2225,6 +2224,77 @@
       });
     }
   };
+  /* ---- des vues faites sur le poste : l'agenda, le carnet de bord, le point de la semaine (le propriétaire,
+     18/11/2026) ----
+     « fais une vue de mon agenda de la semaine », « montre mon agenda du mois en vue », « une vue de mon carnet de
+     bord », « vue de ma semaine » : Blue lit l'agenda, le carnet, son journal des actions et les fichiers touchés, et
+     en fait une page (bureau/vues.js) que la fenêtre des vues montre, sans réseau ; aucune IA, rien ne part (privé).
+     « Ouvrir la vue » la refait avec ce qui est vrai à ce moment-là. « enregistre la vue en PDF » (ou en HTML) : une
+     carte, puis le fichier dans le premier dossier permis ; « Annuler » le met à la corbeille. */
+  const VUE_LOCALE = new RegExp(VUE_DEMANDE.source + '|^ (?:la |une |ma )?vue (?:de|du|des|d) ');
+  const VUE_ENREGISTRER = new RegExp('^ ' + POLI + '(?:enregistre|enregistrer|enregistrez|sauvegarde|sauvegarder|sauvegardez|exporte|exporter|exportez|garde|garder|gardez)(?: moi)? (?:la |cette |ma |ta )?(?:derniere )?vue(?: (?:en|au format|comme|sous forme d un|en tant que) (pdf|html|page web|fichier pdf|fichier html))? $');
+  function periodeAgenda(P) {
+    const n = new Date(), jour = minuit(0), lundi = jour - ((n.getDay() + 6) % 7) * 864e5;
+    if (/ aujourd hui | du jour | de la journee /.test(P)) return { de: jour, a: minuit(1) };
+    if (/ demain /.test(P)) return { de: minuit(1), a: minuit(2) };
+    if (/ (mois prochain|prochain mois) /.test(P)) return { de: new Date(n.getFullYear(), n.getMonth() + 1, 1).getTime(), a: new Date(n.getFullYear(), n.getMonth() + 2, 1).getTime() };
+    if (/ (ce mois|du mois|le mois|mois ci|mensuel) /.test(P)) return { de: new Date(n.getFullYear(), n.getMonth(), 1).getTime(), a: new Date(n.getFullYear(), n.getMonth() + 1, 1).getTime() };
+    if (/ semaine prochaine | prochaine semaine /.test(P)) return { de: minuit(7, lundi), a: minuit(14, lundi) };
+    return { de: lundi, a: minuit(7, lundi) };
+  }
+  /* une vue faite sur le poste, d'après sa référence (gardée avec le geste « Ouvrir la vue ») */
+  async function vueLocale(ref) {
+    const V = window.BlueVues;
+    if (ref.genre === 'agenda') {
+      const ag = await B.agenda.lire(ref.de, ref.a);
+      if (!ag || !ag.sources) throw new Error('je ne trouve aucun agenda : exportez-le au format .ics dans ' + dossier + ', ou donnez son chemin dans les réglages (« agenda »)');
+      return V.agenda(ag.evenements || [], { de: ref.de, a: ref.a });
+    }
+    if (ref.genre === 'carnet') { const e = await B.carnet.etat(ref.de); return V.carnet(e.entrees || [], { de: ref.de, a: ref.a, courant: e.courant }); }
+    const now = Date.now(), fin = Math.min(now, ref.a);
+    let ag = null; try { ag = await B.agenda.lire(ref.de, Math.max(ref.de + 864e5, minuit(1))); } catch (e) { }
+    let actions = []; try { actions = JSON.parse(localStorage.getItem('blue.bureau.actions') || '[]').filter(a => a && a.t >= ref.de && a.t < ref.a && a.libelle); } catch (e) { }
+    let fs = []; try { fs = await B.fichiers.lister(); } catch (e) { }
+    let cn = { entrees: [] }; try { cn = await B.carnet.etat(ref.de); } catch (e) { }
+    return V.semaine({ de: ref.de, a: ref.a, reunions: ag && ag.sources ? (ag.evenements || []).filter(o => o.debut < fin) : [], actions: actions, fichiers: fs.filter(f => f.modifie >= ref.de && f.modifie < ref.a),
+      carnet: (cn.entrees || []).filter(x => x.debut < ref.a).concat(cn.courant ? [{ dossier: cn.courant.dossier, debut: Math.max(cn.courant.debut, ref.de), fin: fin }] : []) });
+  }
+  /* la vue que l'outil vient de faire s'ouvre telle quelle ; rouverte plus tard par son geste, elle est refaite */
+  let VUE_FRAICHE = null;
+  const vuesLocalesOutil = {
+    nom: 'vues',
+    defaire: defaireFichiers,
+    aide: { titre: 'faire une vue de votre agenda, de votre carnet de bord ou de votre semaine (« fais une vue de mon agenda de la semaine »), ici, sans IA, et l\'enregistrer en PDF' },
+    async essayer(t, ctx) {
+      const P = plat(t);
+      if (VUE_ENREGISTRER.test(P)) {
+        ctx.prive();
+        const format = / html | page web /.test(P) ? 'html' : 'pdf';
+        let v = null; try { v = await B.vue.derniere(); } catch (e) { return echec(ctx, e); }
+        if (!v) return ctx.repondre('Aucune vue n\'est ouverte. Ouvrez d\'abord celle à enregistrer (« Ouvrir la vue »), puis redemandez.', { prive: true, ton: 'neutre' });
+        return ctx.carte({
+          texte: 'J\'enregistre la vue « ' + v.titre + ' » en ' + format.toUpperCase() + ', dans ' + dossier + ' ? Rien n\'est écrasé.' + (format === 'html' ? ' Ouverte dans un navigateur, elle ne pourra rien envoyer.' : ''),
+          items: [{ id: 'v', titre: v.titre, detail: format === 'pdf' ? 'un PDF, à l\'italienne' : 'une page HTML, seule', coche: true }],
+          ok: 'Enregistrer', resume: 'Vue enregistrée en ' + format.toUpperCase() + ' : ' + v.titre,
+          appliquer: async (ids, c2) => {
+            c2.agir('enregistre la vue…');
+            try { const f = await B.vue.enregistrer(v.id, format); c2.annulable({ type: 'creer', id: f.id, dit: '« ' + f.nom + ' » est à la corbeille' }, '« ' + f.nom + ' » créé dans ' + dossier); ecrit(c2, 'C\'est fait : « ' + f.nom + ' » est dans ' + dossier + '.', f); }
+            catch (x) { echec(c2, x, true); }
+          }
+        });
+      }
+      if (!VUE_LOCALE.test(P) || fichiersDits(t).some(n => /\.(csv|tsv|xlsx)$/i.test(n))) return false;
+      const genre = / (agenda|calendrier|rendez vous|reunions?|planning) /.test(P) ? 'agenda' : / carnet de bord | temps passe /.test(P) ? 'carnet' : / (point|bilan|resume|recap) (de|sur) (ma|la|cette) semaine | (ma|cette|la) semaine $/.test(P) ? 'semaine' : '';
+      if (!genre) return false;
+      ctx.prive();
+      const p = genre === 'agenda' ? periodeAgenda(P) : genre === 'carnet' ? periodeCarnet(P) : (() => { const l = minuit(-((new Date().getDay() + 6) % 7)); return { de: l, a: minuit(7, l) }; })();
+      const ref = { genre: genre, de: p.de, a: p.a };
+      let v; try { v = await vueLocale(ref); } catch (e) { return echec(ctx, e); }
+      VUE_FRAICHE = v.html;
+      const g = ctx.vue({ titre: v.titre, html: v.html, ia: false, ref: ref });
+      return ctx.repondre('Voici la vue : ' + v.titre + '. Elle est faite ici, sans IA : rien n\'est parti.', { prive: true, ton: 'ok', gestes: (g ? [g] : []).concat([['Enregistrer en PDF', null, null, 'Enregistre la vue en PDF']]) });
+    }
+  };
   const tableurOutil = {
     nom: 'tableur',
     async defaire(d, ctx) {
@@ -2655,6 +2725,105 @@
       return proposerConnecteurs(ctx, String(t).replace(/\s+/g, ' ').trim(), l, e);
     }
   };
+  /* ---- Microsoft 365 : les tâches de To Do, et quand les invités sont libres (le propriétaire, 18/11/2026) ----
+     Connecté (« connecte-moi à Microsoft 365 ») : « mes tâches », « ajoute à mes tâches : appeler Paul vendredi »,
+     « marque la tâche « Appeler Paul » comme faite » (une carte avant chaque écriture ; « Annuler » la défait) ;
+     « quand Paul et Zoé sont-ils libres demain ? », « trouve un créneau d'une heure avec paul@exemple.fr cette
+     semaine » : Microsoft lit les calendriers de l'organisation et Blue propose les créneaux où tous sont libres, chacun
+     avec « Planifier ». Les adresses partent vers Microsoft, le compte de la personne ; rien ne part vers l'IA (privé). */
+  const TACHES_LISTE = /^ (?:quelles sont |montre moi |montre |donne moi |liste |affiche |lis moi |dis moi )?(?:mes|les) taches(?: to ?do| microsoft| outlook| en cours| a faire| ouvertes)?(?: dans to ?do)? $|^ (?:ma |la )?liste (?:de|des) taches(?: to ?do)? $|^ qu (?:est ce que j ai|ai je) (?:a faire )?dans to ?do $/;
+  const TACHES_AJOUT = new RegExp('^ ' + POLI + '(?:ajoute|ajouter|ajoutez|rajoute|mets|mettre|mettez|cree|creer|creez|note|noter|notez|inscris)(?: moi)? (?:(?:a|dans|sur) (?:mes taches|ma liste de taches|la liste de taches|to ?do|ma liste to ?do)|(?:une|la|cette) (?:nouvelle )?tache(?: to ?do)?) ');
+  const TACHES_FAITE = /^ (?:marque|marquer|marquez|coche|cocher|cochez|termine|terminer|terminez|ferme|fermer|fermez|valide|valider|validez)(?: la tache)? .+ (?:comme (?:faite|fait|terminee|termine|finie|fini)|dans to ?do|(?:de|dans) mes taches) $|^ (?:la tache )?.+ est (?:faite|fait|terminee|termine|finie|fini) $|^ j ai (?:fini|termine|fait) la tache /;
+  const DISPOS = /^ (?:trouve|trouver|trouvez|cherche|chercher|cherchez|propose|proposer|proposez|donne|donnez)(?: moi| nous)? (?:un |des |les )?(?:creneau|creneaux|moment|moments|horaire|horaires) |^ quand (?:est ce que )?.+ (?:sont|est|seront|sera|sommes|serons)(?: ils| elles| il| elle| nous)?(?: tous| toutes| tous les deux| toutes les deux)? (?:libres?|disponibles?|dispos?) | (?:disponibilites|dispos) (?:de|d|des) /;
+  const dureeCreneau = P => { let m; if (/ d (?:une|1) heure et demie /.test(P)) return 90; if (/ d (?:une|1) demi heure /.test(P)) return 30; if ((m = / de (\d{1,3}) ?(?:minutes?|min|mn) /.exec(P))) return +m[1]; if ((m = / de (\d) ?(?:heures?|h) /.exec(P))) return 60 * m[1]; if (/ d (?:une|1) heure /.test(P)) return 60; return 60; };
+  /* Microsoft 365 réglé et connecté ? Pas réglé : l'outil laisse la demande aux autres (et à l'IA), sans la marquer
+     privée ; réglé, la demande reste sur le poste */
+  async function msPret(ctx) {
+    let e; try { e = await B.microsoft.etat(); } catch (x) { ctx.prive(); echec(ctx, x); return null; }
+    if (!e.regle) return false;
+    ctx.prive();
+    if (!e.connecte) { ctx.repondre('Pour cela, connectez-vous d\'abord à Microsoft 365 : dites « connecte-moi à Microsoft 365 ».', { prive: true, ton: 'neutre', gestes: [['Me connecter', null, null, 'Connecte-moi à Microsoft 365']] }); return null; }
+    return e;
+  }
+  const tacheDite = x => x.titre + (x.echeance ? ', pour ' + (x.echeance === minuit(0) ? 'aujourd\'hui' : x.echeance === minuit(1) ? 'demain' : dateLisible(x.echeance)) : '') + (x.importante ? ' (importante)' : '');
+  const tachesOutil = {
+    nom: 'taches',
+    async defaire(d, ctx) {
+      ctx.agir('défait…');
+      try { if (d.type === 'cree') await B.taches.retirer(d.id); else await B.taches.terminer(d.id, false); ecrit(ctx, 'Annulé : ' + d.dit + '.'); } catch (e) { echec(ctx, e); }
+      return true;
+    },
+    async essayer(t, ctx) {
+      const P = plat(t), quoi = TACHES_LISTE.test(P) ? 'liste' : TACHES_AJOUT.test(P) ? 'ajout' : TACHES_FAITE.test(P) && / (tache|to ?do) /.test(P) ? 'faite' : null;
+      if (!quoi) return false;
+      const e = await msPret(ctx); if (e === false) return false; if (!e) return true;
+      if (quoi === 'ajout') {
+        const apres = /:\s*([\s\S]+)$/.exec(t), cite = /«\s*([^»]+?)\s*»/.exec(t);
+        let texte = cite ? cite[1] + ' ' + t.slice(cite.index + cite[0].length) : apres ? apres[1] : t.replace(/^.*?(?:t[âa]ches?|to ?do)(?:\s+to ?do)?\s*[:,]?\s*/i, '');
+        const q = Q.lire(texte, Date.now());
+        let titre = (cite ? cite[1] : (q.quand ? q.reste : texte)).replace(/\s+(?:pour|d'ici|avant|à faire)\s*$/i, '').replace(/^\s*(?:de|d')\s+/i, '').replace(/[\s.!?,;:]+$/, '').trim();
+        titre = majuscule(titre);
+        if (!titre) return ctx.repondre('Quelle tâche ? Par exemple : « ajoute à mes tâches : appeler Paul vendredi ».', { prive: true, ton: 'neutre' });
+        const echeance = q.quand ? minuit(0, q.quand) : null, rappel = q.quand && /\d\s*h|\d\s*heures?|\bmidi\b|\bminuit\b|\d:\d/i.test(texte) && q.quand > Date.now() ? q.quand : null;
+        return ctx.carte({
+          texte: 'J\'ajoute cette tâche à To Do ?', ok: 'Ajouter', resume: 'Tâche ajoutée à To Do : ' + titre,
+          items: [{ id: 't', titre: titre, detail: echeance ? 'pour ' + dateLisible(echeance) + (rappel ? ', rappel à ' + hhmm(rappel) : '') : 'sans échéance', coche: true }],
+          appliquer: async (ids, c2) => {
+            c2.agir('ajoute la tâche…');
+            try { const r = await B.taches.ajouter({ titre: titre, echeance: echeance, rappel: rappel }); c2.annulable({ type: 'cree', id: r.id, dit: 'la tâche « ' + titre + ' » est retirée de To Do' }, 'tâche « ' + titre + ' » ajoutée à To Do'); ecrit(c2, 'C\'est fait : « ' + titre + ' » est dans vos tâches (' + r.liste + ').'); }
+            catch (x) { echec(c2, x, true); }
+          }
+        });
+      }
+      let l; try { l = await B.taches.lister(); } catch (x) { return echec(ctx, x); }
+      if (quoi === 'liste') {
+        if (!l.length) return ctx.repondre('Vous n\'avez aucune tâche en cours dans To Do.', { prive: true, ton: 'neutre' });
+        const dits = l.sort((a, b) => (a.echeance || 9e15) - (b.echeance || 9e15)).slice(0, 15);
+        return ctx.repondre(enLignes('Vos tâches', dits.map(tacheDite), l.length > dits.length ? 'Et ' + (l.length - dits.length) + ' autres.' : ''), { prive: true, ton: 'neutre', gestes: gestesEnLignes(dits, x => [['Fait', null, null, 'Marque la tâche « ' + uneLigne(x.titre) + ' » comme faite']]) });
+      }
+      /* « faite » : la tâche nommée (entre « », sinon les mots de la phrase), parmi celles en cours */
+      const cite = /«\s*([^»]+?)\s*»/.exec(t), cherche = plat(cite ? cite[1] : t.replace(/^\s*\S+\s+(?:la\s+t[âa]che\s+)?/i, '').replace(/\s+(?:comme\s+\S+|dans\s+to ?do|de\s+mes\s+t[âa]ches|dans\s+mes\s+t[âa]ches|est\s+\S+)\s*[.!]?\s*$/i, ''));
+      const trouvees = l.filter(x => plat(x.titre) === cherche).length ? l.filter(x => plat(x.titre) === cherche) : l.filter(x => cherche.trim() && plat(x.titre).includes(cherche));
+      if (!trouvees.length) return ctx.repondre('Je ne trouve pas cette tâche parmi celles en cours dans To Do.' + (l.length ? ' Dites « mes tâches » pour les voir.' : ''), { prive: true, ton: 'neutre' });
+      if (trouvees.length > 1) return ctx.repondre(enLignes('Laquelle', trouvees.slice(0, 8).map(tacheDite)), { prive: true, ton: 'question', gestes: gestesEnLignes(trouvees.slice(0, 8), x => [['Fait', null, null, 'Marque la tâche « ' + uneLigne(x.titre) + ' » comme faite']]) });
+      const x = trouvees[0];
+      return ctx.carte({
+        texte: 'Je coche cette tâche comme faite dans To Do ?', ok: 'Cocher', resume: 'Tâche faite dans To Do : ' + x.titre,
+        items: [{ id: 't', titre: x.titre, detail: x.liste || 'To Do', coche: true }],
+        appliquer: async (ids, c2) => {
+          c2.agir('coche la tâche…');
+          try { await B.taches.terminer(x.id); c2.annulable({ type: 'faite', id: x.id, dit: 'la tâche « ' + x.titre + ' » est de nouveau en cours' }, 'tâche « ' + x.titre + ' » faite'); ecrit(c2, 'C\'est fait : « ' + x.titre + ' » est cochée.'); }
+          catch (y) { echec(c2, y, true); }
+        }
+      });
+    }
+  };
+  const disposOutil = {
+    nom: 'disponibilites',
+    async essayer(t, ctx) {
+      const P = plat(t); if (!DISPOS.test(P)) return false;
+      const adresses = (adressesDe(t).match(/[A-Za-z0-9._%+\-]+@[A-Za-z0-9\-]+(?:\.[A-Za-z0-9\-]+)*\.[A-Za-z]{2,}/g) || []).map(a => a.toLowerCase()).filter((a, i, l) => l.indexOf(a) === i);
+      /* les noms sans adresse : après « avec », ou entre « quand » et « sont libres » ; ceux de vos contacts ont la leur */
+      const qn = /^\s*quand\s+(?:est-ce\s+que\s+)?(.+?)\s+(?:sont|est|seront|sera)(?:-(?:ils|elles|il|elle))?\s/i.exec(String(t).replace(COURRIEL, ' '));
+      const noms = sansAdresse(t).concat(qn ? qn[1].split(/\s*(?:,|\bet\b)\s*/i).map(x => x.trim()).filter(x => x && !/^(?:nous|vous|on|tous|toutes|ils|elles)$/i.test(x) && !pasUnNom(x) && /^\p{L}[\p{L}'’-]*(?:\s+\p{L}[\p{L}'’-]*){0,2}$/u.test(x)).map(personne) : []);
+      const manquent = noms.filter((n, i, l) => l.indexOf(n) === i && !/@/.test(adressesDe(n))).slice(0, 5);
+      if (!adresses.length && !manquent.length) return false;
+      const e = await msPret(ctx); if (e === false) return false; if (!e) return true;
+      if (!adresses.length) return ctx.repondre('Je n\'ai pas l\'adresse de ' + et(manquent) + ' : donnez-la, ou dites « retiens que ' + manquent[0] + ' est … » pour la prochaine fois.', { prive: true, ton: 'neutre' });
+      const now = Date.now(), q = Q.lire(t, now), lundi = minuit(-((new Date().getDay() + 6) % 7));
+      const p = / semaine prochaine | prochaine semaine /.test(P) ? { de: minuit(7, lundi), a: minuit(12, lundi) } : / cette semaine | de la semaine /.test(P) ? { de: now, a: minuit(5, lundi) } : q.quand && / (aujourd hui|demain|apres demain|lundi|mardi|mercredi|jeudi|vendredi|le \d{1,2}) /.test(P) ? { de: Math.max(now, minuit(0, q.quand)), a: minuit(1, q.quand) } : { de: now, a: minuit(7) };
+      if (p.a <= p.de) return ctx.repondre('Cette période est déjà passée : dites par exemple « demain » ou « la semaine prochaine ».', { prive: true, ton: 'neutre' });
+      const duree = Math.min(480, Math.max(15, dureeCreneau(P)));
+      let r; try { r = await B.disponibilites.lire({ adresses: adresses, de: p.de, a: p.a, duree: duree }); } catch (x) { return echec(ctx, x); }
+      const qui = (r.avecMoi ? 'vous et ' : '') + et(adresses), d = duree % 60 ? duree + ' min' : duree / 60 + ' h';
+      const rates = (r.erreurs.length ? ' Je n\'ai pas pu lire l\'agenda de ' + et(r.erreurs) + ' (une adresse hors de votre organisation, ou inconnue) : je ne l\'ai pas compté.' : '')
+        + (manquent.length ? ' Je n\'ai pas l\'adresse de ' + et(manquent) + ' : je ne l\'ai pas compté.' : '');
+      if (!r.creneaux.length) return ctx.repondre('Aucun créneau de ' + d + ' où ' + qui + ' êtes tous libres, aux heures de bureau, sur cette période.' + rates + ' Essayez une autre période, ou une durée plus courte.', { prive: true, ton: 'neutre' });
+      const dit = c => majuscule(dateLisible(c.debut)) + ', de ' + hhmm(c.debut) + ' à ' + hhmm(c.fin);
+      const planifier = c => { const dd = new Date(c.debut); return 'Planifie une réunion Teams le ' + deuxChiffres(dd.getDate()) + '/' + deuxChiffres(dd.getMonth() + 1) + ' à ' + dd.getHours() + 'h' + (dd.getMinutes() ? deuxChiffres(dd.getMinutes()) : '') + (duree !== 60 ? ' pendant ' + duree + ' minutes' : '') + ' avec ' + adresses.join(', '); };
+      return ctx.repondre(enLignes('Les créneaux de ' + d + ' où ' + qui + ' êtes libres', r.creneaux.map(dit)) + rates, { prive: true, ton: 'ok', gestes: gestesEnLignes(r.creneaux, c => [['Planifier', null, null, planifier(c)]]) });
+    }
+  };
   const piloterOutil = {
     nom: 'piloter',
     /* à régler sans la clé de Claude, ou quand les réglages donnent une adresse que Blue refuse : la marche à suivre */
@@ -2738,7 +2907,7 @@
       vocabulaire: []
     }),
     /* avant le presse-papiers : « fais un Word de ce que j'ai copié », « le compte rendu avec ce que j'ai copié » sont des demandes de document */
-    outils: [enchainerOutil, connecteursOutil, fouille, reglagesOutil, rapportOutil, vueOutil, navigateurOutil, reunionModeOutil, routineOutil, journeeOutil, suiviOutil, reunionOutil, documentsOutil, courrielOutil, depotOutil, microsoftOutil, tableurOutil, carnetOutil, contactsOutil, relanceOutil, renommerOutil, doublonsOutil, captureOutil, pdfOutil, modelesOutil, presse, fichiers, ranger, rappel, concentration, ouvrir, applications, agenda, piloterOutil, limitesOutil].concat(outilsFichiers),
+    outils: [enchainerOutil, connecteursOutil, tachesOutil, disposOutil, fouille, reglagesOutil, rapportOutil, vuesLocalesOutil, vueOutil, navigateurOutil, reunionModeOutil, routineOutil, journeeOutil, suiviOutil, reunionOutil, documentsOutil, courrielOutil, depotOutil, microsoftOutil, tableurOutil, carnetOutil, contactsOutil, relanceOutil, renommerOutil, doublonsOutil, captureOutil, pdfOutil, modelesOutil, presse, fichiers, ranger, rappel, concentration, ouvrir, applications, agenda, piloterOutil, limitesOutil].concat(outilsFichiers),
     /* les noms de fichiers et les dossiers des racines partent masqués : FICHIER_1, DOSSIER_1 (vrai : « racine:chemin ») */
     pseudonymes: async t => {
       const l = []; let m; const re = new RegExp(NOM.source, 'gu'), sc = sansCourriel(t); while ((m = re.exec(sc))) l.push({ valeur: m[1] || m[2] || m[3], type: 'fichier' });
@@ -2772,7 +2941,15 @@
     /* le fil lumineux de « il agit » au bord de l'écran, pas autour de sa fenêtre (le propriétaire, 12/11/2026) */
     halo: oui => { B.halo(oui).catch(() => {}); },
     /* une vue : dans sa propre fenêtre, sans réseau (main.cjs), et non dans le volet de la page */
-    vue: v => { B.vue.ouvrir(v).catch(e => blue.dire('Je n\'ai pas pu ouvrir la vue : ' + propre(e) + '.')); return true; },
+    vue: v => {
+      const dire = e => blue.dire('Je n\'ai pas pu ouvrir la vue : ' + propre(e) + '.');
+      /* une vue faite ici (l'agenda, le carnet, la semaine) : rouverte, elle est refaite avec ce qui est vrai maintenant */
+      if (v && v.ref && /^(agenda|carnet|semaine)$/.test(v.ref.genre) && v.html !== VUE_FRAICHE) {
+        vueLocale(v.ref).then(x => B.vue.ouvrir({ titre: x.titre, html: x.html, ia: false })).catch(dire); return true;
+      }
+      VUE_FRAICHE = null;
+      B.vue.ouvrir(v).catch(dire); return true;
+    },
     aller: url => {
       if (String(url).startsWith('fichier:')) B.fichiers.ouvrir(JSON.parse(url.slice(8))).catch(() => {});
       /* « Rejoindre » : le titre et l'instant du rendez-vous ; le processus principal y retrouve le lien */

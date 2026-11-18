@@ -187,7 +187,7 @@ const action = (k, nom, entree) => ({ type: 'tool_use', id: 'toolu_' + k, name: 
    retirée, un brouillon et ses pièces jointes) ; il garde chaque demande. La page de connexion elle-même n'est pas
    jouée : l'essai tient le rôle du navigateur. */
 const MS_CLIENT = '11111111-2222-4333-8444-555555555555';
-const ms = { demandes: [], jetons: [], challenge: '', code: 'code-essai', n: 0, valide: '', renouv: '', evenements: [], crees: [], brouillons: [] };
+const ms = { demandes: [], jetons: [], challenge: '', code: 'code-essai', n: 0, valide: '', renouv: '', evenements: [], crees: [], brouillons: [], taches: [], occupe: {}, envois: [] };
 const fauxMicrosoft = http.createServer((rq, rs) => {
   const b = []; rq.on('data', c => b.push(c)); rq.on('end', () => {
     const corps = Buffer.concat(b).toString('utf8'), u = new URL(rq.url, 'http://localhost'), json = (code, o) => { rs.writeHead(code, { 'Content-Type': 'application/json' }); rs.end(JSON.stringify(o)); };
@@ -211,7 +211,33 @@ const fauxMicrosoft = http.createServer((rq, rs) => {
       if (rq.method === 'DELETE' && /^\/me\/events\/[^/]+$/.test(chemin)) { const id = decodeURIComponent(chemin.split('/').pop()), i = ms.crees.findIndex(x => x.id === id); if (i < 0) return json(404, { error: { code: 'ErrorItemNotFound' } }); ms.crees.splice(i, 1); rs.writeHead(204); return rs.end(); }
       if (rq.method === 'POST' && chemin === '/me/messages') { const id = 'msg-' + (ms.demandes.length); ms.brouillons.push({ id: id, message: o, pieces: [] }); return json(201, { id: id, isDraft: true, webLink: 'https://outlook.office365.com/owa/?ItemID=' + id }); }
       if (rq.method === 'POST' && /^\/me\/messages\/[^/]+\/attachments$/.test(chemin)) { const x = ms.brouillons.find(y => y.id === decodeURIComponent(chemin.split('/')[3])); if (!x) return json(404, { error: { code: 'ErrorItemNotFound' } }); x.pieces.push(o); return json(201, { id: 'piece-' + x.pieces.length }); }
+      /* une grande pièce jointe : la session de téléversement (son adresse porte son propre droit) */
+      if (rq.method === 'POST' && /^\/me\/messages\/[^/]+\/attachments\/createUploadSession$/.test(chemin)) {
+        const x = ms.brouillons.find(y => y.id === decodeURIComponent(chemin.split('/')[3])); if (!x) return json(404, { error: { code: 'ErrorItemNotFound' } });
+        const it = o && o.AttachmentItem || {}, jeton = 'session-' + ms.demandes.length; x.sessions = x.sessions || {}; x.sessions[jeton] = { name: it.name, size: it.size, morceaux: [] };
+        return json(201, { uploadUrl: 'http://' + rq.headers.host + '/upload/' + encodeURIComponent(x.id) + '/' + jeton + '?authtoken=essai', expirationDateTime: new Date(Date.now() + 36e5).toISOString() });
+      }
+      /* To Do : une liste, ses tâches */
+      if (rq.method === 'GET' && chemin === '/me/todo/lists') return json(200, { value: [{ id: 'liste-def', displayName: 'Tâches', wellknownListName: 'defaultList' }] });
+      if (rq.method === 'GET' && chemin === '/me/todo/lists/liste-def/tasks') return json(200, { value: ms.taches.filter(x => !/status ne 'completed'/.test(decodeURIComponent(u.search)) || x.status !== 'completed') });
+      if (rq.method === 'POST' && chemin === '/me/todo/lists/liste-def/tasks') { const g = Object.assign({ id: 'tache-' + ms.demandes.length, status: 'notStarted', importance: 'normal' }, o); ms.taches.push(g); return json(201, g); }
+      if (/^\/me\/todo\/lists\/liste-def\/tasks\/[^/]+$/.test(chemin)) {
+        const id = decodeURIComponent(chemin.split('/').pop()), i = ms.taches.findIndex(x => x.id === id); if (i < 0) return json(404, { error: { code: 'ErrorItemNotFound' } });
+        if (rq.method === 'PATCH') { Object.assign(ms.taches[i], o); return json(200, ms.taches[i]); }
+        if (rq.method === 'DELETE') { ms.taches.splice(i, 1); rs.writeHead(204); return rs.end(); }
+      }
+      /* les disponibilités : l'agenda de chacun ; une adresse inconnue rend une erreur */
+      if (rq.method === 'POST' && chemin === '/me/calendar/getSchedule') return json(200, { value: ((o && o.schedules) || []).map(a => /^inconnu@/.test(a) ? { scheduleId: a, error: { message: 'introuvable', responseCode: 'ErrorMailRecipientNotFound' } } : { scheduleId: a, availabilityView: '', scheduleItems: ms.occupe[a] || [] }) });
       return json(404, { error: { code: 'itemNotFound' } });
+    }
+    /* un morceau d'une grande pièce jointe : sans jeton (l'adresse porte son droit), avec sa plage */
+    if (rq.method === 'PUT' && u.pathname.startsWith('/upload/')) {
+      const [, , idB, jeton] = u.pathname.split('/'), x = ms.brouillons.find(y => y.id === decodeURIComponent(idB)), se = x && x.sessions && x.sessions[jeton];
+      const m = /^bytes (\d+)-(\d+)\/(\d+)$/.exec(rq.headers['content-range'] || ''), recu = Buffer.concat(b); ms.envois.push({ jeton: jeton, auth: rq.headers.authorization || '', plage: rq.headers['content-range'] || '', taille: recu.length });
+      if (!se || !m) return json(404, { error: { code: 'ErrorItemNotFound' } });
+      se.morceaux.push({ debut: +m[1], fin: +m[2] }); se.donnees = Buffer.concat([se.donnees || Buffer.alloc(0), recu]);
+      if (+m[2] + 1 === +m[3]) { x.pieces.push({ name: se.name, size: se.size, recu: se.donnees.length, morceaux: se.morceaux.length, empreinte: require('crypto').createHash('sha1').update(se.donnees).digest('hex') }); return json(201, {}); }
+      return json(200, { nextExpectedRanges: [(+m[2] + 1) + '-'] });
     }
     json(404, { error: 'introuvable' });
   });
@@ -355,6 +381,23 @@ while True:
       chk(cmd.quoi === 'lire' && cmd.args && cmd.args.max === 1000 && lu && lu.titre === 'Essai' && refusees.every(x => x !== 'acceptée') && (autre.recus[0] || {}).type === 'refus' && (retour.recus[0] || {}).type === 'bienvenue' && bon.ferme() && etatNv.relie && etatNv.appaire,
         'une commande va à l\'extension reliée et sa réponse revient ; une commande hors de la liste, une adresse javascript: ou avec identifiant, trop de champs, un sens inconnu sont refusés ici ; le jeton ne vaut que pour son extension, et la nouvelle connexion remplace l\'ancienne', { cmd, lu, refusees, autre: autre.recus, retour: retour.recus, etatNv });
     }
+  }
+  console.log('═══ L\'EXTENSION POUR FIREFOX AUSSI (dans Node seul)');
+  {
+    /* le propriétaire, 18/11/2026 : « l'extension du navigateur pour Firefox ». Le même code pour Chrome, Edge et Firefox :
+       le manifeste donne le service worker (Chrome, Edge) et la page d'événements (Firefox), l'identifiant de Firefox, sa
+       version minimale et ce qu'elle collecte (rien) ; le code n'appelle que des API que Firefox a aussi ; l'accès aux
+       pages, que Firefox peut ne pas avoir accordé, se demande d'un clic dans sa fenêtre et se vérifie avant de lire.
+       Aucun Firefox ici pour l'essayer vraiment : le vrai Chromium plus bas charge le même manifeste. */
+    const dN = path.join(__dirname, '..', 'navigateur'), lireN = n => { try { return fs.readFileSync(path.join(dN, n), 'utf8'); } catch (e) { return ''; } };
+    let mf = {}; try { mf = JSON.parse(lireN('manifest.json')); } catch (e) { }
+    const fond = lireN('fond.js'), app2 = lireN('appairage.js'), htm = lireN('appairage.html'), g = (mf.browser_specific_settings || {}).gecko || {};
+    const apis = [...new Set((fond + app2).match(/chrome\.[a-zA-Z]+(?:\.[a-zA-Z]+)?/g) || [])].sort();
+    const PERMISES = ['chrome.alarms.create', 'chrome.alarms.onAlarm', 'chrome.permissions', 'chrome.permissions.contains', 'chrome.permissions.request', 'chrome.runtime.getManifest', 'chrome.runtime.onInstalled', 'chrome.runtime.onMessage', 'chrome.runtime.onStartup', 'chrome.runtime.sendMessage', 'chrome.scripting.executeScript', 'chrome.storage.local', 'chrome.tabs.create', 'chrome.tabs.goBack', 'chrome.tabs.goForward', 'chrome.tabs.query', 'chrome.tabs.reload', 'chrome.tabs.update'];
+    chk(mf.manifest_version === 3 && mf.background && mf.background.service_worker === 'fond.js' && JSON.stringify(mf.background.scripts) === '["fond.js"]' && +mf.minimum_chrome_version >= 121
+      && /^[a-z0-9._-]+@[a-z0-9._-]+$/.test(g.id || '') && parseFloat(g.strict_min_version) >= 128 && JSON.stringify((g.data_collection_permissions || {}).required) === '["none"]'
+      && apis.every(a => PERMISES.includes(a)) && /chrome\.permissions\.contains\(\{ origins: \['<all_urls>'\] \}\)/.test(fond) && /addEventListener\('click', \(\) => \{ chrome\.permissions\.request\(TOUT\)/.test(app2) && /id="permettre"/.test(htm),
+      'l\'extension se charge aussi dans Firefox (128 et plus) : le manifeste donne le service worker et la page d\'événements, l\'identifiant de Firefox et ce qu\'elle collecte (rien) ; son code n\'appelle que des API que Firefox a aussi ; l\'accès aux pages se demande d\'un clic s\'il manque, et se vérifie avant de lire une page', { mf, apis: apis.filter(a => !PERMISES.includes(a)) });
   }
   console.log('═══ LES MOTS DU TEMPS D\'UN RAPPEL (dans Node seul)');
   {
@@ -1031,7 +1074,7 @@ while True:
       chk(!!R && R.client === MS_CLIENT && R.locataire === 'exemple.onmicrosoft.com' && M.reglage({ client: MS_CLIENT }).locataire === 'organizations' && refus.every(x => x === null)
         && u.origin + u.pathname === 'https://login.microsoftonline.com/exemple.onmicrosoft.com/oauth2/v2.0/authorize' && q.get('client_id') === MS_CLIENT && q.get('response_type') === 'code' && q.get('redirect_uri') === 'http://localhost:4321' && q.get('code_challenge_method') === 'S256'
         && q.get('code_challenge') === require('crypto').createHash('sha256').update(p.verifier).digest('base64url') && p.verifier.length >= 43 && q.get('state') === 'etat'
-        && q.get('scope') === 'offline_access User.Read Calendars.ReadWrite Mail.ReadWrite' && !/Mail\.Send/.test(u.href),
+        && q.get('scope') === 'offline_access User.Read Calendars.ReadWrite Mail.ReadWrite Tasks.ReadWrite' && !/Mail\.Send/.test(u.href),
         'Microsoft 365, le réglage et la page de connexion : un identifiant d\'application et un locataire bien formés, sinon rien ; l\'adresse de Microsoft, le code d\'autorisation avec PKCE (l\'empreinte du secret, S256), le retour sur le poste, et seulement ce que Blue demande (le calendrier, les brouillons : jamais le droit d\'envoyer)',
         { R, refus, adresse: u.href.slice(0, 200), portee: q.get('scope') });
       /* ce que Graph rend : un rendez-vous (en UTC), un jour entier (une date, minuit sur le poste), un annulé ; le lien
@@ -2691,19 +2734,56 @@ while True:
         'connecté, « planifie une réunion Teams … » : la même carte, rien avant « Créer » ; puis la réunion est créée dans le calendrier (en ligne, en UTC, son invité), et se voit dans Outlook ; « Annuler » la retire ; le processus principal ne retire et n\'ouvre que ce qu\'il vient de créer',
         { carteR, rienAvant, faite, cp, idCree, ouvertO, boutonA, annulee, restent: ms.crees.length, sup: sup.chemin, forge });
       /* un courriel : le brouillon se pose dans la boîte, pièce jointe comprise, et s'ouvre ; jamais envoyé. Le jeton
-         d'accès, refusé entre-temps, est renouvelé sans rien demander. Une pièce de plus de 3 Mo : sur le poste. */
-      fs.writeFileSync(path.join(docs, 'rapport-ms.txt'), 'Le rapport du mois.\n'); fs.writeFileSync(path.join(docs, 'gros-ms.pdf'), Buffer.alloc(3200000, 0x20));
+         d'accès, refusé entre-temps, est renouvelé sans rien demander. Une pièce de plus de 3 Mo (18/11/2026) : par une
+         session de téléversement, en morceaux, sans le jeton de Blue (l'adresse de la session porte son droit). */
+      const grosMs = Buffer.alloc(7000000); for (let i = 0; i < grosMs.length; i++) grosMs[i] = i % 251;
+      fs.writeFileSync(path.join(docs, 'rapport-ms.txt'), 'Le rapport du mois.\n'); fs.writeFileSync(path.join(docs, 'gros-ms.pdf'), grosMs);
       ms.valide = 'périmé'; const nJ = ms.jetons.length;
       const carteM = await dire('Envoie un mail à paul@exemple.fr avec rapport-ms.txt en pièce jointe : objet Rapport, message Bonjour Paul, voici le rapport'), avantM = ms.brouillons.length;
       await confirmer(); const pose = await lireFin(/Le brouillon est dans votre boîte Outlook/);
       const br = ms.brouillons[0] || { message: {}, pieces: [] }, ouvertB = (await ouverts()).pop(), renouveles = ms.jetons.slice(nJ).map(x => x.grant_type).join();
-      await dire('Envoie gros-ms.pdf à paul@exemple.fr'); await confirmer(); const lourd = await lireFin(/trop lourde/), dernierC = await app.evaluate(() => (global.blueEtat.courriels || []).slice(-1)[0] || {});
+      ms.envois.length = 0;
+      await dire('Envoie gros-ms.pdf à paul@exemple.fr'); await confirmer(); await repFinie(/Le brouillon est dans votre boîte Outlook/, 20000);
+      const lourd = await page.evaluate(() => ([...document.querySelectorAll('#blueIle .blue-rep')].pop() || {}).textContent || ''), dernierC = await app.evaluate(() => (global.blueEtat.courriels || []).slice(-1)[0] || {});
+      const grosB = ms.brouillons[1] || { pieces: [] }, grosP = grosB.pieces[0] || {}, sessionP = ms.demandes.find(x => /createUploadSession$/.test(x.chemin)) || { corps: {} };
       chk(/Je pose ce message dans vos brouillons Outlook/.test(carteM) && avantM === 0 && /Le brouillon est dans votre boîte Outlook, et il s'ouvre : relisez-le, puis envoyez-le\./.test(pose)
         && br.message.subject === 'Rapport' && !!br.message.body && br.message.body.contentType === 'text' && /Bonjour Paul, voici le rapport/.test(br.message.body.content || '') && JSON.stringify(br.message.toRecipients) === JSON.stringify([{ emailAddress: { address: 'paul@exemple.fr' } }])
         && br.pieces.length === 1 && br.pieces[0].name === 'rapport-ms.txt' && Buffer.from(br.pieces[0].contentBytes || '', 'base64').toString() === 'Le rapport du mois.\n' && ouvertB === 'https://outlook.office365.com/owa/?ItemID=' + br.id
-        && renouveles === 'refresh_token' && !ms.demandes.some(x => /send/i.test(x.chemin)) && /trop lourde pour passer par Microsoft d'un coup/.test(lourd) && dernierC.ou === 'fichier' && ms.brouillons.length === 1 && recus.length === avantIA,
-        'connecté, un courriel : après la carte, le brouillon se pose dans la boîte Outlook avec sa pièce jointe et s\'ouvre ; rien n\'est envoyé ; un jeton d\'accès refusé est renouvelé sans rien demander ; une pièce de plus de 3 Mo fait préparer le message sur le poste',
-        { carteM, avantM, pose, message: br.message, pieces: br.pieces.map(x => x.name), ouvertB, renouveles, lourd, dernierC: dernierC.ou, brouillons: ms.brouillons.length });
+        && renouveles === 'refresh_token' && !ms.demandes.some(x => /send/i.test(x.chemin)) && /Le brouillon est dans votre boîte Outlook/.test(lourd) && dernierC.ou === 'microsoft' && ms.brouillons.length === 2
+        && grosP.name === 'gros-ms.pdf' && grosP.recu === 7000000 && grosP.morceaux === 3 && grosP.empreinte === require('crypto').createHash('sha1').update(grosMs).digest('hex') && JSON.stringify(sessionP.corps) === JSON.stringify({ AttachmentItem: { attachmentType: 'file', name: 'gros-ms.pdf', size: 7000000 } })
+        && ms.envois.length === 3 && ms.envois.every(x => x.auth === '') && ms.envois[0].plage === 'bytes 0-3276799/7000000' && ms.envois[2].plage === 'bytes 6553600-6999999/7000000' && recus.length === avantIA,
+        'connecté, un courriel : après la carte, le brouillon se pose dans la boîte Outlook avec sa pièce jointe et s\'ouvre ; rien n\'est envoyé ; un jeton d\'accès refusé est renouvelé sans rien demander ; une pièce de plus de 3 Mo passe par une session de téléversement, en trois morceaux, sans le jeton de Blue, et arrive entière',
+        { carteM, avantM, pose, message: br.message, pieces: br.pieces.map(x => x.name), ouvertB, renouveles, lourd, dernierC: dernierC.ou, brouillons: ms.brouillons.length, grosP, session: sessionP.corps, envois: ms.envois });
+      /* To Do (18/11/2026) : « mes tâches », « ajoute à mes tâches : … » (une carte ; « Annuler » la retire), « marque la
+         tâche « … » comme faite » (une carte) ; le processus principal ne coche que ce qu'il a montré */
+      const dmT = new Date(); dmT.setDate(dmT.getDate() + 1); const jourT = dmT.getFullYear() + '-' + String(dmT.getMonth() + 1).padStart(2, '0') + '-' + String(dmT.getDate()).padStart(2, '0');
+      ms.taches = [{ id: 'tache-a', title: 'Relire le contrat', status: 'notStarted', importance: 'high', dueDateTime: { dateTime: jourT + 'T00:00:00.0000000', timeZone: 'UTC' } }, { id: 'tache-b', title: 'Commander des cartouches', status: 'notStarted', importance: 'normal' }, { id: 'tache-c', title: 'Déjà faite', status: 'completed' }];
+      const mesT = await dire('Mes tâches'), gestesT = await page.evaluate(() => [...document.querySelectorAll('#blueIle .blue-rep')].pop().querySelectorAll('[data-demander]').length);
+      const avantAj = ms.taches.length, carteAj = await dire('Ajoute à mes tâches : appeler le notaire demain'), rienAj = ms.taches.length === avantAj;
+      const finAj = await confirmer(), creeT = ms.taches.find(x => x.title === 'Appeler le notaire') || {};
+      const annAj = await cliquerAnnuler(); await lireFin(/Annulé : /);
+      const carteF = await dire('Marque la tâche « Relire le contrat » comme faite'); const finF = await confirmer();
+      const forgeT = await page.evaluate(async () => { const essai = async g => { try { await g(); return 'accepté'; } catch (e) { return 'refusé'; } }; return [await essai(() => window.bureau.taches.terminer('tache-zz')), await essai(() => window.bureau.taches.retirer('tache-b'))]; });
+      chk(/Vos tâches :[^]*Relire le contrat, pour demain \(importante\)[^]*Commander des cartouches/.test(mesT) && !/Déjà faite/.test(mesT) && gestesT === 2
+        && /J'ajoute cette tâche à To Do \?/.test(carteAj) && /pour /.test(carteAj) && rienAj && /C'est fait : « Appeler le notaire » est dans vos tâches \(Tâches\)\./.test(finAj) && !!creeT.dueDateTime && creeT.dueDateTime.dateTime === jourT + 'T00:00:00'
+        && !!annAj && !ms.taches.some(x => x.title === 'Appeler le notaire')
+        && /Je coche cette tâche comme faite dans To Do \?/.test(carteF) && /C'est fait : « Relire le contrat » est cochée\./.test(finF) && (ms.taches.find(x => x.id === 'tache-a') || {}).status === 'completed' && forgeT.every(x => x === 'refusé') && recus.length === avantIA,
+        'connecté, To Do : « mes tâches » lit les tâches en cours (l\'échéance, l\'importance, « Fait » au bout de chaque ligne) ; « ajoute à mes tâches : … demain » montre une carte, puis la crée avec son échéance, et « Annuler » la retire ; « marque la tâche « … » comme faite » la coche après sa carte ; le processus principal refuse une tâche qu\'il n\'a pas montrée ou pas créée ; rien ne part vers l\'IA',
+        { mesT, gestesT, carteAj, rienAj, finAj, creeT, annAj, carteF, finF, taches: ms.taches.map(x => [x.title, x.status]), forgeT });
+      /* les disponibilités : un jour de semaine à venir ; Paul est pris de 9 h à 11 h ; une adresse inconnue est dite */
+      const jD = new Date(); jD.setDate(jD.getDate() + 1); while (jD.getDay() === 0 || jD.getDay() === 6) jD.setDate(jD.getDate() + 1);
+      const isoD = h => { const d = new Date(jD); d.setHours(h, 0, 0, 0); return d.toISOString().slice(0, 19) + '.0000000'; }, jourDit = String(jD.getDate()).padStart(2, '0') + '/' + String(jD.getMonth() + 1).padStart(2, '0');
+      ms.occupe = { 'paul@exemple.fr': [{ status: 'busy', start: { dateTime: isoD(9), timeZone: 'UTC' }, end: { dateTime: isoD(11), timeZone: 'UTC' } }] };
+      const nD = ms.demandes.length, dispo = await dire('Quand paul@exemple.fr et zoe@exemple.fr sont-ils libres le ' + jourDit + ' ?');
+      const gs = ms.demandes.slice(nD).find(x => x.chemin === '/me/calendar/getSchedule') || { corps: {} }, gestesD = await page.evaluate(() => [...[...document.querySelectorAll('#blueIle .blue-rep')].pop().querySelectorAll('[data-demander]')].map(x => x.dataset.demander));
+      const dispo2 = await dire('Trouve un créneau de 30 minutes avec paul@exemple.fr et inconnu@exemple.fr le ' + jourDit);
+      chk(/Les créneaux de 1 h où vous et paul@exemple\.fr et zoe@exemple\.fr êtes libres :[^]*de 11:00 à 12:00[^]*de 12:00 à 13:00/.test(dispo) && !/de 09:00|de 10:00/.test(dispo)
+        && JSON.stringify((gs.corps || {}).schedules) === JSON.stringify(['awa.koffi@exemple.fr', 'paul@exemple.fr', 'zoe@exemple.fr']) && gs.prefer === 'outlook.timezone="UTC"' && (gs.corps || {}).availabilityViewInterval === 30
+        && gestesD.length === 2 && gestesD[0] === 'Planifie une réunion Teams le ' + jourDit + ' à 11h avec paul@exemple.fr, zoe@exemple.fr'
+        && /Les créneaux de 30 min où vous et paul@exemple\.fr et inconnu@exemple\.fr êtes libres :[^]*de 11:00 à 11:30/.test(dispo2) && /Je n'ai pas pu lire l'agenda de inconnu@exemple\.fr/.test(dispo2) && recus.length === avantIA,
+        'connecté, les disponibilités : « quand … sont-ils libres le … ? » demande à Microsoft les agendas (la personne comprise, en UTC) et propose les créneaux où tous sont libres, aux heures de bureau, chacun avec « Planifier » ; une durée se dit (30 minutes) ; une adresse que Microsoft ne connaît pas est dite, pas comptée ; rien ne part vers l\'IA',
+        { dispo, schedules: (gs.corps || {}).schedules, prefer: gs.prefer, gestesD, dispo2 });
+      ms.taches = []; ms.occupe = {};
       /* se déconnecter : l'accès gardé est oublié ; une réunion se prépare de nouveau dans Teams */
       const carteD = await dire('Déconnecte-moi de Microsoft 365'); await confirmer(); const ditD = await lireFin(/je ne suis plus connecté à Microsoft 365/), e2 = await etatMS(), nG = ms.demandes.length;
       const carteT = await dire('Planifie une réunion Teams demain à 11h avec paul@exemple.fr sur les congés');
@@ -3179,6 +3259,56 @@ while True:
         'rien ne sort d\'une vue (ni requête, ni image, ni navigation : le serveur qui l\'attend ne reçoit rien) ; son geste la rouvre, ses lignes relues sur le poste ; une vue que l\'IA dessine dans la discussion s\'ouvre dans sa fenêtre, sans données', { fuitesV, nV1, r, dansS });
       for (const w of app.windows()) { const t = await w.title().catch(() => ''); if (/^Blue · /.test(t)) await w.close().catch(() => {}); }
       try { fs.unlinkSync(f('vues-ventes.csv')); } catch (e) { }
+    }
+
+    console.log('═══ DES VUES FAITES SUR LE POSTE (L\'AGENDA, LE CARNET, LA SEMAINE), ET UNE VUE ENREGISTRÉE');
+    {
+      /* le propriétaire, 18/11/2026 : « des vues de l'agenda, du carnet de bord ou du point de la semaine, et enregistrer
+         une vue en fichier ». L'agenda (un .ics du dossier permis) et le carnet de bord : Blue en fait une vue ici, sans IA
+         (rien ne part), chaque valeur échappée ; « Ouvrir la vue » la refait avec ce qui est vrai à ce moment-là ;
+         « enregistre la vue en PDF », puis en HTML : une carte, le fichier dans le premier dossier permis, « Annuler » le
+         met à la corbeille ; le processus principal n'enregistre qu'une vue ouverte, en PDF ou en HTML */
+      const avantV = recus.length, avantC = claude.requetes.length, vuesL = () => app.evaluate(() => (global.blueEtat.vues || []).slice());
+      const lireL = (id, code) => app.evaluate((e, a) => global.blueEtat.lireVue ? global.blueEtat.lireVue(a.id, a.code) : null, { id: id, code: code }).catch(x => ({ erreur: x.message }));
+      const auj = new Date(), jj = auj.getFullYear() + String(auj.getMonth() + 1).padStart(2, '0') + String(auj.getDate()).padStart(2, '0');
+      const ics = plus => 'BEGIN:VCALENDAR\r\nVERSION:2.0\r\nPRODID:-//Essai//FR\r\nBEGIN:VEVENT\r\nUID:vue-1@essai\r\nDTSTAMP:20261118T000000Z\r\nDTSTART:' + jj + 'T100000\r\nDTEND:' + jj + 'T110000\r\nSUMMARY:Revue des vues <b>\r\nLOCATION:Salle Est\r\nEND:VEVENT\r\n'
+        + (plus ? 'BEGIN:VEVENT\r\nUID:vue-2@essai\r\nDTSTAMP:20261118T000000Z\r\nDTSTART:' + jj + 'T140000\r\nDTEND:' + jj + 'T150000\r\nSUMMARY:Ajoutée après\r\nEND:VEVENT\r\n' : '') + 'END:VCALENDAR\r\n';
+      fs.writeFileSync(f('vues-agenda.ics'), ics(false));
+      const nL0 = (await vuesL()).length;
+      const repA = await dire('Fais une vue de mon agenda de la semaine');
+      await attendre(1200);
+      const vA = (await vuesL())[nL0] || {}, dansA = vA.id ? await lireL(vA.id, '({ t: document.body.innerText, b: !!document.querySelector(".bv-evt b"), s: document.querySelectorAll("script").length, csp: !!document.querySelector("meta[http-equiv=Content-Security-Policy]") })') : null;
+      await dire('Je commence le dossier Essai des vues'); await attendre(300); await dire('J\'arrête');
+      const repC = await dire('Fais une vue de mon carnet de bord'); await attendre(1200);
+      const vC = (await vuesL())[nL0 + 1] || {}, dansC = vC.id ? await lireL(vC.id, 'document.body.innerText') : null;
+      chk(/^Voici la vue : Agenda : Du \S+ \d+ \S+ au \S+ \d+ \S+\. Elle est faite ici, sans IA : rien n'est parti\./.test(repA) && /^Agenda : /.test(vA.titre || '') && vA.ia === false
+        && !!dansA && /Revue des vues <b>/.test(dansA.t) && /Salle Est/.test(dansA.t) && /10:00 à 11:00/.test(dansA.t) && dansA.b === false && dansA.s === 0 && dansA.csp
+        && /^Voici la vue : Carnet de bord : /.test(repC) && typeof dansC === 'string' && /Essai des vues/.test(dansC) && /Par dossier/.test(dansC) && recus.length === avantV && claude.requetes.length === avantC,
+        'une vue de l\'agenda de la semaine et une du carnet de bord : faites sur le poste, sans IA (rien ne part), chaque valeur échappée (un titre qui contient du HTML reste du texte), sans script, dans la fenêtre des vues',
+        { repA, vA, dansA: dansA && { t: String(dansA.t || '').slice(0, 300), b: dansA.b, s: dansA.s, csp: dansA.csp }, repC, dansC: String(dansC || '').slice(0, 200) });
+      /* « Ouvrir la vue » la refait : l'agenda a changé entre-temps */
+      await attendre(1100); fs.writeFileSync(f('vues-agenda.ics'), ics(true));
+      await page.evaluate(() => { const r = [...document.querySelectorAll('#blueIle .blue-rep')].filter(x => /^Voici la vue : Agenda/.test(x.textContent)).pop(); const b = r && r.querySelector('[data-vue]'); if (b) b.click(); });
+      await attendre(1500);
+      const vR = (await vuesL())[nL0 + 2] || {}, dansR = vR.id ? await lireL(vR.id, 'document.body.innerText') : null;
+      /* l'enregistrer : en PDF, puis en HTML ; « Annuler » met le fichier à la corbeille */
+      const pdfs = () => fs.readdirSync(docs).filter(n => /^Agenda .*\.(pdf|html)$/.test(n));
+      const carteP = await dire('Enregistre la vue en PDF'), rienP = pdfs().length === 0;
+      const finP = await confirmer(), nomP = pdfs().find(n => /\.pdf$/.test(n)) || '', debutP = nomP ? fs.readFileSync(path.join(docs, nomP)).slice(0, 5).toString() : '';
+      const annP = await cliquerAnnuler(); await attendre(500); const resteP = !!nomP && fs.existsSync(path.join(docs, nomP));
+      await dire('Enregistre cette vue en HTML'); const finH = await confirmer(), nomH = pdfs().find(n => /\.html$/.test(n)) || '', html = nomH ? fs.readFileSync(path.join(docs, nomH), 'utf8') : '';
+      const forgeV = await page.evaluate(async id => { const essai = async g => { try { await g(); return 'accepté'; } catch (e) { return 'refusé'; } }; return [await essai(() => window.bureau.vue.enregistrer(987654, 'pdf')), await essai(() => window.bureau.vue.enregistrer(id, 'exe'))]; }, vR.id || 0);
+      chk(typeof dansR === 'string' && /Ajoutée après/.test(dansR) && /J'enregistre la vue « Agenda : [^»]+ » en PDF, dans Documents \?/.test(carteP) && rienP && /C'est fait : « Agenda Du [^»]+\.pdf » est dans Documents\./.test(finP) && debutP === '%PDF-'
+        && !!annP && !resteP && /\.html » est dans Documents\./.test(finH) && /<meta http-equiv="Content-Security-Policy" content="default-src 'none'/.test(html) && /Ajoutée après/.test(html) && !/<script/i.test(html)
+        && forgeV.every(x => x === 'refusé') && recus.length === avantV && claude.requetes.length === avantC,
+        '« Ouvrir la vue » refait la vue avec l\'agenda d\'aujourd\'hui ; « enregistre la vue en PDF » : une carte, rien avant ; puis un PDF dans le premier dossier permis, que « Annuler » met à la corbeille ; en HTML, la page garde sa règle qui l\'empêche de rien envoyer ; le processus principal refuse une vue fermée ou un autre format ; rien ne part',
+        { dansR: String(dansR || '').slice(0, 200), carteP, rienP, finP, nomP, debutP, annP, resteP, finH, html: html.slice(0, 160), forgeV });
+      /* toutes les fenêtres de vue, fermées par le processus principal (Playwright perd celles dont la page a tenté de partir) */
+      await app.evaluate(({ BrowserWindow }) => BrowserWindow.getAllWindows().filter(w => /^Blue · /.test(w.getTitle())).forEach(w => w.close())).catch(() => {});
+      await attendre(800);
+      const aucune = await dire('Enregistre la vue en PDF');
+      chk(/Aucune vue n'est ouverte/.test(aucune), 'sans vue ouverte, « enregistre la vue » le dit, sans carte', { aucune });
+      try { fs.unlinkSync(f('vues-agenda.ics')); if (nomH) fs.unlinkSync(path.join(docs, nomH)); } catch (e) { }
     }
 
     console.log('═══ LES DOSSIERS PERMIS CHOISIS DEPUIS BLUE, ET L\'ACCUEIL DU PREMIER LANCEMENT');

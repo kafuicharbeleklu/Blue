@@ -29,8 +29,9 @@ const crypto = require('crypto');
 const GUID = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/;
 const ADRESSE = /^[A-Za-z0-9._%+\-]+@[A-Za-z0-9\-]+(?:\.[A-Za-z0-9\-]+)*\.[A-Za-z]{2,}$/;
 const BASES = { login: 'https://login.microsoftonline.com', graph: 'https://graph.microsoft.com' };
-/* ce que Blue demande : le profil, le calendrier (lire, créer une réunion), les brouillons de courriel ; rien d'autre */
-const DROITS = ['offline_access', 'User.Read', 'Calendars.ReadWrite', 'Mail.ReadWrite'];
+/* ce que Blue demande : le profil, le calendrier (lire, créer une réunion, les disponibilités des invités), les
+   brouillons de courriel, les tâches de To Do ; rien d'autre (jamais Mail.Send) */
+const DROITS = ['offline_access', 'User.Read', 'Calendars.ReadWrite', 'Mail.ReadWrite', 'Tasks.ReadWrite'];
 const ATTENTE_CONNEXION = 5 * 60000;
 
 /* le réglage de blue.json : l'identifiant de l'application (un GUID), le locataire (un GUID, un domaine, ou
@@ -209,8 +210,72 @@ function corpsReunion(r) {
 const corpsBrouillon = m => ({ subject: m.objet || '', body: { contentType: 'text', content: m.corps || '' }, toRecipients: (m.a || []).map(a => ({ emailAddress: { address: a } })) });
 const corpsPiece = (nom, type, donnees) => ({ '@odata.type': '#microsoft.graph.fileAttachment', name: nom, contentType: type || 'application/octet-stream', contentBytes: donnees.toString('base64') });
 const PIECE_MAX = 3e6;
+/* une pièce jointe de plus de 3 Mo : une session de téléversement (Graph la crée sur le brouillon), puis le fichier par
+   morceaux de 3 200 Kio (un multiple de 320 Kio, sous les 4 Mo par envoi). L'adresse de la session porte son propre
+   droit : Blue n'y envoie jamais son jeton, et seulement si `permise(url)` l'accepte (Outlook, chez Microsoft) */
+const MORCEAU = 320 * 1024 * 10;
+const corpsSession = (nom, taille) => ({ AttachmentItem: { attachmentType: 'file', name: nom, size: taille } });
+const HOTES_SESSION = /^(?:outlook\.office\.com|outlook\.office365\.com|graph\.microsoft\.com)$/;
+const sessionPermise = u => { try { const x = new URL(String(u || '')); return x.protocol === 'https:' && !x.username && !x.password && HOTES_SESSION.test(x.hostname.toLowerCase()); } catch (e) { return false; } };
+async function televerser(url, donnees, o) {
+  o = o || {};
+  if (!(o.permise || sessionPermise)(url)) throw new Error('Microsoft a donné une adresse de téléversement inattendue ; rien n\'est envoyé');
+  for (let debut = 0; debut < donnees.length; debut += MORCEAU) {
+    const fin = Math.min(donnees.length, debut + MORCEAU) - 1;
+    const r = await requete(url, { methode: 'PUT', delai: o.delai || 120000, signal: o.signal, corps: donnees.subarray(debut, fin + 1), entetes: { 'Content-Type': 'application/octet-stream', 'Content-Range': 'bytes ' + debut + '-' + fin + '/' + donnees.length } });
+    if (r.statut === 201 || (fin + 1 === donnees.length && r.statut >= 200 && r.statut < 300)) return true;
+    if (!(r.statut >= 200 && r.statut < 300)) throw erreurGraph(r.statut, r.json);
+  }
+  return true;
+}
+
+/* ---- To Do : les tâches ---- */
+const deux = n => String(n).padStart(2, '0');
+/* une échéance est un jour : son jour local, écrit comme Graph l'attend */
+const jourTache = ms => { const d = new Date(ms); return d.getFullYear() + '-' + deux(d.getMonth() + 1) + '-' + deux(d.getDate()) + 'T00:00:00'; };
+function corpsTache(t) {
+  const o = { title: String(t.titre).slice(0, 255) };
+  if (isFinite(t.echeance) && t.echeance) o.dueDateTime = { dateTime: jourTache(t.echeance), timeZone: 'UTC' };
+  if (isFinite(t.rappel) && t.rappel) { o.isReminderOn = true; o.reminderDateTime = { dateTime: isoUTC(t.rappel), timeZone: 'UTC' }; }
+  return o;
+}
+/* une tâche de Graph, pour la page : son titre, son échéance (le jour local), son importance ; ni son corps ni ses pièces */
+function tacheDe(g, liste) {
+  if (!g || typeof g !== 'object' || typeof g.id !== 'string' || !g.id || g.status === 'completed') return null;
+  const m = g.dueDateTime && /^(\d{4})-(\d\d)-(\d\d)/.exec(String(g.dueDateTime.dateTime || ''));
+  return { id: g.id.slice(0, 300), titre: String(g.title || '').replace(/\s+/g, ' ').trim().slice(0, 255) || '(sans titre)', echeance: m ? new Date(+m[1], +m[2] - 1, +m[3]).getTime() : null,
+    importante: g.importance === 'high', liste: String(liste && liste.displayName || '').slice(0, 120) };
+}
+
+/* ---- les disponibilités des invités (getSchedule) ---- */
+const corpsDisponibilites = (adresses, de, a) => ({ schedules: adresses, startTime: { dateTime: isoUTC(de), timeZone: 'UTC' }, endTime: { dateTime: isoUTC(a), timeZone: 'UTC' }, availabilityViewInterval: 30 });
+/* les créneaux où tous sont libres : en semaine, aux heures de bureau (9 h à 18 h, l'heure du poste), par pas de 30
+   minutes, d'au moins `duree` ; occupé, provisoire ou absent compte pour pris ; deux par jour, six en tout au plus */
+function creneaux(rep, o) {
+  o = o || {};
+  const pris = [], erreurs = [], duree = o.duree || 36e5, debutJour = o.debutJour == null ? 9 : o.debutJour, finJour = o.finJour == null ? 18 : o.finJour;
+  for (const s of (rep && Array.isArray(rep.value) ? rep.value : [])) {
+    if (!s || s.error) { erreurs.push(String(s && s.scheduleId || '')); continue; }
+    for (const x of (Array.isArray(s.scheduleItems) ? s.scheduleItems : [])) {
+      if (!/^(busy|tentative|oof)$/i.test(String(x && x.status || ''))) continue;
+      const d = instantUTC(x.start), f = instantUTC(x.end); if (isFinite(d) && isFinite(f) && f > d) pris.push([d, f]);
+    }
+  }
+  const pas = 30 * 6e4, l = [], parJour = new Map();
+  let t = Math.ceil(Math.max(o.de, (o.maintenant || Date.now()) + 15 * 6e4) / pas) * pas;
+  for (; t + duree <= o.a && l.length < (o.max || 6); t += pas) {
+    const d = new Date(t), j = new Date(d.getFullYear(), d.getMonth(), d.getDate()).getTime();
+    if (d.getDay() === 0 || d.getDay() === 6) continue;
+    if (t < j + debutJour * 36e5 || t + duree > j + finJour * 36e5) continue;
+    if ((parJour.get(j) || 0) >= 2) continue;
+    if (pris.some(([a, b]) => a < t + duree && b > t)) continue;
+    l.push({ debut: t, fin: t + duree }); parJour.set(j, (parJour.get(j) || 0) + 1);
+    t += duree - pas;
+  }
+  return { creneaux: l, erreurs: erreurs.filter(Boolean) };
+}
 /* une adresse que Blue ouvre pour montrer un élément créé : https, chez Microsoft seulement */
 const HOTES_MICROSOFT = /^(?:outlook\.office\.com|outlook\.office365\.com|outlook\.live\.com|outlook\.cloud\.microsoft|teams\.microsoft\.com|teams\.live\.com|teams\.cloud\.microsoft)$/;
 function lienMicrosoft(u) { try { const x = new URL(String(u || '')); return x.protocol === 'https:' && !x.username && !x.password && !x.port && HOTES_MICROSOFT.test(x.hostname.toLowerCase()) ? x.href : ''; } catch (e) { return ''; } }
 
-module.exports = { reglage, pkce, adresseConnexion, compte, evenementDe, cheminCalendrier, corpsReunion, corpsBrouillon, corpsPiece, lienMicrosoft, requete, DROITS, PIECE_MAX, BASES };
+module.exports = { reglage, pkce, adresseConnexion, compte, evenementDe, cheminCalendrier, corpsReunion, corpsBrouillon, corpsPiece, corpsSession, televerser, sessionPermise, corpsTache, tacheDe, corpsDisponibilites, creneaux, lienMicrosoft, requete, DROITS, PIECE_MAX, MORCEAU, ADRESSE, BASES };

@@ -13,4 +13,8 @@ $('relier').addEventListener('click', () => {
 });
 $('oublier').addEventListener('click', () => chrome.runtime.sendMessage({ type: 'oublier' }).then(voir));
 chrome.runtime.onMessage.addListener(m => { if (m && m.type === 'etat') { if (m.relie) { dire('Relié à Blue.', true); $('code').value = ''; } else dire(m.raison || 'Blue a refusé ce code.', false); } });
-voir();
+/* Firefox peut installer l'extension sans l'accès aux pages : il se demande ici, d'un clic (la personne l'accorde) */
+const TOUT = { origins: ['<all_urls>'] };
+const acces = () => (chrome.permissions && chrome.permissions.contains ? chrome.permissions.contains(TOUT) : Promise.resolve(true)).then(oui => { $('acces').hidden = !!oui; }).catch(() => {});
+$('permettre').addEventListener('click', () => { chrome.permissions.request(TOUT).then(oui => { $('acces').hidden = !!oui; if (oui) voir(); }).catch(() => {}); });
+voir(); acces();

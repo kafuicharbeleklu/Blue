@@ -79,7 +79,7 @@ if (process.platform === 'linux') app.commandLine.appendSwitch('enable-transpare
    La page et le halo n'ouvrent plus de file:// : la politique de sécurité
    d'une page de file:// devait admettre file:, donc n'importe quel fichier du
    disque comme script. blue://bureau ne sert qu'une liste fermée : page.html,
-   page.js, quand.js, reunion.js, page.css, halo.html, blue.js, blue.css et les images de
+   page.js, quand.js, reunion.js, vues.js, page.css, halo.html, blue.js, blue.css et les images de
    Blue ; tout
    le reste répond 404. Les chemins relatifs de la page (« ../src/blue.js »)
    y restent valables. Le fusible GrantFileProtocolExtraPrivileges reste
@@ -92,7 +92,7 @@ function servi(url) {
   let u; try { u = new URL(url); } catch (e) { return null; }
   if (u.protocol !== 'blue:' || u.host !== 'bureau') return null;
   const p = u.pathname, im = /^\/assets\/([A-Za-z0-9-]+\.png)$/.exec(p);
-  if (['/page.html', '/page.js', '/quand.js', '/reunion.js', '/page.css', '/halo.html'].includes(p)) return path.join(__dirname, p.slice(1));
+  if (['/page.html', '/page.js', '/quand.js', '/reunion.js', '/vues.js', '/page.css', '/halo.html'].includes(p)) return path.join(__dirname, p.slice(1));
   if (p === '/src/blue.js' || p === '/src/blue.css') return path.join(RACINE, 'src', p.slice(5));
   return im ? path.join(RACINE, 'assets', im[1]) : null;
 }
@@ -1054,15 +1054,71 @@ function piecesDe(m) {
    3 Mo ne passe pas par cette voie : la page prépare alors le message sur le poste, comme sans connexion. */
 repondre('courriel:brouillon', async (e, o) => {
   const m = courriel.valide(o), pieces = piecesDe(m), c = connecteMS();
-  if (pieces.some(x => x.taille > microsoft.PIECE_MAX)) throw Object.assign(new Error('une pièce jointe dépasse 3 Mo'), { tropGros: true });
   const g = await c.appel('POST', '/me/messages', microsoft.corpsBrouillon(m)), id = String(g && g.id || '');
   if (!id) throw new Error('Microsoft n\'a pas confirmé le brouillon');
-  try { for (const x of pieces) await c.appel('POST', '/me/messages/' + encodeURIComponent(id) + '/attachments', microsoft.corpsPiece(x.nom, courriel.typeDe(x.nom), fs.readFileSync(x.abs)), { delai: 60000 }); }
-  catch (x) { try { await c.appel('DELETE', '/me/messages/' + encodeURIComponent(id)); } catch (y) { } throw x; }
+  /* une pièce de 3 Mo au plus part d'un coup ; au-delà, par une session de téléversement, morceau par morceau */
+  try {
+    for (const x of pieces) {
+      const donnees = fs.readFileSync(x.abs), chemin = '/me/messages/' + encodeURIComponent(id) + '/attachments';
+      if (donnees.length <= microsoft.PIECE_MAX) { await c.appel('POST', chemin, microsoft.corpsPiece(x.nom, courriel.typeDe(x.nom), donnees), { delai: 60000 }); continue; }
+      const sess = await c.appel('POST', chemin + '/createUploadSession', microsoft.corpsSession(x.nom, donnees.length));
+      await microsoft.televerser(String(sess && sess.uploadUrl || ''), donnees, { permise: BASES_MS ? u => String(u).startsWith(new URL(BASES_MS.graph).origin + '/') : undefined });
+    }
+  } catch (x) { try { await c.appel('DELETE', '/me/messages/' + encodeURIComponent(id)); } catch (y) { } throw x; }
   const lien = microsoft.lienMicrosoft(g.webLink); noter(id, { type: 'brouillon', lien: lien, rejoindre: '' });
   etat.courriels.push({ ou: 'microsoft', id: id });
   if (lien) await ouvrirCible(lien, 'Outlook');
   return { ou: 'microsoft', id: id, ouvert: !!lien };
+});
+/* ---- To Do : les tâches de la personne (Microsoft 365) ----
+   la page reçoit leurs titres et leurs échéances ; elle ne coche ou ne rouvre que ce que Blue lui a montré, et ne
+   retire que ce qu'il vient de créer (cette session) */
+const TACHES_VUES = new Map(), TACHES_CREEES = new Map(), TACHES_FAITES = new Map();
+const droitTaches = e => { if (e && e.statut === 403) throw Object.assign(new Error('Microsoft refuse l\'accès à vos tâches : reconnectez-vous (« déconnecte-moi de Microsoft 365 », puis « connecte-moi à Microsoft 365 ») pour l\'accorder ; sinon, l\'application de votre organisation n\'a pas encore la permission Tasks.ReadWrite'), { statut: 403 }); throw e; };
+async function listesTaches(c) { const r = await c.appel('GET', '/me/todo/lists?$top=20').catch(droitTaches); return (r && Array.isArray(r.value) ? r.value : []).filter(l => l && typeof l.id === 'string').slice(0, 10); }
+repondre('taches:lister', async () => {
+  const c = connecteMS(), l = [];
+  for (const liste of await listesTaches(c)) {
+    const r = await c.appel('GET', '/me/todo/lists/' + encodeURIComponent(liste.id) + '/tasks?$filter=' + encodeURIComponent('status ne \'completed\'') + '&$top=100').catch(droitTaches);
+    for (const g of (r && Array.isArray(r.value) ? r.value : [])) { const t = microsoft.tacheDe(g, liste); if (t) { TACHES_VUES.set(t.id, liste.id); l.push(Object.assign(t, { parDefaut: liste.wellknownListName === 'defaultList' })); } }
+  }
+  return l.slice(0, 200);
+});
+repondre('taches:ajouter', async (e, o) => {
+  const titre = String(o && o.titre || '').replace(/\s+/g, ' ').trim();
+  if (!titre || titre.length > 255) throw new Error('le titre de la tâche est vide ou trop long');
+  const echeance = o && isFinite(+o.echeance) && +o.echeance > 0 ? +o.echeance : null, rappel = o && isFinite(+o.rappel) && +o.rappel > Date.now() ? +o.rappel : null;
+  const c = connecteMS(), ls = await listesTaches(c), liste = ls.find(l => l.wellknownListName === 'defaultList') || ls[0];
+  if (!liste) throw new Error('je ne trouve aucune liste de tâches dans To Do');
+  const g = await c.appel('POST', '/me/todo/lists/' + encodeURIComponent(liste.id) + '/tasks', microsoft.corpsTache({ titre: titre, echeance: echeance, rappel: rappel })).catch(droitTaches);
+  const id = String(g && g.id || ''); if (!id) throw new Error('Microsoft n\'a pas confirmé la tâche');
+  TACHES_CREEES.set(id, liste.id);
+  return { id: id, liste: String(liste.displayName || 'Tâches').slice(0, 120) };
+});
+repondre('taches:retirer', async (e, id) => {
+  const liste = TACHES_CREEES.get(id); if (!liste) throw new Error('je ne retire que les tâches que je viens de créer');
+  await connecteMS().appel('DELETE', '/me/todo/lists/' + encodeURIComponent(liste) + '/tasks/' + encodeURIComponent(id)); TACHES_CREEES.delete(id); return true;
+});
+repondre('taches:terminer', async (e, id, faite) => {
+  const liste = faite === false ? TACHES_FAITES.get(id) : TACHES_VUES.get(id) || TACHES_CREEES.get(id);
+  if (!liste) throw new Error(faite === false ? 'je ne rouvre que les tâches que je viens de cocher' : 'cette tâche n\'est pas de celles que je vous ai montrées ; redemandez « mes tâches »');
+  await connecteMS().appel('PATCH', '/me/todo/lists/' + encodeURIComponent(liste) + '/tasks/' + encodeURIComponent(id), { status: faite === false ? 'notStarted' : 'completed' }).catch(droitTaches);
+  if (faite === false) TACHES_FAITES.delete(id); else TACHES_FAITES.set(id, liste);
+  return true;
+});
+/* ---- les disponibilités : quand tous sont libres (getSchedule), d'après les calendriers de l'organisation ----
+   les adresses partent vers Microsoft (le compte de la personne), jamais vers l'IA ; la personne y est comptée */
+repondre('disponibilites:lire', async (e, o) => {
+  const adresses = (o && Array.isArray(o.adresses) ? o.adresses : []).map(a => String(a).trim().toLowerCase()).filter((a, i, l) => microsoft.ADRESSE.test(a) && a.length <= 254 && l.indexOf(a) === i).slice(0, 20);
+  const de = +(o && o.de), a = +(o && o.a), duree = Math.round(+(o && o.duree) || 60);
+  if (!adresses.length) throw new Error('il me faut au moins une adresse');
+  if (!isFinite(de) || !isFinite(a) || a <= de || a - de > 15 * 864e5) throw new Error('période refusée');
+  if (!(duree >= 15 && duree <= 480)) throw new Error('durée refusée');
+  const c = connecteMS(), moi = (c.etat().compte || {}).adresse || '';
+  const toutes = moi && microsoft.ADRESSE.test(moi) && !adresses.includes(moi.toLowerCase()) ? [moi.toLowerCase()].concat(adresses) : adresses;
+  const r = await c.appel('POST', '/me/calendar/getSchedule', microsoft.corpsDisponibilites(toutes, de, a), { entetes: { Prefer: 'outlook.timezone="UTC"' } });
+  const x = microsoft.creneaux(r, { de: de, a: a, duree: duree * 6e4 });
+  return { creneaux: x.creneaux, erreurs: x.erreurs.filter(y => y.toLowerCase() !== moi.toLowerCase()), avecMoi: toutes.length > adresses.length };
 });
 repondre('courriel:preparer', async (e, o) => {
   const m = courriel.valide(o);
@@ -1285,13 +1341,31 @@ repondre('vue:ouvrir', async (e, v) => {
   w.webContents.on('will-attach-webview', ev => ev.preventDefault());
   w.on('page-title-updated', ev => ev.preventDefault());
   w.once('ready-to-show', () => w.show());
+  /* ce qu'il faut pour l'enregistrer : son document, son titre ; la dernière vue regardée passe en tête */
+  w.blueVue = { doc: doc, titre: titre };
   FENETRES_VUE.push(w); w.on('closed', () => { const i = FENETRES_VUE.indexOf(w); if (i >= 0) FENETRES_VUE.splice(i, 1); });
+  w.on('focus', () => { const i = FENETRES_VUE.indexOf(w); if (i >= 0) { FENETRES_VUE.splice(i, 1); FENETRES_VUE.push(w); } });
   while (FENETRES_VUE.length > 5) FENETRES_VUE[0].close();
   if (ESSAI) { etat.vues.push({ titre: titre, ia: ia, lignes: donnees ? donnees.length : null, id: w.id }); etat.lireVue = (id, code) => { const x = BrowserWindow.fromId(id); return x && !x.isDestroyed() ? x.webContents.executeJavaScript(String(code), true) : null; }; }
   /* une page qui tente de partir ailleurs pendant son chargement fait échouer ce chargement-là (ERR_ABORTED) : sa
      navigation est refusée, et la vue reste */
   await w.loadURL('data:text/html;charset=utf-8;base64,' + Buffer.from(doc, 'utf8').toString('base64')).catch(() => {});
   return { lignes: donnees ? donnees.length : null };
+});
+/* enregistrer une vue : la dernière ouverte ou regardée, en HTML (son document tel quel, sa règle CSP comprise : ouvert
+   dans un navigateur, il ne peut toujours rien envoyer) ou en PDF (ce que la fenêtre montre, à l'italienne), dans le
+   premier dossier permis, jamais par-dessus un fichier ; « Annuler » le met à la corbeille */
+const vueOuverte = () => { for (let i = FENETRES_VUE.length - 1; i >= 0; i--) { const w = FENETRES_VUE[i]; if (w && !w.isDestroyed() && w.blueVue) return w; } return null; };
+repondre('vue:derniere', () => { const w = vueOuverte(); return w ? { id: w.id, titre: w.blueVue.titre } : null; });
+repondre('vue:enregistrer', async (e, id, format) => {
+  const w = FENETRES_VUE.find(x => x && !x.isDestroyed() && x.id === id && x.blueVue);
+  if (!w) throw new Error('cette vue est fermée ; rouvrez-la, puis redemandez');
+  if (format !== 'pdf' && format !== 'html') throw new Error('format refusé');
+  const ext = '.' + format, base = String(w.blueVue.titre).replace(/[\\/:*?"<>|\u0000-\u001f]+/g, ' ').replace(/\s+/g, ' ').replace(/^[.\s]+|[.\s]+$/g, '').slice(0, 80) || 'Vue';
+  const f = nouveauFichier({ r: 0, p: '' }, base + ext, ext, true);
+  const contenu = format === 'html' ? Buffer.from(w.blueVue.doc, 'utf8') : await w.webContents.printToPDF({ printBackground: true, pageSize: 'A4', landscape: true });
+  fs.writeFileSync(f.abs, contenu, { flag: 'wx' });
+  return { id: { r: 0, p: f.nom }, nom: f.nom, taille: contenu.length };
 });
 /* un nouveau fichier dans un dossier permis : jamais par-dessus ce qui existe (« nom (2) » si `libre`) */
 function nouveauFichier(ou, nomVoulu, ext, libre) {

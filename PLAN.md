@@ -312,3 +312,14 @@ Le propriétaire a choisi (18/11/2026) : « Salesforce, Microsoft 365 (Outlook, 
 - [ ] Salesforce : un serveur MCP activé, une application cliente externe pour Blue (PKCE, retour `http://127.0.0.1:<port>/`) ; les portées (`api`, `sfap_api`, `refresh_token` par défaut) sont à confirmer avec l'administrateur Salesforce (`"portees"` les remplace).
 - [ ] Microsoft 365 : l'adresse du serveur MCP (Agent 365) et ses portées (`McpServers.Mail.All`, `McpServers.Calendar.All`, `McpServers.Teams.All`…, préfixées par la ressource de l'organisation), et les licences ; l'application Entra de `"microsoft"` doit recevoir ces permissions. Ses outils d'envoi de courriel passent par la carte d'accord à chaque appel (la carte montre le début de chaque argument) : le propriétaire décide s'il les garde, ou s'il restreint le connecteur avec `"outils"`.
 - [ ] Rien n'a pu être essayé sur un vrai service depuis la session (ni compte, ni réseau vers eux).
+
+### Les suggestions retenues le 18/11/2026 (« oui » : des vues de l'agenda, du carnet, de la semaine ; To Do, les disponibilités, les grandes pièces jointes ; Firefox)
+
+- [x] Des vues que Blue fait lui-même, sans IA (`bureau/vues.js`) : l'agenda (le jour, la semaine, le mois), le carnet de bord, la semaine ; « Ouvrir la vue » la refait avec ce qui est vrai à ce moment-là.
+- [x] Enregistrer une vue : « enregistre la vue en PDF » (ou en HTML), une carte, le fichier dans le premier dossier permis, « Annuler » le met à la corbeille ; en HTML, la page garde sa règle qui l'empêche de rien envoyer.
+- [x] To Do (Microsoft 365) : « mes tâches », « ajoute à mes tâches : … », « marque la tâche « … » comme faite », une carte avant chaque écriture. La permission `Tasks.ReadWrite` s'ajoute à l'application : l'administrateur l'accorde, et une personne déjà connectée se reconnecte une fois.
+- [x] Les disponibilités : « quand Paul et Zoé sont-ils libres demain ? », « trouve un créneau de 30 minutes avec Paul cette semaine » ; les créneaux où tous sont libres, chacun avec « Planifier ».
+- [x] Les pièces jointes de plus de 3 Mo, par une session de téléversement (jusqu'aux 15 Mo du message).
+- [x] L'extension pour Firefox (128 et plus) : le même code, le manifeste commun, l'accès aux pages demandé d'un clic s'il manque.
+- [ ] À essayer par le propriétaire : To Do et les disponibilités sur son locataire (rien n'a été essayé sur un vrai Microsoft 365) ; l'extension dans un vrai Firefox (aucun Firefox dans la session ; le vrai Chromium charge le même manifeste) ; pour l'installer pour de bon dans Firefox, la faire signer par Mozilla (« non listée »).
+- [ ] À décider : une vue exportée en Word ou en Excel, des graphiques dans les vues de Blue (des barres seulement aujourd'hui).

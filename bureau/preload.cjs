@@ -16,7 +16,7 @@ contextBridge.exposeInMainWorld('bureau', {
   /* l'IA : chaque appel porte le numéro que la page lui donne, par lequel « Arrêter » l'interrompt dans le processus principal */
   ia: { etat: () => appel('ia:etat'), appeler: (messages, json, id, long) => appel('ia:appeler', messages, json, id, long === true), arreter: id => appel('ia:arreter', id) },
   /* une vue (une page à regarder) : dans sa propre fenêtre, sans réseau ; une vue de données y reçoit les lignes du tableau, lues par le processus principal */
-  vue: { ouvrir: v => appel('vue:ouvrir', v) },
+  vue: { ouvrir: v => appel('vue:ouvrir', v), derniere: () => appel('vue:derniere'), enregistrer: (id, format) => appel('vue:enregistrer', id, format) },
   ouvrir: cible => appel('ouvrir', cible),
   /* une application de la configuration : son numéro et son nom, rien d'autre */
   applications: { lancer: (i, nom) => appel('applications:lancer', i, nom) },
@@ -45,6 +45,9 @@ contextBridge.exposeInMainWorld('bureau', {
   /* les contacts : un nom, une adresse, sur le poste */
   contacts: { lister: () => appel('contacts:lister'), ajouter: o => appel('contacts:ajouter', o), retirer: nom => appel('contacts:retirer', nom) },
   /* le carnet de bord : le temps par dossier, noté sur le poste */
+  /* Microsoft 365 : les tâches de To Do (seulement celles montrées ou créées ici), les disponibilités des invités */
+  taches: { lister: () => appel('taches:lister'), ajouter: o => appel('taches:ajouter', o), retirer: id => appel('taches:retirer', id), terminer: (id, faite) => appel('taches:terminer', id, faite !== false) },
+  disponibilites: { lire: o => appel('disponibilites:lire', o) },
   carnet: { etat: depuis => appel('carnet:etat', depuis), commencer: dossier => appel('carnet:commencer', dossier), arreter: () => appel('carnet:arreter'), exporter: o => appel('carnet:exporter', o) },
   /* un Word ou un PowerPoint fabriqués sur le poste : { type ('docx' ou 'pptx'), texte, titre, nom, dossier { r, p }, libre } */
   documents: { resume: o => appel('documents:resume', o), creer: o => appel('documents:creer', o) },

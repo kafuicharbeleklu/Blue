@@ -4,7 +4,10 @@
    l'appairage, contre le code que Blue montre), puis fait ce que Blue lui demande, dans l'onglet actif : lire la page
    et ses champs (jamais la valeur d'un mot de passe, d'un code ni d'une carte bancaire), remplir des champs, cliquer
    un bouton, faire défiler, ouvrir une adresse, revenir en arrière. Chaque écriture passe d'abord par une carte, dans
-   Blue ; ce qu'elle lit va à Blue, sur l'ordinateur, et nulle part ailleurs. */
+   Blue ; ce qu'elle lit va à Blue, sur l'ordinateur, et nulle part ailleurs.
+
+   Chrome, Edge et Firefox (128 et plus) : le même code. Chrome et Edge le font tourner comme service worker, Firefox
+   comme page d'événements (« scripts » dans le manifeste) ; tous deux la réveillent par l'alarme ci-dessous. */
 const PORT_DEFAUT = 47811, VERSION = chrome.runtime.getManifest().version;
 let ws = null, jetonEnvoye = false;
 
@@ -41,6 +44,8 @@ async function onglet() {
 }
 async function dansLOnglet(t, quoi, args) {
   if (!/^(https?|file):/.test(t.url || '')) throw new Error('cette page ne se lit pas (une page du navigateur lui-même)');
+  /* Firefox peut avoir installé l'extension sans l'accès aux pages : la personne l'accorde dans sa fenêtre */
+  if (chrome.permissions && chrome.permissions.contains && !(await chrome.permissions.contains({ origins: ['<all_urls>'] }).catch(() => true))) throw new Error('ce navigateur n\'a pas encore permis à l\'extension de lire les pages : ouvrez sa fenêtre (l\'icône de Blue) et cliquez « Permettre l\'accès aux pages »');
   let r; try { r = await chrome.scripting.executeScript({ target: { tabId: t.id }, func: dansLaPage, args: [quoi, args] }); }
   catch (e) { throw new Error('cette page ne se lit pas (' + String(e && e.message || e).slice(0, 80) + ')'); }
   const x = r && r[0] ? r[0].result : null;
