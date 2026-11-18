@@ -2425,6 +2425,9 @@
     }
     return l.join(', ');
   }
+  /* ce qui part vers Claude pendant la tâche : les captures, et, avec des serveurs MCP réglés (« mcp » dans blue.json :
+     Windows, Edge, Chrome), ce que lisent leurs outils ; rien d'autre */
+  const avecMcp = e => e && Array.isArray(e.mcp) && e.mcp.length ? ', avec ce que lisent mes outils MCP (' + et(e.mcp) + ') : le texte et la structure des fenêtres et des pages ; rien d\'autre' : ', et seulement elles';
   async function proposerPilotage(ctx, tache) {
     ctx.prive();
     let e; try { e = await B.pilote.etat(); } catch (x) { return echec(ctx, x); }
@@ -2433,7 +2436,7 @@
     if (!e.permise) return ctx.repondre('L\'adresse du service de Claude, dans les réglages (« pilote »), est refusée : il faut https, ou http seulement sur cet ordinateur.', { prive: true, ton: 'echec' });
     if (e.occupe) return ctx.repondre('Je pilote déjà une tâche. Bougez la souris ou appuyez sur Échap pour l\'arrêter.', { prive: true, ton: 'neutre' });
     return ctx.carte({
-      texte: 'Je prends la main sur votre écran pour cette tâche ? Je verrai l\'écran et j\'utiliserai la souris et le clavier. Pendant la tâche, les captures d\'écran partent vers Claude (' + e.service + '), et seulement elles. Bougez la souris ou appuyez sur Échap pour reprendre la main ; je vous redemanderai avant d\'envoyer, d\'acheter, de supprimer ou de publier, et toujours avant d\'ouvrir une invite de commande, d\'écrire une adresse que vous n\'avez pas donnée, ou d\'agir dans un terminal, un gestionnaire de mots de passe ou les réglages du système.',
+      texte: 'Je prends la main sur votre écran pour cette tâche ? Je verrai l\'écran et j\'utiliserai la souris et le clavier. Pendant la tâche, les captures d\'écran partent vers Claude (' + e.service + ')' + avecMcp(e) + '. Bougez la souris ou appuyez sur Échap pour reprendre la main ; je vous redemanderai avant d\'envoyer, d\'acheter, de supprimer ou de publier, et toujours avant d\'ouvrir une invite de commande, d\'écrire une adresse que vous n\'avez pas donnée, ou d\'agir dans un terminal, un gestionnaire de mots de passe ou les réglages du système.',
       items: [{ id: 't', titre: tache, detail: '', coche: true }],
       ok: 'Commencer', enCours: 'Lancement…', fait: 'Commencé.', rate: 'Non commencé.', resume: 'le pilotage de l\'écran : ' + tache,
       /* la tâche court d'elle-même, bornée par ses garde-fous (40 tours au plus ; Échap, la souris ou Ctrl+Alt+B rendent la
@@ -2467,7 +2470,9 @@
       : avec('Je n\'ai pas pu piloter l\'écran : ' + (r.texte || 'une erreur') + '.');
     /* ce qu'il a fait, geste par geste (les douze derniers) ; arrêté à sa limite, « Continuer » reprend la même tâche */
     const faits = gestesFaits(r.fait).slice(-12);
-    ctx.repondre(dit + (faits.length ? '\n\n' + enLignes('Ce que j\'ai fait', faits) : ''), { prive: true, ton: r.fin === 'fait' ? 'fait' : r.fin === 'arrete' ? 'neutre' : 'echec', gestes: r.fin === 'limite' ? [['Continuer', null, null, 'Continue la tâche']] : null });
+    /* un serveur MCP qui n'a pas démarré : la tâche s'est faite sans lui, et il le dit, avec ce qu'il faut faire */
+    const rates = r.mcp && Array.isArray(r.mcp.rates) ? r.mcp.rates.map(x => x.libelle + ' : ' + x.raison) : [];
+    ctx.repondre(dit + (faits.length ? '\n\n' + enLignes('Ce que j\'ai fait', faits) : '') + (rates.length ? '\n\n' + enLignes('Sans mes outils MCP', rates) : ''), { prive: true, ton: r.fin === 'fait' ? 'fait' : r.fin === 'arrete' ? 'neutre' : 'echec', gestes: r.fin === 'limite' ? [['Continuer', null, null, 'Continue la tâche']] : null });
     /* puis, après cette réponse, ce qui a attendu la fin de la tâche ; encore discret pour une concentration, il le reste
        sans se cacher de nouveau (discret(true) le cacherait avant qu'on lise cette réponse) */
     if (blue.discret() !== enCours) blue.discret(enCours);
@@ -2543,7 +2548,7 @@
         let e; try { e = await B.pilote.etat(); } catch (x) { return echec(ctx, x); }
         if (e.occupe) return ctx.repondre('Je pilote déjà une tâche. Bougez la souris ou appuyez sur Échap pour l\'arrêter.', { prive: true, ton: 'neutre' });
         return ctx.carte({
-          texte: 'Je reprends la main pour continuer cette tâche, là où je m\'étais arrêté ? Les captures d\'écran repartent vers Claude (' + e.service + '), et seulement elles. Bougez la souris ou appuyez sur Échap pour reprendre la main.',
+          texte: 'Je reprends la main pour continuer cette tâche, là où je m\'étais arrêté ? Les captures d\'écran repartent vers Claude (' + e.service + ')' + avecMcp(e) + '. Bougez la souris ou appuyez sur Échap pour reprendre la main.',
           items: [{ id: 't', titre: r.tache, detail: 'la suite', coche: true }], ok: 'Continuer', enCours: 'Lancement…', fait: 'Commencé.', rate: 'Non commencé.', resume: 'le pilotage de l\'écran, repris : ' + r.tache,
           appliquer: (ids, c2) => { piloterAvec(c2, r.tache, true).catch(x => { PILOTE = null; ACCORDS.clear(); blue.discret(false); c2.repondre('Je n\'ai pas pu reprendre : ' + propre(x) + '.', { prive: true, ton: 'echec' }); }); }
         });

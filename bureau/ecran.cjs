@@ -153,7 +153,7 @@ class Ecran {
 
   /* ---- l'application qui recevrait une action (les garde-fous) ----
      `cibles` vient de garde.cjs : { clavier: true } pour le clavier, { point } pour la souris (des coordonnées de la
-     capture, ou null : là où est le curseur). Pour chacune : { nom, classe } d'une application, null s'il n'y en a pas,
+     capture, ou null : là où est le curseur), ou { physique } (des pixels du bureau, ceux de Windows-MCP). Pour chacune : { nom, classe } d'une application, null s'il n'y en a pas,
      undefined si la lecture n'a pas abouti à temps (processus d'aide arrêté ou lent, Wayland). Une réponse qui arrive
      après la borne est lue et laissée : les réponses suivent l'ordre des commandes. */
   async destinataires(cibles, signal) {
@@ -168,7 +168,8 @@ class Ecran {
     const cmd = { f: 'premier', soi: this.soi };
     if (!c.clavier) {
       let p = null;
-      try { p = c.point ? this.versEcran(c.point) : this.curseur; } catch (e) { return undefined; }
+      /* `physique` : des pixels du bureau déjà (ceux des outils de Windows-MCP), dans l'espace des entrées sous Windows */
+      try { p = c.physique ? { x: Math.round(c.physique[0]), y: Math.round(c.physique[1]) } : c.point ? this.versEcran(c.point) : this.curseur; } catch (e) { return undefined; }
       cmd.sous = true; if (p) { cmd.x = p.x; cmd.y = p.y; }
     }
     /* le démarrage du processus d'aide (la première action d'une tâche) ne compte pas dans la borne de la lecture */

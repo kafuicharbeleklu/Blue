@@ -458,6 +458,118 @@ while True:
         'un courriel préparé : ce qui n\'a pas la forme d\'un message est refusé (une adresse qui porte un autre en-tête, un fichier mal désigné) ; sans pièce jointe, une adresse « mailto: » ; avec, un brouillon .eml (X-Unsent) dont l\'objet accentué, le texte et la pièce jointe se relisent à l\'identique', { refus, a: m.a, objet: enTete('Subject'), corps: corpsDit, parties: parties.length, joint: joint.length + '/' + piece.length });
     }
   }
+  console.log('═══ LES SERVEURS MCP DU PILOTAGE (dans Node seul)');
+  {
+    /* le propriétaire, 18/11/2026 : « implémente MCP Windows pour Blue pour qu'il puisse manipuler plus facilement dans
+       l'environnement Windows ; MCP pour les navigateurs Chrome et Edge ». Le client MCP (bureau/mcp.cjs) contre un faux
+       serveur (verif/faux-mcp.cjs, les noms et les schémas des vrais, outils interdits compris), puis la boucle du
+       pilotage avec leurs outils : ses garde-fous, ce qui n'est jamais offert ni appelé, ce qui ne part jamais */
+    let M = null, P = null; try { M = require(path.join(__dirname, '..', 'bureau', 'mcp.cjs')); P = require(path.join(__dirname, '..', 'bureau', 'pilote.cjs')); } catch (e) { }
+    if (!M || !P) chk(false, 'le client MCP (bureau/mcp.cjs) se charge');
+    else {
+      const dM = fs.mkdtempSync(path.join(os.tmpdir(), 'blue-mcp-')), jM = path.join(dM, 'journal.jsonl'), FAUX = path.join(__dirname, 'faux-mcp.cjs');
+      const journalM = () => { try { return fs.readFileSync(jM, 'utf8').split('\n').filter(Boolean).map(l => JSON.parse(l)); } catch (e) { return []; } };
+      /* l'environnement du poste, avec des secrets de Blue, d'AWS et d'Anthropic : aucun ne doit arriver au serveur */
+      const envM = Object.assign({}, process.env, { FAUX_MCP_JOURNAL: jM, BLUE_PILOTE_CLE: 'cle-secrete', AWS_SECRET_ACCESS_KEY: 'aws-secret', ANTHROPIC_API_KEY: 'sk-secret' });
+      const rL = M.reglages(['windows', 'edge', 'chrome'], dM, 'linux'), rW = M.reglages({ windows: true, edge: true }, dM, 'win32');
+      const rX = M.reglages({ autre: { commande: 'x' }, 'Mauvais nom': true, perso: { commande: 'serveur-maison', arguments: ['--a'], outils: ['lire', 'ecrire'], env: { CLE_PERSO: 'v', BLUE_IA_CLE: 'non', AWS_PROFILE: 'non' } } }, dM, 'linux');
+      const wSpec = rW.serveurs.find(s => s.nom === 'windows'), eSpec = rW.serveurs.find(s => s.nom === 'edge');
+      chk(rL.serveurs.map(s => s.nom).join() === 'edge,chrome' && /ne marche que sous Windows/.test((rL.refus[0] || {}).raison || '')
+        && !!wSpec && wSpec.commande === 'uvx' && wSpec.arguments.join(' ').startsWith('windows-mcp@0.8.9 serve --no-control --tools ') && !/PowerShell|Registry|FileSystem|Process|Clipboard|Notification/.test(wSpec.arguments.join(' ')) && wSpec.env.ANONYMIZED_TELEMETRY === 'false'
+        && !!eSpec && eSpec.arguments.includes('msedge') && eSpec.arguments.includes('--no-webmcp') && eSpec.arguments.some(a => a === '@playwright/mcp@0.0.85') && eSpec.arguments[eSpec.arguments.indexOf('--user-data-dir') + 1].startsWith(dM)
+        && rX.serveurs.length === 1 && rX.serveurs[0].nom === 'perso' && JSON.stringify(rX.serveurs[0].env) === '{"CLE_PERSO":"v"}' && rX.refus.length === 2,
+        'les réglages « mcp » : Windows-MCP seulement sous Windows, avec la liste fermée de ses outils (ni PowerShell, ni le registre, ni les fichiers, ni les processus), sa prise de contrôle et sa télémétrie coupées ; Edge et Chrome par Playwright MCP, sans les outils des pages, leur profil dans les données de Blue ; un serveur réglé à la main avec la liste de ses outils, sans les secrets de Blue', { rL, rW: rW.serveurs.map(s => [s.nom, s.arguments]), rX });
+      /* lancer sans shell, sous Windows : la recherche dans PATH, simulée sur des fichiers vides (rien n'est lancé) */
+      const dW = fs.mkdtempSync(path.join(os.tmpdir(), 'blue-mcp-win-')), bin = path.join(dW, 'bin'), nodeD = path.join(dW, 'node');
+      fs.mkdirSync(bin); fs.mkdirSync(path.join(nodeD, 'node_modules', 'npm', 'bin'), { recursive: true });
+      for (const f of [path.join(bin, 'uvx.exe'), path.join(bin, 'outil.bat'), path.join(nodeD, 'npx.cmd'), path.join(nodeD, 'node.exe'), path.join(nodeD, 'node_modules', 'npm', 'bin', 'npx-cli.js')]) fs.writeFileSync(f, '');
+      const envW = { Path: bin + ';' + nodeD, PATHEXT: '.COM;.EXE;.BAT;.CMD' };
+      const lw = n => { try { return M.lancement(n, ['a'], 'win32', envW); } catch (e) { return { erreur: e.message }; } };
+      const uvx = lw('uvx'), npx = lw('npx'), bat = lw('outil'), rien = lw('absent');
+      chk(uvx.fichier === path.join(bin, 'uvx.exe') && uvx.args.join() === 'a' && npx.fichier === path.join(nodeD, 'node.exe') && npx.args[0] === path.join(nodeD, 'node_modules', 'npm', 'bin', 'npx-cli.js') && npx.args[1] === 'a'
+        && /script de commandes, que Blue ne lance pas/.test(bat.erreur || '') && /introuvable/.test(rien.erreur || '') && M.lancement('uvx', ['a'], 'linux', {}).fichier === 'uvx',
+        'lancer un serveur MCP sans shell : sous Windows, uvx.exe tel quel, npx.cmd par node.exe et son script, tout autre .cmd ou .bat refusé, une commande absente dite ; ailleurs, le système cherche la commande', { uvx, npx, bat, rien });
+      try { fs.rmSync(dW, { recursive: true, force: true }); } catch (e) { }
+      /* le client contre le faux Playwright MCP : la poignée de main, ses outils permis seulement, ses demandes au client
+         (un ping, un échantillonnage refusé), un appel, un outil interdit jamais appelé, un appel arrêté, une réponse trop
+         longue coupée, une image, la chute du serveur */
+      const specE = M.reglages(['edge'], dM, 'linux').serveurs[0]; specE.commande = process.execPath; specE.arguments = [FAUX, 'navigateur'];
+      const sE = M.serveur(specE, { env: envM, version: '0.1.6' });
+      let dE = null; try { dE = await sE.demarrer(null, 15000); } catch (e) { dE = { erreur: e.message }; }
+      const permis = (dE.outils || []).map(o => o.name).sort().join(), defsE = dE.outils ? M.definitions(specE, dE.outils) : [];
+      const nav = dE.outils ? M.versClaude(await sE.appeler('browser_navigate', { url: 'https://exemple.fr/' }).catch(e => ({ content: [{ type: 'text', text: 'erreur ' + e.message }] }))) : null;
+      const evalE = await sE.appeler('browser_evaluate', { function: '() => document.cookie' }).then(() => 'appelé', e => e.message);
+      const acE = new AbortController(), lent = sE.appeler('browser_wait_for', { text: 'jamais' }, acE.signal); setTimeout(() => acE.abort(), 150);
+      const arretE = await lent.then(() => 'fini', e => e.arret ? 'arrêté' : e.message);
+      const grand = M.versClaude(await sE.appeler('browser_snapshot', { target: 'grand' }).catch(() => null)), img = M.versClaude(await sE.appeler('browser_take_screenshot', {}).catch(() => null));
+      const chute = await sE.appeler('browser_click', { target: 'crash' }).then(() => 'fini', e => e.message);
+      await attendre(300);
+      const jE = journalM(), lanceE = jE.find(x => x.quoi === 'lance') || {}, initE = jE.find(x => x.quoi === 'initialize') || {};
+      const repPing = jE.find(x => x.quoi === 'reponse-client' && x.a === 'ping') || {}, repEch = jE.find(x => x.quoi === 'reponse-client' && x.a === 'sampling') || {};
+      const schemaSnap = (defsE.find(d => d.name === 'edge__browser_snapshot') || {}).input_schema || {}, schemaCap = (defsE.find(d => d.name === 'edge__browser_take_screenshot') || {}).input_schema || {};
+      chk(dE.info && dE.info.protocole === '2025-06-18' && dE.info.offerts === 10 && permis === 'browser_click,browser_navigate,browser_press_key,browser_snapshot,browser_tabs,browser_take_screenshot,browser_type,browser_wait_for'
+        && defsE.every(d => /^edge__browser_/.test(d.name) && /^\[Edge\] /.test(d.description) && d.input_schema.type === 'object' && !('$schema' in d.input_schema)) && !('filename' in (schemaSnap.properties || {})) && !('filename' in (schemaCap.properties || {}))
+        && JSON.stringify(lanceE.secrets) === '[]' && initE.client && initE.client.name === 'Blue' && initE.version === '2025-06-18' && JSON.stringify(repPing.result) === '{}' && repEch.error && repEch.error.code === -32601
+        && jE.filter(x => x.quoi === 'liste').length === 2 && !!nav && /Page URL: https:\/\/exemple\.fr\//.test(nav.contenu[0].text) && evalE === 'outil non permis : browser_evaluate' && !jE.some(x => x.quoi === 'appel' && x.outil === 'browser_evaluate'),
+        'le client MCP : la poignée de main (version du protocole, Blue), les outils de la liste permise seulement (ni browser_evaluate, ni browser_file_upload), sans « filename » dans leurs schémas ; le serveur ne reçoit aucun secret de Blue, d\'AWS ni d\'Anthropic ; un ping du serveur reçoit sa réponse, un échantillonnage est refusé ; un outil interdit n\'est jamais appelé', { info: dE.info || dE, permis, secrets: lanceE.secrets, initE, repPing, repEch, nav, evalE });
+      chk(arretE === 'arrêté' && jE.some(x => x.quoi === 'annule') && !!grand && grand.contenu[0].text.length <= 40100 && /coupée par Blue/.test(grand.contenu[0].text) && !!img && img.images === 1 && img.contenu.some(c => c.type === 'image' && c.source.media_type === 'image/png')
+        && /s'est arrêté \(code 3\) : boum : le navigateur est tombé/.test(chute) && !sE.vivant(),
+        'un appel MCP arrêté l\'est aussi pour le serveur (notifications/cancelled) ; une réponse trop longue est coupée à 40 000 caractères ; une image devient une image pour Claude ; un serveur qui tombe le dit, avec la dernière ligne de son erreur', { arretE, grand: grand && grand.contenu[0].text.length, img: img && img.images, chute, vivant: sE.vivant() });
+      sE.arreter();
+      /* la boucle du pilotage avec les outils de Windows-MCP et d'Edge (deux faux serveurs) : ce qui est offert à Claude,
+         et les garde-fous, tour après tour */
+      const specN = M.reglages(['edge'], dM, 'linux').serveurs[0]; specN.commande = process.execPath; specN.arguments = [FAUX, 'navigateur'];
+      const specW = M.reglages(['windows'], dM, 'win32').serveurs[0]; specW.commande = process.execPath; specW.arguments = [FAUX, 'windows'];
+      const sN = M.serveur(specN, { env: envM }), sW = M.serveur(specW, { env: envM });
+      const dN = await sN.demarrer(null, 15000).catch(e => ({ erreur: e.message })), dW2 = await sW.demarrer(null, 15000).catch(e => ({ erreur: e.message }));
+      const prets = [[specN, dN, sN], [specW, dW2, sW]].filter(([, d]) => d.outils).map(([spec, d, s]) => ({ spec: spec, outils: d.outils, appeler: (o, a, sg) => s.appeler(o, a, sg) }));
+      const vus = [], demandes = [], autour = [];
+      const ecranM = { capturer: async () => ({ media: 'image/jpeg', data: '/9j/AAAA', w: 1280, h: 800 }), agir: async () => ({ texte: 'OK' }),
+        /* l'application sous un point : l'invite de commandes en [5, 5], le Bloc-notes ailleurs et au premier plan */
+        destinataires: async c => { vus.push(JSON.parse(JSON.stringify(c))); return c.map(x => x.physique && x.physique[0] === 5 ? { nom: 'cmd' } : { nom: 'notepad' }); } };
+      const outilM = (k, nom, entree) => ({ type: 'tool_use', id: 'toolu_m' + k, name: nom, input: entree || {} });
+      const TOURS = [
+        [outilM(1, 'edge__browser_navigate', { url: 'https://autorisee.exemple/' }), outilM(2, 'edge__browser_snapshot', {}), outilM(3, 'edge__browser_take_screenshot', {})],
+        [outilM(4, 'edge__browser_navigate', { url: 'https://refusee.exemple/' }), outilM(5, 'edge__browser_snapshot', {})],
+        [outilM(6, 'edge__browser_take_screenshot', { filename: 'capture.png' })],
+        [outilM(7, 'windows__Click', { loc: [5, 5] })],
+        [outilM(8, 'windows__App', { mode: 'launch_executable', executable: 'C:\\outils\\outil.exe', args: ['--tout'] })],
+        [outilM(9, 'windows__App', { mode: 'launch', name: 'Invite de commandes' })],
+        [outilM(10, 'windows__Type', { label: 0, text: 'Bonjour' }), outilM(11, 'windows__Shortcut', { shortcut: 'win+r' })],
+        [outilM(12, 'edge__browser_evaluate', { function: '() => 1' }), outilM(13, 'windows__PowerShell', { command: 'Get-Process' })],
+        [{ type: 'text', text: 'Fini.' }]
+      ];
+      const n0 = claude.requetes.length, nJ = journalM().length; claude.scenario = tour => TOURS[Math.min(tour, TOURS.length - 1)];
+      process.env.ANTHROPIC_BASE_URL = 'http://127.0.0.1:' + fauxClaude.address().port;
+      let resM = null;
+      try {
+        resM = await P.piloter({ tache: 'Ouvre https://autorisee.exemple/ et écris Bonjour dans le Bloc-notes', cle: 'cle-essai', url: '', modele: 'claude-opus-5-5', effort: 'medium', budget: 0, ecran: ecranM, plateforme: 'win32', progres: () => {},
+          accord: async q => { demandes.push(q); return !/refusee\.exemple|invite de commandes|programme/i.test(q); }, mcp: prets, mcpAvant: m => autour.push('avant ' + m.outil), mcpApres: m => autour.push('après ' + m.outil) });
+      } catch (e) { resM = { fin: 'exception', texte: e.message }; } finally { delete process.env.ANTHROPIC_BASE_URL; claude.scenario = null; }
+      await attendre(300);
+      const rqM = claude.requetes.slice(n0), noms = ((rqM[0] || {}).corps || {}).tools || [], sys = (((rqM[0] || {}).corps || {}).system || [])[0] || {};
+      const resultat = id => { for (const r of rqM) for (const m of (r.corps.messages || [])) for (const b of (Array.isArray(m.content) ? m.content : [])) if (b.type === 'tool_result' && b.tool_use_id === id) return b; return null; };
+      const texteDe = b => !b ? '' : typeof b.content === 'string' ? b.content : (b.content || []).map(c => c.text || '[' + c.type + ']').join(' ');
+      const appels = journalM().slice(nJ).filter(x => x.quoi === 'appel').map(x => x.outil + (x.args.url ? ' ' + x.args.url : '') + (x.args.text ? ' ' + x.args.text : '') + (x.args.shortcut ? ' ' + x.args.shortcut : ''));
+      const nomsOutils = noms.map(t => t.name || t.type);
+      chk(resM.fin === 'fait' && nomsOutils.includes('edge__browser_navigate') && nomsOutils.includes('windows__Click') && nomsOutils.includes('windows__App') && !nomsOutils.some(n => /evaluate|file_upload|PowerShell|Registry/.test(n)) && nomsOutils[0] === 'computer_toolset_20260801'
+        && /outils MCP, nommés « serveur__outil »/.test(sys.text || '') && !resultat('toolu_m1').is_error && /textbox "Nom"/.test(texteDe(resultat('toolu_m2'))) && (resultat('toolu_m3').content || []).some(c => c.type === 'image') && resM.captures === 2,
+        'le pilotage reçoit les outils MCP réglés (ni ceux qui exécutent du code, ni PowerShell, ni le registre), et la consigne qui les dit ; une adresse de la tâche s\'ouvre sans carte, la page se lit, une capture du navigateur part comme une image (comptée)', { fin: resM.fin, texte: resM.texte, outils: nomsOutils, captures: resM.captures, r1: texteDe(resultat('toolu_m1')).slice(0, 120) });
+      chk(demandes.some(q => /^ouvrir l'adresse « (https:\/\/)?refusee\.exemple\/? », qui n'est pas dans votre tâche$/.test(q)) && resultat('toolu_m4').is_error && /refuse que tu ouvres l'adresse/.test(texteDe(resultat('toolu_m4'))) && /la personne a refusé plus tôt dans ce tour/.test(texteDe(resultat('toolu_m5')))
+        && resultat('toolu_m6').is_error && /n'écrit pas de fichier/.test(texteDe(resultat('toolu_m6')))
+        && demandes.some(q => /^agir dans l'invite de commandes/.test(q)) && resultat('toolu_m7').is_error && vus.some(c => c.some(x => x.physique && x.physique.join() === '5,5'))
+        && demandes.some(q => /^lancer le programme « C:\\outils\\outil\.exe --tout »$/.test(q)) && resultat('toolu_m8').is_error && demandes.some(q => /^ouvrir « Invite de commandes », un terminal, qui lance des commandes$/.test(q)) && resultat('toolu_m9').is_error
+        && !resultat('toolu_m10').is_error && vus.some(c => c.some(x => x.clavier)) && demandes.some(q => /Windows\+R/.test(q)) && !resultat('toolu_m11').is_error
+        && /Outil inconnu/.test(texteDe(resultat('toolu_m12'))) && /Outil inconnu/.test(texteDe(resultat('toolu_m13')))
+        && appels.join(' | ') === 'browser_navigate https://autorisee.exemple/ | browser_snapshot | browser_take_screenshot | Type Bonjour | Shortcut win+r'
+        && autour.filter(x => /^avant/.test(x)).length === 5 && autour.length === 10
+        && (resM.fait || []).includes('ouvre autorisee.exemple/ (Edge)') && (resM.fait || []).includes('tape « Bonjour » (Windows-MCP)'),
+        'les garde-fous tiennent les outils MCP : une adresse absente de la tâche attend l\'accord (refusée : rien n\'est ouvert, et le reste du tour n\'est pas joué) ; un fichier à écrire est refusé ; un clic qui irait à un terminal, un programme lancé par son chemin, un terminal lancé par son nom attendent l\'accord ; Windows+R aussi ; un outil interdit est inconnu ; seuls les appels permis atteignent les serveurs', { demandes, appels, vus, autour, fait: resM.fait, m4: texteDe(resultat('toolu_m4')).slice(0, 160), m6: texteDe(resultat('toolu_m6')).slice(0, 120), m12: texteDe(resultat('toolu_m12')) });
+      sN.arreter(); sW.arreter();
+      await attendre(2600);
+      try { fs.rmSync(dM, { recursive: true, force: true }); } catch (e) { }
+    }
+  }
   console.log('═══ LE PILOTAGE ÉCONOME : LE CACHE ET LE COMPTE (dans Node seul)');
   {
     /* la boucle du pilotage (bureau/pilote.cjs), sur un faux écran (des captures et des actions, rien n'est touché) et
@@ -898,7 +1010,10 @@ while True:
   /* le port où Blue attend l'extension du navigateur, en essai */
   const PORT_NAV = (+process.env.BLUE_PORT || 8095) + 9;
   /* l'heure revue toutes les 3 s en essai (30 s sinon) */
-  const app = await pw._electron.launch({ executablePath: electron, args: ['--no-sandbox', path.join(__dirname, '..', 'bureau')], env: Object.assign({}, process.env, { BLUE_BUREAU_DONNEES: donnees, BLUE_BUREAU_RACINES: docs, BLUE_BUREAU_BUREAU: path.join(tmp, 'Bureau'), BLUE_BUREAU_ESSAI: '1', BLUE_BUREAU_NAVIGATEUR_PORT: String(PORT_NAV), BLUE_BUREAU_PILOTE: REEL ? 'reel' : '', BLUE_BUREAU_HORLOGE: '3000', BLUE_BUREAU_MICROSOFT: 'http://127.0.0.1:' + fauxMicrosoft.address().port, BLUE_PILOTE_CLE: '', BLUE_IA_CLE: '', BLUE_IA_URL: '', BLUE_IA_MODELES: '', BLUE_IA_SERVICE: '', BLUE_IA_REGION: '', BLUE_IA_PROFIL: '', AWS_BEARER_TOKEN_BEDROCK: '', AWS_ACCESS_KEY_ID: '', AWS_SECRET_ACCESS_KEY: '', AWS_SESSION_TOKEN: '', AWS_PROFILE: '', AWS_REGION: '', AWS_DEFAULT_REGION: '', AWS_WEB_IDENTITY_TOKEN_FILE: '', AWS_CONTAINER_CREDENTIALS_RELATIVE_URI: '', AWS_CONTAINER_CREDENTIALS_FULL_URI: '', HOME: tmp, USERPROFILE: tmp }) });
+  const app = await pw._electron.launch({ executablePath: electron, args: ['--no-sandbox', path.join(__dirname, '..', 'bureau')], env: Object.assign({}, process.env, { BLUE_BUREAU_DONNEES: donnees, BLUE_BUREAU_RACINES: docs, BLUE_BUREAU_BUREAU: path.join(tmp, 'Bureau'), BLUE_BUREAU_ESSAI: '1', BLUE_BUREAU_NAVIGATEUR_PORT: String(PORT_NAV), BLUE_BUREAU_PILOTE: REEL ? 'reel' : '', BLUE_BUREAU_HORLOGE: '3000', BLUE_BUREAU_MICROSOFT: 'http://127.0.0.1:' + fauxMicrosoft.address().port,
+    /* les serveurs MCP réglés : en essai, le faux serveur à la place de npx ou de uvx (leur politique gardée), son journal */
+    BLUE_BUREAU_MCP: JSON.stringify({ edge: { commande: process.execPath, arguments: [path.join(__dirname, 'faux-mcp.cjs'), 'navigateur'] }, windows: { commande: process.execPath, arguments: [path.join(__dirname, 'faux-mcp.cjs'), 'windows'] } }), FAUX_MCP_JOURNAL: path.join(tmp, 'mcp-journal.jsonl'),
+    BLUE_PILOTE_CLE: '', BLUE_IA_CLE: '', BLUE_IA_URL: '', BLUE_IA_MODELES: '', BLUE_IA_SERVICE: '', BLUE_IA_REGION: '', BLUE_IA_PROFIL: '', AWS_BEARER_TOKEN_BEDROCK: '', AWS_ACCESS_KEY_ID: '', AWS_SECRET_ACCESS_KEY: '', AWS_SESSION_TOKEN: '', AWS_PROFILE: '', AWS_REGION: '', AWS_DEFAULT_REGION: '', AWS_WEB_IDENTITY_TOKEN_FILE: '', AWS_CONTAINER_CREDENTIALS_RELATIVE_URI: '', AWS_CONTAINER_CREDENTIALS_FULL_URI: '', HOME: tmp, USERPROFILE: tmp }) });
   const errs = [];
   try {
     const page = await app.firstWindow();
@@ -2072,6 +2187,54 @@ while True:
         'le pilotage sur Amazon Bedrock : la carte dit que les captures partent vers Claude par Amazon Bedrock et sa région ; à « Commencer », le toolset part par le client de Bedrock, avec le jeton du poste et le repli côté client',
         { carteB, n: claude.requetes.length - avantP, chemin: qp.chemin, cle: qp.cle, modele: qp.corps.model, beta: qp.beta, finB });
       claude.scenario = null; reglage(); try { fs.unlinkSync(jeton); } catch (e) { } try { fs.unlinkSync(path.join(docs, 'note-bedrock.txt')); } catch (e) { }
+      await page.evaluate(() => { window.blue.etats.pinned = true; window.blue.ouvrir(); }); await attendre(600);
+    }
+
+    console.log('═══ LES SERVEURS MCP DANS LE PILOTAGE (L\'APPLICATION)');
+    {
+      /* le propriétaire, 18/11/2026. blue.json règle Edge (« mcp »: ["edge"]) ; en essai sa commande est le faux serveur
+         (BLUE_BUREAU_MCP), sa liste d'outils et ses garde-fous gardés. La carte dit ce qui part ; à « Commencer », le
+         serveur démarre, sans les secrets de Blue, et ses outils partent vers Claude avec le toolset ; la tâche suivante le
+         reprend tel quel (une seule poignée de main) ; retiré des réglages, il s'arrête à la tâche d'après */
+      const jA = path.join(tmp, 'mcp-journal.jsonl'), jAL = () => { try { return fs.readFileSync(jA, 'utf8').split('\n').filter(Boolean).map(l => JSON.parse(l)); } catch (e) { return []; } };
+      const lesRepsM = () => page.evaluate(() => [...document.querySelectorAll('#blueIle .blue-rep')].map(x => x.textContent));
+      const tacheM = async (fin) => {
+        const carte = await dire('Prends la main et lis la page ouverte dans le navigateur');
+        const okM = await page.waitForSelector('#blueIle .blue-log > div:last-child .blue-carte [data-ok]', { timeout: 8000 }).catch(() => null);
+        if (okM) await okM.evaluate(b => b.click());
+        await page.waitForFunction(re => [...document.querySelectorAll('#blueIle .blue-rep')].some(x => new RegExp(re).test(x.textContent)), fin.source, { timeout: 30000, polling: 200 }).catch(() => {});
+        /* la fin se lit une fois écrite (« Sans mes outils MCP » vient après le compte de la tâche) */
+        await page.waitForFunction(() => !window.blue.ile.engine.parle && !document.getElementById('blueQ').disabled, null, { timeout: 15000, polling: 100 }).catch(() => {});
+        await attendre(500);
+        return { carte: carte, fin: (await lesRepsM()).filter(t => fin.test(t)).pop() || '' };
+      };
+      try { fs.unlinkSync(jA); } catch (e) { }
+      reglage({ mcp: ['edge'] });
+      await page.evaluate(() => { window.blue.etats.pinned = true; window.blue.ouvrir(); }); await attendre(400);
+      const etatM = await page.evaluate(() => window.bureau.pilote.etat()).catch(e => ({ erreur: e.message }));
+      const avantCM = claude.requetes.length;
+      claude.scenario = tour => tour === 0 ? [{ type: 'tool_use', id: 'toolu_mcp1', name: 'edge__browser_snapshot', input: {} }] : [{ type: 'text', text: 'Page lue dans Edge.' }];
+      const t1 = await tacheM(/Page lue dans Edge\.[^]*Pour cette tâche :/);
+      const q1 = claude.requetes[avantCM] || { corps: {} }, q2 = claude.requetes[avantCM + 1] || { corps: {} };
+      const res1 = ((q2.corps.messages || []).slice(-1)[0] || {}).content || [], txt1 = JSON.stringify(res1);
+      const avantCM2 = claude.requetes.length;
+      const t2 = await tacheM(/Page lue dans Edge\.[^]*Pour cette tâche :/);
+      const j2 = jAL(), demarres = await app.evaluate(() => global.blueEtat.mcp.demarres.slice());
+      chk(etatM.cle === true && JSON.stringify(etatM.mcp) === '["Edge"]' && /captures d'écran partent vers Claude \([^)]*\), avec ce que lisent mes outils MCP \(Edge\) : le texte et la structure des fenêtres et des pages ; rien d'autre\./.test(t1.carte)
+        && (q1.corps.tools || []).some(t => t.name === 'edge__browser_snapshot') && !(q1.corps.tools || []).some(t => /evaluate|file_upload/.test(t.name || '')) && (q1.corps.tools || []).some(t => t.type === 'computer_toolset_20260801')
+        && /textbox \\"Nom\\"/.test(txt1) && /Page lue dans Edge\./.test(t1.fin) && !/Sans mes outils MCP/.test(t1.fin) && claude.requetes.length - avantCM2 === 2 && /Page lue dans Edge\./.test(t2.fin)
+        && j2.filter(x => x.quoi === 'initialize').length === 1 && j2.filter(x => x.quoi === 'appel' && x.outil === 'browser_snapshot').length === 2 && JSON.stringify((j2.find(x => x.quoi === 'lance') || {}).secrets) === '[]' && demarres.filter(n => n === 'edge').length === 2,
+        'les serveurs MCP réglés dans blue.json : la carte du pilotage dit que ce que lisent ses outils part aussi vers Claude ; à « Commencer », Edge (Playwright MCP) démarre sans les secrets de Blue, ses outils permis partent avec le toolset, et sa réponse revient à Claude ; la tâche suivante le reprend sans le relancer',
+        { etatM, carte: t1.carte.slice(0, 260), outils: (q1.corps.tools || []).map(t => t.name || t.type), txt1: txt1.slice(0, 200), fin1: t1.fin.slice(0, 200), fin2: t2.fin.slice(0, 120), n2: claude.requetes.length - avantCM2, journal: j2.map(x => x.quoi + (x.outil ? ':' + x.outil : '')), demarres });
+      /* retiré des réglages : à la tâche d'après, il s'arrête ; un serveur qui ne démarre pas laisse la tâche se faire sans lui, et c'est dit */
+      reglage({ mcp: { edge: false, autre: { commande: path.join(tmp, 'absent-mcp'), outils: ['lire'] } } });
+      claude.scenario = () => [{ type: 'text', text: 'Rien à lire ici.' }];
+      const t3 = await tacheM(/Rien à lire ici\.[^]*Pour cette tâche :/);
+      await attendre(2500);
+      const j3 = jAL();
+      chk(j3.some(x => x.quoi === 'fin') && /Rien à lire ici\./.test(t3.fin) && /Sans mes outils MCP : autre : « [^»]*absent-mcp » est introuvable sur ce poste/.test(t3.fin),
+        'retiré des réglages, le serveur MCP s\'arrête à la tâche suivante ; un serveur qui ne démarre pas laisse la tâche se faire sans lui, et Blue le dit à la fin', { fin3: t3.fin.slice(0, 400), journal: j3.map(x => x.quoi).slice(-4) });
+      claude.scenario = null; reglage();
       await page.evaluate(() => { window.blue.etats.pinned = true; window.blue.ouvrir(); }); await attendre(600);
     }
 

@@ -258,3 +258,13 @@ En attente du propriétaire :
 - [ ] **Le bon écran** (Blue sur l'écran où l'on travaille, le pilotage sur cet écran) : pas fait ; il faut un poste à deux écrans pour l'essayer, ce que la session dans le nuage n'a pas.
 
 En attente du propriétaire : charger l'extension dans son navigateur (mode développeur, « Charger l'extension non empaquetée », le dossier `navigateur` à côté de Blue), puis « relie mon navigateur ».
+
+### Les serveurs MCP du 18/11/2026 (« MCP Windows pour Blue », « MCP pour les navigateurs Chrome et Edge »)
+
+- [x] **Un client MCP dans le bureau** (`bureau/mcp.cjs`, sans dépendance, par stdio, jamais par un shell) : les serveurs réglés dans `blue.json` (`"mcp": ["windows", "edge"]`) démarrent au début d'une tâche de pilotage, après sa carte, et servent les tâches suivantes.
+- [x] **Windows-MCP** (`"windows"`, sous Windows) : Claude lit les fenêtres par leur arbre d'accessibilité et agit par élément ; seulement une liste fermée de ses outils (jamais PowerShell, les fichiers, le registre, les processus, le presse-papiers), sa propre prise de contrôle et sa télémétrie coupées.
+- [x] **Playwright MCP pour Edge et Chrome** (`"edge"`, `"chrome"`) : un navigateur à part, lu par son arbre d'accessibilité ; jamais le code dans la page, l'envoi de fichiers, le réseau, ni les outils qu'une page déclare.
+- [x] **Les mêmes garde-fous** que pour un clic : une adresse absente de la tâche, un raccourci qui ouvre une invite, un terminal ou les réglages, un programme lancé par son chemin attendent l'accord ; rien n'est écrit dans un fichier par ces outils ; les serveurs ne reçoivent aucun secret de Blue. La carte dit que ce que lisent ces outils part aussi vers Claude.
+- [ ] **L'essai sur un vrai poste** : la session dans le nuage a refusé de télécharger et lancer les vrais serveurs, et Windows-MCP ne tourne que sous Windows. Il faut installer uv (pour Windows-MCP) et Node.js (pour Playwright MCP), mettre `"mcp": ["windows", "edge"]` dans `blue.json`, puis « prends la main et … ».
+
+En attente du propriétaire : cet essai ; dire s'il veut que le navigateur de Playwright MCP soit le sien (son profil et ses connexions, par l'extension « Playwright MCP Bridge ») plutôt qu'un navigateur à part ; dire si Blue doit proposer d'activer ces serveurs depuis la discussion (« utilise Windows-MCP »).

@@ -285,6 +285,19 @@ function cibles(nom, e) {
 }
 const AILLEURS = 'Pour agir ailleurs, clique d\'abord dans une autre fenêtre ; sinon, termine en le disant.';
 
+/* une application à lancer par son nom du menu Démarrer (Windows-MCP, « App ») : le nom dit, pas celui du processus ;
+   les familles de la liste fermée, par leurs noms courants */
+const LANCEMENTS = [
+  ['terminal', 'terminal', /\b(terminal|cmd|invite de commandes?|command prompt|powershell|pwsh|wsl|bash|ubuntu|git bash|windows ?terminal|wt|conhost|putty|mobaxterm)\b/i],
+  ['mots de passe', 'motsdepasse', /(keepass|1password|bitwarden|lastpass|dashlane|keeper|enpass|nordpass|mots? de passe|passwords?)/i],
+  ['réglages', 'reglages', /(param[eè]tres|settings|panneau de configuration|control panel|systemsettings|r[ée]glages syst)/i],
+  ['registre', 'registre', /(regedit|registre|registry)/i]
+];
+function lancementSensible(nom) {
+  const x = LANCEMENTS.find(([, , re]) => re.test(String(nom || '')));
+  return x ? { famille: x[1] } : null;
+}
+
 /* « « a », « b » et 2 autres » */
 function liste(l) {
   const v = l.slice(0, 3).map(x => '« ' + x + ' »'), reste = l.length - v.length;
@@ -317,6 +330,7 @@ function nouvelleGarde(op) {
       cles: nouvelles.map(x => x.cle), garder: true,
       action: verbe + ' ' + lesAdresses(nouvelles) + (une ? ', qui n\'est pas dans votre tâche' : ', qui ne sont pas dans votre tâche'),
       erreur: colle ? 'Non jouée : la personne refuse que tu colles le presse-papiers, qui contient ' + (une ? 'une adresse absente' : 'des adresses absentes') + ' de sa tâche. Ne le colle pas dans cette tâche : continue sans, ou termine en le disant.'
+        : verbe === 'ouvrir' ? 'Non jouée : la personne refuse que tu ouvres ' + lesAdresses(nouvelles) + (une ? ', absente' : ', absentes') + ' de sa tâche. Ne l\'ouvre pas dans cette tâche : continue sans, ou termine en le disant.'
         : 'Non jouée : la personne refuse que tu tapes ' + lesAdresses(nouvelles) + (une ? ', absente' : ', absentes') + ' de sa tâche. N\'écris pas ' + (une ? 'cette adresse' : 'ces adresses') + ' dans cette tâche : continue sans, ou termine en le disant.'
     } };
   }
@@ -362,9 +376,42 @@ function nouvelleGarde(op) {
     return { demande: { cles: ['application:' + x.libelle], garder: true, action: 'agir dans ' + x.libelle + ', ' + FAMILLES[x.famille].quoi,
       erreur: 'Non jouée : la personne refuse que tu agisses dans ' + x.libelle + ' (' + FAMILLES[x.famille].nature + '). N\'y fais rien dans cette tâche. ' + AILLEURS } };
   }
+  /* les outils MCP (pilote.cjs, mcp.cjs) : une adresse qu'un outil ouvrirait (la même règle que pour une adresse tapée) ;
+     un programme à lancer, par son nom ou par son chemin ; un outil d'un serveur réglé à la main */
+  function ouvrir(url) { return texte(String(url == null ? '' : url), 'ouvrir', ''); }
+  function lancer(a) {
+    a = a || {};
+    const nom = String(a.nom || '').trim().slice(0, 200), vu = court([nom].concat(a.args || []).join(' ').trim() || 'un programme');
+    if (a.programme) {
+      /* un programme par son chemin, avec ses arguments : c'est lancer une commande ; demandé à chaque fois */
+      const cle = 'programme:' + enMinuscules(nom) + ' ' + (a.args || []).join(' ');
+      if (refusees.has(cle)) return { refus: 'Non jouée : la personne a déjà refusé que tu lances ce programme dans cette tâche. Continue autrement, ou termine en le disant.' };
+      return { demande: { cles: [cle], garder: false, action: 'lancer le programme « ' + vu + ' »',
+        erreur: 'Non jouée : la personne refuse que tu lances le programme « ' + vu + ' ». Ne le relance pas dans cette tâche : continue autrement, ou termine en le disant.' } };
+    }
+    /* une application de la liste fermée par son nom de processus, ou une de ses familles par son nom courant ; refusée,
+       elle l'est pour la tâche (et toute sa famille, lancée par son nom) */
+    const x = application({ nom: nom }, plateforme), f = x ? null : lancementSensible(nom);
+    if (!x && !f) return {};
+    const famille = x ? x.famille : f.famille, vu2 = x ? x.libelle : '« ' + court(nom) + ' »', cle = x ? 'application:' + x.libelle : 'famille:' + famille;
+    if (refusees.has(cle)) return { refus: 'Non jouée : la personne a déjà refusé ' + vu2 + ' dans cette tâche. Continue autrement, ou termine en le disant.' };
+    if (accordees.has(cle)) return {};
+    return { demande: { cles: [cle], garder: true, action: 'ouvrir ' + vu2 + ', ' + FAMILLES[famille].quoi,
+      erreur: 'Non jouée : la personne refuse que tu ouvres ' + vu2 + ' (' + FAMILLES[famille].nature + '). N\'y va pas dans cette tâche : continue autrement, ou termine en le disant.' } };
+  }
+  function outil(cle, libelle) {
+    const k = 'outil:' + cle;
+    if (refusees.has(k)) return { refus: 'Non jouée : la personne a déjà refusé cet outil (' + libelle + ') dans cette tâche. Continue sans, ou termine en le disant.' };
+    if (accordees.has(k)) return {};
+    return { demande: { cles: [k], garder: true, action: 'utiliser l\'outil ' + libelle,
+      erreur: 'Non jouée : la personne refuse l\'outil ' + libelle + '. Ne l\'utilise pas dans cette tâche : continue sans, ou termine en le disant.' } };
+  }
   return {
     examiner: examiner,
     applications: applications,
+    ouvrir: ouvrir,
+    lancer: lancer,
+    outil: outil,
     /* la réponse de la personne : un « Oui » à une adresse ou à une application vaut pour la tâche ; à un raccourci,
        pour cette fois ; un « Non », pour la tâche */
     repondre(v, oui) { if (!v || !v.demande) return; for (const k of v.demande.cles) { if (!oui) refusees.add(k); else if (v.demande.garder) accordees.add(k); } },

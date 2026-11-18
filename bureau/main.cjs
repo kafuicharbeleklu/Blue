@@ -104,7 +104,7 @@ const servir = req => new Promise(ok => {
 });
 
 /* l'état, lisible par les essais (blueEtat) */
-const etat = global.blueEtat = { halo: false, traverse: true, ouverts: [], lances: [], reunions: [], courriels: [], sonnes: [], notifications: [], raccourci: false, pilote: { taches: [], entrees: [], halo: false, arrets: [], bilans: [] }, microsoft: { connexions: [], attente: 0 } };
+const etat = global.blueEtat = { halo: false, traverse: true, ouverts: [], lances: [], reunions: [], courriels: [], sonnes: [], notifications: [], raccourci: false, pilote: { taches: [], entrees: [], halo: false, arrets: [], bilans: [] }, microsoft: { connexions: [], attente: 0 }, mcp: { demarres: [], pids: {} } };
 if (ESSAI) {
   /* en essai seulement : faire sonner un rappel tout de suite, sans attendre son heure */
   etat.declencher = id => { const r = rappels.find(x => x.id === id); if (r) { clearTimeout(minuteries.get(id)); sonner(r); } return !!r; };
@@ -673,6 +673,46 @@ function reglagePilote() {
 }
 /* de quoi appeler le service : la clé de Claude, ou, sur Bedrock, une région (ou l'adresse d'une passerelle) et une identité AWS */
 const identitePilote = r => r.bedrock ? (!!r.bedrock.region || !!r.bedrock.url) && identiteAWS(r.bedrock.profil) : !!clePilote();
+/* ---- les serveurs MCP (mcp.cjs) pour le pilotage : « mcp » dans blue.json ["windows", "edge"] ----
+   Lancés au début d'une tâche (après sa carte), bornés, puis gardés pour la suivante, et arrêtés dix minutes après la
+   dernière tâche, quand leurs réglages changent, ou quand Blue se ferme. Un serveur qui ne démarre pas laisse la tâche
+   se faire sans lui, et Blue le dit à la fin. */
+const Mcp = require('./mcp.cjs');
+const SERVEURS_MCP = new Map(); let MCP_T = null;
+function reglageMcp() {
+  const r = Mcp.reglages(config().mcp, DONNEES(), process.platform);
+  /* en essai : la commande d'un serveur remplacée (BLUE_BUREAU_MCP : { nom: { commande, arguments } }), sa liste d'outils
+     et ses garde-fous gardés */
+  if (ESSAI && process.env.BLUE_BUREAU_MCP) {
+    let o = {}; try { o = JSON.parse(process.env.BLUE_BUREAU_MCP); } catch (e) { }
+    for (const s of r.serveurs) { const x = o[s.nom]; if (x && typeof x.commande === 'string') { s.commande = x.commande; s.arguments = Array.isArray(x.arguments) ? x.arguments.map(String) : []; } }
+  }
+  return r;
+}
+const empreinteMcp = s => JSON.stringify([s.commande, s.arguments, s.env, s.cwd || '']);
+async function preparerMcp(signal, dire) {
+  const r = reglageMcp(), prets = [], rates = r.refus.map(x => ({ libelle: x.nom, raison: x.raison }));
+  for (const [nom, x] of SERVEURS_MCP) { const s = r.serveurs.find(y => y.nom === nom); if (!s || empreinteMcp(s) !== x.empreinte) { x.serveur.arreter(); SERVEURS_MCP.delete(nom); } }
+  for (const s of r.serveurs) {
+    let x = SERVEURS_MCP.get(s.nom);
+    if (!x) { x = { serveur: Mcp.serveur(s, { version: app.getVersion() }), empreinte: empreinteMcp(s) }; SERVEURS_MCP.set(s.nom, x); }
+    try {
+      if (!x.serveur.vivant()) dire('prépare ' + s.libelle + ' (MCP)…');
+      /* la première fois, uvx ou npx installent le serveur : jusqu'à deux minutes */
+      const d = await x.serveur.demarrer(signal, ESSAI ? 30000 : 120000);
+      if (ESSAI) { etat.mcp.demarres.push(s.nom); etat.mcp.pids[s.nom] = x.serveur.pid(); }
+      prets.push({ spec: s, outils: d.outils, appeler: (o, a, sg) => x.serveur.appeler(o, a, sg) });
+    } catch (e) {
+      x.serveur.arreter(); SERVEURS_MCP.delete(s.nom);
+      if (signal && signal.aborted) break;
+      rates.push({ libelle: s.libelle, raison: String(e && e.message || e).slice(0, 200) });
+    }
+  }
+  return { prets: prets, rates: rates };
+}
+function arreterMcp(vite) { clearTimeout(MCP_T); MCP_T = null; for (const [, x] of SERVEURS_MCP) x.serveur.arreter(vite === true); SERVEURS_MCP.clear(); }
+app.on('will-quit', () => arreterMcp(true));
+
 let tache = null;
 function haloPlein(seul) {
   const b = screen.getPrimaryDisplay().bounds;
@@ -715,7 +755,8 @@ function repris(p) {
 function arreterTache(pourquoi) { if (!tache || tache.ctrl.signal.aborted) return; tache.pourquoi = pourquoi; etat.pilote.arrets.push(pourquoi); tache.ctrl.abort(); }
 function echap() { if (tache && Date.now() > tache.echapLibre) arreterTache('echap'); }
 repondre('pilote:etat', () => { const r = reglagePilote(), cle = identitePilote(r); return { pret: cle && r.permise, cle: cle, permise: r.permise, modele: r.modele, bedrock: !!r.bedrock, region: r.bedrock ? r.bedrock.region : '',
-  service: r.bedrock ? 'Amazon Bedrock' + (r.bedrock.region ? ', ' + r.bedrock.region : '') : r.url ? new URL(r.url).host : 'Claude (Anthropic)', occupe: !!tache }; });
+  service: r.bedrock ? 'Amazon Bedrock' + (r.bedrock.region ? ', ' + r.bedrock.region : '') : r.url ? new URL(r.url).host : 'Claude (Anthropic)', occupe: !!tache,
+  mcp: (() => { try { return reglageMcp().serveurs.map(s => s.libelle); } catch (e) { return []; } })() }; });
 repondre('pilote:arreter', () => { arreterTache('arreter'); return true; });
 repondre('pilote:accorder', (e, id, oui) => { const f = tache && tache.accords.get(id); if (!f) return false; f(!!oui, true); return true; });
 /* une tâche arrêtée à sa limite de tours : sa conversation, gardée ici (jamais envoyée à la page), 30 minutes, pour la
@@ -749,9 +790,17 @@ repondre('pilote:lancer', async (e, texte, reprendre) => {
   { const c = screen.getCursorScreenPoint(), f = process.platform === 'darwin' ? 1 : screen.getPrimaryDisplay().scaleFactor; t.attendu = { x: Math.round(c.x * f), y: Math.round(c.y * f) }; }
   haloAgit(false); t.halo = haloPlein(); etat.pilote.halo = true; deCote(true);
   try { globalShortcut.register('Escape', echap); } catch (x) { }
+  clearTimeout(MCP_T); MCP_T = null;
   try {
+    /* les serveurs MCP réglés : prêts (ou dits) avant le premier tour */
+    let mcp = { prets: [], rates: [] };
+    try { mcp = await preparerMcp(t.ctrl.signal, dirEtat); } catch (e) { mcp = { prets: [], rates: [] }; }
     const res = await piloter({
       tache: texte, cle: cle, url: r.url, modele: r.modele, effort: r.effort, budget: r.budget, ecran: t.ecran, signal: t.ctrl.signal, reprise: suite,
+      mcp: mcp.prets,
+      /* un outil de Windows-MCP bouge la souris : la reprise en main attend qu'il ait fini, puis repart de là où il l'a laissée */
+      mcpAvant: m => { if (!m.ecran) return; t.repit = Date.now() + 130000; if (win) win.setIgnoreMouseEvents(true); },
+      mcpApres: m => { if (!m.ecran) return; const c = screen.getCursorScreenPoint(), f = process.platform === 'darwin' ? 1 : screen.getPrimaryDisplay().scaleFactor; t.attendu = { x: Math.round(c.x * f), y: Math.round(c.y * f) }; t.repit = Date.now() + 500; },
       /* sur Bedrock : la région, le profil, le jeton s'il y en a un (relu à chaque tâche), le modèle de repli */
       bedrock: r.bedrock ? Object.assign({ jeton: r.bedrock.profil ? '' : jetonBedrock() }, r.bedrock) : null,
       progres: dirEtat,
@@ -771,6 +820,7 @@ repondre('pilote:lancer', async (e, texte, reprendre) => {
       })
     });
     if (res.fin === 'arrete') res.pourquoi = t.pourquoi || 'arreter';
+    res.mcp = { servis: mcp.prets.map(x => x.spec.libelle), rates: mcp.rates };
     /* arrêtée à sa limite : sa conversation reste ici, pour « continue » ; la page n'en reçoit que l'issue */
     if (res.fin === 'limite' && res.suite) REPRISE_PILOTE = { tache: texte, messages: res.suite, t: Date.now() };
     delete res.suite;
@@ -781,6 +831,7 @@ repondre('pilote:lancer', async (e, texte, reprendre) => {
     return res;
   } finally {
     t.ecran.arreter(); tache = null;
+    clearTimeout(MCP_T); MCP_T = SERVEURS_MCP.size ? setTimeout(() => arreterMcp(), 10 * 60000) : null;
     try { globalShortcut.unregister('Escape'); } catch (x) { }
     if (t.halo && !t.halo.isDestroyed()) t.halo.destroy(); etat.pilote.halo = false;
     deCote(false);
