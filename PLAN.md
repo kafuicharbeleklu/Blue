@@ -324,3 +324,16 @@ Le propriétaire a choisi (18/11/2026) : « Salesforce, Microsoft 365 (Outlook, 
 - [x] L'extension pour Firefox (128 et plus) : le même code, le manifeste commun, l'accès aux pages demandé d'un clic s'il manque.
 - [ ] À essayer par le propriétaire : To Do et les disponibilités sur son locataire (rien n'a été essayé sur un vrai Microsoft 365) ; l'extension dans un vrai Firefox (aucun Firefox dans la session ; le vrai Chromium charge le même manifeste) ; pour l'installer pour de bon dans Firefox, la faire signer par Mozilla (« non listée »).
 - [ ] À décider : une vue exportée en Word ou en Excel, des graphiques dans les vues de Blue (des barres seulement aujourd'hui).
+
+### La refonte de l'interface (18/11/2026, « fais-nous voir plus élégant, avec une expérience semblable à celle des meilleures applications »)
+
+Une proposition en dix écrans sur un canevas de design (« Blue, la refonte premium »), en attente de la validation du propriétaire ; rien n'est encore changé dans `src/` ni `bureau/`.
+
+- [ ] L'île en encre (#0A0E18, un filet, la lumière de Blue sous lui) au lieu du bleu-vert sombre ; Blue en tête de l'île (56 px, son nom, son état), la conversation sur toute la largeur ; les mesures restent (600 × 450, 420 de large).
+- [ ] La provenance sous chaque réponse : « Sur cet ordinateur » (menthe) ou « Avec l'IA · N éléments masqués » (violet), qui s'ouvre sur ce qui est parti.
+- [ ] La carte en trois temps : son titre et son compte (« Ranger 13 fichiers »), ses lignes groupées, Entrée et Échap ; l'avancée dans la carte ; « Rangé. » et « Annuler · 24 s » avec son anneau ; l'échec dit simplement, avec « Réessayer ».
+- [ ] Le champ : joindre un fichier, « / » pour les commandes (une liste filtrée, « Sur cet ordinateur » et « Avec l'IA »), l'envoi qui s'allume ; l'accueil d'une discussion vide (« Bonsoir. », quatre exemples tirés des `aide`, 1 à 4 au clavier, la promesse de confidentialité).
+- [ ] Les formes de l'île (lèvre et bande aux épaules douces, le signal, la bande au travail avec son avancée) et leurs mouvements (180, 420 et 160 ms ; un fondu seul en mouvement réduit).
+- [ ] Le plan suivi en frise (fait, en cours, à venir, durées, « Arrêter après cette étape ») ; le volet des vues, flottant, avec sa provenance ; les discussions dans leur forme sobre (les coins de 14 px restent) ; Personnaliser garde l'orbite, avec des flèches et la lumière de l'île qui suit le compagnon.
+- [ ] Le système : les jetons `--blue-*` (encre, texte, lumière, sens, avec leurs contrastes), Inter et Geist Mono livrées avec Blue (licence OFL, jamais chargées en ligne), les rayons, la grille de 4, l'anneau de focus.
+- [ ] À décider par le propriétaire : la validation d'ensemble, puis l'ordre (proposé : le système et l'île ; la carte ; le champ et les commandes ; l'accueil ; le reste).
