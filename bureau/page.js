@@ -2190,6 +2190,41 @@
     });
   }
   const aCoteDe = f => { const d = dossierDu(f.id.p); return { id: { r: f.id.r, p: d }, dit: d ? '« ' + d.split('/').pop() + ' »' : (cfg.racines[f.id.r] ? cfg.racines[f.id.r].nom : dossier) }; };
+  /* ---- une vue de vos tableaux (comme les artefacts de Claude ; le propriétaire, 18/11/2026) ----
+     « fais une vue de ventes.csv », « montre ventes.xlsx en graphique », « un tableau de bord de suivi.xlsx » : avec une
+     IA, une carte dit ce qui part (les noms des colonnes et leur genre, jamais leurs valeurs, ni le nom du fichier) ;
+     l'IA rend une page qui lit les données sur le poste (window.DONNEES), et la fenêtre de la vue, sans réseau, reçoit
+     les lignes du tableau lues par le processus principal : elles ne passent ni par la page, ni par l'IA. */
+  const VUE_DEMANDE = /^ (?:fais|fait|cree|dessine|montre|affiche|genere|prepare|construis)(?: moi)? (?:une |un |la |le |des )?(?:vue|tableau de bord|graphique|graphe|dashboard|visualisation|diagramme)s?\b|^ (?:montre|affiche|visualise|presente)(?: moi)? .* (?:en|sous forme d un?|sous forme de|comme) (?:une |un )?(?:vue|graphique|graphe|tableau de bord|diagramme)\b|^ visualise /;
+  const vueOutil = {
+    nom: 'vue',
+    aide: { titre: 'dessiner une vue de vos tableaux .csv ou .xlsx (des chiffres clés, un graphique) avec une IA, qui ne reçoit que les noms des colonnes : vos valeurs restent sur ce poste', dispo: async () => !!(await B.ia.etat()).ia || 'il me faut une IA (une clé, ou une IA du poste dans blue.json)' },
+    async essayer(t, ctx) {
+      const P = plat(t); if (!VUE_DEMANDE.test(P)) return false;
+      const nom = fichiersDits(t).find(n => /\.(csv|tsv|xlsx)$/i.test(n)); if (!nom) return false;
+      ctx.prive();
+      if (!(await ctx.ia())) return ctx.repondre('Pour dessiner cette vue, il me faudrait une IA (une clé, ou une IA du poste dans blue.json). Je peux vous dire ce que contient « ' + nom + ' » : demandez « que contient ' + nom + ' ? ».', { prive: true, ton: 'neutre' });
+      const genre = / (graphique|graphe|diagramme)s? /.test(P) ? 'un graphique clair de ces données, avec un petit tableau dessous' : 'un tableau de bord de ces données : quelques chiffres clés, un graphique, puis le tableau';
+      return fichier(ctx, nom, async (f, c) => {
+        let r; try { r = await B.tableur.colonnes(f.id); } catch (e) { return echec(c, e); }
+        if (!r.colonnes.length || !r.lignes) return c.repondre('« ' + f.nom + ' » n\'a pas de lignes à montrer.', { prive: true, ton: 'neutre' });
+        const desc = r.colonnes.map(x => x.nom + ' (' + x.type + ')');
+        return c.carte({
+          texte: 'J\'envoie à l\'IA les noms des colonnes de « ' + f.nom + ' » et leur genre, pas leurs valeurs, pour qu\'elle dessine la vue ? Ses ' + nb(r.lignes, 'ligne', 'lignes') + ' restent sur ce poste, et s\'affichent dans une fenêtre sans réseau.',
+          items: [{ id: 'c', titre: 'Les colonnes', detail: desc.join(', ').slice(0, 300), coche: true }],
+          ok: 'Dessiner', enCours: 'Dessin…', fait: 'Dessiné.', rate: 'Non dessiné.', resume: 'une vue de « ' + f.nom + ' » dessinée par l\'IA (ses colonnes seulement)',
+          appliquer: async (ids, c2) => {
+            let html;
+            try { html = await c2.expliquer('Un tableau de ' + nb(r.lignes, 'ligne', 'lignes') + '.\nSes colonnes : ' + desc.join(' ; ') + '.', 'dessiner ' + genre, { vue: true }); }
+            catch (e) { if (e && e.dite) throw e; return echec(c2, e); }
+            if (!html || !html.trim()) return c2.repondre('L\'IA n\'a rien dessiné.', { prive: true, ton: 'echec' });
+            const g = c2.vue({ titre: 'Vue de ' + f.nom, html: html, ia: true, ref: { fichier: f.id } });
+            c2.repondre('Voici la vue de « ' + f.nom + ' » : ses ' + nb(r.lignes, 'ligne', 'lignes') + ' sont restées sur ce poste.', { prive: true, ton: 'fait', gestes: g ? [g] : null });
+          }
+        });
+      });
+    }
+  };
   const tableurOutil = {
     nom: 'tableur',
     async defaire(d, ctx) {
@@ -2607,7 +2642,7 @@
       vocabulaire: []
     }),
     /* avant le presse-papiers : « fais un Word de ce que j'ai copié », « le compte rendu avec ce que j'ai copié » sont des demandes de document */
-    outils: [enchainerOutil, fouille, reglagesOutil, rapportOutil, navigateurOutil, reunionModeOutil, routineOutil, journeeOutil, suiviOutil, reunionOutil, documentsOutil, courrielOutil, depotOutil, microsoftOutil, tableurOutil, carnetOutil, contactsOutil, relanceOutil, renommerOutil, doublonsOutil, captureOutil, pdfOutil, modelesOutil, presse, fichiers, ranger, rappel, concentration, ouvrir, applications, agenda, piloterOutil, limitesOutil].concat(outilsFichiers),
+    outils: [enchainerOutil, fouille, reglagesOutil, rapportOutil, vueOutil, navigateurOutil, reunionModeOutil, routineOutil, journeeOutil, suiviOutil, reunionOutil, documentsOutil, courrielOutil, depotOutil, microsoftOutil, tableurOutil, carnetOutil, contactsOutil, relanceOutil, renommerOutil, doublonsOutil, captureOutil, pdfOutil, modelesOutil, presse, fichiers, ranger, rappel, concentration, ouvrir, applications, agenda, piloterOutil, limitesOutil].concat(outilsFichiers),
     /* les noms de fichiers et les dossiers des racines partent masqués : FICHIER_1, DOSSIER_1 (vrai : « racine:chemin ») */
     pseudonymes: async t => {
       const l = []; let m; const re = new RegExp(NOM.source, 'gu'), sc = sansCourriel(t); while ((m = re.exec(sc))) l.push({ valeur: m[1] || m[2] || m[3], type: 'fichier' });
@@ -2629,7 +2664,7 @@
         if (signal && signal.aborted) throw interrompu();
         const id = 'ia' + (++nIA); let arret = null;
         const r = await new Promise((ok, ko) => {
-          B.ia.appeler(messages, !!(op && op.json), id).then(ok, ko);
+          B.ia.appeler(messages, !!(op && op.json), id, !!(op && op.long)).then(ok, ko);
           if (signal) signal.addEventListener('abort', arret = () => { B.ia.arreter(id).catch(() => {}); ko(interrompu()); }, { once: true });
         }).finally(() => { if (arret) signal.removeEventListener('abort', arret); });
         /* ce que le relais écrit (« quota atteint »), et son code HTTP : le cœur en tire la phrase simple (I56) */
@@ -2640,6 +2675,8 @@
     },
     /* le fil lumineux de « il agit » au bord de l'écran, pas autour de sa fenêtre (le propriétaire, 12/11/2026) */
     halo: oui => { B.halo(oui).catch(() => {}); },
+    /* une vue : dans sa propre fenêtre, sans réseau (main.cjs), et non dans le volet de la page */
+    vue: v => { B.vue.ouvrir(v).catch(e => blue.dire('Je n\'ai pas pu ouvrir la vue : ' + propre(e) + '.')); return true; },
     aller: url => {
       if (String(url).startsWith('fichier:')) B.fichiers.ouvrir(JSON.parse(url.slice(8))).catch(() => {});
       /* « Rejoindre » : le titre et l'instant du rendez-vous ; le processus principal y retrouve le lien */

@@ -13,6 +13,7 @@
 :where(:root){
   --blue-fond:#0A191D;--blue-survol:#16303A;--blue-ligne:#16303A;--blue-texte:#A9C0C4;--blue-texte-fort:#FFFFFF;
   --blue-accent:#1742C4;--blue-accent-survol:#12379E;--blue-sur-accent:#FFFFFF;--blue-electrique:#238BFF;--blue-ciel:#65DFFF;--blue-violet:#B9A1FF;--blue-or:#FFD32F;--blue-erreur:#B3261E;--blue-encre:#1A1917;
+  --blue-volet-largeur:720px;--blue-volet-rayon:14px;--blue-volet-haut:72px;--blue-volet-bas:16px;--blue-volet-cote:16px;--blue-volet-fond-cadre:#FFFFFF;--blue-volet-ombre:0 18px 48px rgba(0,0,0,.35);
   --blue-police:"Inter",ui-sans-serif,system-ui,sans-serif;--blue-police-mono:"IBM Plex Mono",ui-monospace,SFMono-Regular,monospace;
   --blue-t11:11px;--blue-t12:12px;--blue-t13:13px;--blue-t14:14px;--blue-t16:16px;
   --blue-actif:#25406E;--blue-sur-actif:#DCEBFF;--blue-texte-reponse:#D5DFE1;--blue-rouge-doux:#F89B95;--blue-rouge-sombre:#9B3738;
@@ -23,7 +24,7 @@
   --blue-defile:color-mix(in srgb,var(--blue-texte) 22%,transparent);--blue-defile-survol:color-mix(in srgb,var(--blue-ciel) 55%,transparent);
 }
 .blue-ile{font-family:var(--blue-police)}
-@media print{.blue-ile,.blue-wake,.blue-halo,.blue-miette{display:none!important}}
+@media print{.blue-ile,.blue-wake,.blue-halo,.blue-miette,.blue-volet{display:none!important}}
 /* l'angle qui fait tourner le halo et le point de Blue quand il agit : une
    propriété déclarée s'anime, et elle ne se déclare qu'au premier niveau */
 @property --blue-halo-a{syntax:'<angle>';inherits:false;initial-value:0deg}
@@ -166,6 +167,16 @@
   .blue-copier{align-self:flex-end;height:22px;padding:0 8px;border:0;border-radius:var(--blue-rayon);background:transparent;color:var(--blue-texte);font-family:inherit;font-size:var(--blue-t11);cursor:pointer;opacity:.7}
   .blue-copier:hover,.blue-copier:focus-visible{opacity:1;background:var(--blue-ligne);color:var(--blue-texte-fort)}
   .blue-copier.rate{color:var(--blue-rouge-doux);opacity:1}
+  /* les vues : un volet à droite de la page, la vue dans un cadre isolé ; en pleine largeur sur un petit écran */
+  .blue-volet{position:fixed;z-index:71;top:var(--blue-volet-haut);right:var(--blue-volet-cote);bottom:var(--blue-volet-bas);width:min(var(--blue-volet-largeur),calc(100vw - 2 * var(--blue-volet-cote)));display:flex;flex-direction:column;background:var(--blue-fond);color:var(--blue-texte-fort);font-family:var(--blue-police);font-size:var(--blue-t13);border-radius:var(--blue-volet-rayon);box-shadow:var(--blue-volet-ombre);overflow:hidden}
+  .blue-volet[hidden]{display:none}
+  .blue-volet-tete{display:flex;align-items:center;gap:8px;padding:10px 10px 10px 16px;border-bottom:1px solid var(--blue-ligne)}
+  .blue-volet-titre{flex:1;margin:0;font-size:var(--blue-t14);font-weight:500;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+  .blue-volet-b{height:28px;padding:0 10px;border:0;border-radius:var(--blue-rayon);background:transparent;color:var(--blue-texte);font:inherit;cursor:pointer}
+  .blue-volet-b:hover,.blue-volet-b:focus-visible{background:var(--blue-ligne);color:var(--blue-texte-fort)}
+  .blue-volet-x{width:28px;padding:0;font-size:18px;line-height:28px}
+  .blue-volet-bandeau{margin:0;padding:6px 16px;font-size:var(--blue-t11);color:var(--blue-or);border-bottom:1px solid var(--blue-ligne)}
+  .blue-volet-cadre{flex:1;width:100%;border:0;background:var(--blue-volet-fond-cadre)}
   .blue-copier::before{content:attr(data-l)}
   .blue-typing{display:flex;gap:4px;padding:4px 2px}
   .blue-typing i{width:5px;height:5px;border-radius:var(--blue-rond);background:var(--blue-texte);animation:blueIleTyping .9s ease-in-out infinite}

@@ -413,6 +413,58 @@ const chk = (c, lb, d) => { if (c) { ok++; console.log('  ✔ ' + lb); } else { 
     chk(refus.some(x => /PC-02/.test(x[2])), 'dans le texte du modèle, l\'étiquette redevient le vrai code, sur le poste', refus.map(x => x[2]));
     await prop.context().close();
 
+    console.log('═══ LES VUES (COMME LES ARTEFACTS DE CLAUDE)');
+    {
+      /* le propriétaire, 18/11/2026 : « ajoute la fonctionnalité d'artefact pour créer des vues comme Claude ». Le modèle
+         répond avec une vue ; Blue la nettoie (ni script, ni lien, ni ressource externe, ni formulaire qui parte), l'ouvre
+         dans un volet isolé (iframe sandbox sans droit, CSP sans requête) ; ses étiquettes redeviennent les vraies valeurs
+         sur le poste ; le geste la rouvre, même après un rechargement ; rien ne sort de la vue */
+      const vu = await (await browser.newContext({ viewport: { width: 1440, height: 900 } })).newPage();
+      vu.on('pageerror', e => errs.push(String(e.message).slice(0, 200))); vu.setDefaultTimeout(8000);
+      const dehors = []; vu.on('request', rq => { if (/exemple\.fr/.test(rq.url())) dehors.push(rq.url()); });
+      await vu.addInitScript(() => { sessionStorage.setItem('atelier.blue.coucou', '1'); localStorage.setItem('atelier.blue.ia.accord', '1'); });
+      const envoisV = []; let reponseV = {};
+      await vu.route('**/__blue/etat', r => r.fulfill({ status: 200, contentType: 'application/json', body: '{"app":"Blue","ia":true}' }));
+      await vu.route('**/__blue/ia', r => { envoisV.push(r.request().postData() || ''); r.fulfill({ status: 200, contentType: 'application/json', body: JSON.stringify({ ok: true, texte: JSON.stringify(reponseV) }) }); });
+      await vu.goto(BASE + 'demo/', { waitUntil: 'load' });
+      await vu.evaluate(() => { window.blue.etats.pinned = true; window.blue.ouvrir(); window.__vues = []; document.addEventListener('blue:vue', e => window.__vues.push(e.detail)); });
+      await vu.waitForTimeout(400);
+      const HTML = '<h2>Plan du rangement</h2><p onclick="alert(1)">Atelier vers la réserve : MATERIEL_1</p><script>window.parent.vole = 1</script><img src="https://exemple.fr/pixel.png" alt="pixel"><img src="data:image/png;base64,iVBORw0KGgo=" alt="ok">'
+        + '<a href="https://exemple.fr/?q=x">un lien</a><meta http-equiv="refresh" content="0;url=https://exemple.fr"><iframe src="https://exemple.fr"></iframe>'
+        + '<style>body{background:url(https://exemple.fr/f.png)} @import url(https://exemple.fr/a.css); h2{color:#1742C4}</style><svg viewBox="0 0 10 10" onload="alert(1)"><defs><linearGradient id="g"><stop offset="0" stop-color="#65DFFF"/></linearGradient></defs><rect width="10" height="10" fill="url(#g)"/></svg>'
+        + '<form action="https://exemple.fr/envoi"><input name="x" value="un"><button formaction="https://exemple.fr/b">Envoyer</button></form><table><tr><th>Code</th></tr><tr><td>MATERIEL_1</td></tr></table>';
+      const demander = async (q, rep) => {
+        reponseV = rep; await vu.evaluate(() => window.blue.nouvelle());
+        await vu.fill('#blueQ', q); await vu.press('#blueQ', 'Enter');
+        await vu.waitForFunction(() => !document.getElementById('blueQ').disabled && document.querySelectorAll('#blueIle .blue-rep').length > 0 && !window.blue.ile.engine.parle, null, { polling: 100 }).catch(() => {});
+        await vu.waitForTimeout(800);
+      };
+      await demander('Fais-moi un schéma du rangement de PC-02', { reponse: 'Voici le schéma du rangement.', choix: 0, vue: { titre: 'Rangement', html: HTML } });
+      const sys1 = (() => { try { return JSON.parse(envoisV[envoisV.length - 1]).messages[0].content; } catch (e) { return ''; } })();
+      const etatV = await vu.evaluate(() => { const v = document.querySelector('.blue-volet'), f = v && v.querySelector('iframe'); return { ouvert: !!v && !v.hidden, titre: v ? v.querySelector('.blue-volet-titre').textContent : '', bandeau: v && !v.querySelector('.blue-volet-bandeau').hidden ? v.querySelector('.blue-volet-bandeau').textContent : '', sandbox: f ? f.getAttribute('sandbox') : null, doc: f ? f.srcdoc : '', vole: window.vole, geste: [...document.querySelectorAll('#blueIle .blue-rep [data-vue]')].map(b => b.textContent), vues: window.__vues }; });
+      const d = etatV.doc;
+      chk(/"vue": \{"titre"/.test(sys1) && etatV.ouvert && etatV.titre === 'Rangement' && /vérifiez-la/.test(etatV.bandeau) && etatV.sandbox === ''
+        && /Content-Security-Policy" content="default-src 'none'; style-src 'unsafe-inline'; img-src data:; font-src data:"/.test(d) && /<h2>Plan du rangement<\/h2>/.test(d) && /PC-02/.test(d) && !/MATERIEL_1/.test(d)
+        && !/<script|onclick|onload|<iframe|http-equiv="refresh"|exemple\.fr|@import|action=|formaction/i.test(d) && /data:image\/png;base64/.test(d) && /fill="url\(#g\)"/.test(d) && /un lien/.test(d) && !/<a\b/.test(d)
+        && etatV.vole === undefined && etatV.geste.join() === 'Ouvrir la vue ›' && etatV.vues.length === 1 && etatV.vues[0].source === 'ia' && JSON.stringify(etatV.vues[0]).indexOf('Rangement') < 0,
+        'une vue de l\'IA s\'ouvre dans le volet : nettoyée (ni script, ni attribut d\'événement, ni lien, ni ressource externe, ni formulaire qui parte, ni @import), isolée (iframe sandbox sans droit, CSP sans requête), ses étiquettes rendues en vraies valeurs, un bandeau qui dit de la vérifier ; l\'hôte apprend qu\'une vue s\'ouvre, jamais ce qu\'elle montre', { sys: sys1.slice(-500), etatV: Object.assign({}, etatV, { doc: d.slice(0, 1500) }) });
+      await vu.waitForTimeout(600);
+      /* fermée (Échap, dans le volet), puis rouverte par son geste ; après un rechargement aussi ; sans mot de vue, la consigne ne part pas */
+      await vu.evaluate(() => { const f = document.querySelector('.blue-volet [data-volet="fermer"]'); if (f) f.focus(); }); await vu.keyboard.press('Escape');
+      const ferme = await vu.evaluate(() => { const v = document.querySelector('.blue-volet'); return !!v && v.hidden; });
+      await vu.evaluate(() => { const b = [...document.querySelectorAll('#blueIle .blue-rep [data-vue]')].pop(); if (b) b.click(); });
+      const rouvert = await vu.evaluate(() => { const v = document.querySelector('.blue-volet'); return !!v && !v.hidden && v.querySelector('.blue-volet-titre').textContent; });
+      await vu.reload({ waitUntil: 'load' }); await vu.waitForTimeout(800);
+      await vu.evaluate(() => { window.blue.etats.pinned = true; window.blue.ouvrir(); });
+      await vu.waitForTimeout(500);
+      const apres = await vu.evaluate(() => { const b = [...document.querySelectorAll('#blueIle .blue-rep [data-vue]')].pop(); if (b) b.click(); const v = document.querySelector('.blue-volet'); return { geste: !!b, ouvert: !!v && !v.hidden, doc: v ? v.querySelector('iframe').srcdoc.length : 0 }; });
+      await demander('Où sont rangés les écrans ?', { reponse: 'Dans la réserve.', choix: 0 });
+      const sys2 = (() => { try { return JSON.parse(envoisV[envoisV.length - 1]).messages[0].content; } catch (e) { return ''; } })();
+      chk(ferme === true && rouvert === 'Rangement' && apres.geste && apres.ouvert && apres.doc > 200 && !/"vue": \{"titre"/.test(sys2) && dehors.length === 0,
+        'la vue se ferme (Échap) et son geste la rouvre, même après un rechargement ; une question qui ne demande rien à voir n\'envoie pas la consigne des vues ; rien n\'est demandé hors du poste', { ferme, rouvert, apres, sys2: sys2.slice(-200), dehors });
+      await vu.context().close();
+    }
+
     console.log('═══ CE QUE LE MODÈLE REND SE DÉMASQUE SUR LE POSTE ; UN TYPE INCONNU EST REFUSÉ ; UNE DONNÉE NE FERME PAS SON CADRE');
     /* sur la page d'essai, Blue remonté avec dix fiches masquées (F-10, la plus longue, devient FICHE_1 ; F-1 à F-9,
        FICHE_2 à FICHE_10), un outil à paramètre texte, un outil mal décrit exprès (« code » pour « codes ») et une

@@ -57,7 +57,7 @@
    blueEtat.pilote.premierPlan simule l'application au premier plan),
    et, en essai seulement, BLUE_BUREAU_HORLOGE (la période de la vérification de
    l'heure, en millisecondes, 30 000 sinon). */
-const { app, BrowserWindow, screen, ipcMain, shell, Notification, Tray, Menu, globalShortcut, nativeImage, clipboard, protocol, powerMonitor, safeStorage, dialog } = require('electron');
+const { app, BrowserWindow, screen, ipcMain, shell, Notification, Tray, Menu, globalShortcut, nativeImage, clipboard, protocol, powerMonitor, safeStorage, dialog, session } = require('electron');
 const path = require('path');
 const fs = require('fs');
 const os = require('os');
@@ -104,7 +104,7 @@ const servir = req => new Promise(ok => {
 });
 
 /* l'état, lisible par les essais (blueEtat) */
-const etat = global.blueEtat = { halo: false, traverse: true, ouverts: [], lances: [], reunions: [], courriels: [], sonnes: [], notifications: [], raccourci: false, pilote: { taches: [], entrees: [], halo: false, arrets: [], bilans: [] }, microsoft: { connexions: [], attente: 0 }, mcp: { demarres: [], pids: {} } };
+const etat = global.blueEtat = { halo: false, traverse: true, ouverts: [], lances: [], reunions: [], courriels: [], sonnes: [], notifications: [], raccourci: false, pilote: { taches: [], entrees: [], halo: false, arrets: [], bilans: [] }, microsoft: { connexions: [], attente: 0 }, mcp: { demarres: [], pids: {} }, vues: [] };
 if (ESSAI) {
   /* en essai seulement : faire sonner un rappel tout de suite, sans attendre son heure */
   etat.declencher = id => { const r = rappels.find(x => x.id === id); if (r) { clearTimeout(minuteries.get(id)); sonner(r); } return !!r; };
@@ -301,11 +301,12 @@ repondre('ia:etat', () => { iaReglee(); return { ia: pret() }; });
    interrompt les siens (lacherAppels) */
 const APPELS = new Map();
 const lacherAppels = () => [...APPELS.values()].forEach(f => f());
-repondre('ia:appeler', (e, messages, json, id) => {
+repondre('ia:appeler', (e, messages, json, id, long) => {
   iaReglee();
   const n = typeof id === 'string' && /^[\w.-]{1,64}$/.test(id) && !APPELS.has(id) ? id : '';
+  /* `long` : une réponse longue (une vue, un rapport) : plus de jetons pour cette réponse seulement */
   return new Promise(ok => relais(JSON.stringify({ messages: messages, json: !!json }), (code, o) => { if (n) APPELS.delete(n); ok(Object.assign({ code: code }, o)); },
-    stop => { if (n) APPELS.set(n, () => { APPELS.delete(n); stop(); ok({ code: 0, interrompu: true }); }); }));
+    stop => { if (n) APPELS.set(n, () => { APPELS.delete(n); stop(); ok({ code: 0, interrompu: true }); }); }, { long: long === true }));
 });
 repondre('ia:arreter', (e, id) => { const f = typeof id === 'string' ? APPELS.get(id) : null; if (f) f(); return !!f; });
 
@@ -1112,6 +1113,68 @@ repondre('tableur:calculer', (e, id, colonne, feuille) => {
   if (!c) throw new Error('je ne trouve pas la colonne « ' + String(colonne || '').slice(0, 40) + ' » ; ses titres : ' + ((f.lignes[0] || []).slice(0, 12).map(v => String(v).slice(0, 30)).filter(Boolean).join(', ') || 'aucun'));
   const r = tableur.calcul(f.lignes, c);
   return Object.assign({ feuille: f.nom, colonne: tableur.lettre(c.i), titre: c.titre, dit: { somme: tableur.dire(r.somme), moyenne: tableur.dire(r.moyenne), min: tableur.dire(r.min), max: tableur.dire(r.max) } }, r);
+});
+/* les colonnes d'un tableau (pour une vue) : leurs noms et leur genre (nombre, date, texte), lus sur ses 200 premières
+   lignes ; jamais une valeur */
+repondre('tableur:colonnes', (e, id) => {
+  const x = ouvrirTableau(id), f = x.t.feuilles[0];
+  if (!f) return { lignes: 0, colonnes: [] };
+  const tete = (f.lignes[0] || []).slice(0, 50), corps = f.lignes.slice(1, 201), DATE = /^\s*(\d{1,2}[\/.-]\d{1,2}(?:[\/.-]\d{2,4})?|\d{4}-\d{2}-\d{2}(?:[ T][\d:]+)?)\s*$/;
+  return { lignes: Math.max(0, f.lignes.length - 1), colonnes: tete.map((v, i) => {
+    const vals = corps.map(l => l[i]).filter(y => y !== undefined && y !== null && String(y).trim() !== '');
+    const dates = vals.filter(y => typeof y !== 'number' && DATE.test(String(y))).length, nbs = vals.filter(y => tableur.nombre(y) !== null).length;
+    return { nom: (String(v == null ? '' : v).trim() || 'Colonne ' + (i + 1)).slice(0, 60), type: !vals.length ? 'texte' : dates >= vals.length * 0.8 ? 'date' : nbs >= vals.length * 0.8 ? 'nombre' : 'texte' };
+  }) };
+});
+/* ---- les vues (src/blue.js) : une fenêtre à part, sans aucun réseau ----
+   La vue d'un outil ou de l'IA s'ouvre dans sa propre fenêtre : une session à elle, en mémoire, qui refuse toute requête
+   hors de la page (http, https, ws…), toute permission, toute navigation et toute nouvelle fenêtre ; les scripts de la
+   vue y tournent donc sans pouvoir rien envoyer. Une vue de données (`ref.fichier`) reçoit les lignes du tableau, lues
+   ici, dans window.DONNEES : elles ne sont jamais passées par la page ni par l'IA. Cinq fenêtres de vue au plus. */
+const VUE_CSP = "default-src 'none'; script-src 'unsafe-inline'; style-src 'unsafe-inline'; img-src data: blob:; font-src data:";
+const VUE_BASE = 'body{margin:0;padding:20px;font:14px/1.5 system-ui,-apple-system,"Segoe UI",sans-serif;color:#1D2433;background:#FFFFFF}.blue-vue-ia{margin:-20px -20px 16px;padding:6px 20px;background:#FFF6D6;color:#5C4500;font-size:12px}table{border-collapse:collapse}th,td{border:1px solid #DDE3EA;padding:6px 10px;text-align:left}';
+let SESSION_VUE = null; const FENETRES_VUE = [];
+function sessionVue() {
+  if (SESSION_VUE) return SESSION_VUE;
+  SESSION_VUE = session.fromPartition('blue-vue');
+  SESSION_VUE.webRequest.onBeforeRequest((d, cb) => cb({ cancel: !/^(data|blob|about):/i.test(d.url) }));
+  SESSION_VUE.setPermissionRequestHandler((w, p, cb) => cb(false)); SESSION_VUE.setPermissionCheckHandler(() => false);
+  return SESSION_VUE;
+}
+function donneesVue(ref) {
+  if (!ref || typeof ref !== 'object' || !ref.fichier) return undefined;
+  const x = ouvrirTableau(ref.fichier), f = x.t.feuilles[0];
+  if (!f) return [];
+  const tete = (f.lignes[0] || []).slice(0, 50).map((v, i) => String(v == null ? '' : v).trim().slice(0, 60) || 'Colonne ' + (i + 1));
+  return f.lignes.slice(1, 5001).map(l => { const o = {}; tete.forEach((k, i) => { const v = l[i], n = tableur.nombre(v); o[k] = n !== null ? n : v == null ? '' : String(v).slice(0, 500); }); return o; });
+}
+const echapperHtml = t => String(t).replace(/[&<>"]/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;' })[c]);
+repondre('vue:ouvrir', async (e, v) => {
+  if (!v || typeof v !== 'object' || typeof v.html !== 'string' || !v.html.trim() || v.html.length > 200000) throw new Error('cette vue est mal formée');
+  const titre = String(v.titre || 'Vue').replace(/\s+/g, ' ').trim().slice(0, 80) || 'Vue', ia = v.ia === true;
+  const donnees = donneesVue(v.ref);
+  const json = donnees === undefined ? '' : JSON.stringify(donnees).replace(/</g, '\\u003c').replace(/\u2028/g, '\\u2028').replace(/\u2029/g, '\\u2029');
+  if (json.length > 3e6) throw new Error('ce tableau est trop grand pour une vue');
+  const doc = '<!doctype html><html lang="fr"><head><meta charset="utf-8"><meta http-equiv="Content-Security-Policy" content="' + VUE_CSP + '"><title>' + echapperHtml('Blue · ' + titre) + '</title><style>' + VUE_BASE + '</style>'
+    + (json ? '<script>window.DONNEES = ' + json + ';</script>' : '') + '</head><body>'
+    + (ia ? '<p class="blue-vue-ia">Faite par l\'IA : vérifiez-la avant de vous en servir.' + (json ? ' Ses données viennent de votre fichier, sur ce poste : elles ne sont pas parties.' : '') + '</p>' : '') + v.html + '</body></html>';
+  const w = new BrowserWindow({ width: 980, height: 740, title: 'Blue · ' + titre, autoHideMenuBar: true, backgroundColor: '#FFFFFF', show: false,
+    webPreferences: { session: sessionVue(), sandbox: true, contextIsolation: true, nodeIntegration: false, webviewTag: false, spellcheck: false, devTools: !app.isPackaged } });
+  w.removeMenu();
+  w.webContents.setWindowOpenHandler(() => ({ action: 'deny' }));
+  w.webContents.on('will-navigate', ev => ev.preventDefault());
+  w.webContents.on('will-frame-navigate', ev => { if (!/^(data|about):/i.test(String(ev.url || ''))) ev.preventDefault(); });
+  w.webContents.on('will-redirect', ev => ev.preventDefault());
+  w.webContents.on('will-attach-webview', ev => ev.preventDefault());
+  w.on('page-title-updated', ev => ev.preventDefault());
+  w.once('ready-to-show', () => w.show());
+  FENETRES_VUE.push(w); w.on('closed', () => { const i = FENETRES_VUE.indexOf(w); if (i >= 0) FENETRES_VUE.splice(i, 1); });
+  while (FENETRES_VUE.length > 5) FENETRES_VUE[0].close();
+  if (ESSAI) { etat.vues.push({ titre: titre, ia: ia, lignes: donnees ? donnees.length : null, id: w.id }); etat.lireVue = (id, code) => { const x = BrowserWindow.fromId(id); return x && !x.isDestroyed() ? x.webContents.executeJavaScript(String(code), true) : null; }; }
+  /* une page qui tente de partir ailleurs pendant son chargement fait échouer ce chargement-là (ERR_ABORTED) : sa
+     navigation est refusée, et la vue reste */
+  await w.loadURL('data:text/html;charset=utf-8;base64,' + Buffer.from(doc, 'utf8').toString('base64')).catch(() => {});
+  return { lignes: donnees ? donnees.length : null };
 });
 /* un nouveau fichier dans un dossier permis : jamais par-dessus ce qui existe (« nom (2) » si `libre`) */
 function nouveauFichier(ou, nomVoulu, ext, libre) {

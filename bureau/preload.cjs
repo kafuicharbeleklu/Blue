@@ -14,7 +14,9 @@ contextBridge.exposeInMainWorld('bureau', {
   /* le fil lumineux quand il agit, au bord de tout l'écran (une fenêtre à part, que les clics traversent) */
   halo: oui => appel('halo', !!oui),
   /* l'IA : chaque appel porte le numéro que la page lui donne, par lequel « Arrêter » l'interrompt dans le processus principal */
-  ia: { etat: () => appel('ia:etat'), appeler: (messages, json, id) => appel('ia:appeler', messages, json, id), arreter: id => appel('ia:arreter', id) },
+  ia: { etat: () => appel('ia:etat'), appeler: (messages, json, id, long) => appel('ia:appeler', messages, json, id, long === true), arreter: id => appel('ia:arreter', id) },
+  /* une vue (une page à regarder) : dans sa propre fenêtre, sans réseau ; une vue de données y reçoit les lignes du tableau, lues par le processus principal */
+  vue: { ouvrir: v => appel('vue:ouvrir', v) },
   ouvrir: cible => appel('ouvrir', cible),
   /* une application de la configuration : son numéro et son nom, rien d'autre */
   applications: { lancer: (i, nom) => appel('applications:lancer', i, nom) },
@@ -32,7 +34,7 @@ contextBridge.exposeInMainWorld('bureau', {
   microsoft: { etat: () => appel('microsoft:etat'), connecter: () => appel('microsoft:connecter'), deconnecter: () => appel('microsoft:deconnecter'), ouvrir: (id, quoi) => appel('microsoft:ouvrir', id, quoi) },
   /* un tableau (.csv, .xlsx) d'un dossier permis : ce qu'il contient en bref, un calcul sur une colonne (fait dans le
      processus principal : le tableau ne vient pas jusqu'ici), un classeur fabriqué, une ligne ajoutée (et remise) */
-  tableur: { resume: id => appel('tableur:resume', id), calculer: (id, colonne, feuille) => appel('tableur:calculer', id, colonne, feuille), creer: o => appel('tableur:creer', o), ajouter: (id, cellules) => appel('tableur:ajouter', id, cellules), remettre: (id, garde) => appel('tableur:remettre', id, garde) },
+  tableur: { resume: id => appel('tableur:resume', id), colonnes: id => appel('tableur:colonnes', id), calculer: (id, colonne, feuille) => appel('tableur:calculer', id, colonne, feuille), creer: o => appel('tableur:creer', o), ajouter: (id, cellules) => appel('tableur:ajouter', id, cellules), remettre: (id, garde) => appel('tableur:remettre', id, garde) },
   /* les PDF : compter les pages, fusionner, extraire des pages, réunir des images, mettre un document en PDF (par le
      logiciel du poste) ; toujours un nouveau fichier */
   pdf: { pages: id => appel('pdf:pages', id), fusionner: o => appel('pdf:fusionner', o), extraire: o => appel('pdf:extraire', o), images: o => appel('pdf:images', o), depuis: o => appel('pdf:depuis', o) },

@@ -106,7 +106,10 @@ const pret = () => BEDROCK ? !!BEDROCK.sdk && MODELES.length > 0 && identiteAWS(
 const etat = () => Object.assign({ service: SERVICE.host, local: LOCAL, modeles: MODELES.slice(), pret: pret() }, BEDROCK ? { bedrock: true, region: BEDROCK.region, module: !!BEDROCK.sdk } : {});
 regler();
 
-function relais(texte, fini, abandon) {
+/* `op.long` : une réponse longue (une vue, sur le bureau) ; seul le processus principal du bureau le demande, jamais une
+   page par son corps : le serveur n'en passe pas */
+function relais(texte, fini, abandon, op) {
+  const long = !!(op && op.long);
   let rendu = false, appel = null; const rendre = (c, o) => { if (!rendu) { rendu = true; fini(c, o); } };
   abandon(() => { rendu = true; if (appel) appel.destroy(); });
   if (texte === null) return rendre(413, { erreur: 'demande trop longue' });
@@ -117,10 +120,10 @@ function relais(texte, fini, abandon) {
   if (!msgs.length) return rendre(400, { erreur: 'aucun message' });
   if (fermes.size >= MODELES.length) fermes.clear();
   const essais = MODELES.filter(m => !fermes.has(m));
-  if (BEDROCK) return versBedrock(msgs, essais, rendre, a => { appel = a; }, () => rendu);
+  if (BEDROCK) return versBedrock(msgs, essais, rendre, a => { appel = a; }, () => rendu, long);
   const essayer = i => {
     if (rendu) return;
-    const modele = essais[i], demande = { model: modele, temperature: 0.1, max_tokens: 900, messages: msgs };
+    const modele = essais[i], demande = { model: modele, temperature: 0.1, max_tokens: long ? 8000 : 3000, messages: msgs };
     if (d.json) demande.response_format = { type: 'json_object' };
     const corps = JSON.stringify(demande), suivant = (c, o) => i + 1 < essais.length ? essayer(i + 1) : rendre(c, o);
     /* la clé ne part que si elle existe : un service du poste n'en demande pas */
@@ -148,7 +151,7 @@ function relais(texte, fini, abandon) {
    les « user » la demande ; ni température (ces modèles n'en veulent plus), ni longueur libre : la réflexion se règle
    par l'effort (« low » par défaut : une réponse courte, vite). Un modèle qui refuse la demande, que l'identité n'ouvre
    pas, saturé ou en panne laisse la place au suivant ; les erreurs sont lues par leur classe, jamais par leur texte. */
-function versBedrock(msgs, essais, rendre, poser, rendu) {
+function versBedrock(msgs, essais, rendre, poser, rendu, long) {
   const A = BEDROCK.sdk.Anthropic, effort = BEDROCK.effort;
   const systeme = msgs.filter(m => m.role === 'system').map(m => m.content).join('\n\n'), demandes = msgs.filter(m => m.role === 'user').map(m => ({ role: 'user', content: m.content }));
   if (!demandes.length) return rendre(400, { erreur: 'aucun message' });
@@ -158,7 +161,7 @@ function versBedrock(msgs, essais, rendre, poser, rendu) {
     if (rendu()) return;
     const modele = essais[i], suivant = (c, o) => i + 1 < essais.length ? essayer(i + 1) : rendre(c, o);
     try {
-      const r = await client.messages.create(Object.assign({ model: modele, max_tokens: 4096, output_config: { effort: effort }, messages: demandes },
+      const r = await client.messages.create(Object.assign({ model: modele, max_tokens: long ? 8192 : 4096, output_config: { effort: effort }, messages: demandes },
         systeme ? { system: [{ type: 'text', text: systeme, cache_control: { type: 'ephemeral' } }] } : {}), { signal: ctrl.signal });
       if (r.stop_reason === 'refusal') return suivant(502, { erreur: 'demande refusée par le modèle' });
       const texte = r.content.filter(b => b.type === 'text').map(b => b.text).join('');

@@ -268,3 +268,33 @@ En attente du propriétaire : charger l'extension dans son navigateur (mode dév
 - [ ] **L'essai sur un vrai poste** : la session dans le nuage a refusé de télécharger et lancer les vrais serveurs, et Windows-MCP ne tourne que sous Windows. Il faut installer uv (pour Windows-MCP) et Node.js (pour Playwright MCP), mettre `"mcp": ["windows", "edge"]` dans `blue.json`, puis « prends la main et … ».
 
 En attente du propriétaire : cet essai ; dire s'il veut que le navigateur de Playwright MCP soit le sien (son profil et ses connexions, par l'extension « Playwright MCP Bridge ») plutôt qu'un navigateur à part ; dire si Blue doit proposer d'activer ces serveurs depuis la discussion (« utilise Windows-MCP »).
+
+### Les vues, comme les artefacts de Claude (18/11/2026, « ajoute la fonctionnalité d'artefact pour créer des vues comme Claude »)
+
+- [x] **Dans toute application** : quand la question demande à voir quelque chose, l'IA peut répondre avec une vue (un tableau, un schéma, une maquette) ; Blue l'ouvre dans un volet, à droite de la page, nettoyée et isolée (ni script, ni lien, ni ressource externe, aucune requête) ; « Ouvrir la vue » la garde dans le fil. Un outil de l'application peut aussi en montrer une (`ctx.vue`).
+- [x] **Sur le bureau** : la vue s'ouvre dans sa propre fenêtre, coupée du réseau ; ses scripts y tournent sans rien pouvoir envoyer. « Fais une vue de ventes.csv » : l'IA ne reçoit que les noms des colonnes et leur genre ; ce sont les lignes du fichier, lues par Blue, qui s'affichent.
+- [ ] **À décider par le propriétaire** : les nombres d'une vue de l'IA ne sont pas retirés (une vue en est faite ; l'IA n'a aucune donnée de l'application, et les vues de données du bureau prennent leurs valeurs sur le poste) ; un bandeau dit de la vérifier. Garder ainsi, ou retirer aussi les nombres des vues ?
+- [ ] Ensuite, si le propriétaire le veut : des vues de l'agenda, du carnet de bord, du point de la semaine ; enregistrer une vue en fichier (HTML ou PDF).
+
+### Des serveurs MCP d'outils professionnels (recherche du 18/11/2026)
+
+Presque tous les serveurs officiels des éditeurs sont **distants** (HTTP, avec une connexion OAuth dans le navigateur), alors que le client de Blue ne parle aujourd'hui qu'aux serveurs **locaux** (stdio). Ce que la recherche a trouvé (sources secondaires recoupées ; chaque adresse est à revérifier dans la documentation de l'éditeur avant de la brancher) :
+
+| Outil | Serveur | Remarques |
+|---|---|---|
+| GitHub | officiel, distant (api.githubcopilot.com/mcp/) ; aussi local | OAuth ou jeton personnel |
+| Notion | officiel, distant (mcp.notion.com/mcp) | OAuth ; ne voit que les pages partagées avec lui |
+| Atlassian (Jira, Confluence) | officiel, distant (mcp.atlassian.com/v2/mcp) | OAuth ; l'ancienne adresse SSE (v1) serait arrêtée depuis juin 2026 |
+| Linear | officiel, distant (mcp.linear.app/mcp) | OAuth |
+| Asana | officiel, distant (mcp.asana.com/v2/mcp) | OAuth ; certains outils écrivent |
+| Slack | officiel, distant (mcp.slack.com/mcp) | OAuth |
+| HubSpot | officiel, distant (CRM) ; un serveur local pour développeurs | certains outils demandent une offre Pro ou Entreprise |
+| Salesforce | serveurs hébergés en bêta | à confirmer |
+| Microsoft 365 (Outlook, Teams, SharePoint, OneDrive, Word, Dataverse) | serveurs officiels Agent 365 / Work IQ | licences Agent 365 et Microsoft 365 Copilot ; statut (préversion ou disponible) contradictoire selon les sources ; Blue passe déjà par Graph pour le calendrier et les brouillons |
+| Stripe, Canva, Miro, Airtable, ClickUp | officiels, distants | cités par les mêmes répertoires |
+
+Pour les brancher, deux voies :
+- [ ] **Recommandée** : un transport HTTP avec OAuth dans le client MCP de Blue (le bureau sait déjà la connexion PKCE de Microsoft 365) ; les jetons gardés chiffrés par le système, jamais dans `blue.json` ; et ces outils offerts aussi à la discussion (pas seulement au pilotage), chaque écriture derrière une carte.
+- [ ] Possible tout de suite, mais moins sûre : `mcp-remote` (un pont npm, tiers, qui garde ses jetons dans `~/.mcp-auth`), réglé à la main comme un serveur local.
+
+En attente du propriétaire : quels outils son équipe utilise (pour choisir les premiers à brancher), et la voie.
