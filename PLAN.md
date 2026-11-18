@@ -294,7 +294,21 @@ Presque tous les serveurs officiels des éditeurs sont **distants** (HTTP, avec 
 | Stripe, Canva, Miro, Airtable, ClickUp | officiels, distants | cités par les mêmes répertoires |
 
 Pour les brancher, deux voies :
-- [ ] **Recommandée** : un transport HTTP avec OAuth dans le client MCP de Blue (le bureau sait déjà la connexion PKCE de Microsoft 365) ; les jetons gardés chiffrés par le système, jamais dans `blue.json` ; et ces outils offerts aussi à la discussion (pas seulement au pilotage), chaque écriture derrière une carte.
+- [x] **Recommandée** : un transport HTTP avec OAuth dans le client MCP de Blue (le bureau sait déjà la connexion PKCE de Microsoft 365) ; les jetons gardés chiffrés par le système, jamais dans `blue.json` ; et ces outils offerts aussi à la discussion (pas seulement au pilotage), chaque écriture derrière une carte.
 - [ ] Possible tout de suite, mais moins sûre : `mcp-remote` (un pont npm, tiers, qui garde ses jetons dans `~/.mcp-auth`), réglé à la main comme un serveur local.
 
-En attente du propriétaire : quels outils son équipe utilise (pour choisir les premiers à brancher), et la voie.
+Le propriétaire a choisi (18/11/2026) : « Salesforce, Microsoft 365 (Outlook, Teams, SharePoint, OneDrive, Word, Dataverse), Jira ».
+
+### Les connecteurs du 18/11/2026 (Jira, Salesforce, Microsoft 365)
+
+- [x] Le client distant (`bureau/mcp-distant.cjs`, sans dépendance) : le transport HTTP de MCP (POST, réponse en JSON ou en flux, la session et la version du protocole, un ping du serveur répondu, DELETE à la fin, 60 s par appel) et sa connexion OAuth (le 401 et ses métadonnées, RFC 9728 et 8414, l'enregistrement du client par Blue, RFC 7591, ou un client donné dans les réglages ; PKCE S256 ; la ressource, RFC 8707, sauf pour Entra qui la refuse ; le retour sur le poste, `state` comparé en temps constant ; le renouvellement, un 401 renouvelé une fois). Seul le jeton de renouvellement est gardé, chiffré par le système, et seulement s'il chiffre vraiment.
+- [x] Les réglages (`"mcp"` : `jira`, `salesforce`, `m365`, ou une `url`) ; https seulement ; quatre au plus.
+- [x] Une demande sans écran (`connecteurs:lancer`, `sansEcran` dans `pilote.cjs`) : Claude n'a que leurs outils ; ce qui lit passe (le serveur le dit, `readOnlyHint`), chaque appel qui modifie attend l'accord, avec ses arguments ; la réponse reste sur le poste.
+- [x] Dans Blue : la carte, « connecte-moi à Jira », « déconnecte-moi de Jira », « arrête » ; « que sais-tu faire ? » les cite quand ils sont réglés.
+- [x] Vérifié contre un faux serveur et son faux serveur d'autorisation (`verif/faux-mcp-distant.cjs`), dans Node et dans l'application.
+
+À essayer, et à décider, par le propriétaire :
+- [ ] Jira : `"mcp": { "jira": true }`, puis « dans Jira, quels sont mes tickets ouverts ? ». Rien d'autre à régler si Atlassian accepte l'enregistrement de Blue ; l'administrateur du site Atlassian doit peut-être autoriser les clients MCP.
+- [ ] Salesforce : un serveur MCP activé, une application cliente externe pour Blue (PKCE, retour `http://127.0.0.1:<port>/`) ; les portées (`api`, `sfap_api`, `refresh_token` par défaut) sont à confirmer avec l'administrateur Salesforce (`"portees"` les remplace).
+- [ ] Microsoft 365 : l'adresse du serveur MCP (Agent 365) et ses portées (`McpServers.Mail.All`, `McpServers.Calendar.All`, `McpServers.Teams.All`…, préfixées par la ressource de l'organisation), et les licences ; l'application Entra de `"microsoft"` doit recevoir ces permissions. Ses outils d'envoi de courriel passent par la carte d'accord à chaque appel (la carte montre le début de chaque argument) : le propriétaire décide s'il les garde, ou s'il restreint le connecteur avec `"outils"`.
+- [ ] Rien n'a pu être essayé sur un vrai service depuis la session (ni compte, ni réseau vers eux).

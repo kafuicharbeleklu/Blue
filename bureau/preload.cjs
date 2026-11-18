@@ -68,6 +68,9 @@ contextBridge.exposeInMainWorld('bureau', {
   /* le pilotage (Claude voit l'écran et agit) : la page lance une tâche après sa carte, l'arrête, répond à un accord ;
      la clé et les captures restent dans le processus principal */
   pilote: { etat: () => appel('pilote:etat'), lancer: (tache, reprendre) => appel('pilote:lancer', tache, reprendre === true), reprise: () => appel('pilote:reprise'), arreter: () => appel('pilote:arreter'), accorder: (id, oui) => appel('pilote:accorder', id, !!oui) },
+  /* les connecteurs (des serveurs MCP distants : Jira, Salesforce, Microsoft 365) : une demande sans écran ; la connexion
+     se fait dans le navigateur, et ses jetons restent dans le processus principal */
+  connecteurs: { etat: () => appel('connecteurs:etat'), lancer: (texte, noms) => appel('connecteurs:lancer', texte, noms), connecter: nom => appel('connecteurs:connecter', nom), oublier: nom => appel('connecteurs:oublier', nom) },
   fichiers: {
     lister: () => appel('fichiers:lister'),
     /* les fichiers posés dans un dossier permis ; les fichiers de même contenu (comparés dans le processus principal) */

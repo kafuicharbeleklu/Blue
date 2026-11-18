@@ -2448,9 +2448,9 @@
   const environ = n => { n = Math.round(n); const p = n < 1000 ? 1 : Math.pow(10, String(n).length - 2); return (Math.round(n / p) * p).toLocaleString('fr-FR'); };
   /* ce que la tâche a demandé : ses actions, les captures parties vers Claude, les jetons lus (dont ceux du cache) et
      écrits ; le prix seulement si les réglages le donnent (pilote.prix) */
-  function bilanPilotage(r) {
+  function bilanPilotage(r, appels) {
     const l = [], j = r && r.jetons || {}, n = v => typeof v === 'number' && isFinite(v) && v > 0 ? v : 0;
-    if (n(r.actions)) l.push(nb(r.actions, 'action', 'actions'));
+    if (n(r.actions)) l.push(appels ? nb(r.actions, 'appel à vos outils', 'appels à vos outils') : nb(r.actions, 'action', 'actions'));
     if (n(r.captures)) l.push(nb(r.captures, 'capture envoyée', 'captures envoyées'));
     const lus = n(j.entree) + n(j.ecriture) + n(j.lecture);
     if (lus) l.push('environ ' + environ(lus) + ' jetons lus' + (n(j.lecture) ? ', dont ' + environ(j.lecture) + ' en cache' : '') + (n(j.sortie) ? ', et ' + environ(j.sortie) + ' écrits' : ''));
@@ -2523,21 +2523,24 @@
   const ACCORDS = new Set();
   B.sur('pilote', m => {
     if (!m || !PILOTE) return;
-    if (m.type === 'accord-fini') { if (ACCORDS.delete(m.id)) blue.discret(true); return; }
+    /* une demande aux connecteurs (sans écran) : Blue reste là, et dit ce qu'il fait en tête de l'île */
+    const sans = !!PILOTE.sansEcran;
+    if (m.type === 'etat') { if (sans) blue.agir(String(m.texte || '')); return; }
+    if (m.type === 'accord-fini') { if (ACCORDS.delete(m.id) && !sans) blue.discret(true); return; }
     if (m.type !== 'accord') return;
     ACCORDS.add(m.id);
     blue.ouvrir();
     const repondu = oui => { B.pilote.accorder(m.id, oui).catch(() => {}); };
     PILOTE.ctx.carte({
-      texte: 'Je peux ' + m.action + ' ?', items: [{ id: 'a', titre: m.action, detail: '', coche: true }], ok: 'Oui, allez-y', annuler: 'Non', fait: 'Accordé.', rate: 'Non accordé.',
-      resume: 'accord pendant le pilotage : ' + m.action, sansJournal: false,
+      texte: 'Je peux ' + m.action + ' ?', items: [{ id: 'a', titre: m.action, detail: String(m.detail || '').split('\n').join(' ; '), coche: true }], ok: 'Oui, allez-y', annuler: 'Non', fait: 'Accordé.', rate: 'Non accordé.',
+      resume: (sans ? 'accord pour un connecteur : ' : 'accord pendant le pilotage : ') + m.action, sansJournal: false,
       /* la carte confirmée prend la parole : la fin de la tâche se dira dans ce nouveau tour ; trop tard, elle le dit, et
          l'accord ne compte pas (ni dans le journal, ni pour l'hôte) */
       appliquer: async (ids, c3) => {
         if (!ACCORDS.delete(m.id)) return c3.repondre('Trop tard : cette demande n\'attend plus de réponse.', { prive: true, ton: 'echec' });
-        if (PILOTE) PILOTE.ctx = c3; repondu(true); blue.discret(true);
+        if (PILOTE) PILOTE.ctx = c3; repondu(true); if (!sans) blue.discret(true);
       },
-      non: () => { if (!ACCORDS.delete(m.id)) return; repondu(false); blue.discret(true); }
+      non: () => { if (!ACCORDS.delete(m.id)) return; repondu(false); if (!sans) blue.discret(true); }
     });
   });
   /* ce qu'il ne fait pas lui-même (le propriétaire, 14/11/2026 : « ferme teams », « ajoute divine dans le formulaire de
@@ -2557,6 +2560,99 @@
       }
       const dit = (/(?:ajoute|ajouter|ajoutez|mets|mettre|mettez|invite|inviter|invitez|rajoute|rajoutez)\s+(.+?)\s+(?:dans|à|a|au|sur)\s/i.exec(t) || [])[1], adr = /@/.test(dit || ''), qui = !dit ? 'cette personne' : adr ? dit : personne(dit);
       return ctx.repondre('Je ne remplis pas Teams moi-même une fois ouvert : ajoutez ' + qui + ' dans la réunion.' + (adr ? '' : ' Pour l\'inviter d\'office la prochaine fois, donnez-moi son adresse : « retiens que ' + qui + ' est … ».') + (pilote ? ' Ou dites « prends la main et ajoute ' + qui + ' à la réunion Teams » : je le ferai avec Claude, après votre accord.' : ''), { prive: true, ton: 'neutre' });
+    }
+  };
+  /* ---- les connecteurs : Jira, Salesforce, Microsoft 365 (des serveurs MCP distants, mcp-distant.cjs) ----
+     (le propriétaire, 18/11/2026 : « Salesforce, Microsoft 365 (Outlook, Teams, SharePoint, OneDrive, Word, Dataverse),
+     Jira ».) Une demande qui nomme un connecteur réglé (« dans Jira, quels sont mes tickets ouverts ? », « crée un ticket
+     Jira pour le bug d'export », « quelles opportunités Salesforce se ferment ce mois-ci ? ») : une carte dit ce qui part
+     (la demande, et ce que l'outil renvoie, vers Claude ; rien d'autre de cet ordinateur), puis Claude la traite avec les
+     seuls outils de ces connecteurs, sans écran ; ce qui lit passe, chaque appel qui modifie attend l'accord de la
+     personne (une carte, avec ses arguments). La première fois, la connexion se fait dans le navigateur. La réponse reste
+     sur le poste (privée). « connecte-moi à Jira », « déconnecte-moi de Jira » ; « arrête » pendant une demande. */
+  const MOTS_CONNECTEURS = { jira: ['jira', 'atlassian', 'confluence'], salesforce: ['salesforce', 'sfdc'], m365: ['sharepoint', 'share point', 'onedrive', 'one drive', 'dataverse', 'microsoft 365', 'm365', 'office 365', 'o365'] };
+  /* les connecteurs réglés : ceux du démarrage (pour « que sais-tu faire ? »), relus à chaque demande qui en nomme un
+     (blue.json a pu changer) */
+  let CONNECTEURS = Array.isArray(cfg.connecteurs) ? cfg.connecteurs : [];
+  const motsConnecteur = c => (MOTS_CONNECTEURS[c.nom] || []).concat([plat(c.libelle).trim(), c.nom]).filter((x, i, l) => x && l.indexOf(x) === i);
+  const nommes = P => CONNECTEURS.filter(c => motsConnecteur(c).some(m => P.includes(' ' + m + ' ')));
+  const nommeUn = P => Object.values(MOTS_CONNECTEURS).flat().concat(...CONNECTEURS.map(motsConnecteur)).some(m => P.includes(' ' + m + ' '));
+  const CONNECTER = new RegExp('^ ' + POLI + '(?:connecte|connecter|connectez|relie|relier|reliez)(?: moi| toi| blue| nous)? (?:a|au|aux|avec|sur) ');
+  const DECONNECTER = new RegExp('^ ' + POLI + '(?:deconnecte|deconnecter|deconnectez)(?: moi| toi| blue| nous)? (?:de|du|des|d) ');
+  const ARRETER_DEMANDE = /^ (?:arrete|arretez|arreter|stop|stoppe|stoppez)(?: tout| la tache| la demande| ca)?(?: stp| s il te plait| s il vous plait)? $/;
+  async function proposerConnecteurs(ctx, demande, l, e) {
+    ctx.prive();
+    const noms = et(l.map(c => c.libelle));
+    if (!e.cle) return ctx.repondre('Pour travailler dans ' + noms + ', il me faut l\'accès à Claude : ' + (e.bedrock ? 'une identité AWS pour Amazon Bedrock (un jeton dans le fichier .blue/bedrock.cle de votre dossier personnel, ou un profil AWS)' : 'posez la clé dans le fichier .blue/pilote.cle de votre dossier personnel (ou dans la variable BLUE_PILOTE_CLE)') + '.', { prive: true, ton: 'neutre' });
+    if (!e.permise) return ctx.repondre('L\'adresse du service de Claude, dans les réglages (« pilote »), est refusée : il faut https, ou http seulement sur cet ordinateur.', { prive: true, ton: 'echec' });
+    if (e.occupe) return ctx.repondre('Je suis déjà sur une demande. Dites « arrête » pour l\'arrêter.', { prive: true, ton: 'neutre' });
+    const aConnecter = l.filter(c => !(e.connecteurs || []).some(x => x.nom === c.nom && x.connecte));
+    return ctx.carte({
+      texte: 'Je confie cette demande à Claude (' + e.service + '), avec ' + noms + ' ? Votre demande et ce que ' + (l.length > 1 ? 'ces outils lui renvoient' : noms + ' lui renvoie') + ' partent vers Claude ; rien d\'autre de cet ordinateur. Il lit librement ; avant chaque modification (créer, changer, commenter, envoyer, supprimer), je vous demande votre accord.' + (aConnecter.length ? ' La première fois, votre navigateur s\'ouvre pour vous connecter à ' + et(aConnecter.map(c => c.libelle)) + ' : je ne vois pas votre mot de passe.' : ''),
+      items: [{ id: 't', titre: demande, detail: noms, coche: true }],
+      ok: 'Commencer', enCours: 'Lancement…', fait: 'Commencé.', rate: 'Non commencé.', resume: 'une demande à ' + noms + ' : ' + demande,
+      /* comme le pilotage : la demande court d'elle-même (ses accords bornés à 2 minutes, 40 tours au plus), et sa fin se
+         dit par le contexte de la carte, ou par celui du dernier accord */
+      appliquer: (ids, c2) => { connecteursAvec(c2, demande, l.map(c => c.nom)).catch(x => { PILOTE = null; ACCORDS.clear(); blue.agir(''); c2.repondre('Je n\'ai pas pu le faire : ' + propre(x) + '.', { prive: true, ton: 'echec' }); }); }
+    });
+  }
+  async function connecteursAvec(c2, demande, noms) {
+    PILOTE = { ctx: c2, sansEcran: true };
+    blue.agir('réfléchit');
+    let r;
+    try { r = await B.connecteurs.lancer(demande, noms); } catch (x) { r = { fin: 'erreur', texte: propre(x) }; }
+    const ctx = PILOTE.ctx; PILOTE = null; ACCORDS.clear(); blue.agir('');
+    blue.ouvrir();
+    const compte = bilanPilotage(r, true);
+    const avec = s => compte ? s + (/[.!?…]$/.test(s) ? '' : '.') + '\n\nPour cette demande : ' + compte + '.' : s;
+    const dit = r.fin === 'fait' ? avec(r.texte || 'C\'est fait.')
+      : r.fin === 'arrete' ? avec('D\'accord, j\'arrête.')
+      : r.fin === 'refus' ? avec('Le service a refusé cette demande' + (r.texte ? ' : ' + r.texte : '.'))
+      : r.fin === 'limite' ? avec('J\'arrête : la demande demandait plus d\'étapes que je n\'en fais d\'une traite. Redonnez-la-moi, plus précise.')
+      : avec('Je n\'ai pas pu le faire : ' + (r.texte || 'une erreur') + '.');
+    const faits = gestesFaits(r.fait).slice(-12);
+    const rates = r.connecteurs && Array.isArray(r.connecteurs.rates) ? r.connecteurs.rates.map(x => x.libelle + ' : ' + x.raison) : [];
+    ctx.repondre(dit + (faits.length ? '\n\n' + enLignes('Ce que j\'ai modifié', faits) : '') + (rates.length ? '\n\n' + enLignes('Sans ces connecteurs', rates) : ''), { prive: true, ton: r.fin === 'fait' ? (faits.length ? 'fait' : 'ok') : r.fin === 'arrete' ? 'neutre' : 'echec' });
+    relacher();
+  }
+  const EXEMPLES_CONNECTEURS = { jira: ['Mes tickets Jira', 'Dans Jira, quels sont mes tickets ouverts ?'], salesforce: ['Mes opportunités Salesforce', 'Dans Salesforce, quelles opportunités se ferment ce mois-ci ?'], m365: ['Chercher dans SharePoint', 'Cherche dans SharePoint le dernier compte rendu de projet'] };
+  const connecteursOutil = {
+    nom: 'connecteurs',
+    aide: CONNECTEURS.length ? {
+      titre: 'travailler dans ' + et(CONNECTEURS.map(c => c.libelle)) + ' avec Claude, après votre accord pour chaque modification',
+      exemples: CONNECTEURS.map(c => EXEMPLES_CONNECTEURS[c.nom]).filter(Boolean).slice(0, 2),
+      dispo: async () => { const e = await B.connecteurs.etat(); return !e.cle ? (e.bedrock ? 'donnez une identité AWS pour Amazon Bedrock' : 'posez la clé de Claude dans le fichier .blue/pilote.cle de votre dossier personnel') : !e.permise ? 'l\'adresse du service, à la ligne « pilote » des réglages, doit être en https' : true; }
+    } : false,
+    async essayer(t, ctx) {
+      const P = plat(t);
+      /* « arrête », pendant une demande aux connecteurs */
+      if (PILOTE && PILOTE.sansEcran && ARRETER_DEMANDE.test(P)) { ctx.prive(); try { await B.pilote.arreter(); } catch (x) { } return ctx.repondre('J\'arrête dès que possible.', { prive: true, ton: 'neutre' }); }
+      if (!nommeUn(P)) return false;
+      let e; try { e = await B.connecteurs.etat(); } catch (x) { return false; }
+      CONNECTEURS = Array.isArray(e.connecteurs) ? e.connecteurs : [];
+      const l = nommes(P); if (!l.length) return false;
+      /* se connecter, se déconnecter ; Microsoft 365 avec « microsoft » réglé : c'est le compte de Blue (outil microsoft) */
+      const co = CONNECTER.test(P) ? 'oui' : DECONNECTER.test(P) ? 'non' : null;
+      if (co) {
+        const c = l.find(x => !(x.nom === 'm365' && cfg.microsoft)); if (!c) return false;
+        ctx.prive();
+        const deja = (e.connecteurs || []).some(x => x.nom === c.nom && x.connecte);
+        if (co === 'non') {
+          if (!deja) return ctx.repondre('Vous n\'êtes pas connecté à ' + c.libelle + '.', { prive: true, ton: 'neutre' });
+          return ctx.carte({ texte: 'Je vous déconnecte de ' + c.libelle + ' ? J\'oublie l\'accès gardé sur cet ordinateur ; rien ne change dans ' + c.libelle + '.', items: [{ id: 'd', titre: c.libelle, detail: 'la prochaine demande repassera par sa connexion', coche: true }], ok: 'Déconnecter', enCours: 'Déconnexion…', fait: 'Déconnecté.', rate: 'Non déconnecté.', resume: 'Déconnexion de ' + c.libelle,
+            appliquer: async (ids, c2) => { try { await B.connecteurs.oublier(c.nom); c2.repondre('C\'est fait : je ne suis plus connecté à ' + c.libelle + '.', { prive: true, ton: 'fait' }); } catch (x) { echec(c2, x); } } });
+        }
+        if (deja) return ctx.repondre('Vous êtes déjà connecté à ' + c.libelle + '.', { prive: true, ton: 'neutre' });
+        return ctx.carte({
+          texte: 'Je vous connecte à ' + c.libelle + ' ? Votre navigateur s\'ouvre sur sa page de connexion : je ne vois pas votre mot de passe. Ensuite, vos demandes à ' + c.libelle + ' partiront vers Claude avec ce qu\'il lui renverra, toujours après une carte.',
+          items: [{ id: 'c', titre: c.libelle, detail: 'dans votre navigateur', coche: true }],
+          ok: 'Se connecter', enCours: 'Ouverture…', fait: 'Ouvert dans le navigateur.', rate: 'Non ouvert.', resume: 'Connexion à ' + c.libelle + ' demandée',
+          /* la connexion ne retient pas la carte (cinq minutes au plus dans le navigateur) : sa fin se dit ensuite */
+          appliquer: (ids, c2) => { B.connecteurs.connecter(c.nom).then(r => c2.repondre('C\'est fait : je suis connecté à ' + c.libelle + ' (' + nb(r.outils, 'outil', 'outils') + ', dont ' + r.lecture + ' qui ne font que lire).' + (r.garde ? '' : ' Sur cet ordinateur, je ne peux pas garder la connexion chiffrée : elle dure jusqu\'à ce que Blue se ferme.'), { prive: true, ton: 'fait' }), x => echec(c2, x)); return true; }
+        });
+      }
+      /* la demande elle-même : la phrase de la personne, telle qu'elle l'a écrite */
+      return proposerConnecteurs(ctx, String(t).replace(/\s+/g, ' ').trim(), l, e);
     }
   };
   const piloterOutil = {
@@ -2642,7 +2738,7 @@
       vocabulaire: []
     }),
     /* avant le presse-papiers : « fais un Word de ce que j'ai copié », « le compte rendu avec ce que j'ai copié » sont des demandes de document */
-    outils: [enchainerOutil, fouille, reglagesOutil, rapportOutil, vueOutil, navigateurOutil, reunionModeOutil, routineOutil, journeeOutil, suiviOutil, reunionOutil, documentsOutil, courrielOutil, depotOutil, microsoftOutil, tableurOutil, carnetOutil, contactsOutil, relanceOutil, renommerOutil, doublonsOutil, captureOutil, pdfOutil, modelesOutil, presse, fichiers, ranger, rappel, concentration, ouvrir, applications, agenda, piloterOutil, limitesOutil].concat(outilsFichiers),
+    outils: [enchainerOutil, connecteursOutil, fouille, reglagesOutil, rapportOutil, vueOutil, navigateurOutil, reunionModeOutil, routineOutil, journeeOutil, suiviOutil, reunionOutil, documentsOutil, courrielOutil, depotOutil, microsoftOutil, tableurOutil, carnetOutil, contactsOutil, relanceOutil, renommerOutil, doublonsOutil, captureOutil, pdfOutil, modelesOutil, presse, fichiers, ranger, rappel, concentration, ouvrir, applications, agenda, piloterOutil, limitesOutil].concat(outilsFichiers),
     /* les noms de fichiers et les dossiers des racines partent masqués : FICHIER_1, DOSSIER_1 (vrai : « racine:chemin ») */
     pseudonymes: async t => {
       const l = []; let m; const re = new RegExp(NOM.source, 'gu'), sc = sansCourriel(t); while ((m = re.exec(sc))) l.push({ valeur: m[1] || m[2] || m[3], type: 'fichier' });

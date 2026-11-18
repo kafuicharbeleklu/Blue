@@ -14,7 +14,8 @@
      exécutent du code dans la page, envoient des fichiers ou lisent le réseau ; les outils qu'une page déclarerait
      (WebMCP) sont coupés (--no-webmcp).
    Un autre serveur se règle à la main (« commande », « arguments », et la liste de ses « outils ») ; chacun de ses
-   outils attend l'accord de la personne la première fois dans une tâche.
+   outils attend l'accord de la personne la première fois dans une tâche. Les serveurs distants (Jira, Salesforce,
+   Microsoft 365, ou une « url ») sont les connecteurs de mcp-distant.cjs : `reglages` les rend à part (`distants`).
 
    Ce module est pur : il ne connaît ni Electron ni la page ; main.cjs le règle, pilote.cjs donne ses outils à Claude et
    tient les garde-fous. Vérifié seul dans Node (verif/bureau.cjs), contre un faux serveur. */
@@ -22,6 +23,7 @@
 const { spawn, execFileSync } = require('child_process');
 const fs = require('fs');
 const path = require('path');
+const Distant = require('./mcp-distant.cjs');
 
 const VERSION_PROTOCOLE = '2025-06-18';
 const VERSION_WINDOWS = '0.8.9', VERSION_PLAYWRIGHT = '0.0.85';
@@ -63,14 +65,23 @@ function prereglage(nom, donnees) {
   }
   return null;
 }
-function reglages(brut, donnees, plateforme) {
+function reglages(brut, donnees, plateforme, opt) {
   plateforme = plateforme || process.platform;
-  const l = [], refus = [];
+  const l = [], refus = [], distants = [];
   const entrees = Array.isArray(brut) ? brut.map(n => [n, true]) : brut && typeof brut === 'object' ? Object.entries(brut) : [];
   for (const [nom, v] of entrees) {
-    if (l.length >= 4) { refus.push({ nom: String(nom), raison: 'quatre serveurs au plus' }); break; }
     if (v === false || v == null) continue;
     if (typeof nom !== 'string' || !NOM.test(nom)) { refus.push({ nom: String(nom).slice(0, 30), raison: 'un nom de lettres et de chiffres, en minuscules' }); continue; }
+    /* un serveur distant (mcp-distant.cjs) : Jira, Salesforce, Microsoft 365, ou une adresse sans commande ; quatre au
+       plus, à part des serveurs du poste */
+    if (Distant.PRESETS.includes(nom) || (v && typeof v === 'object' && typeof v.url === 'string' && typeof v.commande !== 'string')) {
+      if (distants.length >= 4) { refus.push({ nom: nom, raison: 'quatre connecteurs au plus' }); continue; }
+      const d = Distant.distant(nom, v, opt);
+      if (!d) { refus.push({ nom: nom, raison: 'il lui faut une « url »' }); continue; }
+      if (d.raison) { refus.push({ nom: Distant.LIBELLES[nom] || nom, raison: d.raison }); continue; }
+      distants.push(d.spec); continue;
+    }
+    if (l.length >= 4) { refus.push({ nom: String(nom), raison: 'quatre serveurs au plus' }); continue; }
     const p = prereglage(nom, donnees);
     if (p) {
       if (p.systemes && !p.systemes.includes(plateforme)) { refus.push({ nom: nom, raison: p.libelle + ' ne marche que sous Windows' }); continue; }
@@ -86,7 +97,7 @@ function reglages(brut, donnees, plateforme) {
     const o = {}; for (const n of outils) o[n] = 'outil';
     l.push({ nom: nom, libelle: typeof v.libelle === 'string' && v.libelle.trim() ? v.libelle.trim().slice(0, 40) : nom, commande: v.commande.trim(), arguments: args.slice(), env: env, outils: o, ecran: false, main: true });
   }
-  return { serveurs: l, refus: refus };
+  return { serveurs: l, refus: refus, distants: distants };
 }
 
 /* ---- lancer, sans shell ----

@@ -218,6 +218,11 @@ const fauxMicrosoft = http.createServer((rq, rs) => {
 });
 /* le navigateur de l'essai : une page demandée sur le poste (le retour de la connexion) */
 const obtenir = url => new Promise(ok => { const rq = http.get(url.replace('//localhost', '//127.0.0.1'), { timeout: 8000 }, rp => { let t = ''; rp.on('data', c => t += c); rp.on('end', () => ok({ statut: rp.statusCode, texte: t })); }); rq.on('timeout', () => rq.destroy()); rq.on('error', e => ok({ statut: 0, texte: String(e.message) })); });
+/* le navigateur de l'essai, qui suit les renvois (la page de connexion d'un connecteur renvoie vers le poste) */
+const suivre = async (url, n) => {
+  const r = await new Promise(ok => { const rq = http.get(url, { timeout: 8000 }, rp => { let t = ''; rp.on('data', c => t += c); rp.on('end', () => ok({ statut: rp.statusCode, lieu: rp.headers.location, texte: t })); }); rq.on('timeout', () => rq.destroy()); rq.on('error', e => ok({ statut: 0, texte: String(e.message) })); });
+  return r.statut === 302 && r.lieu && (n || 0) < 3 ? suivre(new URL(r.lieu, url).toString().replace('//localhost', '//127.0.0.1'), (n || 0) + 1) : r;
+};
 /* sous Linux (X11), une fausse fenêtre d'une autre application, avec la classe (WM_CLASS) qu'on lui donne : x y largeur
    hauteur nom classe ; elle prend le focus du clavier, et dit chaque clic et chaque touche qu'elle reçoit ; « fin » sur
    son entrée la ferme */
@@ -576,6 +581,89 @@ while True:
       sN.arreter(); sW.arreter();
       await attendre(2600);
       try { fs.rmSync(dM, { recursive: true, force: true }); } catch (e) { }
+    }
+  }
+  console.log('═══ LES CONNECTEURS : DES SERVEURS MCP DISTANTS (dans Node seul)');
+  {
+    /* le propriétaire, 18/11/2026 : « Salesforce, Microsoft 365 (Outlook, Teams, SharePoint, OneDrive, Word, Dataverse),
+       Jira ». Le client distant (bureau/mcp-distant.cjs) contre un faux serveur MCP par HTTP et son faux serveur
+       d'autorisation (verif/faux-mcp-distant.cjs) : les réglages, la connexion OAuth (découverte, enregistrement, PKCE, la
+       ressource), le transport (la session, la version, un flux avec un ping), le renouvellement, ce qui est gardé, ce qui
+       est refusé ; puis la boucle sans écran (bureau/pilote.cjs) : seulement leurs outils, la lecture passe, chaque
+       modification attend l'accord */
+    let D = null, M = null, P = null, FD = null;
+    try { D = require(path.join(__dirname, '..', 'bureau', 'mcp-distant.cjs')); M = require(path.join(__dirname, '..', 'bureau', 'mcp.cjs')); P = require(path.join(__dirname, '..', 'bureau', 'pilote.cjs')); FD = require('./faux-mcp-distant.cjs'); } catch (e) { }
+    if (!D || !M || !P || !FD || typeof M.reglages({}, os.tmpdir(), 'linux').distants === 'undefined') chk(false, 'les connecteurs (bureau/mcp-distant.cjs) se chargent');
+    else {
+      const rC = M.reglages({ jira: true, salesforce: { client: 'cle-eca', serveur: 'sobject-reads', sandbox: true }, m365: { url: 'https://mcp.contoso.exemple/mcp' }, local: { url: 'http://127.0.0.1:9/mcp' } }, os.tmpdir(), 'linux', { microsoft: { client: MS_CLIENT, locataire: 'contoso' } });
+      const rE = M.reglages({ salesforce: true, m365: { url: 'https://x.exemple/mcp' }, local: { url: 'http://127.0.0.1:9/mcp' }, a: { url: 'https://a.exemple/mcp' }, b: { url: 'https://b.exemple/mcp' }, c: { url: 'https://c.exemple/mcp' }, d: { url: 'https://d.exemple/mcp' } }, os.tmpdir(), 'linux', { essai: true });
+      const de = (r, n) => r.distants.find(x => x.nom === n) || {};
+      chk(de(rC, 'jira').url === 'https://mcp.atlassian.com/v2/mcp' && de(rC, 'salesforce').url === 'https://api.salesforce.com/platform/mcp/v1/sandbox/sobject-reads' && de(rC, 'salesforce').client === 'cle-eca'
+        && de(rC, 'm365').client === MS_CLIENT && de(rC, 'm365').autorisation === 'https://login.microsoftonline.com/contoso/v2.0' && de(rC, 'm365').ressource === false && (de(rC, 'm365').plus || []).includes('offline_access')
+        && rC.distants.every(x => x.distant && !x.ecran) && !rC.serveurs.length && rC.refus.some(x => x.nom === 'local' && /https/.test(x.raison))
+        && rE.refus.some(x => x.nom === 'Salesforce' && /client/.test(x.raison)) && rE.refus.some(x => x.nom === 'Microsoft 365' && /client/.test(x.raison)) && rE.distants.map(x => x.nom).join() === 'local,a,b,c' && rE.refus.some(x => /quatre connecteurs au plus/.test(x.raison)),
+        'les réglages des connecteurs : Jira sur le serveur d\'Atlassian, Salesforce par le nom de son serveur et la clé de son application cliente, Microsoft 365 avec le client et le locataire de « microsoft » (sans le paramètre « resource », qu\'Entra refuse) ; https seulement (http sur le poste en essai) ; quatre au plus', { rC, rE });
+      const fd = FD.creer(); await fd.ecouter();
+      let garde = null; const connexions = [];
+      const opD = { essai: true, version: '0.1.7', ouvrir: url => { connexions.push(url); setTimeout(() => suivre(url), 20); }, lire: () => garde, garder: t => { garde = t; } };
+      const spec = D.distant('jira', { url: fd.url() }, { essai: true }).spec;
+      const s1 = D.serveurDistant(spec, opD);
+      const d1 = await s1.demarrer(null).catch(e => ({ erreur: e.message }));
+      const lu = d1.outils ? await s1.appeler('searchIssues', { jql: 'assignee = currentUser()' }).catch(e => ({ erreur: e.message })) : null;
+      const q1 = connexions[0] ? Object.fromEntries(new URL(connexions[0]).searchParams) : {}, tok1 = fd.etat.jetons[0] || {}, enr = fd.etat.enregistres[0] || {};
+      const posts = fd.etat.demandes.filter(x => x.methode === 'POST' && x.chemin === '/mcp');
+      chk(!!d1.info && d1.info.nom === 'faux-jira' && (d1.outils || []).map(o => o.name).join() === 'searchIssues,getIssue,createIssue,addComment' && JSON.stringify(s1.sorte) === '{"searchIssues":"voir","getIssue":"voir","createIssue":"ecrit","addComment":"ecrit"}'
+        && connexions.length === 1 && q1.code_challenge_method === 'S256' && q1.resource === fd.url() && q1.scope === 'read:jira-work write:jira-work' && /^http:\/\/127\.0\.0\.1:\d+\/$/.test(q1.redirect_uri || '')
+        && enr.client_name === 'Blue' && enr.token_endpoint_auth_method === 'none' && tok1.grant_type === 'authorization_code' && tok1.resource === fd.url() && !!tok1.code_verifier
+        && posts.length >= 5 && posts[0].jeton === '' && posts.slice(1).every(x => /^acces-/.test(x.jeton)) && posts[1].session === '' && posts.slice(2).every(x => /^sess-/.test(x.session) && x.version === '2025-06-18')
+        && fd.etat.pings.length === 1 && JSON.stringify(fd.etat.pings[0].result) === '{}' && /BLUE-12/.test(JSON.stringify(lu)) && typeof garde === 'string' && /renouv-/.test(garde) && !/acces-/.test(garde),
+        'un connecteur se connecte comme MCP le décrit : un 401 désigne ses métadonnées, Blue s\'enregistre (un client public, sans secret), la personne se connecte dans son navigateur (PKCE S256, la ressource et les portées annoncées), le code revient sur le poste ; puis la session et la version accompagnent chaque message, un ping glissé dans le flux reçoit sa réponse, ce qui lit est marqué lecture ; seul le jeton de renouvellement est rendu à garder', { info: d1.info || d1, sorte: s1.sorte, q1, enr, tok1, posts: posts.map(x => [x.jeton.slice(0, 7), x.session.slice(0, 5), x.version]), pings: fd.etat.pings, garde });
+      fd.revoquer();
+      const lu2 = await s1.appeler('getIssue', { key: 'BLUE-12' }).catch(e => ({ erreur: e.message }));
+      s1.arreter(); await attendre(200);
+      const s2 = D.serveurDistant(spec, opD), d2 = await s2.demarrer(null).catch(e => ({ erreur: e.message })), n2 = connexions.length;
+      s2.arreter(); await attendre(200);
+      chk(/la connexion échoue/.test(JSON.stringify(lu2)) && fd.etat.jetons.map(x => x.grant_type).join() === 'authorization_code,refresh_token,refresh_token' && fd.etat.fins.length === 2 && !!d2.outils && n2 === 1 && fd.etat.enregistres.length === 1,
+        'un jeton d\'accès refusé (401) se renouvelle une fois, sans nouvelle connexion ; une session finie se ferme (DELETE) ; une autre fois, Blue repart du jeton gardé, sans rouvrir le navigateur', { lu2, jetons: fd.etat.jetons.map(x => x.grant_type), fins: fd.etat.fins, n2, enregistres: fd.etat.enregistres.length });
+      /* un retour falsifié (« state » faux) : refusé, aucun code échangé ; la personne qui refuse ; une connexion oubliée par
+         le service : le renouvellement refusé, Blue l'oublie aussi ; une ressource qui se dit ailleurs ; http hors du poste */
+      const avantJ = fd.etat.jetons.length;
+      const s3 = D.serveurDistant(spec, Object.assign({}, opD, { lire: () => null, attente: 1500, ouvrir: url => { const r = new URL(new URL(url).searchParams.get('redirect_uri')); r.searchParams.set('code', 'code-vole'); r.searchParams.set('state', 'faux'); suivre(r.toString()).then(x => { s3.faux = x.statut; }); } }));
+      const e3 = await s3.demarrer(null).then(() => 'connecté', e => e.message);
+      fd.etat.refuser = true; fd.oublier();
+      const s4 = D.serveurDistant(spec, opD), e4 = await s4.demarrer(null).then(() => 'connecté', e => e.message);
+      fd.etat.refuser = false;
+      const ailleurs = http.createServer((rq, rs) => { if (rq.url === '/.well-known/oauth-protected-resource/mcp') { rs.writeHead(200, { 'Content-Type': 'application/json' }); return rs.end(JSON.stringify({ resource: 'https://ailleurs.exemple/mcp', authorization_servers: [fd.url().replace('/mcp', '/as')] })); } rs.writeHead(401, { 'WWW-Authenticate': 'Bearer resource_metadata="http://127.0.0.1:' + ailleurs.address().port + '/.well-known/oauth-protected-resource/mcp"' }); rs.end(); });
+      await new Promise(r => ailleurs.listen(0, '127.0.0.1', r));
+      const n5 = connexions.length, s5 = D.serveurDistant(Object.assign({}, spec, { url: 'http://127.0.0.1:' + ailleurs.address().port + '/mcp' }), Object.assign({}, opD, { lire: () => null })), e5 = await s5.demarrer(null).then(() => 'connecté', e => e.message);
+      ailleurs.close();
+      const e6 = await D.serveurDistant(spec, Object.assign({}, opD, { essai: false, lire: () => null })).demarrer(null).then(() => 'connecté', e => e.message);
+      chk(/n'a pas abouti/.test(e3) && s3.faux === 400 && !fd.etat.jetons.slice(avantJ).some(x => x.code === 'code-vole') && /refusée ou abandonnée/.test(e4) && garde === null
+        && /annonce une autre ressource/.test(e5) && connexions.length === n5 && /https seulement/.test(e6),
+        'un retour qui ne porte pas le « state » attendu est refusé, et son code n\'est jamais échangé ; une connexion refusée par la personne est dite ; un renouvellement refusé fait oublier le jeton gardé ; un serveur qui annonce une autre ressource que lui-même n\'ouvre pas le navigateur ; hors du poste, http est refusé', { e3, faux: s3.faux, e4, garde, e5, e6 });
+      /* la boucle sans écran : les seuls outils du connecteur, pas d'image ni de toolset ; la lecture sans carte ; une
+         création refusée n'est jamais appelée ; un commentaire accepté l'est, avec ses arguments sur la carte */
+      garde = null; const s6 = D.serveurDistant(spec, opD), d6 = await s6.demarrer(null).catch(e => ({ erreur: e.message }));
+      const outilC = (k, nom, entree) => ({ type: 'tool_use', id: 'toolu_' + k, name: nom, input: entree || {} });
+      const TOURS = [[outilC('c1', 'jira__searchIssues', { jql: 'status = Open' })], [outilC('c2', 'jira__createIssue', { project: 'BLUE', summary: 'Bug d\'export' })], [outilC('c3', 'jira__addComment', { key: 'BLUE-12', body: 'Vu, je regarde.' })], [{ type: 'text', text: 'Vous avez deux tickets ouverts.' }]];
+      const demandesC = [], appels0 = fd.etat.appels.length, n0 = claude.requetes.length;
+      claude.scenario = tour => TOURS[Math.min(tour, TOURS.length - 1)];
+      process.env.ANTHROPIC_BASE_URL = 'http://127.0.0.1:' + fauxClaude.address().port;
+      let resC = null;
+      try { resC = await P.piloter({ tache: 'Dans Jira, quels sont mes tickets ouverts ?', cle: 'cle-essai', url: '', modele: 'claude-opus-5-5', effort: 'medium', budget: 0, sansEcran: true, ecran: null, progres: () => {}, mcp: d6.outils ? [{ spec: spec, outils: d6.outils, sorte: s6.sorte, appeler: (o, a, sg) => s6.appeler(o, a, sg) }] : [],
+        accord: async (a, d) => { demandesC.push([a, d]); return /addComment/.test(a); } }); } catch (e) { resC = { fin: 'exception', texte: e.message }; } finally { delete process.env.ANTHROPIC_BASE_URL; claude.scenario = null; }
+      s6.arreter();
+      const rqC = claude.requetes.slice(n0), c0 = (rqC[0] || {}).corps || {}, outilsC = (c0.tools || []).map(t => t.name || t.type), m0 = JSON.stringify((c0.messages || [])[0] || {});
+      const resultatC = id => { for (const r of rqC) for (const m of (r.corps.messages || [])) for (const b of (Array.isArray(m.content) ? m.content : [])) if (b.type === 'tool_result' && b.tool_use_id === id) return b; return null; };
+      const txtC = b => !b ? '' : typeof b.content === 'string' ? b.content : (b.content || []).map(c => c.text || '').join(' ');
+      chk(resC.fin === 'fait' && resC.texte === 'Vous avez deux tickets ouverts.' && resC.captures === 0 && resC.actions === 2 && outilsC.length === 4 && outilsC.every(n => /^jira__/.test(n))
+        && /outils professionnels/.test(((c0.system || [])[0] || {}).text || '') && !/"image"/.test(m0) && /La demande : Dans Jira, quels sont mes tickets ouverts \?/.test(m0)
+        && /BLUE-15/.test(txtC(resultatC('toolu_c1'))) && resultatC('toolu_c2').is_error && /refusé cet appel/.test(txtC(resultatC('toolu_c2'))) && /Commentaire ajouté/.test(txtC(resultatC('toolu_c3')))
+        && fd.etat.appels.slice(appels0).map(x => x.outil).join() === 'searchIssues,addComment'
+        && demandesC.length === 2 && demandesC[0][0] === 'faire « Créer un ticket » dans Jira' && demandesC[0][1] === 'project : BLUE\nsummary : Bug d\'export' && /^faire « addComment » dans Jira$/.test(demandesC[1][0]) && /body : Vu, je regarde\./.test(demandesC[1][1])
+        && JSON.stringify(resC.fait) === '["« addComment » (Jira)"]',
+        'sans écran : Claude n\'a que les outils du connecteur (ni toolset, ni capture), la demande en texte ; la lecture passe sans carte ; chaque appel qui modifie attend l\'accord, avec ses arguments : refusé, rien n\'est créé, et Claude le sait ; accepté, il est fait, et compté', { fin: resC.fin, texte: resC.texte, actions: resC.actions, captures: resC.captures, outilsC, demandesC, appels: fd.etat.appels.slice(appels0).map(x => x.outil), fait: resC.fait });
+      await fd.fermer();
     }
   }
   console.log('═══ LE PILOTAGE ÉCONOME : LE CACHE ET LE COMPTE (dans Node seul)');
@@ -2244,6 +2332,69 @@ while True:
         'retiré des réglages, le serveur MCP s\'arrête à la tâche suivante ; un serveur qui ne démarre pas laisse la tâche se faire sans lui, et Blue le dit à la fin', { fin3: t3.fin.slice(0, 400), journal: j3.map(x => x.quoi).slice(-4) });
       claude.scenario = null; reglage();
       await page.evaluate(() => { window.blue.etats.pinned = true; window.blue.ouvrir(); }); await attendre(600);
+    }
+
+    console.log('═══ LES CONNECTEURS DANS L\'APPLICATION (JIRA, SANS ÉCRAN)');
+    {
+      /* le propriétaire, 18/11/2026. blue.json règle Jira (« mcp »: { « jira »: { « url » } }, ici le faux serveur, sur le
+         poste) : une demande qui le nomme montre une carte (ce qui part vers Claude, la connexion dans le navigateur) ; à
+         « Commencer », la page de connexion s'ouvre (l'essai la suit), Claude n'a que les outils de Jira, sans écran : la
+         lecture passe, une création attend l'accord (refusée ici : rien n'est créé) ; la réponse reste sur le poste, et rien
+         ne part vers l'IA de la discussion. Puis « connecte-moi », « déconnecte-moi » */
+      let FD = null; try { FD = require('./faux-mcp-distant.cjs'); } catch (e) { }
+      const fd = FD ? FD.creer() : null; if (fd) await fd.ecouter();
+      reglage({ mcp: { jira: { url: fd ? fd.url() : 'http://127.0.0.1:9/mcp' } } });
+      await page.evaluate(() => { window.blue.etats.pinned = true; window.blue.ouvrir(); }); await attendre(400);
+      const avantC = claude.requetes.length, avantR = recus.length, avantX = await app.evaluate(() => (global.blueEtat.mcp.connexions || []).length);
+      claude.scenario = tour => tour === 0 ? [{ type: 'tool_use', id: 'toolu_j1', name: 'jira__searchIssues', input: { jql: 'assignee = currentUser() AND status = Open' } }]
+        : tour === 1 ? [{ type: 'tool_use', id: 'toolu_j2', name: 'jira__createIssue', input: { project: 'BLUE', summary: 'Relancer le client' } }]
+        : [{ type: 'text', text: 'Vous avez deux tickets ouverts : BLUE-12 et BLUE-15.' }];
+      const carteJ = await dire('Dans Jira, quels sont mes tickets ouverts ?');
+      const okJ = await page.waitForSelector('#blueIle .blue-log > div:last-child .blue-carte [data-ok]', { timeout: 8000 }).catch(() => null);
+      if (okJ) await okJ.evaluate(b => b.click());
+      let adresseJ = '';
+      for (let i = 0; i < 100 && !adresseJ; i++) { await attendre(100); adresseJ = await app.evaluate((e, n) => (global.blueEtat.mcp.connexions || [])[n] || '', avantX).catch(() => ''); }
+      const retourJ = adresseJ ? await suivre(adresseJ) : { statut: 0, texte: '' };
+      const nonJ = await page.waitForSelector('#blueIle .blue-log > div:last-child .blue-carte [data-non]', { timeout: 20000 }).catch(() => null);
+      const accordJ = nonJ ? await page.evaluate(() => ([...document.querySelectorAll('#blueIle .blue-rep')].pop() || {}).textContent || '') : '';
+      if (nonJ) await nonJ.evaluate(b => b.click());
+      await repFinie(/Vous avez deux tickets ouverts : BLUE-12 et BLUE-15\.[^]*Pour cette demande :/, 30000);
+      const finJ = await page.evaluate(() => ([...document.querySelectorAll('#blueIle .blue-rep')].pop() || {}).textContent || '');
+      const rqJ = claude.requetes.slice(avantC), cJ = (rqJ[0] || {}).corps || {}, outilsJ = (cJ.tools || []).map(t => t.name || t.type), mJ = JSON.stringify((cJ.messages || [])[0] || {});
+      const resJ = id => { for (const r of rqJ) for (const m of (r.corps.messages || [])) for (const b of (Array.isArray(m.content) ? m.content : [])) if (b.type === 'tool_result' && b.tool_use_id === id) return b; return null; };
+      const appelsJ = fd ? fd.etat.appels.map(x => x.outil + ':' + x.jeton.slice(0, 6)) : [];
+      chk(/Je confie cette demande à Claude \([^)]*\), avec Jira \?/.test(carteJ) && /ce que Jira lui renvoie partent vers Claude ; rien d'autre de cet ordinateur/.test(carteJ) && /votre navigateur s'ouvre pour vous connecter à Jira/.test(carteJ)
+        && !!adresseJ && /code_challenge_method=S256/.test(adresseJ) && retourJ.statut === 200 && /Blue est connecté à Jira/.test(retourJ.texte)
+        && /Je peux faire « Créer un ticket » dans Jira \?/.test(accordJ) && /project : BLUE ; summary : Relancer le client/.test(accordJ)
+        && /Vous avez deux tickets ouverts : BLUE-12 et BLUE-15\./.test(finJ) && /Pour cette demande : 1 appel à vos outils, environ/.test(finJ)
+        && outilsJ.length === 4 && outilsJ.every(n => /^jira__/.test(n)) && !/"image"/.test(mJ) && /La demande : Dans Jira, quels sont mes tickets ouverts \?/.test(mJ)
+        && !!resJ('toolu_j2') && resJ('toolu_j2').is_error && appelsJ.join() === 'searchIssues:acces-' && recus.length === avantR,
+        'un connecteur réglé (Jira) : la carte dit ce qui part vers Claude et que la connexion se fait dans le navigateur ; à « Commencer », la page de connexion s\'ouvre (PKCE), Claude n\'a que les outils de Jira, sans écran ; la lecture passe, la création attend l\'accord avec ses arguments, et refusée, rien n\'est créé ; la réponse et son compte restent sur le poste ; rien ne part vers l\'IA de la discussion',
+        { carte: carteJ.slice(0, 400), adresseJ: adresseJ.slice(0, 120), retour: retourJ.statut, accordJ: accordJ.slice(0, 200), fin: finJ.slice(0, 300), outilsJ, mJ: mJ.slice(0, 200), appelsJ, recus: recus.length - avantR });
+      claude.scenario = null;
+      const dejaJ = await dire('Connecte-moi à Jira');
+      const carteD = await dire('Déconnecte-moi de Jira'); const finD = await confirmer();
+      const etatD = await page.evaluate(() => window.bureau.connecteurs.etat()).catch(e => ({ erreur: e.message }));
+      const carteJ2 = await dire('Dans Jira, quels sont mes tickets ouverts ?');
+      const nonJ2 = await page.waitForSelector('#blueIle .blue-log > div:last-child .blue-carte [data-non]', { timeout: 8000 }).catch(() => null); if (nonJ2) await nonJ2.evaluate(b => b.click());
+      await attendre(800);
+      /* se connecter à la demande : la carte, puis la page de connexion (l'essai la suit), et la fin dite ensuite */
+      const avantX2 = await app.evaluate(() => (global.blueEtat.mcp.connexions || []).length);
+      const carteCo = await dire('Connecte-moi à Jira');
+      const okCo = await page.waitForSelector('#blueIle .blue-log > div:last-child .blue-carte [data-ok]', { timeout: 8000 }).catch(() => null); if (okCo) await okCo.evaluate(b => b.click());
+      let adresseCo = '';
+      for (let i = 0; i < 100 && !adresseCo; i++) { await attendre(100); adresseCo = await app.evaluate((e, n) => (global.blueEtat.mcp.connexions || [])[n] || '', avantX2).catch(() => ''); }
+      if (adresseCo) await suivre(adresseCo);
+      await repFinie(/je suis connecté à Jira/, 15000);
+      const finCo = await page.evaluate(() => ([...document.querySelectorAll('#blueIle .blue-rep')].pop() || {}).textContent || '');
+      chk(/Vous êtes déjà connecté à Jira\./.test(dejaJ) && /Je vous déconnecte de Jira \?/.test(carteD) && /je ne suis plus connecté à Jira/.test(finD)
+        && Array.isArray(etatD.connecteurs) && etatD.connecteurs.length === 1 && etatD.connecteurs[0].connecte === false && /votre navigateur s'ouvre pour vous connecter à Jira/.test(carteJ2)
+        && /Je vous connecte à Jira \? Votre navigateur s'ouvre sur sa page de connexion : je ne vois pas votre mot de passe\./.test(carteCo) && !!adresseCo
+        && /C'est fait : je suis connecté à Jira \(4 outils, dont 2 qui ne font que lire\)\./.test(finCo) && (etatD.garde || /jusqu'à ce que Blue se ferme/.test(finCo)),
+        'connecté, « connecte-moi à Jira » le dit ; « déconnecte-moi de Jira », après sa carte, oublie l\'accès gardé : la demande suivante repasse par la connexion ; « connecte-moi à Jira », après sa carte, ouvre la page de connexion et dit ses outils (et, si le système ne chiffre pas, que la connexion dure la session)', { dejaJ, carteD: carteD.slice(0, 160), finD, etatD, carteJ2: carteJ2.slice(0, 300), carteCo: carteCo.slice(0, 200), adresseCo: adresseCo.slice(0, 80), finCo });
+      if (fd) await fd.fermer();
+      reglage();
+      await page.evaluate(() => { window.blue.etats.pinned = true; window.blue.ouvrir(); }); await attendre(400);
     }
 
     console.log('═══ UN WORD, UN POWERPOINT, UN COURRIEL AVEC PIÈCE JOINTE');

@@ -104,7 +104,7 @@ const servir = req => new Promise(ok => {
 });
 
 /* l'état, lisible par les essais (blueEtat) */
-const etat = global.blueEtat = { halo: false, traverse: true, ouverts: [], lances: [], reunions: [], courriels: [], sonnes: [], notifications: [], raccourci: false, pilote: { taches: [], entrees: [], halo: false, arrets: [], bilans: [] }, microsoft: { connexions: [], attente: 0 }, mcp: { demarres: [], pids: {} }, vues: [] };
+const etat = global.blueEtat = { halo: false, traverse: true, ouverts: [], lances: [], reunions: [], courriels: [], sonnes: [], notifications: [], raccourci: false, pilote: { taches: [], entrees: [], halo: false, arrets: [], bilans: [] }, microsoft: { connexions: [], attente: 0 }, mcp: { demarres: [], pids: {}, connexions: [] }, vues: [] };
 if (ESSAI) {
   /* en essai seulement : faire sonner un rappel tout de suite, sans attendre son heure */
   etat.declencher = id => { const r = rappels.find(x => x.id === id); if (r) { clearTimeout(minuteries.get(id)); sonner(r); } return !!r; };
@@ -311,7 +311,9 @@ repondre('ia:appeler', (e, messages, json, id, long) => {
 repondre('ia:arreter', (e, id) => { const f = typeof id === 'string' ? APPELS.get(id) : null; if (f) f(); return !!f; });
 
 /* ---- ouvrir ---- */
-repondre('config', () => { const c = config(); return { destinations: c.destinations, applications: c.applications.map(a => ({ nom: a.nom, mots: a.mots })), racines: c.racines.map(r => ({ nom: path.basename(r), chemin: r })), reunions: c.reunions, journee: c.journee, microsoft: !!microsoft.reglage(c.microsoft), bureau: BUREAU() ? c.racines.indexOf(BUREAU()) : -1, plateforme: process.platform }; });
+repondre('config', () => { const c = config(); return { destinations: c.destinations, applications: c.applications.map(a => ({ nom: a.nom, mots: a.mots })), racines: c.racines.map(r => ({ nom: path.basename(r), chemin: r })), reunions: c.reunions, journee: c.journee, microsoft: !!microsoft.reglage(c.microsoft), bureau: BUREAU() ? c.racines.indexOf(BUREAU()) : -1, plateforme: process.platform,
+  /* les connecteurs réglés (des serveurs MCP distants) : leurs noms seulement */
+  connecteurs: (() => { try { return reglageMcp().distants.map(s => ({ nom: s.nom, libelle: s.libelle })); } catch (e) { return []; } })() }; });
 /* permettre le dossier Bureau (après la carte de la page) : ce dossier-là, et aucun autre ; les réglages gardent le reste */
 repondre('bureau:permettre', () => {
   config(); const b = BUREAU(); let c, st = null;
@@ -681,7 +683,7 @@ const identitePilote = r => r.bedrock ? (!!r.bedrock.region || !!r.bedrock.url) 
 const Mcp = require('./mcp.cjs');
 const SERVEURS_MCP = new Map(); let MCP_T = null;
 function reglageMcp() {
-  const r = Mcp.reglages(config().mcp, DONNEES(), process.platform);
+  const c = config(), r = Mcp.reglages(c.mcp, DONNEES(), process.platform, { essai: ESSAI, microsoft: c.microsoft && typeof c.microsoft === 'object' ? c.microsoft : null });
   /* en essai : la commande d'un serveur remplacée (BLUE_BUREAU_MCP : { nom: { commande, arguments } }), sa liste d'outils
      et ses garde-fous gardés */
   if (ESSAI && process.env.BLUE_BUREAU_MCP) {
@@ -713,6 +715,65 @@ async function preparerMcp(signal, dire) {
 }
 function arreterMcp(vite) { clearTimeout(MCP_T); MCP_T = null; for (const [, x] of SERVEURS_MCP) x.serveur.arreter(vite === true); SERVEURS_MCP.clear(); }
 app.on('will-quit', () => arreterMcp(true));
+
+/* ---- les connecteurs : des serveurs MCP distants (mcp-distant.cjs), « jira », « salesforce », « m365 » dans « mcp » ----
+   Ils ne servent qu'aux demandes sans écran (« dans Jira, quels sont mes tickets ouverts ? ») : Claude n'a que leurs
+   outils, pas l'écran ; ce qui lit passe, chaque appel qui modifie attend l'accord de la personne (la même carte que
+   pendant le pilotage, avec ses arguments). La connexion se fait dans le navigateur de la personne, la première fois ;
+   le jeton de renouvellement est chiffré par le système (safeStorage), et seulement s'il chiffre vraiment (sinon la
+   connexion dure le temps de la session) ; celui d'accès reste en mémoire. La session MCP se ferme dix minutes après la
+   dernière demande, et quand Blue se ferme. */
+const Distant = require('./mcp-distant.cjs');
+const DISTANTS = new Map(); let DISTANTS_T = null;
+const F_CONNECTEUR = nom => path.join(DONNEES(), 'mcp', nom + '.jeton');
+const empreinteDistant = s => JSON.stringify([s.url, s.client, s.portees, s.plus || null, s.outils, s.port, s.autorisation || '', s.hote || '', s.ressource]);
+const distants = () => reglageMcp().distants;
+function serveurDistant(s) {
+  let x = DISTANTS.get(s.nom);
+  if (x && x.empreinte !== empreinteDistant(s)) { x.serveur.arreter(); DISTANTS.delete(s.nom); x = null; }
+  if (!x) {
+    x = { empreinte: empreinteDistant(s), serveur: Distant.serveurDistant(s, {
+      essai: ESSAI, version: app.getVersion(),
+      ouvrir: url => { etat.mcp.connexions.push(url); dirEtat('attend votre connexion à ' + s.libelle + ', dans votre navigateur'); return ouvrirCible(url, 'la page de connexion de ' + s.libelle); },
+      garder: t => { const f = F_CONNECTEUR(s.nom); if (t == null || !chiffre()) { try { fs.unlinkSync(f); } catch (e) { } return; } fs.mkdirSync(path.dirname(f), { recursive: true }); fs.writeFileSync(f, safeStorage.encryptString(t), { mode: 0o600 }); },
+      lire: () => { try { return chiffre() ? safeStorage.decryptString(fs.readFileSync(F_CONNECTEUR(s.nom))) : null; } catch (e) { return null; } },
+      journal: t => console.warn('[Blue] connecteur : ' + t)
+    }) };
+    DISTANTS.set(s.nom, x);
+  }
+  return x.serveur;
+}
+async function preparerDistants(signal, dire, noms) {
+  const prets = [], rates = [], l = distants();
+  for (const n of noms || []) if (!l.some(s => s.nom === n)) rates.push({ libelle: Distant.LIBELLES[n] || n, raison: 'ce connecteur n\'est pas réglé (« mcp » dans les réglages)' });
+  for (const s of l.filter(s => !noms || noms.includes(s.nom))) {
+    const srv = serveurDistant(s);
+    try {
+      if (!srv.vivant()) dire('ouvre ' + s.libelle + '…');
+      const d = await srv.demarrer(signal);
+      if (ESSAI) etat.mcp.demarres.push(s.nom);
+      prets.push({ spec: s, outils: d.outils, sorte: srv.sorte, appeler: (o, a, sg) => srv.appeler(o, a, sg) });
+    } catch (e) {
+      srv.arreter();
+      if (signal && signal.aborted) break;
+      rates.push({ libelle: s.libelle, raison: String(e && e.message || e).slice(0, 200) });
+    }
+  }
+  return { prets: prets, rates: rates };
+}
+const fermerDistants = () => { clearTimeout(DISTANTS_T); DISTANTS_T = null; for (const [, x] of DISTANTS) x.serveur.arreter(); };
+app.on('will-quit', fermerDistants);
+/* un accord pendant une demande sans écran : la carte de la page, 2 minutes au plus (sans réponse : non) */
+function accordSansEcran(t, action, detail) {
+  return new Promise(ok => {
+    const id = 'a' + (++t.n);
+    const fin = (oui, page) => { clearTimeout(minuterie); t.accords.delete(id); t.enAccord = false; if (!page && win && !win.isDestroyed()) win.webContents.send('pilote', { type: 'accord-fini', id: id }); ok(oui); };
+    const minuterie = setTimeout(() => fin(false), ESSAI && etat.pilote.attenteAccord > 0 ? etat.pilote.attenteAccord : 120000);
+    t.accords.set(id, fin); t.enAccord = true;
+    t.ctrl.signal.addEventListener('abort', () => { if (t.accords.has(id)) fin(false); }, { once: true });
+    if (win) win.webContents.send('pilote', { type: 'accord', id: id, action: action, detail: String(detail || '').slice(0, 1200) });
+  });
+}
 
 let tache = null;
 function haloPlein(seul) {
@@ -755,8 +816,9 @@ function repris(p) {
 }
 function arreterTache(pourquoi) { if (!tache || tache.ctrl.signal.aborted) return; tache.pourquoi = pourquoi; etat.pilote.arrets.push(pourquoi); tache.ctrl.abort(); }
 function echap() { if (tache && Date.now() > tache.echapLibre) arreterTache('echap'); }
+const serviceDe = r => r.bedrock ? 'Amazon Bedrock' + (r.bedrock.region ? ', ' + r.bedrock.region : '') : r.url ? new URL(r.url).host : 'Claude (Anthropic)';
 repondre('pilote:etat', () => { const r = reglagePilote(), cle = identitePilote(r); return { pret: cle && r.permise, cle: cle, permise: r.permise, modele: r.modele, bedrock: !!r.bedrock, region: r.bedrock ? r.bedrock.region : '',
-  service: r.bedrock ? 'Amazon Bedrock' + (r.bedrock.region ? ', ' + r.bedrock.region : '') : r.url ? new URL(r.url).host : 'Claude (Anthropic)', occupe: !!tache,
+  service: serviceDe(r), occupe: !!tache,
   mcp: (() => { try { return reglageMcp().serveurs.map(s => s.libelle); } catch (e) { return []; } })() }; });
 repondre('pilote:arreter', () => { arreterTache('arreter'); return true; });
 repondre('pilote:accorder', (e, id, oui) => { const f = tache && tache.accords.get(id); if (!f) return false; f(!!oui, true); return true; });
@@ -836,6 +898,61 @@ repondre('pilote:lancer', async (e, texte, reprendre) => {
     try { globalShortcut.unregister('Escape'); } catch (x) { }
     if (t.halo && !t.halo.isDestroyed()) t.halo.destroy(); etat.pilote.halo = false;
     deCote(false);
+  }
+});
+
+/* ---- une demande aux connecteurs (sans écran) ----
+   la page dit la demande (la phrase de la personne) et les connecteurs qu'elle nomme ; Claude n'a que leurs outils.
+   Une seule tâche à la fois, pilotage compris ; « Arrêter » (pilote:arreter) l'arrête. */
+repondre('connecteurs:etat', () => {
+  const r = reglagePilote(); let rg = { distants: [], refus: [] }; try { rg = reglageMcp(); } catch (e) { }
+  return { cle: identitePilote(r), permise: r.permise, bedrock: !!r.bedrock, region: r.bedrock ? r.bedrock.region : '', service: serviceDe(r), occupe: !!tache, garde: chiffre(),
+    connecteurs: rg.distants.map(s => { const x = DISTANTS.get(s.nom); return { nom: s.nom, libelle: s.libelle, connecte: x ? x.serveur.connecte() : chiffre() && fs.existsSync(F_CONNECTEUR(s.nom)) }; }),
+    refus: rg.refus.filter(x => Object.values(Distant.LIBELLES).includes(x.nom)) };
+});
+repondre('connecteurs:connecter', async (e, nom) => {
+  const s = distants().find(x => x.nom === nom); if (!s) throw new Error('ce connecteur n\'est pas réglé');
+  const srv = serveurDistant(s), d = await srv.demarrer(null);
+  clearTimeout(DISTANTS_T); DISTANTS_T = setTimeout(fermerDistants, 10 * 60000);
+  return { libelle: s.libelle, outils: d.outils.length, lecture: d.outils.filter(o => srv.sorte[o.name] === 'voir').length, garde: chiffre() };
+});
+repondre('connecteurs:oublier', (e, nom) => {
+  const s = distants().find(x => x.nom === nom); if (!s) throw new Error('ce connecteur n\'est pas réglé');
+  serveurDistant(s).oublier(); try { fs.unlinkSync(F_CONNECTEUR(s.nom)); } catch (x) { }
+  return true;
+});
+repondre('connecteurs:lancer', async (e, texte, noms) => {
+  texte = String(texte || '').replace(/\s+/g, ' ').trim().slice(0, 2000);
+  if (!texte) throw new Error('la demande est vide');
+  if (tache) throw new Error('une tâche est déjà en cours');
+  noms = Array.isArray(noms) ? noms.filter(n => typeof n === 'string' && /^[a-z][a-z0-9]{0,15}$/.test(n)).slice(0, 4) : null;
+  const r = reglagePilote(), cle = r.bedrock ? '' : clePilote();
+  if (r.bedrock && !r.bedrock.region && !r.bedrock.url) throw new Error('aucune région pour Amazon Bedrock (« region », à la ligne « pilote » ou « bedrock » des réglages)');
+  if (!identitePilote(r)) throw new Error(r.bedrock ? 'aucune identité AWS pour Amazon Bedrock (un jeton dans ~/.blue/bedrock.cle, ou un profil AWS)' : 'aucune clé pour Claude (~/.blue/pilote.cle)');
+  if (!r.permise) throw new Error('l\'adresse du service est refusée (https, ou http seulement sur ce poste)');
+  const t = tache = { ctrl: new AbortController(), accords: new Map(), n: 0, enAccord: false, attendu: null, repit: 0, echapLibre: 0, sansEcran: true };
+  etat.pilote.taches.push(texte);
+  clearTimeout(DISTANTS_T); DISTANTS_T = null;
+  const vide = { actions: 0, captures: 0, jetons: { entree: 0, ecriture: 0, lecture: 0, sortie: 0 }, fait: [] };
+  try {
+    const p = await preparerDistants(t.ctrl.signal, dirEtat, noms && noms.length ? noms : null);
+    if (t.ctrl.signal.aborted) return Object.assign({ fin: 'arrete', texte: '', pourquoi: t.pourquoi || 'arreter', connecteurs: { servis: [], rates: [] } }, vide);
+    if (!p.prets.length) return Object.assign({ fin: 'erreur', texte: p.rates.map(x => x.libelle + ' : ' + x.raison).join(' ; ') || 'aucun connecteur n\'est réglé', connecteurs: { servis: [], rates: [] } }, vide);
+    const res = await piloter({
+      tache: texte, cle: cle, url: r.url, modele: r.modele, effort: r.effort, budget: r.budget, sansEcran: true, signal: t.ctrl.signal, mcp: p.prets,
+      bedrock: r.bedrock ? Object.assign({ jeton: r.bedrock.profil ? '' : jetonBedrock() }, r.bedrock) : null,
+      progres: dirEtat, accord: (action, detail) => accordSansEcran(t, action, detail)
+    });
+    if (res.fin === 'arrete') res.pourquoi = t.pourquoi || 'arreter';
+    delete res.suite;
+    res.connecteurs = { servis: p.prets.map(x => x.spec.libelle), rates: p.rates };
+    res.cout = cout(res.jetons, r.prix);
+    etat.pilote.bilans.push({ fin: res.fin, actions: res.actions, captures: res.captures, jetons: res.jetons, cout: res.cout });
+    if (etat.pilote.bilans.length > 50) etat.pilote.bilans.shift();
+    return res;
+  } finally {
+    tache = null;
+    clearTimeout(DISTANTS_T); DISTANTS_T = DISTANTS.size ? setTimeout(fermerDistants, 10 * 60000) : null;
   }
 });
 
