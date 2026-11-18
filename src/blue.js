@@ -4282,9 +4282,10 @@
   }
   const volet = document.createElement('div');
   volet.className = 'blue-volet'; volet.setAttribute('data-blue', ''); volet.setAttribute('role', 'dialog'); volet.setAttribute('aria-modal', 'false'); volet.hidden = true;
-  volet.innerHTML = '<div class="blue-volet-tete"><h2 class="blue-volet-titre"></h2><button type="button" class="blue-volet-b" data-volet="copier"></button><button type="button" class="blue-volet-b blue-volet-x" data-volet="fermer">×</button></div><p class="blue-volet-bandeau" hidden></p><iframe class="blue-volet-cadre" sandbox="" referrerpolicy="no-referrer"></iframe>';
+  volet.innerHTML = '<div class="blue-volet-tete"><h2 class="blue-volet-titre"></h2><button type="button" class="blue-volet-b" data-volet="copier"></button><button type="button" class="blue-volet-b blue-volet-x" data-volet="fermer">×</button></div><p class="blue-volet-bandeau" hidden></p>';
   document.body.appendChild(volet);
-  const V = { titre: volet.querySelector('.blue-volet-titre'), copier: volet.querySelector('[data-volet="copier"]'), fermer: volet.querySelector('[data-volet="fermer"]'), bandeau: volet.querySelector('.blue-volet-bandeau'), cadre: volet.querySelector('.blue-volet-cadre') };
+  /* le cadre de la vue ne naît qu'à son ouverture, et s'en va à sa fermeture : aucune page hôte ne porte de cadre vide */
+  const V = { titre: volet.querySelector('.blue-volet-titre'), copier: volet.querySelector('[data-volet="copier"]'), fermer: volet.querySelector('[data-volet="fermer"]'), bandeau: volet.querySelector('.blue-volet-bandeau'), cadre: null };
   V.titre.id = 'blueVoletTitre' + Math.random().toString(36).slice(2, 7); volet.setAttribute('aria-labelledby', V.titre.id);
   let VUE = null;
   /* une vue : { titre, html, ia (faite par l'IA), ref (de quoi la rouvrir chez l'hôte, petit), donnees (pour l'hôte seulement) } */
@@ -4296,15 +4297,17 @@
     emettre('vue', { quoi: 'ouverte', source: x.ia ? 'ia' : 'hote' });
     if (typeof C.vue === 'function') { try { if (C.vue(Object.assign({}, x, donnees !== undefined ? { donnees: donnees } : {})) !== false) return true; } catch (e) { if (racine.console) console.warn('[Blue] vue :', e && e.message || e); } }
     VUE = x;
+    if (V.cadre) V.cadre.remove();
+    V.cadre = document.createElement('iframe'); V.cadre.className = 'blue-volet-cadre'; V.cadre.setAttribute('sandbox', ''); V.cadre.setAttribute('referrerpolicy', 'no-referrer');
     V.titre.textContent = x.titre; V.cadre.setAttribute('title', x.titre);
     V.bandeau.hidden = !x.ia; V.bandeau.textContent = T.vueIA;
     V.copier.textContent = T.vueCopier; V.fermer.setAttribute('aria-label', T.vueFermer);
-    V.cadre.srcdoc = documentVue(x);
+    V.cadre.srcdoc = documentVue(x); volet.appendChild(V.cadre);
     volet.hidden = false; volet.classList.add('on');
     setTimeout(() => { try { V.fermer.focus({ preventScroll: true }); } catch (e) { } }, 0);
     return true;
   }
-  function fermerVue() { if (volet.hidden) return; volet.hidden = true; volet.classList.remove('on'); VUE = null; V.cadre.srcdoc = ''; }
+  function fermerVue() { if (volet.hidden) return; volet.hidden = true; volet.classList.remove('on'); VUE = null; if (V.cadre) { V.cadre.remove(); V.cadre = null; } }
   volet.addEventListener('click', async e => {
     const b = e.target.closest('[data-volet]'); if (!b) return;
     if (b.dataset.volet === 'fermer') { fermerVue(); return; }

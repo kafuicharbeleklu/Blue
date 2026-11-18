@@ -422,7 +422,8 @@ const chk = (c, lb, d) => { if (c) { ok++; console.log('  ✔ ' + lb); } else { 
       const vu = await (await browser.newContext({ viewport: { width: 1440, height: 900 } })).newPage();
       vu.on('pageerror', e => errs.push(String(e.message).slice(0, 200))); vu.setDefaultTimeout(8000);
       const dehors = []; vu.on('request', rq => { if (/exemple\.fr/.test(rq.url())) dehors.push(rq.url()); });
-      await vu.addInitScript(() => { sessionStorage.setItem('atelier.blue.coucou', '1'); localStorage.setItem('atelier.blue.ia.accord', '1'); });
+      /* le script d'avant chaque page tourne aussi dans le cadre de la vue, sans stockage (sandbox) : il ne doit pas y lever */
+      await vu.addInitScript(() => { try { sessionStorage.setItem('atelier.blue.coucou', '1'); localStorage.setItem('atelier.blue.ia.accord', '1'); } catch (e) { } });
       const envoisV = []; let reponseV = {};
       await vu.route('**/__blue/etat', r => r.fulfill({ status: 200, contentType: 'application/json', body: '{"app":"Blue","ia":true}' }));
       await vu.route('**/__blue/ia', r => { envoisV.push(r.request().postData() || ''); r.fulfill({ status: 200, contentType: 'application/json', body: JSON.stringify({ ok: true, texte: JSON.stringify(reponseV) }) }); });
@@ -451,13 +452,14 @@ const chk = (c, lb, d) => { if (c) { ok++; console.log('  ✔ ' + lb); } else { 
       await vu.waitForTimeout(600);
       /* fermée (Échap, dans le volet), puis rouverte par son geste ; après un rechargement aussi ; sans mot de vue, la consigne ne part pas */
       await vu.evaluate(() => { const f = document.querySelector('.blue-volet [data-volet="fermer"]'); if (f) f.focus(); }); await vu.keyboard.press('Escape');
-      const ferme = await vu.evaluate(() => { const v = document.querySelector('.blue-volet'); return !!v && v.hidden; });
+      /* fermée, son cadre s'en va : aucune page ne garde de cadre vide */
+      const ferme = await vu.evaluate(() => { const v = document.querySelector('.blue-volet'); return !!v && v.hidden && !document.querySelector('.blue-volet iframe'); });
       await vu.evaluate(() => { const b = [...document.querySelectorAll('#blueIle .blue-rep [data-vue]')].pop(); if (b) b.click(); });
       const rouvert = await vu.evaluate(() => { const v = document.querySelector('.blue-volet'); return !!v && !v.hidden && v.querySelector('.blue-volet-titre').textContent; });
       await vu.reload({ waitUntil: 'load' }); await vu.waitForTimeout(800);
       await vu.evaluate(() => { window.blue.etats.pinned = true; window.blue.ouvrir(); });
       await vu.waitForTimeout(500);
-      const apres = await vu.evaluate(() => { const b = [...document.querySelectorAll('#blueIle .blue-rep [data-vue]')].pop(); if (b) b.click(); const v = document.querySelector('.blue-volet'); return { geste: !!b, ouvert: !!v && !v.hidden, doc: v ? v.querySelector('iframe').srcdoc.length : 0 }; });
+      const apres = await vu.evaluate(() => { const b = [...document.querySelectorAll('#blueIle .blue-rep [data-vue]')].pop(); if (b) b.click(); const v = document.querySelector('.blue-volet'), f = v && v.querySelector('iframe'); return { geste: !!b, ouvert: !!v && !v.hidden, doc: f ? f.srcdoc.length : 0 }; });
       await demander('Où sont rangés les écrans ?', { reponse: 'Dans la réserve.', choix: 0 });
       const sys2 = (() => { try { return JSON.parse(envoisV[envoisV.length - 1]).messages[0].content; } catch (e) { return ''; } })();
       chk(ferme === true && rouvert === 'Rangement' && apres.geste && apres.ouvert && apres.doc > 200 && !/"vue": \{"titre"/.test(sys2) && dehors.length === 0,
