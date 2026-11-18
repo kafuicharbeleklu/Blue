@@ -425,7 +425,7 @@
   Tracked.bouge = () => {};
 
   /* ---- core/layout : les dimensions de l'île ---- */
-  const L = { NOTCH_W: 184, NOTCH_H: 46, COMPACT_W: 328, EXPANDED_W: 640, AUX_W: 420, EXPANDED_H: 480, ROUNDED: 14, EXPANDED_CORNER: 22, BOT_OVERHANG: 40, BOT_SIDE: 24, HIT: 14 };
+  const L = { NOTCH_W: 184, NOTCH_H: 46, COMPACT_W: 328, EXPANDED_W: 600, AUX_W: 420, EXPANDED_H: 450, ROUNDED: 14, EXPANDED_CORNER: 22, BOT_OVERHANG: 40, BOT_SIDE: 24, HIT: 14 };
   const VIEWS = { overview: { h: 160, cx: 68, cy: 101, d: 58 }, prompt: { h: 160, cx: 52, d: 44 }, upload: { h: 176, cx: 82, cy: 100, d: 84 }, uploading: { h: 176, cx: 46, cy: 103, d: 20 }, choose: { h: 176, cx: 60, cy: 101, d: 52 }, finished: { h: 160, cx: 62, d: 58 }, confused: { h: 160, cx: 76, d: 66 }, note: { h: 160, cx: 60, d: 50 }, greeting: { h: 150, cx: 210, cy: 90, d: 0 }, historique: { h: 176, cx: 210, cy: 30, d: 0 }, reglages: { h: 412, cx: 210, cy: 148, d: 110 } };
   /* la discussion, pour la retrouver sur l'écran suivant */
   const JOURNAL = [];
@@ -436,8 +436,10 @@
      a 0 px de haut. Les proportions de l'île sont celles de Valkyie (le
      propriétaire, 13/11/2026 : « l'île de blue est trop large, aligne le sur les
      mêmes proportions ») : fermée 176 × 26, entrouverte 328 × 46, ouverte 640 de
-     large et 480 de haut quand on lui parle. Comme chez Valkyie, seule la
-     discussion prend 640 de large : ses autres vues en font 420 (le propriétaire,
+     large et 480 de haut quand on lui parle, puis 600 × 450, la même proportion
+     (le propriétaire, 18/11/2026 : « réduis un tout petit peu la taille de
+     l'île »). Comme chez Valkyie, seule la discussion est large : ses autres vues
+     font 420 (le propriétaire,
      14/11/2026 : « les proportions de l'île de blue sont trop larges ») ; à 640, les
      vues courtes (accueil, note, fichier, fin) faisaient une bande de 640 × 160.
      Elles gardent la hauteur de leur contenu ; l'accueil met ses raccourcis
