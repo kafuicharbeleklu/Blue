@@ -21,6 +21,13 @@
    Bedrock n'a ni recherche web ni repli côté serveur : un modèle qui refuse
    une demande laisse la place au suivant de la liste.
 
+   Le catalogue d'NVIDIA (BLUE_IA_SERVICE=nvidia, ou regler({ service: 'nvidia' }) ; le propriétaire, 19/11/2026 : « tout
+   doit fonctionner avec nvidia pour qu'on puisse faire la démo ») : le même format « chat completions », à l'adresse
+   d'NVIDIA (https://integrate.api.nvidia.com/v1/chat/completions), ses modèles par défaut (NVIDIA.modeles : ceux qui
+   répondaient vite en français, en JSON, le 19/11) et une attente plus longue (NVIDIA.delai : ses modèles gratuits
+   répondent en 2 à 30 s). La clé (« nvapi-… ») est celle de l'IA : BLUE_IA_CLE, sinon ~/.blue/ia.cle. Un modèle qui
+   réfléchit et ne rend aucun texte laisse la place au suivant.
+
    relais(texte, fini, abandon) : `texte` est le corps JSON reçu de la page
    ({ messages, json }), ou null s'il dépassait 48 Ko ; `fini(code, objet)`
    rend la réponse ; `abandon(stop)` donne de quoi interrompre l'appel quand
@@ -36,17 +43,28 @@ const os = require('os');
 
 const liste = v => (Array.isArray(v) ? v : String(v || '').split(',')).map(x => String(x).trim()).filter(Boolean);
 const DEFAUT = 'https://api.mistral.ai/v1/chat/completions', MODELES_DEFAUT = ['mistral-small-latest', 'ministral-14b-latest', 'ministral-8b-latest'];
+/* le catalogue d'NVIDIA : son adresse, ses modèles par défaut, son attente (en millisecondes) */
+const NVIDIA = { url: 'https://integrate.api.nvidia.com/v1/chat/completions', modeles: ['nvidia/nemotron-3.5-super-vl-120b-a12b', 'mistralai/mistral-large-4-1t-a52b', 'google/gemma-4-31b-it'], delai: 60000 };
+/* l'attente d'une réponse, en millisecondes : 30 s par défaut, 60 s pour NVIDIA ; `delai` (en secondes, de 10 à 180)
+   la règle */
+const DELAI_DEFAUT = 30000;
+const delaiDe = (v, d) => { const n = +v; return isFinite(n) && n >= 10 && n <= 180 ? Math.round(n * 1000) : d; };
 const fermes = new Set();
-let SERVICE = null, MODELES = [], LOCAL = false, BEDROCK = null;
+let SERVICE = null, MODELES = [], LOCAL = false, BEDROCK = null, NOM = '', DELAI = DELAI_DEFAUT;
 const surLePoste = h => /^(localhost|127\.0\.0\.1|\[::1\])$/.test(h);
 /* le service et ses modèles : https, ou http sur le poste lui-même ; un service du poste n'a pas de modèles par défaut */
 function regler(o) {
   o = o || {};
-  if (String(o.service || process.env.BLUE_IA_SERVICE || '').trim().toLowerCase() === 'bedrock') return reglerBedrock(o);
-  const url = new URL(o.url || process.env.BLUE_IA_URL || DEFAUT), local = surLePoste(url.hostname);
+  const service = String(o.service || process.env.BLUE_IA_SERVICE || '').trim().toLowerCase();
+  if (service === 'bedrock') return reglerBedrock(o);
+  const nv = service === 'nvidia';
+  /* NVIDIA : son adresse sauf celle donnée (une passerelle de l'entreprise, ou les essais) ; jamais BLUE_IA_URL d'un autre service */
+  const url = new URL(o.url || (nv && o.service ? '' : process.env.BLUE_IA_URL) || (nv ? NVIDIA.url : DEFAUT)), local = surLePoste(url.hostname);
   if (url.protocol !== 'https:' && !(local && url.protocol === 'http:')) throw new Error('BLUE_IA_URL : https obligatoire hors du poste (' + url.href + ')');
   const m = liste(o.modeles || process.env.BLUE_IA_MODELES);
-  BEDROCK = null; SERVICE = url; LOCAL = local; MODELES = m.length ? m : local ? [] : MODELES_DEFAUT.slice(); fermes.clear();
+  BEDROCK = null; SERVICE = url; LOCAL = local; MODELES = m.length ? m : local ? [] : (nv ? NVIDIA.modeles : MODELES_DEFAUT).slice(); fermes.clear();
+  NOM = nv || /(^|\.)nvidia\.com$/.test(url.hostname) ? 'NVIDIA' : '';
+  DELAI = delaiDe(o.delai != null ? o.delai : process.env.BLUE_IA_DELAI, nv ? NVIDIA.delai : DELAI_DEFAUT);
   return etat();
 }
 
@@ -70,6 +88,7 @@ function reglerBedrock(o) {
   if (profil && !/^[\w.@+-]{1,64}$/.test(profil)) throw new Error('Bedrock : nom de profil illisible');
   BEDROCK = { region: region, url: url ? url.href.replace(/\/+$/, '') : '', sdk: sdk, effort: EFFORTS.test(effort) ? effort : 'low', profil: profil, client: null, pour: '' };
   SERVICE = url || new URL('https://bedrock-mantle.' + region + '.api.aws/anthropic'); LOCAL = false; MODELES = m.length ? m : BEDROCK_DEFAUT.slice(); fermes.clear();
+  NOM = 'Amazon Bedrock'; DELAI = delaiDe(o.delai != null ? o.delai : process.env.BLUE_IA_DELAI, DELAI_DEFAUT);
   return etat();
 }
 /* le jeton de Bedrock, s'il y en a un : la variable d'AWS, sinon ~/.blue/bedrock.cle (hors du dépôt) */
@@ -103,7 +122,7 @@ function cleIA() {
 }
 /* prêt : une clé, ou un service du poste avec ses modèles */
 const pret = () => BEDROCK ? !!BEDROCK.sdk && MODELES.length > 0 && identiteAWS(BEDROCK.profil) : MODELES.length > 0 && (LOCAL || !!cleIA());
-const etat = () => Object.assign({ service: SERVICE.host, local: LOCAL, modeles: MODELES.slice(), pret: pret() }, BEDROCK ? { bedrock: true, region: BEDROCK.region, module: !!BEDROCK.sdk } : {});
+const etat = () => Object.assign({ service: SERVICE.host, local: LOCAL, modeles: MODELES.slice(), pret: pret(), delai: DELAI }, NOM ? { nom: NOM } : {}, BEDROCK ? { bedrock: true, region: BEDROCK.region, module: !!BEDROCK.sdk } : {});
 regler();
 
 /* `op.long` : une réponse longue (une vue, sur le bureau) ; seul le processus principal du bureau le demande, jamais une
@@ -128,12 +147,13 @@ function relais(texte, fini, abandon, op) {
     const corps = JSON.stringify(demande), suivant = (c, o) => i + 1 < essais.length ? essayer(i + 1) : rendre(c, o);
     /* la clé ne part que si elle existe : un service du poste n'en demande pas */
     const entetes = { 'Content-Type': 'application/json', 'Content-Length': Buffer.byteLength(corps) }; if (cle) entetes.Authorization = 'Bearer ' + cle;
-    appel = (SERVICE.protocol === 'https:' ? https : http).request(SERVICE, { method: 'POST', timeout: 30000, headers: entetes }, rp => {
+    appel = (SERVICE.protocol === 'https:' ? https : http).request(SERVICE, { method: 'POST', timeout: DELAI, headers: entetes }, rp => {
       const b = []; rp.on('data', c => b.push(c));
       rp.on('end', () => {
         let o = null; try { o = JSON.parse(Buffer.concat(b).toString('utf8')); } catch (e) { }
         const s = rp.statusCode;
-        if (s === 200 && o && o.choices && o.choices[0] && o.choices[0].message) return rendre(200, { ok: true, texte: String(o.choices[0].message.content || ''), modele: modele });
+        /* un modèle qui réfléchit sans rien écrire (sa réflexion seule, coupée) laisse la place au suivant */
+        if (s === 200 && o && o.choices && o.choices[0] && o.choices[0].message) return String(o.choices[0].message.content || '').trim() ? rendre(200, { ok: true, texte: String(o.choices[0].message.content), modele: modele }) : suivant(502, { erreur: 'réponse vide' });
         if (s === 401 || s === 403) return rendre(401, { erreur: 'clé refusée' });
         if (s === 429) { if (String(rp.headers['x-ratelimit-limit-req-minute']) === '0') fermes.add(modele); return suivant(429, { erreur: 'quota atteint' }); }
         if (s >= 500) return suivant(502, { erreur: 'service en panne (' + s + ')' });
@@ -184,4 +204,4 @@ function versBedrock(msgs, essais, rendre, poser, rendu, long) {
   essayer(0);
 }
 
-module.exports = { relais, cleIA, pret, etat, regler, jetonBedrock, modeleBedrock, identiteAWS };
+module.exports = { relais, cleIA, pret, etat, regler, jetonBedrock, modeleBedrock, identiteAWS, NVIDIA };

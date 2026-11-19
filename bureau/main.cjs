@@ -62,7 +62,7 @@ const path = require('path');
 const fs = require('fs');
 const os = require('os');
 const { execFile, spawn } = require('child_process');
-const { relais, pret, regler: reglerIA, jetonBedrock, modeleBedrock, identiteAWS } = require('../relais.cjs');
+const { relais, pret, regler: reglerIA, jetonBedrock, modeleBedrock, identiteAWS, cleIA, etat: etatIA, NVIDIA } = require('../relais.cjs');
 const agenda = require('./agenda.cjs');
 const reunion = require('./reunion.js');
 const office = require('./office.cjs');
@@ -290,12 +290,13 @@ function iaReglee() {
   const bedrock = o && typeof o === 'object' ? dit(o.service) === 'bedrock' : dit(process.env.BLUE_IA_SERVICE) === 'bedrock';
   try {
     reglerIA(o && typeof o === 'object'
-      ? (bedrock ? { service: 'bedrock', region: o.region || b.region, profil: o.profil || b.profil, modeles: o.modeles, effort: o.effort, url: o.url, sdk: sdkBedrock() } : { url: o.url, modeles: o.modeles })
+      ? (bedrock ? { service: 'bedrock', region: o.region || b.region, profil: o.profil || b.profil, modeles: o.modeles, effort: o.effort, url: o.url, sdk: sdkBedrock() } : { service: dit(o.service) === 'nvidia' ? 'nvidia' : '', url: o.url, modeles: o.modeles, delai: o.delai })
       : bedrock ? { region: b.region, profil: b.profil, sdk: sdkBedrock() } : null);
   } catch (e) { console.warn('[Blue] blue.json, ia :', e.message); try { reglerIA(null); } catch (x) { console.warn('[Blue] relais :', x.message); } }
 }
 repondre('halo', (e, oui) => haloAgit(oui));
-repondre('ia:etat', () => { iaReglee(); return { ia: pret() }; });
+/* l'IA prête, son nom (NVIDIA, Amazon Bedrock) et son attente (en millisecondes : la page la donne au cœur, delaiIA) */
+repondre('ia:etat', () => { iaReglee(); const x = etatIA(); return { ia: pret(), nom: x.nom || '', delai: x.delai }; });
 /* chaque appel porte le numéro que la page lui donne : « Arrêter » ou le délai du cœur (delaiIA) l'interrompent ici aussi
    (ia:arreter), par l'abandon du relais, qui ferme la requête au service ; sa demande se règle alors (`interrompu`), rien
    n'attend plus. Un numéro mal formé ou déjà pris : l'appel part, sans pouvoir s'interrompre. Une page qui se recharge
@@ -312,7 +313,7 @@ repondre('ia:appeler', (e, messages, json, id, long) => {
 repondre('ia:arreter', (e, id) => { const f = typeof id === 'string' ? APPELS.get(id) : null; if (f) f(); return !!f; });
 
 /* ---- ouvrir ---- */
-repondre('config', () => { const c = config(); return { destinations: c.destinations, applications: c.applications.map(a => ({ nom: a.nom, mots: a.mots })), racines: c.racines.map(r => ({ nom: path.basename(r), chemin: r })), reunions: c.reunions, journee: c.journee, microsoft: !!microsoft.reglage(c.microsoft), bureau: BUREAU() ? c.racines.indexOf(BUREAU()) : -1, plateforme: process.platform,
+repondre('config', () => { const c = config(); let piloteIA = 'Claude'; try { piloteIA = iaDe(reglagePilote()); } catch (e) { } return { piloteIA: piloteIA, destinations: c.destinations, applications: c.applications.map(a => ({ nom: a.nom, mots: a.mots })), racines: c.racines.map(r => ({ nom: path.basename(r), chemin: r })), reunions: c.reunions, journee: c.journee, microsoft: !!microsoft.reglage(c.microsoft), bureau: BUREAU() ? c.racines.indexOf(BUREAU()) : -1, plateforme: process.platform,
   /* les connecteurs réglés (des serveurs MCP distants) : leurs noms seulement */
   connecteurs: (() => { try { return reglageMcp().distants.map(s => ({ nom: s.nom, libelle: s.libelle })); } catch (e) { return []; } })() }; });
 /* permettre le dossier Bureau (après la carte de la page) : ce dossier-là, et aucun autre ; les réglages gardent le reste */
@@ -672,11 +673,32 @@ function reglagePilote() {
   const sur = dit(o.service) === 'bedrock', b = reglageBedrock(), region = String(o.region || b.region || process.env.AWS_REGION || process.env.AWS_DEFAULT_REGION || '').trim().toLowerCase(), profil = String(o.profil || b.profil || '').trim();
   const bedrock = sur ? { region: /^[a-z]{2}(-[a-z]+)+-\d{1,2}$/.test(region) ? region : '', profil: /^[\w.@+-]{1,64}$/.test(profil) ? profil : '', url: url,
     repli: o.repli === false || o.repli === '' ? '' : modeleBedrock(String(o.repli || 'anthropic.claude-opus-5')) } : null;
+  /* le catalogue d'NVIDIA (« pilote »: { « service »: « nvidia », « modele », « url » }) : la boucle au format OpenAI de
+     pilote.cjs, un modèle qui voit l'écran et appelle des outils (Nemotron VL par défaut), la clé de l'IA (celle de
+     NVIDIA, ~/.blue/ia.cle) si aucune clé de pilotage n'est posée. Sans « pilote » réglé ni clé de Claude, quand l'IA de
+     la discussion est celle d'NVIDIA, le pilotage et les connecteurs la prennent aussi (le propriétaire, 19/11/2026 :
+     « je n'ai pas encore claude ; tout doit fonctionner avec nvidia ») */
+  if (!o.service) iaReglee();
+  const nv = dit(o.service) === 'nvidia' || (!o.service && !url && !sur && !clePilote() && etatIA().nom === 'NVIDIA');
+  /* l'adresse : celle du pilotage, sinon celle de l'IA de la discussion quand elle est celle d'NVIDIA (une passerelle,
+     ou les essais), sinon celle d'NVIDIA */
+  const ia = config().ia && typeof config().ia === 'object' ? config().ia : {}, urlIA = dit(ia.service) === 'nvidia' && typeof ia.url === 'string' ? ia.url.trim() : '';
+  if (nv && !url && urlIA) { try { const u = new URL(urlIA); permise = u.protocol === 'https:' || (u.protocol === 'http:' && /^(127\.0\.0\.1|localhost|\[::1\])$/.test(u.hostname)); } catch (e) { permise = false; } }
+  if (nv) return { url: url, permise: permise, bedrock: null, ouvert: { url: url || urlIA || NVIDIA.url, modele: o.modele ? String(o.modele) : NVIDIA_PILOTE, nom: 'NVIDIA', delai: 90000 },
+    modele: o.modele ? String(o.modele) : NVIDIA_PILOTE, effort: 'medium', budget: 0, prix: prixDe(o.prix) };
   return { url: url, permise: permise, bedrock: bedrock, modele: o.modele ? (sur ? modeleBedrock(String(o.modele)) : String(o.modele)) : sur ? 'anthropic.claude-opus-5-5' : 'claude-opus-5-5', effort: /^(low|medium|high|xhigh|max)$/.test(o.effort) ? o.effort : 'medium',
     budget: !sur && typeof o.budget !== 'boolean' && Number.isFinite(budget) && budget > 0 ? budget : 0, prix: prixDe(o.prix) };
 }
+/* le modèle d'NVIDIA qui pilote : il voit les captures et appelle des outils, vite (mesuré le 19/11/2026 : 2 s par tour) */
+const NVIDIA_PILOTE = 'nvidia/nemotron-3.5-super-vl-120b-a12b';
+/* la clé d'NVIDIA : celle du pilotage si elle est posée, sinon celle de l'IA */
+const cleOuverte = () => clePilote() || cleIA();
 /* de quoi appeler le service : la clé de Claude, ou, sur Bedrock, une région (ou l'adresse d'une passerelle) et une identité AWS */
-const identitePilote = r => r.bedrock ? (!!r.bedrock.region || !!r.bedrock.url) && identiteAWS(r.bedrock.profil) : !!clePilote();
+const identitePilote = r => r.ouvert ? !!cleOuverte() : r.bedrock ? (!!r.bedrock.region || !!r.bedrock.url) && identiteAWS(r.bedrock.profil) : !!clePilote();
+/* ce qui manque pour appeler le service, dit simplement */
+const sansIdentite = r => r.ouvert ? 'aucune clé pour NVIDIA (~/.blue/ia.cle)' : r.bedrock ? 'aucune identité AWS pour Amazon Bedrock (un jeton dans ~/.blue/bedrock.cle, ou un profil AWS)' : 'aucune clé pour Claude (~/.blue/pilote.cle)';
+/* ce que la boucle reçoit pour un service au format OpenAI : son adresse, son modèle, la clé (relue à chaque tâche) */
+const ouvertDe = r => r.ouvert ? Object.assign({ cle: cleOuverte() }, r.ouvert) : null;
 /* ---- les serveurs MCP (mcp.cjs) pour le pilotage : « mcp » dans blue.json ["windows", "edge"] ----
    Lancés au début d'une tâche (après sa carte), bornés, puis gardés pour la suivante, et arrêtés dix minutes après la
    dernière tâche, quand leurs réglages changent, ou quand Blue se ferme. Un serveur qui ne démarre pas laisse la tâche
@@ -817,9 +839,11 @@ function repris(p) {
 }
 function arreterTache(pourquoi) { if (!tache || tache.ctrl.signal.aborted) return; tache.pourquoi = pourquoi; etat.pilote.arrets.push(pourquoi); tache.ctrl.abort(); }
 function echap() { if (tache && Date.now() > tache.echapLibre) arreterTache('echap'); }
-const serviceDe = r => r.bedrock ? 'Amazon Bedrock' + (r.bedrock.region ? ', ' + r.bedrock.region : '') : r.url ? new URL(r.url).host : 'Claude (Anthropic)';
+const serviceDe = r => r.ouvert ? 'NVIDIA, ' + String(r.ouvert.modele).split('/').pop() : r.bedrock ? 'Amazon Bedrock' + (r.bedrock.region ? ', ' + r.bedrock.region : '') : r.url ? new URL(r.url).host : 'Claude (Anthropic)';
+/* qui reçoit la tâche : Claude, ou l'IA d'NVIDIA (la page le dit sur ses cartes) */
+const iaDe = r => r.ouvert ? 'NVIDIA' : 'Claude';
 repondre('pilote:etat', () => { const r = reglagePilote(), cle = identitePilote(r); return { pret: cle && r.permise, cle: cle, permise: r.permise, modele: r.modele, bedrock: !!r.bedrock, region: r.bedrock ? r.bedrock.region : '',
-  service: serviceDe(r), occupe: !!tache,
+  service: serviceDe(r), ia: iaDe(r), occupe: !!tache,
   mcp: (() => { try { return reglageMcp().serveurs.map(s => s.libelle); } catch (e) { return []; } })() }; });
 repondre('pilote:arreter', () => { arreterTache('arreter'); return true; });
 repondre('pilote:accorder', (e, id, oui) => { const f = tache && tache.accords.get(id); if (!f) return false; f(!!oui, true); return true; });
@@ -834,9 +858,9 @@ repondre('pilote:lancer', async (e, texte, reprendre) => {
   const suite = reprendre === true && REPRISE_PILOTE && REPRISE_PILOTE.tache === texte && Date.now() - REPRISE_PILOTE.t < 30 * 60000 ? REPRISE_PILOTE.messages : null;
   if (reprendre === true && !suite) throw new Error('il n\'y a plus de tâche à reprendre : redonnez-la-moi');
   REPRISE_PILOTE = null;
-  const r = reglagePilote(), cle = r.bedrock ? '' : clePilote();
+  const r = reglagePilote(), cle = r.bedrock || r.ouvert ? '' : clePilote();
   if (r.bedrock && !r.bedrock.region && !r.bedrock.url) throw new Error('aucune région pour Amazon Bedrock (« region », à la ligne « pilote » ou « bedrock » des réglages)');
-  if (!identitePilote(r)) throw new Error(r.bedrock ? 'aucune identité AWS pour Amazon Bedrock (un jeton dans ~/.blue/bedrock.cle, ou un profil AWS)' : 'aucune clé pour Claude (~/.blue/pilote.cle)');
+  if (!identitePilote(r)) throw new Error(sansIdentite(r));
   if (!r.permise) throw new Error('l\'adresse du service est refusée (https, ou http seulement sur ce poste)');
   const note = ESSAI && process.env.BLUE_BUREAU_PILOTE !== 'reel';
   const t = tache = { ctrl: new AbortController(), accords: new Map(), n: 0, enAccord: false, attendu: null, repit: Date.now() + 1500, echapLibre: 0, note: note };
@@ -860,7 +884,7 @@ repondre('pilote:lancer', async (e, texte, reprendre) => {
     let mcp = { prets: [], rates: [] };
     try { mcp = await preparerMcp(t.ctrl.signal, dirEtat); } catch (e) { mcp = { prets: [], rates: [] }; }
     const res = await piloter({
-      tache: texte, cle: cle, url: r.url, modele: r.modele, effort: r.effort, budget: r.budget, ecran: t.ecran, signal: t.ctrl.signal, reprise: suite,
+      tache: texte, cle: cle, url: r.url, modele: r.modele, effort: r.effort, budget: r.budget, ecran: t.ecran, signal: t.ctrl.signal, reprise: suite, ouvert: ouvertDe(r),
       mcp: mcp.prets,
       /* un outil de Windows-MCP bouge la souris : la reprise en main attend qu'il ait fini, puis repart de là où il l'a laissée */
       mcpAvant: m => { if (!m.ecran) return; t.repit = Date.now() + 130000; if (win) win.setIgnoreMouseEvents(true); },
@@ -907,7 +931,7 @@ repondre('pilote:lancer', async (e, texte, reprendre) => {
    Une seule tâche à la fois, pilotage compris ; « Arrêter » (pilote:arreter) l'arrête. */
 repondre('connecteurs:etat', () => {
   const r = reglagePilote(); let rg = { distants: [], refus: [] }; try { rg = reglageMcp(); } catch (e) { }
-  return { cle: identitePilote(r), permise: r.permise, bedrock: !!r.bedrock, region: r.bedrock ? r.bedrock.region : '', service: serviceDe(r), occupe: !!tache, garde: chiffre(),
+  return { cle: identitePilote(r), permise: r.permise, bedrock: !!r.bedrock, region: r.bedrock ? r.bedrock.region : '', service: serviceDe(r), ia: iaDe(r), occupe: !!tache, garde: chiffre(),
     connecteurs: rg.distants.map(s => { const x = DISTANTS.get(s.nom); return { nom: s.nom, libelle: s.libelle, connecte: x ? x.serveur.connecte() : chiffre() && fs.existsSync(F_CONNECTEUR(s.nom)) }; }),
     refus: rg.refus.filter(x => Object.values(Distant.LIBELLES).includes(x.nom)) };
 });
@@ -927,9 +951,9 @@ repondre('connecteurs:lancer', async (e, texte, noms) => {
   if (!texte) throw new Error('la demande est vide');
   if (tache) throw new Error('une tâche est déjà en cours');
   noms = Array.isArray(noms) ? noms.filter(n => typeof n === 'string' && /^[a-z][a-z0-9]{0,15}$/.test(n)).slice(0, 4) : null;
-  const r = reglagePilote(), cle = r.bedrock ? '' : clePilote();
+  const r = reglagePilote(), cle = r.bedrock || r.ouvert ? '' : clePilote();
   if (r.bedrock && !r.bedrock.region && !r.bedrock.url) throw new Error('aucune région pour Amazon Bedrock (« region », à la ligne « pilote » ou « bedrock » des réglages)');
-  if (!identitePilote(r)) throw new Error(r.bedrock ? 'aucune identité AWS pour Amazon Bedrock (un jeton dans ~/.blue/bedrock.cle, ou un profil AWS)' : 'aucune clé pour Claude (~/.blue/pilote.cle)');
+  if (!identitePilote(r)) throw new Error(sansIdentite(r));
   if (!r.permise) throw new Error('l\'adresse du service est refusée (https, ou http seulement sur ce poste)');
   const t = tache = { ctrl: new AbortController(), accords: new Map(), n: 0, enAccord: false, attendu: null, repit: 0, echapLibre: 0, sansEcran: true };
   etat.pilote.taches.push(texte);
@@ -940,7 +964,7 @@ repondre('connecteurs:lancer', async (e, texte, noms) => {
     if (t.ctrl.signal.aborted) return Object.assign({ fin: 'arrete', texte: '', pourquoi: t.pourquoi || 'arreter', connecteurs: { servis: [], rates: [] } }, vide);
     if (!p.prets.length) return Object.assign({ fin: 'erreur', texte: p.rates.map(x => x.libelle + ' : ' + x.raison).join(' ; ') || 'aucun connecteur n\'est réglé', connecteurs: { servis: [], rates: [] } }, vide);
     const res = await piloter({
-      tache: texte, cle: cle, url: r.url, modele: r.modele, effort: r.effort, budget: r.budget, sansEcran: true, signal: t.ctrl.signal, mcp: p.prets,
+      tache: texte, cle: cle, url: r.url, modele: r.modele, effort: r.effort, budget: r.budget, sansEcran: true, signal: t.ctrl.signal, mcp: p.prets, ouvert: ouvertDe(r),
       bedrock: r.bedrock ? Object.assign({ jeton: r.bedrock.profil ? '' : jetonBedrock() }, r.bedrock) : null,
       progres: dirEtat, accord: (action, detail) => accordSansEcran(t, action, detail)
     });

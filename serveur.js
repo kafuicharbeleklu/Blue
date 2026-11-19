@@ -18,6 +18,9 @@
    - BLUE_IA_URL : le service, au format « chat completions » (Mistral par
      défaut ; tout service compatible, en https, ou en http sur le poste) ;
    - BLUE_IA_MODELES : les modèles à essayer dans l'ordre, séparés par des virgules ;
+   - BLUE_IA_SERVICE=nvidia : le catalogue d'NVIDIA (son adresse, ses modèles, 60 s
+     d'attente, que /__blue/etat annonce à la page : « delai ») ; la clé « nvapi-… »
+     dans BLUE_IA_CLE ou ~/.blue/ia.cle ; BLUE_IA_DELAI (en secondes) pour une autre attente ;
    - BLUE_IA_SERVICE=bedrock : Claude sur Amazon Bedrock (relais.cjs le détaille : la
      région, BLUE_IA_REGION ; l'identité, un jeton de Bedrock ou les identifiants AWS ;
      le module @anthropic-ai/bedrock-sdk, à installer à côté du serveur).
@@ -52,7 +55,7 @@ http.createServer((req, res) => {
   let p; try { p = decodeURIComponent(new URL(req.url, 'http://localhost').pathname); } catch (e) { return json(req, res, 400, { erreur: 'adresse illisible' }); }
   if (p.startsWith('/__blue/')) {
     /* l'état ne dit que si l'IA est prête (une clé, ou un service du poste) : il répond à tous ; le relais, aux origines permises */
-    if (p === '/__blue/etat' && req.method === 'GET') return json(req, res, 200, { app: 'Blue', ia: pret() });
+    if (p === '/__blue/etat' && req.method === 'GET') return json(req, res, 200, { app: 'Blue', ia: pret(), delai: etat().delai });
     if (!permise(req)) return json(req, res, 403, { erreur: 'origine refusée' });
     if (req.method === 'OPTIONS') { res.writeHead(204, Object.assign({ 'Access-Control-Allow-Methods': 'GET, POST', 'Access-Control-Allow-Headers': 'Content-Type', 'Access-Control-Max-Age': '600' }, cors(req))); return res.end(); }
     if (p === '/__blue/ia') {

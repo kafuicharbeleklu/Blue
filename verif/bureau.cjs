@@ -113,6 +113,20 @@ const proposer = d => {
 /* le serveur où une vue tenterait d'envoyer ses données : il compte ce qu'il reçoit (rien ne doit lui arriver) */
 const fuites = []; let fuiteVue = 'http://127.0.0.1:9/';
 const serveurFuite = http.createServer((rq, rs) => { fuites.push(rq.url); rs.writeHead(200, { 'Access-Control-Allow-Origin': '*' }); rs.end('ok'); });
+/* un faux service au format OpenAI (celui d'NVIDIA) pour la boucle de pilotage : chaque demande est gardée (sa clé, son
+   corps), et le scénario rend, tour par tour, les appels de fonctions du modèle */
+const appelO = (id, nom, args) => ({ id: id, type: 'function', function: { name: nom, arguments: JSON.stringify(args || {}) } });
+function fauxOuvert(scenario) {
+  const requetes = [];
+  const srv = http.createServer((rq, rs) => { let b = ''; rq.on('data', c => b += c); rq.on('end', () => {
+    let j = {}; try { j = JSON.parse(b); } catch (e) { }
+    const tour = requetes.length; requetes.push({ cle: rq.headers.authorization || '', corps: j });
+    const appels = scenario(tour, j) || [];
+    rs.writeHead(200, { 'Content-Type': 'application/json' });
+    rs.end(JSON.stringify({ choices: [{ message: Object.assign({ role: 'assistant', content: null }, appels.length ? { tool_calls: appels } : { content: 'Fini.' }) }], usage: { prompt_tokens: 1200, completion_tokens: 40 } }));
+  }); });
+  return new Promise(ok => srv.listen(0, '127.0.0.1', () => ok({ url: 'http://127.0.0.1:' + srv.address().port + '/v1/chat/completions', requetes: requetes, fermer: () => srv.close() })));
+}
 const faux = http.createServer((rq, rs) => {
   let b = ''; rq.on('data', c => b += c); rq.on('end', () => {
     recus.push(b); let d = '';
@@ -706,8 +720,47 @@ while True:
         && demandesC.length === 2 && demandesC[0][0] === 'faire « Créer un ticket » dans Jira' && demandesC[0][1] === 'project : BLUE\nsummary : Bug d\'export' && /^faire « addComment » dans Jira$/.test(demandesC[1][0]) && /body : Vu, je regarde\./.test(demandesC[1][1])
         && JSON.stringify(resC.fait) === '["« addComment » (Jira)"]',
         'sans écran : Claude n\'a que les outils du connecteur (ni toolset, ni capture), la demande en texte ; la lecture passe sans carte ; chaque appel qui modifie attend l\'accord, avec ses arguments : refusé, rien n\'est créé, et Claude le sait ; accepté, il est fait, et compté', { fin: resC.fin, texte: resC.texte, actions: resC.actions, captures: resC.captures, outilsC, demandesC, appels: fd.etat.appels.slice(appels0).map(x => x.outil), fait: resC.fait });
+      /* la même demande par l'IA d'NVIDIA (un service au format OpenAI, sans Claude ; le propriétaire, 19/11/2026 : « je
+         n'ai pas encore claude ; tout doit fonctionner avec nvidia ») : les outils du connecteur en fonctions, la lecture
+         sans carte, la création refusée jamais appelée, la fin par « terminer » */
+      {
+        const s7 = D.serveurDistant(spec, opD), d7 = await s7.demarrer(null).catch(e => ({ erreur: e.message }));
+        const fo = await fauxOuvert((tour, j) => tour === 0 ? [appelO('o1', 'jira__searchIssues', { jql: 'status = Open' })] : tour === 1 ? [appelO('o2', 'jira__createIssue', { project: 'BLUE', summary: 'Bug d\'export' })] : [appelO('o3', 'terminer', { resume: 'Vous avez deux tickets ouverts.' })]);
+        const demandes7 = [], appels7 = fd.etat.appels.length; let r7 = null;
+        try { r7 = await P.piloter({ tache: 'Dans Jira, quels sont mes tickets ouverts ?', ouvert: { url: fo.url, cle: 'nvapi-essai', modele: 'nvidia/essai', nom: 'NVIDIA' }, sansEcran: true, ecran: null, progres: () => {}, mcp: d7.outils ? [{ spec: spec, outils: d7.outils, sorte: s7.sorte, appeler: (o, a, sg) => s7.appeler(o, a, sg) }] : [],
+          accord: async (a, d) => { demandes7.push([a, d]); return false; } }); } catch (e) { r7 = { fin: 'exception', texte: e.message }; }
+        s7.arreter(); fo.fermer();
+        const q0 = (fo.requetes[0] || {}).corps || {}, fns = (q0.tools || []).map(x => x.function && x.function.name), toolMsg = id => { for (const q of fo.requetes) for (const m of (q.corps.messages || [])) if (m.role === 'tool' && m.tool_call_id === id) return m.content; return ''; };
+        chk(r7 && r7.fin === 'fait' && r7.texte === 'Vous avez deux tickets ouverts.' && r7.captures === 0 && fo.requetes.length === 3 && (fo.requetes[0] || {}).cle === 'Bearer nvapi-essai' && q0.model === 'nvidia/essai'
+          && fns.includes('jira__searchIssues') && fns.includes('terminer') && !fns.includes('cliquer') && !/image_url/.test(JSON.stringify(q0.messages)) && /La demande : Dans Jira/.test(JSON.stringify(q0.messages))
+          && /BLUE-15/.test(toolMsg('o1')) && /refusé cet appel/.test(toolMsg('o2')) && fd.etat.appels.slice(appels7).map(x => x.outil).join() === 'searchIssues' && demandes7.length === 1 && /Créer un ticket/.test(demandes7[0][0]),
+          'sans Claude, par l\'IA d\'NVIDIA (le format OpenAI) : les seuls outils du connecteur en fonctions, la demande en texte, la clé en Bearer ; la lecture passe, la création attend l\'accord, refusée elle n\'est jamais appelée ; « terminer » finit', { r7, fns, n: fo.requetes.length, appels: fd.etat.appels.slice(appels7).map(x => x.outil), demandes7 });
+      }
       await fd.fermer();
     }
+  }
+  console.log('═══ LE PILOTAGE PAR L\'IA D\'NVIDIA, SANS CLAUDE (dans Node seul)');
+  {
+    /* la boucle au format OpenAI de pilote.cjs, sur un faux écran (1280 × 800) et un faux service : le modèle vise sur une
+       grille de 0 à 1000, que Blue ramène aux pixels de la capture ; la garde tient comme pour Claude (une adresse absente
+       de la tâche attend l'accord, refusée elle n'est pas tapée, ni la suite du tour) ; après un tour qui agit, une
+       capture neuve part, et seule la dernière reste en image dans la conversation ; « terminer » finit */
+    let P = null; try { P = require(path.join(__dirname, '..', 'bureau', 'pilote.cjs')); } catch (e) { }
+    const joue = [], accords = [];
+    const ecranO = { capturer: async () => ({ media: 'image/jpeg', data: '/9j/AAAA', w: 1280, h: 800 }), agir: async (nom, e) => { joue.push(nom + ' ' + JSON.stringify(e)); return { texte: 'OK' }; } };
+    const fo = await fauxOuvert(tour => tour === 0 ? [appelO('c1', 'cliquer', { x: 500, y: 500 }), appelO('c2', 'taper', { texte: 'Bonjour' })]
+      : tour === 1 ? [appelO('c3', 'taper', { texte: 'voir www.ailleurs.exemple' }), appelO('c4', 'touches', { touches: 'ctrl+s' })]
+        : tour === 2 ? [appelO('c5', 'touches', { touches: 'ctrl+s' }), appelO('c6', 'defiler', { x: 1000, y: 0, sens: 'bas' })] : [appelO('c7', 'terminer', { resume: 'J\'ai écrit Bonjour et enregistré.' })]);
+    let rO = null;
+    try { rO = P ? await P.piloter({ tache: 'écris Bonjour dans le Bloc-notes et enregistre', ouvert: { url: fo.url, cle: 'nvapi-essai', modele: 'nvidia/nemotron-essai', nom: 'NVIDIA' }, ecran: ecranO, plateforme: 'linux', progres: () => {}, accord: async a => { accords.push(a); return false; } }) : null; } catch (e) { rO = { fin: 'exception', texte: e.message }; }
+    fo.fermer();
+    const q0 = (fo.requetes[0] || {}).corps || {}, dernier = (fo.requetes[fo.requetes.length - 1] || {}).corps || {}, fns = (q0.tools || []).map(x => x.function && x.function.name);
+    const images = (dernier.messages || []).filter(m => Array.isArray(m.content) && m.content.some(b => b.type === 'image_url')).length;
+    chk(rO && rO.fin === 'fait' && rO.texte === 'J\'ai écrit Bonjour et enregistré.' && JSON.stringify(joue) === JSON.stringify(['left_click {"coordinate":[640,400]}', 'type {"text":"Bonjour"}', 'key {"text":"ctrl+s"}', 'scroll {"coordinate":[1279,0],"scroll_direction":"down","scroll_amount":3}'])
+      && accords.length === 1 && /ailleurs\.exemple/.test(accords[0]) && JSON.stringify(rO.fait) === JSON.stringify(['clique', 'tape « Bonjour »', 'appuie sur Ctrl+S', 'fait défiler'])
+      && (fo.requetes[0] || {}).cle === 'Bearer nvapi-essai' && ['cliquer', 'taper', 'touches', 'defiler', 'glisser', 'attendre', 'capture_ecran', 'demander_accord', 'terminer'].every(n => fns.includes(n))
+      && (q0.messages || [])[1] && Array.isArray(q0.messages[1].content) && q0.messages[1].content.some(b => b.type === 'image_url' && /^data:image\/jpeg;base64,/.test(b.image_url.url)) && images === 1 && rO.captures === 3,
+      'sans Claude, par l\'IA d\'NVIDIA (le format OpenAI) : la grille de 0 à 1000 ramenée aux pixels de la capture (500,500 → 640,400 ; 1000,0 → le coin) ; une adresse absente de la tâche attend l\'accord, refusée elle n\'est pas tapée, ni la suite du tour ; une capture neuve après chaque tour qui agit, la dernière seule en image ; « terminer » finit', { rO, joue, accords, fns, images, n: fo.requetes.length });
   }
   console.log('═══ LE PILOTAGE ÉCONOME : LE CACHE ET LE COMPTE (dans Node seul)');
   {
@@ -2283,6 +2336,49 @@ while True:
       }
       await app.evaluate(() => { if (global.essaiFenetre) global.essaiFenetre.destroy(); });
       if (aide) aide.arreter();
+    }
+
+    console.log('═══ LE PILOTAGE PAR L\'IA D\'NVIDIA, SANS CLAUDE (L\'APPLICATION)');
+    {
+      /* sans clé de Claude, l'IA de la discussion étant celle d'NVIDIA (« ia »: { « service »: « nvidia » }, sa clé dans
+         ~/.blue/ia.cle) : le pilotage la prend d'elle-même (le propriétaire, 19/11/2026 : « je n'ai pas encore claude ;
+         tout doit fonctionner avec nvidia ») ; la carte nomme NVIDIA, rien ne part avant « Commencer », la clé part en
+         Bearer et jamais dans la page ; le modèle vise sur la grille de 0 à 1000, que Blue ramène à l'écran : sous Linux
+         le clic et la frappe arrivent pour de vrai dans une fenêtre d'essai */
+      const cleP = path.join(tmp, '.blue', 'pilote.cle'), cleI = path.join(tmp, '.blue', 'ia.cle'), avaitP = fs.existsSync(cleP) ? fs.readFileSync(cleP) : null;
+      try { fs.unlinkSync(cleP); } catch (e) { }
+      fs.mkdirSync(path.join(tmp, '.blue'), { recursive: true }); fs.writeFileSync(cleI, 'nvapi-essai-secret\n');
+      const geoN = await app.evaluate(async ({ BrowserWindow, screen }) => {
+        const d = screen.getPrimaryDisplay(), wa = d.workArea;
+        const w = new BrowserWindow({ x: wa.x + 20, y: Math.max(wa.y, Math.min(wa.y + 460, wa.y + wa.height - 280)), width: 460, height: 260, show: true, webPreferences: { contextIsolation: true } });
+        await w.loadURL('data:text/html;charset=utf-8,' + encodeURIComponent('<!doctype html><body style="margin:0;font:16px sans-serif;background:#fff"><input id=champ style="position:absolute;left:30px;top:40px;width:300px;height:30px"><script>window.vu=[];champ.addEventListener("focus",()=>vu.push("champ"))</script></body>'));
+        global.essaiNvidia = w; await new Promise(r => setTimeout(r, 500));
+        const b = w.getContentBounds();
+        return { champ: [b.x + 180, b.y + 55], ecran: [d.size.width, d.size.height] };
+      });
+      const grille = p => ({ x: Math.round(p[0] * 1000 / geoN.ecran[0]), y: Math.round(p[1] * 1000 / geoN.ecran[1]) });
+      const fo = await fauxOuvert(tour => tour === 0 ? [appelO('n1', 'cliquer', grille(geoN.champ)), appelO('n2', 'taper', { texte: 'NVIDIA a écrit ici' })] : [appelO('n3', 'terminer', { resume: 'J\'ai écrit dans le champ.' })]);
+      reglage({ ia: { service: 'nvidia', url: fo.url, modeles: ['nvidia/essai-discussion'] }, pilote: {} });
+      const etatN = await page.evaluate(() => window.bureau.pilote.etat()), repsN = (await reps()).length, avantN = await app.evaluate(() => global.blueEtat.pilote.entrees.length);
+      r = await dire('Prends la main et écris dans le champ de la fenêtre d\'essai');
+      const carteN = r, avantCommencerN = fo.requetes.length;
+      const okN = await page.waitForSelector('#blueIle .blue-log > div:last-child .blue-carte [data-ok]', { timeout: 8000 }).catch(() => null);
+      if (okN) await okN.evaluate(b => b.click());
+      await page.waitForFunction(n => [...document.querySelectorAll('#blueIle .blue-rep')].slice(n).some(x => /J'ai écrit dans le champ\.[^]*Pour cette tâche :/.test(x.textContent)), repsN, { timeout: 25000 }).catch(() => {});
+      await attendre(300);
+      const finN = (await reps()).slice(repsN).filter(t => /J'ai écrit dans le champ/.test(t)).pop() || '';
+      const vuN = await app.evaluate(async () => global.essaiNvidia.webContents.executeJavaScript('({ vu: window.vu, valeur: document.getElementById("champ").value })'));
+      const entreesN = await app.evaluate(n => global.blueEtat.pilote.entrees.slice(n), avantN).catch(() => []);
+      const q0N = (fo.requetes[0] || {}).corps || {}, pageSaitN = await page.evaluate(async () => { try { return JSON.stringify([await window.bureau.config(), await window.bureau.pilote.etat()]); } catch (e) { return 'absent'; } });
+      chk(etatN.ia === 'NVIDIA' && etatN.cle === true && /^NVIDIA, nemotron/.test(etatN.service)
+        && /Je prends la main sur votre écran/.test(carteN) && /captures d'écran partent vers l'IA d'NVIDIA \(NVIDIA, nemotron/.test(carteN) && avantCommencerN === 0
+        && fo.requetes.length === 2 && (fo.requetes[0] || {}).cle === 'Bearer nvapi-essai-secret' && /nemotron/.test(q0N.model) && (q0N.tools || []).some(x => x.function && x.function.name === 'cliquer')
+        && (REEL ? vuN.vu.includes('champ') && vuN.valeur === 'NVIDIA a écrit ici' : true) && /Pour cette tâche : 2 actions, 2 captures envoyées/.test(finN) && !/nvapi-essai-secret/.test(pageSaitN),
+        'sans Claude, l\'IA d\'NVIDIA pilote : la carte la nomme, rien ne part avant « Commencer » ; ses fonctions et la clé du poste en Bearer' + (REEL ? ' ; sa grille de 0 à 1000 ramenée à l\'écran, le clic et la frappe arrivent pour de vrai dans la fenêtre d\'essai' : '') + ' ; la fin dit ce qui est fait et le compte ; la clé n\'est jamais dans la page',
+        { etatN, carteN: carteN.slice(0, 260), avantCommencerN, n: fo.requetes.length, cle: (fo.requetes[0] || {}).cle, modele: q0N.model, vuN, entreesN: entreesN.length, finN: finN.slice(0, 200) });
+      fo.fermer(); await app.evaluate(() => { if (global.essaiNvidia) global.essaiNvidia.destroy(); });
+      try { fs.unlinkSync(cleI); } catch (e) { } if (avaitP) fs.writeFileSync(cleP, avaitP);
+      reglage();
     }
 
     console.log('═══ CLAUDE SUR AMAZON BEDROCK (LA DISCUSSION, LE PILOTAGE)');

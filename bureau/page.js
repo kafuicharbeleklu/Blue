@@ -39,6 +39,9 @@
   const B = window.bureau;
   if (!B) return;
   const cfg = await B.config();
+  /* qui pilote et sert les connecteurs : Claude, ou l'IA d'NVIDIA (les réglages le disent au démarrage ; les cartes, elles,
+     relisent l'état à chaque fois) */
+  const NV = cfg.piloteIA === 'NVIDIA', IA_PILOTE = NV ? 'l\'IA d\'NVIDIA' : 'Claude';
   /* la page venait de file:// : ses réglages, son journal et le son choisi passent une fois dans cette origine
      (blue://bureau), avant que Blue les lise ; une clé déjà écrite ici n'est pas remplacée */
   try { const repris = await Promise.race([B.reprise(), new Promise(ok => setTimeout(() => ok(null), 6000))]); if (repris)Object.keys(repris).forEach(k => { if (localStorage.getItem(k) === null) localStorage.setItem(k, String(repris[k])); }); } catch (e) { }
@@ -194,6 +197,25 @@
       m = /(?:déplace|deplace|range|mets)\s+[«"]?\s*(.+?)\s*[»"]?\s+(?:dans|vers)\s+(?:le dossier\s+)?[«"]?\s*(.+?)\s*[»"]?\s*[.!]?$/i.exec(t);
       if (m && /^ (deplace|range|mets) /.test(P) && nomDans(m[1])) { const d = await dossierNomme(m[2]); return carteDeplacer(ctx, [nomDans(m[1])], d, d ? '' : m[2]); }
       if (/^ (ouvre|ouvrir|lance)/.test(P)) return fichier(ctx, nom, async (f, c) => { c.agir('ouvre le fichier…'); try { await B.fichiers.ouvrir(f.id); c.repondre('J\'ouvre « ' + f.nom + ' ».', { prive: true }); } catch (e) { echec(c, e); } setTimeout(() => c.agir(''), 1200); return true; });
+      /* « résume notes.md », « traduis lettre.txt », « explique contrat.md » avec une IA (l'essai NVIDIA du 19/11/2026 : il
+         affichait le fichier sans le résumer) : une carte dit ce qui part (ce fichier, seulement cette fois), puis
+         l'IA ; sans IA, il le lit */
+      const quoiF = /^ (resume|resumer) /.test(P) ? 'le résumer en quelques lignes' : /^ (tradui\w*) /.test(P) ? 'le traduire en français' : /^ (explique|expliquer|reformule|reformuler) /.test(P) ? 'l\'expliquer simplement' : '';
+      if (quoiF && (await ctx.ia())) return fichier(ctx, nom, async (f, c) => {
+        let texte = ''; try { texte = await B.fichiers.lire(f.id); } catch (e) { return echec(c, e); }
+        if (!texte.trim()) return c.repondre('« ' + f.nom + ' » est vide.', { prive: true, ton: 'neutre' });
+        const garde = texte.slice(0, 4000), debut = texte.trim().replace(/\s+/g, ' ').slice(0, 120) + (texte.length > 120 ? '…' : '');
+        const compte = nb((texte.match(/[\p{L}\p{N}]+/gu) || []).length, 'mot', 'mots') + (texte.length > 4000 ? ' (j\'en envoie les 4 000 premiers caractères)' : '');
+        return c.carte({
+          texte: 'J\'envoie le contenu de « ' + f.nom + ' » à l\'IA pour ' + quoiF + ' ? Seulement ce fichier, et seulement cette fois.',
+          items: [{ id: 'f', titre: f.nom, detail: compte + ' · « ' + debut + ' »', coche: true }],
+          ok: 'Envoyer', enCours: 'Envoi…', fait: 'Envoyé.', rate: 'Non envoyé.', resume: '« ' + f.nom + ' », envoyé à l\'IA pour ' + quoiF,
+          appliquer: async (ids, c2) => {
+            try { const r = await c2.expliquer(garde, quoiF); c2.repondre(r || 'L\'IA n\'a rien répondu.', { prive: true }); }
+            catch (e) { if (e && e.dite) throw e; echec(c2, e); }
+          }
+        });
+      });
       if (/^ (lis|lire|affiche|montre|que dit|que contient|qu y a t il dans|resume)/.test(P)) return fichier(ctx, nom, async (f, c) => {
         let texte = ''; try { texte = await B.fichiers.lire(f.id); } catch (e) { return echec(c, e); }
         const court = texte.trim().replace(/\s*\n\s*/g, ' / ');
@@ -1098,8 +1120,11 @@
       t = avecContacts(t);
       const P = plat(t);
       if (!MEL_ECRIRE.test(P) && !(MEL_ENVOYER.test(P) && (PAR_MEL.test(P) || ((String(t).match(COURRIEL) || []).length && fichiersDits(t).length)))) return false;
-      ctx.prive();
       const c = lireCourriel(t), joints = [];
+      /* « écris un mail de relance poli pour une facture impayée » : ni adresse, ni fichier, ni message dicté ; avec une IA,
+         elle le rédige (la demande part masquée, comme toute question) ; sans IA, il demande à qui et quoi */
+      if (!c.a.length && !c.pieces.length && !c.corps && (await ctx.ia())) return false;
+      ctx.prive();
       for (const nom of c.pieces) {
         let l; try { l = await B.fichiers.chercher(nom); } catch (e) { return echec(ctx, e); }
         if (!l.length) return ctx.repondre('Je ne trouve pas « ' + nom + ' » dans ' + cfg.racines.map(r => r.nom).join(', ') + ' : je ne peux pas le joindre.', { prive: true, ton: 'neutre' });
@@ -2636,16 +2661,19 @@
   }
   /* ce qui part vers Claude pendant la tâche : les captures, et, avec des serveurs MCP réglés (« mcp » dans blue.json :
      Windows, Edge, Chrome), ce que lisent leurs outils ; rien d'autre */
+  /* qui reçoit la tâche : Claude, ou l'IA d'NVIDIA (le propriétaire, 19/11/2026 : « je n'ai pas encore claude ») */
+  const versQui = e => e && e.ia === 'NVIDIA' ? 'l\'IA d\'NVIDIA' : 'Claude';
   const avecMcp = e => e && Array.isArray(e.mcp) && e.mcp.length ? ', avec ce que lisent mes outils MCP (' + et(e.mcp) + ') : le texte et la structure des fenêtres et des pages ; rien d\'autre' : ', et seulement elles';
   async function proposerPilotage(ctx, tache) {
     ctx.prive();
     let e; try { e = await B.pilote.etat(); } catch (x) { return echec(ctx, x); }
     if (!e.cle && e.bedrock) return ctx.repondre('Pour piloter vos applications par Amazon Bedrock, il me faut ' + (e.region ? '' : 'la région d\'AWS (« region », à la ligne « pilote » ou « bedrock » des réglages) et ') + 'une identité AWS : un jeton de Bedrock dans le fichier .blue/bedrock.cle de votre dossier personnel (ou dans la variable AWS_BEARER_TOKEN_BEDROCK), ou un profil AWS (« profil », dans les réglages).', { prive: true, ton: 'neutre' });
+    if (!e.cle && e.ia === 'NVIDIA') return ctx.repondre('Pour piloter vos applications avec l\'IA d\'NVIDIA, il me faut sa clé (« nvapi-… ») : posez-la dans le fichier .blue/ia.cle de votre dossier personnel.', { prive: true, ton: 'neutre' });
     if (!e.cle) return ctx.repondre('Pour piloter vos applications, il me faut l\'accès à Claude : posez la clé dans le fichier .blue/pilote.cle de votre dossier personnel (ou dans la variable BLUE_PILOTE_CLE) ; pour passer par votre propre service, donnez son adresse dans les réglages (« pilote » : { « url », « modele » }).', { prive: true, ton: 'neutre' });
     if (!e.permise) return ctx.repondre('L\'adresse du service de Claude, dans les réglages (« pilote »), est refusée : il faut https, ou http seulement sur cet ordinateur.', { prive: true, ton: 'echec' });
     if (e.occupe) return ctx.repondre('Je pilote déjà une tâche. Bougez la souris ou appuyez sur Échap pour l\'arrêter.', { prive: true, ton: 'neutre' });
     return ctx.carte({
-      texte: 'Je prends la main sur votre écran pour cette tâche ? Je verrai l\'écran et j\'utiliserai la souris et le clavier. Pendant la tâche, les captures d\'écran partent vers Claude (' + e.service + ')' + avecMcp(e) + '. Bougez la souris ou appuyez sur Échap pour reprendre la main ; je vous redemanderai avant d\'envoyer, d\'acheter, de supprimer ou de publier, et toujours avant d\'ouvrir une invite de commande, d\'écrire une adresse que vous n\'avez pas donnée, ou d\'agir dans un terminal, un gestionnaire de mots de passe ou les réglages du système.',
+      texte: 'Je prends la main sur votre écran pour cette tâche ? Je verrai l\'écran et j\'utiliserai la souris et le clavier. Pendant la tâche, les captures d\'écran partent vers ' + versQui(e) + ' (' + e.service + ')' + avecMcp(e) + '. Bougez la souris ou appuyez sur Échap pour reprendre la main ; je vous redemanderai avant d\'envoyer, d\'acheter, de supprimer ou de publier, et toujours avant d\'ouvrir une invite de commande, d\'écrire une adresse que vous n\'avez pas donnée, ou d\'agir dans un terminal, un gestionnaire de mots de passe ou les réglages du système.',
       items: [{ id: 't', titre: tache, detail: '', coche: true }],
       ok: 'Commencer', enCours: 'Lancement…', fait: 'Commencé.', rate: 'Non commencé.', resume: 'le pilotage de l\'écran : ' + tache,
       /* la tâche court d'elle-même, bornée par ses garde-fous (40 tours au plus ; Échap, la souris ou Ctrl+Alt+B rendent la
@@ -2780,10 +2808,10 @@
       let pilote = false; try { const e = await B.pilote.etat(); pilote = !!(e && e.cle && e.permise); } catch (x) { }
       if (f) {
         const nom = majuscule((/(?:ferme|fermer|fermez|quitte|quitter|quittez)\s+(?:l'application\s+|le logiciel\s+|la fenêtre\s+(?:de\s+|d')?)?(.+?)\s*[.!?]*$/i.exec(t) || [])[1] || 'cette application');
-        return ctx.repondre('Je ne ferme pas les applications moi-même : fermez ' + nom + ' de votre côté.' + (pilote ? ' Ou dites « prends la main et ferme ' + nom + ' » : je le ferai avec Claude, après votre accord.' : ''), { prive: true, ton: 'neutre' });
+        return ctx.repondre('Je ne ferme pas les applications moi-même : fermez ' + nom + ' de votre côté.' + (pilote ? ' Ou dites « prends la main et ferme ' + nom + ' » : je le ferai avec ' + IA_PILOTE + ', après votre accord.' : ''), { prive: true, ton: 'neutre' });
       }
       const dit = (/(?:ajoute|ajouter|ajoutez|mets|mettre|mettez|invite|inviter|invitez|rajoute|rajoutez)\s+(.+?)\s+(?:dans|à|a|au|sur)\s/i.exec(t) || [])[1], adr = /@/.test(dit || ''), qui = !dit ? 'cette personne' : adr ? dit : personne(dit);
-      return ctx.repondre('Je ne remplis pas Teams moi-même une fois ouvert : ajoutez ' + qui + ' dans la réunion.' + (adr ? '' : ' Pour l\'inviter d\'office la prochaine fois, donnez-moi son adresse : « retiens que ' + qui + ' est … ».') + (pilote ? ' Ou dites « prends la main et ajoute ' + qui + ' à la réunion Teams » : je le ferai avec Claude, après votre accord.' : ''), { prive: true, ton: 'neutre' });
+      return ctx.repondre('Je ne remplis pas Teams moi-même une fois ouvert : ajoutez ' + qui + ' dans la réunion.' + (adr ? '' : ' Pour l\'inviter d\'office la prochaine fois, donnez-moi son adresse : « retiens que ' + qui + ' est … ».') + (pilote ? ' Ou dites « prends la main et ajoute ' + qui + ' à la réunion Teams » : je le ferai avec ' + IA_PILOTE + ', après votre accord.' : ''), { prive: true, ton: 'neutre' });
     }
   };
   /* ---- les connecteurs : Jira, Salesforce, Microsoft 365 (des serveurs MCP distants, mcp-distant.cjs) ----
@@ -2807,12 +2835,12 @@
   async function proposerConnecteurs(ctx, demande, l, e) {
     ctx.prive();
     const noms = et(l.map(c => c.libelle));
-    if (!e.cle) return ctx.repondre('Pour travailler dans ' + noms + ', il me faut l\'accès à Claude : ' + (e.bedrock ? 'une identité AWS pour Amazon Bedrock (un jeton dans le fichier .blue/bedrock.cle de votre dossier personnel, ou un profil AWS)' : 'posez la clé dans le fichier .blue/pilote.cle de votre dossier personnel (ou dans la variable BLUE_PILOTE_CLE)') + '.', { prive: true, ton: 'neutre' });
+    if (!e.cle) return ctx.repondre('Pour travailler dans ' + noms + ', il me faut l\'accès à ' + versQui(e) + ' : ' + (e.ia === 'NVIDIA' ? 'sa clé (« nvapi-… ») dans le fichier .blue/ia.cle de votre dossier personnel' : e.bedrock ? 'une identité AWS pour Amazon Bedrock (un jeton dans le fichier .blue/bedrock.cle de votre dossier personnel, ou un profil AWS)' : 'posez la clé dans le fichier .blue/pilote.cle de votre dossier personnel (ou dans la variable BLUE_PILOTE_CLE)') + '.', { prive: true, ton: 'neutre' });
     if (!e.permise) return ctx.repondre('L\'adresse du service de Claude, dans les réglages (« pilote »), est refusée : il faut https, ou http seulement sur cet ordinateur.', { prive: true, ton: 'echec' });
     if (e.occupe) return ctx.repondre('Je suis déjà sur une demande. Dites « arrête » pour l\'arrêter.', { prive: true, ton: 'neutre' });
     const aConnecter = l.filter(c => !(e.connecteurs || []).some(x => x.nom === c.nom && x.connecte));
     return ctx.carte({
-      texte: 'Je confie cette demande à Claude (' + e.service + '), avec ' + noms + ' ? Votre demande et ce que ' + (l.length > 1 ? 'ces outils lui renvoient' : noms + ' lui renvoie') + ' partent vers Claude ; rien d\'autre de cet ordinateur. Il lit librement ; avant chaque modification (créer, changer, commenter, envoyer, supprimer), je vous demande votre accord.' + (aConnecter.length ? ' La première fois, votre navigateur s\'ouvre pour vous connecter à ' + et(aConnecter.map(c => c.libelle)) + ' : je ne vois pas votre mot de passe.' : ''),
+      texte: 'Je confie cette demande à ' + versQui(e) + ' (' + e.service + '), avec ' + noms + ' ? Votre demande et ce que ' + (l.length > 1 ? 'ces outils lui renvoient' : noms + ' lui renvoie') + ' partent vers ' + versQui(e) + ' ; rien d\'autre de cet ordinateur. Il lit librement ; avant chaque modification (créer, changer, commenter, envoyer, supprimer), je vous demande votre accord.' + (aConnecter.length ? ' La première fois, votre navigateur s\'ouvre pour vous connecter à ' + et(aConnecter.map(c => c.libelle)) + ' : je ne vois pas votre mot de passe.' : ''),
       items: [{ id: 't', titre: demande, detail: noms, coche: true }],
       ok: 'Commencer', enCours: 'Lancement…', fait: 'Commencé.', rate: 'Non commencé.', resume: 'une demande à ' + noms + ' : ' + demande,
       /* comme le pilotage : la demande court d'elle-même (ses accords bornés à 2 minutes, 40 tours au plus), et sa fin se
@@ -2843,9 +2871,9 @@
   const connecteursOutil = {
     nom: 'connecteurs',
     aide: CONNECTEURS.length ? {
-      titre: 'travailler dans ' + et(CONNECTEURS.map(c => c.libelle)) + ' avec Claude, après votre accord pour chaque modification',
+      titre: 'travailler dans ' + et(CONNECTEURS.map(c => c.libelle)) + ' avec ' + IA_PILOTE + ', après votre accord pour chaque modification',
       exemples: CONNECTEURS.map(c => EXEMPLES_CONNECTEURS[c.nom]).filter(Boolean).slice(0, 2),
-      dispo: async () => { const e = await B.connecteurs.etat(); return !e.cle ? (e.bedrock ? 'donnez une identité AWS pour Amazon Bedrock' : 'posez la clé de Claude dans le fichier .blue/pilote.cle de votre dossier personnel') : !e.permise ? 'l\'adresse du service, à la ligne « pilote » des réglages, doit être en https' : true; }
+      dispo: async () => { const e = await B.connecteurs.etat(); return !e.cle ? (e.ia === 'NVIDIA' ? 'posez la clé d\'NVIDIA dans le fichier .blue/ia.cle de votre dossier personnel' : e.bedrock ? 'donnez une identité AWS pour Amazon Bedrock' : 'posez la clé de Claude dans le fichier .blue/pilote.cle de votre dossier personnel') : !e.permise ? 'l\'adresse du service, à la ligne « pilote » des réglages, doit être en https' : true; }
     } : false,
     async essayer(t, ctx) {
       const P = plat(t);
@@ -2868,7 +2896,7 @@
         }
         if (deja) return ctx.repondre('Vous êtes déjà connecté à ' + c.libelle + '.', { prive: true, ton: 'neutre' });
         return ctx.carte({
-          texte: 'Je vous connecte à ' + c.libelle + ' ? Votre navigateur s\'ouvre sur sa page de connexion : je ne vois pas votre mot de passe. Ensuite, vos demandes à ' + c.libelle + ' partiront vers Claude avec ce qu\'il lui renverra, toujours après une carte.',
+          texte: 'Je vous connecte à ' + c.libelle + ' ? Votre navigateur s\'ouvre sur sa page de connexion : je ne vois pas votre mot de passe. Ensuite, vos demandes à ' + c.libelle + ' partiront vers ' + IA_PILOTE + ' avec ce qu\'il lui renverra, toujours après une carte.',
           items: [{ id: 'c', titre: c.libelle, detail: 'dans votre navigateur', coche: true }],
           ok: 'Se connecter', enCours: 'Ouverture…', fait: 'Ouvert dans le navigateur.', rate: 'Non ouvert.', resume: 'Connexion à ' + c.libelle + ' demandée',
           /* la connexion ne retient pas la carte (cinq minutes au plus dans le navigateur) : sa fin se dit ensuite */
@@ -2982,10 +3010,10 @@
     nom: 'piloter',
     /* à régler sans la clé de Claude, ou quand les réglages donnent une adresse que Blue refuse : la marche à suivre */
     aide: {
-      titre: 'piloter vos applications à votre place avec Claude, une tâche à la fois, après votre accord', exemples: [['Prendre la main', 'Prends la main et ']],
+      titre: 'piloter vos applications à votre place avec ' + IA_PILOTE + ', une tâche à la fois, après votre accord', exemples: [['Prendre la main', 'Prends la main et ']],
       dispo: async () => {
         const e = await B.pilote.etat(), l = [];
-        if (!e.cle) l.push(e.bedrock ? 'donnez ' + (e.region ? '' : 'la région d\'AWS (« region ») et ') + 'une identité AWS pour Amazon Bedrock : un jeton dans le fichier .blue/bedrock.cle de votre dossier personnel, ou un profil AWS (« profil »)'
+        if (!e.cle) l.push(e.ia === 'NVIDIA' ? 'posez la clé d\'NVIDIA (« nvapi-… ») dans le fichier .blue/ia.cle de votre dossier personnel' : e.bedrock ? 'donnez ' + (e.region ? '' : 'la région d\'AWS (« region ») et ') + 'une identité AWS pour Amazon Bedrock : un jeton dans le fichier .blue/bedrock.cle de votre dossier personnel, ou un profil AWS (« profil »)'
           : 'posez la clé de Claude dans le fichier .blue/pilote.cle de votre dossier personnel, ou dans la variable BLUE_PILOTE_CLE');
         if (!e.permise) l.push('l\'adresse du service, à la ligne « pilote » des réglages, doit être en https, ou en http sur cet ordinateur');
         return l.length ? l.join(', et ') : true;
@@ -3002,7 +3030,7 @@
         let e; try { e = await B.pilote.etat(); } catch (x) { return echec(ctx, x); }
         if (e.occupe) return ctx.repondre('Je pilote déjà une tâche. Bougez la souris ou appuyez sur Échap pour l\'arrêter.', { prive: true, ton: 'neutre' });
         return ctx.carte({
-          texte: 'Je reprends la main pour continuer cette tâche, là où je m\'étais arrêté ? Les captures d\'écran repartent vers Claude (' + e.service + ')' + avecMcp(e) + '. Bougez la souris ou appuyez sur Échap pour reprendre la main.',
+          texte: 'Je reprends la main pour continuer cette tâche, là où je m\'étais arrêté ? Les captures d\'écran repartent vers ' + versQui(e) + ' (' + e.service + ')' + avecMcp(e) + '. Bougez la souris ou appuyez sur Échap pour reprendre la main.',
           items: [{ id: 't', titre: r.tache, detail: 'la suite', coche: true }], ok: 'Continuer', enCours: 'Lancement…', fait: 'Commencé.', rate: 'Non commencé.', resume: 'le pilotage de l\'écran, repris : ' + r.tache,
           appliquer: (ids, c2) => { piloterAvec(c2, r.tache, true).catch(x => { PILOTE = null; ACCORDS.clear(); blue.discret(false); c2.repondre('Je n\'ai pas pu reprendre : ' + propre(x) + '.', { prive: true, ton: 'echec' }); }); }
         });
@@ -3045,7 +3073,7 @@
     accueil: () => ({ titre: 'Que voulez-vous faire ?', sousTitre: 'Un fichier, un rappel, une application : demandez-moi.' }),
     connaissances: async () => ({
       faq: [
-        { q: 'Comment piloter mes applications ?', r: 'Dites la tâche : « dans Excel, fais la somme de la colonne B », « prends la main et enregistre ce document en PDF ». Une carte vous la montre ; à « Commencer », je vois l\'écran et j\'utilise la souris et le clavier, avec Claude : les captures d\'écran partent vers Claude le temps de la tâche, et seulement elles. Bougez la souris ou appuyez sur Échap pour reprendre la main. Avant d\'envoyer, d\'acheter, de supprimer ou de publier, je vous redemande ; et toujours avant un raccourci qui ouvre une invite de commande ou un terminal, avant d\'écrire une adresse web ou de courriel que votre tâche ne donne pas, et avant d\'agir dans un terminal, un gestionnaire de mots de passe, les réglages du système ou l\'éditeur du registre (une fois par application ; un refus vaut pour toute la tâche). À la fin, je vous dis ce que la tâche a demandé : les actions, les captures envoyées et les jetons lus par Claude (et leur prix, si vous le donnez dans les réglages, la ligne « pilote »). Il faut la clé de Claude dans .blue/pilote.cle, dans votre dossier personnel.' },
+        { q: 'Comment piloter mes applications ?', r: 'Dites la tâche : « dans Excel, fais la somme de la colonne B », « prends la main et enregistre ce document en PDF ». Une carte vous la montre ; à « Commencer », je vois l\'écran et j\'utilise la souris et le clavier, avec ' + IA_PILOTE + ' : les captures d\'écran partent vers ' + IA_PILOTE + ' le temps de la tâche, et seulement elles. Bougez la souris ou appuyez sur Échap pour reprendre la main. Avant d\'envoyer, d\'acheter, de supprimer ou de publier, je vous redemande ; et toujours avant un raccourci qui ouvre une invite de commande ou un terminal, avant d\'écrire une adresse web ou de courriel que votre tâche ne donne pas, et avant d\'agir dans un terminal, un gestionnaire de mots de passe, les réglages du système ou l\'éditeur du registre (une fois par application ; un refus vaut pour toute la tâche). À la fin, je vous dis ce que la tâche a demandé : les actions, les captures envoyées et les jetons lus par ' + IA_PILOTE + ' (et leur prix, si vous le donnez dans les réglages, la ligne « pilote »). Il faut ' + (NV ? 'la clé d\'NVIDIA dans .blue/ia.cle' : 'la clé de Claude dans .blue/pilote.cle') + ', dans votre dossier personnel.' },
         { q: 'Comment lire mon agenda ?', r: 'Exportez-le au format .ics (depuis Outlook, Google Agenda ou Calendrier) dans ' + dossier + ', ou donnez son chemin dans les réglages (le menu de mon icône, « Réglages… », la ligne « agenda »). Je le lis sur votre ordinateur, rien ne part ; je ne l\'écris pas moi-même : pour un rendez-vous à ajouter, j\'ouvre votre application d\'agenda dessus, et vous l\'enregistrez. Je vous préviens 10 minutes avant chaque rendez-vous (la ligne « prevenir » des réglages, en minutes ; 0 pour ne pas être prévenu).' },
         { q: 'Comment planifier une réunion ou ajouter un rendez-vous ?', r: 'Dites-le : « planifie une réunion Teams demain à 15h avec paul@exemple.fr sur le budget », « ajoute à mon agenda : dentiste vendredi à 14h ». Une carte vous montre le jour, l\'heure, le sujet et les invités ; à « Ouvrir », Teams s\'ouvre sur sa fenêtre de nouvelle réunion déjà remplie, ou votre application d\'agenda sur le rendez-vous : vous vérifiez, puis vous envoyez ou enregistrez. Je ne crée rien à votre place et rien ne part vers l\'IA. Une réunion en ligne ou avec des invités va à Teams ; sans Teams sur ce poste, mettez « reunions » à « agenda » dans les réglages.' },
         { q: 'Comment faire un document Word ou une présentation PowerPoint ?', r: 'Partez d\'un fichier texte de vos dossiers permis (« transforme notes.md en Word », « fais une présentation de plan.md »), de ce que vous avez copié (« fais un Word de ce que j\'ai copié »), ou écrivez le contenu (« crée un document Word « Compte rendu » avec : budget validé ; recrutement en janvier »). Le texte se lit simplement : « # Titre », « ## Partie », « - un point », « 1. une étape », un tableau « | a | b | », du **gras**. Une carte vous dit ce qu\'il contiendra ; le fichier se fabrique sur votre ordinateur, à côté de sa source, sans rien écraser, et « Annuler » le met à la corbeille. Dans une présentation, chaque titre fait une diapositive.' },
@@ -3055,7 +3083,7 @@
         { q: 'Que fais-tu d\'un fichier que je dépose ?', r: 'Je vous dis ce qu\'il contient et je l\'ouvre si vous voulez. Si son nom dit ce que c\'est (une facture, un devis, un contrat, un bulletin de paie, un relevé, une commande, un CV), je vous propose d\'en garder une copie dans le dossier de son genre, par mois, son nom daté. Pour tout autre fichier, dites « range le fichier déposé » : la copie va dans le dossier de son type. L\'original ne bouge pas, rien n\'est écrasé, et « Annuler » met la copie à la corbeille. Une pièce jointe glissée depuis votre messagerie se garde de la même façon.' },
         { q: 'Quelles applications peux-tu ouvrir ?', r: 'Celles des réglages (la ligne « applications ») : ' + (APPS.map(a => a.nom).join(', ') || 'aucune pour l\'instant') + '. Chacune a un nom, des mots pour la reconnaître, et ce que le système ouvre (« lancer »). Je demande toujours votre accord avant.' },
         { q: 'As-tu accès à mon ordinateur ?', r: 'En partie, et toujours sur cet ordinateur : je lis et modifie seulement les fichiers de ' + cfg.racines.map(r => r.nom).join(', ') + ' (après votre accord pour toute écriture), j\'ouvre les applications et les sites des réglages, je lis votre agenda (.ics) et ce que vous avez copié quand vous me le demandez. Je ne vois votre écran que pendant une tâche que vous me confiez avec « prends la main », après une carte. Rien de ce que je lis ne part vers l\'IA ; les noms de vos fichiers y partent masqués.' },
-        { q: 'Vois-tu mon écran ?', r: 'Non, sauf pendant une tâche que vous me confiez (« prends la main et … ») : une carte vous la montre d\'abord, puis les captures d\'écran partent vers Claude, et seulement elles, le temps de la tâche. Bougez la souris ou appuyez sur Échap pour reprendre la main.' },
+        { q: 'Vois-tu mon écran ?', r: 'Non, sauf pendant une tâche que vous me confiez (« prends la main et … ») : une carte vous la montre d\'abord, puis les captures d\'écran partent vers ' + IA_PILOTE + ', et seulement elles, le temps de la tâche. Bougez la souris ou appuyez sur Échap pour reprendre la main.' },
         { q: 'Où sont les fichiers que tu touches ?', r: 'Seulement dans ' + cfg.racines.map(r => r.chemin).join(', ') + '. Une suppression va à la corbeille ; une modification garde l\'ancienne version.' },
         { q: 'Comment ajouter une application ou un site ?', r: 'Dans les réglages (le menu de mon icône, « Réglages… ») : une destination a un libellé et une cible, une adresse ou le chemin d\'une application.' }
       ],
@@ -3075,7 +3103,8 @@
     depot: { accepte: () => '', libelle: 'L\'ouvrir', sous: 'Avec son application habituelle.', recevoir: f => recevoirDepot(f), ouvrir: f => B.deposer(f).then(() => 'ici') },
     ia: {
       nom: 'IA',
-      dispo: async () => !!(await B.ia.etat()).ia,
+      /* prête ou non, et l'attente que son service demande (60 s pour NVIDIA ; le cœur la prend pour delaiIA) */
+      dispo: async function () { const e = await B.ia.etat(); if (typeof e.delai === 'number' && e.delai >= 10000 && e.delai <= 180000) this.delai = e.delai; return !!e.ia; },
       /* « Arrêter » ou le délai du cœur (delaiIA) interrompt aussi l'appel dans le processus principal, par son numéro
          (ia.arreter), qui ferme la requête au service ; interrompu, il le reste (AbortError), comme celui de Blue.relais :
          le cœur dit « D'accord, j'arrête. ». Un appel déjà interrompu n'envoie rien */

@@ -2041,6 +2041,29 @@ const chk = (c, lb, d) => { if (c) { ok++; console.log('  ✔ ' + lb); } else { 
       } catch (e) { chk(false, 'la refonte, provenance et carte au clavier : ' + String(e && e.message || e).slice(0, 200)); }
       await rf.close();
     }
+    console.log('═══ L\'ATTENTE DU MODÈLE, ANNONCÉE PAR SON SERVICE');
+    {
+      /* l'hôte ne fixe pas delaiIA : le cœur prend celle que le relais annonce (/__blue/etat, « delai » : 60 s pour NVIDIA,
+         dont les modèles gratuits répondent en 2 à 30 s) ; ici 10 s annoncées, une réponse qui en prend 12 : il s'arrête à
+         10 s et le dit (avant, il attendait ses 25 s et la réponse passait) */
+      const at = await (await browser.newContext({ viewport: { width: 1440, height: 900 } })).newPage(); at.setDefaultTimeout(8000);
+      at.on('pageerror', e => errs.push(String(e.message).slice(0, 200))); at.on('dialog', d => d.accept().catch(() => {}));
+      await at.route('**/__blue/etat', r => r.fulfill({ status: 200, contentType: 'application/json', body: '{"app":"Blue","ia":true,"delai":10000}' }));
+      await at.route('**/__blue/ia', async r => { await new Promise(x => setTimeout(x, 12000)); r.fulfill({ status: 200, contentType: 'application/json', body: JSON.stringify({ ok: true, texte: JSON.stringify({ reponse: 'Réponse arrivée tard.', choix: 0 }) }) }).catch(() => {}); });
+      await at.addInitScript(() => { sessionStorage.setItem('atelier.blue.coucou', '1'); });
+      try {
+        await at.goto(BASE + 'demo/', { waitUntil: 'load' });
+        await at.evaluate(() => { localStorage.clear(); window.blue.etats.pinned = true; window.blue.ouvrir(); });
+        await at.waitForFunction(() => window.blue.ile.view === 'prompt', null, { polling: 100, timeout: 4000 }).catch(() => {});
+        await at.waitForTimeout(600);
+        const t0 = Date.now();
+        await at.fill('#blueQ', 'Que me conseillez-vous pour écrire à paul@exemple.fr cette semaine ?'); await at.press('#blueQ', 'Enter');
+        await at.waitForFunction(() => [...document.querySelectorAll('#blueIle .blue-rep')].some(x => /tarde trop|arrivée tard/.test(x.textContent)), null, { polling: 200, timeout: 16000 }).catch(() => {});
+        const duree = Date.now() - t0, rep = await at.evaluate(() => ([...document.querySelectorAll('#blueIle .blue-rep')].pop() || {}).textContent || '');
+        chk(/tarde trop/.test(rep) && !/arrivée tard/.test(rep) && duree >= 9500 && duree < 12000, 'sans delaiIA de l\'hôte, le cœur prend l\'attente que le relais annonce (10 s ici) : passé ce délai, il s\'arrête et le dit', { rep: rep.slice(0, 120), duree });
+      } catch (e) { chk(false, 'l\'attente annoncée : ' + String(e && e.message || e).slice(0, 200)); }
+      await at.close();
+    }
     console.log('═══ LA DEMANDE TELLE QUE LES OUTILS LA LISENT (TU, SANS TOURNURE POLIE)');
     {
       /* le 14/11/2026, le corpus du bureau : « Rappelez-moi … », « Pouvez-vous lister … », « Peux-tu ouvrir … » n'étaient
@@ -3595,6 +3618,8 @@ const chk = (c, lb, d) => { if (c) { ok++; console.log('  ✔ ' + lb); } else { 
       rq.on('end', () => {
         const d = JSON.parse(Buffer.concat(b).toString('utf8')); appels.push({ modele: d.model, cle: rq.headers.authorization, temperature: d.temperature });
         if (d.model === 'panne') { rs.writeHead(503); return rs.end('{}'); }
+        /* un modèle qui réfléchit sans rien écrire (ceux du catalogue d'NVIDIA le font quand leur réflexion est coupée) */
+        if (d.model === 'reflechit') { rs.writeHead(200, { 'Content-Type': 'application/json' }); return rs.end(JSON.stringify({ choices: [{ message: { content: null, reasoning_content: 'Je réfléchis…' } }] })); }
         if (/lent/.test(JSON.stringify(d.messages))) { rs.on('close', () => { if (!rs.writableEnded) coupe = true; }); return setTimeout(() => { if (!rs.destroyed) rs.end(JSON.stringify({ choices: [{ message: { content: 'trop tard' } }] })); }, 4000); }
         rs.writeHead(200, { 'Content-Type': 'application/json' }); rs.end(JSON.stringify({ choices: [{ message: { content: 'Bonjour.' } }] }));
       });
@@ -3629,6 +3654,15 @@ const chk = (c, lb, d) => { if (c) { ok++; console.log('  ✔ ' + lb); } else { 
         const n0 = appels.length, qL = await vers(PL, 'POST', '/__blue/ia', JSON.stringify({ messages: [{ role: 'user', content: 'Bonjour' }] })), dernier = appels[appels.length - 1] || {};
         chk(etatLocal.ia === true && qL.code === 200 && appels.length === n0 + 1 && dernier.modele === 'llama3.2' && !dernier.cle && etatLoin.ia === false, 'un service d\'IA sur le poste (Ollama) répond sans clé, et aucune clé ne part ; un service distant sans clé reste fermé', { etatLocal, etatLoin, code: qL.code, dernier });
       } finally { local.kill(); loin.kill(); }
+      /* le catalogue d'NVIDIA (BLUE_IA_SERVICE=nvidia ; le propriétaire, 19/11/2026 : « tout doit fonctionner avec nvidia ») :
+         l'état annonce son attente (60 s) et son nom ; un modèle qui ne rend aucun texte laisse la place au suivant */
+      const PN = PORT + 7, nv = lancer(PN, { BLUE_IA_SERVICE: 'nvidia', BLUE_IA_URL: 'http://127.0.0.1:' + faux.address().port + '/v1/chat/completions', BLUE_IA_MODELES: 'reflechit,bon', BLUE_IA_CLE: 'nvapi-essai' });
+      try {
+        for (let i = 0; i < 50 && (await vers(PN, 'GET', '/__blue/etat')).code !== 200; i++) await new Promise(r => setTimeout(r, 200));
+        const etatNv = JSON.parse((await vers(PN, 'GET', '/__blue/etat')).corps || '{}'), n1 = appels.length, qN = await vers(PN, 'POST', '/__blue/ia', JSON.stringify({ messages: [{ role: 'user', content: 'Bonjour' }] }));
+        chk(etatNv.ia === true && etatNv.delai === 60000 && qN.code === 200 && JSON.parse(qN.corps || '{}').modele === 'bon' && appels.slice(n1).map(a => a.modele).join() === 'reflechit,bon' && appels.slice(n1).every(a => a.cle === 'Bearer nvapi-essai'),
+          'le catalogue d\'NVIDIA : l\'état annonce son attente de 60 s ; un modèle qui réfléchit sans rien écrire laisse la place au suivant ; la clé part en Bearer', { etatNv, code: qN.code, corps: qN.corps, appels: appels.slice(n1) });
+      } finally { nv.kill(); }
     } finally { relais.kill(); faux.close(); }
     console.log('erreurs :', errs);
     chk(!errs.length, 'aucune erreur de script', errs);
