@@ -1945,7 +1945,7 @@ const chk = (c, lb, d) => { if (c) { ok++; console.log('  ✔ ' + lb); } else { 
       /* « dire où vont les données » : une réponse de l'IA le dit, avec le nombre de valeurs parties masquées ; dans une
          carte, Échap l'annule sans replier l'île, Entrée sur une ligne la confirme */
       const rf = await (await browser.newContext({ viewport: { width: 1440, height: 900 } })).newPage(); rf.setDefaultTimeout(8000);
-      rf.on('pageerror', e => errs.push(String(e.message).slice(0, 200))); rf.on('dialog', d => d.accept());
+      rf.on('pageerror', e => errs.push(String(e.message).slice(0, 200))); rf.on('dialog', d => d.accept().catch(() => {}));
       const partisRf = [];
       await rf.route('**/__blue/etat', r => r.fulfill({ status: 200, contentType: 'application/json', body: '{"app":"Blue","ia":true}' }));
       await rf.route('**/__blue/ia', r => { partisRf.push(r.request().postData() || ''); r.fulfill({ status: 200, contentType: 'application/json', body: JSON.stringify({ ok: true, texte: JSON.stringify({ reponse: 'Écrivez-lui tôt dans la semaine.', choix: 0 }) }) }); });

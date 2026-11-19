@@ -19,7 +19,7 @@
   --blue-action:#1D5BE0;--blue-action-survol:#2468F0;--blue-menthe:#6EE7B7;
   --blue-ombre-ile:0 30px 60px -18px rgba(4,8,22,.55),0 2px 8px rgba(4,8,22,.35);--blue-lueur:rgba(35,139,255,.20);
   --blue-accent:#1742C4;--blue-accent-survol:#12379E;--blue-sur-accent:#FFFFFF;--blue-electrique:#238BFF;--blue-ciel:#65DFFF;--blue-violet:#B9A1FF;--blue-or:#FFD32F;--blue-erreur:#B3261E;--blue-encre:#1A1917;
-  --blue-volet-largeur:720px;--blue-volet-rayon:14px;--blue-volet-haut:72px;--blue-volet-bas:16px;--blue-volet-cote:16px;--blue-volet-fond-cadre:#FFFFFF;--blue-volet-ombre:0 18px 48px rgba(0,0,0,.35);
+  --blue-volet-largeur:720px;--blue-volet-rayon:20px;--blue-volet-haut:72px;--blue-volet-bas:16px;--blue-volet-cote:16px;--blue-volet-fond-cadre:#FFFFFF;--blue-volet-ombre:0 18px 48px rgba(0,0,0,.35);
   --blue-police:"Inter","Segoe UI Variable Text","Segoe UI",ui-sans-serif,system-ui,-apple-system,sans-serif;--blue-police-mono:"Geist Mono","IBM Plex Mono",ui-monospace,SFMono-Regular,"Cascadia Mono",monospace;
   --blue-t11:11px;--blue-t12:12px;--blue-t13:13px;--blue-t14:14px;--blue-t16:16px;
   --blue-actif:#25406E;--blue-sur-actif:#DCEBFF;--blue-texte-reponse:#DCE3EE;--blue-rouge-doux:#F89B95;--blue-rouge-sombre:#9B3738;
@@ -98,7 +98,7 @@
   .blue-content{position:absolute;top:42px;left:0;right:0;bottom:0;opacity:0;transition:opacity var(--blue-d200)}
   .blue-v{position:absolute;inset:0;opacity:0;transform:translateY(4px);transition:opacity var(--blue-d150);pointer-events:none}
   .blue-v.on{opacity:1;transform:none;transition:opacity var(--blue-d300) var(--blue-d150),transform var(--blue-d300) var(--blue-courbe-accent) var(--blue-d150);pointer-events:auto}
-  .blue-card{position:absolute;left:12px;right:12px;top:0;bottom:10px;display:flex;flex-direction:column;justify-content:center;gap:4px;padding:0 18px 0 118px;border-radius:var(--blue-rayon-carte);background:var(--blue-survol);overflow:hidden}
+  .blue-card{position:absolute;left:12px;right:12px;top:0;bottom:10px;display:flex;flex-direction:column;justify-content:center;gap:4px;padding:0 18px 0 118px;border-radius:var(--blue-rayon-carte);background:var(--blue-surface);box-shadow:inset 0 0 0 1px var(--blue-filet-doux);overflow:hidden}
   .blue-avec-pills .blue-card-ov{bottom:58px}
   .blue-vert::after,.blue-rose::after{content:'';position:absolute;inset:0;pointer-events:none;background:radial-gradient(280px 280px at 50% 130%,var(--blue-wash) 0%,transparent 70%)}
   .blue-vert{--blue-wash:color-mix(in srgb,var(--blue-accent) 32%,transparent)}
@@ -117,7 +117,7 @@
   .blue-sec:hover{background:var(--blue-survol);color:var(--blue-texte-fort)}
   /* la zone de saisie n'a pas de cadre de focus (le propriétaire, 17/10/2026) : le curseur qui clignote suffit */
   .blue-ile :is(.blue-btn,.blue-send,.blue-pill,.blue-go):focus-visible{outline:2px solid var(--blue-ciel);outline-offset:2px}
-  .blue-pills{position:absolute;left:12px;right:12px;bottom:10px;height:44px;display:flex;align-items:center;gap:6px;padding:0 6px;overflow-x:auto;scrollbar-width:none;border-radius:var(--blue-rayon-carte);background:var(--blue-survol)}
+  .blue-pills{position:absolute;left:12px;right:12px;bottom:10px;height:44px;display:flex;align-items:center;gap:6px;padding:0 6px;overflow-x:auto;scrollbar-width:none;border-radius:var(--blue-rayon-carte);background:var(--blue-surface);box-shadow:inset 0 0 0 1px var(--blue-filet-doux)}
   .blue-pills .blue-pill{flex:none;max-width:180px}
   /* l'historique des discussions, comme chez Valkyie (14/11/2026) : sa liste, ses titres, son heure, « … » */
   /* les discussions, dans la forme sobre de Valkyie (14/11/2026) : textes gris et fins, lignes de 36 px, filets légers,
@@ -133,7 +133,7 @@
   .blue-hist-item:hover{background:color-mix(in srgb,var(--blue-texte-fort) 3%,transparent)}
   .blue-hist-item strong{flex:1;min-width:0;overflow:hidden;text-overflow:ellipsis;white-space:nowrap;font-size:var(--blue-t13);font-weight:400;color:color-mix(in srgb,var(--blue-texte-fort) 88%,var(--blue-fond))}
   .blue-hist-item small{flex:none;font-size:var(--blue-t12);color:var(--blue-texte)}
-  .blue-hist-item:focus-visible{outline:2px solid var(--blue-texte-fort);outline-offset:-2px}
+  .blue-hist-item:focus-visible{outline:2px solid var(--blue-ciel);outline-offset:-2px;border-radius:8px}
   .blue-hist-ligne>.blue-x{width:30px;height:30px;border-radius:5px}
   .blue-hist-actions{flex:0 0 100%;display:flex;flex-wrap:wrap;gap:4px 8px;padding:2px 0 8px}
   .blue-ile .blue-hist-actions .blue-neuf{margin:0;height:30px;padding:4px 6px;background:transparent;color:var(--blue-texte);font-weight:400}
@@ -158,9 +158,9 @@
   .blue-ile.en-historique .blue-head b{font-size:var(--blue-t14);font-weight:500;letter-spacing:-.01em}
   .blue-ile .blue-x[data-r="discussions"][aria-pressed="true"]{background:var(--blue-actif);color:var(--blue-sur-actif)}
   .blue-pills .blue-pill span{overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
-  .blue-pill{display:flex;align-items:center;gap:8px;height:32px;padding:0 10px;border:1px solid var(--blue-ligne);border-radius:var(--blue-rayon);background:var(--blue-fond);color:var(--blue-texte-fort);font-family:inherit;font-size:var(--blue-t11);font-weight:500;line-height:1;text-align:left;cursor:pointer;transition:transform var(--blue-d200) var(--blue-courbe-accent),border-color var(--blue-d150)}
-  .blue-pill:hover{transform:scale(1.04);border-color:var(--blue-accent)}
-  .blue-pill i{width:7px;height:7px;border-radius:var(--blue-rond);background:var(--blue-accent);flex:none}
+  .blue-pill{display:flex;align-items:center;gap:8px;height:32px;padding:0 10px;border:1px solid var(--blue-filet);border-radius:var(--blue-rayon);background:transparent;color:var(--blue-texte-fort);font-family:inherit;font-size:var(--blue-t11);font-weight:500;line-height:1;text-align:left;cursor:pointer;transition:transform var(--blue-d200) var(--blue-courbe-accent),border-color var(--blue-d150)}
+  .blue-pill:hover{background:var(--blue-survol);border-color:rgba(148,170,255,.24)}
+  .blue-pill i{display:none}
   .blue-pill span{flex:1 1 auto;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
   /* la discussion */
   .blue-chat{position:absolute;inset:0 16px 16px;display:flex;flex-direction:column}
@@ -196,13 +196,13 @@
   /* les vues : un volet à droite de la page, la vue dans un cadre isolé ; en pleine largeur sur un petit écran */
   .blue-volet{position:fixed;z-index:71;top:var(--blue-volet-haut);right:var(--blue-volet-cote);bottom:var(--blue-volet-bas);width:min(var(--blue-volet-largeur),calc(100vw - 2 * var(--blue-volet-cote)));display:flex;flex-direction:column;background:var(--blue-fond);color:var(--blue-texte-fort);font-family:var(--blue-police);font-size:var(--blue-t13);border-radius:var(--blue-volet-rayon);box-shadow:var(--blue-volet-ombre);overflow:hidden}
   .blue-volet[hidden]{display:none}
-  .blue-volet-tete{display:flex;align-items:center;gap:8px;padding:10px 10px 10px 16px;border-bottom:1px solid var(--blue-ligne)}
-  .blue-volet-titre{flex:1;margin:0;font-size:var(--blue-t14);font-weight:500;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+  .blue-volet-tete{display:flex;align-items:center;gap:6px;padding:12px 10px 12px 18px}
+  .blue-volet-titre{flex:1;margin:0;font-size:15px;font-weight:600;letter-spacing:-.01em;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
   .blue-volet-b{height:28px;padding:0 10px;border:0;border-radius:var(--blue-rayon);background:transparent;color:var(--blue-texte);font:inherit;cursor:pointer}
   .blue-volet-b:hover,.blue-volet-b:focus-visible{background:var(--blue-ligne);color:var(--blue-texte-fort)}
   .blue-volet-x{width:28px;padding:0;font-size:18px;line-height:28px}
-  .blue-volet-bandeau{margin:0;padding:6px 16px;font-size:var(--blue-t11);color:var(--blue-or);border-bottom:1px solid var(--blue-ligne)}
-  .blue-volet-cadre{flex:1;width:100%;border:0;background:var(--blue-volet-fond-cadre)}
+  .blue-volet-bandeau{margin:0 18px 10px;font-size:var(--blue-t12);color:var(--blue-violet)}
+  .blue-volet-cadre{flex:1;width:auto;margin:0 12px 12px;border:0;border-radius:14px;background:var(--blue-volet-fond-cadre)}
   .blue-copier::before{content:attr(data-l)}
   .blue-typing{display:flex;gap:4px;padding:4px 2px}
   .blue-typing i{width:5px;height:5px;border-radius:var(--blue-rond);background:var(--blue-texte);animation:blueIleTyping .9s ease-in-out infinite}
@@ -211,7 +211,7 @@
   /* Nouvelle discussion, et les amorces d'un fil vide (17/10/2026) */
   .blue-neuf{margin-right:auto;height:24px;padding:0 8px;border:0;border-radius:var(--blue-rayon);background:transparent;color:var(--blue-texte-fort);font-family:inherit;font-size:var(--blue-t12);font-weight:500;line-height:1;cursor:pointer}
   .blue-neuf:hover{background:var(--blue-ligne)}
-  .blue-ile .blue-neuf:focus-visible{outline:2px solid var(--blue-texte-fort);outline-offset:2px}
+  .blue-ile .blue-neuf:focus-visible{outline:2px solid var(--blue-ciel);outline-offset:2px}
   /* l'accueil d'une discussion vide (la refonte, 19/11/2026) : Blue en grand à gauche de son salut, les amorces en
      tuiles, la promesse au-dessus du champ ; au premier message, Blue monte dans l'en-tête et l'accueil s'efface */
   .blue-ile.en-discussion.fil-vide .blue-nom{visibility:hidden}
@@ -278,9 +278,15 @@
   .blue-annuler::before{content:"";flex:none;width:14px;height:14px;border-radius:50%;background:conic-gradient(var(--blue-or) calc(var(--reste,1) * 1turn),rgba(255,211,47,.22) 0);-webkit-mask:radial-gradient(circle,transparent 4px,#000 4.5px);mask:radial-gradient(circle,transparent 4px,#000 4.5px)}
   .blue-annuler:hover{background:rgba(255,211,47,.08);color:#FFF0B0}
   /* le plan (D6) : ses étapes restent lisibles pendant qu'elles s'exécutent, et se cochent une à une */
+  /* le plan, suivi en frise (la refonte, 19/11/2026) : une fois confirmé, l'étape en cours tourne, une étape faite se
+     coche en menthe, celle qui échoue se marque en rouge doux, les autres attendent en pointillé */
   .blue-plan .blue-coche:has(input:disabled){opacity:1}
-  .blue-plan .blue-coche.en-cours{animation:bluePlanEnCours 1s ease-in-out infinite}
-  .blue-plan .blue-coche.rate{color:var(--blue-erreur)}
+  .blue-plan .blue-coche:has(input:disabled) input{border:1.5px dashed rgba(148,170,255,.45);border-radius:50%;background:transparent}
+  .blue-plan .blue-coche.en-cours:has(input:disabled){color:var(--blue-texte-fort);background:rgba(35,139,255,.05)}
+  .blue-plan .blue-coche.en-cours:has(input:disabled) input{border:2px solid rgba(101,223,255,.22);border-top-color:var(--blue-ciel);animation:blueTourne .8s linear infinite}
+  .blue-plan .blue-coche.fait:has(input:disabled) input{border:0;background:no-repeat center/16px 16px url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24' fill='none' stroke='%236EE7B7' stroke-width='2.6' stroke-linecap='round' stroke-linejoin='round'%3E%3Cpath d='m5 12 5 5 9-10'/%3E%3C/svg%3E")}
+  .blue-plan .blue-coche.rate:has(input:disabled) input{border:0;background:no-repeat center/16px 16px url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24' fill='none' stroke='%23F89B95' stroke-width='2.2' stroke-linecap='round' stroke-linejoin='round'%3E%3Ccircle cx='12' cy='12' r='9'/%3E%3Cpath d='M12 7.5v5.5M12 16.5h.01'/%3E%3C/svg%3E")}
+  .blue-plan .blue-coche.rate{color:var(--blue-rouge-doux)}
   /* Personnaliser (D3) : les choix à droite ; à gauche, Blue en grand change
      sous les yeux de la personne. Une pastille montre la couleur qu'elle
      donne ; le choix en cours est plein. */
@@ -293,12 +299,12 @@
   .blue-anneau{position:absolute;left:52px;top:156px;width:316px;height:76px;border:1px solid rgba(var(--blue-ambiance),.42);border-radius:50%;pointer-events:none;transition:border-color var(--blue-d400)}
   .blue-orbite-nom{position:absolute;left:0;right:0;top:268px;z-index:12;font-size:var(--blue-t13);font-weight:600;line-height:18px;text-align:center;color:var(--blue-texte-fort);pointer-events:none}
   .blue-histo{position:absolute;left:12px;top:6px;z-index:14;display:flex;gap:2px}
-  .blue-histo button{display:grid;place-items:center;width:34px;height:28px;padding:0;border:0;background:var(--blue-survol);color:var(--blue-texte-fort);cursor:pointer;transition:opacity var(--blue-d150)}
-  .blue-histo button:first-child{border-radius:14px 4px 4px 14px}.blue-histo button:last-child{border-radius:4px 14px 14px 4px}
+  .blue-histo button{display:grid;place-items:center;width:34px;height:28px;padding:0;border:0;background:transparent;border-radius:10px;color:var(--blue-texte-fort);cursor:pointer;transition:opacity var(--blue-d150)}
+  .blue-histo button:hover:not(:disabled){background:var(--blue-survol)}
   .blue-histo button:disabled{opacity:.38;cursor:default}
   .blue-histo svg{width:16px;height:16px}
   .blue-regl{position:absolute;inset:0 0 10px;color:var(--blue-texte-fort)}
-  .blue-onglets{position:absolute;left:50%;bottom:10px;z-index:14;transform:translateX(-50%);display:flex;gap:2px;height:38px;padding:3px;border-radius:19px;background:var(--blue-survol)}
+  .blue-onglets{position:absolute;left:50%;bottom:10px;z-index:14;transform:translateX(-50%);display:flex;gap:2px;height:38px;padding:3px;border-radius:19px;background:var(--blue-surface);box-shadow:inset 0 0 0 1px var(--blue-filet)}
   .blue-onglet{display:grid;place-items:center;width:34px;height:32px;padding:0;border:0;border-radius:16px;background:none;color:var(--blue-texte);cursor:pointer;transition:background var(--blue-d200),color var(--blue-d150)}
   .blue-onglet svg{width:18px;height:18px}
   .blue-onglet:hover{color:var(--blue-texte-fort)}
@@ -314,9 +320,9 @@
   .blue-regl-m{position:absolute;left:0;right:0;top:288px;font-size:var(--blue-t12);text-align:center;color:var(--blue-texte)}
   .blue-regl-m:empty{display:none}
   .blue-regl-p{position:absolute;right:12px;top:6px;z-index:14}
-  .blue-regl-p .blue-neuf{margin:0;height:28px;padding:0 12px;border-radius:14px;background:var(--blue-survol);color:var(--blue-texte-fort);font-weight:600}
-  .blue-regl-p .blue-neuf:hover{background:color-mix(in srgb,var(--blue-texte-fort) 16%,var(--blue-fond))}
-  .blue-ile :is(.blue-onglet,.blue-tuile,.blue-histo button,.blue-regl-p .blue-neuf):focus-visible{outline:2px solid var(--blue-texte-fort);outline-offset:2px}
+  .blue-regl-p .blue-neuf{margin:0;height:28px;padding:0 10px;border-radius:10px;background:transparent;color:var(--blue-texte);font-weight:500}
+  .blue-regl-p .blue-neuf:hover{background:var(--blue-survol);color:var(--blue-texte-fort)}
+  .blue-ile :is(.blue-onglet,.blue-tuile,.blue-histo button,.blue-regl-p .blue-neuf):focus-visible{outline:2px solid var(--blue-ciel);outline-offset:2px}
   /* les barres de défilement (la discussion, la liste d'une carte) : un fil
      arrondi sur fond transparent, à peine visible au repos, qui s'éclaire
      quand le curseur est sur la zone, sans flèches. ::-webkit-scrollbar
@@ -395,7 +401,7 @@
   .blue-send.arret{background:var(--blue-survol);color:var(--blue-texte-fort);box-shadow:inset 0 0 0 1px rgba(148,170,255,.18)}
   .blue-send.arret:hover{background:color-mix(in srgb,var(--blue-texte-fort) 12%,var(--blue-survol))}
   /* le dépôt */
-  .blue-drop{position:absolute;left:12px;right:12px;top:0;bottom:10px;display:flex;align-items:center;gap:14px;padding:0 18px 0 146px;border-radius:var(--blue-rayon-carte);background:var(--blue-survol);transition:background var(--blue-d200)}
+  .blue-drop{position:absolute;left:12px;right:12px;top:0;bottom:10px;display:flex;align-items:center;gap:14px;padding:0 18px 0 146px;border-radius:var(--blue-rayon-carte);background:var(--blue-surface);transition:background var(--blue-d200)}
   .blue-drop.over{background:color-mix(in srgb,var(--blue-accent) 24%,var(--blue-survol))}
   .blue-frame{position:absolute;inset:8px;width:calc(100% - 16px);height:calc(100% - 16px);pointer-events:none}
   .blue-frame rect{fill:none;stroke:var(--blue-texte);stroke-width:1.5;stroke-dasharray:6 5}
@@ -408,7 +414,6 @@
   @keyframes blueTourne{to{transform:rotate(360deg)}}
   @keyframes blueBarre{from{background-position:-40% 0}to{background-position:140% 0}}
   @keyframes blueIleTyping{0%,100%{transform:scale(.6)}50%{transform:scale(1.2)}}
-  @keyframes bluePlanEnCours{0%,100%{opacity:1}50%{opacity:.5}}
   @keyframes blueIleDash{to{stroke-dashoffset:-11}}
 }
 @media screen and (prefers-reduced-motion:reduce){.blue-ile,.blue-ile *{transition:none!important;animation:none!important}}
