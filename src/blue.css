@@ -73,6 +73,7 @@
   .blue-x:hover{background:var(--blue-survol);color:var(--blue-texte-fort)}
   .blue-x:focus-visible{outline:2px solid var(--blue-ciel);outline-offset:2px}
   .blue-x[aria-pressed="true"]{background:var(--blue-survol);color:var(--blue-texte-fort)}
+  .blue-x[hidden]{display:none}
   .blue-head .blue-x{width:32px;height:32px;color:#9AA6BC}
   .blue-head .blue-x:hover,.blue-head .blue-x[aria-pressed="true"]{color:var(--blue-texte-fort)}
   .blue-sep{flex:none;width:1px;height:18px;margin:0 6px;background:var(--blue-filet)}
@@ -211,7 +212,38 @@
   .blue-neuf{margin-right:auto;height:24px;padding:0 8px;border:0;border-radius:var(--blue-rayon);background:transparent;color:var(--blue-texte-fort);font-family:inherit;font-size:var(--blue-t12);font-weight:500;line-height:1;cursor:pointer}
   .blue-neuf:hover{background:var(--blue-ligne)}
   .blue-ile .blue-neuf:focus-visible{outline:2px solid var(--blue-texte-fort);outline-offset:2px}
-  .blue-chips:not(:empty){display:flex;flex-wrap:wrap;gap:6px}
+  /* l'accueil d'une discussion vide (la refonte, 19/11/2026) : Blue en grand à gauche de son salut, les amorces en
+     tuiles, la promesse au-dessus du champ ; au premier message, Blue monte dans l'en-tête et l'accueil s'efface */
+  .blue-ile.en-discussion.fil-vide .blue-nom{visibility:hidden}
+  .blue-ile.fil-vide .blue-chips:not(:empty){flex:1 1 auto;min-height:0;display:flex;flex-direction:column}
+  .blue-ile.fil-vide .blue-log{flex:0 0 auto;padding:0}
+  .blue-salut{display:flex;flex-direction:column;justify-content:center;gap:6px;min-height:92px;padding:0 8px 0 100px}
+  .blue-salut b{font-size:26px;line-height:32px;font-weight:600;letter-spacing:-.02em;color:var(--blue-texte-fort)}
+  .blue-salut span{font-size:15px;line-height:22px;color:var(--blue-texte)}
+  .blue-amorces{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:10px;margin-top:16px;padding:0 8px}
+  .blue-ile .blue-amorces .blue-go{display:flex;align-items:center;align-self:stretch;height:auto;min-height:52px;padding:10px 14px;border-radius:14px;background:var(--blue-surface);box-shadow:inset 0 0 0 1px var(--blue-filet-doux);color:var(--blue-texte-fort);font-size:13.5px;line-height:18px;text-align:left;white-space:normal}
+  .blue-ile .blue-amorces .blue-go:hover{background:#151C30;box-shadow:inset 0 0 0 1px rgba(148,170,255,.24)}
+  .blue-promesse{margin:auto 0 0;padding:12px 8px 4px;display:flex;align-items:center;justify-content:center;gap:7px;font-size:var(--blue-t12);line-height:16px;color:#7D8AA2;text-align:center}
+  .blue-promesse::before{content:"";flex:none;width:13px;height:13px;background:no-repeat center/13px 13px url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24' fill='none' stroke='%237D8AA2' stroke-width='2' stroke-linecap='round' stroke-linejoin='round'%3E%3Crect x='5' y='11' width='14' height='10' rx='2'/%3E%3Cpath d='M8 11V7a4 4 0 0 1 8 0v4'/%3E%3C/svg%3E")}
+  .blue-promesse:empty{display:none}
+  /* les commandes « / » : une liste au-dessus du champ, ce qu'on tape en ciel, le groupe à droite ; la touche « / » se
+     montre dans le champ vide */
+  .blue-kc{flex:none;font:500 var(--blue-t11)/1 var(--blue-police-mono);padding:3px 6px;border-radius:5px;background:rgba(255,255,255,.06);color:#A9B4C8}
+  .blue-bar:not(:has(.blue-input:placeholder-shown)) .blue-kc{display:none}
+  .blue-cmd{position:absolute;left:0;right:0;bottom:62px;z-index:5;max-height:262px;display:flex;flex-direction:column;border:1px solid var(--blue-filet);border-radius:16px;background:#121829;box-shadow:0 24px 48px -12px rgba(0,0,0,.7);overflow:hidden}
+  .blue-cmd[hidden]{display:none}
+  .blue-cmd-liste{flex:1 1 auto;min-height:0;overflow:auto;padding:4px 6px}
+  .blue-cmd-liste:empty{display:none}
+  .blue-cmd-l{display:flex;align-items:center;gap:12px;width:100%;min-height:36px;padding:0 10px;border:0;border-radius:10px;background:transparent;color:#E6ECF5;font-family:inherit;font-size:13.5px;text-align:left;cursor:pointer}
+  .blue-cmd-l[aria-selected="true"]{background:#1A2340}
+  .blue-cmd-l span{flex:none;max-width:64%;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+  .blue-cmd-l mark{background:none;color:var(--blue-ciel);font-weight:600}
+  .blue-cmd-l small{flex:1 1 auto;min-width:0;overflow:hidden;text-overflow:ellipsis;white-space:nowrap;font-size:var(--blue-t12);color:#7D8AA2;text-align:right}
+  .blue-cmd-vide{margin:0;padding:22px 16px;text-align:center;font-size:var(--blue-t13);line-height:20px;color:var(--blue-texte-discret)}
+  .blue-cmd-vide[hidden]{display:none}
+  .blue-cmd-pied{flex:none;display:flex;gap:14px;align-items:center;height:32px;padding:0 14px;border-top:1px solid var(--blue-filet);font-size:11.5px;color:#7D8AA2}
+  .blue-cmd-pied span{display:inline-flex;align-items:center;gap:5px}
+  .blue-cmd-pied kbd{font:500 var(--blue-t11)/1 var(--blue-police-mono);padding:3px 5px;border-radius:5px;background:rgba(255,255,255,.07);color:#A9B4C8}
   /* les gestes dans la discussion : un choix en boutons, la carte à cocher */
   .blue-choix{display:flex;flex-wrap:wrap;gap:6px}
   .blue-choix .blue-go{max-width:100%;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}

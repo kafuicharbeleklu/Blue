@@ -1955,7 +1955,26 @@ const chk = (c, lb, d) => { if (c) { ok++; console.log('  ✔ ' + lb); } else { 
       try {
         await rf.goto(BASE + 'demo/', { waitUntil: 'load' });
         await rf.evaluate(() => { localStorage.clear(); window.blue.etats.pinned = true; window.blue.ouvrir(); });
+        /* un fil vide accueille : Blue en grand à gauche de son salut, les amorces, la promesse ; « / » ouvre les
+           commandes, filtrées en tapant, Entrée pose la phrase dans le champ, Échap ferme sans replier ; rien ne part */
+        await rf.waitForFunction(() => window.blue.ile.view === 'prompt' && window.blue.ile.mode === 'expanded', null, { polling: 50, timeout: 4000 }).catch(() => {});
+        const accueil = await rf.evaluate(() => { const q = s => document.querySelector('#blueIle ' + s); return { salut: (q('.blue-salut b') || {}).textContent, amorces: document.querySelectorAll('#blueIle .blue-amorces button').length, promesse: (q('.blue-promesse') || {}).textContent, x: window.blue.ile.bx.target, neuf: q('[data-r="neuf"]').offsetParent === null }; });
+        await rf.click('#blueQ'); await rf.keyboard.type('/');
+        const ouverte = await rf.evaluate(() => [...document.querySelectorAll('#blueIle .blue-cmd-l')].map(b => b.textContent));
+        await rf.keyboard.type('dép'); await rf.keyboard.press('ArrowDown');
+        const filtree = await rf.evaluate(() => [...document.querySelectorAll('#blueIle .blue-cmd-l span')].map(b => b.textContent));
+        await rf.keyboard.press('Enter');
+        const pose = await rf.evaluate(() => ({ champ: document.getElementById('blueQ').value, fermee: document.querySelector('#blueIle .blue-cmd').hidden, reps: document.querySelectorAll('#blueIle .blue-rep').length }));
+        await rf.fill('#blueQ', ''); await rf.keyboard.type('/'); await rf.keyboard.press('Escape');
+        const echapCmd = await rf.evaluate(() => ({ champ: document.getElementById('blueQ').value, fermee: document.querySelector('#blueIle .blue-cmd').hidden, mode: window.blue.ile.mode }));
+        chk(/^Bon(jour|soir)\.$/.test(accueil.salut || '') && accueil.amorces === 3 && /reste sur cet ordinateur/.test(accueil.promesse || '') && accueil.x > 60 && accueil.neuf
+          && ouverte.length >= 4 && filtree.length >= 2 && filtree.length < ouverte.length && filtree.includes('Déplace PC-02 vers le bureau') && !filtree.some(t => /valeur/.test(t)) && pose.champ === filtree[1] && pose.fermee && pose.reps === 0 && partisRf.length === 0
+          && echapCmd.champ === '' && echapCmd.fermee && echapCmd.mode === 'expanded',
+          'un fil vide accueille (Blue en grand, un salut, les amorces, la promesse) ; « / » ouvre les commandes, filtrées en tapant, les flèches et Entrée posent la phrase dans le champ, Échap ferme sans replier l\'île, rien ne part', { accueil, ouverte, filtree, pose, echapCmd });
+        await rf.fill('#blueQ', '');
         await direRf('Que me conseillez-vous pour écrire à paul@exemple.fr cette semaine ?');
+        const enTete = await rf.evaluate(() => window.blue.ile.bx.target);
+        chk(enTete < 50, 'au premier message, Blue quitte l\'accueil et monte dans l\'en-tête', enTete);
         const ia = await derniere();
         chk(ia.k === 'ia' && ia.l === 'Avec l\'IA · 1 élément masqué' && partisRf.length === 1 && !/paul@exemple/.test(partisRf.join('')) && /tôt dans la semaine/.test(ia.t) && !/Avec l'IA/.test(ia.t),
           'au-dessus d\'une réponse de l\'IA, il dit qu\'elle vient de l\'IA et combien de valeurs sont parties masquées', { ia, partis: partisRf.length });

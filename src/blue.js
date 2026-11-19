@@ -55,6 +55,10 @@
     histTitreVide: 'Écrivez un titre pour la discussion.', histRenommee: 'Discussion renommée.', histSupprimerQ: 'Supprimer la discussion ?',
     histSupprimerTexte: 'La discussion « {titre} » sera retirée de cette session.', histSupprimee: 'Discussion supprimée.',
     modele: 'Aide',
+    bonjour: 'Bonjour.', bonsoir: 'Bonsoir.', accueilQ: 'Que puis-je faire pour vous ?',
+    promesse: 'Ce que je lis reste sur cet ordinateur.', promesseIA: 'Ce que je lis reste sur cet ordinateur. Vers l\'IA, adresses, numéros et clés partent masqués.',
+    commandes: 'Commandes', cmdNaviguer: 'naviguer', cmdChoisir: 'choisir', cmdFermer: 'fermer', cmdSavoir: 'Que sais-tu faire ?',
+    cmdVide: 'Aucune commande ne correspond. Effacez le « / » pour l\'envoyer telle quelle.',
     provLocal: 'Sur cet ordinateur', provIA: 'Avec l\'IA', provIAMasque: 'Avec l\'IA · {n} élément{s} masqué{s}',
     salut: 'Bonjour ! Je suis {nom}. Demandez-moi ce que veut dire un terme, comment faire un geste ou où trouver une chose : je vous y emmène.',
     merci: 'Avec plaisir. Autre chose ?',
@@ -446,7 +450,7 @@
      vues courtes (accueil, note, fichier, fin) faisaient une bande de 640 × 160.
      Elles gardent la hauteur de leur contenu ; l'accueil met ses raccourcis
      sous sa carte. */
-  const LEVRE = 26, LEVRE_W = 176; let RACCOURCIS = false;
+  const LEVRE = 26, LEVRE_W = 176; let RACCOURCIS = false, FIL_VIDE = true;
   function islandSize(mode, view) {
     if (mode === 'hidden') return { w: LEVRE_W, h: LEVRE }; if (mode === 'compact') return { w: L.COMPACT_W, h: L.NOTCH_H };
     if (view === 'prompt') return { w: L.EXPANDED_W, h: L.EXPANDED_H };
@@ -461,6 +465,8 @@
     /* il garde un fichier : à la place et à la taille où il l'a mangé, à gauche de la barre, pour qu'on le voie mâcher
        sans qu'il glisse ailleurs en pleine bouchée (le propriétaire, 12/11/2026 : « l'animation n'est toujours pas parfaitement réussie ») */
     if (view === 'uploading') return { cx: VIEWS.upload.cx, cy: VIEWS.upload.cy, d: VIEWS.upload.d, o: 1 };
+    /* une discussion vide l'accueille en grand, à gauche de son salut ; au premier message, il monte dans l'en-tête */
+    if (view === 'prompt' && FIL_VIDE) return { cx: 70, cy: 110, d: 58, o: 1 };
     return { cx: v.cx, cy: v.cy != null ? v.cy : 42 + (h - 42 - 84) / 2 + 42, d: v.d, o: 1 };
   }
 
@@ -684,7 +690,7 @@
 
   /* ---- l'île ---- */
   const ile = document.createElement('div');
-  ile.id = 'blueIle'; ile.className = 'blue-ile'; ile.setAttribute('data-blue', ''); ile.setAttribute('role', 'complementary'); ile.setAttribute('aria-label', T.compagnon);
+  ile.id = 'blueIle'; ile.className = 'blue-ile fil-vide'; ile.setAttribute('data-blue', ''); ile.setAttribute('role', 'complementary'); ile.setAttribute('aria-label', T.compagnon);
   /* replier ou cacher (×), revenir à l'accueil (‹) : Mochi ne se ferme qu'au
      curseur qui s'éloigne ou à Échap, et son chat n'a pas de retour */
   const CROIX = '<svg width="12" height="12" viewBox="0 0 12 12" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" aria-hidden="true"><path d="M2.5 2.5l7 7M9.5 2.5l-7 7"/></svg>';
@@ -731,7 +737,8 @@
     + '<div class="blue-content" data-r="content">'
     + '<div class="blue-v" data-v="overview"><div class="blue-card blue-card-ov"><div class="blue-hd" data-r="ovHd"></div><div class="blue-title" data-r="ovTitle"></div><div class="blue-sub" data-r="ovSub"></div><div class="blue-row" data-r="ovRow"><button type="button" class="blue-btn blue-pri" data-go="prompt">' + E(T.demander) + '</button></div></div><div class="blue-pills" data-r="pills"></div></div>'
     + '<div class="blue-v" data-v="prompt"><div class="blue-chat"><div class="blue-chips" data-r="chips"></div><div class="blue-log" data-r="log"></div>'
-    + '<form class="blue-bar" data-r="form"><input class="blue-input" id="blueQ" autocomplete="off" spellcheck="false" placeholder="' + E(T.placeholder) + '" aria-label="' + E(T.message) + '"><span class="blue-model-b" data-r="model"><span data-r="modelTxt">' + E(T.modele) + '</span></span><button type="submit" class="blue-send" data-r="send" aria-label="' + E(T.envoyer) + '">' + I_ENVOI + '</button></form></div></div>'
+    + '<div class="blue-cmd" data-r="cmd" hidden><div class="blue-cmd-liste" data-r="cmdListe" id="blueCmdListe" role="listbox" aria-label="' + E(T.commandes) + '"></div><p class="blue-cmd-vide" data-r="cmdVide" hidden></p><div class="blue-cmd-pied" aria-hidden="true"><span><kbd>↑</kbd><kbd>↓</kbd>' + E(T.cmdNaviguer) + '</span><span><kbd>⏎</kbd>' + E(T.cmdChoisir) + '</span><span><kbd>Échap</kbd>' + E(T.cmdFermer) + '</span></div></div>'
+    + '<form class="blue-bar" data-r="form"><input class="blue-input" id="blueQ" autocomplete="off" spellcheck="false" placeholder="' + E(T.placeholder) + '" aria-label="' + E(T.message) + '"><span class="blue-kc" aria-hidden="true" title="' + E(T.commandes) + '">/</span><span class="blue-model-b" data-r="model"><span data-r="modelTxt">' + E(T.modele) + '</span></span><button type="submit" class="blue-send" data-r="send" aria-label="' + E(T.envoyer) + '">' + I_ENVOI + '</button></form></div></div>'
     + '<div class="blue-v" data-v="upload"><div class="blue-drop" data-r="drop"><svg class="blue-frame" aria-hidden="true"><rect x="1" y="1" width="calc(100% - 2px)" height="calc(100% - 2px)" rx="8"/></svg><div><div class="blue-title">' + E(T.deposer) + '</div><div class="blue-sub">' + E(T.deposerSous) + '</div></div></div></div>'
     + '<div class="blue-v" data-v="uploading"><div class="blue-up"><div class="blue-up-l"><span data-r="upName"></span><span data-r="upPct"></span></div><div class="blue-track"><div class="blue-fill" data-r="upFill"></div><div class="blue-glow" data-r="upGlow"></div></div></div></div>'
     + '<div class="blue-v" data-v="choose"><div class="blue-card blue-vert"><div class="blue-title"><b data-r="chName"></b> ' + E(T.pret) + '</div><div class="blue-sub" data-r="chSous">' + E((D && D.sous) || '') + '</div><div class="blue-row"><button type="button" class="blue-btn blue-pri" data-act="importer" data-r="chOk">' + E((D && D.libelle) || T.confirmer) + '</button><button type="button" class="blue-btn blue-sec" data-act="annulerDepot">' + E(T.annuler) + '</button></div></div></div>'
@@ -1670,7 +1677,7 @@
       if (R.reglages) { R.reglages.tabIndex = ouvert ? 0 : -1; R.reglages.setAttribute('aria-pressed', this.view === 'reglages' ? 'true' : 'false'); }
       if (R.discussions) { R.discussions.tabIndex = ouvert ? 0 : -1; R.discussions.setAttribute('aria-pressed', this.view === 'historique' ? 'true' : 'false'); }
       /* la page des discussions a la forme sobre de Valkyie : son titre dans l'en-tête, des coins plus fins */
-      R.titreIle.textContent = this.view === 'historique' ? T.discussions : C.nom; ile.classList.toggle('en-historique', this.view === 'historique'); ile.classList.toggle('en-discussion', ouvert && this.view === 'prompt');
+      R.titreIle.textContent = this.view === 'historique' ? T.discussions : C.nom; ile.classList.toggle('en-historique', this.view === 'historique'); ile.classList.toggle('en-discussion', ouvert && this.view === 'prompt'); if (!R.cmd.hidden && !(ouvert && this.view === 'prompt')) fermerCmd();
       ile.classList.toggle('ouverte', ouvert); ile.classList.toggle('repliee', this.mode === 'compact'); ile.classList.toggle('cachee', this.mode === 'hidden');
       R.content.querySelectorAll('.blue-v').forEach(v => { const on = ouvert && v.dataset.v === this.view; v.classList.toggle('on', on); v.inert = !on; });
       /* la question chez le modèle passe avant tout le reste : on voit quand elle quitte le poste (I16) */
@@ -2390,10 +2397,74 @@
   }
   /* les amorces d'un fil vide : [texte, envoyé tel quel (1) ou posé dans le champ (0), texte posé] */
   const SUGGESTIONS = (C.suggestions || []).map(s => typeof s === 'string' ? [s, 1] : s);
+  /* un fil vide accueille (la refonte, 19/11/2026) : Blue en grand, un salut selon l'heure, les amorces en tuiles, et la
+     promesse au-dessus du champ ; au premier message, Blue monte dans l'en-tête (sa place suit FIL_VIDE) */
   function majNeuf() {
     const vide = !JOURNAL.length && !R.log.children.length;
     R.neuf.hidden = vide;
-    R.chips.innerHTML = vide ? SUGGESTIONS.map((s, i) => '<button type="button" class="blue-go" data-sug="' + i + '">' + E(s[0]) + '</button>').join('') : '';
+    const h = new Date().getHours();
+    R.chips.innerHTML = vide ? '<div class="blue-salut"><b>' + E(h >= 18 || h < 5 ? T.bonsoir : T.bonjour) + '</b><span>' + E(T.accueilQ) + '</span></div>'
+      + (SUGGESTIONS.length ? '<div class="blue-amorces">' + SUGGESTIONS.map((s, i) => '<button type="button" class="blue-go" data-sug="' + i + '">' + E(s[0]) + '</button>').join('') + '</div>' : '')
+      + '<p class="blue-promesse"></p>' : '';
+    if (vide) { majPromesse(); try { iaPrete().then(majPromesse, () => {}); } catch (e) { } }
+    if (vide !== FIL_VIDE) { FIL_VIDE = vide; ile.classList.toggle('fil-vide', vide); island.updateTargets(); }
+  }
+  /* la promesse ne promet que ce qui est vrai : sans IA prête, rien ne part ; le masquage coupé, elle ne le dit pas */
+  function majPromesse() {
+    const p = R.chips.querySelector('.blue-promesse'); if (!p) return;
+    let ia = false; try { ia = !!iaOk; } catch (e) { }
+    p.textContent = ia && C.masquage !== false && !(Array.isArray(C.masquage) && !C.masquage.length) ? T.promesseIA : T.promesse;
+  }
+  /* ---- les commandes « / » (la refonte, 19/11/2026) ----
+     « / » au début du champ ouvre la liste de ce qu'il sait faire ici : les amorces de l'hôte, puis les exemples de
+     chaque outil permis (ceux de « que sais-tu faire ? »), et « que sais-tu faire ? » lui-même. On filtre en tapant
+     (sans accents ni capitales) ; les flèches choisissent, Entrée ou un clic pose la phrase dans le champ, Échap
+     ferme la liste sans replier l'île. Rien ne part avant l'envoi. */
+  let CMD = null, CMD_I = 0, CMD_L = [];
+  const net = x => String(x).normalize('NFD').replace(/[\u0300-\u036f]/g, '').toLowerCase();
+  function commandes() {
+    if (CMD) return CMD;
+    const l = [], vus = new Set(), aj = (t, g) => { t = String(t || '').normalize('NFC').trim(); if (!t || vus.has(net(t))) return; vus.add(net(t)); l.push({ t: t, g: g || '' }); };
+    SUGGESTIONS.forEach(x => aj(x[1] ? x[0] : x[2] || x[0], ''));
+    (C.outils || []).forEach(o => {
+      if (!o || o.aide === false || !peut(o.droit)) return;
+      const a = typeof o.aide === 'string' ? { titre: o.aide } : o.aide; if (!a || (a.droit && !peut(a.droit))) return;
+      const g = a.titre ? String(a.titre).charAt(0).toUpperCase() + String(a.titre).slice(1) : '';
+      (Array.isArray(a.exemples) ? a.exemples : []).forEach(x => aj(x, g));
+    });
+    aj(T.cmdSavoir, C.nom);
+    return CMD = l;
+  }
+  function fermerCmd() { if (!R.cmd.hidden) { R.cmd.hidden = true; R.cmdListe.textContent = ''; } CMD_I = 0; CMD_L = []; }
+  function majCmd() {
+    const v = R.input.value; if (!v.startsWith('/') || island.view !== 'prompt' || island.mode !== 'expanded') { fermerCmd(); return; }
+    const q = net(v.slice(1).trim());
+    CMD_L = commandes().filter(c => !q || net(c.t + ' ' + c.g).includes(q)).slice(0, 40);
+    if (CMD_I >= CMD_L.length) CMD_I = 0;
+    R.cmdListe.textContent = '';
+    CMD_L.forEach((c, i) => {
+      const b = document.createElement('button'); b.type = 'button'; b.className = 'blue-cmd-l'; b.id = 'blueCmd' + i; b.dataset.cmd = i;
+      b.setAttribute('role', 'option'); b.setAttribute('aria-selected', i === CMD_I ? 'true' : 'false'); b.tabIndex = -1;
+      const sp = document.createElement('span'), k = q ? net(c.t).indexOf(q) : -1;
+      if (k >= 0) { const m = document.createElement('mark'); m.textContent = c.t.slice(k, k + q.length); sp.append(c.t.slice(0, k), m, c.t.slice(k + q.length)); } else sp.textContent = c.t;
+      b.appendChild(sp); if (c.g) { const g = document.createElement('small'); g.textContent = c.g; b.appendChild(g); }
+      R.cmdListe.appendChild(b);
+    });
+    R.cmdVide.hidden = !!CMD_L.length; R.cmdVide.textContent = CMD_L.length ? '' : T.cmdVide; R.cmd.hidden = false;
+    const a = R.cmdListe.children[CMD_I]; if (a && a.scrollIntoView) a.scrollIntoView({ block: 'nearest' });
+  }
+  function choisirCmd(i) {
+    const c = CMD_L[i]; if (!c) return; FSM.userInteracted();
+    R.input.value = c.t; fermerCmd(); R.input.focus(); try { R.input.setSelectionRange(c.t.length, c.t.length); } catch (e) { }
+  }
+  /* au clavier, la liste ouverte : rend vrai quand la touche lui revient */
+  function toucheCmd(e) {
+    if (R.cmd.hidden) return false;
+    if (e.key === 'ArrowDown' || e.key === 'ArrowUp') { if (CMD_L.length) { CMD_I = (CMD_I + (e.key === 'ArrowDown' ? 1 : CMD_L.length - 1)) % CMD_L.length; majCmd(); } }
+    else if (e.key === 'Enter') { if (CMD_L.length) choisirCmd(CMD_I); else { R.input.value = R.input.value.slice(1); fermerCmd(); } }
+    else if (e.key === 'Escape') { R.input.value = ''; fermerCmd(); }
+    else return false;
+    e.preventDefault(); e.stopPropagation(); return true;
   }
   /* ---- l'historique des discussions (le propriétaire, 14/11/2026 : « implémente l'historique des discussions comme
      valkyie ») ----
@@ -2692,9 +2763,14 @@
     if (s[1]) { R.input.value = s[0]; R.form.requestSubmit(); } else { R.input.value = s[2] || s[0]; R.input.focus(); }
   });
   /* Échap dans le champ : replier et rendre le focus à la page */
-  R.input.addEventListener('keydown', e => { FSM.userInteracted(); island.frappe = performance.now(); if (e.key === 'Escape') { e.preventDefault(); if (island.mode === 'expanded') island.collapse(); R.input.blur(); } e.stopPropagation(); });
+  R.input.addEventListener('input', majCmd);
+  R.input.addEventListener('blur', () => setTimeout(() => { if (document.activeElement !== R.input) fermerCmd(); }, 0));
+  R.cmd.addEventListener('mousedown', e => { if (e.target.closest('.blue-cmd-l')) e.preventDefault(); });
+  R.cmd.addEventListener('click', e => { const b = e.target.closest('.blue-cmd-l'); if (b) choisirCmd(+b.dataset.cmd); });
+  R.cmd.addEventListener('mousemove', e => { const b = e.target.closest('.blue-cmd-l'); if (b && +b.dataset.cmd !== CMD_I) { CMD_I = +b.dataset.cmd; R.cmdListe.querySelectorAll('.blue-cmd-l').forEach(x => x.setAttribute('aria-selected', x === b ? 'true' : 'false')); } });
+  R.input.addEventListener('keydown', e => { FSM.userInteracted(); island.frappe = performance.now(); if (toucheCmd(e)) return; if (e.key === 'Escape') { e.preventDefault(); if (island.mode === 'expanded') island.collapse(); R.input.blur(); } e.stopPropagation(); });
   R.form.addEventListener('submit', e => {
-    e.preventDefault(); const t = R.input.value.trim(); if (!t) return; R.input.value = '';
+    e.preventDefault(); fermerCmd(); const t = R.input.value.trim(); if (!t) return; R.input.value = '';
     if (EFFACER.test(t)) { nouvelle(); return; }
     traiter(t);
   });
