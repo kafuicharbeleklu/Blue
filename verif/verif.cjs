@@ -128,6 +128,9 @@ const chk = (c, lb, d) => { if (c) { ok++; console.log('  ✔ ' + lb); } else { 
     chk(amorces.length === 3, 'un fil vide propose ses amorces', amorces);
     let r = await dire('Quelle est la valeur totale ?');
     chk(/12 matériels, pour 9[\s  ]?860 €/.test(r), 'un outil répond avec un chiffre lu chez l\'hôte', r);
+    /* la refonte (19/11/2026) : d'où vient la réponse, au-dessus d'elle, hors de son texte */
+    const provL = await page.evaluate(() => { const x = [...document.querySelectorAll('#blueIle .blue-rep')].pop(); return x ? { k: x.dataset.prov, l: x.dataset.provL, avant: getComputedStyle(x, '::before').content, texte: (x.querySelector('.blue-txt') || {}).textContent || '' } : {}; });
+    chk(provL.k === 'local' && provL.l === 'Sur cet ordinateur' && provL.avant === '"Sur cet ordinateur"' && !/ordinateur/.test(provL.texte), 'au-dessus d\'une réponse faite sur le poste, il dit « Sur cet ordinateur », hors du texte de la réponse', provL);
     r = await dire('c\'est quoi la valeur ?');
     chk(/prix d'achat/.test(r), 'l\'aide de l\'hôte répond à une définition', r);
     r = await dire('Bonjour');
@@ -1764,7 +1767,7 @@ const chk = (c, lb, d) => { if (c) { ok++; console.log('  ✔ ' + lb); } else { 
          de l'île de blue sont trop larges » : comme chez Valkyie, ses autres vues font 420 de large (Personnaliser, les
          discussions, l'accueil et ses raccourcis dessous, une note), à la hauteur de leur contenu ; à 640, l'accueil et la
          note faisaient une bande de 640 × 160 ; le 18/11/2026, « réduis un tout petit peu la taille de l'île » : la discussion
-         passe à 600 × 450, la même proportion. On lit la cible des ressorts : rien n'attend une image (WebKit en CI) */
+         passe à 600 × 450, la même proportion ; le 19/11/2026, « il faut réduire encore un peu la hauteur de l'île » : 600 × 420. On lit la cible des ressorts : rien n'attend une image (WebKit en CI) */
       const pr = await (await browser.newContext({ viewport: { width: 1440, height: 900 } })).newPage(); pr.setDefaultTimeout(8000);
       pr.on('pageerror', e => errs.push(String(e.message).slice(0, 200)));
       await pr.addInitScript(() => sessionStorage.setItem('atelier.blue.coucou', '1'));
@@ -1785,8 +1788,8 @@ const chk = (c, lb, d) => { if (c) { ok++; console.log('  ✔ ' + lb); } else { 
       tailles.discussions = await taille('expanded', 'historique');
       await pr.evaluate(() => { window.blue.etats.pinned = false; window.blue.ile.view = 'prompt'; window.blue.fermer(); });
       tailles.entrouverte = await taille('compact');
-      chk(tailles.fermee === '176×26' && tailles.entrouverte === '328×46' && tailles.discussion === '600×450' && tailles.reglages === '420×412' && tailles.accueil === '420×210' && tailles.note === '420×160' && tailles.discussions === '420×176',
-        'l\'île a les proportions de Valkyie : fermée 176 × 26, entrouverte 328 × 46, ouverte 600 × 450 pour parler (640 × 480 jusqu\'au 18/11/2026, un peu réduite) ; ses autres vues font 420 de large, à la hauteur de leur contenu (Personnaliser 420 × 412, l\'accueil et ses raccourcis 420 × 210, une note 420 × 160, les discussions)', tailles);
+      chk(tailles.fermee === '176×26' && tailles.entrouverte === '328×46' && tailles.discussion === '600×420' && tailles.reglages === '420×412' && tailles.accueil === '420×210' && tailles.note === '420×160' && tailles.discussions === '420×176',
+        'l\'île a les proportions de Valkyie : fermée 176 × 26, entrouverte 328 × 46, ouverte 600 × 420 pour parler (640 × 480 jusqu\'au 18/11/2026, puis 600 × 450 jusqu\'au 19/11, un peu réduite) ; ses autres vues font 420 de large, à la hauteur de leur contenu (Personnaliser 420 × 412, l\'accueil et ses raccourcis 420 × 210, une note 420 × 160, les discussions)', tailles);
       await pr.close();
     }
 
@@ -1835,7 +1838,7 @@ const chk = (c, lb, d) => { if (c) { ok++; console.log('  ✔ ' + lb); } else { 
         const avantIA = partisH.length; await direH('Que me conseillez-vous pour organiser la semaine ?'); const parti = partisH.slice(avantIA).join('\n');
         await clic('#blueIle [data-r="discussions"]'); await vue('historique'); const liste2 = await lignes();
         chk(rouverte.join('|') === 'Combien de matériels sont en panne ?|Que veut dire « réservé » ?' && partisH.length === avantIA + 1 && /r[ée]serv[ée]/i.test(parti) && !/en panne|9 860|9860/.test(parti) && !/page des lieux/.test(parti)
-          && liste2.length === 2 && liste2[0][0] === 'Combien de matériels sont en panne ?' && liste2[0][2] === 'true' && liste2[1][0] === 'Où est la page des lieux ?' && horsHisto === 'Blue 22',
+          && liste2.length === 2 && liste2[0][0] === 'Combien de matériels sont en panne ?' && liste2[0][2] === 'true' && liste2[1][0] === 'Où est la page des lieux ?' && horsHisto === 'Blue 28',
           'un clic rouvre une discussion telle qu\'elle était (l\'autre est rangée à sa place) ; la question suivante part avec ses échanges, sans ce qui y était privé (le chiffre lu par un outil), ni rien de l\'autre discussion ; hors de l\'historique, l\'en-tête et les coins de la discussion reviennent', { rouverte, horsHisto, parti: parti.slice(0, 300), liste2 });
         /* renommer (Échap annule, l'île reste ouverte), épingler, supprimer après confirmation dans l'île */
         await menuDe(1, 'renommer'); const champ = await hi.$('#blueIle [data-hist-form] input'); if (champ) await champ.press('Escape'); await hi.waitForTimeout(200);
@@ -1889,7 +1892,7 @@ const chk = (c, lb, d) => { if (c) { ok++; console.log('  ✔ ' + lb); } else { 
         await mf.reload({ waitUntil: 'load' }); await mf.waitForTimeout(400);
         const relue = await formeMF();
         chk(ecrite.texte === 'Pour la semaine, trois étapes.\n\n1. Lundi : faites l\'inventaire.\n2. Mercredi : rangez la réserve.\n\nPensez aussi au journal.'
-          && (ecrite.lignes || []).join() === 'l,li+,li,l+' && (ecrite.puces || []).join('|') === '1. |2. ' && (ecrite.gras || []).join() === 'Lundi,Mercredi' && ecrite.couleur === 'rgb(213, 223, 225)'
+          && (ecrite.lignes || []).join() === 'l,li+,li,l+' && (ecrite.puces || []).join('|') === '1. |2. ' && (ecrite.gras || []).join() === 'Lundi,Mercredi' && ecrite.couleur === 'rgb(220, 227, 238)'
           && JSON.stringify(relue) === JSON.stringify(ecrite),
           'une réponse de l\'IA garde sa forme : ses paragraphes, sa liste numérotée (des puces qui s\'alignent), son gras, sans astérisques ; la ligne qui porte un montant s\'efface seule ; le fil relu la remet en forme ; un texte plus clair', { ecrite, relue });
         /* des listes sur lesquelles on agit (le propriétaire, 14/11/2026) : un geste dont le dixième élément est le rang
@@ -1936,6 +1939,39 @@ const chk = (c, lb, d) => { if (c) { ok++; console.log('  ✔ ' + lb); } else { 
           'une longue réponse s\'écrit en quelques secondes ; « Copier » sous elle donne son texte tel qu\'il se lit (son libellé hors du texte de la bulle), et dit « Copié » ou son échec ; une réponse courte n\'en a pas ; le fil relu le garde', { dureeLongue, cop: cop && Object.assign({}, cop, { copie: String(cop.copie || '').slice(0, 80), texte: String(cop.texte || '').slice(0, 80) }), courte, copierRelu });
       } catch (e) { chk(false, 'la mise en forme des réponses : ' + String(e && e.message || e).slice(0, 200)); }
       await mf.close();
+    }
+    console.log('═══ LA REFONTE : D\'OÙ VIENT LA RÉPONSE, LA CARTE AU CLAVIER');
+    {
+      /* « dire où vont les données » : une réponse de l'IA le dit, avec le nombre de valeurs parties masquées ; dans une
+         carte, Échap l'annule sans replier l'île, Entrée sur une ligne la confirme */
+      const rf = await (await browser.newContext({ viewport: { width: 1440, height: 900 } })).newPage(); rf.setDefaultTimeout(8000);
+      rf.on('pageerror', e => errs.push(String(e.message).slice(0, 200))); rf.on('dialog', d => d.accept());
+      const partisRf = [];
+      await rf.route('**/__blue/etat', r => r.fulfill({ status: 200, contentType: 'application/json', body: '{"app":"Blue","ia":true}' }));
+      await rf.route('**/__blue/ia', r => { partisRf.push(r.request().postData() || ''); r.fulfill({ status: 200, contentType: 'application/json', body: JSON.stringify({ ok: true, texte: JSON.stringify({ reponse: 'Écrivez-lui tôt dans la semaine.', choix: 0 }) }) }); });
+      await rf.addInitScript(() => { sessionStorage.setItem('atelier.blue.coucou', '1'); });
+      const derniere = () => rf.evaluate(() => { const x = [...document.querySelectorAll('#blueIle .blue-rep')].pop(); return x ? { k: x.dataset.prov || '', l: x.dataset.provL || '', t: x.textContent } : {}; });
+      const direRf = async q => { const n = await rf.evaluate(() => document.querySelectorAll('#blueIle .blue-rep').length); await rf.fill('#blueQ', q); await rf.press('#blueQ', 'Enter'); await rf.waitForFunction(n => document.querySelectorAll('#blueIle .blue-rep').length > n && !window.blue.ile.engine.parle, n, { polling: 100, timeout: 12000 }).catch(() => {}); await rf.waitForTimeout(400); };
+      try {
+        await rf.goto(BASE + 'demo/', { waitUntil: 'load' });
+        await rf.evaluate(() => { localStorage.clear(); window.blue.etats.pinned = true; window.blue.ouvrir(); });
+        await direRf('Que me conseillez-vous pour écrire à paul@exemple.fr cette semaine ?');
+        const ia = await derniere();
+        chk(ia.k === 'ia' && ia.l === 'Avec l\'IA · 1 élément masqué' && partisRf.length === 1 && !/paul@exemple/.test(partisRf.join('')) && /tôt dans la semaine/.test(ia.t) && !/Avec l'IA/.test(ia.t),
+          'au-dessus d\'une réponse de l\'IA, il dit qu\'elle vient de l\'IA et combien de valeurs sont parties masquées', { ia, partis: partisRf.length });
+        await direRf('Déplace PC-02 vers la réserve');
+        await rf.waitForSelector('#blueIle .blue-log > div:last-child .blue-carte [data-ok]');
+        await rf.focus('#blueIle .blue-log > div:last-child .blue-carte input'); await rf.keyboard.press('Escape'); await rf.waitForTimeout(300);
+        const echap = await rf.evaluate(() => { const m = [...document.querySelectorAll('#blueIle .blue-carte-m')].pop(); const l = JSON.parse(localStorage.getItem('atelier.materiel') || 'null'); return { etat: m ? m.dataset.etat : '', texte: m ? m.textContent : '', mode: window.blue.ile.mode, lieu: l ? l.find(x => x.id === 'PC-02').lieu : 'Atelier' }; });
+        await direRf('Déplace PC-03 vers la réserve');
+        await rf.waitForSelector('#blueIle .blue-log > div:last-child .blue-carte [data-ok]');
+        const recharge = rf.waitForNavigation({ waitUntil: 'load', timeout: 15000 }).catch(() => {});
+        await rf.focus('#blueIle .blue-log > div:last-child .blue-carte input'); await rf.keyboard.press('Enter'); await recharge; await rf.waitForTimeout(500);
+        const entree = await rf.evaluate(() => { const l = JSON.parse(localStorage.getItem('atelier.materiel') || 'null'); return l ? l.find(x => x.id === 'PC-03').lieu : ''; });
+        chk(echap.etat === 'annule' && echap.mode === 'expanded' && echap.lieu === 'Atelier' && entree === 'Réserve',
+          'dans une carte, Échap l\'annule sans replier l\'île et rien n\'est écrit ; Entrée sur une ligne la confirme', { echap, entree });
+      } catch (e) { chk(false, 'la refonte, provenance et carte au clavier : ' + String(e && e.message || e).slice(0, 200)); }
+      await rf.close();
     }
     console.log('═══ LA DEMANDE TELLE QUE LES OUTILS LA LISENT (TU, SANS TOURNURE POLIE)');
     {

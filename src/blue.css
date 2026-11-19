@@ -4,20 +4,26 @@
    --blue-*, posées ici avec la palette de Blue, celle de ses planches de
    personnage (17/10/2026) : bleu profond #1742C4 (son corps, l'accent), bleu
    électrique #238BFF, cyan #65DFFF (sa membrane), violet pastel #B9A1FF, jaune
-   #FFD32F (ses pétales), sur un fond sombre. Une application les
+   #FFD32F (ses pétales), sur une encre bleu nuit (la refonte du 19/11/2026,
+   « encre et lumière » : l'île est un morceau d'encre posé au bord de l'écran,
+   la seule lumière, c'est Blue et ce qu'il fait ; le menthe dit ce qui reste
+   sur cet ordinateur, le violet ce qui part vers l'IA). Une application les
    redéfinit sur :root pour habiller Blue à ses couleurs ; elles sont déclarées
    sous :where(:root), sans poids, et cèdent donc à toute autre déclaration.
    --blue-decalage est la largeur d'un menu latéral fixe à gauche : l'île se
    centre sur l'espace de travail à sa droite. À l'écran seulement ; sous
    « réduire les animations », rien ne bouge. */
 :where(:root){
-  --blue-fond:#0A191D;--blue-survol:#16303A;--blue-ligne:#16303A;--blue-texte:#A9C0C4;--blue-texte-fort:#FFFFFF;
+  --blue-fond:#0A0E18;--blue-survol:#18203A;--blue-ligne:#18203A;--blue-texte:#A9B4C8;--blue-texte-fort:#F3F6FB;
+  --blue-surface:#111727;--blue-texte-discret:#8390A8;--blue-filet:rgba(148,170,255,.14);--blue-filet-doux:rgba(148,170,255,.08);
+  --blue-action:#1D5BE0;--blue-action-survol:#2468F0;--blue-menthe:#6EE7B7;
+  --blue-ombre-ile:0 30px 60px -18px rgba(4,8,22,.55),0 2px 8px rgba(4,8,22,.35);--blue-lueur:rgba(35,139,255,.20);
   --blue-accent:#1742C4;--blue-accent-survol:#12379E;--blue-sur-accent:#FFFFFF;--blue-electrique:#238BFF;--blue-ciel:#65DFFF;--blue-violet:#B9A1FF;--blue-or:#FFD32F;--blue-erreur:#B3261E;--blue-encre:#1A1917;
   --blue-volet-largeur:720px;--blue-volet-rayon:14px;--blue-volet-haut:72px;--blue-volet-bas:16px;--blue-volet-cote:16px;--blue-volet-fond-cadre:#FFFFFF;--blue-volet-ombre:0 18px 48px rgba(0,0,0,.35);
-  --blue-police:"Inter",ui-sans-serif,system-ui,sans-serif;--blue-police-mono:"IBM Plex Mono",ui-monospace,SFMono-Regular,monospace;
+  --blue-police:"Inter","Segoe UI Variable Text","Segoe UI",ui-sans-serif,system-ui,-apple-system,sans-serif;--blue-police-mono:"Geist Mono","IBM Plex Mono",ui-monospace,SFMono-Regular,"Cascadia Mono",monospace;
   --blue-t11:11px;--blue-t12:12px;--blue-t13:13px;--blue-t14:14px;--blue-t16:16px;
-  --blue-actif:#25406E;--blue-sur-actif:#DCEBFF;--blue-texte-reponse:#D5DFE1;--blue-rouge-doux:#F89B95;--blue-rouge-sombre:#9B3738;
-  --blue-rayon:4px;--blue-rayon-fin:2px;--blue-rayon-carte:8px;--blue-rond:999px;
+  --blue-actif:#25406E;--blue-sur-actif:#DCEBFF;--blue-texte-reponse:#DCE3EE;--blue-rouge-doux:#F89B95;--blue-rouge-sombre:#9B3738;
+  --blue-rayon:10px;--blue-rayon-fin:2px;--blue-rayon-carte:16px;--blue-rayon-champ:18px;--blue-rond:999px;
   --blue-d50:50ms;--blue-d100:100ms;--blue-d150:150ms;--blue-d200:200ms;--blue-d300:300ms;--blue-d400:400ms;
   --blue-courbe-sortie:cubic-bezier(0.05,0.7,0.1,1);--blue-courbe-accent:cubic-bezier(0.2,0,0,1);
   --blue-desactive:.38;--blue-jauge:6px;--blue-decalage:0px;
@@ -32,6 +38,8 @@
   .blue-wake{position:fixed;top:0;left:calc(var(--blue-decalage) + (100vw - var(--blue-decalage)) / 2);width:240px;height:6px;transform:translateX(-50%);z-index:69}
   .blue-ile{position:fixed;top:0;left:calc(var(--blue-decalage) + (100vw - var(--blue-decalage)) / 2);transform:translateX(-50%);z-index:70;width:184px;height:0;overflow:visible;background:var(--blue-fond);color:var(--blue-texte-fort);font-family:var(--blue-police);font-size:var(--blue-t13);line-height:18px}
   .blue-clip{position:absolute;inset:0;overflow:hidden;border-radius:inherit}
+  .blue-ile.ouverte{box-shadow:var(--blue-ombre-ile)}
+  .blue-ile.en-discussion .blue-clip::before{content:"";position:absolute;left:-44px;top:-62px;width:180px;height:160px;background:radial-gradient(closest-side,var(--blue-lueur),transparent);pointer-events:none}
   .blue-bot{position:absolute;z-index:3;pointer-events:none;opacity:0}
   /* le fichier déposé, une petite page qui vole jusque dans sa bouche */
   .blue-miette{position:fixed;z-index:72;width:18px;height:22px;border-radius:2px 7px 2px 2px;background:linear-gradient(225deg,color-mix(in srgb,var(--blue-texte-fort) 70%,var(--blue-ciel)) 0 6px,var(--blue-texte-fort) 6px);box-shadow:0 2px 6px rgba(0,0,0,.25);pointer-events:none}
@@ -57,21 +65,34 @@
   .blue-ile:not(.ouverte):not(.repliee) .blue-levre{opacity:1}
   .blue-compact{position:absolute;inset:0;display:flex;align-items:center;gap:4px;padding:0 4px 0 0;opacity:0;transition:opacity var(--blue-d200)}
   .blue-compact-o{flex:1 1 auto;min-width:0;height:100%;display:flex;align-items:center;gap:8px;padding:0 24px 0 70px;border:0;background:none;color:var(--blue-texte);font-family:inherit;font-size:var(--blue-t13);font-weight:500;line-height:1;white-space:nowrap;overflow:hidden;cursor:pointer}
-  .blue-compact-o i{width:7px;height:7px;border-radius:var(--blue-rond);background:var(--blue-or);flex:none}
+  .blue-compact-o i{display:none}
   .blue-compact-o span{overflow:hidden;text-overflow:ellipsis}
-  .blue-compact-o:focus-visible{outline:2px solid var(--blue-texte-fort);outline-offset:-3px}
+  .blue-compact-o:focus-visible{outline:2px solid var(--blue-ciel);outline-offset:-3px}
   /* replier, cacher, revenir : 24 px, sans fond au repos */
   .blue-x{flex:none;width:24px;height:24px;display:grid;place-items:center;padding:0;border:0;border-radius:var(--blue-rayon);background:transparent;color:var(--blue-texte);cursor:pointer;transition:background var(--blue-d100),color var(--blue-d100)}
-  .blue-x:hover{background:color-mix(in srgb,var(--blue-texte-fort) 14%,transparent);color:var(--blue-texte-fort)}
-  .blue-x:focus-visible{outline:2px solid var(--blue-texte-fort);outline-offset:1px}
-  .blue-x[aria-pressed="true"]{background:color-mix(in srgb,var(--blue-texte-fort) 14%,transparent);color:var(--blue-texte-fort)}
+  .blue-x:hover{background:var(--blue-survol);color:var(--blue-texte-fort)}
+  .blue-x:focus-visible{outline:2px solid var(--blue-ciel);outline-offset:2px}
+  .blue-x[aria-pressed="true"]{background:var(--blue-survol);color:var(--blue-texte-fort)}
+  .blue-head .blue-x{width:32px;height:32px;color:#9AA6BC}
+  .blue-head .blue-x:hover,.blue-head .blue-x[aria-pressed="true"]{color:var(--blue-texte-fort)}
+  .blue-sep{flex:none;width:1px;height:18px;margin:0 6px;background:var(--blue-filet)}
   /* ce qui est invisible ne prend pas le clic : l'en-tête quand l'île est repliée, la miniature quand elle est ouverte */
   .blue-ile:not(.ouverte) :is(.blue-head,.blue-content){pointer-events:none}
   .blue-ile.ouverte .blue-compact{pointer-events:none}
-  .blue-head .blue-x{margin-left:4px}
-  .blue-head .blue-etat+.blue-x{margin-left:8px}
-  .blue-head{position:absolute;top:0;left:0;right:0;height:42px;display:flex;align-items:center;gap:8px;padding:0 18px;font-size:var(--blue-t12);font-weight:600;line-height:1;opacity:0;transition:opacity var(--blue-d200)}
-  .blue-etat{margin-left:auto;font-size:var(--blue-t11);font-weight:500;color:var(--blue-texte)}
+  .blue-head{position:absolute;top:0;left:0;right:0;height:42px;display:flex;align-items:center;gap:2px;padding:0 10px 0 18px;font-size:var(--blue-t12);font-weight:600;line-height:1;opacity:0;transition:opacity var(--blue-d200)}
+  /* son nom, et dessous ce qu'il fait, seulement quand il travaille : jamais de point vert ni de « Prêt » au repos */
+  .blue-nom{flex:1 1 auto;min-width:0;display:flex;flex-direction:column;justify-content:center;gap:3px}
+  .blue-nom b{font-size:var(--blue-t14);font-weight:600;letter-spacing:-.01em;color:var(--blue-texte-fort)}
+  .blue-etat-l{display:flex;align-items:center;min-width:0}
+  .blue-etat-l:has(.blue-etat:empty){display:none}
+  .blue-etat{min-width:0;overflow:hidden;text-overflow:ellipsis;white-space:nowrap;font-size:var(--blue-t12);font-weight:400;color:#A9C9FF}
+  .blue-head [data-r="retour"]{margin:0 4px 0 -8px}
+  /* dans la discussion, Blue est en tête de l'île, son nom à sa droite, et le fil prend toute la largeur */
+  .blue-ile.en-discussion .blue-head{height:60px;padding-left:72px}
+  .blue-ile.en-discussion .blue-nom b{font-size:15px}
+  .blue-ile.en-discussion .blue-content{top:60px}
+  .blue-ile:not(.en-discussion) .blue-head [data-r="neuf"]{display:none}
+  .blue-ile.en-discussion .blue-head [data-r="retour"]{display:none}
   .blue-count{position:absolute;left:50%;bottom:6px;transform:translateX(-50%);height:2px;width:0;border-radius:var(--blue-rayon-fin);background:var(--blue-texte);z-index:4}
   .blue-content{position:absolute;top:42px;left:0;right:0;bottom:0;opacity:0;transition:opacity var(--blue-d200)}
   .blue-v{position:absolute;inset:0;opacity:0;transform:translateY(4px);transition:opacity var(--blue-d150);pointer-events:none}
@@ -87,14 +108,14 @@
   .blue-title b{font-weight:600}
   .blue-sub{font-size:var(--blue-t13);line-height:17px;color:var(--blue-texte)}
   .blue-row{display:flex;gap:8px;margin-top:6px;flex-wrap:wrap}
-  .blue-btn{display:inline-flex;align-items:center;height:32px;padding:0 12px;border:0;border-radius:var(--blue-rayon);font-family:inherit;font-size:var(--blue-t13);font-weight:500;line-height:1;cursor:pointer;transition:transform var(--blue-d50),background var(--blue-d100)}
+  .blue-btn{display:inline-flex;align-items:center;gap:8px;height:32px;padding:0 12px;border:0;border-radius:var(--blue-rayon);font-family:inherit;font-size:var(--blue-t13);font-weight:500;line-height:1;cursor:pointer;transition:transform var(--blue-d50),background var(--blue-d100)}
   .blue-btn:active{transform:scale(.96)}
-  .blue-pri{background:var(--blue-accent);color:var(--blue-sur-accent)}
-  .blue-pri:hover{background:var(--blue-accent-survol)}
-  .blue-sec{background:var(--blue-ligne);color:var(--blue-texte-fort)}
-  .blue-sec:hover{background:color-mix(in srgb,var(--blue-texte-fort) 18%,var(--blue-fond))}
+  .blue-pri{background:var(--blue-action);color:var(--blue-sur-accent);box-shadow:inset 0 1px 0 rgba(255,255,255,.18),0 1px 2px rgba(0,0,0,.4)}
+  .blue-pri:hover{background:var(--blue-action-survol)}
+  .blue-sec{background:transparent;color:#C9D3E3;box-shadow:inset 0 0 0 1px var(--blue-filet)}
+  .blue-sec:hover{background:var(--blue-survol);color:var(--blue-texte-fort)}
   /* la zone de saisie n'a pas de cadre de focus (le propriétaire, 17/10/2026) : le curseur qui clignote suffit */
-  .blue-ile :is(.blue-btn,.blue-send,.blue-pill,.blue-go):focus-visible{outline:2px solid var(--blue-texte-fort);outline-offset:2px}
+  .blue-ile :is(.blue-btn,.blue-send,.blue-pill,.blue-go):focus-visible{outline:2px solid var(--blue-ciel);outline-offset:2px}
   .blue-pills{position:absolute;left:12px;right:12px;bottom:10px;height:44px;display:flex;align-items:center;gap:6px;padding:0 6px;overflow-x:auto;scrollbar-width:none;border-radius:var(--blue-rayon-carte);background:var(--blue-survol)}
   .blue-pills .blue-pill{flex:none;max-width:180px}
   /* l'historique des discussions, comme chez Valkyie (14/11/2026) : sa liste, ses titres, son heure, « … » */
@@ -141,16 +162,20 @@
   .blue-pill i{width:7px;height:7px;border-radius:var(--blue-rond);background:var(--blue-accent);flex:none}
   .blue-pill span{flex:1 1 auto;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
   /* la discussion */
-  .blue-chat{position:absolute;inset:0 12px 10px 12px;display:flex;flex-direction:column;padding-left:92px}
+  .blue-chat{position:absolute;inset:0 16px 16px;display:flex;flex-direction:column}
   .blue-chips{padding:0 0 6px}
   .blue-chips:empty{display:none}
-  .blue-log{flex:1 1 auto;min-height:0;overflow:auto;display:flex;flex-direction:column;gap:8px;padding:4px 4px 6px 0}
+  .blue-log{flex:1 1 auto;min-height:0;overflow:auto;display:flex;flex-direction:column;gap:14px;padding:8px 8px 12px;-webkit-mask-image:linear-gradient(to bottom,transparent 0,#000 12px);mask-image:linear-gradient(to bottom,transparent 0,#000 12px)}
   .blue-u{display:flex;justify-content:flex-end}
-  .blue-bulle{max-width:86%;padding:6px 10px;border-radius:var(--blue-rayon-carte);background:var(--blue-ligne);color:var(--blue-texte-fort);font-size:var(--blue-t13);line-height:17px}
-  .blue-rep{display:flex;flex-direction:column;gap:6px;padding-right:8px;color:var(--blue-texte);font-size:var(--blue-t13);line-height:18px}
+  .blue-bulle{max-width:76%;padding:8px 14px;border:1px solid var(--blue-filet-doux);border-radius:18px 18px 6px 18px;background:var(--blue-survol);color:var(--blue-texte-fort);font-size:var(--blue-t14);line-height:20px}
+  .blue-rep{display:flex;flex-direction:column;gap:8px;max-width:520px;padding-right:8px;color:var(--blue-texte);font-size:var(--blue-t14);line-height:22px}
+  /* d'où vient la réponse : une icône et un mot, sans pastille (la refonte, 19/11/2026) ; hors du texte de la réponse */
+  .blue-rep[data-prov]::before{content:attr(data-prov-l);display:block;padding-left:19px;font-size:11.5px;font-weight:500;line-height:16px;background:no-repeat 0 50%/13px 13px}
+  .blue-rep[data-prov="local"]::before{color:var(--blue-menthe);background-image:url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24' fill='none' stroke='%236EE7B7' stroke-width='2' stroke-linecap='round' stroke-linejoin='round'%3E%3Crect x='4' y='5' width='16' height='11' rx='1.5'/%3E%3Cpath d='M2 19h20'/%3E%3C/svg%3E")}
+  .blue-rep[data-prov="ia"]::before{color:var(--blue-violet);background-image:url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24' fill='none' stroke='%23B9A1FF' stroke-width='2' stroke-linecap='round' stroke-linejoin='round'%3E%3Cpath d='M12 3 4 6v6c0 5 3.5 8 8 9 4.5-1 8-4 8-9V6z'/%3E%3Cpath d='M9 12h6'/%3E%3C/svg%3E")}
   /* la réponse mise en forme (14/11/2026) : un texte plus clair que le gris d'avant, des lignes, des paragraphes,
      des listes à puce ou à numéro qui s'alignent sous leur texte, et le gras en blanc */
-  .blue-txt{color:var(--blue-texte-reponse);line-height:20px;overflow-wrap:anywhere}
+  .blue-txt{color:var(--blue-texte-reponse);line-height:22px;overflow-wrap:anywhere}
   .blue-l{display:block}
   .blue-l[hidden]{display:none}
   .blue-para{margin-top:8px}
@@ -158,14 +183,14 @@
   .blue-li+.blue-li{margin-top:3px}
   .blue-puce{display:inline-block;min-width:1.4em;text-indent:0;color:var(--blue-ciel);font-weight:600}
   .blue-txt strong{color:var(--blue-texte-fort);font-weight:600}
-  .blue-go{align-self:flex-start;height:28px;padding:0 10px;border:0;border-radius:var(--blue-rayon);background:var(--blue-ligne);color:var(--blue-texte-fort);font-family:inherit;font-size:var(--blue-t12);font-weight:500;line-height:1;cursor:pointer}
-  .blue-go:hover{background:color-mix(in srgb,var(--blue-texte-fort) 18%,var(--blue-fond))}
+  .blue-go{align-self:flex-start;height:32px;padding:0 12px;border:0;border-radius:var(--blue-rayon);background:transparent;box-shadow:inset 0 0 0 1px var(--blue-filet);color:#C9D3E3;font-family:inherit;font-size:var(--blue-t13);font-weight:500;line-height:1;cursor:pointer;transition:background var(--blue-d100),color var(--blue-d100)}
+  .blue-go:hover{background:var(--blue-survol);color:var(--blue-texte-fort)}
   /* un geste au bout d'une ligne de liste : petit, discret, à la suite du texte */
-  .blue-go-l{height:22px;margin-left:8px;padding:0 8px;text-indent:0;vertical-align:1px;background:color-mix(in srgb,var(--blue-texte-fort) 7%,var(--blue-fond));color:var(--blue-ciel);font-size:var(--blue-t11)}
+  .blue-go-l{height:24px;margin-left:8px;padding:0 9px;text-indent:0;vertical-align:1px;color:var(--blue-ciel);font-size:var(--blue-t12)}
   .blue-go-l::before{content:attr(data-l)}
   /* « Copier » sous une longue réponse : discret, à droite */
-  .blue-copier{align-self:flex-end;height:22px;padding:0 8px;border:0;border-radius:var(--blue-rayon);background:transparent;color:var(--blue-texte);font-family:inherit;font-size:var(--blue-t11);cursor:pointer;opacity:.7}
-  .blue-copier:hover,.blue-copier:focus-visible{opacity:1;background:var(--blue-ligne);color:var(--blue-texte-fort)}
+  .blue-copier{align-self:flex-start;height:26px;padding:0 9px;border:0;border-radius:8px;background:transparent;color:var(--blue-texte-discret);font-family:inherit;font-size:var(--blue-t12);cursor:pointer}
+  .blue-copier:hover,.blue-copier:focus-visible{background:var(--blue-survol);color:var(--blue-texte-fort)}
   .blue-copier.rate{color:var(--blue-rouge-doux);opacity:1}
   /* les vues : un volet à droite de la page, la vue dans un cadre isolé ; en pleine largeur sur un petit écran */
   .blue-volet{position:fixed;z-index:71;top:var(--blue-volet-haut);right:var(--blue-volet-cote);bottom:var(--blue-volet-bas);width:min(var(--blue-volet-largeur),calc(100vw - 2 * var(--blue-volet-cote)));display:flex;flex-direction:column;background:var(--blue-fond);color:var(--blue-texte-fort);font-family:var(--blue-police);font-size:var(--blue-t13);border-radius:var(--blue-volet-rayon);box-shadow:var(--blue-volet-ombre);overflow:hidden}
@@ -182,7 +207,6 @@
   .blue-typing i{width:5px;height:5px;border-radius:var(--blue-rond);background:var(--blue-texte);animation:blueIleTyping .9s ease-in-out infinite}
   .blue-typing i:nth-child(2){animation-delay:.14s}
   .blue-typing i:nth-child(3){animation-delay:.28s}
-  .blue-model{display:flex;justify-content:flex-end;align-items:center;gap:8px;padding:0 10px 4px}
   /* Nouvelle discussion, et les amorces d'un fil vide (17/10/2026) */
   .blue-neuf{margin-right:auto;height:24px;padding:0 8px;border:0;border-radius:var(--blue-rayon);background:transparent;color:var(--blue-texte-fort);font-family:inherit;font-size:var(--blue-t12);font-weight:500;line-height:1;cursor:pointer}
   .blue-neuf:hover{background:var(--blue-ligne)}
@@ -198,8 +222,29 @@
   .blue-exemples .blue-go{max-width:100%;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
   /* « Réessayer » sous un échec (I56) : il sert une fois */
   .blue-go[data-reessayer]:disabled{cursor:default;opacity:var(--blue-desactive)}
-  .blue-carte{display:flex;flex-direction:column;gap:8px;padding:8px 10px;border-radius:var(--blue-rayon-carte);background:var(--blue-survol)}
-  .blue-carte-l{display:flex;flex-direction:column;gap:4px;max-height:132px;overflow:auto}
+  /* la carte, en trois temps (la refonte, 19/11/2026) : ses lignes à cocher, puis son pied ; figée, son pied dit
+     l'écriture en cours (un trait de lumière court en haut), faite, ratée ou annulée */
+  .blue-carte{position:relative;display:flex;flex-direction:column;border:1px solid var(--blue-filet);border-radius:var(--blue-rayon-carte);background:var(--blue-surface);box-shadow:0 16px 32px -16px rgba(0,0,0,.6);overflow:hidden}
+  .blue-carte-l{display:flex;flex-direction:column;max-height:220px;overflow:auto}
+  .blue-carte .blue-row{justify-content:flex-end;gap:8px;margin:0;padding:10px 12px;border-top:1px solid var(--blue-filet);background:rgba(255,255,255,.015)}
+  .blue-carte .blue-row .blue-pri{order:2}
+  .blue-carte:focus-within .blue-row :is(.blue-pri,.blue-sec)::after{font-family:var(--blue-police-mono);font-size:var(--blue-t11);font-weight:500;line-height:1;padding:3px 5px;border-radius:5px}
+  .blue-carte:focus-within .blue-row .blue-pri::after{content:"⏎";background:rgba(255,255,255,.18)}
+  .blue-carte:focus-within .blue-row .blue-sec::after{content:"Échap";background:rgba(255,255,255,.06);color:var(--blue-texte-discret)}
+  .blue-carte-m{display:flex;align-items:center;gap:8px;padding:10px 14px;border-top:1px solid var(--blue-filet);background:rgba(255,255,255,.015);color:var(--blue-texte);font-size:var(--blue-t13)}
+  .blue-carte-m::before{content:"";flex:none;width:16px;height:16px;background:no-repeat center/16px 16px}
+  .blue-carte-m[data-etat="cours"]::before{width:14px;height:14px;box-sizing:border-box;border:2px solid rgba(101,223,255,.22);border-top-color:var(--blue-ciel);border-radius:50%;animation:blueTourne .8s linear infinite}
+  .blue-carte-m[data-etat="fait"]{color:var(--blue-menthe)}
+  .blue-carte-m[data-etat="fait"]::before{background-image:url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24' fill='none' stroke='%236EE7B7' stroke-width='2.6' stroke-linecap='round' stroke-linejoin='round'%3E%3Cpath d='m5 12 5 5 9-10'/%3E%3C/svg%3E")}
+  .blue-carte-m[data-etat="rate"]{color:var(--blue-rouge-doux)}
+  .blue-carte-m[data-etat="rate"]::before{background-image:url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24' fill='none' stroke='%23F89B95' stroke-width='2.2' stroke-linecap='round' stroke-linejoin='round'%3E%3Ccircle cx='12' cy='12' r='9'/%3E%3Cpath d='M12 7.5v5.5M12 16.5h.01'/%3E%3C/svg%3E")}
+  .blue-carte-m[data-etat="annule"]::before{display:none}
+  .blue-carte:has(.blue-carte-m[data-etat="cours"])::after{content:"";position:absolute;left:0;right:0;top:0;height:2px;background:linear-gradient(90deg,transparent,var(--blue-electrique),transparent) no-repeat;background-size:40% 100%;animation:blueBarre 1.2s ease-in-out infinite}
+  .blue-carte:has(.blue-carte-m[data-etat="rate"]){border-color:color-mix(in srgb,var(--blue-rouge-doux) 30%,transparent)}
+  /* « Annuler · N s » : son anneau d'or se vide avec le temps qui reste (--reste, posé chaque seconde) */
+  .blue-annuler{display:inline-flex;align-items:center;gap:8px;box-shadow:inset 0 0 0 1px rgba(255,211,47,.35);color:#FFE27A}
+  .blue-annuler::before{content:"";flex:none;width:14px;height:14px;border-radius:50%;background:conic-gradient(var(--blue-or) calc(var(--reste,1) * 1turn),rgba(255,211,47,.22) 0);-webkit-mask:radial-gradient(circle,transparent 4px,#000 4.5px);mask:radial-gradient(circle,transparent 4px,#000 4.5px)}
+  .blue-annuler:hover{background:rgba(255,211,47,.08);color:#FFF0B0}
   /* le plan (D6) : ses étapes restent lisibles pendant qu'elles s'exécutent, et se cochent une à une */
   .blue-plan .blue-coche:has(input:disabled){opacity:1}
   .blue-plan .blue-coche.en-cours{animation:bluePlanEnCours 1s ease-in-out infinite}
@@ -255,11 +300,19 @@
   :is(.blue-log,.blue-carte-l,.blue-regl):hover::-webkit-scrollbar-thumb,:is(.blue-log,.blue-carte-l,.blue-regl)::-webkit-scrollbar-thumb:hover{background:var(--blue-defile-survol);background-clip:padding-box}
   :is(.blue-log,.blue-carte-l,.blue-regl)::-webkit-scrollbar-corner{background:transparent}
   :is(.blue-log,.blue-carte-l,.blue-regl)::-webkit-scrollbar-button{display:none;width:0;height:0}
-  .blue-coche{display:flex;align-items:flex-start;gap:8px;min-height:24px;color:var(--blue-texte-fort);font-size:var(--blue-t12);line-height:16px;cursor:pointer}
-  .blue-coche input{flex:none;width:14px;height:14px;margin:1px 0 0;accent-color:var(--blue-accent)}
-  .blue-coche b{font-family:var(--blue-police-mono);font-weight:500}
-  .blue-coche em{display:block;font-style:normal;color:var(--blue-texte)}
-  .blue-coche:has(input:disabled){cursor:default;opacity:var(--blue-desactive)}
+  .blue-coche{display:flex;align-items:flex-start;gap:12px;min-height:24px;padding:10px 14px;border-top:1px solid var(--blue-filet-doux);color:var(--blue-texte-fort);font-size:13.5px;line-height:18px;cursor:pointer}
+  .blue-coche:first-child{border-top:0}
+  .blue-coche:hover{background:rgba(255,255,255,.02)}
+  /* une case dessinée, sur la vraie case du navigateur (son clavier, sa lecture) */
+  .blue-coche input{-webkit-appearance:none;appearance:none;flex:none;width:18px;height:18px;margin:0;border:1.5px solid rgba(148,170,255,.35);border-radius:6px;background:transparent no-repeat center/12px 12px;cursor:pointer;transition:background-color var(--blue-d100),border-color var(--blue-d100)}
+  .blue-coche input:disabled:not(:checked){border-color:transparent;background-color:rgba(148,170,255,.08)}
+  .blue-coche input:checked{border-color:var(--blue-action);background-color:var(--blue-action);background-image:url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24' fill='none' stroke='white' stroke-width='3.2' stroke-linecap='round' stroke-linejoin='round'%3E%3Cpath d='m5 12 5 5 9-10'/%3E%3C/svg%3E")}
+  .blue-coche input:focus-visible{outline:2px solid var(--blue-ciel);outline-offset:2px}
+  .blue-coche b{font-family:var(--blue-police-mono);font-size:12.5px;font-weight:500}
+  .blue-coche em{display:block;margin-top:2px;font-style:normal;font-size:var(--blue-t12);color:var(--blue-texte-discret)}
+  .blue-coche:has(input:disabled){cursor:default}
+  .blue-coche.desactive{opacity:var(--blue-desactive)}
+  .blue-carte .blue-coche:has(input:disabled:not(:checked)){opacity:.5}
   .blue-carte-m{color:var(--blue-texte);font-size:var(--blue-t12)}
   /* Blue agit : un fil lumineux d'un pixel fait le tour de tout l'écran,
      menu de l'hôte compris (le propriétaire, 17/10/2026 : « bordure de tout
@@ -281,9 +334,9 @@
   .blue-halo::before{content:"";position:absolute;left:50%;top:50%;width:150vmax;height:150vmax;margin:-75vmax 0 0 -75vmax;background:conic-gradient(var(--blue-ciel),var(--blue-accent),var(--blue-or),var(--blue-ciel))}
   /* il ne tourne que lorsqu'il se voit : éteint, une animation sans fin coûtait un recalcul de style à chaque image */
   .blue-halo.on::before{animation:blueHaloTourne 5s linear infinite}
-  .blue-point{display:none;flex:none;width:10px;height:10px;margin:0 2px 0 6px;border-radius:var(--blue-rond);background:conic-gradient(from var(--blue-halo-a),var(--blue-ciel),var(--blue-accent),var(--blue-or),var(--blue-ciel));box-shadow:0 0 10px 2px color-mix(in srgb,var(--blue-ciel) 70%,transparent);animation:blueHaloTour 1.8s linear infinite,bluePoint 1.2s ease-in-out infinite}
+  .blue-point{display:none;flex:none;width:8px;height:8px;margin:0 7px 0 1px;border-radius:var(--blue-rond);background:conic-gradient(from var(--blue-halo-a),var(--blue-ciel),var(--blue-accent),var(--blue-or),var(--blue-ciel));box-shadow:0 0 10px 2px color-mix(in srgb,var(--blue-ciel) 70%,transparent);animation:blueHaloTour 1.8s linear infinite,bluePoint 1.2s ease-in-out infinite}
   .blue-ile.agit .blue-point{display:inline-block}
-  .blue-ile.agit .blue-etat{margin-left:0;margin-right:auto;color:var(--blue-texte-fort)}
+  .blue-ile.agit .blue-etat{color:var(--blue-texte-fort)}
   tr.blue-touche>td,.blue-touche:not(tr){animation:blueTouche 2.4s ease-out}
   .blue-touche:not(tr){border-radius:var(--blue-rayon)}
   @keyframes blueHaloTour{to{--blue-halo-a:360deg}}
@@ -295,17 +348,20 @@
     .blue-halo.on::before,.blue-point{animation:none}
     tr.blue-touche>td,.blue-touche:not(tr){animation:none;background:color-mix(in srgb,var(--blue-ciel) 22%,transparent)}
   }
-  .blue-model-b{display:inline-flex;align-items:center;gap:6px;height:24px;padding:0 8px;border-radius:var(--blue-rayon);color:var(--blue-texte);font-size:var(--blue-t11);font-weight:500;line-height:1}
-  .blue-model-b i{width:6px;height:6px;border-radius:var(--blue-rond);background:var(--blue-accent)}
-  .blue-bar{display:flex;align-items:center;gap:6px;padding:4px 4px 4px 12px;border-radius:var(--blue-rayon);background:var(--blue-ligne)}
-  .blue-input{flex:1 1 auto;min-width:0;height:32px;border:0;background:transparent;outline:none;color:var(--blue-texte-fort);font-family:inherit;font-size:var(--blue-t13)}
-  .blue-input::placeholder{color:var(--blue-texte)}
+  .blue-model-b{flex:none;max-width:40%;overflow:hidden;text-overflow:ellipsis;white-space:nowrap;margin-right:6px;color:#7D8AA2;font-size:var(--blue-t12);font-weight:400;line-height:1}
+  .blue-bar{flex:none;display:flex;align-items:center;gap:6px;height:52px;margin-top:4px;padding:0 8px 0 16px;box-sizing:border-box;border:1px solid var(--blue-filet);border-radius:var(--blue-rayon-champ);background:var(--blue-surface);box-shadow:inset 0 1px 0 rgba(255,255,255,.04);transition:border-color var(--blue-d150)}
+  /* pas d'anneau autour du champ (le propriétaire, 17/10/2026 : le curseur qui clignote suffit) : son filet s'éclaire seulement */
+  .blue-bar:focus-within{border-color:color-mix(in srgb,var(--blue-ciel) 45%,transparent)}
+  .blue-input{flex:1 1 auto;min-width:0;height:36px;border:0;background:transparent;outline:none;color:var(--blue-texte-fort);font-family:inherit;font-size:var(--blue-t14)}
+  .blue-input::placeholder{color:var(--blue-texte-discret)}
   .blue-input:disabled{opacity:.6}
-  .blue-send{width:32px;height:32px;display:grid;place-items:center;flex:none;border:0;border-radius:var(--blue-rayon);background:var(--blue-accent);color:var(--blue-sur-accent);cursor:pointer}
+  .blue-send{width:34px;height:34px;display:grid;place-items:center;flex:none;border:0;border-radius:12px;background:var(--blue-action);color:var(--blue-sur-accent);cursor:pointer;transition:background var(--blue-d150),color var(--blue-d150)}
+  .blue-send:hover{background:var(--blue-action-survol)}
+  .blue-bar:has(.blue-input:placeholder-shown) .blue-send:not(.arret){background:rgba(255,255,255,.06);color:#6B778E}
   .blue-send:disabled{opacity:var(--blue-desactive)}
   /* pendant qu'il attend, l'envoi devient « Arrêter » */
-  .blue-send.arret{background:color-mix(in srgb,var(--blue-texte-fort) 14%,var(--blue-ligne));color:var(--blue-texte-fort)}
-  .blue-send.arret:hover{background:color-mix(in srgb,var(--blue-texte-fort) 24%,var(--blue-ligne))}
+  .blue-send.arret{background:var(--blue-survol);color:var(--blue-texte-fort);box-shadow:inset 0 0 0 1px rgba(148,170,255,.18)}
+  .blue-send.arret:hover{background:color-mix(in srgb,var(--blue-texte-fort) 12%,var(--blue-survol))}
   /* le dépôt */
   .blue-drop{position:absolute;left:12px;right:12px;top:0;bottom:10px;display:flex;align-items:center;gap:14px;padding:0 18px 0 146px;border-radius:var(--blue-rayon-carte);background:var(--blue-survol);transition:background var(--blue-d200)}
   .blue-drop.over{background:color-mix(in srgb,var(--blue-accent) 24%,var(--blue-survol))}
@@ -317,6 +373,8 @@
   .blue-track{position:relative;width:100%;height:var(--blue-jauge);border-radius:var(--blue-rayon-fin);background:var(--blue-ligne)}
   .blue-fill{height:100%;width:0;border-radius:var(--blue-rayon-fin);background:var(--blue-texte-fort)}
   .blue-glow{position:absolute;top:-4px;width:14px;height:14px;border-radius:var(--blue-rond);background:var(--blue-texte-fort);filter:blur(5px);opacity:0}
+  @keyframes blueTourne{to{transform:rotate(360deg)}}
+  @keyframes blueBarre{from{background-position:-40% 0}to{background-position:140% 0}}
   @keyframes blueIleTyping{0%,100%{transform:scale(.6)}50%{transform:scale(1.2)}}
   @keyframes bluePlanEnCours{0%,100%{opacity:1}50%{opacity:.5}}
   @keyframes blueIleDash{to{stroke-dashoffset:-11}}

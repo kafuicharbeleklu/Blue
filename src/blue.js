@@ -55,6 +55,7 @@
     histTitreVide: 'Écrivez un titre pour la discussion.', histRenommee: 'Discussion renommée.', histSupprimerQ: 'Supprimer la discussion ?',
     histSupprimerTexte: 'La discussion « {titre} » sera retirée de cette session.', histSupprimee: 'Discussion supprimée.',
     modele: 'Aide',
+    provLocal: 'Sur cet ordinateur', provIA: 'Avec l\'IA', provIAMasque: 'Avec l\'IA · {n} élément{s} masqué{s}',
     salut: 'Bonjour ! Je suis {nom}. Demandez-moi ce que veut dire un terme, comment faire un geste ou où trouver une chose : je vous y emmène.',
     merci: 'Avec plaisir. Autre chose ?',
     pasTrouve: 'Je n\'ai pas trouvé cela. Voulez-vous que je cherche partout ?',
@@ -425,8 +426,8 @@
   Tracked.bouge = () => {};
 
   /* ---- core/layout : les dimensions de l'île ---- */
-  const L = { NOTCH_W: 184, NOTCH_H: 46, COMPACT_W: 328, EXPANDED_W: 600, AUX_W: 420, EXPANDED_H: 450, ROUNDED: 14, EXPANDED_CORNER: 22, BOT_OVERHANG: 40, BOT_SIDE: 24, HIT: 14 };
-  const VIEWS = { overview: { h: 160, cx: 68, cy: 101, d: 58 }, prompt: { h: 160, cx: 52, d: 44 }, upload: { h: 176, cx: 82, cy: 100, d: 84 }, uploading: { h: 176, cx: 46, cy: 103, d: 20 }, choose: { h: 176, cx: 60, cy: 101, d: 52 }, finished: { h: 160, cx: 62, d: 58 }, confused: { h: 160, cx: 76, d: 66 }, note: { h: 160, cx: 60, d: 50 }, greeting: { h: 150, cx: 210, cy: 90, d: 0 }, historique: { h: 176, cx: 210, cy: 30, d: 0 }, reglages: { h: 412, cx: 210, cy: 148, d: 110 } };
+  const L = { NOTCH_W: 184, NOTCH_H: 46, COMPACT_W: 328, EXPANDED_W: 600, AUX_W: 420, EXPANDED_H: 420, ROUNDED: 14, EXPANDED_CORNER: 28, BOT_OVERHANG: 40, BOT_SIDE: 24, HIT: 14 };
+  const VIEWS = { overview: { h: 160, cx: 68, cy: 101, d: 58 }, prompt: { h: 160, cx: 42, cy: 31, d: 34 }, upload: { h: 176, cx: 82, cy: 100, d: 84 }, uploading: { h: 176, cx: 46, cy: 103, d: 20 }, choose: { h: 176, cx: 60, cy: 101, d: 52 }, finished: { h: 160, cx: 62, d: 58 }, confused: { h: 160, cx: 76, d: 66 }, note: { h: 160, cx: 60, d: 50 }, greeting: { h: 150, cx: 210, cy: 90, d: 0 }, historique: { h: 176, cx: 210, cy: 30, d: 0 }, reglages: { h: 412, cx: 210, cy: 148, d: 110 } };
   /* la discussion, pour la retrouver sur l'écran suivant */
   const JOURNAL = [];
   /* cachée, l'île garde une lèvre au bord haut : elle dit où Blue sort
@@ -438,7 +439,8 @@
      mêmes proportions ») : fermée 176 × 26, entrouverte 328 × 46, ouverte 640 de
      large et 480 de haut quand on lui parle, puis 600 × 450, la même proportion
      (le propriétaire, 18/11/2026 : « réduis un tout petit peu la taille de
-     l'île »). Comme chez Valkyie, seule la discussion est large : ses autres vues
+     l'île »), puis 600 × 420 (19/11/2026 : « il faut réduire encore un peu la
+     hauteur de l'île »). Comme chez Valkyie, seule la discussion est large : ses autres vues
      font 420 (le propriétaire,
      14/11/2026 : « les proportions de l'île de blue sont trop larges ») ; à 640, les
      vues courtes (accueil, note, fichier, fin) faisaient une bande de 640 × 160.
@@ -683,19 +685,21 @@
   /* ---- l'île ---- */
   const ile = document.createElement('div');
   ile.id = 'blueIle'; ile.className = 'blue-ile'; ile.setAttribute('data-blue', ''); ile.setAttribute('role', 'complementary'); ile.setAttribute('aria-label', T.compagnon);
-  const FLECHE = '<svg width="11" height="11" viewBox="0 0 12 12" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M6 10V2M2.5 5.5 6 2l3.5 3.5"/></svg>';
-  const CARRE = '<svg width="10" height="10" viewBox="0 0 10 10" aria-hidden="true"><rect x="1.5" y="1.5" width="7" height="7" rx="1.5" fill="currentColor"/></svg>';
   /* replier ou cacher (×), revenir à l'accueil (‹) : Mochi ne se ferme qu'au
      curseur qui s'éloigne ou à Échap, et son chat n'a pas de retour */
   const CROIX = '<svg width="12" height="12" viewBox="0 0 12 12" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" aria-hidden="true"><path d="M2.5 2.5l7 7M9.5 2.5l-7 7"/></svg>';
-  const CHEVRON = '<svg width="12" height="12" viewBox="0 0 12 12" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M7.5 2.5 4 6l3.5 3.5"/></svg>';
-  /* Personnaliser (D3) : deux curseurs */
-  const HORLOGE = '<svg width="12" height="12" viewBox="0 0 12 12" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M2.2 4.2A4.2 4.2 0 1 1 1.8 6"/><path d="M1.6 2v2.4H4"/><path d="M6 3.8V6l1.6 1"/></svg>';
   const POINTS = '<svg width="12" height="12" viewBox="0 0 12 12" fill="currentColor" aria-hidden="true"><circle cx="2.5" cy="6" r="1.1"/><circle cx="6" cy="6" r="1.1"/><circle cx="9.5" cy="6" r="1.1"/></svg>';
   const COCHE = '<svg width="12" height="12" viewBox="0 0 12 12" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M2.5 6.3 5 8.8l4.5-5.6"/></svg>';
-  const CURSEURS = '<svg width="12" height="12" viewBox="0 0 12 12" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" aria-hidden="true"><path d="M1.5 3.5h9M1.5 8.5h9"/><circle cx="4.2" cy="3.5" r="1.8" fill="currentColor" stroke="none"/><circle cx="7.8" cy="8.5" r="1.8" fill="currentColor" stroke="none"/></svg>';
-  /* les sons (D4) : un haut-parleur, avec ses ondes quand ils sont activés, barré quand ils sont coupés */
-  const HP = '<path d="M1.6 4.4h2.1L6.6 2v8L3.7 7.6H1.6z" fill="currentColor" stroke="none"/>';
+  /* l'en-tête et le champ de la refonte (le propriétaire, 19/11/2026 : « je préfère les icônes sans conteneur ») : des
+     icônes au trait de 18 px, nues, sans fond au repos */
+  const IC = d => '<svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.75" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">' + d + '</svg>';
+  const I_NEUF = IC('<path d="M12 3H5a2 2 0 0 0-2 2v14a2 2 0 0 0 2 2h14a2 2 0 0 0 2-2v-7"/><path d="M18.4 2.6a2.1 2.1 0 0 1 3 3L12 15l-4 1 1-4z"/>');
+  const I_HISTO = IC('<path d="M3 12a9 9 0 1 0 3-6.7"/><path d="M3 4v4h4"/><path d="M12 7v5l3 2"/>');
+  const I_REGL = IC('<path d="M4 7h10M18 7h2M4 17h4M12 17h8"/><circle cx="16" cy="7" r="2"/><circle cx="10" cy="17" r="2"/>');
+  const I_RETOUR = IC('<path d="m15 18-6-6 6-6"/>'), I_FERMER = IC('<path d="M18 6 6 18M6 6l12 12"/>');
+  const I_SON_COUPE = IC('<path d="M11 5 6 9H3v6h3l5 4z"/><path d="m22 9-6 6M16 9l6 6"/>'), I_SON_ACTIF = IC('<path d="M11 5 6 9H3v6h3l5 4z"/><path d="M15.5 8.5a5 5 0 0 1 0 7M18.5 5.5a9 9 0 0 1 0 13"/>');
+  const I_ENVOI = '<svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M12 19V5M5 12l7-7 7 7"/></svg>';
+  const I_ARRET = '<svg width="12" height="12" viewBox="0 0 24 24" aria-hidden="true"><rect x="6" y="6" width="12" height="12" rx="2" fill="currentColor"/></svg>';
   /* les icônes de Personnaliser : ses onglets, ses vignettes sans image, revenir et refaire */
   const SVG = (d, plein) => '<svg viewBox="0 0 24 24" fill="' + (plein ? 'currentColor' : 'none') + '" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">' + d + '</svg>';
   const ICONES = {
@@ -717,18 +721,17 @@
     prec: SVG('<path d="M9 7.5 5 11.5l4 4"/><path d="M5.5 11.5h8.2a4.8 4.8 0 0 1 0 9.6H11"/>'),
     suiv: SVG('<path d="M15 7.5l4 4-4 4"/><path d="M18.5 11.5h-8.2a4.8 4.8 0 0 0 0 9.6H13"/>')
   };
-  const HP_ACTIF = '<svg width="12" height="12" viewBox="0 0 12 12" fill="none" stroke="currentColor" stroke-width="1.4" stroke-linecap="round" aria-hidden="true">' + HP + '<path d="M8.4 4.3a2.4 2.4 0 0 1 0 3.4M9.9 2.8a4.5 4.5 0 0 1 0 6.4"/></svg>';
-  const HP_COUPE = '<svg width="12" height="12" viewBox="0 0 12 12" fill="none" stroke="currentColor" stroke-width="1.4" stroke-linecap="round" aria-hidden="true">' + HP + '<path d="M8.4 4.4l2.8 3.2M11.2 4.4 8.4 7.6"/></svg>';
   const MENU_PERSO = Object.keys(CHOIX).filter(k => k !== 'sons').some(libre);
   const D = C.depot || null;
   ile.innerHTML = '<div class="blue-clip">'
     + '<canvas class="blue-fx" aria-hidden="true"></canvas><i class="blue-levre" aria-hidden="true"></i>'
     + '<div class="blue-compact" data-r="compact"><button type="button" class="blue-compact-o" data-r="compactO" aria-label="' + E(T.ouvrirNom) + '"><i aria-hidden="true"></i><span data-r="compactTxt">' + E(C.nom) + '</span></button></div>'
-    + '<div class="blue-head" data-r="head"><b data-r="titreIle">' + E(C.nom) + '</b><i class="blue-point" aria-hidden="true"></i><span class="blue-etat" data-r="etat"></span><button type="button" class="blue-x" data-r="retour" aria-label="' + E(T.revenir) + '" hidden>' + CHEVRON + '</button>' + (libre('sons') ? '<button type="button" class="blue-x" data-r="son" aria-pressed="false">' + HP_COUPE + '</button>' : '') + (C.historique !== false ? '<button type="button" class="blue-x" data-r="discussions" aria-label="' + E(T.discussions) + '" title="' + E(T.discussions) + '" aria-pressed="false">' + HORLOGE + '</button>' : '') + (MENU_PERSO ? '<button type="button" class="blue-x" data-r="reglages" aria-label="' + E(T.personnaliser) + '" title="' + E(T.personnaliser) + '" aria-pressed="false">' + CURSEURS + '</button>' : '') + '<button type="button" class="blue-x" data-r="fermer" aria-label="' + E(T.replier) + '">' + CROIX + '</button></div>'
+    + '<div class="blue-head" data-r="head"><button type="button" class="blue-x" data-r="retour" aria-label="' + E(T.revenir) + '" hidden>' + I_RETOUR + '</button><span class="blue-nom"><b data-r="titreIle">' + E(C.nom) + '</b><span class="blue-etat-l"><i class="blue-point" aria-hidden="true"></i><span class="blue-etat" data-r="etat"></span></span></span>'
+    + '<button type="button" class="blue-x" data-r="neuf" aria-label="' + E(T.nouvelle) + '" title="' + E(T.nouvelle) + '" hidden>' + I_NEUF + '</button>' + (C.historique !== false ? '<button type="button" class="blue-x" data-r="discussions" aria-label="' + E(T.discussions) + '" title="' + E(T.discussions) + '" aria-pressed="false">' + I_HISTO + '</button>' : '') + (MENU_PERSO ? '<button type="button" class="blue-x" data-r="reglages" aria-label="' + E(T.personnaliser) + '" title="' + E(T.personnaliser) + '" aria-pressed="false">' + I_REGL + '</button>' : '') + (libre('sons') ? '<button type="button" class="blue-x" data-r="son" aria-pressed="false">' + I_SON_COUPE + '</button>' : '') + '<i class="blue-sep" aria-hidden="true"></i><button type="button" class="blue-x" data-r="fermer" aria-label="' + E(T.replier) + '" title="' + E(T.replier) + '">' + I_FERMER + '</button></div>'
     + '<div class="blue-content" data-r="content">'
     + '<div class="blue-v" data-v="overview"><div class="blue-card blue-card-ov"><div class="blue-hd" data-r="ovHd"></div><div class="blue-title" data-r="ovTitle"></div><div class="blue-sub" data-r="ovSub"></div><div class="blue-row" data-r="ovRow"><button type="button" class="blue-btn blue-pri" data-go="prompt">' + E(T.demander) + '</button></div></div><div class="blue-pills" data-r="pills"></div></div>'
-    + '<div class="blue-v" data-v="prompt"><div class="blue-chat"><div class="blue-chips" data-r="chips"></div><div class="blue-log" data-r="log"></div><div class="blue-model"><button type="button" class="blue-neuf" data-r="neuf" hidden>' + E(T.nouvelle) + '</button><span class="blue-model-b" data-r="model"><i aria-hidden="true"></i><span data-r="modelTxt">' + E(T.modele) + '</span></span></div>'
-    + '<form class="blue-bar" data-r="form"><input class="blue-input" id="blueQ" autocomplete="off" spellcheck="false" placeholder="' + E(T.placeholder) + '" aria-label="' + E(T.message) + '"><button type="submit" class="blue-send" data-r="send" aria-label="' + E(T.envoyer) + '">' + FLECHE + '</button></form></div></div>'
+    + '<div class="blue-v" data-v="prompt"><div class="blue-chat"><div class="blue-chips" data-r="chips"></div><div class="blue-log" data-r="log"></div>'
+    + '<form class="blue-bar" data-r="form"><input class="blue-input" id="blueQ" autocomplete="off" spellcheck="false" placeholder="' + E(T.placeholder) + '" aria-label="' + E(T.message) + '"><span class="blue-model-b" data-r="model"><span data-r="modelTxt">' + E(T.modele) + '</span></span><button type="submit" class="blue-send" data-r="send" aria-label="' + E(T.envoyer) + '">' + I_ENVOI + '</button></form></div></div>'
     + '<div class="blue-v" data-v="upload"><div class="blue-drop" data-r="drop"><svg class="blue-frame" aria-hidden="true"><rect x="1" y="1" width="calc(100% - 2px)" height="calc(100% - 2px)" rx="8"/></svg><div><div class="blue-title">' + E(T.deposer) + '</div><div class="blue-sub">' + E(T.deposerSous) + '</div></div></div></div>'
     + '<div class="blue-v" data-v="uploading"><div class="blue-up"><div class="blue-up-l"><span data-r="upName"></span><span data-r="upPct"></span></div><div class="blue-track"><div class="blue-fill" data-r="upFill"></div><div class="blue-glow" data-r="upGlow"></div></div></div></div>'
     + '<div class="blue-v" data-v="choose"><div class="blue-card blue-vert"><div class="blue-title"><b data-r="chName"></b> ' + E(T.pret) + '</div><div class="blue-sub" data-r="chSous">' + E((D && D.sous) || '') + '</div><div class="blue-row"><button type="button" class="blue-btn blue-pri" data-act="importer" data-r="chOk">' + E((D && D.libelle) || T.confirmer) + '</button><button type="button" class="blue-btn blue-sec" data-act="annulerDepot">' + E(T.annuler) + '</button></div></div></div>'
@@ -1667,7 +1670,7 @@
       if (R.reglages) { R.reglages.tabIndex = ouvert ? 0 : -1; R.reglages.setAttribute('aria-pressed', this.view === 'reglages' ? 'true' : 'false'); }
       if (R.discussions) { R.discussions.tabIndex = ouvert ? 0 : -1; R.discussions.setAttribute('aria-pressed', this.view === 'historique' ? 'true' : 'false'); }
       /* la page des discussions a la forme sobre de Valkyie : son titre dans l'en-tête, des coins plus fins */
-      R.titreIle.textContent = this.view === 'historique' ? T.discussions : C.nom; ile.classList.toggle('en-historique', this.view === 'historique');
+      R.titreIle.textContent = this.view === 'historique' ? T.discussions : C.nom; ile.classList.toggle('en-historique', this.view === 'historique'); ile.classList.toggle('en-discussion', ouvert && this.view === 'prompt');
       ile.classList.toggle('ouverte', ouvert); ile.classList.toggle('repliee', this.mode === 'compact'); ile.classList.toggle('cachee', this.mode === 'hidden');
       R.content.querySelectorAll('.blue-v').forEach(v => { const on = ouvert && v.dataset.v === this.view; v.classList.toggle('on', on); v.inert = !on; });
       /* la question chez le modèle passe avant tout le reste : on voit quand elle quitte le poste (I16) */
@@ -1987,7 +1990,7 @@
   /* l'icône des sons : son dessin, son état et ce qu'elle fera */
   function majSon() {
     if (!R.son) return; const actifs = REG.sons === 'actives';
-    R.son.innerHTML = actifs ? HP_ACTIF : HP_COUPE; R.son.setAttribute('aria-pressed', actifs ? 'true' : 'false');
+    R.son.innerHTML = actifs ? I_SON_ACTIF : I_SON_COUPE; R.son.setAttribute('aria-pressed', actifs ? 'true' : 'false');
     R.son.setAttribute('aria-label', actifs ? T.sonsCouper : T.sonsActiver); R.son.title = actifs ? T.sonsCouper : T.sonsActiver;
   }
   function marquerReglages() {
@@ -2271,7 +2274,7 @@
     if (!signalT) livrer(); return true;
   }
   function livrer() {
-    clearTimeout(signalT); signalT = 0;
+    clearTimeout(signalT); signalT = 0; PROV = null;
     if (!SIGNAUX.length || DETRUIT) return;
     if (aLaParole() || (occupee() && Date.now() - SIGNAUX[0].t < 60000)) { signalT = setTimeout(livrer, 1000); return; }
     const s = SIGNAUX.shift(), n = ++nSignaux; sonner(); island.expand('prompt');
@@ -2339,6 +2342,14 @@
      pas ; ce qu'un outil a fait (agir, noter, recharger) se dit toujours.
      ENVOI : l'appel au modèle en cours, qu'on peut interrompre. */
   let TOUR = 0, ENVOI = null;
+  /* d'où vient la réponse du tour (la refonte, 19/11/2026 : « dire où vont les données ») : sur cet ordinateur, ou avec
+     l'IA et le nombre de valeurs parties masquées ; posé par la route, puis par le départ vers le modèle, et lu par la
+     première réponse du tour (une mention au-dessus d'elle, hors de son texte) */
+  let PROV = null;
+  function provenance(r, tour) {
+    if (!PROV || PROV.tour !== tour) return;
+    r.dataset.prov = PROV.k; r.dataset.provL = PROV.k === 'ia' ? (PROV.n ? T.provIAMasque.replace('{n}', PROV.n).replace(/\{s\}/g, PROV.n > 1 ? 's' : '') : T.provIA) : T.provLocal; PROV = null;
+  }
   /* APPLIQUE : le tour d'une carte qui s'applique (après « Confirmer »), le temps de son écriture */
   let APPLIQUE = 0;
   const prendre = () => { taire(); return ++TOUR; };
@@ -2599,7 +2610,7 @@
   function arretable(oui) {
     R.send.disabled = R.input.disabled && !oui;
     if (R.send.classList.contains('arret') === oui) return;
-    R.send.classList.toggle('arret', oui); R.send.innerHTML = oui ? CARRE : FLECHE; R.send.setAttribute('aria-label', oui ? T.arreter : T.envoyer);
+    R.send.classList.toggle('arret', oui); R.send.innerHTML = oui ? I_ARRET : I_ENVOI; R.send.setAttribute('aria-label', oui ? T.arreter : T.envoyer);
   }
   /* pendant qu'une carte s'applique (son écriture, une explication, un plan), la parole est à elle : le champ attend et
      l'envoi devient « Arrêter » ; son visage reste celui de ce qu'il fait (concentré quand il agit, le regard sur la ligne
@@ -2640,7 +2651,7 @@
     setTimeout(() => {
       if (!vivant()) return;
       arretable(false);
-      const r = document.createElement('div'); r.className = 'blue-rep'; const f = miseEnForme(text); r.appendChild(f.boite); R.log.appendChild(r); const mots = f.jetons; let i = 0;
+      const r = document.createElement('div'); r.className = 'blue-rep'; provenance(r, tour); const f = miseEnForme(text); r.appendChild(f.boite); R.log.appendChild(r); const mots = f.jetons; let i = 0;
       /* une longue réponse s'écrit plus vite : quelques secondes au plus, quelle que soit sa longueur (« que sais-tu faire ? »
          sur le bureau, plus de 2 000 caractères, prenait plus de dix secondes) */
       const pas = Math.max(1, Math.round(mots.length / 100));
@@ -2700,7 +2711,7 @@
     /* qui a pris la question : un événement `blue:route` sur le document
        ({ question, route : attente, outil, echec, aide, ia, cherche, local ; outil : son nom }),
        pour qu'un hôte mesure, ou qu'un jeu de questions vérifie le routage */
-    const route = (r, outil) => signalerRoute(t, r, outil);
+    const route = (r, outil) => { PROV = r === 'ia' || r === 'cherche' ? null : { tour: TOUR, k: 'local' }; signalerRoute(t, r, outil); };
     /* un outil qui a pris la question sans rien dire (il a seulement ouvert un
        écran) rend la parole */
     const libere = () => { if (vivant() && !suivi.repondu) penser(false); };
@@ -3453,7 +3464,7 @@
     const tailles = {}, etiquettes = {};
     messages.forEach(m => { const k = m.role === 'system' ? 'systeme' : 'utilisateur'; tailles[k] = (tailles[k] || 0) + String(m.content).length; });
     [...table.keys()].forEach(k => { const ty = k.replace(/_\d+$/, ''); etiquettes[ty] = (etiquettes[ty] || 0) + 1; });
-    const appel = { n: ++nAppels, porte: porte, t0: performance.now() };
+    const appel = { n: ++nAppels, porte: porte, t0: performance.now() }; PROV = { tour: TOUR, k: 'ia', n: table.size };
     emettre('ia', Object.assign({ etape: 'parti', appel: appel.n, porte: porte, service: (C.ia && C.ia.nom) || null, tailles: tailles, etiquettes: etiquettes }, plus || {}));
     return appel;
   }
@@ -3832,16 +3843,26 @@
     const k = 'c' + (++nCartes); CARTES.set(k, op);
     repondre(op.texte, null, r => {
       const d = document.createElement('div'); d.className = 'blue-carte' + (op.plan ? ' blue-plan' : ''); d.dataset.carte = k;
-      d.innerHTML = '<div class="blue-carte-l">' + (op.items || []).map((x, i) => '<label class="blue-coche"><input type="checkbox" data-i="' + i + '"' + (x.desactive ? ' disabled' : x.coche === false ? '' : ' checked') + '><span><b>' + E(x.titre) + '</b> ' + E(x.detail || '') + (x.note ? '<em>' + E(x.note) + '</em>' : '') + '</span></label>').join('') + '</div>'
+      d.innerHTML = '<div class="blue-carte-l">' + (op.items || []).map((x, i) => '<label class="blue-coche' + (x.desactive ? ' desactive' : '') + '"><input type="checkbox" data-i="' + i + '"' + (x.desactive ? ' disabled' : x.coche === false ? '' : ' checked') + '><span><b>' + E(x.titre) + '</b> ' + E(x.detail || '') + (x.note ? '<em>' + E(x.note) + '</em>' : '') + '</span></label>').join('') + '</div>'
         + '<div class="blue-row"><button type="button" class="blue-btn blue-pri" data-ok="' + k + '">' + E(op.ok || T.confirmer) + '</button><button type="button" class="blue-btn blue-sec" data-non="' + k + '">' + E(op.annuler || T.annuler) + '</button></div>';
       r.appendChild(d); R.log.scrollTop = R.log.scrollHeight;
       emettre('carte', Object.assign({ etape: 'montree' }, carteDe(k, op), { ids: (op.items || []).map(x => ident(x && x.id)) }, op.plan && Array.isArray(op.outils) ? { outils: op.outils.slice() } : {}));
     }, op.attente || 300, op.prive !== false, 'question');
     return true;
   }
-  function fige(boite, txt) { boite.querySelectorAll('input,button').forEach(x => { x.disabled = true; }); const row = boite.querySelector('.blue-row'); if (row) { const m = document.createElement('div'); m.className = 'blue-carte-m'; m.textContent = txt; row.replaceWith(m); } }
+  /* la carte figée dit où en est l'écriture (la refonte, 19/11/2026 : « une carte, trois temps ») : en cours, faite,
+     ratée ou annulée (`data-etat`, que son style lit) */
+  function fige(boite, txt, etat) { boite.querySelectorAll('input,button').forEach(x => { x.disabled = true; }); const row = boite.querySelector('.blue-row'); if (row) { const m = document.createElement('div'); m.className = 'blue-carte-m'; m.dataset.etat = etat || 'cours'; m.textContent = txt; row.replaceWith(m); } }
   /* une ligne qu'on coche ou décoche (à la souris ou au clavier) attire son œil un instant (I16), sauf sous « réduire
      les animations » ; ni « Confirmer » ni « Annuler » ne le font */
+  /* au clavier, dans une carte : Entrée sur une ligne confirme, Échap annule (et ne replie pas l'île) ; Entrée sur un
+     bouton reste le bouton */
+  R.log.addEventListener('keydown', e => {
+    const boite = e.target.closest && e.target.closest('.blue-carte'); if (!boite) return;
+    const ok = boite.querySelector('[data-ok]:not(:disabled)'), non = boite.querySelector('[data-non]:not(:disabled)');
+    if (e.key === 'Escape' && non) { e.preventDefault(); e.stopPropagation(); non.click(); }
+    else if (e.key === 'Enter' && ok && e.target.type === 'checkbox') { e.preventDefault(); ok.click(); }
+  });
   R.log.addEventListener('change', e => {
     const x = e.target, l = x && x.type === 'checkbox' && x.closest('.blue-carte') ? x.closest('.blue-coche') || x : null;
     if (!l || calme()) return;
@@ -3861,7 +3882,7 @@
     const b = e.target.closest('[data-ok],[data-non]'); if (!b) return; FSM.userInteracted();
     const k = b.dataset.ok || b.dataset.non, op = CARTES.get(k), boite = b.closest('.blue-carte'); if (!op || !boite) return;
     /* « Annuler » : rien ne s'applique ; un outil qui attend la réponse (un accord demandé en route) l'apprend par `non` */
-    if (b.dataset.non) { CARTES.delete(k); fige(boite, T.annule); JOURNAL.push({ k: 'a', t: T.annule, g: [], p: 1 }); sauver(); emettre('carte', Object.assign({ etape: 'annulee' }, carteDe(k, op))); if (typeof op.non === 'function') { try { op.non(); } catch (err) { } } return; }
+    if (b.dataset.non) { CARTES.delete(k); fige(boite, T.annule, 'annule'); JOURNAL.push({ k: 'a', t: T.annule, g: [], p: 1 }); sauver(); emettre('carte', Object.assign({ etape: 'annulee' }, carteDe(k, op))); if (typeof op.non === 'function') { try { op.non(); } catch (err) { } } return; }
     const ids = [...boite.querySelectorAll('input[type=checkbox]:checked')].map(x => op.items[+x.dataset.i].id);
     if (!ids.length) { repondre(T.cocher, null, null, 80, true, 'neutre'); return; }
     /* « Confirmer » : il approuve d'un signe de tête */
@@ -3888,7 +3909,7 @@
     const c2 = contexte('', tour, suivi, op.question, op.selection); c2.outil = op.outil || null; c2.journalise = false; c2.boite = boite; c2.accord = true;
     const titres = ids.map(id => { const x = (op.items || []).find(it => it.id === id); return x ? x.titre : id; }).join(', ');
     const t0 = performance.now(); let issue = 'echoue';
-    const statut = t => { const m = boite.querySelector('.blue-carte-m'); if (m && m.textContent === enCours) m.textContent = t; };
+    const statut = t => { const m = boite.querySelector('.blue-carte-m'); if (m && m.textContent === enCours) { m.textContent = t; m.dataset.etat = t === faitTxt ? 'fait' : 'rate'; } };
     try {
       /* un plan rend faux quand une étape a échoué et arrêté la suite, « annule » tapé quand il n'a pas tout défait (D5) :
          son écriture n'a pas réussi */
@@ -3958,7 +3979,7 @@
       if (!a) { clearInterval(annulerT); annulerT = 0; if (b) b.remove(); return; }
       const der = R.log.querySelector('.blue-rep:last-child');
       if (der && (!b || b.parentElement !== der)) { if (b) b.remove(); b = document.createElement('button'); b.type = 'button'; b.className = 'blue-go blue-annuler'; b.dataset.annuler = '1'; der.appendChild(b); }
-      if (b) b.textContent = T.annulerReste.replace('{s}', Math.ceil((a.fin - Date.now()) / 1000));
+      if (b) { b.textContent = T.annulerReste.replace('{s}', Math.ceil((a.fin - Date.now()) / 1000)); b.style.setProperty('--reste', Math.max(0, Math.min(1, (a.fin - Date.now()) / DUREE_ANNULER)).toFixed(3)); }
     };
     maj(); if (lireAnnulable()) annulerT = setInterval(maj, 1000);
   }
@@ -4085,7 +4106,7 @@
     /* sa carte dit l'issue réelle : un plan arrêté le dit sur elle, même après « Arrêter » (ses lignes disent lesquelles
        sont faites), au lieu de « Enregistré. » */
     const statutPlan = !tout && c2.boite ? c2.boite.querySelector('.blue-carte-m') : null;
-    if (statutPlan && statutPlan.textContent === T.enregistrement) statutPlan.textContent = T.planArrete.replace('{n}', faites).replace('{m}', ordre.length);
+    if (statutPlan && statutPlan.textContent === T.enregistrement) { statutPlan.textContent = T.planArrete.replace('{n}', faites).replace('{m}', ordre.length); statutPlan.dataset.etat = 'rate'; }
     emettre('plan', { carte: numero, etapes: ordre.length, faites: faites, arret: !tout, outils: ordre.map(i => etapes[i] && etapes[i].o ? etapes[i].o.nom : null), duree: Math.round(performance.now() - t0) });
     if (fin.recharger) { c2.noter(bilan, []); c2.recharger({ ids: fin.ids, annonce: fin.annonce }); }
     else { agit(''); c2.repondre(bilan, { prive: true, ton: tout ? 'fait' : 'echec' }); }
