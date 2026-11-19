@@ -1135,7 +1135,7 @@ while True:
   /* le mot d'accueil du premier lancement est déjà passé (la vérification le provoque à la demande) */
   fs.writeFileSync(path.join(donnees, 'accueilli'), 'essai');
   /* la configuration : une destination, l'IA du poste (sans clé), deux applications ; `reglage(o)` en change une partie (l'agenda) */
-  const BASE = { destinations: [{ libelle: 'Messagerie', cible: 'https://messagerie.exemple', mots: 'messagerie courriel mail' }], ia: { url: 'http://127.0.0.1:' + faux.address().port + '/v1/chat/completions', modeles: ['llama3.2'] }, applications: [{ nom: 'Calculatrice', mots: 'calculatrice calculette', lancer: 'calc' }, { nom: 'Word', mots: 'word', lancer: 'winword' }], pilote: { url: 'http://127.0.0.1:' + fauxClaude.address().port, modele: 'claude-opus-5-5', budget: 50000, prix: { entree: 4, sortie: 20, lecture: 0.2, ecriture: 5 } } };
+  const BASE = { destinations: [{ libelle: 'Messagerie', cible: 'https://messagerie.exemple', mots: 'messagerie courriel mail' }], ia: { url: 'http://127.0.0.1:' + faux.address().port + '/v1/chat/completions', modeles: ['llama3.2'] }, applications: [{ nom: 'Calculatrice', mots: 'calculatrice calculette', lancer: 'calc' }, { nom: 'Word', mots: 'word', lancer: 'winword' }, { nom: 'Bloc-notes', mots: 'bloc-notes blocnotes notepad', lancer: 'notepad' }], pilote: { url: 'http://127.0.0.1:' + fauxClaude.address().port, modele: 'claude-opus-5-5', budget: 50000, prix: { entree: 4, sortie: 20, lecture: 0.2, ecriture: 5 } } };
   const reglage = o => fs.writeFileSync(path.join(donnees, 'blue.json'), JSON.stringify(Object.assign({}, BASE, o || {})));
   reglage();
   fs.writeFileSync(path.join(tmp, 'secret.txt'), 'hors du dossier permis');
@@ -1883,8 +1883,8 @@ while True:
       reglage({ pilote: Object.assign({}, BASE.pilote, { url: 'http://exemple.com' }) });
       const sfAdresse = await savoir();
       reglage();
-      const titresSF = ['chercher un mot dans le contenu de vos fichiers', 'dire ce que vous avez copié', 'faire le point de votre journée', 'suivre une réunion de votre agenda', 'ranger un fichier que vous déposez sur moi', 'préparer une réunion Teams ou un rendez-vous dans votre agenda', 'fabriquer un document Word ou une présentation PowerPoint', 'préparer un courriel avec ses pièces jointes', 'lire vos fichiers (dans Documents)', 'ranger votre bureau, ou un dossier permis, par type de fichier', 'programmer des rappels', 'me faire discret le temps de votre concentration', 'ouvrir les applications permises (Calculatrice et Word), après votre accord', 'lire votre agenda', 'ouvrir vos sites et raccourcis (Messagerie)'];
-      const jamaisSF = ['Excel', 'Paint', 'Bloc-notes', 'Outlook', 'Firefox', 'LibreOffice', 'Éditeur de texte', 'nouveau fichier texte', 'ajouter une ligne', 'renommer un fichier', 'un ou plusieurs fichiers', 'en voyant l\'écran', 'de la personne', 'J\'ouvre vos applications et vos sites'];
+      const titresSF = ['chercher un mot dans le contenu de vos fichiers', 'dire ce que vous avez copié', 'faire le point de votre journée', 'suivre une réunion de votre agenda', 'ranger un fichier que vous déposez sur moi', 'préparer une réunion Teams ou un rendez-vous dans votre agenda', 'fabriquer un document Word ou une présentation PowerPoint', 'préparer un courriel avec ses pièces jointes', 'lire vos fichiers (dans Documents)', 'ranger votre bureau, ou un dossier permis, par type de fichier', 'programmer des rappels', 'me faire discret le temps de votre concentration', 'ouvrir les applications permises (Calculatrice, Word et Bloc-notes), après votre accord', 'lire votre agenda', 'ouvrir vos sites et raccourcis (Messagerie)'];
+      const jamaisSF = ['Excel', 'Paint', 'Explorateur de fichiers', 'Outlook', 'Firefox', 'LibreOffice', 'Éditeur de texte', 'nouveau fichier texte', 'ajouter une ligne', 'renommer un fichier', 'un ou plusieurs fichiers', 'en voyant l\'écran', 'de la personne', 'J\'ouvre vos applications et vos sites'];
       /* une chose par ligne (le propriétaire, 14/11/2026 : en une phrase de 2 000 caractères, la liste ne se lisait pas) */
       chk(/^Voici ce que je sais faire ici :\n• /.test(sf.texte) && sf.texte.split('\n').filter(l => /^• /.test(l)).length > 20 && titresSF.every(t => sf.texte.includes(t)) && !jamaisSF.some(t => sf.texte.includes(t))
         && /\nÀ régler sur ce poste :\n(?:• dans votre navigateur \(Chrome, Edge\)[^\n]*\(installez l'extension « Blue pour le navigateur », puis dites « relie mon navigateur »\)\n)• piloter vos applications à votre place avec Claude, une tâche à la fois, après votre accord \(posez la clé de Claude dans le fichier \.blue\/pilote\.cle de votre dossier personnel, ou dans la variable BLUE_PILOTE_CLE\)\nChoisissez un exemple/.test(sf.texte)
@@ -3099,6 +3099,60 @@ while True:
         && recus.length === avantIA,
         'ses mots exacts : l\'heure et le jour, sur le poste ; « as tu accès à mon ordinateur? » : ce qu\'il lit et ne lit pas ; une réunion avec une personne sans adresse le dit sur sa carte (aussi tapée en minuscules, après une adresse), et « Ouvrir » dit « Ouvert. », pas « Enregistré. » ; « ferme teams », « ajoute divine dans le formulaire » : ce qu\'il ne fait pas lui-même, et comment faire, le nom avec sa majuscule ; rien ne part vers l\'IA',
         { heure, acces: acces.slice(0, 160), carteDivine: carteDivine.slice(0, 300), ouvert, ferme, remplir, carteZoe: carteZoe.slice(0, 300) });
+    }
+
+    console.log('═══ L\'ESSAI DU 19/11/2026 : CE QUI N\'AVAIT PAS DE RÉPONSE');
+    {
+      /* le propriétaire, 19/11/2026, à l'essai du bureau, sans IA : « Hello » et « Bonjour » récitaient deux fois tout ce
+         qu'il sait faire ; « Peux tu trouver wonda? », « quels sont les dossiers que j'au sur mon bureau? », « ecris un truc
+         dedans », « ecris dans le notepad », « vas sur mon youtube cherche GTA 6 » : « Je ne sais pas encore faire cela ici » ;
+         « ouvre le bloc note » : l'aide récitait la liste des applications. Ses mots exacts ; rien ne part vers l'IA */
+      const avantIA = recus.length, bur = path.join(tmp, 'Bureau');
+      fs.mkdirSync(path.join(bur, 'Projets'), { recursive: true }); fs.mkdirSync(path.join(bur, 'Wonda'), { recursive: true });
+      fs.writeFileSync(path.join(bur, 'liste-courses.txt'), 'lait\n'); fs.writeFileSync(path.join(bur, 'Chrome.lnk'), 'x');
+      fs.writeFileSync(path.join(docs, 'wonda-notes.txt'), 'rendez-vous\n'); fs.writeFileSync(path.join(docs, 'appels-essai.txt'), 'appeler Wonda lundi\n');
+      await page.evaluate(() => { window.blue.nouvelle(); window.blue.etats.pinned = true; window.blue.ouvrir(); }); await attendre(300);
+      const salut = await dire('Hello');
+      let dossiers = await dire('quels sont les dossiers que j\'au sur mon bureau?'); const permettre = /Vous me le permettez/.test(dossiers);
+      if (permettre) { await confirmer(); dossiers = await lireFin(/Sur votre bureau/); }
+      const gestesD = await page.evaluate(() => [...[...document.querySelectorAll('#blueIle .blue-rep')].pop().querySelectorAll('.blue-go-l')].map(b => b.getAttribute('aria-label')));
+      const trouve = await dire('Peux tu trouver wonda?'), rien = await dire('trouve zorglub');
+      const google = await page.evaluate(() => [...[...document.querySelectorAll('#blueIle .blue-rep')].pop().querySelectorAll('.blue-go')].map(b => b.textContent));
+      const lance0 = await app.evaluate(() => (global.blueEtat.lances || []).length);
+      const bloc = await dire('ouvre le bloc note'); await confirmer();
+      const lancees = await app.evaluate((e, n) => (global.blueEtat.lances || []).slice(n), lance0);
+      const dedans = await dire('ecris un truc dedans');
+      const tacheD = await page.evaluate(() => ([...document.querySelectorAll('#blueIle .blue-log > div:last-child .blue-carte .blue-carte-t, #blueIle .blue-log > div:last-child .blue-carte label')].map(x => x.textContent).join(' | ')));
+      const annulerCarte = () => page.evaluate(() => { const b = [...document.querySelectorAll('#blueIle .blue-log > div:last-child .blue-carte button')].find(x => !x.hasAttribute('data-ok')); if (b) b.click(); });
+      /* la carte annulée dit « D'accord. » : on l'attend avant la phrase suivante */
+      const nAvant = await page.evaluate(() => document.querySelectorAll('#blueIle .blue-rep').length);
+      await annulerCarte(); await page.waitForFunction(n => document.querySelectorAll('#blueIle .blue-rep').length > n && !window.blue.ile.engine.parle, nAvant, { polling: 100, timeout: 6000 }).catch(() => {}); await attendre(400);
+      const notepad = await dire('ecris dans le notepad');
+      const tacheN = await page.evaluate(() => ([...document.querySelectorAll('#blueIle .blue-log > div:last-child .blue-carte label')].map(x => x.textContent).join(' | ')));
+      const nAvant2 = await page.evaluate(() => document.querySelectorAll('#blueIle .blue-rep').length);
+      await annulerCarte(); await page.waitForFunction(n => document.querySelectorAll('#blueIle .blue-rep').length > n && !window.blue.ile.engine.parle, nAvant2, { polling: 100, timeout: 6000 }).catch(() => {}); await attendre(400);
+      const sys0 = await app.evaluate(() => global.blueEtat.navigateur.systeme.length);
+      const youtube = await dire('vas sur mon youtube cherche GTA 6');
+      const ouverts = await app.evaluate((e, n) => global.blueEtat.navigateur.systeme.slice(n), sys0);
+      const inconnue = await dire('ouvre wonda');
+      chk(/^Bonjour ! Que puis-je faire pour vous \?/.test(salut) && salut.length < 260
+        && /^Sur votre bureau, \d+ dossiers et \d+ fichiers :\n• le dossier « /.test(dossiers) && /\n• le dossier « Projets »\n(?:[^\n]*\n)*?• le dossier « Wonda »\n/.test(dossiers) && /\n• Chrome \(un raccourci\)\n/.test(dossiers) && /\n• liste-courses\.txt(?:\n|$)/.test(dossiers)
+        && dossiers.lastIndexOf('• le dossier') < dossiers.indexOf('• Chrome') && gestesD.includes('Ouvrir : liste-courses.txt') && !gestesD.some(g => /Chrome|\.lnk|\.exe/.test(g))
+        && /^J'ai trouvé « wonda » :\n/.test(trouve) && /le dossier « Wonda », dans Bureau/.test(trouve) && /wonda-notes\.txt, dans Documents/.test(trouve) && /appels-essai\.txt, ligne 1 : « appeler Wonda lundi »/.test(trouve)
+        && /^Je ne trouve « zorglub » ni dans le nom de vos fichiers et dossiers/.test(rien) && google.some(g => /^Chercher sur Google/.test(g))
+        && /J'ouvre cette application/.test(bloc) && lancees.join() === 'Bloc-notes'
+        && /Je prends la main sur votre écran pour cette tâche/.test(dedans) && /ecris un truc dans Bloc-notes/.test(tacheD)
+        && /Je prends la main sur votre écran pour cette tâche/.test(notepad) && /ecris dans le notepad/.test(tacheN)
+        && /^J'ouvre YouTube sur « GTA 6 »/.test(youtube) && ouverts.join() === 'https://www.youtube.com/results?search_query=GTA%206'
+        && /^Je ne trouve pas « Wonda » parmi ce que je peux ouvrir\. Les applications permises : Calculatrice, Word, Bloc-notes\./.test(inconnue)
+        && recus.length === avantIA,
+        'ses mots exacts : « Hello », un salut court ; « quels sont les dossiers que j\'au sur mon bureau? », ses dossiers puis ses fichiers (« Ouvrir » au bout d\'un document, jamais d\'un raccourci), après la carte qui permet le bureau ; « trouve wonda », le nom des fichiers et dossiers, leur contenu ; rien de trouvé, il le dit, avec « Chercher sur Google » ; « ouvre le bloc note » au singulier ouvre Bloc-notes ; « ecris un truc dedans », puis « ecris dans le notepad » : la carte du pilotage, sur cette application ; « vas sur mon youtube cherche GTA 6 » : la recherche de YouTube ; « ouvre wonda » : ce qu\'il peut ouvrir ; rien ne part vers l\'IA',
+        { salut, permettre, dossiers, gestesD, trouve, rien, google, bloc, lancees, dedans: dedans.slice(0, 80), tacheD, notepad: notepad.slice(0, 80), tacheN, youtube, ouverts, inconnue, envois: recus.length - avantIA });
+      ['Projets', 'Wonda'].forEach(d => { try { fs.rmSync(path.join(bur, d), { recursive: true, force: true }); } catch (e) { } });
+      ['liste-courses.txt', 'Chrome.lnk'].forEach(n => { try { fs.unlinkSync(path.join(bur, n)); } catch (e) { } });
+      ['wonda-notes.txt', 'appels-essai.txt'].forEach(n => { try { fs.unlinkSync(path.join(docs, n)); } catch (e) { } });
+      /* le bureau permis par sa carte ne l'est plus pour la suite */
+      reglage();
     }
 
     console.log('═══ BLUE DANS LE NAVIGATEUR (L\'EXTENSION, UN VRAI CHROMIUM)');

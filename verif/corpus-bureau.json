@@ -1020,6 +1020,76 @@
       "rapport",
       "Fais un rapport Word de notes.md",
       "outil:documents"
+    ],
+    [
+      "applications",
+      "ouvre le bloc note",
+      "outil:applications"
+    ],
+    [
+      "applications",
+      "Ouvre le bloc-notes",
+      "outil:applications"
+    ],
+    [
+      "navigateur",
+      "vas sur mon youtube cherche GTA 6",
+      "outil:navigateur"
+    ],
+    [
+      "navigateur",
+      "Va sur YouTube",
+      "outil:navigateur"
+    ],
+    [
+      "navigateur",
+      "cherche la météo de Lomé sur Google",
+      "outil:navigateur"
+    ],
+    [
+      "fichiers",
+      "quels sont les dossiers que j'au sur mon bureau?",
+      "outil:contenu"
+    ],
+    [
+      "fichiers",
+      "Qu'y a-t-il dans Archives ?",
+      "outil:contenu"
+    ],
+    [
+      "fichiers",
+      "que contient le dossier Scans",
+      "outil:contenu"
+    ],
+    [
+      "fichiers",
+      "Peux tu trouver wonda?",
+      "outil:trouver"
+    ],
+    [
+      "fichiers",
+      "où est le dossier Archives ?",
+      "outil:trouver"
+    ],
+    [
+      "pilotage",
+      "ecris dans le notepad",
+      "outil:piloter"
+    ],
+    [
+      "pilotage",
+      "Écris bonjour dans Word",
+      "outil:piloter"
+    ],
+    [
+      "limites",
+      "ecris un truc dedans",
+      "outil:limites"
+    ],
+    [
+      "limites",
+      "ouvre wonda",
+      "outil:limites"
     ]
   ]
 }

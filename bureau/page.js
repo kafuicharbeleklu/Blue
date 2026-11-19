@@ -603,12 +603,16 @@
      la page ne lui envoie que leur numéro et leur nom. « Quelles applications peux-tu ouvrir ? » les dit. */
   const APPS = cfg.applications || [];
   const VERBE_OUVRIR = /^ (ouvre|ouvrir|ouvres|lance|lancer|lances|demarre|demarrer) /;
-  /* l'application nommée : par son nom ou un de ses mots, la plus longue d'abord (« LibreOffice Calc » avant « Calc ») */
+  /* l'application nommée : par son nom ou un de ses mots, la plus longue d'abord (« LibreOffice Calc » avant « Calc ») ; au
+     singulier comme au pluriel (`sansS`) : « le bloc note » est « Bloc-notes » (l'essai du propriétaire, 19/11/2026 : « ouvre
+     le bloc note » allait à l'aide, qui récitait la liste des applications) */
   function appDans(P) {
-    let n = null, lg = 0;
-    APPS.forEach((a, i) => [a.nom].concat(String(a.mots || '').split(/\s+/)).filter(Boolean).forEach(x => { const k = plat(x).trim(); if (k && P.includes(' ' + k + ' ') && k.length > lg) { n = i; lg = k.length; } }));
+    let n = null, lg = 0; const Ps = sansS(P);
+    APPS.forEach((a, i) => [a.nom].concat(String(a.mots || '').split(/\s+/)).filter(Boolean).forEach(x => { const k = sansS(x).trim(); if (k && Ps.includes(' ' + k + ' ') && k.length > lg) { n = i; lg = k.length; } }));
     return n;
   }
+  /* la dernière application ouverte par lui (quinze minutes) : « écris un truc dedans » la vise */
+  let DERNIERE_APP = null;
   const lesApps = () => APPS.map(a => a.nom).join(', ');
   function carteApp(ctx, i) {
     const a = APPS[i];
@@ -617,7 +621,7 @@
       items: [{ id: 'a', titre: a.nom, detail: 'Une application de votre ordinateur, permise dans vos réglages.', coche: true }],
       appliquer: async (ids, c2) => {
         c2.agir('ouvre ' + a.nom + '…');
-        try { await B.applications.lancer(i, a.nom); c2.repondre('C\'est fait : ' + a.nom + ' s\'ouvre.', { ton: 'fait' }); } catch (e) { echec(c2, e); }
+        try { await B.applications.lancer(i, a.nom); DERNIERE_APP = { nom: a.nom, t: Date.now() }; c2.repondre('C\'est fait : ' + a.nom + ' s\'ouvre.', { ton: 'fait' }); } catch (e) { echec(c2, e); }
         setTimeout(() => c2.agir(''), 1200);
       }
     });
@@ -862,6 +866,66 @@
           let x; try { x = await B.dossierBureau.permettre(); } catch (e) { return echec(c2, e, true); }
           cfg.racines.splice(0, cfg.racines.length, ...x.racines); cfg.bureau = x.bureau;
           return rangerDossier(c2, x.bureau);
+        }
+      });
+    }
+  };
+
+  /* ---- ce que contient un dossier (l'essai du propriétaire, 19/11/2026 : « quels sont les dossiers que j'au sur mon
+     bureau? » n'avait pas de réponse) ----
+     « quels dossiers ai-je sur mon bureau ? », « qu'y a-t-il dans Documents ? », « que contient le dossier Archives ? »,
+     « liste les fichiers de Factures » : ses dossiers puis ses fichiers, un par ligne, « Ouvrir » au bout d'un fichier
+     (jamais d'un programme ni d'un raccourci) ; lu sur le poste, rien ne part (privé). Le bureau pas encore permis : la
+     carte de « range mon bureau » d'abord. */
+  const CONTENU_Q = /^ (?:quel|quels|quelle|quelles|liste|lister|listes|montre|montre moi|affiche|affiche moi|donne moi|dis moi|qu est ce qu il y a|qu y a t il|y a t il|il y a quoi|qu est ce que contient|que contient|qu ai je|qu est ce que j ai|est ce que j ai|ai je|j ai quoi|le contenu|contenu) /;
+  const CONTENU_MOTS = / (?:dossier|dossiers|repertoire|repertoires|fichier|fichiers|document|documents|contenu|contient|il y a|y a t il|qu ai je|que j ai|j ai quoi|qu est ce que j ai) /;
+  const CONTENU_LIEU = / (?:sur|dans|de|du|en|contient|contenu de|contenu du) (?:mon |ma |mes |le |la |les |l )?(?:dossier |repertoire )?([a-z0-9][a-z0-9 ]*?) $/;
+  const PROGRAMME = /\.(?:exe|com|bat|cmd|msi|lnk|url|app|desktop|appimage|sh|ps1|vbs|scr|jar)$/i;
+  /* les dossiers permis tels que les réglages les disent maintenant (ils ont pu changer depuis le démarrage) */
+  async function relireRacines() { try { const c = await B.config(); cfg.racines.splice(0, cfg.racines.length, ...c.racines); cfg.bureau = c.bureau; } catch (e) { } }
+  async function lieuDit(P) {
+    await relireRacines();
+    const m = CONTENU_LIEU.exec(P.replace(/ (?:actuellement|en ce moment|maintenant|aujourd hui|stp|s il te plait|s il vous plait)(?= $)/g, '')); if (!m) return null;
+    const dit = m[1].trim();
+    if (/^(?:bureau|desktop|bureau windows)$/.test(dit)) return { bureau: true, r: cfg.bureau >= 0 ? cfg.bureau : -1, p: '', dit: 'votre bureau', sur: 'Sur votre bureau' };
+    const ri = cfg.racines.findIndex(r => plat(r.nom).trim() === dit);
+    if (ri >= 0) return { r: ri, p: '', dit: '« ' + cfg.racines[ri].nom + ' »', sur: 'Dans « ' + cfg.racines[ri].nom + ' »' };
+    let d = null; try { d = await dossierNomme(dit); } catch (e) { }
+    return d ? { r: d.r, p: d.p, dit: '« ' + d.nom + ' »', sur: 'Dans « ' + d.nom + ' »' } : null;
+  }
+  async function direContenu(ctx, l) {
+    let ds = [], fs = [];
+    try { ds = (await B.fichiers.dossiers()).filter(d => d.r === l.r && d.p.split('/').slice(0, -1).join('/') === l.p).sort((a, b) => a.nom.localeCompare(b.nom, 'fr')); fs = (await B.fichiers.dans({ r: l.r, p: l.p })).filter(f => !/^(?:desktop\.ini|thumbs\.db|\.ds_store)$/i.test(f.nom)); }
+    catch (e) { return echec(ctx, e); }
+    if (!ds.length && !fs.length) return ctx.repondre(l.sur + ', je ne vois ni dossier ni fichier.', { prive: true, ton: 'neutre' });
+    const MAX = 15, lignes = [], gestes = [];
+    const dsv = ds.slice(0, MAX), fsv = fs.slice(0, MAX);
+    dsv.forEach(d => lignes.push('le dossier « ' + d.nom + ' »'));
+    fsv.forEach(f => { lignes.push(PROGRAMME.test(f.nom) ? f.nom.replace(/\.(?:lnk|url)$/i, '') + (/\.(?:lnk|url)$/i.test(f.nom) ? ' (un raccourci)' : ' (un programme)') : f.nom); });
+    const compte = [ds.length ? nb(ds.length, 'dossier', 'dossiers') : '', fs.length ? nb(fs.length, 'fichier', 'fichiers') : ''].filter(Boolean).join(' et ');
+    const reste = (ds.length > MAX ? ds.length - MAX : 0) + (fs.length > MAX ? fs.length - MAX : 0);
+    const ouvrables = fsv.map((f, i) => [f, dsv.length + i]).filter(([f]) => !PROGRAMME.test(f.nom));
+    if (lignes.length > 1) ouvrables.forEach(([f, i]) => gestes.push(surLigne(['Ouvrir', lien(f.id)], i + 1)));
+    else if (ouvrables.length) gestes.push(['Ouvrir ' + ouvrables[0][0].nom, lien(ouvrables[0][0].id)]);
+    return ctx.repondre(enLignes(l.sur + ', ' + compte, lignes.map(uneLigne), reste ? 'Et ' + nb(reste, 'autre', 'autres') + '.' : ''), { prive: true, ton: 'neutre', gestes: gestes });
+  }
+  const contenuOutil = {
+    nom: 'contenu',
+    aide: { titre: 'dire ce que contient un dossier permis, ou votre bureau', exemples: ['Qu\'y a-t-il sur mon bureau ?'] },
+    async essayer(t, ctx) {
+      const P = plat(t);
+      if (!CONTENU_Q.test(P) || !CONTENU_MOTS.test(P) || nomDans(t)) return false;
+      const l = await lieuDit(P); if (!l) return false;
+      ctx.prive();
+      if (l.r >= 0) return direContenu(ctx, l);
+      /* le bureau n'est pas encore un dossier permis : la même carte que pour le ranger, puis ce qu'il contient */
+      return ctx.carte({
+        texte: 'Je n\'ai pas encore accès à votre bureau. Vous me le permettez ? J\'y lirai vos fichiers ; je n\'y change rien sans votre accord.', ok: 'Permettre', resume: 'Dossier Bureau permis',
+        items: [{ id: 'b', titre: 'Le dossier Bureau', detail: 'Il s\'ajoute aux dossiers permis de vos réglages.', coche: true }],
+        appliquer: async (ids, c2) => {
+          let x; try { x = await B.dossierBureau.permettre(); } catch (e) { return echec(c2, e, true); }
+          cfg.racines.splice(0, cfg.racines.length, ...x.racines); cfg.bureau = x.bureau;
+          return direContenu(c2, Object.assign({}, l, { r: x.bureau }));
         }
       });
     }
@@ -1678,6 +1742,23 @@
   const NAV_CHAMP2 = /^\s*(?:remplis|complète|complete)\s+(?:le\s+champ\s+|la\s+case\s+|la\s+zone\s+)(?:«\s*)?(.+?)(?:\s*»)?\s+(?:avec|par)\s+(.+?)\s*[.!]*$/i;
   const NAV_CLIQUER = /^\s*(?:clique|cliquer|appuie|appuyer|presse|appuie)\s+(?:sur|dans)\s+(?:le\s+bouton\s+|le\s+lien\s+|le\s+bouton\s+de\s+)?(?:«\s*|")?(.+?)(?:\s*»|")?\s*[.!]*$/i;
   const NAV_ALLER = /^\s*(?:va|vas|aller|allez|ouvre|ouvrir|navigue|affiche)\s+(?:sur|vers|à|a)?\s*(?:le\s+site\s+(?:de\s+|d['’])?|la\s+page\s+)?((?:https?:\/\/)?[\w-]+(?:\.[\w-]+)+(?::\d{2,5})?(?:\/\S*)?)(?:\s+(?:dans|sur)\s+(?:le|mon)\s+navigateur)?(?:\s+dans\s+un\s+nouvel\s+onglet)?\s*[.!?]*$/i;
+  /* les sites qu'il connaît par leur nom, et l'adresse de leur recherche */
+  const SITES = [
+    { nom: 'YouTube', mots: 'you\\s?tube', url: 'https://www.youtube.com/', cherche: q => 'https://www.youtube.com/results?search_query=' + encodeURIComponent(q) },
+    { nom: 'Google Maps', mots: 'google\\s+maps?|maps', url: 'https://www.google.com/maps', cherche: q => 'https://www.google.com/maps/search/?api=1&query=' + encodeURIComponent(q) },
+    { nom: 'Google', mots: 'google', url: 'https://www.google.com/', cherche: q => 'https://www.google.com/search?q=' + encodeURIComponent(q) },
+    { nom: 'Wikipédia', mots: 'wikip[ée]dia|wiki', url: 'https://fr.wikipedia.org/', cherche: q => 'https://fr.wikipedia.org/w/index.php?search=' + encodeURIComponent(q) }
+  ];
+  const SITE_MOTS = SITES.map(x => x.mots).join('|');
+  const SITE_ALLER = new RegExp('^\\s*(?:va|vas|aller|allez|ouvre|ouvrir|ouvrez|lance|lancer|affiche)\\s+(?:sur\\s+|vers\\s+|à\\s+|a\\s+)?(?:mon\\s+|ma\\s+|le\\s+site\\s+(?:de\\s+)?|la\\s+page\\s+(?:de\\s+)?)?(' + SITE_MOTS + ')(?:\\s*(?:,|et|puis|pour)?\\s*(?:y\\s+)?(?:cherche|cherches|chercher|recherche|rechercher|trouve|trouver|tape|taper|regarde|regarder|mets|mettre)(?:[\\s-]+moi)?\\s+(.+?))?\\s*[.!?]*$', 'iu');
+  const SITE_CHERCHER = new RegExp('^\\s*(?:cherche|cherches|chercher|recherche|rechercher|trouve|tape|regarde)(?:[\\s-]+moi)?\\s+(.+?)\\s+(?:sur|dans)\\s+(?:mon\\s+|ma\\s+|le\\s+site\\s+(?:de\\s+)?)?(' + SITE_MOTS + ')\\s*[.!?]*$', 'iu');
+  function siteDit(t) {
+    let m = SITE_ALLER.exec(t), nom, q = '';
+    if (m) { nom = m[1]; q = m[2] || ''; } else if ((m = SITE_CHERCHER.exec(t))) { nom = m[2]; q = m[1]; } else return null;
+    const site = SITES.find(x => new RegExp('^(?:' + x.mots + ')$', 'iu').test(nom.trim())); if (!site) return null;
+    q = q.replace(/^[«"“]\s*|\s*[»"”]$/g, '').trim();
+    return q.length > 200 ? null : { site: site, q: q };
+  }
   const TLD = /\.(?:fr|com|org|net|io|eu|be|ch|ca|info|co|uk|de|it|es|pt|tg|bj|sn|ci|ma|tn|dz|cm|ga|cd|app|dev|gouv\.fr|ai|tv|me|xyz|biz)(?:$|\/)/i;
   /* une commande au navigateur ; sans navigateur relié, il le dit, et comment le relier */
   async function nav(ctx, quoi, args) {
@@ -1737,6 +1818,16 @@
           appliquer: async (ids, c2) => { try { await B.navigateur.oublier(); c2.repondre('C\'est fait : votre navigateur n\'est plus relié.', { prive: true, ton: 'fait' }); } catch (e) { echec(c2, e); } } });
       }
       if (NAV_ETAT.test(P)) { ctx.prive(); let e = {}; try { e = await B.navigateur.etat(); } catch (x) { } return ctx.repondre(e.relie ? 'Oui : votre navigateur est relié.' : e.appaire ? 'Il a été relié, mais il ne répond pas en ce moment : ouvrez-le, l\'extension se relie seule.' : 'Non. Installez l\'extension « Blue pour le navigateur », puis dites « relie mon navigateur ».', { prive: true, ton: 'neutre' }); }
+      /* un site connu, et ce qu'on y cherche : « va sur YouTube », « vas sur mon youtube cherche GTA 6 », « cherche la météo
+         sur Google » (l'essai du propriétaire, 19/11/2026) ; la recherche part vers ce site, puisque la personne l'y envoie */
+      {
+        const s = siteDit(t);
+        if (s) {
+          ctx.prive(); const url = s.q ? s.site.cherche(s.q) : s.site.url;
+          let r; try { r = await B.navigateur.ouvrir(url, false); } catch (e) { return echec(ctx, e); }
+          return ctx.repondre('J\'ouvre ' + s.site.nom + (s.q ? ' sur « ' + s.q + ' »' : '') + (r && r.par === 'systeme' ? ' (votre navigateur n\'est pas relié : je l\'ouvre par le système).' : '.'), { prive: true, ton: 'neutre', attente: 60 });
+        }
+      }
       /* ses coordonnées : « mes coordonnées : prénom Awa, nom Koffi », « retiens que mon téléphone est 06… » ; « mes coordonnées » */
       {
         const m = /^\s*(?:mes\s+coordonn[ée]es|mon\s+profil)\s*:\s*([\s\S]+)$/i.exec(t), r = /^\s*(?:retiens|retenez|note|notez|sache)\s+que\s+(?:mon|ma)\s+([\p{L} ]+?)\s+(?:est|c['’]est)\s+(.+?)\s*[.!]*$/iu.exec(t);
@@ -2504,6 +2595,9 @@
      reste sur le poste (privée). */
   const APPLIS_CONNUES = ['excel', 'word', 'powerpoint', 'outlook', 'paint', 'chrome', 'edge', 'firefox', 'safari', 'navigateur', 'explorateur', 'bloc notes', 'calculatrice', 'teams', 'notes', 'textedit', 'finder', 'libreoffice', 'writer', 'calc', 'gimp', 'thunderbird', 'vlc', 'spotify', 'acrobat', 'onenote'];
   const ACTION_ECRAN = / (fais|fait|faire|mets|mettre|ecris|ecrire|tape|taper|cree|creer|ajoute|ajouter|remplis|remplir|clique|cliquer|calcule|calculer|trie|trier|copie|copier|colle|coller|enregistre|enregistrer|insere|inserer|souligne|surligne|selectionne|selectionner|change|changer|modifie|modifier|renomme|cherche|chercher|imprime|exporte|exporter|dessine|dessiner|ecrit|redige|rediger|envoie|envoyer|reponds|repondre|supprime|range|deplace|ferme|fermer|applique|colorie|mettre en forme|met en forme|somme|graphique|tableau) /;
+  const ACTION_ECRAN_DEBUT = new RegExp('^' + ACTION_ECRAN.source);
+  const DEDANS = / (?:la dedans|dedans|dans cette application|dans cette appli|dans cette fenetre|dans l application|dans ce logiciel|dans ce programme) /;
+  const DEDANS_TEXTE = /\s*(?:l[àa][\s-]dedans|dedans|dans cette (?:application|appli|fen[êe]tre)|dans l['’]application|dans ce (?:logiciel|programme))/i;
   const PREFIXE_ECRAN = /^\s*(?:pilote(?:r)?(?: l'écran| l'ecran)?|prends? la main(?: sur l'écran| sur l'ecran)?(?: (?:pour|et))?|prends? le contrôle(?: de l'écran)?(?: (?:pour|et))?|fais[- ]le (?:pour moi|à ma place|a ma place)|à ma place|a ma place|sur l'écran|sur l'ecran)\s*[,:]?\s*/i;
   function tacheEcran(t, P) {
     const m = PREFIXE_ECRAN.exec(t);
@@ -2511,6 +2605,16 @@
     /* « dans Excel, … », « avec Paint, dessine… » : une application nommée, et quelque chose à y faire */
     const noms = APPLIS_CONNUES.concat(APPS.map(a => plat(a.nom).trim()), ...APPS.map(a => String(a.mots || '').split(/\s+/).filter(Boolean).map(x => plat(x).trim())));
     if (/^ (dans|sur|avec|utilise|en utilisant|depuis) /.test(P) && noms.some(n => n && P.includes(' ' + n + ' ')) && ACTION_ECRAN.test(P)) return t.trim();
+    /* « écris dans le notepad », « tape bonjour dans Word » : le verbe d'abord, puis l'application (l'essai du propriétaire,
+       19/11/2026) ; jamais avec un fichier nommé, l'affaire des fichiers */
+    if (ACTION_ECRAN_DEBUT.test(P) && !fichiersDits(t).length) {
+      /* l'application au singulier comme au pluriel (« le bloc note ») ; la préposition telle qu'écrite (`sansS` ferait de
+         « dans » « dan ») */
+      const appS = n => sansS(n).trim().split(' ').map(w => w + 's?').join(' ');
+      if (noms.some(n => n && new RegExp(' (?:dans|sur|avec) (?:le |la |l |mon |ma |les |mes |une |un )?' + appS(n) + ' ').test(P))) return t.trim();
+      /* « écris un truc dedans » : l'application qu'il vient d'ouvrir */
+      if (DEDANS.test(P) && DERNIERE_APP && Date.now() - DERNIERE_APP.t < 15 * 60000) return t.replace(DEDANS_TEXTE, ' dans ' + DERNIERE_APP.nom).replace(/\s+/g, ' ').trim();
+    }
     return '';
   }
   let PILOTE = null;
@@ -2618,10 +2722,60 @@
      tous les outils qui agissent ; rien ne part */
   const FERMER_APP = new RegExp('^ ' + POLI + '(?:ferme|fermer|fermez|quitte|quitter|quittez) (?:l application |le logiciel |la fenetre (?:de |d )?)?(.+?) $');
   const REMPLIR = new RegExp('^ ' + POLI + '(?:ajoute|ajouter|ajoutez|mets|mettre|mettez|invite|inviter|invitez|rajoute|rajoutez) (.+?) (?:dans|a|au|sur) (?:le formulaire|formulaire|la reunion|reunion|l invitation|invitation|teams|le rendez vous|la visio)\\b');
+  /* ---- trouver une chose nommée (l'essai du propriétaire, 19/11/2026 : « Peux tu trouver wonda? ») ----
+     « trouve wonda », « où est le dossier Factures ? », « retrouve le fichier budget » : le nom des fichiers et des dossiers
+     permis, leur contenu, et ses contacts ; un par ligne, « Ouvrir » au bout d'un fichier. Rien de trouvé, il le dit, et
+     « Chercher sur Google » est un geste. Lu sur le poste, rien ne part (privé). Pas une demande vague (« trouve-moi un
+     restaurant ») : celle-là suit son chemin. */
+  const TROUVER = /^\s*(?:(?:est-ce que\s+|est ce que\s+)?(?:tu\s+peux|peux[\s-]tu|pourrais[\s-]tu|pouvez[\s-]vous|pourriez[\s-]vous)\s+)?(?:trouve|trouver|trouves|retrouve|retrouver|cherche|chercher|recherche|rechercher|localise)(?:[\s-]+moi)?\s+(.+?)\s*[?.!]*$|^\s*(?:où|ou)\s+(?:est|sont|se trouve|se trouvent|j['’]ai mis|ai-je mis|j['’]ai rangé|ai-je rangé|j['’]ai rangé)\s+(.+?)\s*[?.!]*$/i;
+  function chosesDites(t) {
+    const m = TROUVER.exec(t); if (!m) return '';
+    let x = (m[1] || m[2] || '').replace(/^[«"“]\s*|\s*[»"”]$/g, '').trim();
+    if (/^(?:un|une|des|du|de la|de l['’]|d['’]|quelque|quelqu|comment|pourquoi|quand|combien|qui|quoi|ce que|ce qui|les doublons|mes doublons|un créneau|une date)\b/i.test(x)) return '';
+    x = x.replace(/^(?:le|la|les|l['’]|mon|ma|mes)\s*(?:(?:fichier|fichiers|dossier|dossiers|document|documents|répertoire|contact|contacts)\s+)?/i, '').replace(/^[«"“]\s*|\s*[»"”]$/g, '').trim();
+    if (x.length < 2 || x.length > 60 || x.split(/\s+/).length > 4 || / (?:sur|dans|parmi) /i.test(' ' + x + ' ')) return '';
+    return x;
+  }
+  const trouverOutil = {
+    nom: 'trouver',
+    aide: { titre: 'retrouver un fichier, un dossier ou un contact par son nom', exemples: ['Où est le dossier '] },
+    async essayer(t, ctx) {
+      const x = chosesDites(t); if (!x) return false;
+      ctx.prive(); ctx.agir('cherche « ' + x + ' »…'); await relireRacines();
+      const n = plat(x).trim(), lignes = [], gestes = [];
+      let fs = [], ds = [], dedans = [];
+      try { fs = await B.fichiers.chercher(x); } catch (e) { }
+      try { ds = (await B.fichiers.dossiers()).filter(d => plat(d.nom).includes(' ' + n) || plat(d.nom).trim() === n); } catch (e) { }
+      try { dedans = (await B.fichiers.fouiller(x)).filter(f => !fs.some(g => g.id.r === f.id.r && g.id.p === f.id.p)); } catch (e) { }
+      const cs = (await chargerContacts()).filter(c => plat(c.nom).includes(' ' + n) || plat(c.adresse).includes(n));
+      ctx.agir('');
+      const ou = (r, p) => (cfg.racines[r] ? cfg.racines[r].nom : '') + (p.includes('/') ? '/' + p.split('/').slice(0, -1).join('/') : '');
+      ds.slice(0, 5).forEach(d => lignes.push(['le dossier « ' + d.nom + ' », dans ' + ou(d.r, d.p)]));
+      fs.slice(0, 8).forEach(f => lignes.push([f.nom + ', dans ' + ou(f.id.r, f.id.p), PROGRAMME.test(f.nom) ? null : f]));
+      dedans.slice(0, 4).forEach(f => lignes.push([f.nom + ', ligne ' + f.ligne + ' : « ' + f.extrait + ' »', PROGRAMME.test(f.nom) ? null : f]));
+      cs.slice(0, 3).forEach(c => lignes.push(['votre contact ' + c.nom + ', ' + c.adresse]));
+      if (!lignes.length) return ctx.repondre('Je ne trouve « ' + x + ' » ni dans le nom de vos fichiers et dossiers (' + et(cfg.racines.map(r => r.nom)) + '), ni dans leur contenu, ni dans vos contacts.', { prive: true, ton: 'neutre', gestes: [['Chercher sur Google', null, null, 'Cherche ' + x + ' sur Google']] });
+      lignes.forEach(([l, f], i) => { if (f) gestes.push(lignes.length > 1 ? surLigne(['Ouvrir', lien(f.id)], i + 1) : ['Ouvrir ' + f.nom, lien(f.id)]); });
+      return ctx.repondre(enLignes('J\'ai trouvé « ' + x + ' »', lignes.map(([l]) => uneLigne(l))), { prive: true, ton: 'ok', gestes: gestes });
+    }
+  };
   const limitesOutil = {
     nom: 'limites', aide: false,
     async essayer(t, ctx) {
-      const q = plat(t), f = FERMER_APP.exec(q), a = !f && REMPLIR.exec(q); if (!f && !a) return false;
+      const q = plat(t), f = FERMER_APP.exec(q), a = !f && REMPLIR.exec(q);
+      /* « écris un truc dedans » sans application ouverte par lui : laquelle ? */
+      if (!f && !a && ACTION_ECRAN_DEBUT.test(q) && DEDANS.test(q)) {
+        ctx.prive();
+        return ctx.repondre('Dans quelle application ? Dites-la, par exemple : « écris bonjour dans le Bloc-notes ». J\'y travaille en prenant la main sur votre écran, après votre accord.', { prive: true, ton: 'question' });
+      }
+      /* « ouvre wonda » : rien de ce qu'il peut ouvrir ne porte ce nom ; il dit ce qu'il peut ouvrir */
+      const o = !f && !a && /^ (?:ouvre|ouvrir|ouvres|lance|lancer|lances|demarre|demarrer)(?: moi)? (?:l application |le logiciel |le programme |le site |la page |mon |ma |le |la |l )?([a-z0-9][a-z0-9 ]{0,40}) $/.exec(q);
+      if (o && !nomDans(t) && !/^(?:dossier|fichier|document|repertoire) |^(?:le|la|les|l|moi|ca|tout|ceci|cela|celui ci|celle ci|ce fichier|cette page)$/.test(o[1])) {
+        ctx.prive();
+        const nom = majuscule((/(?:ouvre|ouvrir|ouvres|lance|lancer|lances|démarre|demarre|démarrer|demarrer)(?:[\s-]+moi)?\s+(?:l'application\s+|le logiciel\s+|le programme\s+|le site\s+|la page\s+|mon\s+|ma\s+|le\s+|la\s+|l')?(.+?)\s*[.!?]*$/i.exec(t) || [])[1] || o[1]);
+        return ctx.repondre('Je ne trouve pas « ' + nom + ' » parmi ce que je peux ouvrir.' + (APPS.length ? ' Les applications permises : ' + lesApps() + '.' : '') + (DEST.length ? ' Vos sites et raccourcis : ' + et(DEST.map(d => d.libelle)) + '.' : '') + ' On en ajoute dans les réglages (« applications », « destinations »).', { prive: true, ton: 'neutre' });
+      }
+      if (!f && !a) return false;
       ctx.prive();
       let pilote = false; try { const e = await B.pilote.etat(); pilote = !!(e && e.cle && e.permise); } catch (x) { }
       if (f) {
@@ -2880,7 +3034,8 @@
     suggestions: [['Mes fichiers', 1], ['Me rappeler quelque chose', 0, 'Rappelle-moi dans 10 minutes de '], ['Créer un fichier', 0, 'Crée un fichier notes.txt avec ']],
     textes: {
       modele: 'Blue · bureau',
-      salut: 'Bonjour ! Je suis Blue. J\'ouvre vos applications et vos sites, je lis, crée et modifie vos fichiers de ' + dossier + ' (toujours après votre accord), et je vous rappelle ce que vous voulez : « rappelle-moi à 15h d\'appeler Paul ». Je lis aussi votre agenda (« qu\'est-ce que j\'ai demain ? ») et je prépare vos réunions Teams et vos rendez-vous.',
+      /* court (l'essai du propriétaire, 19/11/2026 : deux « bonjour » récitaient deux fois tout ce qu'il sait faire) */
+      salut: 'Bonjour ! Que puis-je faire pour vous ? Par exemple : « qu\'est-ce que j\'ai demain ? », « range mon bureau » ou « rappelle-moi à 15h d\'appeler Paul ». « Que sais-tu faire ? » vous dit le reste.',
       deposerSous: 'Je vous dis ce qu\'il contient, puis je l\'ouvre si vous voulez.',
       /* « que sais-tu faire ? » : les destinations de blue.json ne sont pas des écrans */
       savoirEcrans: 'ouvrir vos sites et raccourcis ({ecrans})',
@@ -2907,7 +3062,7 @@
       vocabulaire: []
     }),
     /* avant le presse-papiers : « fais un Word de ce que j'ai copié », « le compte rendu avec ce que j'ai copié » sont des demandes de document */
-    outils: [enchainerOutil, connecteursOutil, tachesOutil, disposOutil, fouille, reglagesOutil, rapportOutil, vuesLocalesOutil, vueOutil, navigateurOutil, reunionModeOutil, routineOutil, journeeOutil, suiviOutil, reunionOutil, documentsOutil, courrielOutil, depotOutil, microsoftOutil, tableurOutil, carnetOutil, contactsOutil, relanceOutil, renommerOutil, doublonsOutil, captureOutil, pdfOutil, modelesOutil, presse, fichiers, ranger, rappel, concentration, ouvrir, applications, agenda, piloterOutil, limitesOutil].concat(outilsFichiers),
+    outils: [enchainerOutil, connecteursOutil, tachesOutil, disposOutil, fouille, reglagesOutil, rapportOutil, vuesLocalesOutil, vueOutil, navigateurOutil, reunionModeOutil, routineOutil, journeeOutil, suiviOutil, reunionOutil, documentsOutil, courrielOutil, depotOutil, microsoftOutil, tableurOutil, carnetOutil, contactsOutil, relanceOutil, renommerOutil, doublonsOutil, captureOutil, pdfOutil, modelesOutil, presse, contenuOutil, fichiers, ranger, rappel, concentration, ouvrir, applications, agenda, piloterOutil, trouverOutil, limitesOutil].concat(outilsFichiers),
     /* les noms de fichiers et les dossiers des racines partent masqués : FICHIER_1, DOSSIER_1 (vrai : « racine:chemin ») */
     pseudonymes: async t => {
       const l = []; let m; const re = new RegExp(NOM.source, 'gu'), sc = sansCourriel(t); while ((m = re.exec(sc))) l.push({ valeur: m[1] || m[2] || m[3], type: 'fichier' });

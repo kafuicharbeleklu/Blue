@@ -31,7 +31,7 @@ const { phrases } = require('./corpus-bureau.json');
   fs.writeFileSync(path.join(docs, 'Scans', 'scan1.txt'), 'scan\n');
   fs.writeFileSync(path.join(donnees, 'blue.json'), JSON.stringify({
     destinations: [{ libelle: 'Messagerie', cible: 'https://messagerie.exemple', mots: 'messagerie courriel mail' }],
-    applications: [{ nom: 'Calculatrice', mots: 'calculatrice calculette', lancer: 'calc' }, { nom: 'Word', mots: 'word', lancer: 'winword' }, { nom: 'Excel', mots: 'excel tableur', lancer: 'excel' }],
+    applications: [{ nom: 'Calculatrice', mots: 'calculatrice calculette', lancer: 'calc' }, { nom: 'Word', mots: 'word', lancer: 'winword' }, { nom: 'Excel', mots: 'excel tableur', lancer: 'excel' }, { nom: 'Bloc-notes', mots: 'bloc-notes blocnotes notepad', lancer: 'notepad' }],
     microsoft: { client: '11111111-2222-4333-8444-555555555555', locataire: 'exemple.onmicrosoft.com' }
   }));
   const vides = {}; Object.keys(process.env).filter(k => /^AWS_|^ANTHROPIC_/.test(k)).forEach(k => { vides[k] = ''; });

@@ -188,6 +188,39 @@
   .blue-titre{margin-top:12px;color:var(--blue-texte-fort);font-size:15px;font-weight:600;line-height:22px;letter-spacing:-.01em}
   .blue-titre:first-child{margin-top:0}
   .blue-code{padding:1px 5px;border-radius:5px;background:rgba(148,170,255,.10);color:#E6ECF5;font-family:var(--blue-police-mono);font-size:.88em}
+  /* le Markdown d'une réponse, à la manière de Claude Code (19/11/2026) : trois niveaux de titres, des listes imbriquées
+     et des cases, la citation, le séparateur, l'italique, le barré, le texte d'un lien (jamais suivi), le bloc de code
+     (son langage et « Copier » dessinés ici) et le tableau, qui défilent de côté s'ils sont larges */
+  .blue-h1{margin-top:14px;font-size:18px;line-height:26px}
+  .blue-h2{margin-top:12px;font-size:16px;line-height:24px}
+  .blue-h3{font-size:15px;line-height:22px}
+  .blue-titre:first-child{margin-top:0}
+  .blue-li.blue-niv1{padding-left:2.8em}
+  .blue-li.blue-niv2{padding-left:4.2em}
+  .blue-li.blue-niv3{padding-left:5.6em}
+  .blue-tache .blue-puce{color:var(--blue-texte-discret);font-weight:400}
+  .blue-coche-faite{color:var(--blue-texte-discret)}
+  .blue-coche-faite .blue-puce{color:var(--blue-menthe)}
+  .blue-citation{margin:2px 0;padding:1px 0 1px 12px;border-left:3px solid rgba(148,170,255,.28);color:var(--blue-texte)}
+  .blue-hr{height:1px;margin:12px 0;background:var(--blue-filet)}
+  .blue-txt em{font-style:italic}
+  .blue-txt del{color:var(--blue-texte-discret)}
+  .blue-lien{color:var(--blue-ciel);text-decoration:underline;text-decoration-color:rgba(101,223,255,.4);text-underline-offset:3px}
+  .blue-bloc{position:relative;margin-top:8px;border:1px solid var(--blue-filet);border-radius:10px;background:#0B0F1A;overflow:hidden}
+  .blue-bloc[hidden]{display:none}
+  .blue-bloc::before{content:attr(data-l);display:block;height:30px;padding:0 12px;border-bottom:1px solid var(--blue-filet-doux);background:rgba(255,255,255,.02);font:500 11.5px/30px var(--blue-police-mono);color:#7D8AA2}
+  .blue-bloc pre{margin:0;padding:10px 12px;overflow-x:auto;font:12.5px/20px var(--blue-police-mono);color:#E6ECF5;white-space:pre;tab-size:2}
+  .blue-bloc-copier{position:absolute;top:3px;right:6px;height:24px;padding:0 8px;border:0;border-radius:6px;background:transparent;color:#7D8AA2;font-family:var(--blue-police);font-size:11.5px;font-weight:500;line-height:1;cursor:pointer}
+  .blue-bloc-copier::before{content:attr(data-l)}
+  .blue-bloc-copier:hover{background:var(--blue-survol);color:var(--blue-texte-fort)}
+  .blue-bloc-copier:focus-visible{outline:2px solid var(--blue-ciel);outline-offset:1px}
+  .blue-bloc-copier.rate{color:var(--blue-rouge-doux)}
+  .blue-tableau{margin-top:8px;overflow-x:auto;border:1px solid var(--blue-filet);border-radius:10px}
+  .blue-tableau table{width:100%;margin:0;border:0;border-collapse:collapse;border-radius:0;overflow:visible;background:transparent;font-size:13px;line-height:18px}
+  .blue-tableau th,.blue-tableau td{width:auto;padding:7px 12px;border:0;border-bottom:1px solid var(--blue-filet-doux);background:transparent;color:inherit;font-size:inherit;font-weight:400;text-align:left;vertical-align:top}
+  .blue-tableau th{background:rgba(255,255,255,.03);color:var(--blue-texte-fort);font-weight:600}
+  .blue-tableau tbody tr:last-child td{border-bottom:0}
+  .blue-tableau tr[hidden]{display:none}
   .blue-go{align-self:flex-start;height:32px;padding:0 12px;border:0;border-radius:var(--blue-rayon);background:transparent;box-shadow:inset 0 0 0 1px var(--blue-filet);color:#C9D3E3;font-family:inherit;font-size:var(--blue-t13);font-weight:500;line-height:1;cursor:pointer;transition:background var(--blue-d100),color var(--blue-d100)}
   .blue-go:hover{background:var(--blue-survol);color:var(--blue-texte-fort)}
   /* un geste au bout d'une ligne de liste : petit, discret, à la suite du texte */
@@ -313,7 +346,7 @@
   .blue-pas[data-etat="cours"]::before{width:13px;height:13px;margin:0 1px;border:2px solid rgba(101,223,255,.22);border-top-color:var(--blue-ciel);border-radius:50%;animation:blueTourne .8s linear infinite}
   .blue-pas[data-etat="cours"] .blue-pas-t{color:var(--blue-texte-fort)}
   .blue-pas-t{flex:none;max-width:60%;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
-  .blue-pas-x{flex:1 1 auto;min-width:0;overflow:hidden;text-overflow:ellipsis;white-space:nowrap;color:#7D8AA2;font-size:12.5px}
+  .blue-pas-x{flex:1 1 auto;min-width:0;overflow:hidden;text-overflow:ellipsis;white-space:nowrap;color:#7D8AA2;font-family:var(--blue-police-mono);font-size:12px}
   .blue-pas-x:empty{display:none}
   .blue-pas-d{flex:none;margin-left:auto;font:500 11.5px/1 var(--blue-police-mono);color:#7D8AA2}
   /* sous ses étapes, la réponse ne redit pas d'où elle vient */
