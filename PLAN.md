@@ -329,8 +329,9 @@ Le propriétaire a choisi (18/11/2026) : « Salesforce, Microsoft 365 (Outlook, 
 
 Une proposition en dix écrans sur un canevas de design (« Blue, la refonte premium »), en attente de la validation du propriétaire ; rien n'est encore changé dans `src/` ni `bureau/`.
 
-- [ ] L'île en encre (#0A0E18, un filet, la lumière de Blue sous lui) au lieu du bleu-vert sombre ; Blue en tête de l'île (56 px, son nom, son état), la conversation sur toute la largeur ; les mesures restent (600 × 450, 420 de large).
-- [ ] La provenance sous chaque réponse : « Sur cet ordinateur » (menthe) ou « Avec l'IA · N éléments masqués » (violet), qui s'ouvre sur ce qui est parti.
+- [ ] L'île en encre (#0A0E18, un filet, la lumière de Blue sous lui) au lieu du bleu-vert sombre ; Blue en tête de l'île (56 px et son nom ; un état écrit seulement quand il travaille, jamais de point vert ni de « Prêt » : le propriétaire, 19/11), la conversation sur toute la largeur ; les mesures restent (600 × 450, 420 de large).
+- [ ] Les icônes sans conteneur, nues dans leur couleur (le propriétaire, 19/11 : « je préfère les icônes sans conteneur »), dans les cartes, l'accueil, les commandes, le plan et les vues.
+- [ ] La provenance au-dessus de chaque réponse, une icône et un mot sans pastille : « Sur cet ordinateur » (menthe) ou « Avec l'IA · N éléments masqués » (violet), qui s'ouvre sur ce qui est parti.
 - [ ] La carte en trois temps : son titre et son compte (« Ranger 13 fichiers »), ses lignes groupées, Entrée et Échap ; l'avancée dans la carte ; « Rangé. » et « Annuler · 24 s » avec son anneau ; l'échec dit simplement, avec « Réessayer ».
 - [ ] Le champ : joindre un fichier, « / » pour les commandes (une liste filtrée, « Sur cet ordinateur » et « Avec l'IA »), l'envoi qui s'allume ; l'accueil d'une discussion vide (« Bonsoir. », quatre exemples tirés des `aide`, 1 à 4 au clavier, la promesse de confidentialité).
 - [ ] Les formes de l'île (lèvre et bande aux épaules douces, le signal, la bande au travail avec son avancée) et leurs mouvements (180, 420 et 160 ms ; un fondu seul en mouvement réduit).
