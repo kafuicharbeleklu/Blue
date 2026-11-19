@@ -1957,22 +1957,16 @@ const chk = (c, lb, d) => { if (c) { ok++; console.log('  ✔ ' + lb); } else { 
       try {
         await rf.goto(BASE + 'demo/', { waitUntil: 'load' });
         await rf.evaluate(() => { localStorage.clear(); window.blue.etats.pinned = true; window.blue.ouvrir(); });
-        /* un fil vide accueille : Blue en grand à gauche de son salut, les amorces, la promesse ; « / » ouvre les
-           commandes, filtrées en tapant, Entrée pose la phrase dans le champ, Échap ferme sans replier ; rien ne part */
+        /* un fil vide accueille : Blue en grand à gauche de son salut, les amorces, la promesse. Pas de commandes « / »
+           (le propriétaire, 19/11/2026 : « pas besoin des commandes / ») : ni liste au-dessus du champ, ni touche « / »
+           dans sa barre ; un « / » tapé reste dans le champ comme une lettre, rien ne part */
         await rf.waitForFunction(() => window.blue.ile.view === 'prompt' && window.blue.ile.mode === 'expanded', null, { polling: 50, timeout: 4000 }).catch(() => {});
         const accueil = await rf.evaluate(() => { const q = s => document.querySelector('#blueIle ' + s); return { salut: (q('.blue-salut b') || {}).textContent, amorces: document.querySelectorAll('#blueIle .blue-amorces button').length, promesse: (q('.blue-promesse') || {}).textContent, x: window.blue.ile.bx.target, neuf: q('[data-r="neuf"]').offsetParent === null }; });
-        await rf.click('#blueQ'); await rf.keyboard.type('/');
-        const ouverte = await rf.evaluate(() => [...document.querySelectorAll('#blueIle .blue-cmd-l')].map(b => b.textContent));
-        await rf.keyboard.type('dép'); await rf.keyboard.press('ArrowDown');
-        const filtree = await rf.evaluate(() => [...document.querySelectorAll('#blueIle .blue-cmd-l span')].map(b => b.textContent));
-        await rf.keyboard.press('Enter');
-        const pose = await rf.evaluate(() => ({ champ: document.getElementById('blueQ').value, fermee: document.querySelector('#blueIle .blue-cmd').hidden, reps: document.querySelectorAll('#blueIle .blue-rep').length }));
-        await rf.fill('#blueQ', ''); await rf.keyboard.type('/'); await rf.keyboard.press('Escape');
-        const echapCmd = await rf.evaluate(() => ({ champ: document.getElementById('blueQ').value, fermee: document.querySelector('#blueIle .blue-cmd').hidden, mode: window.blue.ile.mode }));
+        await rf.click('#blueQ'); await rf.keyboard.type('/dép'); await rf.keyboard.press('ArrowDown');
+        const sansCmd = await rf.evaluate(() => ({ champ: document.getElementById('blueQ').value, listes: document.querySelectorAll('#blueIle .blue-cmd, #blueIle [role="listbox"]').length, touche: [...document.querySelectorAll('#blueIle .blue-bar *')].filter(e => !e.children.length && e.textContent.trim() === '/').length, reps: document.querySelectorAll('#blueIle .blue-rep').length }));
         chk(/^Bon(jour|soir)\.$/.test(accueil.salut || '') && accueil.amorces === 3 && /reste sur cet ordinateur/.test(accueil.promesse || '') && accueil.x > 60 && accueil.neuf
-          && ouverte.length >= 4 && filtree.length >= 2 && filtree.length < ouverte.length && filtree.includes('Déplace PC-02 vers le bureau') && !filtree.some(t => /valeur/.test(t)) && pose.champ === filtree[1] && pose.fermee && pose.reps === 0 && partisRf.length === 0
-          && echapCmd.champ === '' && echapCmd.fermee && echapCmd.mode === 'expanded',
-          'un fil vide accueille (Blue en grand, un salut, les amorces, la promesse) ; « / » ouvre les commandes, filtrées en tapant, les flèches et Entrée posent la phrase dans le champ, Échap ferme sans replier l\'île, rien ne part', { accueil, ouverte, filtree, pose, echapCmd });
+          && sansCmd.champ === '/dép' && sansCmd.listes === 0 && sansCmd.touche === 0 && sansCmd.reps === 0 && partisRf.length === 0,
+          'un fil vide accueille (Blue en grand, un salut, les amorces, la promesse) ; pas de commandes « / » : ni liste, ni touche « / », le « / » tapé reste dans le champ, rien ne part', { accueil, sansCmd });
         await rf.fill('#blueQ', '');
         await rf.click('#blueQ'); const h0 = await rf.evaluate(() => document.getElementById('blueQ').offsetHeight);
         await rf.keyboard.type('Combien de matériels'); await rf.keyboard.press('Shift+Enter'); await rf.keyboard.type('à l\'atelier ?');

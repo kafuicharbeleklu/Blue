@@ -57,8 +57,6 @@
     modele: 'Aide',
     bonjour: 'Bonjour.', bonsoir: 'Bonsoir.', accueilQ: 'Que puis-je faire pour vous ?',
     promesse: 'Ce que je lis reste sur cet ordinateur.', promesseIA: 'Ce que je lis reste sur cet ordinateur. Vers l\'IA, adresses, numéros et clés partent masqués.',
-    commandes: 'Commandes', cmdNaviguer: 'naviguer', cmdChoisir: 'choisir', cmdFermer: 'fermer', cmdSavoir: 'Que sais-tu faire ?',
-    cmdVide: 'Aucune commande ne correspond. Effacez le « / » pour l\'envoyer telle quelle.',
     joindre: 'Joindre un fichier', reponseCarte: 'Votre réponse',
     travail: 'Ce que je fais', travailLocal: '{n} étape{s}, sur cet ordinateur', travailIA: '{n} étape{s}, avec l\'IA', travailMasque: ' ({m} élément{p} masqué{p})',
     pasIA: 'Demandé à l\'IA', pasIAMasque: '{m} élément{p} masqué{p}', pasAide: 'Lu l\'aide de l\'application',
@@ -742,10 +740,9 @@
     + '<div class="blue-content" data-r="content">'
     + '<div class="blue-v" data-v="overview"><div class="blue-card blue-card-ov"><div class="blue-hd" data-r="ovHd"></div><div class="blue-title" data-r="ovTitle"></div><div class="blue-sub" data-r="ovSub"></div><div class="blue-row" data-r="ovRow"><button type="button" class="blue-btn blue-pri" data-go="prompt">' + E(T.demander) + '</button></div></div><div class="blue-pills" data-r="pills"></div></div>'
     + '<div class="blue-v" data-v="prompt"><div class="blue-chat"><div class="blue-chips" data-r="chips"></div><div class="blue-log" data-r="log"></div>'
-    + '<div class="blue-cmd" data-r="cmd" hidden><div class="blue-cmd-liste" data-r="cmdListe" id="blueCmdListe" role="listbox" aria-label="' + E(T.commandes) + '"></div><p class="blue-cmd-vide" data-r="cmdVide" hidden></p><div class="blue-cmd-pied" aria-hidden="true"><span><kbd>↑</kbd><kbd>↓</kbd>' + E(T.cmdNaviguer) + '</span><span><kbd>⏎</kbd>' + E(T.cmdChoisir) + '</span><span><kbd>Échap</kbd>' + E(T.cmdFermer) + '</span></div></div>'
     + '<form class="blue-bar" data-r="form"><textarea class="blue-input" id="blueQ" rows="1" autocomplete="off" spellcheck="false" placeholder="' + E(T.placeholder) + '" aria-label="' + E(T.message) + '"></textarea>'
     + '<div class="blue-bar-o">' + (D ? '<button type="button" class="blue-x blue-joindre" data-r="joindre" aria-label="' + E(T.joindre) + '" title="' + E(T.joindre) + '">' + I_PLUS + '</button><input type="file" data-r="fichier" tabindex="-1" aria-hidden="true" hidden>' : '')
-    + '<span class="blue-model-b" data-r="model" data-ia="0"><span data-r="modelTxt">' + E(T.modele) + '</span></span><span class="blue-kc" aria-hidden="true" title="' + E(T.commandes) + '">/</span><button type="submit" class="blue-send" data-r="send" aria-label="' + E(T.envoyer) + '">' + I_ENVOI + '</button></div></form></div></div>'
+    + '<span class="blue-model-b" data-r="model" data-ia="0"><span data-r="modelTxt">' + E(T.modele) + '</span></span><button type="submit" class="blue-send" data-r="send" aria-label="' + E(T.envoyer) + '">' + I_ENVOI + '</button></div></form></div></div>'
     + '<div class="blue-v" data-v="upload"><div class="blue-drop" data-r="drop"><svg class="blue-frame" aria-hidden="true"><rect x="1" y="1" width="calc(100% - 2px)" height="calc(100% - 2px)" rx="8"/></svg><div><div class="blue-title">' + E(T.deposer) + '</div><div class="blue-sub">' + E(T.deposerSous) + '</div></div></div></div>'
     + '<div class="blue-v" data-v="uploading"><div class="blue-up"><div class="blue-up-l"><span data-r="upName"></span><span data-r="upPct"></span></div><div class="blue-track"><div class="blue-fill" data-r="upFill"></div><div class="blue-glow" data-r="upGlow"></div></div></div></div>'
     + '<div class="blue-v" data-v="choose"><div class="blue-card blue-vert"><div class="blue-title"><b data-r="chName"></b> ' + E(T.pret) + '</div><div class="blue-sub" data-r="chSous">' + E((D && D.sous) || '') + '</div><div class="blue-row"><button type="button" class="blue-btn blue-pri" data-act="importer" data-r="chOk">' + E((D && D.libelle) || T.confirmer) + '</button><button type="button" class="blue-btn blue-sec" data-act="annulerDepot">' + E(T.annuler) + '</button></div></div></div>'
@@ -1684,7 +1681,7 @@
       if (R.reglages) { R.reglages.tabIndex = ouvert ? 0 : -1; R.reglages.setAttribute('aria-pressed', this.view === 'reglages' ? 'true' : 'false'); }
       if (R.discussions) { R.discussions.tabIndex = ouvert ? 0 : -1; R.discussions.setAttribute('aria-pressed', this.view === 'historique' ? 'true' : 'false'); }
       /* la page des discussions a la forme sobre de Valkyie : son titre dans l'en-tête, des coins plus fins */
-      R.titreIle.textContent = this.view === 'historique' ? T.discussions : C.nom; ile.classList.toggle('en-historique', this.view === 'historique'); ile.classList.toggle('en-discussion', ouvert && this.view === 'prompt'); if (!R.cmd.hidden && !(ouvert && this.view === 'prompt')) fermerCmd();
+      R.titreIle.textContent = this.view === 'historique' ? T.discussions : C.nom; ile.classList.toggle('en-historique', this.view === 'historique'); ile.classList.toggle('en-discussion', ouvert && this.view === 'prompt');
       ile.classList.toggle('ouverte', ouvert); ile.classList.toggle('repliee', this.mode === 'compact'); ile.classList.toggle('cachee', this.mode === 'hidden');
       R.content.querySelectorAll('.blue-v').forEach(v => { const on = ouvert && v.dataset.v === this.view; v.classList.toggle('on', on); v.inert = !on; });
       /* la question chez le modèle passe avant tout le reste : on voit quand elle quitte le poste (I16) */
@@ -2431,57 +2428,6 @@
     let ia = false; try { ia = !!iaOk; } catch (e) { }
     p.textContent = ia && C.masquage !== false && !(Array.isArray(C.masquage) && !C.masquage.length) ? T.promesseIA : T.promesse;
   }
-  /* ---- les commandes « / » (la refonte, 19/11/2026) ----
-     « / » au début du champ ouvre la liste de ce qu'il sait faire ici : les amorces de l'hôte, puis les exemples de
-     chaque outil permis (ceux de « que sais-tu faire ? »), et « que sais-tu faire ? » lui-même. On filtre en tapant
-     (sans accents ni capitales) ; les flèches choisissent, Entrée ou un clic pose la phrase dans le champ, Échap
-     ferme la liste sans replier l'île. Rien ne part avant l'envoi. */
-  let CMD = null, CMD_I = 0, CMD_L = [];
-  const net = x => String(x).normalize('NFD').replace(/[\u0300-\u036f]/g, '').toLowerCase();
-  function commandes() {
-    if (CMD) return CMD;
-    const l = [], vus = new Set(), aj = (t, g) => { t = String(t || '').normalize('NFC').trim(); if (!t || vus.has(net(t))) return; vus.add(net(t)); l.push({ t: t, g: g || '' }); };
-    SUGGESTIONS.forEach(x => aj(x[1] ? x[0] : x[2] || x[0], ''));
-    (C.outils || []).forEach(o => {
-      if (!o || o.aide === false || !peut(o.droit)) return;
-      const a = typeof o.aide === 'string' ? { titre: o.aide } : o.aide; if (!a || (a.droit && !peut(a.droit))) return;
-      const g = a.titre ? String(a.titre).charAt(0).toUpperCase() + String(a.titre).slice(1) : '';
-      (Array.isArray(a.exemples) ? a.exemples : []).forEach(x => aj(x, g));
-    });
-    aj(T.cmdSavoir, C.nom);
-    return CMD = l;
-  }
-  function fermerCmd() { if (!R.cmd.hidden) { R.cmd.hidden = true; R.cmdListe.textContent = ''; } CMD_I = 0; CMD_L = []; }
-  function majCmd() {
-    const v = R.input.value; if (!v.startsWith('/') || island.view !== 'prompt' || island.mode !== 'expanded') { fermerCmd(); return; }
-    const q = net(v.slice(1).trim());
-    CMD_L = commandes().filter(c => !q || net(c.t + ' ' + c.g).includes(q)).slice(0, 40);
-    if (CMD_I >= CMD_L.length) CMD_I = 0;
-    R.cmdListe.textContent = '';
-    CMD_L.forEach((c, i) => {
-      const b = document.createElement('button'); b.type = 'button'; b.className = 'blue-cmd-l'; b.id = 'blueCmd' + i; b.dataset.cmd = i;
-      b.setAttribute('role', 'option'); b.setAttribute('aria-selected', i === CMD_I ? 'true' : 'false'); b.tabIndex = -1;
-      const sp = document.createElement('span'), k = q ? net(c.t).indexOf(q) : -1;
-      if (k >= 0) { const m = document.createElement('mark'); m.textContent = c.t.slice(k, k + q.length); sp.append(c.t.slice(0, k), m, c.t.slice(k + q.length)); } else sp.textContent = c.t;
-      b.appendChild(sp); if (c.g) { const g = document.createElement('small'); g.textContent = c.g; b.appendChild(g); }
-      R.cmdListe.appendChild(b);
-    });
-    R.cmdVide.hidden = !!CMD_L.length; R.cmdVide.textContent = CMD_L.length ? '' : T.cmdVide; R.cmd.hidden = false;
-    const a = R.cmdListe.children[CMD_I]; if (a && a.scrollIntoView) a.scrollIntoView({ block: 'nearest' });
-  }
-  function choisirCmd(i) {
-    const c = CMD_L[i]; if (!c) return; FSM.userInteracted();
-    R.input.value = c.t; fermerCmd(); R.input.focus(); try { R.input.setSelectionRange(c.t.length, c.t.length); } catch (e) { }
-  }
-  /* au clavier, la liste ouverte : rend vrai quand la touche lui revient */
-  function toucheCmd(e) {
-    if (R.cmd.hidden) return false;
-    if (e.key === 'ArrowDown' || e.key === 'ArrowUp') { if (CMD_L.length) { CMD_I = (CMD_I + (e.key === 'ArrowDown' ? 1 : CMD_L.length - 1)) % CMD_L.length; majCmd(); } }
-    else if (e.key === 'Enter') { if (CMD_L.length) choisirCmd(CMD_I); else { R.input.value = R.input.value.slice(1); fermerCmd(); } }
-    else if (e.key === 'Escape') { R.input.value = ''; fermerCmd(); }
-    else return false;
-    e.preventDefault(); e.stopPropagation(); return true;
-  }
   /* ---- l'historique des discussions (le propriétaire, 14/11/2026 : « implémente l'historique des discussions comme
      valkyie ») ----
      Comme chez Valkyie : un bouton de l'en-tête ouvre « Discussions », une vue de 420 de large ; « Cette session »
@@ -2899,7 +2845,6 @@
     if (s[1]) { R.input.value = s[0]; R.form.requestSubmit(); } else { R.input.value = s[2] || s[0]; R.input.focus(); }
   });
   /* Échap dans le champ : replier et rendre le focus à la page */
-  R.input.addEventListener('input', majCmd);
   /* le champ grandit avec ce qu'on écrit, jusqu'à cinq lignes environ, puis défile */
   function ajusterChamp() { R.input.style.height = 'auto'; R.input.style.height = Math.min(R.input.scrollHeight, 116) + 'px'; }
   R.input.addEventListener('input', ajusterChamp);
@@ -2908,13 +2853,9 @@
     R.joindre.addEventListener('click', () => { FSM.userInteracted(); R.fichier.value = ''; R.fichier.click(); });
     R.fichier.addEventListener('change', () => { const f = R.fichier.files && R.fichier.files[0]; if (!f) return; const b = R.joindre.getBoundingClientRect(); prendreFichier(f, b.left + b.width / 2, b.top + b.height / 2); });
   }
-  R.input.addEventListener('blur', () => setTimeout(() => { if (document.activeElement !== R.input) fermerCmd(); }, 0));
-  R.cmd.addEventListener('mousedown', e => { if (e.target.closest('.blue-cmd-l')) e.preventDefault(); });
-  R.cmd.addEventListener('click', e => { const b = e.target.closest('.blue-cmd-l'); if (b) choisirCmd(+b.dataset.cmd); });
-  R.cmd.addEventListener('mousemove', e => { const b = e.target.closest('.blue-cmd-l'); if (b && +b.dataset.cmd !== CMD_I) { CMD_I = +b.dataset.cmd; R.cmdListe.querySelectorAll('.blue-cmd-l').forEach(x => x.setAttribute('aria-selected', x === b ? 'true' : 'false')); } });
-  R.input.addEventListener('keydown', e => { FSM.userInteracted(); island.frappe = performance.now(); if (toucheCmd(e)) return; if (e.key === 'Enter' && !e.shiftKey && !e.isComposing && e.keyCode !== 229) { e.preventDefault(); R.form.requestSubmit(); } if (e.key === 'Escape') { e.preventDefault(); if (island.mode === 'expanded') island.collapse(); R.input.blur(); } e.stopPropagation(); });
+  R.input.addEventListener('keydown', e => { FSM.userInteracted(); island.frappe = performance.now(); if (e.key === 'Enter' && !e.shiftKey && !e.isComposing && e.keyCode !== 229) { e.preventDefault(); R.form.requestSubmit(); } if (e.key === 'Escape') { e.preventDefault(); if (island.mode === 'expanded') island.collapse(); R.input.blur(); } e.stopPropagation(); });
   R.form.addEventListener('submit', e => {
-    e.preventDefault(); fermerCmd(); const t = R.input.value.trim(); if (!t) return; R.input.value = '';
+    e.preventDefault(); const t = R.input.value.trim(); if (!t) return; R.input.value = '';
     if (EFFACER.test(t)) { nouvelle(); return; }
     traiter(t);
   });
