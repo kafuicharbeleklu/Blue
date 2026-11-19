@@ -339,3 +339,12 @@ Une proposition en dix écrans sur un canevas de design (« Blue, la refonte pre
 - [x] Le système : les jetons `--blue-*` (encre, texte, lumière, sens, avec leurs contrastes), les rayons, la grille de 4, l'anneau de focus en ciel.
 - [x] L'île ouverte réduite à 600 × 420 (le propriétaire, 19/11/2026 : « il faut réduire encore un peu la hauteur de l'île »), la fenêtre du bureau à 720 × 520.
 - [ ] À décider par le propriétaire, à l'aperçu : Inter et Geist Mono livrées avec Blue (aujourd'hui Segoe UI Variable ou la police du système quand Inter n'est pas installée), des touches 1 à 4 sur les tuiles de l'accueil (elles prendraient une question qui commence par un chiffre).
+
+### Le fil en agent (19/11/2026, « similaire à … claude code desktop cloud », puis « je veux toutes l'expérience, validation, forme de réponse ia »)
+
+- [x] Les étapes de son travail sous la question (l'outil, l'aide, l'appel à l'IA et ce qui est parti masqué, ce que l'outil dit lui-même avec `ctx.etape`), repliées en une ligne à la réponse, rouvertes d'un clic.
+- [x] La ligne « en cours » au bas du fil (ce qu'il fait, les secondes, « Échap pour arrêter ») ; Échap l'arrête au lieu de replier l'île.
+- [x] La validation en choix numérotés (1 Confirmer, 2 Annuler ; Entrée, Échap, les flèches) ; la carte prend le focus quand rien d'autre ne l'a.
+- [x] La forme des réponses de l'IA : des titres courts pour une longue réponse, le `code` en ligne ; toujours sans tableau.
+- [x] Le champ de plusieurs lignes, sa barre (« + » pour joindre un fichier, le service, « / », l'envoi rond).
+- [ ] À faire : que les outils du bureau disent leurs étapes (`ctx.etape` : « Lu le Bureau · 14 fichiers ») ; garder les étapes avec le fil après un rechargement.

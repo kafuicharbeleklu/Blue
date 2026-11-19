@@ -129,8 +129,9 @@ const chk = (c, lb, d) => { if (c) { ok++; console.log('  ✔ ' + lb); } else { 
     let r = await dire('Quelle est la valeur totale ?');
     chk(/12 matériels, pour 9[\s  ]?860 €/.test(r), 'un outil répond avec un chiffre lu chez l\'hôte', r);
     /* la refonte (19/11/2026) : d'où vient la réponse, au-dessus d'elle, hors de son texte */
-    const provL = await page.evaluate(() => { const x = [...document.querySelectorAll('#blueIle .blue-rep')].pop(); return x ? { k: x.dataset.prov, l: x.dataset.provL, avant: getComputedStyle(x, '::before').content, texte: (x.querySelector('.blue-txt') || {}).textContent || '' } : {}; });
-    chk(provL.k === 'local' && provL.l === 'Sur cet ordinateur' && provL.avant === '"Sur cet ordinateur"' && !/ordinateur/.test(provL.texte), 'au-dessus d\'une réponse faite sur le poste, il dit « Sur cet ordinateur », hors du texte de la réponse', provL);
+    const provL = await page.evaluate(() => { const x = [...document.querySelectorAll('#blueIle .blue-rep')].pop(), g = x && x.previousElementSibling; return x ? { k: x.dataset.prov, l: x.dataset.provL, texte: (x.querySelector('.blue-txt') || {}).textContent || '', groupe: g && g.classList.contains('blue-act') ? { prov: g.dataset.prov, ouvert: g.dataset.ouvert, r: g.querySelector('.blue-act-r').textContent, d: g.querySelector('.blue-act-d').textContent, pas: [...g.querySelectorAll('.blue-pas')].map(p => p.dataset.etat + ':' + p.querySelector('.blue-pas-t').textContent) } : null } : {}; });
+    chk(provL.k === 'local' && provL.l === 'Sur cet ordinateur' && !/ordinateur/.test(provL.texte) && provL.groupe && provL.groupe.prov === 'local' && provL.groupe.ouvert === '0' && provL.groupe.r === '1 étape, sur cet ordinateur' && /^\d+,\d s$/.test(provL.groupe.d) && provL.groupe.pas.join() === 'fait:Donner la valeur ou le nombre des matériels',
+      'une réponse faite sur le poste : ses étapes au-dessus d\'elle (l\'outil qui a pris la question), repliées en une ligne qui dit « sur cet ordinateur » et la durée, hors du texte de la réponse', provL);
     r = await dire('c\'est quoi la valeur ?');
     chk(/prix d'achat/.test(r), 'l\'aide de l\'hôte répond à une définition', r);
     r = await dire('Bonjour');
@@ -1948,9 +1949,10 @@ const chk = (c, lb, d) => { if (c) { ok++; console.log('  ✔ ' + lb); } else { 
       rf.on('pageerror', e => errs.push(String(e.message).slice(0, 200))); rf.on('dialog', d => d.accept().catch(() => {}));
       const partisRf = [];
       await rf.route('**/__blue/etat', r => r.fulfill({ status: 200, contentType: 'application/json', body: '{"app":"Blue","ia":true}' }));
-      await rf.route('**/__blue/ia', r => { partisRf.push(r.request().postData() || ''); r.fulfill({ status: 200, contentType: 'application/json', body: JSON.stringify({ ok: true, texte: JSON.stringify({ reponse: 'Écrivez-lui tôt dans la semaine.', choix: 0 }) }) }); });
+      let retardRf = 0;
+      await rf.route('**/__blue/ia', async r => { partisRf.push(r.request().postData() || ''); if (retardRf) await new Promise(x => setTimeout(x, retardRf)); r.fulfill({ status: 200, contentType: 'application/json', body: JSON.stringify({ ok: true, texte: JSON.stringify({ reponse: '### Pour Paul\n\nÉcrivez-lui tôt dans la semaine, depuis l\'écran `Inventaire`.', choix: 0 }) }) }).catch(() => {}); });
       await rf.addInitScript(() => { sessionStorage.setItem('atelier.blue.coucou', '1'); });
-      const derniere = () => rf.evaluate(() => { const x = [...document.querySelectorAll('#blueIle .blue-rep')].pop(); return x ? { k: x.dataset.prov || '', l: x.dataset.provL || '', t: x.textContent } : {}; });
+      const derniere = () => rf.evaluate(() => { const x = [...document.querySelectorAll('#blueIle .blue-rep')].pop(), g = x && x.previousElementSibling; return x ? { k: x.dataset.prov || '', l: x.dataset.provL || '', t: x.textContent, titre: [...x.querySelectorAll('.blue-titre')].map(e => e.textContent).join('|'), code: [...x.querySelectorAll('code.blue-code')].map(e => e.textContent).join('|'), groupe: g && g.classList.contains('blue-act') ? g.querySelector('.blue-act-r').textContent + ' / ' + [...g.querySelectorAll('.blue-pas')].map(p => p.dataset.etat + ':' + p.textContent).join('|') : '' } : {}; });
       const direRf = async q => { const n = await rf.evaluate(() => document.querySelectorAll('#blueIle .blue-rep').length); await rf.fill('#blueQ', q); await rf.press('#blueQ', 'Enter'); await rf.waitForFunction(n => document.querySelectorAll('#blueIle .blue-rep').length > n && !window.blue.ile.engine.parle, n, { polling: 100, timeout: 12000 }).catch(() => {}); await rf.waitForTimeout(400); };
       try {
         await rf.goto(BASE + 'demo/', { waitUntil: 'load' });
@@ -1972,16 +1974,50 @@ const chk = (c, lb, d) => { if (c) { ok++; console.log('  ✔ ' + lb); } else { 
           && echapCmd.champ === '' && echapCmd.fermee && echapCmd.mode === 'expanded',
           'un fil vide accueille (Blue en grand, un salut, les amorces, la promesse) ; « / » ouvre les commandes, filtrées en tapant, les flèches et Entrée posent la phrase dans le champ, Échap ferme sans replier l\'île, rien ne part', { accueil, ouverte, filtree, pose, echapCmd });
         await rf.fill('#blueQ', '');
+        await rf.click('#blueQ'); const h0 = await rf.evaluate(() => document.getElementById('blueQ').offsetHeight);
+        await rf.keyboard.type('Combien de matériels'); await rf.keyboard.press('Shift+Enter'); await rf.keyboard.type('à l\'atelier ?');
+        const champ2 = await rf.evaluate(() => ({ v: document.getElementById('blueQ').value, h: document.getElementById('blueQ').offsetHeight, tag: document.getElementById('blueQ').tagName }));
+        await rf.keyboard.press('Enter'); await rf.waitForFunction(() => document.querySelectorAll('#blueIle .blue-rep').length > 0 && !window.blue.ile.engine.parle, null, { polling: 100, timeout: 8000 }).catch(() => {});
+        const envoye = await rf.evaluate(() => ({ bulle: ([...document.querySelectorAll('#blueIle .blue-bulle')].pop() || {}).textContent || '', champ: document.getElementById('blueQ').value, h: document.getElementById('blueQ').offsetHeight }));
+        chk(champ2.tag === 'TEXTAREA' && champ2.v === 'Combien de matériels\nà l\'atelier ?' && champ2.h > h0 && envoye.bulle === 'Combien de matériels\nà l\'atelier ?' && envoye.champ === '' && envoye.h === h0 && partisRf.length === 0,
+          'le champ : Maj+Entrée va à la ligne et il grandit ; Entrée envoie la question entière, puis il redevient d\'une ligne', { h0, champ2, envoye });
+        const choix = rf.waitForEvent('filechooser', { timeout: 4000 }).catch(() => null);
+        await rf.click('#blueIle [data-r="joindre"]').catch(() => {}); const fc = await choix;
+        if (fc) await fc.setFiles({ name: 'ventes.csv', mimeType: 'text/csv', buffer: Buffer.from('a;b\n1;2\n') }).catch(() => {});
+        await rf.waitForFunction(() => /^(uploading|choose)$/.test(window.blue.ile.view), null, { polling: 100, timeout: 5000 }).catch(() => {});
+        const joint = await rf.evaluate(() => ({ vue: window.blue.ile.view, nom: (document.querySelector('#blueIle [data-r="chName"]') || {}).textContent }));
+        chk(!!fc && /^(uploading|choose)$/.test(joint.vue) && joint.nom === 'ventes.csv', '« + » dans le champ joint un fichier : il le mange comme un fichier déposé sur lui', { fc: !!fc, joint });
+        await rf.evaluate(() => { window.blue.nouvelle(); window.blue.ile.expand('prompt'); }); await rf.waitForTimeout(400);
         await direRf('Que me conseillez-vous pour écrire à paul@exemple.fr cette semaine ?');
         const enTete = await rf.evaluate(() => window.blue.ile.bx.target);
         chk(enTete < 50, 'au premier message, Blue quitte l\'accueil et monte dans l\'en-tête', enTete);
         const ia = await derniere();
-        chk(ia.k === 'ia' && ia.l === 'Avec l\'IA · 1 élément masqué' && partisRf.length === 1 && !/paul@exemple/.test(partisRf.join('')) && /tôt dans la semaine/.test(ia.t) && !/Avec l'IA/.test(ia.t),
-          'au-dessus d\'une réponse de l\'IA, il dit qu\'elle vient de l\'IA et combien de valeurs sont parties masquées', { ia, partis: partisRf.length });
+        chk(ia.k === 'ia' && ia.l === 'Avec l\'IA · 1 élément masqué' && partisRf.length === 1 && !/paul@exemple/.test(partisRf.join('')) && /tôt dans la semaine/.test(ia.t) && !/Avec l'IA/.test(ia.t)
+          && /^1 étape, avec l'IA \(1 élément masqué\) \/ fait:Demandé à l'IA1 élément masqué\d+,\d s$/.test(ia.groupe) && ia.titre === 'Pour Paul' && ia.code === 'Inventaire' && !/[#`]/.test(ia.t),
+          'une réponse de l\'IA : ses étapes au-dessus d\'elle (l\'appel au modèle, combien de valeurs sont parties masquées, sa durée), repliées « avec l\'IA » ; sa forme gardée, un titre court et un nom d\'écran en code, sans # ni accents graves', { ia, partis: partisRf.length });
+        /* pendant qu'il travaille : la ligne « en cours » (ce qu'il fait, ses secondes, Échap pour arrêter) ; Échap l'arrête sans replier l'île */
+        retardRf = 4000;
+        await rf.fill('#blueQ', 'Que me conseillez-vous pour ranger la réserve ?'); await rf.press('#blueQ', 'Enter');
+        await rf.waitForFunction(() => { const e = document.querySelector('#blueIle .blue-encours'); return e && /^\d+ s$/.test(e.children[1].textContent); }, null, { polling: 100, timeout: 4000 }).catch(() => {});
+        const enCours = await rf.evaluate(() => { const e = document.querySelector('#blueIle .blue-encours'); return e ? { t: e.children[0].textContent, s: e.children[1].textContent, a: e.children[2].textContent, dernier: e === document.querySelector('#blueIle .blue-log').lastElementChild, pas: [...document.querySelectorAll('#blueIle .blue-act')].pop().querySelector('.blue-pas:last-child').dataset.etat } : null; });
+        await rf.keyboard.press('Escape'); await rf.waitForTimeout(500);
+        const arrete = await rf.evaluate(() => ({ mode: window.blue.ile.mode, encours: !!document.querySelector('#blueIle .blue-encours'), fin: ([...document.querySelectorAll('#blueIle .blue-rep')].pop() || {}).textContent || '', pas: [...document.querySelectorAll('#blueIle .blue-act')].pop().querySelector('.blue-pas:last-child').dataset.etat }));
+        retardRf = 0;
+        chk(enCours && /^Demande à l'IA/.test(enCours.t) && /^\d+ s$/.test(enCours.s) && /Échap pour arrêter/.test(enCours.a) && enCours.dernier && enCours.pas === 'cours'
+          && arrete.mode === 'expanded' && !arrete.encours && /j'arrête/.test(arrete.fin) && arrete.pas === 'rate',
+          'pendant qu\'il travaille, la ligne « en cours » dit ce qu\'il fait, depuis combien de secondes, et qu\'Échap l\'arrête ; Échap l\'arrête sans replier l\'île, et l\'étape en cours se marque arrêtée', { enCours, arrete });
         await direRf('Déplace PC-02 vers la réserve');
         await rf.waitForSelector('#blueIle .blue-log > div:last-child .blue-carte [data-ok]');
         await rf.focus('#blueIle .blue-log > div:last-child .blue-carte input'); await rf.keyboard.press('Escape'); await rf.waitForTimeout(300);
         const echap = await rf.evaluate(() => { const m = [...document.querySelectorAll('#blueIle .blue-carte-m')].pop(); const l = JSON.parse(localStorage.getItem('atelier.materiel') || 'null'); return { etat: m ? m.dataset.etat : '', texte: m ? m.textContent : '', mode: window.blue.ile.mode, lieu: l ? l.find(x => x.id === 'PC-02').lieu : 'Atelier' }; });
+        /* la carte prend le focus sur « 1 » quand rien d'autre ne l'a ; 2 l'annule */
+        await direRf('Déplace EC-02 vers l\'atelier');
+        await rf.waitForSelector('#blueIle .blue-log > div:last-child .blue-carte [data-ok]');
+        const focus1 = await rf.evaluate(() => { const a = document.activeElement; return { ok: !!(a && a.dataset && a.dataset.ok), n: a && a.dataset ? a.dataset.n : '', options: [...document.querySelectorAll('#blueIle .blue-log > div:last-child .blue-opt')].map(b => [b.dataset.n, b.textContent, getComputedStyle(b, '::before').content, getComputedStyle(b, '::after').content]) }; });
+        await rf.keyboard.press('2'); await rf.waitForTimeout(300);
+        const deux = await rf.evaluate(() => { const m = [...document.querySelectorAll('#blueIle .blue-carte-m')].pop(); const l = JSON.parse(localStorage.getItem('atelier.materiel') || 'null'); return { etat: m ? m.dataset.etat : '', lieu: l ? l.find(x => x.id === 'EC-02').lieu : 'Réserve' }; });
+        chk(focus1.ok && focus1.n === '1' && JSON.stringify(focus1.options) === JSON.stringify([['1', 'Confirmer', '"1"', '"⏎"'], ['2', 'Annuler', '"2"', '"Échap"']]) && deux.etat === 'annule' && deux.lieu === 'Réserve',
+          'la réponse d\'une carte en choix numérotés (1 Confirmer ⏎, 2 Annuler Échap, leurs touches dessinées hors de leur libellé) ; posée, elle prend le focus sur « 1 » ; la touche 2 l\'annule, rien n\'est écrit', { focus1, deux });
         await direRf('Déplace PC-03 vers la réserve');
         await rf.waitForSelector('#blueIle .blue-log > div:last-child .blue-carte [data-ok]');
         const recharge = rf.waitForNavigation({ waitUntil: 'load', timeout: 15000 }).catch(() => {});
