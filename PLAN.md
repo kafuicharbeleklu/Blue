@@ -353,3 +353,14 @@ Une proposition en dix écrans sur un canevas de design (« Blue, la refonte pre
 - [x] Tout avec NVIDIA, sans Claude (19/11/2026, « tout doit fonctionner avec nvidia pour qu'on puisse faire la démo ») : le relais (service « nvidia », ses modèles, 60 s d'attente annoncées à la page), l'IA qui rédige et conseille au-delà de l'application, le courriel rédigé et le fichier résumé par l'IA, la prise de main et les connecteurs par une boucle au format OpenAI (grille de 0 à 1000, mêmes garde-fous) ; essayé pour de vrai sur une page d'essai avec Nemotron VL.
 - [ ] À essayer par le propriétaire : la démo sur son PC avec sa clé NVIDIA (`"ia": { "service": "nvidia" }`, la clé dans `.blue\ia.cle`), la prise de main sur un vrai Windows, avec et sans Windows-MCP.
 - [ ] À faire : que les outils du bureau disent leurs étapes (`ctx.etape` : « Lu le Bureau · 14 fichiers ») ; garder les étapes avec le fil après un rechargement.
+
+### N'importe quelle tournure, avec une IA (20/11/2026, « s'il y a une IA, les phrases doivent marcher peu importe le sens, tant que l'idée y est »)
+
+- [x] Le cœur : une tournure qu'aucune règle ne lit part (masquée) avec ce que Blue fait lui-même (`<capacites>` : le titre de l'aide de chaque outil et des demandes qu'il comprend) ; l'IA rend la même demande écrite à leur manière, Blue la démasque sur le poste et la repasse par ses outils, avec leurs cartes ; le travail dit « Compris : « … » ».
+- [x] Le bureau : des phrases types pour chaque outil (`PHRASES` dans page.js ; celles de Microsoft 365 seulement s'il est réglé).
+- [x] Avec une IA, une question fréquente de l'aide qui ne ressemble que de loin ne répond plus à la place de l'IA ; « dis-moi l'heure » et « tu sais faire quoi comme trucs ? » se lisent sur le poste.
+- [x] Windows-MCP et Edge par l'IA d'NVIDIA, contre les faux serveurs : leurs outils en fonctions, leurs garde-fous.
+- [x] Les garde-fous de la réécriture : une adresse que la personne n'a pas écrite fait laisser la réécriture ; sur le bureau, ce qui s'ouvrait sans carte (un site, une recherche, une adresse, une réunion) en demande une ; le rapport à partir de pages ne prend pas une demande réécrite.
+- [x] Mesuré avec la vraie IA d'NVIDIA sur l'application du bureau, 30 tournures libres : 16 comprises avant, 30 sur le code final (un passage plus tôt en avait 29 : « mets moi youtube » était allé une fois à la prise de main, dont la description dit maintenant « jamais pour seulement ouvrir un site, une application ou un fichier »).
+- [ ] À essayer par le propriétaire : ses propres tournures sur son PC, avec sa clé NVIDIA ; Windows-MCP pour de vrai (uv, `"mcp": ["windows"]`).
+- [ ] Connu : l'IA ne répond pas toujours de la même façon ; une tournure qu'elle ne rapproche d'aucune capacité reçoit sa réponse à elle.

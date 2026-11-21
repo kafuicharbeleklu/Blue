@@ -1014,7 +1014,8 @@
     aide: { titre: 'écrire un rapport Word à partir des pages web que vous me donnez (« fais un rapport à partir de ces pages : … »)', dispo: async () => !!(await B.ia.etat()).ia || 'il me faut une IA (une clé, ou une IA du poste dans blue.json)' },
     async essayer(t, ctx) {
       const P = plat(t), urls = adressesWeb(t), rapport = RAPPORT_MOTS.test(P) && DOC_FAIRE.test(P), resume = RESUME_PAGES.test(P);
-      if (!urls.length || !(rapport || resume)) return false;
+      /* il lit les pages avant sa carte : seulement quand la personne l'a demandé elle-même, jamais sur une demande que l'IA a réécrite */
+      if (!urls.length || !(rapport || resume) || ctx.reecrite) return false;
       ctx.prive();
       if (urls.length > 5) return ctx.repondre('Donnez-moi cinq pages au plus : j\'en ai compté ' + urls.length + '.', { prive: true, ton: 'neutre' });
       if (!(await ctx.ia())) return ctx.repondre('Pour en faire ' + (rapport ? 'un rapport' : 'un résumé') + ', il me faudrait une IA (une clé, ou une IA du poste dans blue.json). Je peux ouvrir ces pages : dites « va sur » et l\'adresse.', { prive: true, ton: 'neutre' });
@@ -1213,11 +1214,22 @@
       }
     });
   }
+  /* Une demande que l'IA a réécrite (ctx.reecrite : la phrase de la personne, le 20/11/2026) n'ouvre rien d'elle-même :
+     ni une adresse, ni une recherche sur un site, ni une réunion ; une carte d'abord. L'IA ne voit que des étiquettes, mais
+     elle pourrait en mettre une dans une adresse, que Blue démasquerait ici ; et la personne peut n'avoir rien demandé
+     d'ouvrir (« j'ai reçu ce lien, c'est grave ? »). Sans réécriture, rien ne change. */
+  function apresAccord(ctx, texte, titre, faire) {
+    if (!ctx.reecrite) return faire(ctx);
+    return ctx.carte({ texte: texte, ok: 'Ouvrir', enCours: 'Ouverture…', fait: 'Ouvert.', rate: 'Non ouvert.', items: [{ id: 'o', titre: titre, coche: true }],
+      appliquer: async (ids, c2) => { await faire(c2); } });
+  }
   async function rejoindreReunion(ctx, o) {
     if (!o.lien) return ctx.repondre('Je ne trouve pas de lien de réunion (Teams, Zoom, Meet ou Webex) dans « ' + o.titre + ' », ' + (proche(o.debut) ? jourDit(o.debut) : 'le ' + dateLisible(o.debut)) + ' à ' + hhmm(o.debut) + '.', { prive: true, ton: 'neutre' });
-    ctx.agir('ouvre la réunion…');
-    try { const x = await B.agenda.rejoindre(o.titre, o.debut); ctx.repondre('J\'ouvre « ' + o.titre + ' » (' + x.hote + ').', { prive: true, ton: 'fait' }); } catch (e) { echec(ctx, e); }
-    setTimeout(() => ctx.agir(''), 1200);
+    await apresAccord(ctx, 'J\'ouvre la réunion « ' + o.titre + ' » ?', o.titre, async c => {
+      c.agir('ouvre la réunion…');
+      try { const x = await B.agenda.rejoindre(o.titre, o.debut); c.repondre('J\'ouvre « ' + o.titre + ' » (' + x.hote + ').', { prive: true, ton: 'fait' }); } catch (e) { echec(c, e); }
+      setTimeout(() => c.agir(''), 1200);
+    });
     /* c'est répondu : sans cela, l'outil suivant (l'agenda) répondrait aussi */
     return true;
   }
@@ -1849,8 +1861,10 @@
         const s = siteDit(t);
         if (s) {
           ctx.prive(); const url = s.q ? s.site.cherche(s.q) : s.site.url;
-          let r; try { r = await B.navigateur.ouvrir(url, false); } catch (e) { return echec(ctx, e); }
-          return ctx.repondre('J\'ouvre ' + s.site.nom + (s.q ? ' sur « ' + s.q + ' »' : '') + (r && r.par === 'systeme' ? ' (votre navigateur n\'est pas relié : je l\'ouvre par le système).' : '.'), { prive: true, ton: 'neutre', attente: 60 });
+          return apresAccord(ctx, 'J\'ouvre ' + s.site.nom + (s.q ? ' sur « ' + s.q + ' »' : '') + ' ?', s.site.nom + (s.q ? ' : « ' + s.q + ' »' : ''), async c => {
+            let r; try { r = await B.navigateur.ouvrir(url, false); } catch (e) { return echec(c, e); }
+            return c.repondre('J\'ouvre ' + s.site.nom + (s.q ? ' sur « ' + s.q + ' »' : '') + (r && r.par === 'systeme' ? ' (votre navigateur n\'est pas relié : je l\'ouvre par le système).' : '.'), { prive: true, ton: 'neutre', attente: 60 });
+          });
         }
       }
       /* ses coordonnées : « mes coordonnées : prénom Awa, nom Koffi », « retiens que mon téléphone est 06… » ; « mes coordonnées » */
@@ -1873,15 +1887,19 @@
       /* faire défiler, revenir, avancer, recharger : sans carte (rien ne s'écrit) */
       const sens = (NAV_DEFILER.find(x => x[1].test(P)) || [])[0];
       if (sens) { ctx.prive(); const r = await nav(ctx, 'defiler', { sens: sens }); if (!r) return true; return ctx.repondre(sens === 'debut' ? 'Voilà, en haut de la page.' : sens === 'fin' || r.fin ? 'Voilà, en bas de la page.' : r.debut ? 'Voilà, en haut de la page.' : 'Voilà.', { prive: true, ton: 'neutre', attente: 60 }); }
+      /* revenir, avancer, recharger : seulement à la demande de la personne elle-même (recharger peut renvoyer un formulaire) */
+      if (ctx.reecrite && (NAV_PRECEDENT.test(P) || NAV_SUIVANT.test(P) || NAV_RECHARGER.test(P))) return false;
       if (NAV_PRECEDENT.test(P)) { ctx.prive(); if (!(await nav(ctx, 'precedent'))) return true; return ctx.repondre('Voilà, la page précédente.', { prive: true, ton: 'neutre', attente: 60 }); }
       if (NAV_SUIVANT.test(P)) { ctx.prive(); if (!(await nav(ctx, 'suivant'))) return true; return ctx.repondre('Voilà, la page suivante.', { prive: true, ton: 'neutre', attente: 60 }); }
       if (NAV_RECHARGER.test(P)) { ctx.prive(); if (!(await nav(ctx, 'recharger'))) return true; return ctx.repondre('Voilà, la page est rechargée.', { prive: true, ton: 'neutre', attente: 60 }); }
       /* une adresse : « va sur exemple.fr », « ouvre https://… » ; dans le navigateur relié, sinon par le système */
       const al = NAV_ALLER.exec(t);
       if (al && (/^https?:\/\//i.test(al[1]) || TLD.test(al[1])) && !/\.(?:md|txt|csv|docx?|xlsx?|pptx?|pdf|png|jpe?g)$/i.test(al[1])) {
-        ctx.prive(); const url = /^https?:\/\//i.test(al[1]) ? al[1] : 'https://' + al[1];
-        let r; try { r = await B.navigateur.ouvrir(url, / nouvel onglet /.test(P)); } catch (e) { return echec(ctx, e); }
-        return ctx.repondre('J\'ouvre ' + url.replace(/^https?:\/\//, '').replace(/\/$/, '') + (r && r.par === 'systeme' ? ' (votre navigateur n\'est pas relié : je l\'ouvre par le système).' : '.'), { prive: true, ton: 'neutre', attente: 60 });
+        ctx.prive(); const url = /^https?:\/\//i.test(al[1]) ? al[1] : 'https://' + al[1], dit = url.replace(/^https?:\/\//, '').replace(/\/$/, '');
+        return apresAccord(ctx, 'J\'ouvre ' + dit + ' ?', dit, async c => {
+          let r; try { r = await B.navigateur.ouvrir(url, / nouvel onglet /.test(P)); } catch (e) { return echec(c, e); }
+          return c.repondre('J\'ouvre ' + dit + (r && r.par === 'systeme' ? ' (votre navigateur n\'est pas relié : je l\'ouvre par le système).' : '.'), { prive: true, ton: 'neutre', attente: 60 });
+        });
       }
       /* lire la page : sur le poste ; la résumer : avec l'IA, après une carte qui dit ce qui part */
       if (NAV_LIRE.test(P)) {
@@ -3040,12 +3058,58 @@
       return proposerPilotage(ctx, x);
     },
     modele: {
-      description: 'réaliser une tâche dans une application de l\'ordinateur (Excel, Word, un navigateur…) en voyant l\'écran et en utilisant la souris et le clavier, à la place de la personne ; seulement quand aucun autre outil ne le fait (toujours après une carte)',
+      description: 'réaliser une tâche dans une application de l\'ordinateur (Excel, Word, un navigateur…) en voyant l\'écran et en utilisant la souris et le clavier, à la place de la personne ; seulement quand aucun autre outil ni aucune des capacités de Blue ne le fait, jamais pour seulement ouvrir un site, une application ou un fichier (toujours après une carte)',
       parametres: { tache: { type: 'texte', description: 'la tâche, en une phrase' } },
       /* la tâche est la phrase de la personne elle-même (ce que le modèle a reçu était masqué) */
       executer: (a, ctx) => proposerPilotage(ctx, ctx.texte)
     }
   };
+
+  /* Les demandes que chaque outil comprend, écrites comme on les tape : avec une IA, une tournure que ses règles ne lisent
+     pas revient réécrite à leur manière (le cœur, `phrases` : le propriétaire, 20/11/2026, « s'il y a une IA, les phrases
+     doivent marcher peu importe le sens, tant que l'idée y est »), puis repasse par l'outil, avec sa carte. Ce sont les
+     textes de Blue (ses exemples), non ceux de la personne ; Microsoft 365 seulement s'il est réglé. */
+  const PHRASES = {
+    rappel: ['Rappelle-moi demain à 9h d\'appeler le garage', 'Rappelle-moi dans 10 minutes de faire une pause', 'Rappelle-moi tous les lundis à 8h de faire le point', 'Préviens-moi 10 minutes avant ma réunion de 15h', 'Mes rappels', 'Annule le rappel « appeler le garage »'],
+    relance: ['Relance-moi si Paul n\'a pas répondu vendredi', 'Rappelle-moi de relancer Paul lundi au sujet du devis'],
+    concentration: ['Concentre-moi 25 minutes', 'Combien de temps reste-t-il ?', 'Arrête la concentration'],
+    agenda: ['Qu\'est-ce que j\'ai demain ?', 'Mon agenda de la semaine', 'Qu\'est-ce que j\'ai le 20 novembre ?', 'Suis-je libre jeudi à 15h ?', 'Ma prochaine réunion'],
+    reunion: ['Planifie une réunion Teams demain à 15h avec paul@exemple.fr sur le budget', 'Ajoute à mon agenda : dentiste vendredi à 14h', 'Bloque-moi un créneau jeudi de 14h à 16h pour le rapport'],
+    suivi: ['Prépare ma prochaine réunion', 'Prépare ma réunion de 15h', 'Rejoins ma réunion', 'Fais le compte rendu de ma réunion'],
+    journee: ['Ma journée', 'Fais le point de ma semaine'],
+    fichiers: ['Mes fichiers', 'Lis notes.md', 'Crée un fichier idees.txt avec acheter du lait', 'Crée un dossier Factures', 'Renomme notes.md en compte-rendu.md', 'Range notes.md dans Archives'],
+    fouiller: ['Dans quel fichier j\'ai noté le code du portail ?', 'Cherche « facture » dans mes fichiers'],
+    ranger: ['Range mon bureau', 'Range mes documents'],
+    contenu: ['Qu\'y a-t-il sur mon bureau ?', 'Que contient le dossier Scans ?'],
+    trouver: ['Trouve wonda', 'Où est le dossier Archives ?'],
+    documents: ['Transforme notes.md en Word', 'Fais une présentation de notes.md', 'Fais un Word de ce que j\'ai copié', 'Crée un document Word « Compte rendu » avec : budget validé ; recrutement en janvier'],
+    courriel: ['Envoie notes.md à paul@exemple.fr', 'Envoie un mail à paul@exemple.fr : objet Budget, message Bonjour Paul', 'Écris un mail à awa@exemple.fr pour lui dire que la réunion est reportée'],
+    tableur: ['Quel est le total de la colonne Montant de ventes.csv ?', 'La moyenne des montants de ventes.csv', 'Transforme ventes.csv en Excel', 'Ajoute à suivi.xlsx : 13/11, Martin, 800'],
+    pdf: ['Fusionne a.pdf et b.pdf', 'Extrais les pages 2 à 5 de rapport.pdf', 'Combien de pages a rapport.pdf ?', 'Mets notes.md en PDF'],
+    modeles: ['Mes modèles', 'Nouveau devis pour Dupont'],
+    contacts: ['Ajoute Paul Martin (paul@exemple.fr) à mes contacts', 'Mes contacts', 'Quelle est l\'adresse de Paul ?', 'Retire Zoé de mes contacts'],
+    carnet: ['Je commence le dossier Martin', 'J\'arrête', 'Sur quoi je travaille ?', 'Mon carnet de bord de la semaine', 'Exporte mon carnet de bord du mois'],
+    renommer: ['Renomme les fichiers de Scans par date', 'Ajoute Dupont devant les fichiers de Scans'],
+    doublons: ['Retrouve les doublons', 'Range les doublons'],
+    capture: ['Capture l\'écran'],
+    'mode-reunion': ['Je suis en réunion', 'Note : penser au devis', 'La réunion est finie'],
+    routine: ['Chaque vendredi à 17h : range mon bureau ; fais le point de ma semaine', 'Mes routines'],
+    reglages: ['Mes réglages', 'Dis-moi ma journée chaque matin à 8h30', 'Préviens-moi 15 minutes avant mes rendez-vous', 'Ajoute un dossier permis', 'Mes dossiers permis', 'Lance-toi au démarrage'],
+    'presse-papiers': ['Qu\'est-ce que j\'ai copié ?', 'Explique ce que j\'ai copié', 'Résume ce que j\'ai copié'],
+    applications: ['Ouvre la calculatrice', 'Lance Word', 'Quelles applications peux-tu ouvrir ?'],
+    navigateur: ['Relie mon navigateur', 'Remplis ce formulaire avec mes coordonnées', 'Mets Dupont dans le champ Nom', 'Descends', 'Va sur YouTube', 'Cherche la météo de Lomé sur Google'],
+    piloter: ['Prends la main et remplis le formulaire de congés', 'Dans Excel, fais la somme de la colonne B', 'Écris bonjour dans Word'],
+    enchainer: ['Range mon bureau puis fais le point de ma semaine'],
+    rapport: ['Fais un rapport à partir de ces pages : https://exemple.fr/guide https://exemple.org/tarifs', 'Résume ces pages : https://exemple.fr/a'],
+    vues: ['Fais une vue de mon agenda de la semaine', 'Fais une vue de mon carnet de bord', 'Enregistre la vue en PDF'],
+    vue: ['Fais une vue de ventes.csv', 'Montre suivi.xlsx en graphique'],
+    depot: ['Range le fichier déposé']
+  };
+  if (cfg.microsoft) Object.assign(PHRASES, {
+    microsoft: ['Connecte-moi à Microsoft 365'],
+    taches: ['Mes tâches', 'Ajoute à mes tâches : appeler le notaire vendredi', 'Marque la tâche « Relire le contrat » comme faite'],
+    disponibilites: ['Quand paul@exemple.fr et Zoé sont-ils libres demain ?', 'Trouve un créneau de 30 minutes avec Paul cette semaine']
+  });
 
   /* les appels au modèle, numérotés : le processus principal en interrompt un par son numéro */
   let nIA = 0;
@@ -3090,7 +3154,7 @@
       vocabulaire: []
     }),
     /* avant le presse-papiers : « fais un Word de ce que j'ai copié », « le compte rendu avec ce que j'ai copié » sont des demandes de document */
-    outils: [enchainerOutil, connecteursOutil, tachesOutil, disposOutil, fouille, reglagesOutil, rapportOutil, vuesLocalesOutil, vueOutil, navigateurOutil, reunionModeOutil, routineOutil, journeeOutil, suiviOutil, reunionOutil, documentsOutil, courrielOutil, depotOutil, microsoftOutil, tableurOutil, carnetOutil, contactsOutil, relanceOutil, renommerOutil, doublonsOutil, captureOutil, pdfOutil, modelesOutil, presse, contenuOutil, fichiers, ranger, rappel, concentration, ouvrir, applications, agenda, piloterOutil, trouverOutil, limitesOutil].concat(outilsFichiers),
+    outils: [enchainerOutil, connecteursOutil, tachesOutil, disposOutil, fouille, reglagesOutil, rapportOutil, vuesLocalesOutil, vueOutil, navigateurOutil, reunionModeOutil, routineOutil, journeeOutil, suiviOutil, reunionOutil, documentsOutil, courrielOutil, depotOutil, microsoftOutil, tableurOutil, carnetOutil, contactsOutil, relanceOutil, renommerOutil, doublonsOutil, captureOutil, pdfOutil, modelesOutil, presse, contenuOutil, fichiers, ranger, rappel, concentration, ouvrir, applications, agenda, piloterOutil, trouverOutil, limitesOutil].map(o => PHRASES[o.nom] ? Object.assign(o, { phrases: PHRASES[o.nom] }) : o).concat(outilsFichiers),
     /* les noms de fichiers et les dossiers des racines partent masqués : FICHIER_1, DOSSIER_1 (vrai : « racine:chemin ») */
     pseudonymes: async t => {
       const l = []; let m; const re = new RegExp(NOM.source, 'gu'), sc = sansCourriel(t); while ((m = re.exec(sc))) l.push({ valeur: m[1] || m[2] || m[3], type: 'fichier' });

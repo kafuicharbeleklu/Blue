@@ -59,7 +59,7 @@
     promesse: 'Ce que je lis reste sur cet ordinateur.', promesseIA: 'Ce que je lis reste sur cet ordinateur. Vers l\'IA, adresses, numéros et clés partent masqués.',
     joindre: 'Joindre un fichier', reponseCarte: 'Votre réponse',
     travail: 'Ce que je fais', travailLocal: '{n} étape{s}, sur cet ordinateur', travailIA: '{n} étape{s}, avec l\'IA', travailMasque: ' ({m} élément{p} masqué{p})',
-    pasIA: 'Demandé à l\'IA', pasIAMasque: '{m} élément{p} masqué{p}', pasAide: 'Lu l\'aide de l\'application',
+    pasIA: 'Demandé à l\'IA', compris: 'Compris : « {q} »', pasIAMasque: '{m} élément{p} masqué{p}', pasAide: 'Lu l\'aide de l\'application',
     travaille: 'Je travaille…', echapArreter: 'pour arrêter',
     provLocal: 'Sur cet ordinateur', provIA: 'Avec l\'IA', provIAMasque: 'Avec l\'IA · {n} élément{s} masqué{s}',
     salut: 'Bonjour ! Je suis {nom}. Demandez-moi ce que veut dire un terme, comment faire un geste ou où trouver une chose : je vous y emmène.',
@@ -2924,6 +2924,10 @@
        le poste. L'IA ne reçoit que ce que l'aide ne couvre pas, avec l'accord,
        et jamais une question marquée privée. */
     const l = await local(t); if (!vivant()) return;
+    /* une question fréquente qui ne lui ressemble que de loin (« change le nom de notes.md, appelle le compte-rendu.md » et
+       celle du compte rendu d'une réunion) reste la réponse sans IA ; avec l'IA et ce que Blue fait lui-même, la question
+       part, et l'IA reçoit cette question fréquente parmi les extraits de l'aide */
+    if (l.sur && l.loin && capacites()) { if (iaOk === null) { await iaPrete(); if (!vivant()) return; } if (iaOk && !privee()) l.sur = false; }
     if (l.sur) { route('aide'); repondre(l.texte, l.gestes, null, 520, false, l.ton); return; }
     if (iaOk === null) { await iaPrete(); if (!vivant()) return; }
     if (iaOk && !privee()) { if (await accord()) { if (vivant()) { route('ia'); await guider(t, tour, q); } return; } if (!vivant()) return; penser(false); if (C.chercher) { route('cherche'); chercher(t); return; } }
@@ -3024,7 +3028,7 @@
     let faq = null, fScore = 0;
     S.faq.forEach(f => { const Q = new Set(jetons(f.q)), A = new Set(jetons(f.r)); const s = U.reduce((n, u) => n + (Q.has(u) ? 2 : A.has(u) ? 1 : 0), 0); if (s > fScore) { fScore = s; faq = f; } });
     if (!(U.length && fScore >= 3 && fScore / (2 * U.length) >= .4)) faq = null;
-    return { U: U, pratique: /^ ?(comment|ou est|ou sont|ou se|ou trouver|ou voir|ou lire|ou puis|ou faire|ou changer|ou )/.test(P) || / comment /.test(P), couvert: U.every(u => S.connu(u)), dest: dScore ? dest : -1, dScore: dScore, voc: voc, faq: faq };
+    return { faqProche: faq ? fScore / (2 * U.length) : 0, U: U, pratique: /^ ?(comment|ou est|ou sont|ou se|ou trouver|ou voir|ou lire|ou puis|ou faire|ou changer|ou )/.test(P) || / comment /.test(P), couvert: U.every(u => S.connu(u)), dest: dScore ? dest : -1, dScore: dScore, voc: voc, faq: faq };
   }
   async function local(t) {
     const m = await trouver(t), toutes = jetons(t);
@@ -3042,7 +3046,7 @@
        description reste la réponse sans IA, mais avec elle la question part (sauf si la documentation y répond) */
     if (m.pratique && d && d.description) return (!m.couvert && await passage()) || { texte: d.description, gestes: lienD, sur: m.couvert };
     if (m.voc) return { texte: m.voc.nom + ' : ' + m.voc.r + (d && d.description && m.dScore >= 2 ? ' ' + d.description : ''), gestes: lienD, sur: true };
-    if (m.faq) { const l = m.faq.liens.map(x => lienDe(x[1], x[0])).filter(Boolean).slice(0, 1); return { texte: m.faq.r, gestes: l.length ? l : lienD, sur: true }; }
+    if (m.faq) { const l = m.faq.liens.map(x => lienDe(x[1], x[0])).filter(Boolean).slice(0, 1); return { texte: m.faq.r, gestes: l.length ? l : lienD, sur: true, loin: m.faqProche < .6 }; }
     const p = await passage(); if (p) return p;
     if (d && d.description) return { texte: d.description, gestes: lienD, sur: false };
     return C.chercher ? { texte: T.pasTrouve, gestes: [[T.chercherPartout, null, t]], sur: false } : { texte: T.pasTrouveSeul, sur: false, ton: 'neutre' };
@@ -3252,7 +3256,7 @@
      comme un modèle la lirait), perd ses chevrons et devient ‹/demande› ; le reste part tel quel, les étiquettes
      (MATERIEL_1) comprises. Une suite de caractères invisibles ne compte que pour un : elle ne repousse pas la balise
      hors des 40 caractères lus */
-  const CADRES = /^[\s\/\\]*(?:destination|aide|outil|selection|echange|demande|texte)/i;
+  const CADRES = /^[\s\/\\]*(?:destination|aide|outil|selection|echange|demande|texte|capacite)/i;
   const horsCadre = s => String(s).replace(/<((?:[^<>\p{Cf}]|\p{Cf}+){0,40})(>?)/gu, (m, x, f) => CADRES.test(x.normalize('NFKD').replace(/[\p{Cf}\p{M}]/gu, '')) ? '‹' + x + (f ? '›' : '') : m);
   /* un passage pour le modèle, sous son numéro (il part dans <aide>, par horsCadre) */
   const extraitDoc = (p, i) => '[' + (i + 1) + '] ' + (p.titre ? p.titre + ' : ' : '') + p.corps;
@@ -3523,12 +3527,46 @@
     return { o: o, args: args };
   }
   /* les mots de l'invite, autour des balises */
-  const INVITE = { destinations: 'Destinations (les écrans), numérotées :', aide: 'Extraits de l\'aide :', outils: 'Outils (Blue les exécute après la confirmation de la personne ; tu ne fais que les proposer) :', selection: 'Ce que la personne a sous les yeux :', ecran: 'Écran courant : ', elements: 'Éléments sélectionnés', aucunElement: ' : aucun', premiers: ', dont les {n} premiers', echanges: 'Échanges précédents :', demande: 'Demande :', utilisateur: 'Utilisateur : ', parametres: '. Paramètres : ', codes: ' (une liste d\'étiquettes prises dans la demande)', codesSelection: ' (une liste d\'étiquettes prises dans la demande ou dans la sélection)', parmi: ' (une valeur parmi : ', texte: ' (un texte court)', facultatif: ', facultatif', aucun: 'aucun' };
+  const INVITE = { destinations: 'Destinations (les écrans), numérotées :', aide: 'Extraits de l\'aide :', outils: 'Outils (Blue les exécute après la confirmation de la personne ; tu ne fais que les proposer) :', selection: 'Ce que la personne a sous les yeux :', ecran: 'Écran courant : ', elements: 'Éléments sélectionnés', aucunElement: ' : aucun', premiers: ', dont les {n} premiers', echanges: 'Échanges précédents :', capacites: 'Ce que Blue fait lui-même sur ce poste, avec des demandes qu\'il comprend :', demande: 'Demande :', utilisateur: 'Utilisateur : ', parametres: '. Paramètres : ', codes: ' (une liste d\'étiquettes prises dans la demande)', codesSelection: ' (une liste d\'étiquettes prises dans la demande ou dans la sélection)', parmi: ' (une valeur parmi : ', texte: ' (un texte court)', facultatif: ', facultatif', aucun: 'aucun' };
   /* un type inconnu ne se décrit pas comme un texte court : rien n'est dit de son type ; `sel` : une sélection part avec
      la demande (I1), et ses étiquettes servent aussi */
   const descriptionOutil = (o, i, sel) => { const I = INVITE; return (i + 1) + '. ' + o.nom + ' : ' + (o.modele.description || '') + I.parametres + (Object.keys(o.modele.parametres || {}).map(k => { const d = o.modele.parametres[k] || {}; return k + (d.type === 'codes' ? (sel ? I.codesSelection : I.codes) : d.type === 'liste' ? I.parmi + (d.valeurs || []).join(', ') + ')' : d.type === 'texte' ? I.texte : '') + (d.description ? ', ' + d.description : '') + (d.facultatif ? I.facultatif : ''); }).join(' ; ') || I.aucun) + '.'; };
+  /* ce que Blue fait lui-même, pour CONSIGNE_DEMANDE : une ligne par outil de l'hôte qui a ses règles sur le poste
+     (`essayer`) et que le rôle permet, son titre (celui de son aide, sinon son nom) et des demandes complètes qu'il
+     comprend : ses `phrases` (pour le modèle seul), puis les exemples de son aide qui ne sont pas à compléter (« Rappelle-moi
+     dans 10 minutes de » attend la suite), six au plus ; puis ce que Blue sait de lui-même. Ce sont des textes de l'hôte,
+     non de la personne : ils partent sans masque, comme l'aide. Une aide réservée à un droit que le rôle n'a pas ne part
+     pas ; sans aucun outil de l'hôte, rien ne part. */
+  const PLAFOND_CAPACITES = 9000;
+  const CAPACITES_BLUE = '- dire l\'heure et la date de ce poste, dire ce qu\'il sait faire, dire ce qu\'il a fait, défaire sa dernière action : « Quelle heure est-il ? » ; « Que sais-tu faire ? » ; « Qu\'as-tu fait aujourd\'hui ? » ; « Annule »';
+  function capacites() {
+    const lignes = [];
+    for (const o of C.outils || []) {
+      if (!o || typeof o.essayer !== 'function' || !peut(o.droit)) continue;
+      if (o.aide && typeof o.aide === 'object' && !peut(o.aide.droit)) continue;
+      const f = o.aide === false ? null : ficheAide(o.aide, o.droit, ''), vus = new Set(), ph = [];
+      [].concat(Array.isArray(o.phrases) ? o.phrases : [], f ? f.exemples.map(x => x[1]) : []).forEach(x => {
+        if (typeof x !== 'string' || /\s$/.test(x) || /\s{2}/.test(x)) return;
+        const p = x.replace(/\s+/g, ' ').trim(), k = plat(p);
+        if (p.length < 3 || p.length > 160 || vus.has(k) || ph.length >= 6) return;
+        vus.add(k); ph.push(p);
+      });
+      const titre = (f && f.titre) || (ph.length ? String(o.nom || '') : '');
+      if (titre) lignes.push('- ' + titre + (ph.length ? ' : « ' + ph.join(' » ; « ') + ' »' : ''));
+    }
+    if (!lignes.length) return '';
+    let tout = '';
+    for (const l of lignes.concat(CAPACITES_BLUE)) { if (tout.length + l.length + 1 > PLAFOND_CAPACITES) break; tout += (tout ? '\n' : '') + l; }
+    return tout;
+  }
   /* dit au modèle, quand une sélection part (I1), ce qu'est <selection> et ce qui la désigne */
   const CONSIGNE_SELECTION = ' Ce qui est entre <selection> et </selection> dit ce que la personne a sous les yeux : le numéro, dans la liste des destinations, de l\'écran où elle est, et les éléments qu\'elle a sélectionnés, en étiquettes ; « ceux-ci », « celui-ci », « cette ligne », « la sélection » les désignent. Pour un outil, reprends ces étiquettes telles quelles.';
+  /* Une tournure que ses règles ne lisent pas (le propriétaire, 20/11/2026 : « s'il y a une IA, les phrases doivent marcher
+     peu importe le sens, tant que l'idée y est ») : le modèle reçoit ce que Blue fait lui-même, chaque capacité avec des
+     demandes qu'il comprend (`<capacites>` : le titre de l'aide d'un outil, ses exemples complets et ses `phrases`), et
+     peut rendre "demande" : la même demande, écrite comme ces exemples. Blue la démasque sur le poste et la repasse par
+     ses propres outils (reprendrePhrase) : leurs cartes, leurs droits et leur confidentialité restent les mêmes. */
+  const CONSIGNE_DEMANDE = ' Ce qui est entre <capacites> et </capacites> est ce que Blue fait lui-même sur ce poste, en plus des outils de <outils>, chaque capacité avec des demandes qu\'il comprend. Avant de répondre, regarde si la demande de la personne veut l\'une de ces choses, même dite autrement (d\'autres mots, des fautes, une autre tournure, au vouvoiement ou au tutoiement) : si oui, ajoute à ton JSON "demande": "la même demande, réécrite à la manière des exemples de cette capacité", laisse "reponse" vide, et ne dis jamais que tu ne sais pas le faire : Blue la fera lui-même, après la confirmation de la personne s\'il le faut (ta réponse est alors {"reponse": "", "choix": 0, "demande": "la demande réécrite"}). Garde ses valeurs (noms, dates, heures, fichiers, applications) et ses étiquettes telles quelles ; n\'ajoute rien qu\'elle n\'a pas dit. Pour plusieurs actions, une seule "demande" qui les relie par « puis ». Pour une question générale, un conseil ou un texte à rédiger, réponds toi-même dans "reponse", sans "demande".';
   const CONSIGNE_OUTILS = ' Si la demande est une action qu\'un des outils de <outils> fait, ajoute à ton JSON "outil": {"nom": "le nom de l\'outil", "arguments": {...}} : la personne verra ce que l\'outil propose et confirmera elle-même. Si elle demande plusieurs actions (deux à cinq), ajoute plutôt "etapes": [{"nom": ..., "arguments": {...}}, ...], dans l\'ordre où les faire : la personne verra tout le plan dans une seule carte. Les éléments masqués de la demande sont des étiquettes comme MATERIEL_1 : utilise-les telles quelles, n\'invente aucune étiquette ni aucune valeur hors des listes.';
 
   /* Une seconde porte vers le modèle (D8), qui ne s'ouvre qu'après « Confirmer » :
@@ -3658,6 +3696,39 @@
     emettre('ia', Object.assign({ etape: etape, appel: appel.n, porte: appel.porte, duree: Math.round(performance.now() - appel.t0) }, etape === 'echoue' ? { raison: raison || 'inconnue', statut: +err.statut || null } : {}));
   }
 
+  /* La demande que le modèle a réécrite (CONSIGNE_DEMANDE), déjà démasquée : elle passe par ce que Blue sait de lui-même
+     (« annule », « qu'as-tu fait », « que sais-tu faire », l'heure), puis par les outils de l'hôte, dans leur ordre, au
+     tutoiement (versTu), comme une question tapée : le premier qui la prend garde la main, avec ses cartes et sa
+     confidentialité (ce qu'il lit reste sur le poste). Le travail du tour dit ce que Blue a compris. Un outil qui lève ou
+     dépasse son délai : « Réessayer » repose la question de la personne. Rend vrai si quelqu'un l'a prise. */
+  /* une adresse dans une demande réécrite : un schéma ou « www. », un courriel, un nom de domaine (un nom de fichier aussi,
+     notes.md : il doit venir de la question, comme le reste) */
+  const ADRESSE_REECRITE = /(?:https?:\/\/|www\.)[^\s<>"«»]+|[\p{L}\p{N}._%+-]+@[\p{L}\p{N}-]+(?:\.[\p{L}\p{N}-]+)*\.\p{L}{2,}|[\p{L}\p{N}_-]+(?:\.[\p{L}\p{N}_-]+)*\.\p{L}{2,}(?:\/[^\s<>"«»]*)?/gu;
+  async function reprendrePhrase(p, t, tour, q) {
+    const vivant = () => tour === TOUR, suivi = {}, P = plat(p);
+    etape(T.compris.replace('{q}', () => p));
+    const ici = () => { prive(); signalerRoute(t, 'ia-demande', null); };
+    try {
+      if (ANNULER.test(P)) { ici(); proposerAnnuler(contexte(p, tour, suivi, q)); return true; }
+      if (JOURNAL_Q.test(P)) { ici(); direJournal(p); return true; }
+      if (SAVOIR_Q.test(P)) { ici(); const s = await savoirFaire(); if (vivant()) repondre(s.texte, s.gestes, null, 160, true, 'ok'); return true; }
+      if (HEURE_Q.test(P)) { ici(); repondre(direHeure(), null, null, 160, true, 'ok'); return true; }
+      const tu = versTu(p), c = contexte(tu, tour, suivi, q); c.reecrite = t;
+      for (const o of C.outils || []) {
+        if (!vivant()) return true;
+        if (!o || typeof o.essayer !== 'function' || !peut(o.droit)) continue;
+        c.outil = o.nom || null;
+        if (await borne(o.essayer(tu, c), C.delaiOutil)) { signalerRoute(t, 'ia-demande', o.nom); etape(titreOutil(o.nom)); if (vivant() && !suivi.repondu) penser(false); return true; }
+      }
+      c.outil = null;
+    } catch (err) {
+      if (racine.console) console.warn('[Blue] un outil a échoué :', err);
+      if (vivant()) { prive(); couper(); repondre(err && err.delai ? T.tropLong : T.outilEchec, reessai(q), null, 200, true, 'echec'); }
+      return true;
+    }
+    return false;
+  }
+
   async function guider(t, tour, q) {
     const vivant = () => tour === TOUR;
     /* la seule porte vers le modèle : une question marquée privée ne la passe pas */
@@ -3707,7 +3778,9 @@
        nombre ; jamais une valeur, un libellé ni un texte de l'hôte */
     const iEcran = sel.ecran ? DEST.findIndex(d => d && d.url === sel.ecran) : -1, numeroEcran = iEcran >= 0 && permis(DEST[iEcran]) ? iEcran + 1 : 0;
     const avecSelection = numeroEcran > 0 || sel.items.length > 0;
-    const systeme = ((C.ia && C.ia.systeme) || SYSTEME).replace(/\{nom\}/g, C.nom).replace(/\{application\}/g, C.application) + (decrits.length ? CONSIGNE_OUTILS : masque.table.size ? CONSIGNE_ETIQUETTES : '') + (passages.length ? CONSIGNE_SOURCES : '') + (DEMANDE_VUE.test(t) ? CONSIGNE_VUE : '') + (avecSelection ? CONSIGNE_SELECTION : '');
+    /* ce que Blue fait lui-même, pour qu'une tournure que ses règles ne lisent pas lui revienne réécrite (CONSIGNE_DEMANDE) */
+    const capa = capacites();
+    const systeme = ((C.ia && C.ia.systeme) || SYSTEME).replace(/\{nom\}/g, C.nom).replace(/\{application\}/g, C.application) + (capa ? CONSIGNE_DEMANDE : '') + (decrits.length ? CONSIGNE_OUTILS : masque.table.size ? CONSIGNE_ETIQUETTES : '') + (passages.length ? CONSIGNE_SOURCES : '') + (DEMANDE_VUE.test(t) ? CONSIGNE_VUE : '') + (avecSelection ? CONSIGNE_SELECTION : '');
     const I = INVITE;
     const blocSelection = avecSelection ? '\n\n' + I.selection + '\n<selection>\n' + (numeroEcran ? I.ecran + numeroEcran + '\n' : '') + I.elements + (sel.items.length ? ' (' + sel.items.length + (sel.items.length > partants.length ? I.premiers.replace('{n}', () => partants.length) : '') + ') : ' + masque.selection.join(', ') : I.aucunElement) + '\n</selection>' : '';
     /* chaque cadre reçoit son contenu entier par horsCadre, une fois assemblé : une balise coupée entre deux lignes (un
@@ -3715,7 +3788,7 @@
        les mots de Blue, des nombres et des étiquettes */
     const messages = [
       { role: 'system', content: systeme },
-      { role: 'user', content: I.destinations + '\n<destinations>\n' + horsCadre(liste) + '\n</destinations>' + (aide.length ? '\n\n' + I.aide + '\n<aide>\n' + horsCadre(aide.join('\n')) + '\n</aide>' : '') + (decrits.length ? '\n\n' + I.outils + '\n<outils>\n' + horsCadre(decrits.map((o, i) => descriptionOutil(o, i, avecSelection)).join('\n')) + '\n</outils>' : '') + blocSelection + (avant ? '\n\n' + I.echanges + '\n<echanges>\n' + horsCadre(avant) + '\n</echanges>' : '') + '\n\n' + I.demande + '\n<demande>' + horsCadre(demande) + '</demande>' }
+      { role: 'user', content: I.destinations + '\n<destinations>\n' + horsCadre(liste) + '\n</destinations>' + (aide.length ? '\n\n' + I.aide + '\n<aide>\n' + horsCadre(aide.join('\n')) + '\n</aide>' : '') + (capa ? '\n\n' + I.capacites + '\n<capacites>\n' + horsCadre(capa) + '\n</capacites>' : '') + (decrits.length ? '\n\n' + I.outils + '\n<outils>\n' + horsCadre(decrits.map((o, i) => descriptionOutil(o, i, avecSelection)).join('\n')) + '\n</outils>' : '') + blocSelection + (avant ? '\n\n' + I.echanges + '\n<echanges>\n' + horsCadre(avant) + '\n</echanges>' : '') + '\n\n' + I.demande + '\n<demande>' + horsCadre(demande) + '</demande>' }
     ];
     if (!vivant()) return;
     let r = null, erreur = null;
@@ -3755,6 +3828,16 @@
       catch (err) { if (racine.console) console.warn('[Blue] un outil proposé a échoué :', err); if (vivant()) { prive(); couper(); repondre(err && err.delai ? T.tropLong : T.outilEchec, reessai(q), null, 200, true, 'echec'); } return; }
       if (!vivant()) return;
     }
+    /* une demande réécrite (CONSIGNE_DEMANDE) : ses étiquettes rendues sur le poste, elle repasse par les outils de l'hôte,
+       comme tapée ; la même que la question (ses règles l'ont déjà laissée), ou qu'aucun outil ne prend, et Blue répond
+       comme sans elle */
+    const reecrite = capa && !erreur && r && typeof r.demande === 'string' ? masque.demasquer(r.demande.replace(/\s+/g, ' ').trim().slice(0, 300)) : '';
+    /* une adresse (web, courriel, un domaine) que la personne n'a pas écrite ne passe pas : le modèle pourrait y avoir mis
+       une étiquette, qu'on vient de démasquer (« va sur ailleurs.exemple/?x=COURRIEL_1 ») ; un lien écrit par le modèle
+       n'est jamais suivi. La réécriture est alors laissée, et l'hôte l'apprend (I8), sans texte */
+    const etrangeres = reecrite ? (reecrite.match(ADRESSE_REECRITE) || []).map(a => a.replace(/[.,;:!?)\]]+$/, '')).filter(a => !String(t).toLowerCase().includes(a.toLowerCase())) : [];
+    if (etrangeres.length) emettre('refus', { quoi: 'demande', raison: 'adresse', outil: null, parametre: null });
+    else if (reecrite && plat(reecrite) !== plat(t) && plat(reecrite) !== plat(versTu(t))) { if (await reprendrePhrase(reecrite, t, tour, q) || !vivant()) return; }
     const n = r ? (parseInt(r.choix, 10) || 0) : 0;
     const a = (!erreur && n >= 1 && n <= DEST.length) ? DEST[n - 1] : null;
     const texte = r && typeof r.reponse === 'string' ? borneTexte(masque.demasquer(sansChiffresLignes(formeModele(r.reponse.split(CADRATIN).map(x => x.trim()).join(', ')))), 700) : '';
@@ -3963,6 +4046,9 @@
       designe: op => designer(ctx, selection, dit, op),
       /* l'outil qui a la main (son nom) : une carte ou un choix le garde, pour Annuler (D5) */
       outil: null,
+      /* la demande est-elle la réécriture du modèle (CONSIGNE_DEMANDE) ? Alors la phrase de la personne, telle qu'écrite :
+         un outil qui ouvrirait quelque chose dehors sans carte (une adresse, une recherche sur un site) en demande une */
+      reecrite: null,
       /* la normalisation de Blue, pour qu'un outil lise une phrase comme lui :
          minuscules, sans accents, sans pluriel ; et ses mots pleins */
       aplatir: plat, motsPleins: jetons, vides: VIDES,
@@ -4382,7 +4468,7 @@
      il reste à l'écran d'aide de l'hôte. */
   /* « il est quelle heure ? », « quel jour sommes-nous ? », « quelle est la date ? » : l'heure et le jour de ce poste,
      dits sur le poste (rien ne part ; le propriétaire, 14/11/2026, l'avait demandé sans réponse) */
-  const HEURE_Q = /^ (?:(?:dis moi|tu peux me dire|peux tu me dire|pouvez vou me dire|sai tu|savez vou) )?(?:quelle heure(?: est il| il est| est ce| c est| avez vou| as tu)?|il est quelle heure|l heure qu il est|on est quel jour|nou somme quel jour|quel jour(?: somme nou| on est| est on| est il| est ce| c est| nou somme)?|quelle(?: est la)? date(?: d aujourd hui| somme nou| on est| est on)?|c est quoi la date|on est le combien)(?: maintenant| aujourd hui| actuellement| la)? $/;
+  const HEURE_Q = /^ (?:(?:dis moi|dite moi|donne moi|donnez moi|tu peux me dire|peux tu me dire|pouvez vou me dire|sai tu|savez vou) )?(?:quelle heure(?: est il| il est| est ce| c est| avez vou| as tu)?|il est quelle heure|l heure(?: qu il est| actuelle)?|on est quel jour|nou somme quel jour|quel jour(?: somme nou| on est| est on| est il| est ce| c est| nou somme)?|quelle(?: est la)? date(?: d aujourd hui| somme nou| on est| est on)?|c est quoi la date|on est le combien)(?: maintenant| aujourd hui| actuellement| la)? $/;
   function direHeure(maintenant) {
     const d = maintenant || new Date(), h = d.getHours(), m = d.getMinutes();
     let jour = ''; try { jour = d.toLocaleDateString('fr-FR', { weekday: 'long', day: 'numeric', month: 'long', year: 'numeric' }); } catch (e) { jour = d.toDateString(); }
@@ -4402,7 +4488,7 @@
       '(?:quel(?:le)? sont |c est quoi )?(?:tes|vos) (?:capacite|fonctionnalite|competence|possibilite|fonction|outil|talent|pouvoir)'
     ].concat(nom ? ['que sait faire ' + nom, 'qu est ce que ' + nom + ' sait faire', nom + ' sait faire quoi'] : []);
     const avant = '(?:(?:alor|et|toi|bon|du coup|en fait|au fait|en gro|bonjour|salut|coucou|bonsoir|dis moi|dite moi|explique moi|expliquez moi|montre moi|montrez moi|rappelle moi|rappelez moi|' + inv + ' me dire|' + tu + ' me dire|je voudrai savoir|j aimerai savoir|je veux savoir|je me demande' + N + ') )*';
-    const apres = '(?: (?:ici|exactement|au juste|en vrai|concretement|vraiment|d autre|encore|aussi|en general|en gro|pour (?:moi|nou|vou|m aider)|avec (?:toi|vou|moi|nou)|s il te plait|s il vou plait|stp|svp|(?:sur|dan|chez) (?:(?:ce|cet|cette|l|le|la|les|mon|ma|mes|notre|nos|votre|vos) )?[a-z]+' + N + '))*';
+    const apres = '(?: (?:ici|exactement|au juste|en vrai|concretement|vraiment|d autre|encore|aussi|en general|en gro|comme (?:truc|chose|service|fonction|outil|action)|de beau|d utile|pour (?:moi|nou|vou|m aider)|avec (?:toi|vou|moi|nou)|s il te plait|s il vou plait|stp|svp|(?:sur|dan|chez) (?:(?:ce|cet|cette|l|le|la|les|mon|ma|mes|notre|nos|votre|vos) )?[a-z]+' + N + '))*';
     return new RegExp('^ ' + avant + '(?:' + coeur.join('|') + ')' + apres + ' $');
   })();
   /* « A », « A et B », « A, B et C » ; au-delà de six, les cinq premiers et le compte des autres */

@@ -71,7 +71,10 @@ function zip(entrees) {
    et garde tout ce qu'il reçoit, pour prouver que ni les noms ni le contenu
    des fichiers ne partent ; il tient le rôle d'une IA du poste (Ollama, D7),
    réglée dans blue.json, sans clé : il note la clé et le modèle de chaque appel */
-const recus = [], cles = [];
+/* ce qui part vers le faux service ; ce que Blue fait lui-même (<capacites> : les titres et les phrases types de ses outils,
+   ses textes à lui) se garde à part, pour que les contrôles qui cherchent les mots de la personne ne lisent que ce qui vient
+   d'elle (ses exemples nomment notes.md, paul@exemple.fr, Archives) */
+const recus = [], cles = [], capacitesRecues = [];
 /* la prochaine explication demandée échoue : le service rend 429, son quota atteint */
 let panneTexte = 0;
 /* lire une archive zip (celles qu'écrit bureau/office.cjs) : { nom: texte } */
@@ -108,6 +111,9 @@ const proposer = d => {
   if (/jeter/.test(d)) return { nom: 'corbeille', arguments: { fichiers: ['garder.txt'] } };
   if (/schéma des étapes d'un projet/.test(d)) return { vue: { titre: 'Étapes du projet', html: '<h2 id="s">Cadrer, faire, livrer</h2>' } };
   if (/créneau commun/.test(d)) return { nom: 'reunion', arguments: { type: 'réunion Teams', quand: 'mardi à 11h', sujet: 'Recrutement', avec: 'COURRIEL_1' } };
+  /* une tournure libre (le propriétaire, 20/11/2026) : la même demande, réécrite à la manière des phrases de l'outil */
+  if (/fais passer FICHIER_1 à COURRIEL_1 par mail/.test(d)) return { demande: 'Envoie FICHIER_1 à COURRIEL_1' };
+  if (/mets moi youtube stp/.test(d)) return { demande: 'Va sur YouTube' };
   return null;
 };
 /* le serveur où une vue tenterait d'envoyer ses données : il compte ce qu'il reçoit (rien ne doit lui arriver) */
@@ -128,8 +134,11 @@ function fauxOuvert(scenario) {
   return new Promise(ok => srv.listen(0, '127.0.0.1', () => ok({ url: 'http://127.0.0.1:' + srv.address().port + '/v1/chat/completions', requetes: requetes, fermer: () => srv.close() })));
 }
 const faux = http.createServer((rq, rs) => {
-  let b = ''; rq.on('data', c => b += c); rq.on('end', () => {
-    recus.push(b); let d = '';
+  /* lu en UTF-8 : un caractère accentué coupé entre deux morceaux de la requête (« à », « », une requête de 20 Ko avec ce
+     que Blue fait lui-même) ne devient pas illisible */
+  let b = ''; rq.setEncoding('utf8'); rq.on('data', c => b += c); rq.on('end', () => {
+    const capa = /<capacites>(?:\n|\\n)[\s\S]*?<\/capacites>/.exec(b); if (capa) capacitesRecues.push(capa[0]);
+    recus.push(b.replace(/<capacites>(?:\n|\\n)[\s\S]*?<\/capacites>/g, '<capacites/>')); let d = '';
     /* une explication (D8, le presse-papiers) : du texte, pas du JSON */
     if (/<texte>/.test(b)) {
       /* une vue de données (op.vue) : une page qui lit window.DONNEES, et qui tente d'envoyer ce qu'elle lit (vers le
@@ -146,7 +155,7 @@ const faux = http.createServer((rq, rs) => {
       rs.on('close', () => { if (!rs.writableEnded && !x.coupee) x.coupee = Date.now(); });
       return setTimeout(() => { if (!rs.writableEnded && !rs.destroyed) { rs.writeHead(200, { 'Content-Type': 'application/json' }); rs.end(JSON.stringify({ choices: [{ message: { content: JSON.stringify({ reponse: 'J\'ai fini de réfléchir.', choix: 0 }) } }] })); } }, 20000).unref();
     }
-    const outil = proposer(d), r = { reponse: outil && outil.vue ? 'Voici le schéma.' : outil ? 'Voici ce que je propose.' : 'D\'accord.', choix: 0 }; if (outil && outil.vue) r.vue = outil.vue; else if (outil) r.outil = outil;
+    const outil = proposer(d), r = { reponse: outil && outil.vue ? 'Voici le schéma.' : outil && outil.demande ? '' : outil ? 'Voici ce que je propose.' : 'D\'accord.', choix: 0 }; if (outil && outil.vue) r.vue = outil.vue; else if (outil && outil.demande) r.demande = outil.demande; else if (outil) r.outil = outil;
     rs.writeHead(200, { 'Content-Type': 'application/json' }); rs.end(JSON.stringify({ choices: [{ message: { content: JSON.stringify(r) } }] }));
   });
 });
@@ -635,6 +644,34 @@ while True:
         && autour.filter(x => /^avant/.test(x)).length === 5 && autour.length === 10
         && (resM.fait || []).includes('ouvre autorisee.exemple/ (Edge)') && (resM.fait || []).includes('tape « Bonjour » (Windows-MCP)'),
         'les garde-fous tiennent les outils MCP : une adresse absente de la tâche attend l\'accord (refusée : rien n\'est ouvert, et le reste du tour n\'est pas joué) ; un fichier à écrire est refusé ; un clic qui irait à un terminal, un programme lancé par son chemin, un terminal lancé par son nom attendent l\'accord ; Windows+R aussi ; un outil interdit est inconnu ; seuls les appels permis atteignent les serveurs', { demandes, appels, vus, autour, fait: resM.fait, m4: texteDe(resultat('toolu_m4')).slice(0, 160), m6: texteDe(resultat('toolu_m6')).slice(0, 120), m12: texteDe(resultat('toolu_m12')) });
+      /* les mêmes serveurs par l'IA d'NVIDIA, sans Claude (le propriétaire, 20/11/2026 : Windows-MCP n'avait jamais servi
+         qu'avec Claude) : la boucle au format OpenAI offre leurs outils en fonctions, avec la consigne qui les dit ; la
+         fenêtre se lit par son arbre (Snapshot), un texte se tape par son élément ; un clic qui irait à un terminal attend
+         l'accord (refusé, il n'est pas joué, ni la suite du tour) ; un outil interdit est inconnu ; une adresse absente de la
+         tâche attend l'accord ; seuls les appels permis atteignent les serveurs */
+      const demandesO = [], nJO = journalM().length;
+      const foM = await fauxOuvert(tour => [
+        [appelO('w1', 'windows__Snapshot', {}), appelO('w2', 'windows__Type', { label: 0, text: 'Bonjour' })],
+        [appelO('w3', 'windows__Click', { loc: [5, 5] }), appelO('w4', 'windows__Type', { label: 0, text: 'apres le refus' })],
+        [appelO('w5', 'windows__PowerShell', { command: 'Get-Process' }), appelO('w6', 'edge__browser_evaluate', { function: '() => 1' })],
+        [appelO('w7', 'edge__browser_navigate', { url: 'https://refusee.exemple/' })],
+        [appelO('w8', 'terminer', { resume: 'J\'ai écrit Bonjour dans le Bloc-notes.' })]
+      ][Math.min(tour, 4)]);
+      let resO = null;
+      try {
+        resO = await P.piloter({ tache: 'écris Bonjour dans le Bloc-notes', ouvert: { url: foM.url, cle: 'nvapi-essai', modele: 'nvidia/nemotron-essai', nom: 'NVIDIA' }, ecran: ecranM, plateforme: 'win32', progres: () => {},
+          accord: async q => { demandesO.push(q); return false; }, mcp: prets, mcpAvant: () => {}, mcpApres: () => {} });
+      } catch (e) { resO = { fin: 'exception', texte: e.message }; }
+      foM.fermer(); await attendre(300);
+      const q0O = (foM.requetes[0] || {}).corps || {}, fnsO = (q0O.tools || []).map(x => x.function && x.function.name), sysO = ((q0O.messages || [])[0] || {}).content || '';
+      const resultatO = id => { for (const r of foM.requetes) for (const m of ((r.corps || {}).messages || [])) if (m.role === 'tool' && m.tool_call_id === id) return String(m.content || ''); return null; };
+      const appelsO = journalM().slice(nJO).filter(x => x.quoi === 'appel').map(x => x.outil + (x.args.text ? ' ' + x.args.text : '') + (x.args.url ? ' ' + x.args.url : ''));
+      chk(resO && resO.fin === 'fait' && ['windows__Snapshot', 'windows__Click', 'windows__Type', 'windows__App', 'edge__browser_navigate', 'cliquer', 'taper', 'terminer'].every(n => fnsO.includes(n)) && !fnsO.some(n => /evaluate|file_upload|PowerShell|Registry/.test(n))
+        && /outils MCP, nommés « serveur__outil »/.test(sysO) && /Zone de texte/.test(resultatO('w1') || '') && !/^Erreur|refus/i.test(resultatO('w2') || '')
+        && demandesO.some(q => /^agir dans l'invite de commandes/.test(q)) && /refus/i.test(resultatO('w3') || '') && /plus tôt dans ce tour/.test(resultatO('w4') || '')
+        && /outil inconnu/i.test(resultatO('w5') || '') && /outil inconnu/i.test(resultatO('w6') || '') && demandesO.some(q => /refusee\.exemple/.test(q))
+        && appelsO.join(' | ') === 'Snapshot | Type Bonjour' && (resO.fait || []).includes('tape « Bonjour » (Windows-MCP)'),
+        'Windows-MCP et Edge par l\'IA d\'NVIDIA, sans Claude : leurs outils offerts en fonctions (ni PowerShell, ni le code dans la page), la fenêtre lue par son arbre, un texte tapé par son élément ; un clic vers un terminal attend l\'accord (refusé : ni lui, ni la suite du tour) ; un outil interdit est inconnu ; une adresse absente de la tâche attend l\'accord ; seuls les appels permis atteignent les serveurs', { resO, fnsO, demandesO, appelsO, w1: resultatO('w1'), w3: resultatO('w3'), w4: resultatO('w4'), w5: resultatO('w5') });
       sN.arreter(); sW.arreter();
       await attendre(2600);
       try { fs.rmSync(dM, { recursive: true, force: true }); } catch (e) { }
@@ -1331,6 +1368,29 @@ while True:
     r = await dire('garder.txt ne sert plus, il faudrait le jeter');
     const carteForgee = await page.evaluate(() => !!document.querySelector('#blueIle .blue-rep:last-child .blue-carte'));
     chk(!carteForgee && fs.existsSync(f('garder.txt')), 'un nom de fichier en clair inventé par le modèle est refusé : pas de carte, rien ne bouge', { carteForgee, r });
+    /* une tournure libre (le propriétaire, 20/11/2026 : « s'il y a une IA, les phrases doivent marcher peu importe le sens,
+       tant que l'idée y est ») : aucune règle ne la lit ; elle part masquée avec ce que Blue fait lui-même (<capacites>),
+       le modèle la rend réécrite à la manière des phrases de l'outil, Blue la démasque sur le poste et la repasse par ses
+       outils : la carte du courriel, avec le vrai fichier et la vraie adresse ; rien ne s'ouvre avant « Ouvrir » */
+    const avantT = recus.length, nCapa = capacitesRecues.length;
+    r = await dire('fais passer garder.txt à paul@exemple.fr par mail');
+    const tournure = await page.evaluate(() => ({ carte: ((document.querySelector('#blueIle .blue-log > div:last-child .blue-carte') || {}).textContent || '').replace(/\s+/g, ' '), pas: [...document.querySelectorAll('#blueIle .blue-act .blue-pas-t')].map(x => x.textContent) }));
+    const partiT = recus.slice(avantT).join('\n'), capaT = capacitesRecues.slice(nCapa).join('\n');
+    /* ce qui vient de la personne : la demande et les échanges (l'aide de Blue, partie avec, cite paul@exemple.fr en exemple) */
+    const personneT = recus.slice(avantT).map(b => { try { const u = (JSON.parse(b).messages || []).filter(x => x.role === 'user').pop().content || ''; return ['demande', 'echanges'].map(k => (new RegExp('<' + k + '>([\\s\\S]*?)</' + k + '>').exec(u) || ['', ''])[1]).join('\n'); } catch (e) { return b; } }).join('\n');
+    const condT = { un: recus.length === avantT + 1, masquee: /fais passer FICHIER_1 à COURRIEL_1 par mail/.test(partiT) && !/garder\.txt|paul@/.test(personneT), sansFichier: !/garder\.txt|courses\.txt|brouillon\.txt/.test(capaT),
+      phrases: /préparer un courriel avec ses pièces jointes[^\n]*« Envoie notes\.md à paul@exemple\.fr »/.test(capaT.replace(/\\n/g, '\n')), carte: /garder\.txt/.test(tournure.carte) && /paul@exemple\.fr/.test(tournure.carte), compris: tournure.pas.includes('Compris : « Envoie garder.txt à paul@exemple.fr »') };
+    chk(Object.values(condT).every(Boolean),
+      'une tournure libre : partie masquée avec ce que Blue fait lui-même (ses phrases types, aucun fichier de la personne), réécrite par le modèle, démasquée sur le poste, elle ouvre la carte du courriel avec le vrai fichier et la vraie adresse ; le travail dit ce que Blue a compris', { condT, n: recus.length - avantT, tournure: tournure.carte, capa: (capaT.match(/- préparer un courriel[^\\]*/) || [''])[0].slice(0, 300) });
+    await page.evaluate(() => { const b = document.querySelector('#blueIle .blue-log > div:last-child .blue-carte [data-non]'); if (b) b.click(); }); await attendre(800);
+    /* une demande réécrite n'ouvre rien d'elle-même : « Va sur YouTube », que la personne n'a pas tapé, passe par une carte */
+    const sysT = await app.evaluate(() => global.blueEtat.navigateur.systeme.length);
+    r = await dire('mets moi youtube stp');
+    const carteYT = await page.evaluate(() => ((document.querySelector('#blueIle .blue-log > div:last-child .blue-carte') || {}).textContent || '').replace(/\s+/g, ' '));
+    const ouvertsT = await app.evaluate((e, n) => global.blueEtat.navigateur.systeme.slice(n), sysT);
+    chk(/J'ouvre YouTube \?/.test(r) && /YouTube/.test(carteYT) && /Ouvrir/.test(carteYT) && !ouvertsT.length,
+      'une demande que l\'IA a réécrite n\'ouvre rien d\'elle-même : « Va sur YouTube » attend sa carte, et rien ne s\'est ouvert', { r, carteYT, ouvertsT });
+    await page.evaluate(() => { const b = document.querySelector('#blueIle .blue-log > div:last-child .blue-carte [data-non]'); if (b) b.click(); }); await attendre(800);
     const tout = recus.join('\n');
     chk(cles.length >= 4 && cles.every(c => !c.cle && c.modele === 'llama3.2'), 'l\'IA du poste réglée dans blue.json (Ollama) répond sans clé, et aucune clé ne part', { appels: cles.length, cles: [...new Set(cles.map(c => (c.cle ? 'clé' : 'sans clé') + ' · ' + c.modele))] });
     chk(recus.length >= 4 && !/brouillon|final\.txt|facture-mars|courses\.txt|Archives|texte secret|montant secret/.test(tout) && /FICHIER_1/.test(tout) && /DOSSIER_1/.test(tout), 'le modèle n\'a reçu ni un nom de fichier ou de dossier en clair, ni un contenu : seulement des étiquettes', { appels: recus.length, fuite: (tout.match(/brouillon|final\.txt|facture-mars|courses\.txt|Archives|texte secret|montant secret/g) || []).slice(0, 5) });
