@@ -625,12 +625,29 @@
      la page ne lui envoie que leur numéro et leur nom. « Quelles applications peux-tu ouvrir ? » les dit. */
   const APPS = cfg.applications || [];
   const VERBE_OUVRIR = /^ (ouvre|ouvrir|ouvres|lance|lancer|lances|demarre|demarrer) /;
+  /* une faute de frappe d'une lettre (une de trop, une de moins, une autre) : « ouve », « ovre », « notpad » (le
+     propriétaire, 21/11/2026 : « que je dis ouve notepad ou bloc note ou bloc-note ») */
+  function uneLettre(a, b) {
+    if (a === b) return true;
+    const la = a.length, lb = b.length; if (Math.abs(la - lb) > 1) return false;
+    let i = 0, j = 0, ecarts = 0;
+    while (i < la && j < lb) { if (a[i] === b[j]) { i++; j++; continue; } if (++ecarts > 1) return false; if (la > lb) i++; else if (lb > la) j++; else { i++; j++; } }
+    return ecarts + (la - i) + (lb - j) <= 1;
+  }
+  /* « ouvre », « lance », « démarre », ou le même verbe à une lettre près, en tête de la demande */
+  const VERBES_OUVRIR = ['ouvre', 'ouvrir', 'lance', 'lancer', 'demarre'];
+  const ouvrirDit = P => VERBE_OUVRIR.test(P) || (m => m.length >= 4 && VERBES_OUVRIR.some(v => uneLettre(m, v)))(P.trim().split(' ')[0] || '');
   /* l'application nommée : par son nom ou un de ses mots, la plus longue d'abord (« LibreOffice Calc » avant « Calc ») ; au
      singulier comme au pluriel (`sansS`) : « le bloc note » est « Bloc-notes » (l'essai du propriétaire, 19/11/2026 : « ouvre
      le bloc note » allait à l'aide, qui récitait la liste des applications) */
   function appDans(P) {
     let n = null, lg = 0; const Ps = sansS(P);
     APPS.forEach((a, i) => [a.nom].concat(String(a.mots || '').split(/\s+/)).filter(Boolean).forEach(x => { const k = sansS(x).trim(); if (k && Ps.includes(' ' + k + ' ') && k.length > lg) { n = i; lg = k.length; } }));
+    if (n != null) return n;
+    /* à une lettre près, un nom d'au moins six lettres (« notpad »), ses mots collés ou séparés (« note pad ») ; jamais un nom
+       court (« paint » et « point », « word » et « mot ») */
+    const mots = Ps.trim().split(' '), paires = mots.slice(1).map((m, j) => mots[j] + m), candidats = mots.concat(paires).filter(m => m.length >= 5);
+    APPS.forEach((a, i) => [a.nom].concat(String(a.mots || '').split(/\s+/)).filter(Boolean).forEach(x => { const k = sansS(x).trim().replace(/ /g, ''); if (n == null && k.length >= 6 && candidats.some(m => uneLettre(m, k))) n = i; }));
     return n;
   }
   /* la dernière application ouverte par lui (quinze minutes) : « écris un truc dedans » la vise */
@@ -656,8 +673,11 @@
       const P = plat(t);
       if (/ (quelle|quelles|quel|quels|liste|les) (application|applications|logiciel|logiciels|programme|programmes) /.test(P) && / (ouvrir|lancer|peux|sais|permise|permises|disponible|disponibles) /.test(P))
         return ctx.repondre(APPS.length ? 'Je peux ouvrir : ' + lesApps() + '. On en ajoute dans les réglages (« applications »).' : 'Aucune application n\'est permise : on les ajoute dans les réglages (« applications »).', { ton: 'neutre' });
-      if (!VERBE_OUVRIR.test(P)) return false;
+      if (!ouvrirDit(P)) return false;
       const i = appDans(P);
+      if (i == null && !VERBE_OUVRIR.test(P)) return false;
+      /* « ouvre le logiciel des mails » : avec une IA, elle essaie d'abord (Outlook) ; sa réécriture qui revient reçoit la liste */
+      if (i == null && / (application|logiciel|programme) /.test(P) && !ctx.reecrite && (await ctx.ia())) return false;
       if (i == null) return / (application|logiciel|programme) /.test(P) ? ctx.repondre('Je ne peux ouvrir que les applications permises dans vos réglages : ' + (lesApps() || 'aucune pour l\'instant') + '.', { ton: 'neutre' }) : false;
       return carteApp(ctx, i);
     },
@@ -2817,6 +2837,9 @@
       /* « ouvre wonda » : rien de ce qu'il peut ouvrir ne porte ce nom ; il dit ce qu'il peut ouvrir */
       const o = !f && !a && /^ (?:ouvre|ouvrir|ouvres|lance|lancer|lances|demarre|demarrer)(?: moi)? (?:l application |le logiciel |le programme |le site |la page |mon |ma |le |la |l )?([a-z0-9][a-z0-9 ]{0,40}) $/.exec(q);
       if (o && !nomDans(t) && !/^(?:dossier|fichier|document|repertoire) |^(?:le|la|les|l|moi|ca|tout|ceci|cela|celui ci|celle ci|ce fichier|cette page)$/.test(o[1])) {
+        /* avec une IA, elle essaie d'abord : « note pad », « l'éditeur de texte » peuvent être le Bloc-notes ; sa réécriture
+           qui revient ici (ctx.reecrite) reçoit la réponse du poste */
+        if (!ctx.reecrite && (await ctx.ia())) return false;
         ctx.prive();
         const nom = majuscule((/(?:ouvre|ouvrir|ouvres|lance|lancer|lances|démarre|demarre|démarrer|demarrer)(?:[\s-]+moi)?\s+(?:l'application\s+|le logiciel\s+|le programme\s+|le site\s+|la page\s+|mon\s+|ma\s+|le\s+|la\s+|l')?(.+?)\s*[.!?]*$/i.exec(t) || [])[1] || o[1]);
         return ctx.repondre('Je ne trouve pas « ' + nom + ' » parmi ce que je peux ouvrir.' + (APPS.length ? ' Les applications permises : ' + lesApps() + '.' : '') + (DEST.length ? ' Vos sites et raccourcis : ' + et(DEST.map(d => d.libelle)) + '.' : '') + ' On en ajoute dans les réglages (« applications », « destinations »).', { prive: true, ton: 'neutre' });

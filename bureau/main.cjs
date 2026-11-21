@@ -126,7 +126,7 @@ const ecrireJson = (f, o) => { fs.mkdirSync(path.dirname(f), { recursive: true }
    sous Windows, un nom que Start-Process connaît (App Paths : winword, excel…), sous macOS le nom de l'application
    (open -a), sous Linux une commande */
 const APPLICATIONS = {
-  win32: [['Calculatrice', 'calculatrice calculette', 'calc'], ['Bloc-notes', 'bloc-notes blocnotes notepad', 'notepad'], ['Explorateur de fichiers', 'explorateur', 'explorer'], ['Paint', 'paint', 'mspaint'], ['Word', 'word', 'winword'], ['Excel', 'excel tableur', 'excel'], ['PowerPoint', 'powerpoint', 'powerpnt'], ['Outlook', 'outlook', 'outlook']],
+  win32: [['Calculatrice', 'calculatrice calculette', 'calc'], ['Bloc-notes', 'bloc-notes blocnotes notepad bloc-de-notes éditeur-de-texte', 'notepad'], ['Explorateur de fichiers', 'explorateur', 'explorer'], ['Paint', 'paint', 'mspaint'], ['Word', 'word', 'winword'], ['Excel', 'excel tableur', 'excel'], ['PowerPoint', 'powerpoint', 'powerpnt'], ['Outlook', 'outlook', 'outlook']],
   darwin: [['Calculatrice', 'calculatrice calculette', 'Calculator'], ['Notes', 'notes', 'Notes'], ['TextEdit', 'textedit', 'TextEdit'], ['Finder', 'finder explorateur', 'Finder'], ['Calendrier', 'calendrier', 'Calendar'], ['Safari', 'safari', 'Safari'], ['Word', 'word', 'Microsoft Word'], ['Excel', 'excel tableur', 'Microsoft Excel'], ['PowerPoint', 'powerpoint', 'Microsoft PowerPoint']],
   linux: [['Calculatrice', 'calculatrice calculette', 'gnome-calculator'], ['Éditeur de texte', 'editeur', 'gnome-text-editor'], ['Gestionnaire de fichiers', 'explorateur gestionnaire', 'nautilus'], ['Firefox', 'firefox', 'firefox'], ['LibreOffice Writer', 'writer', 'libreoffice --writer'], ['LibreOffice Calc', 'tableur', 'libreoffice --calc']]
 };
@@ -145,6 +145,10 @@ function config() {
   const b = BUREAU(); if (c.bureau === true && b && !c.racines.includes(b)) c.racines.push(b);
   c.destinations = (Array.isArray(c.destinations) ? c.destinations : []).filter(d => d && d.libelle && d.cible).map(d => ({ libelle: String(d.libelle), cible: String(d.cible), description: d.description ? String(d.description) : '', mots: d.mots ? String(d.mots) : '' }));
   c.applications = (Array.isArray(c.applications) ? c.applications : []).filter(a => a && a.nom && (a.lancer || a.commande)).slice(0, 50).map(a => ({ nom: String(a.nom), mots: a.mots ? String(a.mots) : '', lancer: a.lancer ? String(a.lancer) : '', commande: a.commande ? String(a.commande) : '', arguments: Array.isArray(a.arguments) ? a.arguments.map(String) : [] }));
+  /* une application d'office gardée dans blue.json par une version d'avant (écrite au premier lancement) prend les mots
+     que Blue a appris depuis (le Bloc-notes : « bloc de notes », « éditeur de texte », le 21/11/2026) ; rien n'est écrit */
+  const offertes = APPLICATIONS[process.platform] || [];
+  c.applications = c.applications.map(a => { const d = offertes.find(([nom, , lancer]) => nom === a.nom && lancer === a.lancer); if (!d) return a; const mots = a.mots.split(/\s+/).filter(Boolean); d[1].split(' ').forEach(m => { if (!mots.includes(m)) mots.push(m); }); return Object.assign({}, a, { mots: mots.join(' ') }); });
   c.agenda = (Array.isArray(c.agenda) ? c.agenda : c.agenda ? [c.agenda] : []).map(f => path.resolve(String(f).replace(/^~(?=$|[\\/])/, os.homedir()))).filter(f => /\.ics$/i.test(f)).slice(0, 10);
   /* en minutes, de 0 (ne pas prévenir) à 240 ; false vaut 0 ; true, vide ou une valeur illisible, le défaut */
   const p = c.prevenir === false ? 0 : c.prevenir === true || c.prevenir == null || c.prevenir === '' ? 10 : Math.round(+c.prevenir);
