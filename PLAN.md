@@ -343,8 +343,8 @@ Une proposition en dix écrans sur un canevas de design (« Blue, la refonte pre
 ### Le fil en agent (19/11/2026, « similaire à … claude code desktop cloud », puis « je veux toutes l'expérience, validation, forme de réponse ia »)
 
 - [x] Les étapes de son travail sous la question (l'outil, l'aide, l'appel à l'IA et ce qui est parti masqué, ce que l'outil dit lui-même avec `ctx.etape`), repliées en une ligne à la réponse, rouvertes d'un clic.
-- [x] La ligne « en cours » au bas du fil (ce qu'il fait, les secondes, « Échap pour arrêter ») ; Échap l'arrête au lieu de replier l'île.
-- [x] La validation en choix numérotés (1 Confirmer, 2 Annuler ; Entrée, Échap, les flèches) ; la carte prend le focus quand rien d'autre ne l'a.
+- [x] La ligne « en cours » au bas du fil (ce qu'il fait, les secondes, « Échap pour arrêter ») ; Échap l'arrête au lieu de replier l'île. (Depuis le 21/11/2026 : une étincelle et ce qu'il fait, comme dans Claude Desktop.)
+- [x] La validation en choix numérotés (1 Confirmer, 2 Annuler ; Entrée, Échap, les flèches) ; la carte prend le focus quand rien d'autre ne l'a. (Depuis le 21/11/2026 : « Annuler » et « Confirmer » côte à côte, comme dans Claude Desktop.)
 - [x] La forme des réponses de l'IA : des titres courts pour une longue réponse, le `code` en ligne ; toujours sans tableau.
 - [x] Le champ de plusieurs lignes, sa barre (« + » pour joindre un fichier, le service, « / », l'envoi rond).
 - [x] La forme des réponses comme dans Claude Code (19/11/2026, « je veux tout le chat exactement comme claude code, avec exactement les même mise en forme ») : trois niveaux de titres, listes imbriquées, cases à cocher, citation, séparateur, italique, barré, bloc de code avec son langage et « Copier », tableau ; un lien n'est que son texte ; la règle des nombres tient ligne par ligne. Sa structure, pas la marque d'Anthropic (ses couleurs, ses polices).
@@ -365,3 +365,15 @@ Une proposition en dix écrans sur un canevas de design (« Blue, la refonte pre
 - [ ] À essayer par le propriétaire : ses propres tournures sur son PC, avec sa clé NVIDIA ; Windows-MCP pour de vrai (uv, `"mcp": ["windows"]`).
 - [ ] Connu : l'IA ne répond pas toujours de la même façon ; une tournure qu'elle ne rapproche d'aucune capacité reçoit sa réponse à elle.
 - [x] Les applications à une lettre près (21/11/2026, « que je dis ouve notepad ou bloc note ou bloc-note ») : le verbe et le nom tolèrent une faute ; le Bloc-notes répond aussi à « bloc de notes » et « éditeur de texte » ; avec une IA, un nom qu'aucune règle ne connaît va d'abord à elle. 18 façons de demander le Bloc-notes : 10 sans IA et 14 avec avant, 17 et 18 maintenant.
+
+### Le chat comme Claude Desktop (21/11/2026, « on garde les couleurs de Blue, la taille de l'île, mais le reste doit être comme Claude » ; bureau 0.1.17)
+
+- [x] L'accueil d'une discussion vide au milieu de l'île : Blue à gauche de son salut à empattements (« Bonsoir »), le champ juste dessous (« Comment puis-je vous aider aujourd'hui ? »), les amorces en puces sous le champ, la promesse ; au premier message, le champ descend et invite à « Répondre à Blue… ».
+- [x] Le champ : « + » au filet à gauche ; à droite, le service et l'envoi en carré arrondi plein, terne tant que rien n'est écrit (un carré d'arrêt pendant qu'il travaille).
+- [x] Les réponses à même l'île, à empattements, sur toute la largeur ; la question dans une bulle arrondie sans filet.
+- [x] Sous chaque réponse, une barre d'icônes : « Copier » (pour toutes les réponses, plus seulement les longues), « Bonne réponse », « Mauvaise réponse » (l'avis gardé avec le fil, `blue:avis` pour l'hôte, sans texte), et « Réessayer » sous la dernière réponse à une question : elle s'efface et la question repasse à sa place, sans nouvelle bulle et sans l'ancienne réponse ; une question restée sur le poste y reste ; jamais sous une carte, un choix ou un plan. Celle de la dernière réponse se voit toujours, les autres au survol.
+- [x] La ligne « en cours » : une étincelle à ses couleurs qui respire, puis ce qu'il fait, qui miroite ; ni secondes ni « Échap pour arrêter » (Échap l'arrête toujours). L'en-tête ne garde que son nom pendant la discussion.
+- [x] La carte : « Annuler » puis « Confirmer » (plein), côte à côte en bas à droite ; plus de numéros ni de touches dessinées (Entrée, Échap et les flèches y répondent toujours ; un chiffre, plus).
+- [ ] Étape 2, après l'aperçu du propriétaire : le titre de la discussion dans l'en-tête et son menu (Renommer, Épingler, Supprimer), le bouton rond pour revenir en bas du fil, modifier une question déjà envoyée.
+- [ ] À confirmer par le propriétaire sur une capture de Claude Desktop (je ne peux pas l'ouvrir depuis la session) : la question à droite ou à gauche, la place exacte des boutons de la carte, ce qui s'affiche sous le champ.
+- [ ] Gardé de Blue, en plus de Claude : d'où vient la réponse (« Sur cet ordinateur », « Avec l'IA · N éléments masqués ») et les étapes de son travail repliées.

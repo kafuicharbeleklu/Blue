@@ -124,7 +124,7 @@ const chk = (c, lb, d) => { if (c) { ok++; console.log('  ✔ ' + lb); } else { 
 
     console.log('═══ LA DISCUSSION');
     await page.evaluate(() => window.blue.ouvrir()); await page.waitForTimeout(600);
-    const amorces = await page.evaluate(() => [...document.querySelectorAll('#blueIle .blue-chips button')].map(b => b.textContent));
+    const amorces = await page.evaluate(() => [...document.querySelectorAll('#blueIle .blue-amorces button')].map(b => b.textContent));
     chk(amorces.length === 3, 'un fil vide propose ses amorces', amorces);
     let r = await dire('Quelle est la valeur totale ?');
     chk(/12 matériels, pour 9[\s  ]?860 €/.test(r), 'un outil répond avec un chiffre lu chez l\'hôte', r);
@@ -1963,7 +1963,7 @@ const chk = (c, lb, d) => { if (c) { ok++; console.log('  ✔ ' + lb); } else { 
           'un geste se pose au bout de sa ligne (son libellé hors du texte de la réponse, son nom accessible avec la ligne), un autre dessous ; le fil relu les remet en place ; un clic mène à son écran ; un signal de l\'hôte fait de même', { auBout, auBoutRelu, clic, duSignal });
         /* une longue réponse s'écrit en quelques secondes (« que sais-tu faire ? » sur le bureau, plus de 2 000 caractères,
            en prenait plus de dix) ; « Copier » sous elle donne son texte tel qu'il se lit (sans astérisques), « Copié » le
-           dit, un échec aussi ; une réponse courte n'en a pas ; le fil relu le garde */
+           dit, un échec aussi ; comme dans Claude Desktop (21/11/2026), une réponse courte l'a aussi ; le fil relu le garde */
         const LONGUE = 'Voici le point complet sur le matériel du service.\n\n' + Array.from({ length: 24 }, (_, i) => '- **Lot ' + (i + 1) + '** : vérifier les câbles, les étiquettes et la batterie, puis noter son lieu dans le journal.').join('\n');
         await mf.evaluate(() => { window.copieEssai = null; window.copieRefus = false; Object.defineProperty(navigator, 'clipboard', { configurable: true, value: { writeText: t => window.copieRefus ? Promise.reject(new Error('refus')) : (window.copieEssai = t, Promise.resolve()) } }); });
         const ecrite0 = Date.now();
@@ -1980,8 +1980,8 @@ const chk = (c, lb, d) => { if (c) { ok++; console.log('  ✔ ' + lb); } else { 
         const courte = await mf.evaluate(() => !![...document.querySelectorAll('#blueIle .blue-rep')].pop().querySelector('.blue-copier'));
         await mf.reload({ waitUntil: 'load' }); await mf.waitForTimeout(400);
         const copierRelu = await mf.evaluate(() => [...document.querySelectorAll('#blueIle .blue-rep')].filter(r => /Lot 24/.test(r.textContent)).some(r => !!r.querySelector('.blue-copier')));
-        chk(dureeLongue < 7000 && !!cop && cop.dit === 'Copié' && cop.copie === cop.texte && /^Voici le point complet/.test(cop.copie || '') && !/\*/.test(cop.copie || '') && /\n• Lot 24 : vérifier/.test(cop.copie || '') && cop.rate === 'Impossible de copier' && cop.nom === 'Copier la réponse' && cop.avant === 'Copier' && cop.seule && !courte && copierRelu,
-          'une longue réponse s\'écrit en quelques secondes ; « Copier » sous elle donne son texte tel qu\'il se lit (son libellé hors du texte de la bulle), et dit « Copié » ou son échec ; une réponse courte n\'en a pas ; le fil relu le garde', { dureeLongue, cop: cop && Object.assign({}, cop, { copie: String(cop.copie || '').slice(0, 80), texte: String(cop.texte || '').slice(0, 80) }), courte, copierRelu });
+        chk(dureeLongue < 7000 && !!cop && cop.dit === 'Copié' && cop.copie === cop.texte && /^Voici le point complet/.test(cop.copie || '') && !/\*/.test(cop.copie || '') && /\n• Lot 24 : vérifier/.test(cop.copie || '') && cop.rate === 'Impossible de copier' && cop.nom === 'Copier la réponse' && cop.avant === 'Copier' && cop.seule && courte && copierRelu,
+          'une longue réponse s\'écrit en quelques secondes ; « Copier » sous elle donne son texte tel qu\'il se lit (son libellé hors du texte de la bulle), et dit « Copié » ou son échec ; une réponse courte l\'a aussi, comme dans Claude Desktop ; le fil relu le garde', { dureeLongue, cop: cop && Object.assign({}, cop, { copie: String(cop.copie || '').slice(0, 80), texte: String(cop.texte || '').slice(0, 80) }), courte, copierRelu });
       } catch (e) { chk(false, 'la mise en forme des réponses : ' + String(e && e.message || e).slice(0, 200)); }
       await mf.close();
     }
@@ -2001,24 +2001,33 @@ const chk = (c, lb, d) => { if (c) { ok++; console.log('  ✔ ' + lb); } else { 
       try {
         await rf.goto(BASE + 'demo/', { waitUntil: 'load' });
         await rf.evaluate(() => { localStorage.clear(); window.blue.etats.pinned = true; window.blue.ouvrir(); });
-        /* un fil vide accueille : Blue en grand à gauche de son salut, les amorces, la promesse. Pas de commandes « / »
+        /* un fil vide accueille, comme dans Claude Desktop : au milieu, Blue à gauche de son salut, le champ juste dessous
+           (« Comment puis-je vous aider aujourd'hui ? »), les amorces en puces sous le champ, la promesse. Pas de commandes « / »
            (le propriétaire, 19/11/2026 : « pas besoin des commandes / ») : ni liste au-dessus du champ, ni touche « / »
            dans sa barre ; un « / » tapé reste dans le champ comme une lettre, rien ne part */
         await rf.waitForFunction(() => window.blue.ile.view === 'prompt' && window.blue.ile.mode === 'expanded', null, { polling: 50, timeout: 4000 }).catch(() => {});
-        const accueil = await rf.evaluate(() => { const q = s => document.querySelector('#blueIle ' + s); return { salut: (q('.blue-salut b') || {}).textContent, amorces: document.querySelectorAll('#blueIle .blue-amorces button').length, promesse: (q('.blue-promesse') || {}).textContent, x: window.blue.ile.bx.target, neuf: q('[data-r="neuf"]').offsetParent === null }; });
+        await rf.waitForTimeout(500);
+        const accueil = await rf.evaluate(() => { const q = s => document.querySelector('#blueIle ' + s), r = s => q(s) ? q(s).getBoundingClientRect() : null, ile = q('.blue-clip').getBoundingClientRect(), sal = r('.blue-salut b'), bar = r('.blue-bar'), am = r('.blue-amorces'), pr = r('.blue-promesse');
+          return { salut: (q('.blue-salut b') || {}).textContent, police: getComputedStyle(q('.blue-salut b')).fontFamily, amorces: document.querySelectorAll('#blueIle .blue-amorces button').length, promesse: (q('.blue-promesse') || {}).textContent, x: window.blue.ile.bx.target, neuf: q('[data-r="neuf"]').offsetParent === null,
+            invite: document.getElementById('blueQ').placeholder, ordre: !!(sal && bar && am && pr) && sal.bottom <= bar.top && bar.bottom <= am.top && am.bottom <= pr.top, milieu: !!(sal && bar) && bar.top - ile.top < 220 && Math.abs((sal.left + sal.right) / 2 - (ile.left + ile.right) / 2) < 60,
+            blueAGauche: !!sal && window.blue.ile.bx.target + (ile.left) < sal.left }; });
         await rf.click('#blueQ'); await rf.keyboard.type('/dép'); await rf.keyboard.press('ArrowDown');
         const sansCmd = await rf.evaluate(() => ({ champ: document.getElementById('blueQ').value, listes: document.querySelectorAll('#blueIle .blue-cmd, #blueIle [role="listbox"]').length, touche: [...document.querySelectorAll('#blueIle .blue-bar *')].filter(e => !e.children.length && e.textContent.trim() === '/').length, reps: document.querySelectorAll('#blueIle .blue-rep').length }));
-        chk(/^Bon(jour|soir)\.$/.test(accueil.salut || '') && accueil.amorces === 3 && /reste sur cet ordinateur/.test(accueil.promesse || '') && accueil.x > 60 && accueil.neuf
+        chk(/^Bon(jour|soir)$/.test(accueil.salut || '') && /serif/.test(accueil.police) && accueil.amorces === 3 && /reste sur cet ordinateur/.test(accueil.promesse || '') && accueil.x > 60 && accueil.neuf
+          && accueil.invite === 'Comment puis-je vous aider aujourd\'hui ?' && accueil.ordre && accueil.milieu && accueil.blueAGauche
           && sansCmd.champ === '/dép' && sansCmd.listes === 0 && sansCmd.touche === 0 && sansCmd.reps === 0 && partisRf.length === 0,
-          'un fil vide accueille (Blue en grand, un salut, les amorces, la promesse) ; pas de commandes « / » : ni liste, ni touche « / », le « / » tapé reste dans le champ, rien ne part', { accueil, sansCmd });
+          'un fil vide accueille comme dans Claude Desktop (au milieu, Blue à gauche de son salut à empattements, le champ dessous qui demande comment aider, les amorces en puces, la promesse) ; pas de commandes « / » : ni liste, ni touche « / », le « / » tapé reste dans le champ, rien ne part', { accueil, sansCmd });
         await rf.fill('#blueQ', '');
         await rf.click('#blueQ'); const h0 = await rf.evaluate(() => document.getElementById('blueQ').offsetHeight);
         await rf.keyboard.type('Combien de matériels'); await rf.keyboard.press('Shift+Enter'); await rf.keyboard.type('à l\'atelier ?');
         const champ2 = await rf.evaluate(() => ({ v: document.getElementById('blueQ').value, h: document.getElementById('blueQ').offsetHeight, tag: document.getElementById('blueQ').tagName }));
         await rf.keyboard.press('Enter'); await rf.waitForFunction(() => document.querySelectorAll('#blueIle .blue-rep').length > 0 && !window.blue.ile.engine.parle, null, { polling: 100, timeout: 8000 }).catch(() => {});
-        const envoye = await rf.evaluate(() => ({ bulle: ([...document.querySelectorAll('#blueIle .blue-bulle')].pop() || {}).textContent || '', champ: document.getElementById('blueQ').value, h: document.getElementById('blueQ').offsetHeight }));
-        chk(champ2.tag === 'TEXTAREA' && champ2.v === 'Combien de matériels\nà l\'atelier ?' && champ2.h > h0 && envoye.bulle === 'Combien de matériels\nà l\'atelier ?' && envoye.champ === '' && envoye.h === h0 && partisRf.length === 0,
-          'le champ : Maj+Entrée va à la ligne et il grandit ; Entrée envoie la question entière, puis il redevient d\'une ligne', { h0, champ2, envoye });
+        const envoye = await rf.evaluate(() => ({ bulle: ([...document.querySelectorAll('#blueIle .blue-bulle')].pop() || {}).textContent || '', champ: document.getElementById('blueQ').value, h: document.getElementById('blueQ').offsetHeight, invite: document.getElementById('blueQ').placeholder,
+          envoi: (b => [getComputedStyle(b).borderRadius, getComputedStyle(b).backgroundColor])(document.querySelector('#blueIle .blue-send')), barre: [...document.querySelector('#blueIle .blue-bar-o').children].filter(e => !e.hidden).map(e => e.dataset.r || e.tagName),
+          bas: document.querySelector('#blueIle .blue-clip').getBoundingClientRect().bottom - document.querySelector('#blueIle .blue-bar').getBoundingClientRect().bottom }));
+        chk(champ2.tag === 'TEXTAREA' && champ2.v === 'Combien de matériels\nà l\'atelier ?' && champ2.h > h0 && envoye.bulle === 'Combien de matériels\nà l\'atelier ?' && envoye.champ === '' && envoye.h === h0 && partisRf.length === 0
+          && envoye.invite === 'Répondre à Blue…' && envoye.envoi[0] === '9px' && envoye.envoi[1] === 'rgb(29, 91, 224)' && envoye.barre.join() === 'joindre,model,send' && envoye.bas < 24,
+          'le champ : Maj+Entrée va à la ligne et il grandit ; Entrée envoie la question entière, puis il redevient d\'une ligne ; comme dans Claude Desktop, il descend au bas de l\'île, invite à répondre à Blue, « + » à gauche, le service et l\'envoi carré à droite', { h0, champ2, envoye });
         const choix = rf.waitForEvent('filechooser', { timeout: 4000 }).catch(() => null);
         await rf.click('#blueIle [data-r="joindre"]').catch(() => {}); const fc = await choix;
         if (fc) await fc.setFiles({ name: 'ventes.csv', mimeType: 'text/csv', buffer: Buffer.from('a;b\n1;2\n') }).catch(() => {});
@@ -2052,29 +2061,37 @@ const chk = (c, lb, d) => { if (c) { ok++; console.log('  ✔ ' + lb); } else { 
           && md.liens === 0 && md.lien.join() === 'le guide' && md.code.join() === 'Inventaire' && !/PC-1234|4567|exemple\.fr/.test(md.t),
           'une réponse en Markdown se lit comme dans Claude Code : titres, italique et barré, liste imbriquée et cases, citation, séparateur, bloc de code avec son langage et « Copier » (qui copie son code), tableau (aux couleurs de Blue, quoi que dise la page) ; un lien n\'est que son texte ; une phrase ou une ligne de code à 3 chiffres ou plus reste écartée', md);
         repRf = '### Pour Paul\n\nÉcrivez-lui tôt dans la semaine, depuis l\'écran `Inventaire`.';
-        /* pendant qu'il travaille : la ligne « en cours » (ce qu'il fait, ses secondes, Échap pour arrêter) ; Échap l'arrête sans replier l'île */
+        /* pendant qu'il travaille : la ligne « en cours », comme dans Claude Desktop (une étincelle qui respire, ce qu'il fait ;
+           ni secondes ni touche dessinée), et l'en-tête ne garde que son nom ; Échap l'arrête sans replier l'île */
         retardRf = 4000;
         await rf.fill('#blueQ', 'Que me conseillez-vous pour ranger la réserve ?'); await rf.press('#blueQ', 'Enter');
-        await rf.waitForFunction(() => { const e = document.querySelector('#blueIle .blue-encours'); return e && /^\d+ s$/.test(e.children[1].textContent); }, null, { polling: 100, timeout: 4000 }).catch(() => {});
-        const enCours = await rf.evaluate(() => { const e = document.querySelector('#blueIle .blue-encours'); return e ? { t: e.children[0].textContent, s: e.children[1].textContent, a: e.children[2].textContent, dernier: e === document.querySelector('#blueIle .blue-log').lastElementChild, pas: [...document.querySelectorAll('#blueIle .blue-act')].pop().querySelector('.blue-pas:last-child').dataset.etat } : null; });
+        await rf.waitForFunction(() => { const e = document.querySelector('#blueIle .blue-encours'); return e && /Demande à l'IA/.test(e.textContent); }, null, { polling: 100, timeout: 4000 }).catch(() => {});
+        await rf.waitForTimeout(1300);
+        const enCours = await rf.evaluate(() => { const e = document.querySelector('#blueIle .blue-encours'); return e ? { t: e.children[0].textContent, n: e.children.length, texte: e.textContent, etincelle: getComputedStyle(e, '::before').animationName, dernier: e === document.querySelector('#blueIle .blue-log').lastElementChild, pas: [...document.querySelectorAll('#blueIle .blue-act')].pop().querySelector('.blue-pas:last-child').dataset.etat, entete: document.querySelector('#blueIle .blue-etat-l').offsetParent === null, etat: document.querySelector('#blueIle [data-r="etat"]').textContent } : null; });
         await rf.keyboard.press('Escape'); await rf.waitForTimeout(500);
         const arrete = await rf.evaluate(() => ({ mode: window.blue.ile.mode, encours: !!document.querySelector('#blueIle .blue-encours'), fin: ([...document.querySelectorAll('#blueIle .blue-rep')].pop() || {}).textContent || '', pas: [...document.querySelectorAll('#blueIle .blue-act')].pop().querySelector('.blue-pas:last-child').dataset.etat }));
         retardRf = 0;
-        chk(enCours && /^Demande à l'IA/.test(enCours.t) && /^\d+ s$/.test(enCours.s) && /Échap pour arrêter/.test(enCours.a) && enCours.dernier && enCours.pas === 'cours'
+        chk(enCours && /^Demande à l'IA/.test(enCours.t) && enCours.n === 1 && !/\d+ s|Échap/.test(enCours.texte) && enCours.etincelle === 'blueEtincelle' && enCours.dernier && enCours.pas === 'cours' && enCours.entete && /demande à l'IA/.test(enCours.etat)
           && arrete.mode === 'expanded' && !arrete.encours && /j'arrête/.test(arrete.fin) && arrete.pas === 'rate',
-          'pendant qu\'il travaille, la ligne « en cours » dit ce qu\'il fait, depuis combien de secondes, et qu\'Échap l\'arrête ; Échap l\'arrête sans replier l\'île, et l\'étape en cours se marque arrêtée', { enCours, arrete });
+          'pendant qu\'il travaille, la ligne « en cours » dit ce qu\'il fait, avec son étincelle, sans secondes ni touche dessinée, et l\'en-tête ne garde que son nom ; Échap l\'arrête sans replier l\'île, et l\'étape en cours se marque arrêtée', { enCours, arrete });
         await direRf('Déplace PC-02 vers la réserve');
         await rf.waitForSelector('#blueIle .blue-log > div:last-child .blue-carte [data-ok]');
         await rf.focus('#blueIle .blue-log > div:last-child .blue-carte input'); await rf.keyboard.press('Escape'); await rf.waitForTimeout(300);
         const echap = await rf.evaluate(() => { const m = [...document.querySelectorAll('#blueIle .blue-carte-m')].pop(); const l = JSON.parse(localStorage.getItem('atelier.materiel') || 'null'); return { etat: m ? m.dataset.etat : '', texte: m ? m.textContent : '', mode: window.blue.ile.mode, lieu: l ? l.find(x => x.id === 'PC-02').lieu : 'Atelier' }; });
-        /* la carte prend le focus sur « 1 » quand rien d'autre ne l'a ; 2 l'annule */
+        /* comme dans Claude Desktop : « Annuler » puis « Confirmer », côte à côte en bas à droite, sans numéro ni touche
+           dessinée ; posée, la carte prend le focus sur « Confirmer » quand rien d'autre ne l'a ; un chiffre ne répond plus ;
+           les flèches passent à « Annuler », qu'Entrée choisit */
         await direRf('Déplace EC-02 vers l\'atelier');
         await rf.waitForSelector('#blueIle .blue-log > div:last-child .blue-carte [data-ok]');
-        const focus1 = await rf.evaluate(() => { const a = document.activeElement; return { ok: !!(a && a.dataset && a.dataset.ok), n: a && a.dataset ? a.dataset.n : '', options: [...document.querySelectorAll('#blueIle .blue-log > div:last-child .blue-opt')].map(b => [b.dataset.n, b.textContent, getComputedStyle(b, '::before').content, getComputedStyle(b, '::after').content]) }; });
+        const focus1 = await rf.evaluate(() => { const a = document.activeElement, os = [...document.querySelectorAll('#blueIle .blue-log > div:last-child .blue-opt')], r = os.map(b => b.getBoundingClientRect()), c = document.querySelector('#blueIle .blue-log > div:last-child .blue-carte').getBoundingClientRect();
+          return { ok: !!(a && a.dataset && a.dataset.ok), options: os.map(b => [b.textContent, getComputedStyle(b, '::before').content, getComputedStyle(b, '::after').content, b.dataset.n || '']), cote: r.length === 2 && Math.abs(r[0].top - r[1].top) < 2 && r[0].right < r[1].left && c.right - r[1].right < 20, plein: getComputedStyle(os[1]).backgroundColor, refaire: !!document.querySelector('#blueIle .blue-refaire') }; });
         await rf.keyboard.press('2'); await rf.waitForTimeout(300);
+        const chiffre = await rf.evaluate(() => !!document.querySelector('#blueIle .blue-log > div:last-child .blue-carte [data-ok]:not(:disabled)'));
+        await rf.keyboard.press('ArrowLeft'); const gauche = await rf.evaluate(() => !!(document.activeElement && document.activeElement.dataset.non));
+        await rf.keyboard.press('Enter'); await rf.waitForTimeout(300);
         const deux = await rf.evaluate(() => { const m = [...document.querySelectorAll('#blueIle .blue-carte-m')].pop(); const l = JSON.parse(localStorage.getItem('atelier.materiel') || 'null'); return { etat: m ? m.dataset.etat : '', lieu: l ? l.find(x => x.id === 'EC-02').lieu : 'Réserve' }; });
-        chk(focus1.ok && focus1.n === '1' && JSON.stringify(focus1.options) === JSON.stringify([['1', 'Confirmer', '"1"', '"⏎"'], ['2', 'Annuler', '"2"', '"Échap"']]) && deux.etat === 'annule' && deux.lieu === 'Réserve',
-          'la réponse d\'une carte en choix numérotés (1 Confirmer ⏎, 2 Annuler Échap, leurs touches dessinées hors de leur libellé) ; posée, elle prend le focus sur « 1 » ; la touche 2 l\'annule, rien n\'est écrit', { focus1, deux });
+        chk(focus1.ok && JSON.stringify(focus1.options) === JSON.stringify([['Annuler', 'none', 'none', ''], ['Confirmer', 'none', 'none', '']]) && focus1.cote && focus1.plein === 'rgb(29, 91, 224)' && !focus1.refaire && chiffre && gauche && deux.etat === 'annule' && deux.lieu === 'Réserve',
+          'la réponse d\'une carte comme dans Claude Desktop : « Annuler » puis « Confirmer » (plein), côte à côte en bas à droite, sans numéro ni touche dessinée ; posée, elle prend le focus sur « Confirmer » ; un chiffre ne répond plus ; ← passe à « Annuler », Entrée l\'annule, rien n\'est écrit ; pas de « Réessayer » sous une carte', { focus1, chiffre, gauche, deux });
         await direRf('Déplace PC-03 vers la réserve');
         await rf.waitForSelector('#blueIle .blue-log > div:last-child .blue-carte [data-ok]');
         const recharge = rf.waitForNavigation({ waitUntil: 'load', timeout: 15000 }).catch(() => {});
@@ -2082,6 +2099,44 @@ const chk = (c, lb, d) => { if (c) { ok++; console.log('  ✔ ' + lb); } else { 
         const entree = await rf.evaluate(() => { const l = JSON.parse(localStorage.getItem('atelier.materiel') || 'null'); return l ? l.find(x => x.id === 'PC-03').lieu : ''; });
         chk(echap.etat === 'annule' && echap.mode === 'expanded' && echap.lieu === 'Atelier' && entree === 'Réserve',
           'dans une carte, Échap l\'annule sans replier l\'île et rien n\'est écrit ; Entrée sur une ligne la confirme', { echap, entree });
+        /* sous une réponse, comme dans Claude Desktop (21/11/2026) : copier, bonne et mauvaise réponse (un avis gardé avec le
+           fil, dit à l'hôte sans aucun texte), et « Réessayer » sous la dernière réponse à une question : elle s'efface, la
+           question repasse à sa place (sans nouvelle bulle), et l'ancienne réponse ne part pas avec elle ; une question
+           restée sur le poste y reste */
+        await rf.evaluate(() => { window.blue.nouvelle(); window.__avis = []; document.addEventListener('blue:avis', e => window.__avis.push(JSON.parse(JSON.stringify(e.detail)))); });
+        repRf = 'Rangez **par usage** : ce qui sert chaque jour devant.';
+        await direRf('Que me conseillez-vous pour ranger la réserve ?');
+        const n0 = partisRf.length;
+        const derRep = () => rf.evaluate(() => { const r = [...document.querySelectorAll('#blueIle .blue-rep')].pop(), a = r && r.querySelector('.blue-actions'); return r ? { boutons: a ? [...a.querySelectorAll('button')].map(b => b.getAttribute('aria-label')) : [], vue: a ? getComputedStyle(a).opacity : '', presse: a ? [...a.querySelectorAll('.blue-avis')].map(b => b.getAttribute('aria-pressed')).join() : '', barreTexte: a ? a.textContent : null, txt: (r.querySelector('.blue-txt') || {}).textContent, police: getComputedStyle(r.querySelector('.blue-txt')).fontFamily, bulles: document.querySelectorAll('#blueIle .blue-bulle').length, reps: [...document.querySelectorAll('#blueIle .blue-rep')].map(x => (x.querySelector('.blue-txt') || {}).textContent).join('|') } : {}; });
+        const barre = await derRep();
+        await rf.evaluate(() => [...document.querySelectorAll('#blueIle .blue-rep')].pop().querySelector('[data-avis="1"]').click());
+        const bon = await derRep();
+        await rf.evaluate(() => [...document.querySelectorAll('#blueIle .blue-rep')].pop().querySelector('[data-avis="-1"]').click());
+        const mauvais = await derRep();
+        const avis = await rf.evaluate(() => (window.__avis || []).map(a => [a.note, a.source, Object.keys(a).sort().join()]));
+        repRf = 'Rangez **par saison** : le reste au fond.';
+        await rf.evaluate(() => [...document.querySelectorAll('#blueIle .blue-rep')].pop().querySelector('.blue-refaire').click());
+        await rf.waitForFunction(() => /par saison/.test(([...document.querySelectorAll('#blueIle .blue-rep')].pop() || {}).textContent || '') && !window.blue.ile.engine.parle, null, { polling: 100, timeout: 8000 }).catch(() => {});
+        await rf.waitForTimeout(300);
+        const refait = await derRep(), parti = partisRf.slice(n0).join('');
+        await rf.evaluate(() => [...document.querySelectorAll('#blueIle .blue-rep')].pop().querySelector('[data-avis="1"]').click());
+        await rf.reload({ waitUntil: 'load' }); await rf.waitForTimeout(600);
+        const relu = await derRep();
+        chk(JSON.stringify(barre.boutons) === JSON.stringify(['Copier la réponse', 'Bonne réponse', 'Mauvaise réponse', 'Réessayer']) && barre.vue === '1' && barre.barreTexte === '' && /serif/.test(barre.police)
+          && bon.presse === 'true,false' && mauvais.presse === 'false,true' && refait.bulles === barre.bulles && /par saison/.test(refait.txt) && !/par usage/.test(refait.reps) && partisRf.length === n0 + 1
+          && /ranger la réserve/.test(parti) && !/par usage/.test(parti) && refait.presse === 'false,false' && relu.presse === 'true,false' && relu.boutons.includes('Réessayer'),
+          'sous une réponse, comme dans Claude Desktop : copier, bonne et mauvaise réponse, « Réessayer » (leurs libellés hors du texte, la réponse à empattements) ; « Réessayer » l\'efface et repose la question à sa place, sans l\'ancienne réponse ; l\'avis et « Réessayer » reviennent avec le fil relu', { barre, bon, mauvais, refait, relu, partis: partisRf.length - n0 });
+        chk(avis.length === 2 && avis[0][0] === 'bonne' && avis[0][1] === 'ia' && avis[1][0] === 'mauvaise' && avis.every(a => a[2] === 'note,source,t,v'),
+          'l\'avis se dit à l\'hôte (blue:avis : bonne ou mauvaise, d\'où venait la réponse), sans aucun texte', avis);
+        /* une question restée sur le poste (un outil l'a lue) se réessaie sur le poste : rien ne part */
+        const n1 = partisRf.length;
+        await direRf('Combien de matériels à l\'atelier ?');
+        const loc = await derRep();
+        await rf.evaluate(() => { const b = [...document.querySelectorAll('#blueIle .blue-rep')].pop().querySelector('.blue-refaire'); if (b) b.click(); });
+        await rf.waitForTimeout(1500);
+        const loc2 = await derRep();
+        chk(loc.boutons.includes('Réessayer') && loc2.bulles === loc.bulles && loc2.txt === loc.txt && partisRf.length === n1,
+          '« Réessayer » une question qu\'un outil a lue sur le poste : elle y reste, rien ne part', { loc, loc2, partis: partisRf.length - n1 });
       } catch (e) { chk(false, 'la refonte, provenance et carte au clavier : ' + String(e && e.message || e).slice(0, 200)); }
       await rf.close();
     }

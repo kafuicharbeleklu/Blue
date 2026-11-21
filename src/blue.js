@@ -34,7 +34,9 @@
     accueilTitre: 'Que voulez-vous faire ?',
     accueilSous: 'Demandez-moi quelque chose.',
     demander: 'Demander',
-    placeholder: 'Demandez-moi quelque chose…',
+    /* le champ, comme dans Claude Desktop (21/11/2026) : une discussion vide demande comment aider, une discussion en
+       cours invite à répondre */
+    placeholder: 'Répondre à {nom}…',
     attente: 'Je réfléchis…',
     reflechit: 'réfléchit…',
     patience: 'encore un instant…',
@@ -55,12 +57,12 @@
     histTitreVide: 'Écrivez un titre pour la discussion.', histRenommee: 'Discussion renommée.', histSupprimerQ: 'Supprimer la discussion ?',
     histSupprimerTexte: 'La discussion « {titre} » sera retirée de cette session.', histSupprimee: 'Discussion supprimée.',
     modele: 'Aide',
-    bonjour: 'Bonjour.', bonsoir: 'Bonsoir.', accueilQ: 'Que puis-je faire pour vous ?',
+    bonjour: 'Bonjour', bonsoir: 'Bonsoir', accueilQ: 'Comment puis-je vous aider aujourd\'hui ?',
     promesse: 'Ce que je lis reste sur cet ordinateur.', promesseIA: 'Ce que je lis reste sur cet ordinateur. Vers l\'IA, adresses, numéros et clés partent masqués.',
     joindre: 'Joindre un fichier', reponseCarte: 'Votre réponse',
     travail: 'Ce que je fais', travailLocal: '{n} étape{s}, sur cet ordinateur', travailIA: '{n} étape{s}, avec l\'IA', travailMasque: ' ({m} élément{p} masqué{p})',
     pasIA: 'Demandé à l\'IA', compris: 'Compris : « {q} »', pasIAMasque: '{m} élément{p} masqué{p}', pasAide: 'Lu l\'aide de l\'application',
-    travaille: 'Je travaille…', echapArreter: 'pour arrêter',
+    travaille: 'Je travaille…',
     provLocal: 'Sur cet ordinateur', provIA: 'Avec l\'IA', provIAMasque: 'Avec l\'IA · {n} élément{s} masqué{s}',
     salut: 'Bonjour ! Je suis {nom}. Demandez-moi ce que veut dire un terme, comment faire un geste ou où trouver une chose : je vous y emmène.',
     merci: 'Avec plaisir. Autre chose ?',
@@ -122,8 +124,10 @@
     iaLongue: 'La demande est trop longue pour le service d\'IA : recommencez la discussion, ou posez-la plus brièvement. ',
     /* sous un échec, la même question reposée par le même chemin (I56) */
     reessayer: 'Réessayer',
-    /* sous une longue réponse : la copier telle qu'elle se lit, sans ses astérisques */
+    /* sous une réponse : la copier telle qu'elle se lit, sans ses astérisques */
     copier: 'Copier', copierNom: 'Copier la réponse', copierCode: 'Copier le code', copie: 'Copié', copieRatee: 'Impossible de copier',
+    /* sous une réponse, comme dans Claude Desktop (21/11/2026) : dire si elle a servi, et refaire la dernière */
+    avisBon: 'Bonne réponse', avisMauvais: 'Mauvaise réponse', refaire: 'Réessayer', actionsReponse: 'Actions sur la réponse',
     vueOuvrir: 'Ouvrir la vue', vueTitre: 'Vue', vuePrete: 'Voici la vue.', vueIA: 'Faite par l\'IA : vérifiez-la avant de vous en servir.', vueFermer: 'Fermer la vue', vueCopier: 'Copier le code',
     accordSurtitre: 'Intelligence artificielle',
     accordTitre: 'Envoyer votre question à un service d\'IA ?',
@@ -456,6 +460,11 @@
      Elles gardent la hauteur de leur contenu ; l'accueil met ses raccourcis
      sous sa carte. */
   const LEVRE = 26, LEVRE_W = 176; let RACCOURCIS = false, FIL_VIDE = true;
+  /* l'accueil d'une discussion vide (21/11/2026) : Blue, de ce diamètre, à gauche de son salut, au milieu de l'île ;
+     SALUT_CX se calcule sur la largeur du salut (placerSalut) ; dessiné, il fait SALUT_W de large (son voile, ses pétales) */
+  const SALUT_D = 42, SALUT_W = 64; let SALUT_CX = L.EXPANDED_W / 2;
+  /* la ligne « en cours » au bas du fil (montrerEnCours) */
+  let ENCOURS = null, encoursT = 0;
   function islandSize(mode, view) {
     if (mode === 'hidden') return { w: LEVRE_W, h: LEVRE }; if (mode === 'compact') return { w: L.COMPACT_W, h: L.NOTCH_H };
     if (view === 'prompt') return { w: L.EXPANDED_W, h: L.EXPANDED_H };
@@ -471,7 +480,7 @@
        sans qu'il glisse ailleurs en pleine bouchée (le propriétaire, 12/11/2026 : « l'animation n'est toujours pas parfaitement réussie ») */
     if (view === 'uploading') return { cx: VIEWS.upload.cx, cy: VIEWS.upload.cy, d: VIEWS.upload.d, o: 1 };
     /* une discussion vide l'accueille en grand, à gauche de son salut ; au premier message, il monte dans l'en-tête */
-    if (view === 'prompt' && FIL_VIDE) return { cx: 70, cy: 110, d: 58, o: 1 };
+    if (view === 'prompt' && FIL_VIDE) return { cx: SALUT_CX, cy: 122, d: SALUT_D, o: 1 };
     return { cx: v.cx, cy: v.cy != null ? v.cy : 42 + (h - 42 - 84) / 2 + 42, d: v.d, o: 1 };
   }
 
@@ -712,6 +721,13 @@
   const I_ENVOI = '<svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M12 19V5M5 12l7-7 7 7"/></svg>';
   const I_ARRET = '<svg width="11" height="11" viewBox="0 0 24 24" aria-hidden="true"><rect x="5" y="5" width="14" height="14" rx="2.5" fill="currentColor"/></svg>';
   const I_PLUS = IC('<path d="M12 5v14M5 12h14"/>');
+  /* sous une réponse, comme dans Claude Desktop (21/11/2026) : copier, bonne réponse, mauvaise réponse, réessayer ; des
+     icônes au trait de 16 px, nues */
+  const IC16 = d => '<svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">' + d + '</svg>';
+  const I_COPIER = IC16('<rect x="8" y="8" width="13" height="13" rx="2"/><path d="M16 8V5a2 2 0 0 0-2-2H5a2 2 0 0 0-2 2v9a2 2 0 0 0 2 2h3"/>'), I_COPIE = IC16('<path d="m5 12 5 5 9-10"/>');
+  const I_BON = IC16('<path d="M7 10v11"/><path d="M15 5.9 14 10h5.8a2 2 0 0 1 1.9 2.6l-2.3 8A2 2 0 0 1 17.5 22H4a2 2 0 0 1-2-2v-8a2 2 0 0 1 2-2h2.8a2 2 0 0 0 1.8-1.1L12 2a3.1 3.1 0 0 1 3 3.9z"/>');
+  const I_MAUVAIS = IC16('<path d="M17 14V3"/><path d="M9 18.1 10 14H4.2a2 2 0 0 1-1.9-2.6l2.3-8A2 2 0 0 1 6.5 2H20a2 2 0 0 1 2 2v8a2 2 0 0 1-2 2h-2.8a2 2 0 0 0-1.8 1.1L12 22a3.1 3.1 0 0 1-3-3.9z"/>');
+  const I_REFAIRE = IC16('<path d="M3 12a9 9 0 1 0 2.6-6.4L3 8"/><path d="M3 3v5h5"/>');
   /* les icônes de Personnaliser : ses onglets, ses vignettes sans image, revenir et refaire */
   const SVG = (d, plein) => '<svg viewBox="0 0 24 24" fill="' + (plein ? 'currentColor' : 'none') + '" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">' + d + '</svg>';
   const ICONES = {
@@ -745,7 +761,7 @@
     + '<div class="blue-v" data-v="prompt"><div class="blue-chat"><div class="blue-chips" data-r="chips"></div><div class="blue-log" data-r="log"></div>'
     + '<form class="blue-bar" data-r="form"><textarea class="blue-input" id="blueQ" rows="1" autocomplete="off" spellcheck="false" placeholder="' + E(T.placeholder) + '" aria-label="' + E(T.message) + '"></textarea>'
     + '<div class="blue-bar-o">' + (D ? '<button type="button" class="blue-x blue-joindre" data-r="joindre" aria-label="' + E(T.joindre) + '" title="' + E(T.joindre) + '">' + I_PLUS + '</button><input type="file" data-r="fichier" tabindex="-1" aria-hidden="true" hidden>' : '')
-    + '<span class="blue-model-b" data-r="model" data-ia="0"><span data-r="modelTxt">' + E(T.modele) + '</span></span><button type="submit" class="blue-send" data-r="send" aria-label="' + E(T.envoyer) + '">' + I_ENVOI + '</button></div></form></div></div>'
+    + '<span class="blue-model-b" data-r="model" data-ia="0"><span data-r="modelTxt">' + E(T.modele) + '</span></span><button type="submit" class="blue-send" data-r="send" aria-label="' + E(T.envoyer) + '">' + I_ENVOI + '</button></div></form><div class="blue-sous" data-r="sous"></div></div></div>'
     + '<div class="blue-v" data-v="upload"><div class="blue-drop" data-r="drop"><svg class="blue-frame" aria-hidden="true"><rect x="1" y="1" width="calc(100% - 2px)" height="calc(100% - 2px)" rx="8"/></svg><div><div class="blue-title">' + E(T.deposer) + '</div><div class="blue-sub">' + E(T.deposerSous) + '</div></div></div></div>'
     + '<div class="blue-v" data-v="uploading"><div class="blue-up"><div class="blue-up-l"><span data-r="upName"></span><span data-r="upPct"></span></div><div class="blue-track"><div class="blue-fill" data-r="upFill"></div><div class="blue-glow" data-r="upGlow"></div></div></div></div>'
     + '<div class="blue-v" data-v="choose"><div class="blue-card blue-vert"><div class="blue-title"><b data-r="chName"></b> ' + E(T.pret) + '</div><div class="blue-sub" data-r="chSous">' + E((D && D.sous) || '') + '</div><div class="blue-row"><button type="button" class="blue-btn blue-pri" data-act="importer" data-r="chOk">' + E((D && D.libelle) || T.confirmer) + '</button><button type="button" class="blue-btn blue-sec" data-act="annulerDepot">' + E(T.annuler) + '</button></div></div></div>'
@@ -2360,6 +2376,8 @@
      pas ; ce qu'un outil a fait (agir, noter, recharger) se dit toujours.
      ENVOI : l'appel au modèle en cours, qu'on peut interrompre. */
   let TOUR = 0, ENVOI = null;
+  /* QTOUR : le tour de la dernière question ; ses réponses peuvent se réessayer (sous la dernière, comme dans Claude Desktop) */
+  let QTOUR = 0;
   /* d'où vient la réponse du tour (la refonte, 19/11/2026 : « dire où vont les données ») : sur cet ordinateur, ou avec
      l'IA et le nombre de valeurs parties masquées ; posé par la route, puis par le départ vers le modèle, et lu par la
      première réponse du tour (une mention au-dessus d'elle, hors de son texte) */
@@ -2399,7 +2417,7 @@
     return String(T.demandeIA || TEXTES.demandeIA).replace(/\{ia\}/g, () => nom);
   }
   /* une ligne de Blue posée sans être écrite mot à mot, gardée hors des échanges envoyés */
-  function ligne(t) { reponseDom(t); R.dire.textContent = texteLu(t); JOURNAL.push({ k: 'a', t: t, g: [], p: 1 }); R.log.scrollTop = R.log.scrollHeight; island.updateTargets(); sauver(); }
+  function ligne(t) { const e = { k: 'a', t: t, g: [], p: 1 }; reponseDom(t, null, e); R.dire.textContent = texteLu(t); JOURNAL.push(e); R.log.scrollTop = R.log.scrollHeight; island.updateTargets(); majRefaire(); sauver(); }
   /* « Arrêter » pendant qu'une carte s'applique (hors de l'appel au modèle d'une explication, que l'arrêt interrompt
      vraiment) : ce qu'il a commencé peut encore aboutir, il le dit */
   function arreter() { const carte = !!APPLIQUE && APPLIQUE === TOUR && !ENVOI; couper(); ligne(carte ? T.arreteCarte : T.arrete); }
@@ -2408,28 +2426,92 @@
   function bulle(t, muet, p) {
     const row = document.createElement('div'); row.className = 'blue-u'; const b = document.createElement('div'); b.className = 'blue-bulle'; b.textContent = t; row.appendChild(b); R.log.appendChild(row); R.log.scrollTop = R.log.scrollHeight;
     const e = muet ? null : p ? { k: 'u', t: t, p: 1 } : { k: 'u', t: t };
-    if (e) { JOURNAL.push(e); island.updateTargets(); }
+    if (e) { LIGNE_DE.set(row, e); JOURNAL.push(e); island.updateTargets(); }
     majNeuf(); return e;
   }
+  /* l'entrée du fil d'une bulle ou d'une réponse posée (pour « Réessayer » et l'avis sous une réponse) */
+  const LIGNE_DE = new WeakMap();
   /* les amorces d'un fil vide : [texte, envoyé tel quel (1) ou posé dans le champ (0), texte posé] */
   const SUGGESTIONS = (C.suggestions || []).map(s => typeof s === 'string' ? [s, 1] : s);
-  /* un fil vide accueille (la refonte, 19/11/2026) : Blue en grand, un salut selon l'heure, les amorces en tuiles, et la
-     promesse au-dessus du champ ; au premier message, Blue monte dans l'en-tête (sa place suit FIL_VIDE) */
+  /* un fil vide accueille, comme dans Claude Desktop (le propriétaire, 21/11/2026 : « on garde les couleurs de Blue, la
+     taille de l'île, mais le reste doit être comme Claude ») : au milieu, Blue à gauche de son salut (« Bonsoir »), le
+     champ juste dessous, qui demande comment aider, les amorces en puces sous le champ, et la promesse ; au premier
+     message, Blue monte dans l'en-tête et le champ descend au bas de l'île (sa place suit FIL_VIDE) */
+  const invite = () => FIL_VIDE ? T.accueilQ : T.placeholder;
+  function placerSalut() {
+    const b = R.chips.querySelector('.blue-salut b'); if (!b) return;
+    let w = 0;
+    try { const c = placerSalut.c || (placerSalut.c = document.createElement('canvas').getContext('2d')), st = getComputedStyle(b); c.font = (st.fontStyle || 'normal') + ' ' + (st.fontWeight || '400') + ' ' + (st.fontSize || '30px') + ' ' + (st.fontFamily || 'serif'); w = c.measureText(b.textContent).width; } catch (e) { }
+    if (!(w > 0)) w = b.textContent.length * 15;
+    SALUT_CX = Math.round(16 + (L.EXPANDED_W - 32 - (SALUT_W + 10 + w)) / 2 + SALUT_W / 2);
+  }
   function majNeuf() {
     const vide = !JOURNAL.length && !R.log.children.length;
     R.neuf.hidden = vide;
     const h = new Date().getHours();
-    R.chips.innerHTML = vide ? '<div class="blue-salut"><b>' + E(h >= 18 || h < 5 ? T.bonsoir : T.bonjour) + '</b><span>' + E(T.accueilQ) + '</span></div>'
-      + (SUGGESTIONS.length ? '<div class="blue-amorces">' + SUGGESTIONS.map((s, i) => '<button type="button" class="blue-go" data-sug="' + i + '">' + E(s[0]) + '</button>').join('') + '</div>' : '')
+    R.chips.innerHTML = vide ? '<div class="blue-salut"><i class="blue-salut-place" aria-hidden="true"></i><b>' + E(h >= 18 || h < 5 ? T.bonsoir : T.bonjour) + '</b></div>' : '';
+    R.sous.innerHTML = vide ? (SUGGESTIONS.length ? '<div class="blue-amorces">' + SUGGESTIONS.map((s, i) => '<button type="button" class="blue-go" data-sug="' + i + '" title="' + E(s[0]) + '">' + E(s[0]) + '</button>').join('') + '</div>' : '')
       + '<p class="blue-promesse"></p>' : '';
-    if (vide) { majPromesse(); try { iaPrete().then(majPromesse, () => {}); } catch (e) { } }
+    if (vide) { placerSalut(); majPromesse(); try { iaPrete().then(majPromesse, () => {}); } catch (e) { } }
     if (vide !== FIL_VIDE) { FIL_VIDE = vide; ile.classList.toggle('fil-vide', vide); island.updateTargets(); }
+    else if (vide) island.updateTargets();
+    if (!R.input.disabled) R.input.placeholder = invite();
+    majRefaire();
   }
   /* la promesse ne promet que ce qui est vrai : sans IA prête, rien ne part ; le masquage coupé, elle ne le dit pas */
   function majPromesse() {
-    const p = R.chips.querySelector('.blue-promesse'); if (!p) return;
+    const p = R.sous.querySelector('.blue-promesse'); if (!p) return;
     let ia = false; try { ia = !!iaOk; } catch (e) { }
     p.textContent = ia && C.masquage !== false && !(Array.isArray(C.masquage) && !C.masquage.length) ? T.promesseIA : T.promesse;
+  }
+  /* ---- sous une réponse, comme dans Claude Desktop (21/11/2026) ----
+     Une barre d'icônes : « Copier » (le texte tel qu'il se lit), « Bonne réponse », « Mauvaise réponse » (un avis gardé avec
+     le fil, dit à l'hôte par `blue:avis`, sans aucun texte), et, sous la dernière réponse à une question, « Réessayer » :
+     la réponse s'efface et la même question repasse par le même chemin, à sa place (comme le « Retry » de Claude). Une
+     question restée sur le poste y reste (son entrée du fil garde `p`) ; la réponse effacée sort aussi des échanges.
+     Pas de « Réessayer » sous une carte, un choix ou un plan (une écriture se redemande par sa carte), ni sous ce qu'un
+     outil ou l'hôte dit de lui-même. La barre de la dernière réponse se voit toujours, les autres au survol. Ses libellés
+     sont ceux des boutons, hors du texte de la réponse (`textContent`). */
+  function poserActions(r, e) {
+    if (e) LIGNE_DE.set(r, e);
+    const d = document.createElement('div'); d.className = 'blue-actions'; d.setAttribute('role', 'group'); d.setAttribute('aria-label', T.actionsReponse);
+    const av = e && e.av;
+    d.innerHTML = (C.copier === false ? '' : '<button type="button" class="blue-copier" data-l="' + E(T.copier) + '" aria-label="' + E(T.copierNom) + '" title="' + E(T.copier) + '">' + I_COPIER + '</button>')
+      + '<button type="button" class="blue-avis" data-avis="1" aria-pressed="' + (av === 1) + '" aria-label="' + E(T.avisBon) + '" title="' + E(T.avisBon) + '">' + I_BON + '</button>'
+      + '<button type="button" class="blue-avis" data-avis="-1" aria-pressed="' + (av === -1) + '" aria-label="' + E(T.avisMauvais) + '" title="' + E(T.avisMauvais) + '">' + I_MAUVAIS + '</button>';
+    r.appendChild(d);
+  }
+  function donnerAvis(b) {
+    const r = b.closest('.blue-rep'), e = r && LIGNE_DE.get(r), n = +b.dataset.avis, deja = b.getAttribute('aria-pressed') === 'true';
+    r.querySelectorAll('.blue-avis').forEach(x => x.setAttribute('aria-pressed', String(!deja && x === b)));
+    if (e) { if (deja) delete e.av; else e.av = n; sauver(); }
+    emettre('avis', { note: deja ? 'aucune' : n > 0 ? 'bonne' : 'mauvaise', source: r.dataset.prov || null });
+  }
+  /* « Réessayer » se pose sous la dernière réponse, si elle répond à la dernière question, et que tout ce qui les sépare
+     vient de ce tour (son travail, ses réponses), sans carte, ni choix, ni « Réessayer » d'un échec */
+  function majRefaire() {
+    R.log.querySelectorAll('.blue-refaire').forEach(b => b.remove());
+    R.log.querySelectorAll('.blue-rep.derniere').forEach(x => x.classList.remove('derniere'));
+    let r = R.log.lastElementChild; if (r && r === ENCOURS) r = r.previousElementSibling;
+    if (!r || !r.classList.contains('blue-rep')) return;
+    r.classList.add('derniere');
+    if (R.send.classList.contains('arret') || R.input.disabled || island.engine.parle) return;
+    let x = r;
+    while (x && !x.classList.contains('blue-u')) {
+      if (x.classList.contains('blue-rep') ? !x.dataset.rq || x.querySelector('.blue-carte,.blue-choix,[data-reessayer]') : !x.classList.contains('blue-act')) return;
+      x = x.previousElementSibling;
+    }
+    const e = x && LIGNE_DE.get(x), i = e ? JOURNAL.indexOf(e) : -1, a = r.querySelector('.blue-actions');
+    if (i < 0 || !a || JOURNAL.slice(i + 1).some(y => y.k !== 'a')) return;
+    a.insertAdjacentHTML('beforeend', '<button type="button" class="blue-refaire" data-l="' + E(T.refaire) + '" aria-label="' + E(T.refaire) + '" title="' + E(T.refaire) + '">' + I_REFAIRE + '</button>');
+  }
+  function refaire(b) {
+    let x = b.closest('.blue-rep'); while (x && !x.classList.contains('blue-u')) x = x.previousElementSibling;
+    const e = x && LIGNE_DE.get(x), i = e ? JOURNAL.indexOf(e) : -1; if (i < 0) return;
+    couper(); ATTENTE = null;
+    while (x.nextElementSibling) x.nextElementSibling.remove();
+    JOURNAL.splice(i + 1); sauver();
+    traiter(e.t, { refaire: e });
   }
   /* ---- l'historique des discussions (le propriétaire, 14/11/2026 : « implémente l'historique des discussions comme
      valkyie ») ----
@@ -2471,7 +2553,7 @@
   /* poser un fil : ses lignes reviennent telles qu'elles étaient (une ligne privée le reste) */
   function poserFil(log) {
     couper(); JOURNAL.length = 0; NOTES.length = 0; R.log.innerHTML = ''; ATTENTE = null; CARTES.clear();
-    (log || []).forEach(e => { const x = Object.assign({}, e); if (x.k === 'u') bulle(x.t, true); else reponseDom(x.t, x.g); JOURNAL.push(x); });
+    (log || []).forEach(e => { const x = Object.assign({}, e); if (x.k === 'u') { bulle(x.t, true); LIGNE_DE.set(R.log.lastElementChild, x); } else reponseDom(x.t, x.g, x); JOURNAL.push(x); });
     R.log.scrollTop = R.log.scrollHeight; majNeuf(); island.updateTargets(); sauver();
   }
   function rouvrir(id) {
@@ -2655,16 +2737,7 @@
   }
   /* le texte d'une réponse tel qu'il se lit (sans ses astérisques) : pour la voix et les lecteurs d'écran */
   const texteLu = t => miseEnForme(t, true).boite.textContent;
-  function reponseDom(text, gestes) { const r = document.createElement('div'); r.className = 'blue-rep'; r.appendChild(miseEnForme(text, true).boite); poserGestes(r, gestes); poserCopier(r, text); R.log.appendChild(r); majNeuf(); return r; }
-  /* « Copier » sous une longue réponse (plusieurs lignes, ou 160 caractères et plus ; le propriétaire, 14/11/2026, parmi les
-     suggestions retenues) : le texte tel qu'il se lit, sans ses astérisques ni les libellés de ses gestes ; par l'hôte
-     (`copier(texte)`, le bureau) ou par le presse-papiers du navigateur. Rien ne part : le presse-papiers est sur le poste. */
-  function poserCopier(r, text) {
-    if (C.copier === false || !(String(text || '').length >= 160 || /\n/.test(String(text || '')))) return;
-    /* son libellé est dessiné par la feuille de style (`data-l`), comme celui d'un geste au bout d'une ligne : le texte de la
-       bulle reste celui de la réponse */
-    const b = document.createElement('button'); b.type = 'button'; b.className = 'blue-copier'; b.dataset.l = T.copier; b.setAttribute('aria-label', T.copierNom); r.appendChild(b);
-  }
+  function reponseDom(text, gestes, e) { const r = document.createElement('div'); r.className = 'blue-rep'; if (e && e.rq) r.dataset.rq = '1'; r.appendChild(miseEnForme(text, true).boite); poserGestes(r, gestes); poserActions(r, e); R.log.appendChild(r); majNeuf(); return r; }
   async function copierReponse(b) {
     /* « Copier » d'un bloc de code donne son code ; celui d'une réponse, son texte tel qu'il se lit */
     const bloc = b.classList.contains('blue-bloc-copier') && b.closest('.blue-bloc');
@@ -2673,7 +2746,9 @@
     try { if (typeof C.copier === 'function') ok = (await borne(Promise.resolve(C.copier(t)), C.delaiOutil)) !== false; else if (navigator.clipboard && navigator.clipboard.writeText) { await navigator.clipboard.writeText(t); ok = true; } }
     catch (e) { if (racine.console) console.warn('[Blue] copier :', e && e.message || e); }
     b.dataset.l = ok ? T.copie : T.copieRatee; b.setAttribute('aria-label', b.dataset.l); b.classList.toggle('rate', !ok);
-    setTimeout(() => { if (b.isConnected) { b.dataset.l = T.copier; b.setAttribute('aria-label', bloc ? T.copierCode : T.copierNom); b.classList.remove('rate'); } }, 1600);
+    /* l'icône de la barre se change en coche le temps de le dire, comme dans Claude Desktop */
+    if (!bloc) { b.classList.toggle('fait', ok); b.innerHTML = ok ? I_COPIE : I_COPIER; }
+    setTimeout(() => { if (b.isConnected) { b.dataset.l = T.copier; b.setAttribute('aria-label', bloc ? T.copierCode : T.copierNom); b.classList.remove('rate'); if (!bloc) { b.classList.remove('fait'); b.innerHTML = I_COPIER; } } }, 1600);
   }
   /* L'île se retrouve telle quelle sur l'écran suivant : son état, sa vue et
      la discussion sont gardés dix minutes dans la session ; à l'arrivée, les
@@ -2682,7 +2757,8 @@
   function restaurer() {
     let m = null; try { m = JSON.parse(sessionStorage.getItem(cle('ile')) || 'null'); } catch (e) { }
     if (!m || !m.t || Date.now() - m.t > 600000 || !/^(petit|home)$/.test(m.etat)) return false;
-    (m.log || []).forEach(e => { if (e.k === 'u') bulle(e.t, true); else reponseDom(e.t, e.g); JOURNAL.push(e); });
+    (m.log || []).forEach(e => { if (e.k === 'u') { bulle(e.t, true); LIGNE_DE.set(R.log.lastElementChild, e); } else reponseDom(e.t, e.g, e); JOURNAL.push(e); });
+    majRefaire();
     R.log.scrollTop = R.log.scrollHeight;
     island.view = /^(overview|prompt|finished)$/.test(m.vue) ? m.vue : 'overview';
     FSM.state = m.etat; island.applyState();
@@ -2697,7 +2773,7 @@
     if (oui && !deja) { e.penseDepuis = e.now(); clearTimeout(patienceT); patienceT = setTimeout(() => { if (e.state === 'thinking') { island.patience = true; island.render(); } }, 8000); }
     if (!oui) { clearTimeout(patienceT); island.patience = false; finirTravail(); }
     e.state = oui ? 'thinking' : 'idle'; e.badge = oui ? 'dots' : null; e.tintT = oui ? .72 : 0;
-    R.input.disabled = oui; R.send.disabled = oui; R.input.placeholder = oui ? T.attente : T.placeholder;
+    R.input.disabled = oui; R.send.disabled = oui; R.input.placeholder = oui ? T.attente : invite();
     arretable(oui);
     if (oui) FSM.cancel(); else if (!island.inside && FSM.state === 'home') FSM.after(FSM.homeDelay, 'petit');
     island.render();
@@ -2709,34 +2785,34 @@
     R.send.disabled = R.input.disabled && !oui;
     if (R.send.classList.contains('arret') === oui) return;
     R.send.classList.toggle('arret', oui); R.send.innerHTML = oui ? I_ARRET : I_ENVOI; R.send.setAttribute('aria-label', oui ? T.arreter : T.envoyer);
+    if (!oui) majRefaire();
   }
   /* pendant qu'une carte s'applique (son écriture, une explication, un plan), la parole est à elle : le champ attend et
      l'envoi devient « Arrêter » ; son visage reste celui de ce qu'il fait (concentré quand il agit, le regard sur la ligne
      du plan), sans le regard de l'attente */
   function patienter(oui) {
-    R.input.disabled = oui; R.input.placeholder = oui ? T.patienter : T.placeholder;
+    R.input.disabled = oui; R.input.placeholder = oui ? T.patienter : invite();
     arretable(oui);
     if (oui) FSM.cancel(); else if (!island.inside && FSM.state === 'home') FSM.after(FSM.homeDelay, 'petit');
     island.render();
   }
   R.send.addEventListener('click', e => { if (!R.send.classList.contains('arret')) return; e.preventDefault(); FSM.userInteracted(); arreter(); });
-  /* la ligne « en cours », au bas du fil, à la manière d'un agent (la refonte, 19/11/2026) : ce qu'il fait (l'état de
-     l'en-tête), qui miroite, les secondes écoulées, et « Échap pour arrêter » ; elle part dès qu'il écrit ou rend la parole.
-     Muette pour les lecteurs d'écran : l'en-tête et sa région polie le disent déjà. */
-  let ENCOURS = null, encoursT = 0, encours0 = 0;
+  /* la ligne « en cours », au bas du fil, comme dans Claude Desktop (21/11/2026) : une étincelle à ses couleurs qui
+     respire, puis ce qu'il fait (l'état de l'en-tête), qui miroite ; ni secondes ni touche dessinée (Échap l'arrête
+     toujours). Elle part dès qu'il écrit ou rend la parole. Muette pour les lecteurs d'écran : l'en-tête et sa région
+     polie le disent déjà. */
   function montrerEnCours() {
     if (!ENCOURS) {
       ENCOURS = document.createElement('div'); ENCOURS.className = 'blue-encours'; ENCOURS.setAttribute('aria-hidden', 'true');
-      ENCOURS.innerHTML = '<span class="blue-encours-t"></span><span class="blue-encours-s"></span><span class="blue-encours-a"><kbd>Échap</kbd> ' + E(T.echapArreter) + '</span>';
+      ENCOURS.innerHTML = '<span class="blue-encours-t"></span>';
     }
-    if (!ENCOURS.isConnected) encours0 = Date.now();
     R.log.appendChild(ENCOURS); majEnCours(); clearInterval(encoursT); encoursT = setInterval(majEnCours, 1000); R.log.scrollTop = R.log.scrollHeight;
   }
   function cacherEnCours() { clearInterval(encoursT); encoursT = 0; if (ENCOURS && ENCOURS.isConnected) ENCOURS.remove(); }
   function majEnCours() {
     if (!ENCOURS || !ENCOURS.isConnected) return;
-    const t = (R.etat.textContent || '').trim(), s = Math.floor((Date.now() - encours0) / 1000);
-    ENCOURS.firstChild.textContent = t ? t.charAt(0).toUpperCase() + t.slice(1) : T.travaille; ENCOURS.children[1].textContent = s >= 1 ? s + ' s' : '';
+    const t = (R.etat.textContent || '').trim();
+    ENCOURS.firstChild.textContent = t ? t.charAt(0).toUpperCase() + t.slice(1) : T.travaille;
   }
   NETTOYER.push(() => clearInterval(encoursT));
   /* ---- ce qu'il fait, étape par étape (la même refonte : « je veux toute l'expérience ») ----
@@ -2807,7 +2883,7 @@
     setTimeout(() => {
       if (!vivant()) return;
       arretable(false);
-      const r = document.createElement('div'); r.className = 'blue-rep'; provenance(r, tour); finirTravail(tour); const f = miseEnForme(text); r.appendChild(f.boite); R.log.appendChild(r); const mots = f.jetons; let i = 0;
+      const r = document.createElement('div'); r.className = 'blue-rep'; const rq = tour === QTOUR; if (rq) r.dataset.rq = '1'; provenance(r, tour); finirTravail(tour); const f = miseEnForme(text); r.appendChild(f.boite); R.log.appendChild(r); const mots = f.jetons; let i = 0;
       /* une longue réponse s'écrit plus vite : quelques secondes au plus, quelle que soit sa longueur (« que sais-tu faire ? »
          sur le bureau, plus de 2 000 caractères, prenait plus de dix secondes) */
       const pas = Math.max(1, Math.round(mots.length / 100));
@@ -2819,8 +2895,10 @@
         if (i < mots.length) { setTimeout(suite, calme() ? 5 : 28 + Math.random() * 40); return; }
         island.engine.parle = false;
         /* ses gestes se posent sous le texte, et restent en vue */
-        poserGestes(r, gestes); poserCopier(r, text); if (gestes && gestes.length) R.log.scrollTop = R.log.scrollHeight;
-        JOURNAL.push(prive ? { k: 'a', t: text, g: gestes || [], p: 1 } : { k: 'a', t: text, g: gestes || [] }); penser(false); island.updateTargets(); exprimer(ton); const lu = f.boite.textContent; R.dire.textContent = lu; lire(lu); majNeuf();
+        const e = prive ? { k: 'a', t: text, g: gestes || [], p: 1 } : { k: 'a', t: text, g: gestes || [] }; if (rq) e.rq = 1;
+        /* la barre sous la réponse (copier, l'avis, réessayer) ; pas sous une carte ou un choix, qui se posent ensuite */
+        poserGestes(r, gestes); if (apres) LIGNE_DE.set(r, e); else poserActions(r, e); R.log.scrollTop = R.log.scrollHeight;
+        JOURNAL.push(e); penser(false); island.updateTargets(); exprimer(ton); const lu = f.boite.textContent; R.dire.textContent = lu; lire(lu); majNeuf();
         if (apres) setTimeout(() => { if (vivant()) apres(r); }, calme() ? 0 : 500);
       };
       suite();
@@ -2830,6 +2908,8 @@
      cartes), un exemple à poser dans le champ (la personne l'envoie, ou le complète), ou une question à reposer */
   R.log.addEventListener('click', e => {
     const cp = e.target.closest('.blue-copier,.blue-bloc-copier'); if (cp) { FSM.userInteracted(); copierReponse(cp); return; }
+    const av = e.target.closest('.blue-avis'); if (av) { FSM.userInteracted(); donnerAvis(av); return; }
+    const rf = e.target.closest('.blue-refaire'); if (rf) { FSM.userInteracted(); island.expand('prompt'); refaire(rf); return; }
     const b = e.target.closest('.blue-go'); if (!b || b.dataset.choix) return;
     /* le geste d'un signal de l'hôte : son rang et ce qu'il fait, jamais son libellé (I8) */
     if (b.dataset.signal) emettre('signal', { etape: 'geste', signal: +b.dataset.signal, id: b.dataset.signalId == null ? null : b.dataset.signalId, rang: +b.dataset.geste, quoi: b.dataset.href ? 'ecran' : b.dataset.demander ? 'demande' : b.dataset.q ? 'cherche' : null });
@@ -2843,7 +2923,7 @@
     else if (b.dataset.reessayer) { FSM.userInteracted(); island.expand('prompt'); b.disabled = true; const g = GESTE_DE.get(b); if (g) { g[8] = 1; sauver(); } couper(); ATTENTE = null; traiter(b.dataset.reessayer, { prive: b.dataset.prive === '1' }); }
   });
   R.neuf.addEventListener('click', () => { FSM.userInteracted(); nouvelle(); });
-  R.chips.addEventListener('click', e => {
+  R.sous.addEventListener('click', e => {
     const b = e.target.closest('[data-sug]'); if (!b) return; const s = SUGGESTIONS[+b.dataset.sug]; FSM.userInteracted();
     if (s[1]) { R.input.value = s[0]; R.form.requestSubmit(); } else { R.input.value = s[2] || s[0]; R.input.focus(); }
   });
@@ -2870,9 +2950,11 @@
      `q.selection` : ce que la personne a sous les yeux (I1), lu une fois, au
      début de la question, et figé pour son tour. */
   async function traiter(t, op) {
-    const q = { t: t, e: bulle(t, false, !!(op && op.prive)), parti: false, selection: SELECTION_VIDE }; FSM.userInteracted();
+    /* `op.refaire` : « Réessayer » sous la dernière réponse ; la question garde sa bulle et son entrée du fil (privée, elle
+       le reste), sa réponse s'est effacée */
+    const q = { t: t, e: op && op.refaire ? op.refaire : bulle(t, false, !!(op && op.prive)), parti: false, selection: SELECTION_VIDE }; FSM.userInteracted();
     const ancre = R.log.lastElementChild;
-    const tour = prendre(), vivant = () => tour === TOUR, suivi = {};
+    const tour = prendre(), vivant = () => tour === TOUR, suivi = {}; QTOUR = tour;
     nouveauTravail(tour, ancre);
     /* qui a pris la question : un événement `blue:route` sur le document
        ({ question, route : attente, outil, echec, aide, ia, cherche, local ; outil : son nom }),
@@ -4116,10 +4198,10 @@
     repondre(op.texte, null, r => {
       const d = document.createElement('div'); d.className = 'blue-carte' + (op.plan ? ' blue-plan' : ''); d.dataset.carte = k;
       d.innerHTML = '<div class="blue-carte-l">' + (op.items || []).map((x, i) => '<label class="blue-coche' + (x.desactive ? ' desactive' : '') + '"><input type="checkbox" data-i="' + i + '"' + (x.desactive ? ' disabled' : x.coche === false ? '' : ' checked') + '><span><b>' + E(x.titre) + '</b> ' + E(x.detail || '') + (x.note ? '<em>' + E(x.note) + '</em>' : '') + '</span></label>').join('') + '</div>'
-        + '<div class="blue-row blue-options" role="group" aria-label="' + E(T.reponseCarte) + '"><button type="button" class="blue-btn blue-pri blue-opt" data-n="1" data-ok="' + k + '">' + E(op.ok || T.confirmer) + '</button><button type="button" class="blue-btn blue-sec blue-opt" data-n="2" data-non="' + k + '">' + E(op.annuler || T.annuler) + '</button></div>';
+        + '<div class="blue-row blue-options" role="group" aria-label="' + E(T.reponseCarte) + '"><button type="button" class="blue-btn blue-sec blue-opt" data-non="' + k + '">' + E(op.annuler || T.annuler) + '</button><button type="button" class="blue-btn blue-pri blue-opt" data-ok="' + k + '">' + E(op.ok || T.confirmer) + '</button></div>';
       r.appendChild(d); R.log.scrollTop = R.log.scrollHeight;
-      /* la question vient d'être posée et rien n'a pris le focus ailleurs : il passe sur « 1 », pour que la réponse se
-         donne au clavier ; un champ de la page de l'hôte, ou ce que la personne a commencé d'écrire, le garde */
+      /* la question vient d'être posée et rien n'a pris le focus ailleurs : il passe sur « Confirmer », pour que la réponse
+         se donne au clavier ; un champ de la page de l'hôte, ou ce que la personne a commencé d'écrire, le garde */
       const a = document.activeElement;
       if ((!a || a === document.body || a === R.input) && !R.input.value.trim() && island.mode === 'expanded') { const o = d.querySelector('[data-ok]'); if (o) o.focus({ preventScroll: true }); }
       emettre('carte', Object.assign({ etape: 'montree' }, carteDe(k, op), { ids: (op.items || []).map(x => ident(x && x.id)) }, op.plan && Array.isArray(op.outils) ? { outils: op.outils.slice() } : {}));
@@ -4132,16 +4214,15 @@
   /* une ligne qu'on coche ou décoche (à la souris ou au clavier) attire son œil un instant (I16), sauf sous « réduire
      les animations » ; ni « Confirmer » ni « Annuler » ne le font */
   /* au clavier, dans une carte : Entrée sur une ligne confirme, Échap annule (et ne replie pas l'île) ; Entrée sur un
-     bouton reste le bouton */
+     bouton reste le bouton ; les flèches passent d'un bouton à l'autre (« Annuler », « Confirmer », côte à côte comme
+     dans Claude Desktop, 21/11/2026 : plus de choix numérotés) */
   R.log.addEventListener('keydown', e => {
     const boite = e.target.closest && e.target.closest('.blue-carte'); if (!boite) return;
     const ok = boite.querySelector('[data-ok]:not(:disabled)'), non = boite.querySelector('[data-non]:not(:disabled)');
     if (e.key === 'Escape' && non) { e.preventDefault(); e.stopPropagation(); non.click(); }
     else if (e.key === 'Enter' && ok && e.target.type === 'checkbox') { e.preventDefault(); ok.click(); }
-    else if (e.key === '1' && ok && !e.ctrlKey && !e.altKey && !e.metaKey) { e.preventDefault(); ok.click(); }
-    else if (e.key === '2' && non && !e.ctrlKey && !e.altKey && !e.metaKey) { e.preventDefault(); non.click(); }
-    else if ((e.key === 'ArrowDown' || e.key === 'ArrowUp') && e.target.classList && e.target.classList.contains('blue-opt')) {
-      const os = [...boite.querySelectorAll('.blue-opt:not(:disabled)')], i = os.indexOf(e.target), j = os[(i + (e.key === 'ArrowDown' ? 1 : os.length - 1)) % os.length];
+    else if (/^Arrow(Down|Up|Left|Right)$/.test(e.key) && e.target.classList && e.target.classList.contains('blue-opt')) {
+      const os = [...boite.querySelectorAll('.blue-opt:not(:disabled)')], i = os.indexOf(e.target), j = os[(i + (/Down|Right/.test(e.key) ? 1 : os.length - 1)) % os.length];
       if (j) { e.preventDefault(); j.focus(); }
     }
   });
