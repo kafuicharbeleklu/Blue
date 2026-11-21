@@ -161,9 +161,9 @@ function config() {
 }
 
 /* ---- la fenêtre ---- */
-/* l'île ouverte fait 600 × 420 (les proportions de Valkyie, réduites le 18 puis le 19/11/2026) ; la fenêtre garde autour la
-   même marge pour son ombre et pour Blue qui dépasse */
-const LARGEUR = 720, HAUTEUR = 520;
+/* l'île ouverte fait 600 × 390 (les proportions de Valkyie, réduites le 18, le 19 puis le 21/11/2026, la hauteur seule
+   la dernière fois) ; la fenêtre garde autour la même marge pour son ombre et pour Blue qui dépasse */
+const LARGEUR = 720, HAUTEUR = 490;
 let win = null, tray = null;
 function creer() {
   const wa = screen.getPrimaryDisplay().workArea;

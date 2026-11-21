@@ -435,7 +435,7 @@
   Tracked.bouge = () => {};
 
   /* ---- core/layout : les dimensions de l'île ---- */
-  const L = { NOTCH_W: 184, NOTCH_H: 46, COMPACT_W: 328, EXPANDED_W: 600, AUX_W: 420, EXPANDED_H: 420, ROUNDED: 14, EXPANDED_CORNER: 28, BOT_OVERHANG: 40, BOT_SIDE: 24, HIT: 14 };
+  const L = { NOTCH_W: 184, NOTCH_H: 46, COMPACT_W: 328, EXPANDED_W: 600, AUX_W: 420, EXPANDED_H: 390, ROUNDED: 14, EXPANDED_CORNER: 28, BOT_OVERHANG: 40, BOT_SIDE: 24, HIT: 14 };
   const VIEWS = { overview: { h: 160, cx: 68, cy: 101, d: 58 }, prompt: { h: 160, cx: 42, cy: 31, d: 34 }, upload: { h: 176, cx: 82, cy: 100, d: 84 }, uploading: { h: 176, cx: 46, cy: 103, d: 20 }, choose: { h: 176, cx: 60, cy: 101, d: 52 }, finished: { h: 160, cx: 62, d: 58 }, confused: { h: 160, cx: 76, d: 66 }, note: { h: 160, cx: 60, d: 50 }, greeting: { h: 150, cx: 210, cy: 90, d: 0 }, historique: { h: 176, cx: 210, cy: 30, d: 0 }, reglages: { h: 412, cx: 210, cy: 148, d: 110 } };
   /* la discussion, pour la retrouver sur l'écran suivant */
   const JOURNAL = [];

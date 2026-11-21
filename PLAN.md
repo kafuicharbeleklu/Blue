@@ -337,7 +337,7 @@ Une proposition en dix écrans sur un canevas de design (« Blue, la refonte pre
 - [ ] Les formes de l'île : la lèvre et la bande gardent les épaules que le propriétaire a réglées le 15/10 ; le signal et la bande au travail avec son avancée restent à faire.
 - [x] Le plan suivi en frise (en cours, fait, raté, à venir) ; le volet des vues aux coins de 20 px, son cadre arrondi, la vue de l'IA dite en violet ; les discussions dans leur forme sobre (les coins de 14 px restent), leur anneau de focus en ciel ; Personnaliser garde l'orbite, ses boutons sans fond. Restent : les durées des étapes, des flèches à côté du nom du compagnon.
 - [x] Le système : les jetons `--blue-*` (encre, texte, lumière, sens, avec leurs contrastes), les rayons, la grille de 4, l'anneau de focus en ciel.
-- [x] L'île ouverte réduite à 600 × 420 (le propriétaire, 19/11/2026 : « il faut réduire encore un peu la hauteur de l'île »), la fenêtre du bureau à 720 × 520.
+- [x] L'île ouverte réduite à 600 × 420 (le propriétaire, 19/11/2026 : « il faut réduire encore un peu la hauteur de l'île »), la fenêtre du bureau à 720 × 520 ; puis la hauteur seule, à 600 × 390 (21/11/2026 : « j'avais demandé que tu réduises un peu la hauteur ; pour la largeur ça va »), la fenêtre à 720 × 490.
 - [ ] À décider par le propriétaire, à l'aperçu : Inter et Geist Mono livrées avec Blue (aujourd'hui Segoe UI Variable ou la police du système quand Inter n'est pas installée), des touches 1 à 4 sur les tuiles de l'accueil (elles prendraient une question qui commence par un chiffre).
 
 ### Le fil en agent (19/11/2026, « similaire à … claude code desktop cloud », puis « je veux toutes l'expérience, validation, forme de réponse ia »)

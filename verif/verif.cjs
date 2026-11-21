@@ -1812,7 +1812,7 @@ const chk = (c, lb, d) => { if (c) { ok++; console.log('  ✔ ' + lb); } else { 
          de l'île de blue sont trop larges » : comme chez Valkyie, ses autres vues font 420 de large (Personnaliser, les
          discussions, l'accueil et ses raccourcis dessous, une note), à la hauteur de leur contenu ; à 640, l'accueil et la
          note faisaient une bande de 640 × 160 ; le 18/11/2026, « réduis un tout petit peu la taille de l'île » : la discussion
-         passe à 600 × 450, la même proportion ; le 19/11/2026, « il faut réduire encore un peu la hauteur de l'île » : 600 × 420. On lit la cible des ressorts : rien n'attend une image (WebKit en CI) */
+         passe à 600 × 450, la même proportion ; le 19/11/2026, « il faut réduire encore un peu la hauteur de l'île » : 600 × 420 ; le 21/11/2026, « j'avais demandé que tu réduises un peu la hauteur ; pour la largeur ça va » : 600 × 390. On lit la cible des ressorts : rien n'attend une image (WebKit en CI) */
       const pr = await (await browser.newContext({ viewport: { width: 1440, height: 900 } })).newPage(); pr.setDefaultTimeout(8000);
       pr.on('pageerror', e => errs.push(String(e.message).slice(0, 200)));
       await pr.addInitScript(() => sessionStorage.setItem('atelier.blue.coucou', '1'));
@@ -1833,8 +1833,8 @@ const chk = (c, lb, d) => { if (c) { ok++; console.log('  ✔ ' + lb); } else { 
       tailles.discussions = await taille('expanded', 'historique');
       await pr.evaluate(() => { window.blue.etats.pinned = false; window.blue.ile.view = 'prompt'; window.blue.fermer(); });
       tailles.entrouverte = await taille('compact');
-      chk(tailles.fermee === '176×26' && tailles.entrouverte === '328×46' && tailles.discussion === '600×420' && tailles.reglages === '420×412' && tailles.accueil === '420×210' && tailles.note === '420×160' && tailles.discussions === '420×176',
-        'l\'île a les proportions de Valkyie : fermée 176 × 26, entrouverte 328 × 46, ouverte 600 × 420 pour parler (640 × 480 jusqu\'au 18/11/2026, puis 600 × 450 jusqu\'au 19/11, un peu réduite) ; ses autres vues font 420 de large, à la hauteur de leur contenu (Personnaliser 420 × 412, l\'accueil et ses raccourcis 420 × 210, une note 420 × 160, les discussions)', tailles);
+      chk(tailles.fermee === '176×26' && tailles.entrouverte === '328×46' && tailles.discussion === '600×390' && tailles.reglages === '420×412' && tailles.accueil === '420×210' && tailles.note === '420×160' && tailles.discussions === '420×176',
+        'l\'île a les proportions de Valkyie : fermée 176 × 26, entrouverte 328 × 46, ouverte 600 × 390 pour parler (640 × 480 jusqu\'au 18/11/2026, 600 × 450 jusqu\'au 19/11, 600 × 420 jusqu\'au 21/11 : la hauteur un peu réduite) ; ses autres vues font 420 de large, à la hauteur de leur contenu (Personnaliser 420 × 412, l\'accueil et ses raccourcis 420 × 210, une note 420 × 160, les discussions)', tailles);
       await pr.close();
     }
 
