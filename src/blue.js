@@ -197,7 +197,6 @@
     delaiIA: 25000,
     destinations: [],
     raccourcis: [],
-    suggestions: [],
     outils: []
   };
 
@@ -480,7 +479,7 @@
        sans qu'il glisse ailleurs en pleine bouchée (le propriétaire, 12/11/2026 : « l'animation n'est toujours pas parfaitement réussie ») */
     if (view === 'uploading') return { cx: VIEWS.upload.cx, cy: VIEWS.upload.cy, d: VIEWS.upload.d, o: 1 };
     /* une discussion vide l'accueille en grand, à gauche de son salut ; au premier message, il monte dans l'en-tête */
-    if (view === 'prompt' && FIL_VIDE) return { cx: SALUT_CX, cy: 122, d: SALUT_D, o: 1 };
+    if (view === 'prompt' && FIL_VIDE) return { cx: SALUT_CX, cy: 146, d: SALUT_D, o: 1 };
     return { cx: v.cx, cy: v.cy != null ? v.cy : 42 + (h - 42 - 84) / 2 + 42, d: v.d, o: 1 };
   }
 
@@ -2431,12 +2430,11 @@
   }
   /* l'entrée du fil d'une bulle ou d'une réponse posée (pour « Réessayer » et l'avis sous une réponse) */
   const LIGNE_DE = new WeakMap();
-  /* les amorces d'un fil vide : [texte, envoyé tel quel (1) ou posé dans le champ (0), texte posé] */
-  const SUGGESTIONS = (C.suggestions || []).map(s => typeof s === 'string' ? [s, 1] : s);
   /* un fil vide accueille, comme dans Claude Desktop (le propriétaire, 21/11/2026 : « on garde les couleurs de Blue, la
      taille de l'île, mais le reste doit être comme Claude ») : au milieu, Blue à gauche de son salut (« Bonsoir »), le
-     champ juste dessous, qui demande comment aider, les amorces en puces sous le champ, et la promesse ; au premier
-     message, Blue monte dans l'en-tête et le champ descend au bas de l'île (sa place suit FIL_VIDE) */
+     champ juste dessous, qui demande comment aider, et la promesse ; au premier message, Blue monte dans l'en-tête et le
+     champ descend au bas de l'île (sa place suit FIL_VIDE). Plus d'amorces en boutons sous le champ (le propriétaire,
+     22/11/2026 : « retire les boutons quelle est la valeur totale etc ») : `suggestions` n'est plus lu. */
   const invite = () => FIL_VIDE ? T.accueilQ : T.placeholder;
   function placerSalut() {
     const b = R.chips.querySelector('.blue-salut b'); if (!b) return;
@@ -2450,8 +2448,7 @@
     R.neuf.hidden = vide;
     const h = new Date().getHours();
     R.chips.innerHTML = vide ? '<div class="blue-salut"><i class="blue-salut-place" aria-hidden="true"></i><b>' + E(h >= 18 || h < 5 ? T.bonsoir : T.bonjour) + '</b></div>' : '';
-    R.sous.innerHTML = vide ? (SUGGESTIONS.length ? '<div class="blue-amorces">' + SUGGESTIONS.map((s, i) => '<button type="button" class="blue-go" data-sug="' + i + '" title="' + E(s[0]) + '">' + E(s[0]) + '</button>').join('') + '</div>' : '')
-      + '<p class="blue-promesse"></p>' : '';
+    R.sous.innerHTML = vide ? '<p class="blue-promesse"></p>' : '';
     if (vide) { placerSalut(); majPromesse(); try { iaPrete().then(majPromesse, () => {}); } catch (e) { } }
     if (vide !== FIL_VIDE) { FIL_VIDE = vide; ile.classList.toggle('fil-vide', vide); island.updateTargets(); }
     else if (vide) island.updateTargets();
@@ -2923,10 +2920,6 @@
     else if (b.dataset.reessayer) { FSM.userInteracted(); island.expand('prompt'); b.disabled = true; const g = GESTE_DE.get(b); if (g) { g[8] = 1; sauver(); } couper(); ATTENTE = null; traiter(b.dataset.reessayer, { prive: b.dataset.prive === '1' }); }
   });
   R.neuf.addEventListener('click', () => { FSM.userInteracted(); nouvelle(); });
-  R.sous.addEventListener('click', e => {
-    const b = e.target.closest('[data-sug]'); if (!b) return; const s = SUGGESTIONS[+b.dataset.sug]; FSM.userInteracted();
-    if (s[1]) { R.input.value = s[0]; R.form.requestSubmit(); } else { R.input.value = s[2] || s[0]; R.input.focus(); }
-  });
   /* Échap dans le champ : replier et rendre le focus à la page */
   /* le champ grandit avec ce qu'on écrit, jusqu'à cinq lignes environ, puis défile */
   function ajusterChamp() { R.input.style.height = 'auto'; R.input.style.height = Math.min(R.input.scrollHeight, 116) + 'px'; }

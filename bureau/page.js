@@ -3146,7 +3146,6 @@
     application: 'l\'ordinateur de la personne : ses applications, ses sites, ses fichiers (dans ' + cfg.racines.map(r => r.nom).join(', ') + ') et ses rappels',
     destinations: DEST.map(d => ({ libelle: d.libelle, url: d.cible, description: d.description || 'J\'ouvre ' + d.libelle + '.', mots: d.mots || plat(d.libelle).trim() })),
     raccourcis: DEST.slice(0, 3).map((d, i) => i),
-    suggestions: [['Mes fichiers', 1], ['Me rappeler quelque chose', 0, 'Rappelle-moi dans 10 minutes de '], ['Créer un fichier', 0, 'Crée un fichier notes.txt avec ']],
     textes: {
       modele: 'Blue · bureau',
       /* court (l'essai du propriétaire, 19/11/2026 : deux « bonjour » récitaient deux fois tout ce qu'il sait faire) */

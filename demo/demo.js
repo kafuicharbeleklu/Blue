@@ -193,7 +193,6 @@
       { libelle: 'Aide', url: '#aide', description: 'L\'aide explique les mots de l\'application.', mots: 'aide vocabulaire definition*' }
     ],
     raccourcis: [1, 2],
-    suggestions: [['Quelle est la valeur totale ?', 1], ['Combien de matériels à l\'atelier ?', 1], ['Déplacer des matériels', 0, 'Déplace PC-02 vers ']],
     textes: { modele: 'Aide de l\'Atelier', salut: 'Bonjour ! Je suis Blue. Demandez-moi la valeur de l\'inventaire, ce que veut dire un mot, ou de déplacer des matériels : « déplace PC-02 vers le bureau ».' },
     accueil: () => ({ titre: lire().length + ' matériels', sousTitre: 'Demandez-moi un chiffre ou un déplacement.', actions: [{ libelle: 'Ouvrir l\'inventaire', url: '#inventaire' }] }),
     connaissances: async () => ({

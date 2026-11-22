@@ -124,8 +124,9 @@ const chk = (c, lb, d) => { if (c) { ok++; console.log('  ✔ ' + lb); } else { 
 
     console.log('═══ LA DISCUSSION');
     await page.evaluate(() => window.blue.ouvrir()); await page.waitForTimeout(600);
-    const amorces = await page.evaluate(() => [...document.querySelectorAll('#blueIle .blue-amorces button')].map(b => b.textContent));
-    chk(amorces.length === 3, 'un fil vide propose ses amorces', amorces);
+    const amorces = await page.evaluate(() => [...document.querySelectorAll('#blueIle .blue-sous button, #blueIle .blue-chips button, #blueIle .blue-amorces button')].map(b => b.textContent));
+    /* plus de boutons d'amorces sous le champ (le propriétaire, 22/11/2026 : « retire les boutons quelle est la valeur totale etc ») */
+    chk(amorces.length === 0, 'un fil vide n\'a plus de boutons d\'amorces (« Quelle est la valeur totale ? »…)', amorces);
     let r = await dire('Quelle est la valeur totale ?');
     chk(/12 matériels, pour 9[\s  ]?860 €/.test(r), 'un outil répond avec un chiffre lu chez l\'hôte', r);
     /* la refonte (19/11/2026) : d'où vient la réponse, au-dessus d'elle, hors de son texte */
@@ -2002,21 +2003,21 @@ const chk = (c, lb, d) => { if (c) { ok++; console.log('  ✔ ' + lb); } else { 
         await rf.goto(BASE + 'demo/', { waitUntil: 'load' });
         await rf.evaluate(() => { localStorage.clear(); window.blue.etats.pinned = true; window.blue.ouvrir(); });
         /* un fil vide accueille, comme dans Claude Desktop : au milieu, Blue à gauche de son salut, le champ juste dessous
-           (« Comment puis-je vous aider aujourd'hui ? »), les amorces en puces sous le champ, la promesse. Pas de commandes « / »
+           (« Comment puis-je vous aider aujourd'hui ? »), la promesse, sans boutons d'amorces. Pas de commandes « / »
            (le propriétaire, 19/11/2026 : « pas besoin des commandes / ») : ni liste au-dessus du champ, ni touche « / »
            dans sa barre ; un « / » tapé reste dans le champ comme une lettre, rien ne part */
         await rf.waitForFunction(() => window.blue.ile.view === 'prompt' && window.blue.ile.mode === 'expanded', null, { polling: 50, timeout: 4000 }).catch(() => {});
         await rf.waitForTimeout(500);
         const accueil = await rf.evaluate(() => { const q = s => document.querySelector('#blueIle ' + s), r = s => q(s) ? q(s).getBoundingClientRect() : null, ile = q('.blue-clip').getBoundingClientRect(), sal = r('.blue-salut b'), bar = r('.blue-bar'), am = r('.blue-amorces'), pr = r('.blue-promesse');
-          return { salut: (q('.blue-salut b') || {}).textContent, police: getComputedStyle(q('.blue-salut b')).fontFamily, amorces: document.querySelectorAll('#blueIle .blue-amorces button').length, promesse: (q('.blue-promesse') || {}).textContent, x: window.blue.ile.bx.target, neuf: q('[data-r="neuf"]').offsetParent === null,
-            invite: document.getElementById('blueQ').placeholder, ordre: !!(sal && bar && am && pr) && sal.bottom <= bar.top && bar.bottom <= am.top && am.bottom <= pr.top, milieu: !!(sal && bar) && bar.top - ile.top < 220 && Math.abs((sal.left + sal.right) / 2 - (ile.left + ile.right) / 2) < 60,
+          return { salut: (q('.blue-salut b') || {}).textContent, police: getComputedStyle(q('.blue-salut b')).fontFamily, amorces: document.querySelectorAll('#blueIle .blue-sous button, #blueIle .blue-chips button').length, promesse: (q('.blue-promesse') || {}).textContent, x: window.blue.ile.bx.target, neuf: q('[data-r="neuf"]').offsetParent === null,
+            invite: document.getElementById('blueQ').placeholder, ordre: !!(sal && bar && pr) && !am && sal.bottom <= bar.top && bar.bottom <= pr.top, milieu: !!(sal && bar) && bar.top - ile.top < 220 && Math.abs((sal.left + sal.right) / 2 - (ile.left + ile.right) / 2) < 60,
             blueAGauche: !!sal && window.blue.ile.bx.target + (ile.left) < sal.left }; });
         await rf.click('#blueQ'); await rf.keyboard.type('/dép'); await rf.keyboard.press('ArrowDown');
         const sansCmd = await rf.evaluate(() => ({ champ: document.getElementById('blueQ').value, listes: document.querySelectorAll('#blueIle .blue-cmd, #blueIle [role="listbox"]').length, touche: [...document.querySelectorAll('#blueIle .blue-bar *')].filter(e => !e.children.length && e.textContent.trim() === '/').length, reps: document.querySelectorAll('#blueIle .blue-rep').length }));
-        chk(/^Bon(jour|soir)$/.test(accueil.salut || '') && /serif/.test(accueil.police) && accueil.amorces === 3 && /reste sur cet ordinateur/.test(accueil.promesse || '') && accueil.x > 60 && accueil.neuf
+        chk(/^Bon(jour|soir)$/.test(accueil.salut || '') && /serif/.test(accueil.police) && accueil.amorces === 0 && /reste sur cet ordinateur/.test(accueil.promesse || '') && accueil.x > 60 && accueil.neuf
           && accueil.invite === 'Comment puis-je vous aider aujourd\'hui ?' && accueil.ordre && accueil.milieu && accueil.blueAGauche
           && sansCmd.champ === '/dép' && sansCmd.listes === 0 && sansCmd.touche === 0 && sansCmd.reps === 0 && partisRf.length === 0,
-          'un fil vide accueille comme dans Claude Desktop (au milieu, Blue à gauche de son salut à empattements, le champ dessous qui demande comment aider, les amorces en puces, la promesse) ; pas de commandes « / » : ni liste, ni touche « / », le « / » tapé reste dans le champ, rien ne part', { accueil, sansCmd });
+          'un fil vide accueille comme dans Claude Desktop (au milieu, Blue à gauche de son salut à empattements, le champ dessous qui demande comment aider, la promesse ; aucun bouton d\'amorce) ; pas de commandes « / » : ni liste, ni touche « / », le « / » tapé reste dans le champ, rien ne part', { accueil, sansCmd });
         await rf.fill('#blueQ', '');
         await rf.click('#blueQ'); const h0 = await rf.evaluate(() => document.getElementById('blueQ').offsetHeight);
         await rf.keyboard.type('Combien de matériels'); await rf.keyboard.press('Shift+Enter'); await rf.keyboard.type('à l\'atelier ?');
