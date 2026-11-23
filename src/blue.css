@@ -96,6 +96,25 @@
   /* dans la discussion, Blue est en tête de l'île, son nom à sa droite, et le fil prend toute la largeur */
   .blue-ile.en-discussion .blue-head{height:60px;padding-left:72px}
   .blue-ile.en-discussion .blue-nom b{font-size:15px}
+  /* le titre de la discussion à la place de son nom, et son menu (23/11/2026, comme dans Claude Desktop) */
+  .blue-ile.avec-titre .blue-nom > b{display:none}
+  .blue-titre-fil{align-self:flex-start;max-width:100%;display:inline-flex;align-items:center;gap:6px;height:30px;margin-left:-8px;padding:0 8px;border:0;border-radius:8px;background:transparent;color:var(--blue-texte-fort);font:600 15px/1 var(--blue-police);letter-spacing:-.01em;cursor:pointer}
+  .blue-titre-fil[hidden],.blue-titre-form[hidden]{display:none}
+  .blue-titre-fil span{min-width:0;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+  .blue-titre-fil svg{flex:none;width:14px;height:14px;color:var(--blue-texte-discret)}
+  .blue-titre-fil:hover,.blue-titre-fil[aria-expanded="true"]{background:var(--blue-survol)}
+  .blue-ile .blue-titre-fil:focus-visible{outline:2px solid var(--blue-ciel);outline-offset:2px}
+  .blue-titre-form{margin-left:-8px;width:min(340px,100%)}
+  .blue-titre-form input{width:100%;height:30px;padding:0 8px;box-sizing:border-box;border:1px solid color-mix(in srgb,var(--blue-ciel) 55%,transparent);border-radius:8px;background:var(--blue-surface);color:var(--blue-texte-fort);font:600 15px var(--blue-police);outline:none}
+  .blue-menu-fil{position:absolute;top:56px;left:64px;z-index:40;display:flex;flex-direction:column;min-width:200px;max-width:300px;padding:6px;border-radius:12px;background:var(--blue-surface);box-shadow:0 14px 32px -10px rgba(0,0,0,.7),inset 0 0 0 1px var(--blue-filet)}
+  .blue-menu-fil[hidden],.blue-menu-fil [hidden]{display:none}
+  .blue-menu-fil > button{height:34px;padding:0 12px;border:0;border-radius:8px;background:transparent;color:var(--blue-texte-fort);font:500 var(--blue-t13)/1 var(--blue-police);text-align:left;cursor:pointer}
+  .blue-menu-fil > button:hover,.blue-menu-fil > button:focus-visible{background:var(--blue-survol);outline:none}
+  .blue-menu-fil > .blue-rouge{color:var(--blue-rouge-doux)}
+  .blue-menu-sup{display:flex;flex-direction:column;gap:8px;padding:8px}
+  .blue-menu-sup b{font-size:14px;font-weight:600;color:var(--blue-texte-fort)}
+  .blue-menu-sup p{margin:0;font-size:var(--blue-t12);line-height:17px;color:var(--blue-texte)}
+  .blue-menu-sup div{display:flex;justify-content:flex-end;gap:8px}
   .blue-ile.en-discussion .blue-content{top:60px}
   .blue-ile:not(.en-discussion) .blue-head [data-r="neuf"]{display:none}
   .blue-ile.en-discussion .blue-head [data-r="retour"]{display:none}
@@ -172,7 +191,22 @@
   .blue-chips{padding:0 0 6px}
   .blue-chips:empty{display:none}
   .blue-log{flex:1 1 auto;min-height:0;overflow:auto;display:flex;flex-direction:column;gap:16px;padding:8px 8px 12px;-webkit-mask-image:linear-gradient(to bottom,transparent 0,#000 12px);mask-image:linear-gradient(to bottom,transparent 0,#000 12px)}
-  .blue-u{display:flex;justify-content:flex-end}
+  .blue-u{display:flex;flex-direction:column;align-items:flex-end}
+  /* sous la question, au survol : la copier, la modifier ; en modification, sa bulle devient un champ */
+  .blue-u-actions{display:flex;gap:2px;height:26px;margin-top:2px;opacity:0;transition:opacity var(--blue-d150)}
+  .blue-u:hover .blue-u-actions,.blue-u-actions:focus-within{opacity:1}
+  .blue-u-actions button{display:inline-grid;place-items:center;width:26px;height:26px;padding:0;border:0;border-radius:7px;background:transparent;color:#7D8AA2;cursor:pointer}
+  .blue-u-actions button:hover{background:var(--blue-survol);color:var(--blue-texte-fort)}
+  .blue-ile .blue-u-actions button:focus-visible{outline:2px solid var(--blue-ciel);outline-offset:0}
+  .blue-u-actions .blue-copier.fait{color:var(--blue-menthe)}
+  .blue-u.en-edition{align-items:stretch}
+  .blue-u.en-edition > .blue-bulle,.blue-u.en-edition > .blue-u-actions{display:none}
+  .blue-u-edit{display:flex;flex-direction:column;gap:8px;padding:10px 12px;border:1px solid color-mix(in srgb,var(--blue-ciel) 45%,transparent);border-radius:16px;background:var(--blue-surface)}
+  .blue-u-edit textarea{display:block;width:100%;min-height:22px;max-height:116px;margin:0;padding:0;box-sizing:border-box;border:0;resize:none;background:transparent;outline:none;color:var(--blue-texte-fort);font:var(--blue-t14)/21px var(--blue-police)}
+  .blue-u-edit-b{display:flex;justify-content:flex-end;gap:8px}
+  .blue-u-edit-b .blue-btn{height:30px;padding:0 12px;border-radius:8px;font-size:var(--blue-t13);font-weight:500}
+  .blue-u-edit-b .blue-pri{background:var(--blue-action);color:#FFFFFF}
+  .blue-u-edit-b .blue-sec{background:transparent;box-shadow:inset 0 0 0 1px var(--blue-filet);color:var(--blue-texte-fort)}
   /* comme dans Claude Desktop (21/11/2026) : la question dans une bulle arrondie, sans filet ; la réponse à même l'île, à
      empattements, sur toute la largeur, et sa barre d'actions dessous */
   .blue-bulle{max-width:80%;padding:9px 15px;border-radius:16px;background:var(--blue-survol);color:var(--blue-texte-fort);font-size:var(--blue-t14);line-height:21px;white-space:pre-wrap;overflow-wrap:anywhere}
@@ -366,14 +400,14 @@
   /* Personnaliser, « l'orbite » (14/11/2026) : l'île sombre prend la lueur de sa couleur ; ses choix tournent sur un
      anneau autour de lui (leur place est posée par orbite() : left, top, taille, z-index, opacité) */
   .blue-v[data-v="reglages"]{--blue-ambiance:35,139,255;background:radial-gradient(62% 46% at 50% 26%,rgba(var(--blue-ambiance),.26),transparent 72%)}
-  .blue-anneau{position:absolute;left:52px;top:156px;width:316px;height:76px;border:1px solid rgba(var(--blue-ambiance),.42);border-radius:50%;pointer-events:none;transition:border-color var(--blue-d400)}
-  .blue-orbite-nom{position:absolute;left:0;right:0;top:268px;z-index:12;font-size:var(--blue-t13);font-weight:600;line-height:18px;text-align:center;color:var(--blue-texte-fort);pointer-events:none}
+  .blue-anneau{position:absolute;left:52px;top:144px;width:316px;height:76px;border:1px solid rgba(var(--blue-ambiance),.42);border-radius:50%;pointer-events:none;transition:border-color var(--blue-d400)}
+  .blue-orbite-nom{position:absolute;left:0;right:0;top:254px;z-index:12;font-size:var(--blue-t13);font-weight:600;line-height:18px;text-align:center;color:var(--blue-texte-fort);pointer-events:none}
   .blue-histo{position:absolute;left:12px;top:6px;z-index:14;display:flex;gap:2px}
   .blue-histo button{display:grid;place-items:center;width:34px;height:28px;padding:0;border:0;background:transparent;border-radius:10px;color:var(--blue-texte-fort);cursor:pointer;transition:opacity var(--blue-d150)}
   .blue-histo button:hover:not(:disabled){background:var(--blue-survol)}
   .blue-histo button:disabled{opacity:.38;cursor:default}
   .blue-histo svg{width:16px;height:16px}
-  .blue-regl{position:absolute;inset:0 0 10px;color:var(--blue-texte-fort)}
+  .blue-regl{position:absolute;inset:0 0 6px;color:var(--blue-texte-fort)}
   .blue-onglets{position:absolute;left:50%;bottom:10px;z-index:14;transform:translateX(-50%);display:flex;gap:2px;height:38px;padding:3px;border-radius:19px;background:var(--blue-surface);box-shadow:inset 0 0 0 1px var(--blue-filet)}
   .blue-onglet{display:grid;place-items:center;width:34px;height:32px;padding:0;border:0;border-radius:16px;background:none;color:var(--blue-texte);cursor:pointer;transition:background var(--blue-d200),color var(--blue-d150)}
   .blue-onglet svg{width:18px;height:18px}
@@ -387,7 +421,7 @@
   .blue-tuile canvas{width:100%;height:100%}
   .blue-tuile > span{display:none}
   .blue-mot svg{width:46%;height:46%}
-  .blue-regl-m{position:absolute;left:0;right:0;top:288px;font-size:var(--blue-t12);text-align:center;color:var(--blue-texte)}
+  .blue-regl-m{position:absolute;left:0;right:0;top:274px;font-size:var(--blue-t12);text-align:center;color:var(--blue-texte)}
   .blue-regl-m:empty{display:none}
   .blue-regl-p{position:absolute;right:12px;top:6px;z-index:14}
   .blue-regl-p .blue-neuf{margin:0;height:28px;padding:0 10px;border-radius:10px;background:transparent;color:var(--blue-texte);font-weight:500}
@@ -459,8 +493,13 @@
   /* le champ, comme dans Claude Desktop (21/11/2026) : le texte grandit jusqu'à cinq lignes (Entrée envoie, Maj+Entrée va
      à la ligne), puis une barre : « + » au filet à gauche ; à droite, le service (l'ordinateur, ou l'IA) et l'envoi, un
      carré arrondi plein, terne tant que rien n'est écrit */
-  .blue-bar{flex:none;display:flex;flex-direction:column;gap:6px;margin-top:4px;padding:12px 8px 8px 16px;box-sizing:border-box;border:1px solid var(--blue-filet);border-radius:var(--blue-rayon-champ);background:var(--blue-surface);box-shadow:inset 0 1px 0 rgba(255,255,255,.04);transition:border-color var(--blue-d150)}
+  .blue-bar{position:relative;flex:none;display:flex;flex-direction:column;gap:6px;margin-top:4px;padding:12px 8px 8px 16px;box-sizing:border-box;border:1px solid var(--blue-filet);border-radius:var(--blue-rayon-champ);background:var(--blue-surface);box-shadow:inset 0 1px 0 rgba(255,255,255,.04);transition:border-color var(--blue-d150)}
   .blue-bar-o{display:flex;align-items:center;gap:6px;min-height:32px}
+  /* revenir en bas du fil : un bouton rond au-dessus du champ (23/11/2026) */
+  .blue-descendre{position:absolute;top:-46px;left:50%;z-index:5;display:grid;place-items:center;width:34px;height:34px;margin-left:-17px;padding:0;border:0;border-radius:50%;background:var(--blue-surface);box-shadow:0 8px 20px -8px rgba(0,0,0,.7),inset 0 0 0 1px var(--blue-filet);color:var(--blue-texte-fort);cursor:pointer}
+  .blue-descendre[hidden]{display:none}
+  .blue-descendre:hover{background:var(--blue-survol)}
+  .blue-ile .blue-descendre:focus-visible{outline:2px solid var(--blue-ciel);outline-offset:2px}
   .blue-ile .blue-joindre{width:32px;height:32px;margin-left:-6px;border-radius:9px;box-shadow:inset 0 0 0 1px var(--blue-filet);color:#9AA6BC}
   .blue-ile .blue-joindre svg{width:16px;height:16px}
   .blue-model-b{flex:0 1 auto;min-width:0;margin-left:auto;margin-right:4px;display:inline-flex;align-items:center;gap:6px;overflow:hidden;white-space:nowrap;color:#7D8AA2;font-size:var(--blue-t12);font-weight:400;line-height:1}

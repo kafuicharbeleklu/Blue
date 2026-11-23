@@ -55,6 +55,8 @@
     histGestion: 'Gestion de la discussion', histRenommer: 'Renommer', histEpingler: 'Épingler', histDesepingler: 'Désépingler',
     histSupprimer: 'Supprimer', histTitre: 'Titre de la discussion', histEnregistrer: 'Enregistrer le titre', histAnnulerNom: 'Annuler le renommage',
     histTitreVide: 'Écrivez un titre pour la discussion.', histRenommee: 'Discussion renommée.', histSupprimerQ: 'Supprimer la discussion ?',
+    /* l'étape 2 du chat comme Claude Desktop (23/11/2026) : le titre de la discussion et son menu, revenir en bas, modifier une question */
+    filEpinglee: 'Discussion épinglée.', filDesepinglee: 'Discussion désépinglée.', descendre: 'Revenir en bas', copierQ: 'Copier la question', modifierQ: 'Modifier la question', actionsQuestion: 'Actions sur la question',
     histSupprimerTexte: 'La discussion « {titre} » sera retirée de cette session.', histSupprimee: 'Discussion supprimée.',
     modele: 'Aide',
     bonjour: 'Bonjour', bonsoir: 'Bonsoir', accueilQ: 'Comment puis-je vous aider aujourd\'hui ?',
@@ -439,7 +441,7 @@
 
   /* ---- core/layout : les dimensions de l'île ---- */
   const L = { NOTCH_W: 184, NOTCH_H: 46, COMPACT_W: 328, EXPANDED_W: 600, AUX_W: 420, EXPANDED_H: 390, ROUNDED: 14, EXPANDED_CORNER: 28, BOT_OVERHANG: 40, BOT_SIDE: 24, HIT: 14 };
-  const VIEWS = { overview: { h: 160, cx: 68, cy: 101, d: 58 }, prompt: { h: 160, cx: 42, cy: 31, d: 34 }, upload: { h: 176, cx: 82, cy: 100, d: 84 }, uploading: { h: 176, cx: 46, cy: 103, d: 20 }, choose: { h: 176, cx: 60, cy: 101, d: 52 }, finished: { h: 160, cx: 62, d: 58 }, confused: { h: 160, cx: 76, d: 66 }, note: { h: 160, cx: 60, d: 50 }, greeting: { h: 150, cx: 210, cy: 90, d: 0 }, historique: { h: 176, cx: 210, cy: 30, d: 0 }, reglages: { h: 412, cx: 210, cy: 148, d: 110 } };
+  const VIEWS = { overview: { h: 160, cx: 68, cy: 101, d: 58 }, prompt: { h: 160, cx: 42, cy: 31, d: 34 }, upload: { h: 176, cx: 82, cy: 100, d: 84 }, uploading: { h: 176, cx: 46, cy: 103, d: 20 }, choose: { h: 176, cx: 60, cy: 101, d: 52 }, finished: { h: 160, cx: 62, d: 58 }, confused: { h: 160, cx: 76, d: 66 }, note: { h: 160, cx: 60, d: 50 }, greeting: { h: 150, cx: 210, cy: 90, d: 0 }, historique: { h: 176, cx: 210, cy: 30, d: 0 }, reglages: { h: 390, cx: 210, cy: 138, d: 110 } };
   /* la discussion, pour la retrouver sur l'écran suivant */
   const JOURNAL = [];
   /* cachée, l'île garde une lèvre au bord haut : elle dit où Blue sort
@@ -464,6 +466,8 @@
   const SALUT_D = 42, SALUT_W = 64; let SALUT_CX = L.EXPANDED_W / 2;
   /* la ligne « en cours » au bas du fil (montrerEnCours) */
   let ENCOURS = null, encoursT = 0;
+  /* le titre de la discussion dans l'en-tête (posé plus bas, appelé par render()) */
+  let majTitre = () => {};
   function islandSize(mode, view) {
     if (mode === 'hidden') return { w: LEVRE_W, h: LEVRE }; if (mode === 'compact') return { w: L.COMPACT_W, h: L.NOTCH_H };
     if (view === 'prompt') return { w: L.EXPANDED_W, h: L.EXPANDED_H };
@@ -727,6 +731,7 @@
   const I_BON = IC16('<path d="M7 10v11"/><path d="M15 5.9 14 10h5.8a2 2 0 0 1 1.9 2.6l-2.3 8A2 2 0 0 1 17.5 22H4a2 2 0 0 1-2-2v-8a2 2 0 0 1 2-2h2.8a2 2 0 0 0 1.8-1.1L12 2a3.1 3.1 0 0 1 3 3.9z"/>');
   const I_MAUVAIS = IC16('<path d="M17 14V3"/><path d="M9 18.1 10 14H4.2a2 2 0 0 1-1.9-2.6l2.3-8A2 2 0 0 1 6.5 2H20a2 2 0 0 1 2 2v8a2 2 0 0 1-2 2h-2.8a2 2 0 0 0-1.8 1.1L12 22a3.1 3.1 0 0 1-3-3.9z"/>');
   const I_REFAIRE = IC16('<path d="M3 12a9 9 0 1 0 2.6-6.4L3 8"/><path d="M3 3v5h5"/>');
+  const I_MODIFIER = IC16('<path d="M12 20h9"/><path d="M16.5 3.5a2.1 2.1 0 0 1 3 3L7 19l-4 1 1-4z"/>'), I_CHEVRON = IC16('<path d="m6 9 6 6 6-6"/>'), I_BAS = IC16('<path d="M12 5v14M5 12l7 7 7-7"/>');
   /* les icônes de Personnaliser : ses onglets, ses vignettes sans image, revenir et refaire */
   const SVG = (d, plein) => '<svg viewBox="0 0 24 24" fill="' + (plein ? 'currentColor' : 'none') + '" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">' + d + '</svg>';
   const ICONES = {
@@ -753,12 +758,15 @@
   ile.innerHTML = '<div class="blue-clip">'
     + '<canvas class="blue-fx" aria-hidden="true"></canvas><i class="blue-levre" aria-hidden="true"></i>'
     + '<div class="blue-compact" data-r="compact"><button type="button" class="blue-compact-o" data-r="compactO" aria-label="' + E(T.ouvrirNom) + '"><i aria-hidden="true"></i><span data-r="compactTxt">' + E(C.nom) + '</span></button></div>'
-    + '<div class="blue-head" data-r="head"><button type="button" class="blue-x" data-r="retour" aria-label="' + E(T.revenir) + '" hidden>' + I_RETOUR + '</button><span class="blue-nom"><b data-r="titreIle">' + E(C.nom) + '</b><span class="blue-etat-l"><i class="blue-point" aria-hidden="true"></i><span class="blue-etat" data-r="etat"></span></span></span>'
+    + '<div class="blue-head" data-r="head"><button type="button" class="blue-x" data-r="retour" aria-label="' + E(T.revenir) + '" hidden>' + I_RETOUR + '</button><span class="blue-nom"><b data-r="titreIle">' + E(C.nom) + '</b>' + (C.historique !== false ? '<button type="button" class="blue-titre-fil" data-r="titreFil" aria-haspopup="menu" aria-expanded="false" hidden><span data-r="titreFilTxt"></span>' + I_CHEVRON + '</button><form class="blue-titre-form" data-r="titreForm" hidden><input data-r="titreInput" maxlength="100" autocomplete="off" spellcheck="false" aria-label="' + E(T.histTitre) + '"></form>' : '') + '<span class="blue-etat-l"><i class="blue-point" aria-hidden="true"></i><span class="blue-etat" data-r="etat"></span></span></span>'
     + '<button type="button" class="blue-x" data-r="neuf" aria-label="' + E(T.nouvelle) + '" title="' + E(T.nouvelle) + '" hidden>' + I_NEUF + '</button>' + (C.historique !== false ? '<button type="button" class="blue-x" data-r="discussions" aria-label="' + E(T.discussions) + '" title="' + E(T.discussions) + '" aria-pressed="false">' + I_HISTO + '</button>' : '') + (MENU_PERSO ? '<button type="button" class="blue-x" data-r="reglages" aria-label="' + E(T.personnaliser) + '" title="' + E(T.personnaliser) + '" aria-pressed="false">' + I_REGL + '</button>' : '') + (libre('sons') ? '<button type="button" class="blue-x" data-r="son" aria-pressed="false">' + I_SON_COUPE + '</button>' : '') + '<i class="blue-sep" aria-hidden="true"></i><button type="button" class="blue-x" data-r="fermer" aria-label="' + E(T.replier) + '" title="' + E(T.replier) + '">' + I_FERMER + '</button></div>'
+    /* le menu du titre de la discussion (23/11/2026), comme dans Claude Desktop : Renommer, Épingler, Supprimer (confirmé) */
+    + (C.historique !== false ? '<div class="blue-menu-fil" data-r="menuFil" role="menu" aria-label="' + E(T.histGestion) + '" hidden><button type="button" role="menuitem" data-fil="renommer">' + E(T.histRenommer) + '</button><button type="button" role="menuitem" data-fil="epingler">' + E(T.histEpingler) + '</button><button type="button" role="menuitem" class="blue-rouge" data-fil="supprimer">' + E(T.histSupprimer) + '</button>'
+      + '<div class="blue-menu-sup" data-r="menuSup" role="group" aria-labelledby="blueMenuSupQ" hidden><b id="blueMenuSupQ">' + E(T.histSupprimerQ) + '</b><p data-r="menuSupTexte"></p><div><button type="button" class="blue-hist-non" data-fil="non" data-r="menuNon">' + E(T.annuler) + '</button><button type="button" class="blue-hist-oui" data-fil="oui">' + E(T.histSupprimer) + '</button></div></div></div>' : '')
     + '<div class="blue-content" data-r="content">'
     + '<div class="blue-v" data-v="overview"><div class="blue-card blue-card-ov"><div class="blue-hd" data-r="ovHd"></div><div class="blue-title" data-r="ovTitle"></div><div class="blue-sub" data-r="ovSub"></div><div class="blue-row" data-r="ovRow"><button type="button" class="blue-btn blue-pri" data-go="prompt">' + E(T.demander) + '</button></div></div><div class="blue-pills" data-r="pills"></div></div>'
     + '<div class="blue-v" data-v="prompt"><div class="blue-chat"><div class="blue-chips" data-r="chips"></div><div class="blue-log" data-r="log"></div>'
-    + '<form class="blue-bar" data-r="form"><textarea class="blue-input" id="blueQ" rows="1" autocomplete="off" spellcheck="false" placeholder="' + E(T.placeholder) + '" aria-label="' + E(T.message) + '"></textarea>'
+    + '<form class="blue-bar" data-r="form"><button type="button" class="blue-descendre" data-r="descendre" aria-label="' + E(T.descendre) + '" title="' + E(T.descendre) + '" hidden>' + I_BAS + '</button><textarea class="blue-input" id="blueQ" rows="1" autocomplete="off" spellcheck="false" placeholder="' + E(T.placeholder) + '" aria-label="' + E(T.message) + '"></textarea>'
     + '<div class="blue-bar-o">' + (D ? '<button type="button" class="blue-x blue-joindre" data-r="joindre" aria-label="' + E(T.joindre) + '" title="' + E(T.joindre) + '">' + I_PLUS + '</button><input type="file" data-r="fichier" tabindex="-1" aria-hidden="true" hidden>' : '')
     + '<span class="blue-model-b" data-r="model" data-ia="0"><span data-r="modelTxt">' + E(T.modele) + '</span></span><button type="submit" class="blue-send" data-r="send" aria-label="' + E(T.envoyer) + '">' + I_ENVOI + '</button></div></form><div class="blue-sous" data-r="sous"></div></div></div>'
     + '<div class="blue-v" data-v="upload"><div class="blue-drop" data-r="drop"><svg class="blue-frame" aria-hidden="true"><rect x="1" y="1" width="calc(100% - 2px)" height="calc(100% - 2px)" rx="8"/></svg><div><div class="blue-title">' + E(T.deposer) + '</div><div class="blue-sub">' + E(T.deposerSous) + '</div></div></div></div>'
@@ -1699,7 +1707,7 @@
       if (R.reglages) { R.reglages.tabIndex = ouvert ? 0 : -1; R.reglages.setAttribute('aria-pressed', this.view === 'reglages' ? 'true' : 'false'); }
       if (R.discussions) { R.discussions.tabIndex = ouvert ? 0 : -1; R.discussions.setAttribute('aria-pressed', this.view === 'historique' ? 'true' : 'false'); }
       /* la page des discussions a la forme sobre de Valkyie : son titre dans l'en-tête, des coins plus fins */
-      R.titreIle.textContent = this.view === 'historique' ? T.discussions : C.nom; ile.classList.toggle('en-historique', this.view === 'historique'); ile.classList.toggle('en-discussion', ouvert && this.view === 'prompt');
+      R.titreIle.textContent = this.view === 'historique' ? T.discussions : C.nom; ile.classList.toggle('en-historique', this.view === 'historique'); ile.classList.toggle('en-discussion', ouvert && this.view === 'prompt'); majTitre();
       ile.classList.toggle('ouverte', ouvert); ile.classList.toggle('repliee', this.mode === 'compact'); ile.classList.toggle('cachee', this.mode === 'hidden');
       R.content.querySelectorAll('.blue-v').forEach(v => { const on = ouvert && v.dataset.v === this.view; v.classList.toggle('on', on); v.inert = !on; });
       /* la question chez le modèle passe avant tout le reste : on voit quand elle quitte le poste (I16) */
@@ -2037,7 +2045,9 @@
      derrière lui. Sans choix (un Blue fait à la main, sans compagnon), le premier se tient devant, non coché, et le nom
      dit « Sur mesure ». L'île prend la lueur de sa couleur (`--blue-ambiance`). */
   const AMBIANCE = { bleu: '35,139,255', jaune: '255,200,31', rouge: '240,69,58', vert: '61,181,74', orange: '255,140,40', violet: '160,110,255', rose: '255,110,170', glace: '150,215,255', nuit: '128,108,214' };
-  const ORBITE = { cx: 210, cy: 194, rx: 158, ry: 38, pas: 40 * Math.PI / 180 };
+  /* Personnaliser à 420 × 390, sous la hauteur de la discussion (le propriétaire, 23/11/2026 : « oui aux deux », après « tu as
+     ajusté la hauteur des pages préférences et autres également ? ») : l'orbite remonte de 12 px, son nom de 14 */
+  const ORBITE = { cx: 210, cy: 182, rx: 158, ry: 38, pas: 40 * Math.PI / 180 };
   function orbite() {
     if (!R.regl) return;
     R.regl.parentNode.style.setProperty('--blue-ambiance', AMBIANCE[REG.couleur] || AMBIANCE.bleu);
@@ -2168,6 +2178,11 @@
   ecoute(document, 'keydown', e => {
     activite();
     if (e.key !== 'Escape' || (C.modale && document.querySelector(C.modale))) return;
+    /* le menu du titre, son renommage, une question en modification : Échap les referme seulement */
+    if (island.mode === 'expanded' && fermerOuvert(e.target)) { e.preventDefault(); e.stopPropagation(); return; }
+    /* dans une carte, Échap l'annule (son propre écouteur, plus bas) sans replier l'île ; avant, ce document le repliait
+       aussi, quand l'île n'était pas épinglée (trouvé le 23/11/2026) */
+    if (island.mode === 'expanded' && e.target && e.target.closest && e.target.closest('#blueIle .blue-carte')) return;
     if (island.mode === 'expanded' && island.view === 'historique' && (HIST_NOM || HIST_SUP)) { e.preventDefault(); e.stopPropagation(); const id = HIST_NOM || HIST_SUP; HIST_NOM = HIST_SUP = null; renderHisto(); const b = R.histListe.querySelector('[data-hist="' + id + '"] [data-hist-op="menu"]'); if (b) b.focus(); return; }
     if (island.mode === 'expanded' && R.send.classList.contains('arret')) { e.preventDefault(); FSM.userInteracted(); arreter(); return; }
     if (island.mode === 'expanded') { if (!FSM.pinned) island.collapse(); }
@@ -2423,7 +2438,12 @@
   /* une question dans le fil ; rend son entrée du fil (`p` : privée dès son entrée, une question restée sur le poste
      que « Réessayer » repose, I56) */
   function bulle(t, muet, p) {
-    const row = document.createElement('div'); row.className = 'blue-u'; const b = document.createElement('div'); b.className = 'blue-bulle'; b.textContent = t; row.appendChild(b); R.log.appendChild(row); R.log.scrollTop = R.log.scrollHeight;
+    const row = document.createElement('div'); row.className = 'blue-u'; const b = document.createElement('div'); b.className = 'blue-bulle'; b.textContent = t; row.appendChild(b);
+    /* sous la question, au survol : la copier, la modifier (23/11/2026, comme dans Claude Desktop) ; des icônes, hors de son texte */
+    const a = document.createElement('div'); a.className = 'blue-u-actions'; a.setAttribute('role', 'group'); a.setAttribute('aria-label', T.actionsQuestion);
+    a.innerHTML = (C.copier === false ? '' : '<button type="button" class="blue-copier" data-l="' + E(T.copier) + '" aria-label="' + E(T.copierQ) + '" title="' + E(T.copier) + '">' + I_COPIER + '</button>')
+      + '<button type="button" class="blue-modifier" aria-label="' + E(T.modifierQ) + '" title="' + E(T.modifierQ) + '">' + I_MODIFIER + '</button>';
+    row.appendChild(a); R.log.appendChild(row); R.log.scrollTop = R.log.scrollHeight;
     const e = muet ? null : p ? { k: 'u', t: t, p: 1 } : { k: 'u', t: t };
     if (e) { LIGNE_DE.set(row, e); JOURNAL.push(e); island.updateTargets(); }
     majNeuf(); return e;
@@ -2453,7 +2473,7 @@
     if (vide !== FIL_VIDE) { FIL_VIDE = vide; ile.classList.toggle('fil-vide', vide); island.updateTargets(); }
     else if (vide) island.updateTargets();
     if (!R.input.disabled) R.input.placeholder = invite();
-    majRefaire();
+    majRefaire(); majTitre(); majDescendre();
   }
   /* la promesse ne promet que ce qui est vrai : sans IA prête, rien ne part ; le masquage coupé, elle ne le dit pas */
   function majPromesse() {
@@ -2601,6 +2621,100 @@
     JOURNAL.length = 0; NOTES.length = 0; R.log.innerHTML = ''; ATTENTE = null; CARTES.clear();
     majNeuf(); island.updateTargets(); sauver(); R.input.value = ''; R.input.focus();
   }
+  /* ---- l'étape 2 du chat comme Claude Desktop (le propriétaire, 23/11/2026 : « oui aux deux ») ----
+     Le titre de la discussion dans l'en-tête, à la place de son nom, dès qu'on y a parlé : sa première question (60
+     caractères) ou le titre qu'on lui a donné, et un menu sous lui : Renommer (le titre devient un champ : Entrée ou un
+     clic ailleurs l'enregistre, Échap l'abandonne), Épingler ou Désépingler, Supprimer (confirmé dans le menu). Ce sont
+     les gestes de l'historique, sur la discussion en cours : mêmes événements (`blue:discussion`), rien ne part. Sans
+     historique (`historique: false`), son nom reste. */
+  let MENU_FIL = false, TITRE_EDITION = false;
+  const titreCourant = () => titreDe(Object.assign({ log: JOURNAL }, FIL));
+  majTitre = function () {
+    if (!R.titreFil) return;
+    const montre = parle() && island.mode === 'expanded' && island.view === 'prompt';
+    ile.classList.toggle('avec-titre', montre);
+    R.titreFil.hidden = !montre || TITRE_EDITION; R.titreForm.hidden = !(montre && TITRE_EDITION);
+    if (montre) { const t = titreCourant(); if (R.titreFilTxt.textContent !== t) R.titreFilTxt.textContent = t; R.titreFil.title = t; R.titreFil.setAttribute('aria-label', T.histGerer.replace('{titre}', t)); }
+    else { if (MENU_FIL) fermerMenuFil(false); TITRE_EDITION = false; R.titreForm.hidden = true; }
+  };
+  function ouvrirMenuFil() {
+    MENU_FIL = true; R.menuSup.hidden = true; R.menuFil.querySelectorAll(':scope > button').forEach(b => { b.hidden = false; });
+    R.menuFil.querySelector('[data-fil="epingler"]').textContent = FIL.epingle ? T.histDesepingler : T.histEpingler;
+    R.menuFil.hidden = false; R.titreFil.setAttribute('aria-expanded', 'true'); R.menuFil.querySelector('[data-fil]').focus();
+  }
+  function fermerMenuFil(rendre) {
+    if (!R.menuFil) return;
+    MENU_FIL = false; R.menuFil.hidden = true; R.menuSup.hidden = true; R.titreFil.setAttribute('aria-expanded', 'false');
+    if (rendre && !R.titreFil.hidden) R.titreFil.focus();
+  }
+  function renommerFil() {
+    fermerMenuFil(false); const t = titreCourant();
+    R.titreInput.value = t === T.sansTitre ? '' : t; TITRE_EDITION = true; majTitre(); R.titreInput.focus(); R.titreInput.select();
+  }
+  function finirRenommage(garder) {
+    if (!TITRE_EDITION) return; TITRE_EDITION = false;
+    const t = R.titreInput.value.replace(/\s+/g, ' ').trim().slice(0, 100);
+    if (garder && t && t !== titreCourant()) { FIL.titre = t; emettre('discussion', { quoi: 'renommee', discussions: DISCUSSIONS.length }); garderHisto(); R.dire.textContent = T.histRenommee; }
+    majTitre(); if (!R.titreFil.hidden) R.titreFil.focus();
+  }
+  if (R.titreFil) {
+    R.titreFil.addEventListener('click', () => { FSM.userInteracted(); if (MENU_FIL) fermerMenuFil(true); else ouvrirMenuFil(); });
+    R.menuFil.addEventListener('click', e => {
+      const b = e.target.closest('[data-fil]'); if (!b) return; FSM.userInteracted();
+      const op = b.dataset.fil;
+      if (op === 'renommer') renommerFil();
+      else if (op === 'epingler') { FIL.epingle = !FIL.epingle; emettre('discussion', { quoi: FIL.epingle ? 'epinglee' : 'desepinglee', discussions: DISCUSSIONS.length }); garderHisto(); R.dire.textContent = FIL.epingle ? T.filEpinglee : T.filDesepinglee; fermerMenuFil(true); }
+      else if (op === 'supprimer') { R.menuSupTexte.textContent = T.histSupprimerTexte.replace('{titre}', titreCourant()); R.menuFil.querySelectorAll(':scope > button').forEach(x => { x.hidden = true; }); R.menuSup.hidden = false; R.menuNon.focus(); }
+      else if (op === 'non') fermerMenuFil(true);
+      else if (op === 'oui') { fermerMenuFil(false); supprimer(FIL.id); R.input.focus(); }
+    });
+    /* au clavier, les flèches passent d'un choix du menu à l'autre */
+    R.menuFil.addEventListener('keydown', e => {
+      if (!/^Arrow(Down|Up)$/.test(e.key)) return;
+      const os = [...R.menuFil.querySelectorAll('button')].filter(b => b.offsetParent !== null), i = os.indexOf(document.activeElement), j = os[(i + (e.key === 'ArrowDown' ? 1 : os.length - 1)) % os.length];
+      if (j) { e.preventDefault(); j.focus(); }
+    });
+    R.titreForm.addEventListener('submit', e => { e.preventDefault(); finirRenommage(true); });
+    R.titreInput.addEventListener('blur', () => finirRenommage(true));
+    ecoute(document, 'pointerdown', e => { if (MENU_FIL && !R.menuFil.contains(e.target) && !R.titreFil.contains(e.target)) fermerMenuFil(false); }, true);
+  }
+  /* revenir en bas du fil : un bouton rond au-dessus du champ, dès qu'on est remonté de plus de 80 px */
+  function majDescendre() { R.descendre.hidden = !(R.log.scrollHeight - R.log.scrollTop - R.log.clientHeight > 80); }
+  R.log.addEventListener('scroll', majDescendre, { passive: true });
+  R.descendre.addEventListener('click', () => { FSM.userInteracted(); R.log.scrollTo({ top: R.log.scrollHeight, behavior: calme() ? 'auto' : 'smooth' }); R.descendre.hidden = true; });
+  /* modifier une question déjà envoyée, comme dans Claude Desktop : sa bulle devient un champ ; envoyée, ce qui la suivait
+     s'efface (réponses, cartes, entrées du fil : rien n'en repart) et la question modifiée repasse par le même chemin, comme
+     une question tapée ; Échap ou « Annuler » rendent la bulle. Pas pendant qu'il travaille. */
+  function modifierQuestion(row) {
+    if (R.send.classList.contains('arret') || R.input.disabled || row.querySelector('.blue-u-edit')) return;
+    const ancien = (row.querySelector('.blue-bulle') || {}).textContent || '';
+    const f = document.createElement('form'); f.className = 'blue-u-edit';
+    f.innerHTML = '<textarea rows="1" aria-label="' + E(T.modifierQ) + '"></textarea><div class="blue-u-edit-b"><button type="button" class="blue-btn blue-sec" data-u="annuler">' + E(T.annuler) + '</button><button type="submit" class="blue-btn blue-pri">' + E(T.envoyer) + '</button></div>';
+    const ta = f.querySelector('textarea'); ta.value = ancien;
+    const hauteur = () => { ta.style.height = 'auto'; ta.style.height = Math.min(ta.scrollHeight, 116) + 'px'; };
+    row.classList.add('en-edition'); row.appendChild(f); hauteur(); ta.focus(); ta.setSelectionRange(ta.value.length, ta.value.length);
+    ta.addEventListener('input', hauteur);
+    ta.addEventListener('keydown', e => { if (e.key === 'Enter' && !e.shiftKey && !e.isComposing && e.keyCode !== 229) { e.preventDefault(); f.requestSubmit(); } });
+    f.addEventListener('click', e => { if (e.target.closest('[data-u="annuler"]')) annulerEdition(row); });
+    f.addEventListener('submit', e => {
+      e.preventDefault(); const t = ta.value.trim();
+      if (!t || t === ancien.trim()) { annulerEdition(row); return; }
+      const en = LIGNE_DE.get(row), i = en ? JOURNAL.indexOf(en) : -1;
+      couper(); ATTENTE = null;
+      while (row.nextElementSibling) row.nextElementSibling.remove();
+      row.remove(); if (i >= 0) JOURNAL.splice(i);
+      sauver(); traiter(t);
+    });
+  }
+  function annulerEdition(row) { const f = row.querySelector('.blue-u-edit'); if (f) f.remove(); row.classList.remove('en-edition'); const b = row.querySelector('.blue-modifier'); if (b) b.focus(); }
+  /* Échap dans ce que l'étape 2 a ouvert (le menu du titre, son renommage, une question en modification) le referme
+     seulement : ni arrêt, ni île repliée */
+  function fermerOuvert(cible) {
+    if (MENU_FIL) { fermerMenuFil(true); return true; }
+    if (TITRE_EDITION) { finirRenommage(false); return true; }
+    const row = cible && cible.closest && cible.closest('.blue-u.en-edition'); if (row) { annulerEdition(row); return true; }
+    return false;
+  }
   /* un geste sous une réponse : [libellé, url] ouvre l'écran ; [libellé, null, question] cherche partout ;
      [libellé, null, null, demande] la lui pose, comme si la personne l'avait tapée (D7) ;
      [libellé, null, null, null, texte] pose le texte dans le champ, sans l'envoyer, comme une amorce (un
@@ -2738,14 +2852,15 @@
   async function copierReponse(b) {
     /* « Copier » d'un bloc de code donne son code ; celui d'une réponse, son texte tel qu'il se lit */
     const bloc = b.classList.contains('blue-bloc-copier') && b.closest('.blue-bloc');
-    const t = bloc ? (bloc.querySelector('pre') || {}).textContent || '' : ((b.closest('.blue-rep') || {}).querySelector ? (b.closest('.blue-rep').querySelector('.blue-txt') || {}).textContent : '') || '';
+    const u = !bloc && b.closest('.blue-u');
+    const t = bloc ? (bloc.querySelector('pre') || {}).textContent || '' : u ? (u.querySelector('.blue-bulle') || {}).textContent || '' : ((b.closest('.blue-rep') || {}).querySelector ? (b.closest('.blue-rep').querySelector('.blue-txt') || {}).textContent : '') || '';
     let ok = false;
     try { if (typeof C.copier === 'function') ok = (await borne(Promise.resolve(C.copier(t)), C.delaiOutil)) !== false; else if (navigator.clipboard && navigator.clipboard.writeText) { await navigator.clipboard.writeText(t); ok = true; } }
     catch (e) { if (racine.console) console.warn('[Blue] copier :', e && e.message || e); }
     b.dataset.l = ok ? T.copie : T.copieRatee; b.setAttribute('aria-label', b.dataset.l); b.classList.toggle('rate', !ok);
     /* l'icône de la barre se change en coche le temps de le dire, comme dans Claude Desktop */
     if (!bloc) { b.classList.toggle('fait', ok); b.innerHTML = ok ? I_COPIE : I_COPIER; }
-    setTimeout(() => { if (b.isConnected) { b.dataset.l = T.copier; b.setAttribute('aria-label', bloc ? T.copierCode : T.copierNom); b.classList.remove('rate'); if (!bloc) { b.classList.remove('fait'); b.innerHTML = I_COPIER; } } }, 1600);
+    setTimeout(() => { if (b.isConnected) { b.dataset.l = T.copier; b.setAttribute('aria-label', bloc ? T.copierCode : u ? T.copierQ : T.copierNom); b.classList.remove('rate'); if (!bloc) { b.classList.remove('fait'); b.innerHTML = I_COPIER; } } }, 1600);
   }
   /* L'île se retrouve telle quelle sur l'écran suivant : son état, sa vue et
      la discussion sont gardés dix minutes dans la session ; à l'arrivée, les
@@ -2906,6 +3021,7 @@
   R.log.addEventListener('click', e => {
     const cp = e.target.closest('.blue-copier,.blue-bloc-copier'); if (cp) { FSM.userInteracted(); copierReponse(cp); return; }
     const av = e.target.closest('.blue-avis'); if (av) { FSM.userInteracted(); donnerAvis(av); return; }
+    const mq = e.target.closest('.blue-modifier'); if (mq) { FSM.userInteracted(); modifierQuestion(mq.closest('.blue-u')); return; }
     const rf = e.target.closest('.blue-refaire'); if (rf) { FSM.userInteracted(); island.expand('prompt'); refaire(rf); return; }
     const b = e.target.closest('.blue-go'); if (!b || b.dataset.choix) return;
     /* le geste d'un signal de l'hôte : son rang et ce qu'il fait, jamais son libellé (I8) */
