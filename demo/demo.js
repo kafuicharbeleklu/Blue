@@ -217,6 +217,8 @@
     /* sans nom : le relais du serveur passe par le service que BLUE_IA_URL désigne (Mistral par défaut, ou un autre),
        et l'en-tête dit « demande à l'IA… » pendant l'appel */
     ia: Blue.relais('/__blue/ia', '/__blue/etat'),
+    /* l'IA d'abord (demo/?dabord) : chaque question part d'abord vers l'IA, masquée, puis passe par les outils */
+    iaDabord: /[?&]dabord\b/.test(location.search),
     aller: url => { location.hash = url; },
     annonce: m => SPA ? montrerAnnonce(m) : sessionStorage.setItem('atelier.annonce', m),
     rafraichir: SPA ? dessiner : undefined,

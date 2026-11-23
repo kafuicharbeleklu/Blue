@@ -462,6 +462,54 @@ const chk = (c, lb, d) => { if (c) { ok++; console.log('  ✔ ' + lb); } else { 
       await tl.context().close();
     }
 
+    console.log('═══ L\'IA D\'ABORD : CHAQUE QUESTION PASSE PAR ELLE, PUIS PAR LES OUTILS DU POSTE');
+    {
+      /* le propriétaire, 23/11/2026 : « fais simple, tout doit passer par l'IA pour éviter ces erreurs stupides ». Avec
+         `iaDabord` (demo/?dabord) et une IA prête, la question part d'abord vers elle, masquée ; sa demande réécrite passe par
+         les outils, avec leur carte ; une IA qui ne demande rien, ou en panne, laisse la question aux règles du poste, sans
+         dire sa panne quand un outil l'a prise ; ce qu'un outil lit ne part toujours pas */
+      const da = await (await browser.newContext({ viewport: { width: 1440, height: 900 } })).newPage();
+      da.on('pageerror', e => errs.push(String(e.message).slice(0, 200))); da.setDefaultTimeout(8000);
+      await da.addInitScript(() => { sessionStorage.setItem('atelier.blue.coucou', '1'); localStorage.setItem('atelier.blue.ia.accord', '1'); });
+      const envoisD = []; let reponseD = {}, panneD = false;
+      await da.route('**/__blue/etat', r => r.fulfill({ status: 200, contentType: 'application/json', body: '{"app":"Blue","ia":true}' }));
+      await da.route('**/__blue/ia', r => { envoisD.push(r.request().postData() || ''); if (panneD) return r.fulfill({ status: 503, contentType: 'application/json', body: JSON.stringify({ erreur: 'service en panne (5xx)' }) }); r.fulfill({ status: 200, contentType: 'application/json', body: JSON.stringify({ ok: true, texte: JSON.stringify(reponseD) }) }); });
+      await da.goto(BASE + 'demo/?dabord', { waitUntil: 'load' });
+      await da.evaluate(() => { window.blue.etats.pinned = true; window.blue.ouvrir(); document.addEventListener('blue:route', e => { window.__routes = (window.__routes || []).concat(e.detail.route + (e.detail.outil ? ':' + e.detail.outil : '')); }); });
+      await da.waitForTimeout(500);
+      const poser = async (q, rep) => {
+        reponseD = rep; await da.evaluate(() => { window.blue.nouvelle(); window.__routes = []; });
+        const n0 = envoisD.length;
+        await da.fill('#blueQ', q); await da.press('#blueQ', 'Enter');
+        await da.waitForFunction(() => !document.getElementById('blueQ').disabled && (document.querySelectorAll('#blueIle .blue-rep').length > 0 || document.querySelector('#blueIle .blue-carte'))).catch(() => {});
+        await da.waitForFunction(() => !window.blue.ile.engine.parle, null, { polling: 100, timeout: 8000 }).catch(() => {});
+        await da.waitForTimeout(500);
+        const o = await da.evaluate(() => ({ carte: [...document.querySelectorAll('#blueIle .blue-carte .blue-coche b')].map(x => x.textContent), textes: [...document.querySelectorAll('#blueIle .blue-rep .blue-txt')].map(x => x.textContent).join(' | '), routes: window.__routes }));
+        o.envois = envoisD.slice(n0); o.demande = o.envois.map(e => partie(e, 'demande')).join(' | '); return o;
+      };
+      const lieuD = () => da.evaluate(() => (JSON.parse(localStorage.getItem('atelier.materiel') || '[]').find(x => x.id === 'PC-02') || {}).lieu || 'Atelier');
+      const QD = 'déplace PC-02 vers la réserve';
+      const d1 = await poser(QD, { reponse: '', choix: 0, demande: 'Déplace MATERIEL_1 vers la réserve' });
+      chk(d1.envois.length === 1 && /MATERIEL_1/.test(d1.demande) && !/pc-02/i.test(d1.demande) && d1.carte.join() === 'PC-02' && d1.routes[0] === 'ia' && d1.routes.includes('ia-demande:déplacer') && await lieuD() === 'Atelier',
+        'une question qu\'un outil du poste prendrait part d\'abord vers l\'IA, masquée (MATERIEL_1, jamais « PC-02 ») ; sa demande réécrite ouvre la carte de l\'outil, avec le vrai code ; rien n\'est écrit', d1);
+      const d2 = await poser(QD, { reponse: 'Bien sûr, je m\'en occupe.', choix: 0 });
+      chk(d2.envois.length === 1 && d2.carte.join() === 'PC-02' && d2.routes.includes('outil:déplacer') && !/Bien sûr/.test(d2.textes),
+        'une IA qui répond sans rien demander laisse la question aux outils du poste : la carte, et sa phrase ne s\'affiche pas', d2);
+      panneD = true; const d3 = await poser(QD, {}); panneD = false;
+      chk(d3.envois.length === 1 && d3.carte.join() === 'PC-02' && d3.routes.includes('outil:déplacer') && !/IA|service/i.test(d3.textes),
+        'une IA en panne laisse la question aux outils du poste, sans dire sa panne quand un outil l\'a prise', d3);
+      const d4 = await poser('Peux-tu me donner une idée de cadeau pour un collègue ?', { reponse: 'Un bon livre, ou une plante pour son bureau.', choix: 0 });
+      chk(d4.envois.length === 1 && !d4.carte.length && /Un bon livre/.test(d4.textes) && !d4.routes.some(r => /^outil/.test(r)),
+        'une question qu\'aucun outil ne prend reçoit la réponse de l\'IA', d4);
+      const d5 = await poser('combien vaut PC-02 ?', { reponse: '', choix: 0, demande: 'Combien vaut MATERIEL_1 ?' });
+      const apres = envoisD.length; await da.fill('#blueQ', 'merci'); await da.press('#blueQ', 'Enter'); await da.waitForTimeout(1500);
+      /* ce qui vient de la personne et du fil (<demande>, <echanges>) : les exemples des outils (<capacites>) nomment PC-02 */
+      const valeurD = ((/vaut (.+?)\s*€/.exec(d5.textes) || [])[1] || '').trim(), apresD = envoisD.slice(apres), suite = apresD.map(e => partie(e, 'demande') + ' ' + partie(e, 'echanges')).join(' ');
+      chk(d5.envois.length === 1 && /^PC-02 \(.+\) vaut .+€/.test(d5.textes) && d5.routes.includes('ia-demande:chiffres') && valeurD && apresD.length === 1 && !suite.includes(valeurD) && !/€/.test(suite) && !/pc-02/i.test(d5.demande + suite),
+        'ce que l\'outil lit (la valeur de PC-02) ne part pas, ni avec la question, ni avec les échanges suivants', { textes: d5.textes, routes: d5.routes, demande: d5.demande, valeurD, suite: suite.slice(0, 300) });
+      await da.context().close();
+    }
+
     console.log('═══ LES VUES (COMME LES ARTEFACTS DE CLAUDE)');
     {
       /* le propriétaire, 18/11/2026 : « ajoute la fonctionnalité d'artefact pour créer des vues comme Claude ». Le modèle
@@ -3855,6 +3903,14 @@ const chk = (c, lb, d) => { if (c) { ok++; console.log('  ✔ ' + lb); } else { 
         chk(etatNv.ia === true && etatNv.delai === 60000 && qN.code === 200 && JSON.parse(qN.corps || '{}').modele === 'bon' && appels.slice(n1).map(a => a.modele).join() === 'reflechit,bon' && appels.slice(n1).every(a => a.cle === 'Bearer nvapi-essai'),
           'le catalogue d\'NVIDIA : l\'état annonce son attente de 60 s ; un modèle qui réfléchit sans rien écrire laisse la place au suivant ; la clé part en Bearer', { etatNv, code: qN.code, corps: qN.corps, appels: appels.slice(n1) });
       } finally { nv.kill(); }
+      /* une clé d'NVIDIA posée seule (« nvapi-… », sans service ni adresse ; le propriétaire, 23/11/2026 : « fais simple ») :
+         le relais la reconnaît, avec l'attente d'NVIDIA ; une autre clé garde le service par défaut */
+      const PS = PORT + 8, PA = PORT + 9, seule = lancer(PS, { BLUE_IA_CLE: 'nvapi-seule', BLUE_IA_URL: '', BLUE_IA_SERVICE: '', BLUE_IA_MODELES: '' }), autre = lancer(PA, { BLUE_IA_CLE: 'cle-autre', BLUE_IA_URL: '', BLUE_IA_SERVICE: '', BLUE_IA_MODELES: '' });
+      try {
+        for (let i = 0; i < 50 && ((await vers(PS, 'GET', '/__blue/etat')).code !== 200 || (await vers(PA, 'GET', '/__blue/etat')).code !== 200); i++) await new Promise(r => setTimeout(r, 200));
+        const eS = JSON.parse((await vers(PS, 'GET', '/__blue/etat')).corps || '{}'), eA = JSON.parse((await vers(PA, 'GET', '/__blue/etat')).corps || '{}');
+        chk(eS.ia === true && eS.delai === 60000 && eA.ia === true && eA.delai === 30000, 'une clé d\'NVIDIA posée seule suffit : le relais la reconnaît (l\'attente d\'NVIDIA) ; une autre clé garde le service par défaut', { eS, eA });
+      } finally { seule.kill(); autre.kill(); }
     } finally { relais.kill(); faux.close(); }
     console.log('erreurs :', errs);
     chk(!errs.length, 'aucune erreur de script', errs);

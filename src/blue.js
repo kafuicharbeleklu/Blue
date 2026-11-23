@@ -197,6 +197,8 @@
     /* le temps laissé à un outil (et à l'aide de l'hôte), puis au modèle, avant d'arrêter (ms ; 0 : sans limite) */
     delaiOutil: 15000,
     delaiIA: 25000,
+    /* l'IA d'abord : avec une IA prête, chaque question part d'abord vers elle (masquée), puis passe par les outils */
+    iaDabord: false,
     destinations: [],
     raccourcis: [],
     outils: []
@@ -3069,7 +3071,8 @@
        ({ question, route : attente, outil, echec, aide, ia, cherche, local ; outil : son nom }),
        pour qu'un hôte mesure, ou qu'un jeu de questions vérifie le routage */
     const route = (r, outil) => {
-      PROV = r === 'ia' || r === 'cherche' ? null : { tour: TOUR, k: 'local' }; signalerRoute(t, r, outil);
+      /* une question déjà partie vers l'IA (l'IA d'abord, plus bas) garde sa provenance, même quand un outil la fait */
+      if (!q.parti) PROV = r === 'ia' || r === 'cherche' ? null : { tour: TOUR, k: 'local' }; signalerRoute(t, r, outil);
       if (r === 'outil') etape(titreOutil(outil)); else if (r === 'aide') etape(T.pasAide);
     };
     /* un outil qui a pris la question sans rien dire (il a seulement ouvert un
@@ -3086,7 +3089,7 @@
     const ctx = contexte(t, tour, suivi, q);
     /* `attendue` : le message est la réponse qu'un outil attendait ; le reposer en question n'aurait pas de sens, et
        son contexte n'a pas de question à réessayer */
-    let echec = null, attendue = false;
+    let echec = null, attendue = false, finIA = null;
     try {
       if (ATTENTE) {
         const f = ATTENTE; ATTENTE = null;
@@ -3102,15 +3105,35 @@
       if (JOURNAL_Q.test(plat(t))) { prive(); route('local'); direJournal(t); return; }
       if (SAVOIR_Q.test(plat(t))) { prive(); route('local'); const s = await savoirFaire(); if (vivant()) repondre(s.texte, s.gestes, null, 160, true, 'ok'); return; }
       if (HEURE_Q.test(plat(t))) { prive(); route('local'); repondre(direHeure(), null, null, 160, true, 'ok'); return; }
+      /* L'IA d'abord (`iaDabord`, le propriétaire, 23/11/2026 : « tout doit passer par l'IA pour éviter ces erreurs
+         stupides ») : avec une IA prête et son accord, la question part d'abord vers elle, masquée comme toujours, avec ce
+         que Blue fait lui-même (<capacites>). Ce qu'elle comprend (sa "demande") repasse par les outils de l'hôte, avec
+         leurs cartes ; un outil qu'elle propose montre la sienne. Une IA qui ne répond pas, ou qui ne demande rien, laisse
+         la question aux règles du poste, puis rend sa réponse (`finIA`) si aucun outil ne la prend. Ce que les outils
+         lisent ne part toujours pas ; une question gardée sur le poste (« Réessayer » d'une question privée) n'y part pas */
+      if (C.iaDabord && !(q.e && q.e.p)) {
+        if (iaOk === null) { await iaPrete(); if (!vivant()) return; }
+        if (iaOk && !privee()) {
+          if (await accord()) {
+            if (!vivant()) return;
+            route('ia');
+            finIA = await guider(t, tour, q, true);
+            if (!vivant() || typeof finIA !== 'function') return;
+          } else { if (!vivant()) return; q.sansIA = true; }
+        }
+      }
       /* les outils lisent la demande au tutoiement, sans sa tournure polie (versTu) ; la question gardée, affichée et
          envoyée reste celle de la personne */
       const tOutils = versTu(t), ctxO = tOutils === t ? ctx : contexte(tOutils, tour, suivi, q);
-      for (const outil of C.outils || []) { if (!vivant()) return; ctxO.outil = outil && outil.nom || null; if (outil && outil.essayer && peut(outil.droit) && await borne(outil.essayer(tOutils, ctxO), C.delaiOutil)) { route('outil', outil.nom); return libere(); } }
+      ctxO.iaVue = !!finIA;
+      if (!q.outilsFaits) for (const outil of C.outils || []) { if (!vivant()) return; ctxO.outil = outil && outil.nom || null; if (outil && outil.essayer && peut(outil.droit) && await borne(outil.essayer(tOutils, ctxO), C.delaiOutil)) { route('outil', outil.nom); return libere(); } }
       ctxO.outil = null;
     } catch (err) { echec = err; if (racine.console) console.warn('[Blue] un outil a échoué :', err); }
     if (!vivant()) return;
     /* « Réessayer » la repose privée : elle repasse par les outils, sur le poste */
     if (echec) { prive(); route('echec'); couper(); repondre(echec.delai ? T.tropLong : T.outilEchec, attendue ? null : reessai(q), null, 200, true, 'echec'); return; }
+    /* l'IA a déjà eu la question : sa réponse, sa panne dite simplement, ou l'aide */
+    if (finIA) { await finIA(); return; }
     /* Puis ce que l'hôte sait de lui-même : exact, immédiat, et rien ne quitte
        le poste. L'IA ne reçoit que ce que l'aide ne couvre pas, avec l'accord,
        et jamais une question marquée privée. */
@@ -3121,7 +3144,7 @@
     if (l.sur && l.loin && capacites()) { if (iaOk === null) { await iaPrete(); if (!vivant()) return; } if (iaOk && !privee()) l.sur = false; }
     if (l.sur) { route('aide'); repondre(l.texte, l.gestes, null, 520, false, l.ton); return; }
     if (iaOk === null) { await iaPrete(); if (!vivant()) return; }
-    if (iaOk && !privee()) { if (await accord()) { if (vivant()) { route('ia'); await guider(t, tour, q); } return; } if (!vivant()) return; penser(false); if (C.chercher) { route('cherche'); chercher(t); return; } }
+    if (iaOk && !privee() && !q.sansIA) { if (await accord()) { if (vivant()) { route('ia'); await guider(t, tour, q); } return; } if (!vivant()) return; penser(false); if (C.chercher) { route('cherche'); chercher(t); return; } }
     route('local'); repondre(l.texte, l.gestes, null, 520, false, l.ton);
   }
 
@@ -3895,7 +3918,9 @@
   /* une adresse dans une demande réécrite : un schéma ou « www. », un courriel, un nom de domaine (un nom de fichier aussi,
      notes.md : il doit venir de la question, comme le reste) */
   const ADRESSE_REECRITE = /(?:https?:\/\/|www\.)[^\s<>"«»]+|[\p{L}\p{N}._%+-]+@[\p{L}\p{N}-]+(?:\.[\p{L}\p{N}-]+)*\.\p{L}{2,}|[\p{L}\p{N}_-]+(?:\.[\p{L}\p{N}_-]+)*\.\p{L}{2,}(?:\/[^\s<>"«»]*)?/gu;
-  async function reprendrePhrase(p, t, tour, q) {
+  /* `meme` : la demande réécrite est la question elle-même (l'IA d'abord) : rien n'y vient du modèle, les outils la lisent
+     comme tapée (ctx.reecrite reste vide : pas de carte de plus pour ouvrir un site) ; ctx.iaVue dit que l'IA l'a déjà eue */
+  async function reprendrePhrase(p, t, tour, q, meme) {
     const vivant = () => tour === TOUR, suivi = {}, P = plat(p);
     etape(T.compris.replace('{q}', () => p));
     const ici = () => { prive(); signalerRoute(t, 'ia-demande', null); };
@@ -3904,7 +3929,7 @@
       if (JOURNAL_Q.test(P)) { ici(); direJournal(p); return true; }
       if (SAVOIR_Q.test(P)) { ici(); const s = await savoirFaire(); if (vivant()) repondre(s.texte, s.gestes, null, 160, true, 'ok'); return true; }
       if (HEURE_Q.test(P)) { ici(); repondre(direHeure(), null, null, 160, true, 'ok'); return true; }
-      const tu = versTu(p), c = contexte(tu, tour, suivi, q); c.reecrite = t;
+      const tu = versTu(p), c = contexte(tu, tour, suivi, q); c.reecrite = meme ? null : t; c.iaVue = true;
       for (const o of C.outils || []) {
         if (!vivant()) return true;
         if (!o || typeof o.essayer !== 'function' || !peut(o.droit)) continue;
@@ -3920,10 +3945,14 @@
     return false;
   }
 
-  async function guider(t, tour, q) {
+  /* `dabord` (l'IA d'abord, C.iaDabord) : la question n'est pas encore passée par les outils de l'hôte. Une demande réécrite
+     repasse alors par eux même quand elle est la question elle-même ; et ce que le modèle dit (sa réponse, sa panne) ne se
+     rend qu'après les outils : guider rend une fonction qui le fait, ou rien quand il a fini (un outil, un plan, une
+     demande prise, une question privée) */
+  async function guider(t, tour, q, dabord) {
     const vivant = () => tour === TOUR;
     /* la seule porte vers le modèle : une question marquée privée ne la passe pas */
-    if (privee() || (q && q.e && q.e.p)) { const l = await local(t); if (vivant()) repondre(l.texte, l.gestes, null, 300, true); return; }
+    if (privee() || (q && q.e && q.e.p)) { if (dabord) return async () => { const l = await local(t); if (vivant()) repondre(l.texte, l.gestes, null, 300, true); }; const l = await local(t); if (vivant()) repondre(l.texte, l.gestes, null, 300, true); return; }
     penser(true);
     /* seuls les écrans que le rôle permet partent, chacun sous son numéro dans la liste entière : le choix que rend le
        modèle se lit tel quel dans DEST (un numéro qu'il n'a pas reçu mène au refus du rôle, sans lien) */
@@ -4028,7 +4057,20 @@
        n'est jamais suivi. La réécriture est alors laissée, et l'hôte l'apprend (I8), sans texte */
     const etrangeres = reecrite ? (reecrite.match(ADRESSE_REECRITE) || []).map(a => a.replace(/[.,;:!?)\]]+$/, '')).filter(a => !String(t).toLowerCase().includes(a.toLowerCase())) : [];
     if (etrangeres.length) emettre('refus', { quoi: 'demande', raison: 'adresse', outil: null, parametre: null });
-    else if (reecrite && plat(reecrite) !== plat(t) && plat(reecrite) !== plat(versTu(t))) { if (await reprendrePhrase(reecrite, t, tour, q) || !vivant()) return; }
+    else if (reecrite) {
+      /* la question elle-même : sans l'IA d'abord, ses règles l'ont déjà laissée ; avec elle, elle passe par les outils une
+         fois, ici, comme la personne l'a écrite (rien ne vient du modèle : pas de carte de plus) */
+      const meme = plat(reecrite) === plat(t) || plat(reecrite) === plat(versTu(t));
+      if (!meme || dabord) { if (await reprendrePhrase(reecrite, t, tour, q, meme) || !vivant()) return; if (meme) q.outilsFaits = true; }
+    }
+    const fin = async () => { if (vivant()) await rendreIA(t, tour, q, r, erreur, masque, passages); };
+    if (dabord) return fin;
+    await fin();
+  }
+  /* ce que le modèle a répondu, quand ni un outil, ni un plan, ni sa demande réécrite ne l'ont pris : son texte, sa vue,
+     son écran ou sa source ; sinon l'aide du poste, et sa panne dite simplement */
+  async function rendreIA(t, tour, q, r, erreur, masque, passages) {
+    const vivant = () => tour === TOUR;
     const n = r ? (parseInt(r.choix, 10) || 0) : 0;
     const a = (!erreur && n >= 1 && n <= DEST.length) ? DEST[n - 1] : null;
     const texte = r && typeof r.reponse === 'string' ? borneTexte(masque.demasquer(sansChiffresLignes(formeModele(r.reponse.split(CADRATIN).map(x => x.trim()).join(', ')))), 700) : '';
@@ -4240,6 +4282,9 @@
       /* la demande est-elle la réécriture du modèle (CONSIGNE_DEMANDE) ? Alors la phrase de la personne, telle qu'écrite :
          un outil qui ouvrirait quelque chose dehors sans carte (une adresse, une recherche sur un site) en demande une */
       reecrite: null,
+      /* l'IA a-t-elle déjà eu cette question (l'IA d'abord, ou sa demande réécrite) ? Un outil qui la lui laisserait
+         (« ouvre X » qu'il ne connaît pas) répond alors lui-même */
+      iaVue: false,
       /* la normalisation de Blue, pour qu'un outil lise une phrase comme lui :
          minuscules, sans accents, sans pluriel ; et ses mots pleins */
       aplatir: plat, motsPleins: jetons, vides: VIDES,

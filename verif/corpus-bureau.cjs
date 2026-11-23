@@ -23,6 +23,7 @@ const { phrases } = require('./corpus-bureau.json');
   fs.mkdirSync(donnees); fs.mkdirSync(docs); fs.mkdirSync(path.join(docs, 'Scans')); fs.mkdirSync(path.join(docs, 'Archives'));
   /* le mot d'accueil du premier lancement est déjà passé (la vérification le provoque à la demande) */
   fs.writeFileSync(path.join(donnees, 'accueilli'), 'essai');
+  fs.writeFileSync(path.join(donnees, 'navigateurs-offerts'), 'essai');
   const utc = ms => new Date(ms).toISOString().replace(/[-:]|\.\d+/g, ''), d1 = Date.now() + 3 * 36e5;
   fs.writeFileSync(path.join(docs, 'agenda.ics'), ['BEGIN:VCALENDAR', 'VERSION:2.0', 'BEGIN:VEVENT', 'UID:c1', 'DTSTART:' + utc(d1), 'DTEND:' + utc(d1 + 36e5), 'SUMMARY:Comité', 'ATTENDEE:mailto:paul@exemple.fr', 'END:VEVENT', 'END:VCALENDAR'].join('\r\n'));
   fs.writeFileSync(path.join(docs, 'notes.md'), '# Notes\n\n- le code du portail est 4521\n- budget à revoir\n');

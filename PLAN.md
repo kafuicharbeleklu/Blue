@@ -379,3 +379,14 @@ Une proposition en dix écrans sur un canevas de design (« Blue, la refonte pre
 - [x] Personnaliser à 420 × 390 (23/11/2026), sous la hauteur de la discussion : l'orbite resserrée, rien ne se chevauche.
 - [ ] À confirmer par le propriétaire sur une capture de Claude Desktop (je ne peux pas l'ouvrir depuis la session) : la question à droite ou à gauche, la place exacte des boutons de la carte, ce qui s'affiche sous le champ.
 - [ ] Gardé de Blue, en plus de Claude : d'où vient la réponse (« Sur cet ordinateur », « Avec l'IA · N éléments masqués ») et les étapes de son travail repliées.
+
+### L'IA d'abord (23/11/2026, l'essai du bureau, puis « fais simple, tout doit passer par l'IA pour éviter ces erreurs stupides » ; bureau 0.1.20)
+
+- [x] Le cœur (`iaDabord`) : avec une IA prête et son accord, chaque question part d'abord vers elle, masquée, avec ce que Blue fait lui-même ; sa demande réécrite passe par les outils, avec leurs cartes (la question elle-même aussi, sans carte de plus) ; une IA qui ne demande rien, ou en panne, laisse la question aux règles du poste, et sa réponse ne s'affiche que si aucun outil ne la prend. Ce que les outils lisent ne part toujours pas. Le bureau le met ; `"ia": { "dabord": false }` le retire ; `demo/?dabord` le montre.
+- [x] Une clé d'NVIDIA posée seule (« nvapi-… » dans `.blue/ia.cle`) suffit : le relais la reconnaît, sans `"service"` ; la discussion, puis la prise de main, la prennent.
+- [x] Les navigateurs parmi les applications offertes (Edge, Chrome, Firefox sous Windows ; Chrome, Firefox, Edge sous macOS ; Chrome, Chromium sous Linux), ajoutés une fois aux réglages d'avant ; un navigateur retiré ne revient pas.
+- [x] « ouvre youtube sur mon navigateur chrome » : la fin qui nomme le navigateur ne cache plus YouTube (il s'ouvre dans le navigateur relié, sinon celui du système).
+- [x] Sans aucune clé, la prise de main dit où poser celle d'NVIDIA (qui sert aussi à la discussion), ou celle de Claude.
+- [ ] À essayer par le propriétaire : poser sa clé NVIDIA seule dans `C:\Users\<vous>\.blue\ia.cle`, relancer Blue, puis ses phrases ; chaque demande attend l'IA (de 2 à 20 s avec NVIDIA).
+- [ ] À décider par le propriétaire : avec l'IA d'abord, ce qu'il tape part vers l'IA (masqué : adresses, numéros, noms de fichiers et de contacts ; un nom de personne nouveau part tel quel), là où les règles du poste le gardaient avant ; ce que Blue lit sur le poste ne part pas.
+- [ ] Pas fait : ouvrir un site dans un navigateur précis quand un autre est celui du système (« dans Chrome » ouvre le navigateur relié, sinon celui du système).

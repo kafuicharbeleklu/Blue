@@ -126,16 +126,33 @@ const ecrireJson = (f, o) => { fs.mkdirSync(path.dirname(f), { recursive: true }
    sous Windows, un nom que Start-Process connaît (App Paths : winword, excel…), sous macOS le nom de l'application
    (open -a), sous Linux une commande */
 const APPLICATIONS = {
-  win32: [['Calculatrice', 'calculatrice calculette', 'calc'], ['Bloc-notes', 'bloc-notes blocnotes notepad bloc-de-notes éditeur-de-texte', 'notepad'], ['Explorateur de fichiers', 'explorateur', 'explorer'], ['Paint', 'paint', 'mspaint'], ['Word', 'word', 'winword'], ['Excel', 'excel tableur', 'excel'], ['PowerPoint', 'powerpoint', 'powerpnt'], ['Outlook', 'outlook', 'outlook']],
-  darwin: [['Calculatrice', 'calculatrice calculette', 'Calculator'], ['Notes', 'notes', 'Notes'], ['TextEdit', 'textedit', 'TextEdit'], ['Finder', 'finder explorateur', 'Finder'], ['Calendrier', 'calendrier', 'Calendar'], ['Safari', 'safari', 'Safari'], ['Word', 'word', 'Microsoft Word'], ['Excel', 'excel tableur', 'Microsoft Excel'], ['PowerPoint', 'powerpoint', 'Microsoft PowerPoint']],
-  linux: [['Calculatrice', 'calculatrice calculette', 'gnome-calculator'], ['Éditeur de texte', 'editeur', 'gnome-text-editor'], ['Gestionnaire de fichiers', 'explorateur gestionnaire', 'nautilus'], ['Firefox', 'firefox', 'firefox'], ['LibreOffice Writer', 'writer', 'libreoffice --writer'], ['LibreOffice Calc', 'tableur', 'libreoffice --calc']]
+  win32: [['Calculatrice', 'calculatrice calculette', 'calc'], ['Bloc-notes', 'bloc-notes blocnotes notepad bloc-de-notes éditeur-de-texte', 'notepad'], ['Explorateur de fichiers', 'explorateur', 'explorer'], ['Paint', 'paint', 'mspaint'], ['Word', 'word', 'winword'], ['Excel', 'excel tableur', 'excel'], ['PowerPoint', 'powerpoint', 'powerpnt'], ['Outlook', 'outlook', 'outlook'], ['Microsoft Edge', 'edge microsoft-edge', 'msedge', 1], ['Google Chrome', 'chrome google-chrome', 'chrome', 1], ['Firefox', 'firefox mozilla-firefox', 'firefox', 1]],
+  darwin: [['Calculatrice', 'calculatrice calculette', 'Calculator'], ['Notes', 'notes', 'Notes'], ['TextEdit', 'textedit', 'TextEdit'], ['Finder', 'finder explorateur', 'Finder'], ['Calendrier', 'calendrier', 'Calendar'], ['Safari', 'safari', 'Safari'], ['Word', 'word', 'Microsoft Word'], ['Excel', 'excel tableur', 'Microsoft Excel'], ['PowerPoint', 'powerpoint', 'Microsoft PowerPoint'], ['Google Chrome', 'chrome google-chrome', 'Google Chrome', 1], ['Firefox', 'firefox mozilla-firefox', 'Firefox', 1], ['Microsoft Edge', 'edge microsoft-edge', 'Microsoft Edge', 1]],
+  linux: [['Calculatrice', 'calculatrice calculette', 'gnome-calculator'], ['Éditeur de texte', 'editeur', 'gnome-text-editor'], ['Gestionnaire de fichiers', 'explorateur gestionnaire', 'nautilus'], ['Firefox', 'firefox', 'firefox'], ['LibreOffice Writer', 'writer', 'libreoffice --writer'], ['LibreOffice Calc', 'tableur', 'libreoffice --calc'], ['Google Chrome', 'chrome google-chrome', 'google-chrome', 1], ['Chromium', 'chromium', 'chromium', 1]]
 };
+/* les navigateurs (marqués 1) sont venus le 23/11/2026 (l'essai du propriétaire : « ouvre chrome » ne trouvait rien). Un
+   blue.json écrit avant les reçoit une fois, ajoutés à sa liste (le reste gardé) ; une marque dans les données de Blue
+   (`navigateurs-offerts`) retient que c'est fait : un navigateur que la personne retire ensuite ne revient pas. Des
+   réglages illisibles ne sont pas réécrits (et la marque attend qu'ils se lisent). */
+const F_NAVIGATEURS_OFFERTS = () => path.join(DONNEES(), 'navigateurs-offerts');
+function offrirNavigateurs() {
+  if (fs.existsSync(F_NAVIGATEURS_OFFERTS())) return;
+  let f; try { f = JSON.parse(fs.readFileSync(F_CONFIG(), 'utf8')); } catch (e) { return; }
+  if (!f || typeof f !== 'object' || Array.isArray(f)) return;
+  if (Array.isArray(f.applications)) {
+    const deja = a => f.applications.some(x => x && ((x.lancer && String(x.lancer).toLowerCase() === a[2].toLowerCase()) || (x.nom && String(x.nom).toLowerCase() === a[0].toLowerCase())));
+    const nouveaux = (APPLICATIONS[process.platform] || []).filter(a => a[3] && !deja(a));
+    if (nouveaux.length) { f.applications = f.applications.concat(nouveaux.map(([nom, mots, lancer]) => ({ nom, mots, lancer }))); try { ecrireJson(F_CONFIG(), f); } catch (e) { console.warn('[Blue] blue.json, navigateurs :', e.message); return; } }
+  }
+  try { fs.writeFileSync(F_NAVIGATEURS_OFFERTS(), new Date().toISOString()); } catch (e) { }
+}
 /* le dossier Bureau de la session (en essai, celui que la vérification donne) ; '' s'il ne se trouve pas : sur un
    poste sans dossier Bureau, app.getPath('desktop') lève (la machine Windows de la CI), et Blue ne démarrait plus */
 const BUREAU = () => { if (process.env.BLUE_BUREAU_BUREAU) return path.resolve(process.env.BLUE_BUREAU_BUREAU); try { return app.getPath('desktop') || ''; } catch (e) { return ''; } };
 function config() {
   const defaut = { racines: [app.getPath('documents')], destinations: [], applications: (APPLICATIONS[process.platform] || []).map(([nom, mots, lancer]) => ({ nom, mots, lancer })), agenda: [], prevenir: 10, reunions: 'teams', bureau: false, raccourci: 'CommandOrControl+Alt+B', demarrage: false };
   if (!fs.existsSync(F_CONFIG())) ecrireJson(F_CONFIG(), defaut);
+  offrirNavigateurs();
   const c = Object.assign({}, defaut, lireJson(F_CONFIG(), {}));
   /* en essai, les dossiers de l'environnement, puis ceux que Blue a ajoutés dans blue.json (« ajoute un dossier permis ») ;
      jamais le dossier Documents du défaut, écrit au premier lancement (le paquet, vérifié sans blue.json, le recevait) */
@@ -288,7 +305,9 @@ const sdkBedrock = () => { if (!sdkB) { try { sdkB = { AnthropicBedrockMantle: r
 const reglageBedrock = () => { const b = config().bedrock; return b && typeof b === 'object' ? { region: b.region ? String(b.region) : '', profil: b.profil ? String(b.profil) : '' } : { region: '', profil: '' }; };
 const dit = v => typeof v === 'string' ? v.trim().toLowerCase() : '';
 function iaReglee() {
-  const o = config().ia || null, b = reglageBedrock(), cle = JSON.stringify([o, b]);
+  /* une clé d'NVIDIA posée seule (« nvapi-… » dans ~/.blue/ia.cle) suffit : le relais la reconnaît ; posée ou retirée
+     pendant que Blue tourne, elle se relit ici */
+  const o = config().ia || null, b = reglageBedrock(), cle = JSON.stringify([o, b, /^nvapi-/.test(cleIA())]);
   if (cle === iaVue) return;
   iaVue = cle;
   const bedrock = o && typeof o === 'object' ? dit(o.service) === 'bedrock' : dit(process.env.BLUE_IA_SERVICE) === 'bedrock';
@@ -317,7 +336,9 @@ repondre('ia:appeler', (e, messages, json, id, long) => {
 repondre('ia:arreter', (e, id) => { const f = typeof id === 'string' ? APPELS.get(id) : null; if (f) f(); return !!f; });
 
 /* ---- ouvrir ---- */
-repondre('config', () => { const c = config(); let piloteIA = 'Claude'; try { piloteIA = iaDe(reglagePilote()); } catch (e) { } return { piloteIA: piloteIA, destinations: c.destinations, applications: c.applications.map(a => ({ nom: a.nom, mots: a.mots })), racines: c.racines.map(r => ({ nom: path.basename(r), chemin: r })), reunions: c.reunions, journee: c.journee, microsoft: !!microsoft.reglage(c.microsoft), bureau: BUREAU() ? c.racines.indexOf(BUREAU()) : -1, plateforme: process.platform,
+/* `iaDabord` : avec une IA prête, chaque demande passe d'abord par elle (le propriétaire, 23/11/2026 : « tout doit passer
+   par l'IA ») ; « ia » : { « dabord » : false } dans blue.json garde l'ordre d'avant (les règles du poste d'abord) */
+repondre('config', () => { const c = config(); let piloteIA = 'Claude'; try { piloteIA = iaDe(reglagePilote()); } catch (e) { } return { piloteIA: piloteIA, iaDabord: !(c.ia && typeof c.ia === 'object' && c.ia.dabord === false), destinations: c.destinations, applications: c.applications.map(a => ({ nom: a.nom, mots: a.mots })), racines: c.racines.map(r => ({ nom: path.basename(r), chemin: r })), reunions: c.reunions, journee: c.journee, microsoft: !!microsoft.reglage(c.microsoft), bureau: BUREAU() ? c.racines.indexOf(BUREAU()) : -1, plateforme: process.platform,
   /* les connecteurs réglés (des serveurs MCP distants) : leurs noms seulement */
   connecteurs: (() => { try { return reglageMcp().distants.map(s => ({ nom: s.nom, libelle: s.libelle })); } catch (e) { return []; } })() }; });
 /* permettre le dossier Bureau (après la carte de la page) : ce dossier-là, et aucun autre ; les réglages gardent le reste */

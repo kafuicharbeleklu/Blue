@@ -57,7 +57,9 @@ function regler(o) {
   o = o || {};
   const service = String(o.service || process.env.BLUE_IA_SERVICE || '').trim().toLowerCase();
   if (service === 'bedrock') return reglerBedrock(o);
-  const nv = service === 'nvidia';
+  /* une clé d'NVIDIA (« nvapi-… ») posée seule, sans service ni adresse : c'est NVIDIA (le propriétaire, 23/11/2026 : « fais
+     simple ») ; une adresse donnée garde son service */
+  const nv = service === 'nvidia' || (!service && !o.url && !process.env.BLUE_IA_URL && /^nvapi-/.test(cleIA()));
   /* NVIDIA : son adresse sauf celle donnée (une passerelle de l'entreprise, ou les essais) ; jamais BLUE_IA_URL d'un autre service */
   const url = new URL(o.url || (nv && o.service ? '' : process.env.BLUE_IA_URL) || (nv ? NVIDIA.url : DEFAUT)), local = surLePoste(url.hostname);
   if (url.protocol !== 'https:' && !(local && url.protocol === 'http:')) throw new Error('BLUE_IA_URL : https obligatoire hors du poste (' + url.href + ')');

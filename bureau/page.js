@@ -677,7 +677,7 @@
       const i = appDans(P);
       if (i == null && !VERBE_OUVRIR.test(P)) return false;
       /* « ouvre le logiciel des mails » : avec une IA, elle essaie d'abord (Outlook) ; sa réécriture qui revient reçoit la liste */
-      if (i == null && / (application|logiciel|programme) /.test(P) && !ctx.reecrite && (await ctx.ia())) return false;
+      if (i == null && / (application|logiciel|programme) /.test(P) && !ctx.reecrite && !ctx.iaVue && (await ctx.ia())) return false;
       if (i == null) return / (application|logiciel|programme) /.test(P) ? ctx.repondre('Je ne peux ouvrir que les applications permises dans vos réglages : ' + (lesApps() || 'aucune pour l\'instant') + '.', { ton: 'neutre' }) : false;
       return carteApp(ctx, i);
     },
@@ -1809,7 +1809,13 @@
   const SITE_MOTS = SITES.map(x => x.mots).join('|');
   const SITE_ALLER = new RegExp('^\\s*(?:va|vas|aller|allez|ouvre|ouvrir|ouvrez|lance|lancer|affiche)\\s+(?:sur\\s+|vers\\s+|à\\s+|a\\s+)?(?:mon\\s+|ma\\s+|le\\s+site\\s+(?:de\\s+)?|la\\s+page\\s+(?:de\\s+)?)?(' + SITE_MOTS + ')(?:\\s*(?:,|et|puis|pour)?\\s*(?:y\\s+)?(?:cherche|cherches|chercher|recherche|rechercher|trouve|trouver|tape|taper|regarde|regarder|mets|mettre)(?:[\\s-]+moi)?\\s+(.+?))?\\s*[.!?]*$', 'iu');
   const SITE_CHERCHER = new RegExp('^\\s*(?:cherche|cherches|chercher|recherche|rechercher|trouve|tape|regarde)(?:[\\s-]+moi)?\\s+(.+?)\\s+(?:sur|dans)\\s+(?:mon\\s+|ma\\s+|le\\s+site\\s+(?:de\\s+)?)?(' + SITE_MOTS + ')\\s*[.!?]*$', 'iu');
+  /* « … sur mon navigateur chrome », « … dans Edge » : le site s'ouvre dans le navigateur (celui qui est relié, sinon celui
+     du système) ; la fin qui nomme le navigateur ne cache plus le site (l'essai du propriétaire, 23/11/2026 : « ouvre youtube
+     sur mon navigateur chrome » allait aux applications, qui ne le trouvaient pas) */
+  const NAVIGATEURS = 'google\\s+chrome|chrome|microsoft\\s+edge|edge|mozilla\\s+firefox|firefox|safari|brave|op[ée]ra';
+  const NAV_FIN = new RegExp('\\s+(?:sur|dans|avec|depuis|via)\\s+(?:mon\\s+|ma\\s+|le\\s+|la\\s+)?(?:navigateur(?:\\s+(?:web|internet))?(?:\\s+(?:' + NAVIGATEURS + '))?|' + NAVIGATEURS + ')\\s*([.!?]*)\\s*$', 'iu');
   function siteDit(t) {
+    t = String(t).replace(NAV_FIN, '$1');
     let m = SITE_ALLER.exec(t), nom, q = '';
     if (m) { nom = m[1]; q = m[2] || ''; } else if ((m = SITE_CHERCHER.exec(t))) { nom = m[2]; q = m[1]; } else return null;
     const site = SITES.find(x => new RegExp('^(?:' + x.mots + ')$', 'iu').test(nom.trim())); if (!site) return null;
@@ -2701,13 +2707,15 @@
      Windows, Edge, Chrome), ce que lisent leurs outils ; rien d'autre */
   /* qui reçoit la tâche : Claude, ou l'IA d'NVIDIA (le propriétaire, 19/11/2026 : « je n'ai pas encore claude ») */
   const versQui = e => e && e.ia === 'NVIDIA' ? 'l\'IA d\'NVIDIA' : 'Claude';
+  /* sans aucune clé : celle d'NVIDIA d'abord (elle sert aussi à la discussion ; le propriétaire, 23/11/2026, n'a pas Claude), celle de Claude ensuite */
+  const SANS_CLE = 'Posez la clé d\'NVIDIA (« nvapi-… ») dans le fichier .blue/ia.cle de votre dossier personnel : elle sert aussi à la discussion. Ou celle de Claude dans .blue/pilote.cle';
   const avecMcp = e => e && Array.isArray(e.mcp) && e.mcp.length ? ', avec ce que lisent mes outils MCP (' + et(e.mcp) + ') : le texte et la structure des fenêtres et des pages ; rien d\'autre' : ', et seulement elles';
   async function proposerPilotage(ctx, tache) {
     ctx.prive();
     let e; try { e = await B.pilote.etat(); } catch (x) { return echec(ctx, x); }
     if (!e.cle && e.bedrock) return ctx.repondre('Pour piloter vos applications par Amazon Bedrock, il me faut ' + (e.region ? '' : 'la région d\'AWS (« region », à la ligne « pilote » ou « bedrock » des réglages) et ') + 'une identité AWS : un jeton de Bedrock dans le fichier .blue/bedrock.cle de votre dossier personnel (ou dans la variable AWS_BEARER_TOKEN_BEDROCK), ou un profil AWS (« profil », dans les réglages).', { prive: true, ton: 'neutre' });
     if (!e.cle && e.ia === 'NVIDIA') return ctx.repondre('Pour piloter vos applications avec l\'IA d\'NVIDIA, il me faut sa clé (« nvapi-… ») : posez-la dans le fichier .blue/ia.cle de votre dossier personnel.', { prive: true, ton: 'neutre' });
-    if (!e.cle) return ctx.repondre('Pour piloter vos applications, il me faut l\'accès à Claude : posez la clé dans le fichier .blue/pilote.cle de votre dossier personnel (ou dans la variable BLUE_PILOTE_CLE) ; pour passer par votre propre service, donnez son adresse dans les réglages (« pilote » : { « url », « modele » }).', { prive: true, ton: 'neutre' });
+    if (!e.cle) return ctx.repondre('Pour agir dans une application, je dois voir l\'écran et me servir de la souris et du clavier, avec une IA. ' + SANS_CLE + '.', { prive: true, ton: 'neutre' });
     if (!e.permise) return ctx.repondre('L\'adresse du service de Claude, dans les réglages (« pilote »), est refusée : il faut https, ou http seulement sur cet ordinateur.', { prive: true, ton: 'echec' });
     if (e.occupe) return ctx.repondre('Je pilote déjà une tâche. Bougez la souris ou appuyez sur Échap pour l\'arrêter.', { prive: true, ton: 'neutre' });
     return ctx.carte({
@@ -2839,7 +2847,7 @@
       if (o && !nomDans(t) && !/^(?:dossier|fichier|document|repertoire) |^(?:le|la|les|l|moi|ca|tout|ceci|cela|celui ci|celle ci|ce fichier|cette page)$/.test(o[1])) {
         /* avec une IA, elle essaie d'abord : « note pad », « l'éditeur de texte » peuvent être le Bloc-notes ; sa réécriture
            qui revient ici (ctx.reecrite) reçoit la réponse du poste */
-        if (!ctx.reecrite && (await ctx.ia())) return false;
+        if (!ctx.reecrite && !ctx.iaVue && (await ctx.ia())) return false;
         ctx.prive();
         const nom = majuscule((/(?:ouvre|ouvrir|ouvres|lance|lancer|lances|démarre|demarre|démarrer|demarrer)(?:[\s-]+moi)?\s+(?:l'application\s+|le logiciel\s+|le programme\s+|le site\s+|la page\s+|mon\s+|ma\s+|le\s+|la\s+|l')?(.+?)\s*[.!?]*$/i.exec(t) || [])[1] || o[1]);
         return ctx.repondre('Je ne trouve pas « ' + nom + ' » parmi ce que je peux ouvrir.' + (APPS.length ? ' Les applications permises : ' + lesApps() + '.' : '') + (DEST.length ? ' Vos sites et raccourcis : ' + et(DEST.map(d => d.libelle)) + '.' : '') + ' On en ajoute dans les réglages (« applications », « destinations »).', { prive: true, ton: 'neutre' });
@@ -2876,7 +2884,7 @@
   async function proposerConnecteurs(ctx, demande, l, e) {
     ctx.prive();
     const noms = et(l.map(c => c.libelle));
-    if (!e.cle) return ctx.repondre('Pour travailler dans ' + noms + ', il me faut l\'accès à ' + versQui(e) + ' : ' + (e.ia === 'NVIDIA' ? 'sa clé (« nvapi-… ») dans le fichier .blue/ia.cle de votre dossier personnel' : e.bedrock ? 'une identité AWS pour Amazon Bedrock (un jeton dans le fichier .blue/bedrock.cle de votre dossier personnel, ou un profil AWS)' : 'posez la clé dans le fichier .blue/pilote.cle de votre dossier personnel (ou dans la variable BLUE_PILOTE_CLE)') + '.', { prive: true, ton: 'neutre' });
+    if (!e.cle) return ctx.repondre('Pour travailler dans ' + noms + ', il me faut l\'accès à ' + versQui(e) + ' : ' + (e.ia === 'NVIDIA' ? 'sa clé (« nvapi-… ») dans le fichier .blue/ia.cle de votre dossier personnel' : e.bedrock ? 'une identité AWS pour Amazon Bedrock (un jeton dans le fichier .blue/bedrock.cle de votre dossier personnel, ou un profil AWS)' : 'la clé d\'NVIDIA (« nvapi-… ») dans le fichier .blue/ia.cle de votre dossier personnel, ou celle de Claude dans .blue/pilote.cle') + '.', { prive: true, ton: 'neutre' });
     if (!e.permise) return ctx.repondre('L\'adresse du service de Claude, dans les réglages (« pilote »), est refusée : il faut https, ou http seulement sur cet ordinateur.', { prive: true, ton: 'echec' });
     if (e.occupe) return ctx.repondre('Je suis déjà sur une demande. Dites « arrête » pour l\'arrêter.', { prive: true, ton: 'neutre' });
     const aConnecter = l.filter(c => !(e.connecteurs || []).some(x => x.nom === c.nom && x.connecte));
@@ -2914,7 +2922,7 @@
     aide: CONNECTEURS.length ? {
       titre: 'travailler dans ' + et(CONNECTEURS.map(c => c.libelle)) + ' avec ' + IA_PILOTE + ', après votre accord pour chaque modification',
       exemples: CONNECTEURS.map(c => EXEMPLES_CONNECTEURS[c.nom]).filter(Boolean).slice(0, 2),
-      dispo: async () => { const e = await B.connecteurs.etat(); return !e.cle ? (e.ia === 'NVIDIA' ? 'posez la clé d\'NVIDIA dans le fichier .blue/ia.cle de votre dossier personnel' : e.bedrock ? 'donnez une identité AWS pour Amazon Bedrock' : 'posez la clé de Claude dans le fichier .blue/pilote.cle de votre dossier personnel') : !e.permise ? 'l\'adresse du service, à la ligne « pilote » des réglages, doit être en https' : true; }
+      dispo: async () => { const e = await B.connecteurs.etat(); return !e.cle ? (e.ia === 'NVIDIA' ? 'posez la clé d\'NVIDIA dans le fichier .blue/ia.cle de votre dossier personnel' : e.bedrock ? 'donnez une identité AWS pour Amazon Bedrock' : 'posez la clé d\'NVIDIA (« nvapi-… ») dans le fichier .blue/ia.cle de votre dossier personnel, ou celle de Claude dans .blue/pilote.cle') : !e.permise ? 'l\'adresse du service, à la ligne « pilote » des réglages, doit être en https' : true; }
     } : false,
     async essayer(t, ctx) {
       const P = plat(t);
@@ -3055,7 +3063,7 @@
       dispo: async () => {
         const e = await B.pilote.etat(), l = [];
         if (!e.cle) l.push(e.ia === 'NVIDIA' ? 'posez la clé d\'NVIDIA (« nvapi-… ») dans le fichier .blue/ia.cle de votre dossier personnel' : e.bedrock ? 'donnez ' + (e.region ? '' : 'la région d\'AWS (« region ») et ') + 'une identité AWS pour Amazon Bedrock : un jeton dans le fichier .blue/bedrock.cle de votre dossier personnel, ou un profil AWS (« profil »)'
-          : 'posez la clé de Claude dans le fichier .blue/pilote.cle de votre dossier personnel, ou dans la variable BLUE_PILOTE_CLE');
+          : 'posez la clé d\'NVIDIA (« nvapi-… ») dans le fichier .blue/ia.cle de votre dossier personnel, ou celle de Claude dans .blue/pilote.cle');
         if (!e.permise) l.push('l\'adresse du service, à la ligne « pilote » des réglages, doit être en https, ou en http sur cet ordinateur');
         return l.length ? l.join(', et ') : true;
       }
@@ -3143,6 +3151,8 @@
     /* « Copier » sous une longue réponse : par le processus principal (le presse-papiers du système ; la page n'a pas
        la permission du navigateur) */
     copier: t => B.presse.ecrire(t),
+    /* avec une IA prête, chaque demande passe d'abord par elle (« ia » : { « dabord » : false } dans blue.json l'en retire) */
+    iaDabord: cfg.iaDabord !== false,
     application: 'l\'ordinateur de la personne : ses applications, ses sites, ses fichiers (dans ' + cfg.racines.map(r => r.nom).join(', ') + ') et ses rappels',
     destinations: DEST.map(d => ({ libelle: d.libelle, url: d.cible, description: d.description || 'J\'ouvre ' + d.libelle + '.', mots: d.mots || plat(d.libelle).trim() })),
     raccourcis: DEST.slice(0, 3).map((d, i) => i),
@@ -3159,7 +3169,7 @@
     accueil: () => ({ titre: 'Que voulez-vous faire ?', sousTitre: 'Un fichier, un rappel, une application : demandez-moi.' }),
     connaissances: async () => ({
       faq: [
-        { q: 'Comment piloter mes applications ?', r: 'Dites la tâche : « dans Excel, fais la somme de la colonne B », « prends la main et enregistre ce document en PDF ». Une carte vous la montre ; à « Commencer », je vois l\'écran et j\'utilise la souris et le clavier, avec ' + IA_PILOTE + ' : les captures d\'écran partent vers ' + IA_PILOTE + ' le temps de la tâche, et seulement elles. Bougez la souris ou appuyez sur Échap pour reprendre la main. Avant d\'envoyer, d\'acheter, de supprimer ou de publier, je vous redemande ; et toujours avant un raccourci qui ouvre une invite de commande ou un terminal, avant d\'écrire une adresse web ou de courriel que votre tâche ne donne pas, et avant d\'agir dans un terminal, un gestionnaire de mots de passe, les réglages du système ou l\'éditeur du registre (une fois par application ; un refus vaut pour toute la tâche). À la fin, je vous dis ce que la tâche a demandé : les actions, les captures envoyées et les jetons lus par ' + IA_PILOTE + ' (et leur prix, si vous le donnez dans les réglages, la ligne « pilote »). Il faut ' + (NV ? 'la clé d\'NVIDIA dans .blue/ia.cle' : 'la clé de Claude dans .blue/pilote.cle') + ', dans votre dossier personnel.' },
+        { q: 'Comment piloter mes applications ?', r: 'Dites la tâche : « dans Excel, fais la somme de la colonne B », « prends la main et enregistre ce document en PDF ». Une carte vous la montre ; à « Commencer », je vois l\'écran et j\'utilise la souris et le clavier, avec ' + IA_PILOTE + ' : les captures d\'écran partent vers ' + IA_PILOTE + ' le temps de la tâche, et seulement elles. Bougez la souris ou appuyez sur Échap pour reprendre la main. Avant d\'envoyer, d\'acheter, de supprimer ou de publier, je vous redemande ; et toujours avant un raccourci qui ouvre une invite de commande ou un terminal, avant d\'écrire une adresse web ou de courriel que votre tâche ne donne pas, et avant d\'agir dans un terminal, un gestionnaire de mots de passe, les réglages du système ou l\'éditeur du registre (une fois par application ; un refus vaut pour toute la tâche). À la fin, je vous dis ce que la tâche a demandé : les actions, les captures envoyées et les jetons lus par ' + IA_PILOTE + ' (et leur prix, si vous le donnez dans les réglages, la ligne « pilote »). Il faut ' + (NV ? 'la clé d\'NVIDIA dans .blue/ia.cle' : 'la clé d\'NVIDIA dans .blue/ia.cle, ou celle de Claude dans .blue/pilote.cle') + ', dans votre dossier personnel.' },
         { q: 'Comment lire mon agenda ?', r: 'Exportez-le au format .ics (depuis Outlook, Google Agenda ou Calendrier) dans ' + dossier + ', ou donnez son chemin dans les réglages (le menu de mon icône, « Réglages… », la ligne « agenda »). Je le lis sur votre ordinateur, rien ne part ; je ne l\'écris pas moi-même : pour un rendez-vous à ajouter, j\'ouvre votre application d\'agenda dessus, et vous l\'enregistrez. Je vous préviens 10 minutes avant chaque rendez-vous (la ligne « prevenir » des réglages, en minutes ; 0 pour ne pas être prévenu).' },
         { q: 'Comment planifier une réunion ou ajouter un rendez-vous ?', r: 'Dites-le : « planifie une réunion Teams demain à 15h avec paul@exemple.fr sur le budget », « ajoute à mon agenda : dentiste vendredi à 14h ». Une carte vous montre le jour, l\'heure, le sujet et les invités ; à « Ouvrir », Teams s\'ouvre sur sa fenêtre de nouvelle réunion déjà remplie, ou votre application d\'agenda sur le rendez-vous : vous vérifiez, puis vous envoyez ou enregistrez. Je ne crée rien à votre place et rien ne part vers l\'IA. Une réunion en ligne ou avec des invités va à Teams ; sans Teams sur ce poste, mettez « reunions » à « agenda » dans les réglages.' },
         { q: 'Comment faire un document Word ou une présentation PowerPoint ?', r: 'Partez d\'un fichier texte de vos dossiers permis (« transforme notes.md en Word », « fais une présentation de plan.md »), de ce que vous avez copié (« fais un Word de ce que j\'ai copié »), ou écrivez le contenu (« crée un document Word « Compte rendu » avec : budget validé ; recrutement en janvier »). Le texte se lit simplement : « # Titre », « ## Partie », « - un point », « 1. une étape », un tableau « | a | b | », du **gras**. Une carte vous dit ce qu\'il contiendra ; le fichier se fabrique sur votre ordinateur, à côté de sa source, sans rien écraser, et « Annuler » le met à la corbeille. Dans une présentation, chaque titre fait une diapositive.' },
