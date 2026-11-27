@@ -390,3 +390,9 @@ Une proposition en dix écrans sur un canevas de design (« Blue, la refonte pre
 - [ ] À essayer par le propriétaire : poser sa clé NVIDIA seule dans `C:\Users\<vous>\.blue\ia.cle`, relancer Blue, puis ses phrases ; chaque demande attend l'IA (de 2 à 20 s avec NVIDIA).
 - [ ] À décider par le propriétaire : avec l'IA d'abord, ce qu'il tape part vers l'IA (masqué : adresses, numéros, noms de fichiers et de contacts ; un nom de personne nouveau part tel quel), là où les règles du poste le gardaient avant ; ce que Blue lit sur le poste ne part pas.
 - [ ] Pas fait : ouvrir un site dans un navigateur précis quand un autre est celui du système (« dans Chrome » ouvre le navigateur relié, sinon celui du système).
+
+### Le bouton de la barre des tâches (27/11/2026, « quand j'ouvre WhatsApp sur mon desktop après l'avoir installé, il est bien sur la barre de tâche » ; bureau 0.1.21)
+
+- [x] Sous Windows, Blue a son bouton dans la barre des tâches pendant qu'il tourne : un clic droit l'épingle, un clic ouvre Blue (jamais pendant une tâche de pilotage) ; un second clic ne le fait plus disparaître.
+- [x] Connu : aucun installateur ne peut épingler une application à la barre des tâches de Windows (réservé à la personne) ; l'installateur crée les raccourcis du Bureau et du menu Démarrer.
+- [ ] À essayer par le propriétaire sur Windows : le bouton, l'épinglage, un clic quand Blue est replié ou ouvert (vérifié ici en simulant le clic, sans vraie barre des tâches).

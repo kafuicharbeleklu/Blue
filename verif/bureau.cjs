@@ -1291,6 +1291,25 @@ while True:
     const surBlue = await viser({ x: W / 2, y: 4 }, false);
     const loin = await viser({ x: -1e4, y: -1e4 }, true);
     chk(surBlue === false && loin === true, 'le curseur sur Blue : il prend les clics ; parti : ils traversent de nouveau', { surBlue, loin });
+    /* son bouton dans la barre des tâches (le propriétaire, 27/11/2026 : « quand j'ouvre WhatsApp … il est bien sur la barre
+       de tâche ») : un clic dessus donne le focus à la fenêtre sans que le curseur soit sur Blue, et Blue s'ouvre ; un clic sur
+       Blue lui-même ne l'ouvre pas en plus. La barre de Windows est simulée ici : le focus est émis sur la fenêtre, le bouton
+       ne répondant en essai que le temps de cette partie (blueEtat.barreEssai) */
+    const focusBarre = () => app.evaluate(({ BrowserWindow }) => { const w = BrowserWindow.getAllWindows().find(x => /page\.html/.test(x.webContents.getURL())); w.emit('focus'); return true; });
+    await app.evaluate(() => { global.blueEtat.barreEssai = true; });
+    await page.evaluate(() => window.blue.fermer()); await attendre(800);
+    const modeAvant = await page.evaluate(() => window.blue.ile.mode);
+    await focusBarre();
+    await page.waitForFunction(() => window.blue.ile.mode === 'expanded', null, { polling: 100, timeout: 4000 }).catch(() => {});
+    const parBarre = await page.evaluate(() => window.blue.ile.mode);
+    await page.evaluate(() => window.blue.fermer()); await attendre(800);
+    const surLui = await viser({ x: W / 2, y: 4 }, false); await focusBarre(); await attendre(900);
+    const parLui = await page.evaluate(() => window.blue.ile.mode);
+    await viser({ x: -1e4, y: -1e4 }, true);
+    await app.evaluate(() => { global.blueEtat.barreEssai = false; });
+    await page.evaluate(() => window.blue.fermer()); await attendre(600);
+    chk(modeAvant !== 'expanded' && parBarre === 'expanded' && surLui === false && parLui !== 'expanded',
+      'son bouton dans la barre des tâches : un clic dessus (la fenêtre prend le focus, le curseur ailleurs) ouvre Blue ; un clic sur Blue lui-même ne l\'ouvre pas en plus', { modeAvant, parBarre, surLui, parLui });
 
     console.log('═══ LES FICHIERS, APRÈS LEUR CARTE');
     await page.evaluate(() => { window.blue.etats.pinned = true; window.blue.ouvrir(); }); await attendre(600);

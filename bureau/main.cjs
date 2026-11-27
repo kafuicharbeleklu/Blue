@@ -182,12 +182,15 @@ function config() {
    la dernière fois) ; la fenêtre garde autour la même marge pour son ombre et pour Blue qui dépasse */
 const LARGEUR = 720, HAUTEUR = 490;
 let win = null, tray = null;
+/* le bouton de la barre des tâches répond sous Windows ; en essai, seulement le temps de la partie qui le vérifie (blueEtat.barreEssai) */
+const barreActive = () => ESSAI ? !!etat.barreEssai : process.platform === 'win32';
 function creer() {
   const wa = screen.getPrimaryDisplay().workArea;
   win = new BrowserWindow({
     width: LARGEUR, height: HAUTEUR, x: Math.round(wa.x + (wa.width - LARGEUR) / 2), y: wa.y,
     frame: false, transparent: true, backgroundColor: '#00000000', hasShadow: false, resizable: false, movable: false,
-    minimizable: false, maximizable: false, fullscreenable: false, skipTaskbar: true, alwaysOnTop: true, show: false,
+    /* un bouton dans la barre des tâches sous Windows (barreActive, plus bas) */
+    minimizable: false, maximizable: false, fullscreenable: false, skipTaskbar: process.platform !== 'win32', alwaysOnTop: true, show: false,
     /* le carillon d'un rappel sonne sans attendre un clic dans la fenêtre (les sons restent coupés tant que la personne ne les active pas) */
     webPreferences: { preload: path.join(__dirname, 'preload.cjs'), contextIsolation: true, sandbox: true, nodeIntegration: false, spellcheck: false, autoplayPolicy: 'no-user-gesture-required' }
   });
@@ -206,6 +209,14 @@ function creer() {
      ne servent plus */
   win.webContents.on('did-start-loading', () => { ecoute = false; lacherAppels(); });
   win.webContents.on('render-process-gone', () => { ecoute = false; });
+  /* Son bouton dans la barre des tâches de Windows (le propriétaire, 27/11/2026 : « quand j'ouvre WhatsApp sur mon desktop
+     après l'avoir installé, il est bien sur la barre de tâche ») : la personne peut l'épingler (clic droit, « Épingler à la
+     barre des tâches » ; l'identifiant de l'application est celui de ses raccourcis), et un clic dessus ouvre Blue. Ce clic
+     donne le focus à sa fenêtre alors que le curseur n'est pas sur Blue (les clics la traversent) : un clic sur Blue
+     lui-même, ou sur une carte d'accord pendant une tâche, ne passe pas par ici ; pendant une tâche, rien. */
+  win.on('focus', () => { if (win && barreActive() && souhait && !tache) win.webContents.send('raccourci'); });
+  /* un second clic sur le bouton réduirait la fenêtre, et Blue disparaîtrait du haut de l'écran : elle revient aussitôt */
+  win.on('minimize', () => { if (win) { win.restore(); win.showInactive(); } });
   win.loadURL(PAGE);
   win.once('ready-to-show', () => win.showInactive());
   win.on('closed', () => { win = null; ecoute = false; });
