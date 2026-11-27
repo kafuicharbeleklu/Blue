@@ -28,7 +28,8 @@
    Les protections : seules les origines permises (une demande sans origine,
    celle d'un programme et non d'une page, seulement depuis le poste), 48 Ko
    au plus, messages « system » et « user » seulement, modèles, température et
-   longueur fixés ici et non par la page. Un modèle que la clé n'ouvre pas
+   longueur fixés ici et non par la page (elle peut choisir l'un de ces modèles,
+   jamais un autre : le bouton sous le champ). Un modèle que la clé n'ouvre pas
    (quota à 0), saturé ou en panne est écarté et le suivant essayé ; une page
    qui part (« Arrêter », « Nouvelle discussion ») interrompt l'appel. */
 const http = require('http');
@@ -54,8 +55,9 @@ function lireCorps(req, fini) { const b = []; let n = 0; req.on('data', c => { n
 http.createServer((req, res) => {
   let p; try { p = decodeURIComponent(new URL(req.url, 'http://localhost').pathname); } catch (e) { return json(req, res, 400, { erreur: 'adresse illisible' }); }
   if (p.startsWith('/__blue/')) {
-    /* l'état ne dit que si l'IA est prête (une clé, ou un service du poste) : il répond à tous ; le relais, aux origines permises */
-    if (p === '/__blue/etat' && req.method === 'GET') return json(req, res, 200, { app: 'Blue', ia: pret(), delai: etat().delai });
+    /* l'état dit si l'IA est prête (une clé, ou un service du poste) : il répond à tous ; aux origines permises, il dit
+       aussi le nom du service et ses modèles (le bouton du choix) ; le relais ne répond qu'à elles */
+    if (p === '/__blue/etat' && req.method === 'GET') { const e = etat(); return json(req, res, 200, Object.assign({ app: 'Blue', ia: pret(), delai: e.delai }, permise(req) && e.pret ? { modeles: e.choix, nom: e.nom || '' } : {})); }
     if (!permise(req)) return json(req, res, 403, { erreur: 'origine refusée' });
     if (req.method === 'OPTIONS') { res.writeHead(204, Object.assign({ 'Access-Control-Allow-Methods': 'GET, POST', 'Access-Control-Allow-Headers': 'Content-Type', 'Access-Control-Max-Age': '600' }, cors(req))); return res.end(); }
     if (p === '/__blue/ia') {

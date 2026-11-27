@@ -557,6 +557,91 @@ const chk = (c, lb, d) => { if (c) { ok++; console.log('  ✔ ' + lb); } else { 
       await et.context().close();
     }
 
+    console.log('═══ LE CHOIX DU MODÈLE, COMME SUR CLAUDE.AI (27/11/2026)');
+    {
+      /* le propriétaire, 27/11/2026 : « il faut implémenter un bouton comme dans claude web pour changer le modèle ia ». Le
+         relais annonce ses modèles (Blue.relais les lit de /__blue/etat) : sous le champ, le nom du service devient un bouton
+         qui ouvre un menu (« Automatique », puis chaque modèle), dans l'île même sur l'accueil d'une discussion vide ; le choix
+         se garde dans le navigateur et part avec chaque appel ; Échap referme le menu seul ; un modèle choisi qui ne répond
+         pas fait proposer un autre modèle ; un choix qui n'est plus de la liste redevient « Automatique » */
+      const mo = await (await browser.newContext({ viewport: { width: 1440, height: 900 } })).newPage();
+      mo.on('pageerror', e => errs.push(String(e.message).slice(0, 200))); mo.setDefaultTimeout(8000);
+      await mo.addInitScript(() => { sessionStorage.setItem('atelier.blue.coucou', '1'); localStorage.setItem('atelier.blue.ia.accord', '1'); });
+      const envoisMo = []; let panneMo = false, avecModeles = true;
+      await mo.route('**/__blue/etat', r => r.fulfill({ status: 200, contentType: 'application/json', body: JSON.stringify(Object.assign({ app: 'Blue', ia: true }, avecModeles ? { nom: 'Service d\'essai', modeles: [{ id: 'm-a', nom: 'Modèle A', description: 'Rapide' }, { id: 'm-b', nom: 'Modèle B', description: 'Soigné' }] } : {})) }));
+      await mo.route('**/__blue/ia', r => { envoisMo.push(JSON.parse(r.request().postData() || '{}')); if (panneMo) return r.fulfill({ status: 502, contentType: 'application/json', body: JSON.stringify({ erreur: 'service en panne (503)' }) }); r.fulfill({ status: 200, contentType: 'application/json', body: JSON.stringify({ ok: true, texte: JSON.stringify({ reponse: 'Voici une idée.', choix: 0 }) }) }); });
+      const ouvrirMo = async () => {
+        await mo.waitForFunction(() => window.blue && document.getElementById('blueIle'), null, { polling: 100, timeout: 8000 }).catch(() => {});
+        await mo.evaluate(() => { window.__modeles = []; window.__ia = []; document.addEventListener('blue:modele', e => window.__modeles.push(e.detail.modele)); document.addEventListener('blue:ia', e => { if (e.detail.etape === 'parti') window.__ia.push(e.detail.modele); }); window.blue.etats.pinned = false; window.blue.ile.expand('prompt'); });
+        await mo.waitForFunction(() => window.blue.ile.view === 'prompt' && document.querySelector('#blueIle [data-r="model"]').dataset.ia === '1', null, { polling: 100, timeout: 6000 }).catch(() => {});
+        await mo.evaluate(() => { const i = window.blue.ile; [i.w, i.h, i.r, i.bx, i.by, i.bs].forEach(s => s.set(s.target)); }); await mo.waitForTimeout(300);
+      };
+      /* sans le bouton ni son menu (le code d'avant), chaque lecture rend du vide, et la vérification dit ✘ */
+      const boutonMo = () => mo.evaluate(() => { const b = document.querySelector('#blueIle [data-r="modeleBtn"]'), s = document.querySelector('#blueIle [data-r="model"]'); return { bouton: !!b && getComputedStyle(b).display !== 'none', texte: b ? b.textContent : null, etiquette: getComputedStyle(s).display }; });
+      const menuMo = () => mo.evaluate(() => { const m = document.querySelector('#blueIle [data-r="menuModele"]'), b = document.querySelector('#blueIle [data-r="modeleBtn"]'); if (!m || !b) return { ouvert: false, items: [], mode: window.blue.ile.mode }; const r = m.getBoundingClientRect(), i = document.getElementById('blueIle').getBoundingClientRect(); return { ouvert: !m.hidden, items: [...m.querySelectorAll('[role="menuitemradio"]')].map(x => x.querySelector('.blue-mm-n').textContent + (x.getAttribute('aria-checked') === 'true' ? '*' : '')), focus: document.activeElement.dataset.modele, dedans: !m.hidden && r.top >= i.top - 1 && r.bottom <= i.bottom + 1, etendu: b.getAttribute('aria-expanded'), mode: window.blue.ile.mode }; });
+      const clicMo = sel => mo.evaluate(s => { const e = document.querySelector(s); if (e) e.click(); return !!e; }, sel);
+      const poserMo = async t => {
+        const n = envoisMo.length, nr = await mo.evaluate(() => document.querySelectorAll('#blueIle .blue-rep').length);
+        await mo.fill('#blueQ', t); await mo.press('#blueQ', 'Enter');
+        await mo.waitForFunction(n => document.querySelectorAll('#blueIle .blue-rep').length > n && !document.getElementById('blueQ').disabled, nr, { polling: 100, timeout: 8000 }).catch(() => {});
+        await mo.waitForFunction(() => !window.blue.ile.engine.parle, null, { polling: 100, timeout: 8000 }).catch(() => {});
+        return { envois: envoisMo.slice(n), texte: await mo.evaluate(() => ([...document.querySelectorAll('#blueIle .blue-rep .blue-txt')].pop() || {}).textContent || '') };
+      };
+      await mo.goto(BASE + 'demo/', { waitUntil: 'load' }); await ouvrirMo();
+      /* l'accueil d'une discussion vide : le bouton, son menu dans l'île, « Automatique » coché ; les flèches, puis Entrée */
+      const avantMo = await boutonMo();
+      await clicMo('#blueIle [data-r="modeleBtn"]'); await mo.waitForTimeout(200);
+      const menuVide = await menuMo();
+      await mo.keyboard.press('ArrowDown'); await mo.keyboard.press('ArrowDown'); await mo.keyboard.press('Enter'); await mo.waitForTimeout(200);
+      const choisiMo = await mo.evaluate(() => { const b = document.querySelector('#blueIle [data-r="modeleBtn"]'), m = document.querySelector('#blueIle [data-r="menuModele"]'); return { texte: b ? b.textContent : null, ferme: !!m && m.hidden, garde: localStorage.getItem('atelier.blue.modele'), focus: document.activeElement.dataset.r }; });
+      const pB = await poserMo('Peux-tu me donner une idée de cadeau pour un collègue ?');
+      /* Échap, l'île non épinglée : le menu seul se referme ; un clic ailleurs aussi */
+      await clicMo('#blueIle [data-r="modeleBtn"]'); await mo.waitForTimeout(200);
+      const menuFil = await menuMo();
+      await mo.keyboard.press('Escape'); await mo.waitForTimeout(300);
+      const apresEchap = await menuMo(); apresEchap.focusR = await mo.evaluate(() => document.activeElement.dataset.r);
+      await clicMo('#blueIle [data-r="modeleBtn"]'); await mo.waitForTimeout(200);
+      await mo.mouse.click(...await mo.evaluate(() => { const r = document.querySelector('#blueIle [data-r="log"]').getBoundingClientRect(); return [r.left + 20, r.top + 20]; })); await mo.waitForTimeout(200);
+      const apresClic = await menuMo();
+      /* l'île repliée pendant que le menu est ouvert (sur le bureau, un clic dans une autre application) : rouverte, le menu
+         ne revient pas ouvert */
+      await clicMo('#blueIle [data-r="modeleBtn"]'); await mo.waitForTimeout(200);
+      await mo.evaluate(() => window.blue.fermer()); await mo.waitForTimeout(500);
+      await mo.evaluate(() => window.blue.ile.expand('prompt')); await mo.waitForTimeout(500);
+      const rouverte = await menuMo();
+      /* un modèle choisi qui ne répond pas : la phrase de la panne propose un autre modèle */
+      panneMo = true; const pP = await poserMo('Et une idée pour un départ à la retraite ?'); panneMo = false;
+      const evts1 = await mo.evaluate(() => ({ modeles: window.__modeles.slice(), ia: window.__ia.slice() }));
+      /* rechargée : le choix reste */
+      await mo.reload({ waitUntil: 'load' }); await ouvrirMo();
+      const recharge = await boutonMo();
+      /* « Automatique » : plus de modèle dans l'appel */
+      await clicMo('#blueIle [data-r="modeleBtn"]'); await mo.waitForTimeout(200);
+      await clicMo('#blueIle [data-r="menuModele"] [data-modele=""]'); await mo.waitForTimeout(200);
+      const pA = await poserMo('Une idée pour un anniversaire ?');
+      const evts2 = await mo.evaluate(() => ({ modeles: window.__modeles.slice(), ia: window.__ia.slice() }));
+      chk(avantMo.bouton && avantMo.texte === 'Automatique' && avantMo.etiquette === 'none' && menuVide.ouvert && menuVide.dedans && menuVide.etendu === 'true' && menuVide.items.join() === 'Automatique*,Modèle A,Modèle B' && menuVide.focus === ''
+        && choisiMo.texte === 'Modèle B' && choisiMo.ferme && choisiMo.garde === 'm-b' && choisiMo.focus === 'modeleBtn'
+        && pB.envois.length === 1 && pB.envois[0].modele === 'm-b' && /Voici une idée/.test(pB.texte)
+        && recharge.texte === 'Modèle B' && pA.envois.length === 1 && !('modele' in pA.envois[0])
+        && evts1.modeles.join() === 'm-b' && evts1.ia.join() === 'm-b,m-b' && evts2.modeles.length === 1 && evts2.modeles[0] === null && evts2.ia.length === 1 && evts2.ia[0] === null,
+        'sous le champ, le nom du service devient un bouton (« Automatique ») ; son menu, dans l\'île même sur l\'accueil vide, liste « Automatique » puis les modèles du relais ; les flèches et Entrée en choisissent un, gardé dans le navigateur, même rechargé ; il part avec chaque appel (et dans blue:ia pour l\'hôte, blue:modele au choix), plus du tout avec « Automatique »',
+        { avantMo, menuVide, choisiMo, pB: { envois: pB.envois.map(e => e.modele), texte: pB.texte }, recharge, pA: pA.envois.map(e => e.modele), evts1, evts2 });
+      chk(menuFil.ouvert && menuFil.items.join() === 'Automatique,Modèle A,Modèle B*' && menuFil.focus === 'm-b' && !apresEchap.ouvert && apresEchap.mode === 'expanded' && apresEchap.focusR === 'modeleBtn' && !apresClic.ouvert && !rouverte.ouvert && rouverte.mode === 'expanded'
+        && pP.envois.length === 1 && pP.envois[0].modele === 'm-b' && /Choisissez un autre modèle sous le champ/.test(pP.texte),
+        'Échap referme le menu seul (l\'île non épinglée reste ouverte, le bouton reprend le focus), un clic ailleurs aussi, et l\'île repliée ne le rouvre pas avec elle ; un modèle choisi qui ne répond pas fait proposer un autre modèle',
+        { menuFil, apresEchap, apresClic, rouverte, pP: { envois: pP.envois.map(e => e.modele), texte: pP.texte } });
+      /* un choix qui n'est plus de la liste : « Automatique », rien ne part avec ; sans modèles annoncés, pas de bouton */
+      await mo.evaluate(() => localStorage.setItem('atelier.blue.modele', 'm-retire'));
+      await mo.reload({ waitUntil: 'load' }); await ouvrirMo();
+      const retire = await boutonMo(), pR = await poserMo('Une idée de sortie ?');
+      avecModeles = false; await mo.reload({ waitUntil: 'load' }); await ouvrirMo();
+      const sansListe = await boutonMo();
+      chk(retire.texte === 'Automatique' && pR.envois.length === 1 && !('modele' in pR.envois[0]) && !sansListe.bouton && sansListe.etiquette !== 'none',
+        'un choix qui n\'est plus de la liste redevient « Automatique » et ne part pas ; un relais qui n\'annonce pas ses modèles garde le simple nom du service, sans bouton', { retire, pR: pR.envois.map(e => e.modele), sansListe });
+      await mo.context().close();
+    }
+
     console.log('═══ LES VUES (COMME LES ARTEFACTS DE CLAUDE)');
     {
       /* le propriétaire, 18/11/2026 : « ajoute la fonctionnalité d'artefact pour créer des vues comme Claude ». Le modèle
@@ -3924,6 +4009,14 @@ const chk = (c, lb, d) => { if (c) { ok++; console.log('  ✔ ' + lb); } else { 
       q = await demande('OPTIONS', '/__blue/ia', { Origin: 'https://hote.exemple', 'Access-Control-Request-Method': 'POST' });
       const q2 = await demande('POST', '/__blue/ia', { 'Content-Type': 'application/json', Origin: 'https://intrus.exemple' }, msg);
       chk(q.code === 204 && q.entetes['access-control-allow-origin'] === 'https://hote.exemple' && q2.code === 403, 'la demande préalable d\'une origine permise passe, une autre origine est refusée', { options: q.code, intrus: q2.code });
+      /* le choix du modèle (27/11/2026) : l'état dit les modèles, avec leurs noms, aux origines permises seulement ; un
+         modèle de la liste est seul essayé (sans relève : la réponse vient du modèle choisi) ; un autre nom ne compte pas */
+      const eP = JSON.parse((await demande('GET', '/__blue/etat', { Origin: 'https://hote.exemple' })).corps || '{}'), eI = JSON.parse((await demande('GET', '/__blue/etat', { Origin: 'https://intrus.exemple' })).corps || '{}');
+      const avecM = async m => { const n = appels.length, r = await demande('POST', '/__blue/ia', { 'Content-Type': 'application/json', Origin: 'https://hote.exemple' }, JSON.stringify({ messages: [{ role: 'user', content: 'Bonjour' }], modele: m })); return { code: r.code, essais: appels.slice(n).map(a => a.modele).join() }; };
+      const mB = await avecM('bon'), mP = await avecM('panne'), mX = await avecM('gpt-intrus'), nomsR = require('../relais.cjs').nomModele || (() => ({}));
+      chk((eP.modeles || []).map(m => m.id + '=' + m.nom).join() === 'panne=panne,bon=bon' && eI.ia === true && !('modeles' in eI) && mB.code === 200 && mB.essais === 'bon' && mP.code === 502 && mP.essais === 'panne' && mX.code === 200 && mX.essais === 'panne,bon'
+        && nomsR('google/gemma-4-31b-it').nom === 'Gemma 4' && nomsR('nvidia/nemotron-3.5-super-vl-120b-a12b').nom === 'Nemotron 3.5 Super' && nomsR('anthropic.claude-opus-5-5').nom === 'Claude Opus 5.5' && nomsR('llama3.2').nom === 'llama3.2',
+        'le choix du modèle : l\'état dit les modèles et leurs noms aux origines permises seulement ; un modèle de la liste est seul essayé, sans relève ; un nom hors de la liste ne compte pas (la liste dans son ordre)', { eP, eI, mB, mP, mX });
       q = await demande('POST', '/__blue/ia', { 'Content-Type': 'application/json' }, JSON.stringify({ messages: [{ role: 'user', content: 'x'.repeat(60 * 1024) }] }));
       chk(q.code === 413, 'une demande de plus de 48 Ko reçoit 413', q.code);
       await new Promise(r => { const c = http.request({ host: '127.0.0.1', port: PR, method: 'POST', path: '/__blue/ia', headers: { 'Content-Type': 'application/json' } }); c.on('error', () => {}); c.end(JSON.stringify({ messages: [{ role: 'user', content: 'réponds lent' }] })); setTimeout(() => { c.destroy(); r(); }, 600); });

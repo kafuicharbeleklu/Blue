@@ -3200,7 +3200,8 @@
     ia: {
       nom: 'IA',
       /* prête ou non, et l'attente que son service demande (60 s pour NVIDIA ; le cœur la prend pour delaiIA) */
-      dispo: async function () { const e = await B.ia.etat(); if (typeof e.delai === 'number' && e.delai >= 10000 && e.delai <= 180000) this.delai = e.delai; return !!e.ia; },
+      /* et ses modèles, avec le nom de son service : le bouton du choix, sous le champ (27/11/2026) */
+      dispo: async function () { const e = await B.ia.etat(); if (typeof e.delai === 'number' && e.delai >= 10000 && e.delai <= 180000) this.delai = e.delai; this.modeles = Array.isArray(e.modeles) ? e.modeles : []; this.service = typeof e.nom === 'string' ? e.nom : ''; return !!e.ia; },
       /* « Arrêter » ou le délai du cœur (delaiIA) interrompt aussi l'appel dans le processus principal, par son numéro
          (ia.arreter), qui ferme la requête au service ; interrompu, il le reste (AbortError), comme celui de Blue.relais :
          le cœur dit « D'accord, j'arrête. ». Un appel déjà interrompu n'envoie rien */
@@ -3209,7 +3210,7 @@
         if (signal && signal.aborted) throw interrompu();
         const id = 'ia' + (++nIA); let arret = null;
         const r = await new Promise((ok, ko) => {
-          B.ia.appeler(messages, !!(op && op.json), id, !!(op && op.long)).then(ok, ko);
+          B.ia.appeler(messages, !!(op && op.json), id, !!(op && op.long), op && typeof op.modele === 'string' ? op.modele : '').then(ok, ko);
           if (signal) signal.addEventListener('abort', arret = () => { B.ia.arreter(id).catch(() => {}); ko(interrompu()); }, { once: true });
         }).finally(() => { if (arret) signal.removeEventListener('abort', arret); });
         /* ce que le relais écrit (« quota atteint »), et son code HTTP : le cœur en tire la phrase simple (I56) */

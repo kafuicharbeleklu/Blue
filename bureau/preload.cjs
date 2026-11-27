@@ -14,7 +14,7 @@ contextBridge.exposeInMainWorld('bureau', {
   /* le fil lumineux quand il agit, au bord de tout l'écran (une fenêtre à part, que les clics traversent) */
   halo: oui => appel('halo', !!oui),
   /* l'IA : chaque appel porte le numéro que la page lui donne, par lequel « Arrêter » l'interrompt dans le processus principal */
-  ia: { etat: () => appel('ia:etat'), appeler: (messages, json, id, long) => appel('ia:appeler', messages, json, id, long === true), arreter: id => appel('ia:arreter', id) },
+  ia: { etat: () => appel('ia:etat'), appeler: (messages, json, id, long, modele) => appel('ia:appeler', messages, json, id, long === true, typeof modele === 'string' ? modele : ''), arreter: id => appel('ia:arreter', id) },
   /* une vue (une page à regarder) : dans sa propre fenêtre, sans réseau ; une vue de données y reçoit les lignes du tableau, lues par le processus principal */
   vue: { ouvrir: v => appel('vue:ouvrir', v), derniere: () => appel('vue:derniere'), enregistrer: (id, format) => appel('vue:enregistrer', id, format) },
   ouvrir: cible => appel('ouvrir', cible),

@@ -59,6 +59,9 @@
     filEpinglee: 'Discussion épinglée.', filDesepinglee: 'Discussion désépinglée.', descendre: 'Revenir en bas', copierQ: 'Copier la question', modifierQ: 'Modifier la question', actionsQuestion: 'Actions sur la question',
     histSupprimerTexte: 'La discussion « {titre} » sera retirée de cette session.', histSupprimee: 'Discussion supprimée.',
     modele: 'Aide',
+    /* le choix du modèle, comme sur claude.ai (27/11/2026) */
+    modeleAuto: 'Automatique', modeleAutoD: 'Le premier qui répond, dans l\'ordre', modeleMenu: 'Modèle', modeleBouton: 'Modèle de l\'IA : {modele}',
+    modeleChoisi: 'Modèle choisi : {modele}.', iaAutreModele: 'Choisissez un autre modèle sous le champ, ou « Automatique ». ',
     bonjour: 'Bonjour', bonsoir: 'Bonsoir', accueilQ: 'Comment puis-je vous aider aujourd\'hui ?',
     promesse: 'Ce que je lis reste sur cet ordinateur.', promesseIA: 'Ce que je lis reste sur cet ordinateur. Vers l\'IA, adresses, numéros et clés partent masqués.',
     joindre: 'Joindre un fichier', reponseCarte: 'Votre réponse',
@@ -471,6 +474,8 @@
   let ENCOURS = null, encoursT = 0;
   /* le titre de la discussion dans l'en-tête (posé plus bas, appelé par render()) */
   let majTitre = () => {};
+  /* le menu du choix du modèle, et ce choix (lu une fois du navigateur) : déclarés tôt, l'IA pouvant se dire prête pendant le montage */
+  let MENU_MODELE = false, MODELE = null;
   function islandSize(mode, view) {
     if (mode === 'hidden') return { w: LEVRE_W, h: LEVRE }; if (mode === 'compact') return { w: L.COMPACT_W, h: L.NOTCH_H };
     if (view === 'prompt') return { w: L.EXPANDED_W, h: L.EXPANDED_H };
@@ -771,7 +776,8 @@
     + '<div class="blue-v" data-v="prompt"><div class="blue-chat"><div class="blue-chips" data-r="chips"></div><div class="blue-log" data-r="log"></div>'
     + '<form class="blue-bar" data-r="form"><button type="button" class="blue-descendre" data-r="descendre" aria-label="' + E(T.descendre) + '" title="' + E(T.descendre) + '" hidden>' + I_BAS + '</button><textarea class="blue-input" id="blueQ" rows="1" autocomplete="off" spellcheck="false" placeholder="' + E(T.placeholder) + '" aria-label="' + E(T.message) + '"></textarea>'
     + '<div class="blue-bar-o">' + (D ? '<button type="button" class="blue-x blue-joindre" data-r="joindre" aria-label="' + E(T.joindre) + '" title="' + E(T.joindre) + '">' + I_PLUS + '</button><input type="file" data-r="fichier" tabindex="-1" aria-hidden="true" hidden>' : '')
-    + '<span class="blue-model-b" data-r="model" data-ia="0"><span data-r="modelTxt">' + E(T.modele) + '</span></span><button type="submit" class="blue-send" data-r="send" aria-label="' + E(T.envoyer) + '">' + I_ENVOI + '</button></div></form><div class="blue-sous" data-r="sous"></div></div></div>'
+    + '<span class="blue-model-b" data-r="model" data-ia="0"><span data-r="modelTxt">' + E(T.modele) + '</span></span><button type="button" class="blue-model-b blue-modele" data-r="modeleBtn" data-ia="1" aria-haspopup="menu" aria-expanded="false" hidden><span data-r="modeleBtnTxt"></span>' + I_CHEVRON + '</button><button type="submit" class="blue-send" data-r="send" aria-label="' + E(T.envoyer) + '">' + I_ENVOI + '</button></div>'
+    + '<div class="blue-menu-modele" data-r="menuModele" role="menu" aria-label="' + E(T.modeleMenu) + '" hidden></div></form><div class="blue-sous" data-r="sous"></div></div></div>'
     + '<div class="blue-v" data-v="upload"><div class="blue-drop" data-r="drop"><svg class="blue-frame" aria-hidden="true"><rect x="1" y="1" width="calc(100% - 2px)" height="calc(100% - 2px)" rx="8"/></svg><div><div class="blue-title">' + E(T.deposer) + '</div><div class="blue-sub">' + E(T.deposerSous) + '</div></div></div></div>'
     + '<div class="blue-v" data-v="uploading"><div class="blue-up"><div class="blue-up-l"><span data-r="upName"></span><span data-r="upPct"></span></div><div class="blue-track"><div class="blue-fill" data-r="upFill"></div><div class="blue-glow" data-r="upGlow"></div></div></div></div>'
     + '<div class="blue-v" data-v="choose"><div class="blue-card blue-vert"><div class="blue-title"><b data-r="chName"></b> ' + E(T.pret) + '</div><div class="blue-sub" data-r="chSous">' + E((D && D.sous) || '') + '</div><div class="blue-row"><button type="button" class="blue-btn blue-pri" data-act="importer" data-r="chOk">' + E((D && D.libelle) || T.confirmer) + '</button><button type="button" class="blue-btn blue-sec" data-act="annulerDepot">' + E(T.annuler) + '</button></div></div></div>'
@@ -2405,7 +2411,8 @@
   }
 
   /* ---- la discussion (views/chat.ts) ---- */
-  let iaOk = null;
+  /* l'IA prête ou non (`iaPrete`), et sa question en cours : deux demandes à la fois n'en font qu'une */
+  let iaOk = null, iaSonde = null;
   /* Le tour de parole : chaque question le prend (`prendre`) ; « Nouvelle
      discussion », « Arrêter » ou un délai dépassé le reprennent (`couper`).
      Ce qu'un outil ou le modèle dirait ensuite pour un tour passé ne s'écrit
@@ -2652,6 +2659,8 @@
   let MENU_FIL = false, TITRE_EDITION = false;
   const titreCourant = () => titreDe(Object.assign({ log: JOURNAL }, FIL));
   majTitre = function () {
+    /* l'île repliée, ou une autre vue : le menu du choix du modèle se referme (il ne revient pas ouvert avec elle) */
+    if (MENU_MODELE && !(island.mode === 'expanded' && island.view === 'prompt')) fermerMenuModele(false);
     if (!R.titreFil) return;
     const montre = parle() && island.mode === 'expanded' && island.view === 'prompt';
     ile.classList.toggle('avec-titre', montre);
@@ -2700,6 +2709,68 @@
     R.titreInput.addEventListener('blur', () => finirRenommage(true));
     ecoute(document, 'pointerdown', e => { if (MENU_FIL && !R.menuFil.contains(e.target) && !R.titreFil.contains(e.target)) fermerMenuFil(false); }, true);
   }
+  /* Le choix du modèle, comme sur claude.ai (le propriétaire, 27/11/2026 : « il faut implémenter un bouton comme dans
+     claude web pour changer le modèle ») : sous le champ, le nom du service devient un bouton dès que l'IA est prête et
+     a au moins deux modèles (`ia.modeles` : des identifiants, ou { id, nom, description } ; `dispo()` peut les poser,
+     comme Blue.relais et le bureau, qui les lisent du relais). Il ouvre un menu : « Automatique » (la liste dans son
+     ordre, le suivant prend le relais), puis chaque modèle ; les flèches passent de l'un à l'autre, Échap le referme. Le
+     choix se garde dans ce navigateur (`<cle>.modele`) et part avec chaque appel (`ia.appeler(messages, { modele })`) ;
+     le relais n'accepte qu'un modèle de sa liste. Ce qui part, et masqué, ne change pas ; `blue:modele` le dit à l'hôte. */
+  function modelesIA() {
+    const l = C.ia && Array.isArray(C.ia.modeles) ? C.ia.modeles : [], vus = new Set();
+    return l.map(m => typeof m === 'string' ? { id: m, nom: m, description: '' } : m && typeof m.id === 'string' ? { id: m.id, nom: typeof m.nom === 'string' && m.nom.trim() ? m.nom.trim() : m.id, description: typeof m.description === 'string' ? m.description.trim() : '' } : null)
+      .filter(m => m && m.id && m.id.length <= 200 && !vus.has(m.id) && vus.add(m.id)).slice(0, 12).map(m => ({ id: m.id, nom: m.nom.slice(0, 60), description: m.description.slice(0, 80) }));
+  }
+  /* le modèle choisi, s'il est encore de la liste ; sinon '' (« Automatique ») */
+  function modeleChoisi() {
+    if (MODELE === null) { try { MODELE = localStorage.getItem(cle('modele')) || ''; } catch (e) { MODELE = ''; } }
+    return MODELE && modelesIA().some(m => m.id === MODELE) ? MODELE : '';
+  }
+  function majModele() {
+    const l = iaOk ? modelesIA() : [], avec = l.length >= 2;
+    R.model.hidden = avec; R.modeleBtn.hidden = !avec;
+    if (!avec) { fermerMenuModele(false); return; }
+    const c = modeleChoisi(), m = l.find(x => x.id === c), nom = m ? m.nom : T.modeleAuto;
+    R.modeleBtnTxt.textContent = nom; R.modeleBtn.setAttribute('aria-label', T.modeleBouton.replace('{modele}', nom)); R.modeleBtn.title = T.modeleBouton.replace('{modele}', nom);
+  }
+  function ouvrirMenuModele() {
+    const l = modelesIA(), c = modeleChoisi(), s = C.ia && typeof C.ia.service === 'string' ? C.ia.service.trim().slice(0, 40) : '';
+    const m = R.menuModele; m.textContent = ''; m.setAttribute('aria-label', T.modeleMenu + (s ? ' · ' + s : ''));
+    [{ id: '', nom: T.modeleAuto, description: T.modeleAutoD }].concat(l).forEach(x => {
+      const b = document.createElement('button'); b.type = 'button'; b.setAttribute('role', 'menuitemradio'); b.dataset.modele = x.id; b.setAttribute('aria-checked', x.id === c ? 'true' : 'false');
+      const n = document.createElement('span'); n.className = 'blue-mm-n'; n.textContent = x.nom; b.appendChild(n);
+      if (x.description) { const d = document.createElement('span'); d.className = 'blue-mm-d'; d.textContent = x.description; b.appendChild(d); }
+      m.appendChild(b);
+    });
+    MENU_MODELE = true; m.hidden = false; R.modeleBtn.setAttribute('aria-expanded', 'true');
+    /* au-dessus du champ ; dessous quand la place manque au-dessus (l'accueil d'une discussion vide), et borné à l'île */
+    m.classList.remove('en-bas'); m.style.maxHeight = '';
+    const i = ile.getBoundingClientRect(), f = R.form.getBoundingClientRect(), h = m.scrollHeight, haut = f.top - i.top - 8, bas = i.bottom - f.bottom - 8;
+    const enBas = h > haut && bas > haut; m.classList.toggle('en-bas', enBas);
+    if (h > (enBas ? bas : haut)) m.style.maxHeight = Math.max(80, Math.floor(enBas ? bas : haut)) + 'px';
+    (m.querySelector('[aria-checked="true"]') || m.querySelector('button')).focus();
+  }
+  function fermerMenuModele(rendre) {
+    if (!MENU_MODELE) return;
+    MENU_MODELE = false; R.menuModele.hidden = true; R.modeleBtn.setAttribute('aria-expanded', 'false');
+    if (rendre && !R.modeleBtn.hidden) R.modeleBtn.focus();
+  }
+  function choisirModele(id) {
+    MODELE = id; try { if (id) localStorage.setItem(cle('modele'), id); else localStorage.removeItem(cle('modele')); } catch (e) { }
+    majModele(); fermerMenuModele(true);
+    const m = modelesIA().find(x => x.id === id);
+    R.dire.textContent = T.modeleChoisi.replace('{modele}', m ? m.nom : T.modeleAuto);
+    emettre('modele', { modele: id || null });
+  }
+  R.modeleBtn.addEventListener('click', () => { FSM.userInteracted(); if (MENU_MODELE) fermerMenuModele(true); else ouvrirMenuModele(); });
+  R.menuModele.addEventListener('click', e => { const b = e.target.closest('[data-modele]'); if (b) { FSM.userInteracted(); choisirModele(b.dataset.modele); } });
+  R.menuModele.addEventListener('keydown', e => {
+    if (e.key === 'Tab') { fermerMenuModele(false); return; }
+    const os = [...R.menuModele.querySelectorAll('button')], i = os.indexOf(document.activeElement);
+    const j = e.key === 'ArrowDown' ? (i + 1) % os.length : e.key === 'ArrowUp' ? (i + os.length - 1) % os.length : e.key === 'Home' ? 0 : e.key === 'End' ? os.length - 1 : -1;
+    if (j >= 0) { e.preventDefault(); os[j].focus(); }
+  });
+  ecoute(document, 'pointerdown', e => { if (MENU_MODELE && !R.menuModele.contains(e.target) && !R.modeleBtn.contains(e.target)) fermerMenuModele(false); }, true);
   /* revenir en bas du fil : un bouton rond au-dessus du champ, dès qu'on est remonté de plus de 80 px */
   function majDescendre() { R.descendre.hidden = !(R.log.scrollHeight - R.log.scrollTop - R.log.clientHeight > 80); }
   R.log.addEventListener('scroll', majDescendre, { passive: true });
@@ -2732,6 +2803,7 @@
   /* Échap dans ce que l'étape 2 a ouvert (le menu du titre, son renommage, une question en modification) le referme
      seulement : ni arrêt, ni île repliée */
   function fermerOuvert(cible) {
+    if (MENU_MODELE) { fermerMenuModele(true); return true; }
     if (MENU_FIL) { fermerMenuFil(true); return true; }
     if (TITRE_EDITION) { finirRenommage(false); return true; }
     const row = cible && cible.closest && cible.closest('.blue-u.en-edition'); if (row) { annulerEdition(row); return true; }
@@ -3295,7 +3367,10 @@
   }
   /* l'IA est-elle là ? Demandé une fois (`dispo`), puis gardé */
   async function iaPrete() {
-    if (iaOk === null) { try { iaOk = !!(C.ia && (C.ia.dispo ? await borne(C.ia.dispo(), C.delaiOutil) : C.ia.appeler)); } catch (err) { iaOk = false; } R.modelTxt.textContent = iaOk ? T.modele + (C.ia.nom ? ' · ' + C.ia.nom : '') : T.modele; R.model.dataset.ia = iaOk ? '1' : '0'; }
+    if (iaOk === null) {
+      if (!iaSonde) iaSonde = (async () => { let ok; try { ok = !!(C.ia && (C.ia.dispo ? await borne(C.ia.dispo(), C.delaiOutil) : C.ia.appeler)); } catch (err) { ok = false; } iaOk = ok; iaSonde = null; R.modelTxt.textContent = iaOk ? T.modele + (C.ia.nom ? ' · ' + C.ia.nom : '') : T.modele; R.model.dataset.ia = iaOk ? '1' : '0'; majModele(); })();
+      await iaSonde;
+    }
     return iaOk;
   }
   async function accord() {
@@ -3853,7 +3928,7 @@
       /* pour l'hôte : l'appel part par la porte de l'explication, puis son issue (I8) */
       const appel = partir('explication', messages, masque.table); let revenuDit = false;
       try {
-        const r = await borne(C.ia.appeler(messages, { json: false, quoi: C.nom + ' · explication', signal: envoi.signal, long: !!(op && (op.long || op.vue)) }), op && (op.long || op.vue) && delaiIA() ? Math.max(delaiIA(), 120000) : delaiIA());
+        const r = await borne(C.ia.appeler(messages, Object.assign({ json: false, quoi: C.nom + ' · explication', signal: envoi.signal, long: !!(op && (op.long || op.vue)) }, modeleChoisi() ? { modele: modeleChoisi() } : {})), op && (op.long || op.vue) && delaiIA() ? Math.max(delaiIA(), 120000) : delaiIA());
         revenuDit = true; revenu(appel, null, passe());
         const t = typeof r === 'string' ? r : r && typeof r.reponse === 'string' ? r.reponse : '';
         /* `op.long` (un rapport, sur le bureau) : sa forme gardée, ligne à ligne (titres, points, gras), 6 000 caractères ;
@@ -3872,7 +3947,7 @@
         const raison = raisonIA(err);
         if (racine.console) console.warn('[Blue] le service d\'IA a échoué :', err);
         journal('ia', ('échec : ' + String(err && err.message || err) + (err && err.statut ? ' (' + err.statut + ')' : '')).slice(0, 300));
-        throw Object.assign(new Error(String(T[PHRASES_IA[raison] || 'iaMuette'] || '').trim()), { dite: true, raison: raison || 'inconnue', delai: !!(err && err.delai), statut: err && +err.statut || null }, REESSAYABLE.has(raison) ? {} : { reessayer: false });
+        throw Object.assign(new Error((String(T[PHRASES_IA[raison] || 'iaMuette'] || '') + (modeleChoisi() && AUTRE_MODELE.has(raison) ? T.iaAutreModele : '')).trim()), { dite: true, raison: raison || 'inconnue', delai: !!(err && err.delai), statut: err && +err.statut || null }, REESSAYABLE.has(raison) ? {} : { reessayer: false });
       }
     }
     /* revenu, la parole reste à la carte, s'il en a une : la suite de son écriture */
@@ -3893,6 +3968,8 @@
   const PHRASES_IA = { lente: 'iaLente', quota: 'iaQuota', cle: 'iaCle', panne: 'iaPanne', injoignable: 'iaInjoignable', reglage: 'iaReglage', longue: 'iaLongue' };
   const RAISONS_IA = [['lente', /d[ée]lai d[ée]pass[ée]/i], ['injoignable', /injoignable/i], ['cle', /cl[ée]s? refus[ée]/i], ['quota', /quota/i], ['panne', /en panne/i], ['reglage', /aucune cl[ée]|aucun mod[èe]le|origine refus[ée]|introuvable/i], ['longue', /trop longue/i], ['', /r[ée]ponse illisible/i]];
   const REESSAYABLE = new Set(['', 'lente', 'quota', 'panne', 'injoignable']);
+  /* là où un autre modèle peut répondre quand le modèle choisi n'a pas répondu (le relais n'essaie alors que lui) */
+  const AUTRE_MODELE = new Set(['', 'lente', 'quota', 'panne']);
   function raisonIA(err) {
     if (!err) return '';
     if (err.delai) return 'lente';
@@ -3920,7 +3997,7 @@
     [...table.keys()].forEach(k => { const ty = k.replace(/_\d+$/, ''); etiquettes[ty] = (etiquettes[ty] || 0) + 1; });
     const appel = { n: ++nAppels, porte: porte, t0: performance.now() }; PROV = { tour: TOUR, k: 'ia', n: table.size };
     if (TRAVAIL && TRAVAIL.tour === TOUR && !TRAVAIL.fini) { TRAVAIL.ia = true; TRAVAIL.masques = table.size; appel.pas = etape(T.pasIA, table.size ? T.pasIAMasque.replace('{m}', table.size).replace(/\{p\}/g, table.size > 1 ? 's' : '') : '', true); }
-    emettre('ia', Object.assign({ etape: 'parti', appel: appel.n, porte: porte, service: (C.ia && C.ia.nom) || null, tailles: tailles, etiquettes: etiquettes }, plus || {}));
+    emettre('ia', Object.assign({ etape: 'parti', appel: appel.n, porte: porte, service: (C.ia && C.ia.nom) || null, modele: modeleChoisi() || null, tailles: tailles, etiquettes: etiquettes }, plus || {}));
     return appel;
   }
   function revenu(appel, err, arrete) {
@@ -4039,7 +4116,7 @@
     /* pour l'hôte : l'appel part par la porte de la discussion, puis son issue (I8) */
     const appel = partir('discussion', messages, masque.table, Object.assign({ echanges: joints.length, passages: passages.length }, avecSelection ? { selection: masque.selection.length } : {}));
     try {
-      r = await borne(C.ia.appeler(messages, { json: true, quoi: C.nom + ' · discussion', signal: envoi.signal }), delaiIA());
+      r = await borne(C.ia.appeler(messages, Object.assign({ json: true, quoi: C.nom + ' · discussion', signal: envoi.signal }, modeleChoisi() ? { modele: modeleChoisi() } : {})), delaiIA());
     } catch (err) { erreur = err; envoi.abort(); }
     if (ENVOI === envoi) appelModele(null);
     revenu(appel, erreur, !vivant());
@@ -4115,7 +4192,7 @@
     /* une panne : sa phrase, puis ce que Blue sait ; « Réessayer » là où réessayer peut servir. Ce qu'il en dit
        n'apprend rien au modèle : la ligne reste sur le poste */
     const raison = raisonIA(erreur);
-    repondre(String(T[PHRASES_IA[raison] || 'iaMuette'] || '') + l.texte, (REESSAYABLE.has(raison) ? reessai(q) : []).concat(l.gestes || []), null, null, true, 'echec');
+    repondre(String(T[PHRASES_IA[raison] || 'iaMuette'] || '') + (modeleChoisi() && AUTRE_MODELE.has(raison) ? T.iaAutreModele : '') + l.texte, (REESSAYABLE.has(raison) ? reessai(q) : []).concat(l.gestes || []), null, null, true, 'echec');
   }
 
   /* ---- l'écran et la sélection de l'hôte (I1) ----
@@ -4932,6 +5009,9 @@
   }
   if (!retrouve) island.applyState();
   majNeuf();
+  /* une discussion reprise (rechargée, ou une autre page) : l'IA se demande aussi, pour le nom du service sous le champ et
+     le bouton du choix du modèle ; un fil vide l'a déjà demandée (majNeuf) */
+  try { iaPrete().catch(() => {}); } catch (e) { }
   reprendreAgit();
   montrerAnnuler();
   let coucou = false;
@@ -4996,10 +5076,11 @@
     return {
       nom: nom || 'IA',
       /* prêt ou non ; et l'attente que le relais annonce pour son service (delai, en millisecondes) */
-      dispo: async function () { try { const r = await fetch(etat || url.replace(/\/ia$/, '/etat'), { cache: 'no-store' }); if (!r.ok) return false; const j = await r.json(); if (typeof j.delai === 'number' && j.delai >= 10000 && j.delai <= 180000) this.delai = j.delai; return !!j.ia; } catch (e) { return false; } },
+      /* et, pour le bouton du choix, ses modèles et le nom de son service (le relais ne les dit qu'aux origines permises) */
+      dispo: async function () { try { const r = await fetch(etat || url.replace(/\/ia$/, '/etat'), { cache: 'no-store' }); if (!r.ok) return false; const j = await r.json(); if (typeof j.delai === 'number' && j.delai >= 10000 && j.delai <= 180000) this.delai = j.delai; if (Array.isArray(j.modeles)) this.modeles = j.modeles; if (typeof j.nom === 'string') this.service = j.nom; return !!j.ia; } catch (e) { return false; } },
       appeler: async (messages, op) => {
         let r;
-        try { r = await fetch(url, { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ messages: messages, json: !!(op && op.json) }), signal: op && op.signal }); }
+        try { r = await fetch(url, { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify(Object.assign({ messages: messages, json: !!(op && op.json) }, op && typeof op.modele === 'string' && op.modele ? { modele: op.modele } : {})), signal: op && op.signal }); }
         catch (e) { if ((op && op.signal && op.signal.aborted) || (e && e.name === 'AbortError')) throw e; throw Object.assign(new Error('relais injoignable : ' + (e && e.message || e)), { raison: 'injoignable' }); }
         const o = await r.json().catch(() => ({}));
         if (!r.ok || !o.ok) throw Object.assign(new Error(o.erreur || ('relais ' + r.status)), { statut: r.status });

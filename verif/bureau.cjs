@@ -3726,6 +3726,39 @@ while True:
       await Promise.all([page.waitForEvent('load'), app.evaluate(({ BrowserWindow }) => BrowserWindow.getAllWindows().find(w => /page\.html/.test(w.webContents.getURL())).webContents.reload())]);
       await page.waitForFunction(() => window.blue && document.getElementById('blueIle'), null, { timeout: 15000 });
     }
+    console.log('═══ LE CHOIX DU MODÈLE (27/11/2026)');
+    {
+      /* le propriétaire, 27/11/2026 : « il faut implémenter un bouton comme dans claude web pour changer le modèle ia ».
+         blue.json donne deux modèles : la page les reçoit avec leurs noms, le bouton les propose sous le champ, et le choix
+         part par le pont jusqu'au service ; un nom que blue.json ne donne pas, forgé par la page, ne compte pas */
+      fs.writeFileSync(path.join(donnees, 'blue.json'), JSON.stringify(Object.assign({}, BASE, { ia: Object.assign({}, BASE.ia, { modeles: ['llama3.2', 'mistralai/mistral-large-4-1t-a52b'] }) })));
+      await Promise.all([page.waitForEvent('load'), app.evaluate(({ BrowserWindow }) => BrowserWindow.getAllWindows().find(w => /page\.html/.test(w.webContents.getURL())).webContents.reload())]);
+      await page.waitForFunction(() => window.blue && document.getElementById('blueIle'), null, { timeout: 15000 });
+      await page.evaluate(() => { localStorage.removeItem('blue.bureau.modele'); window.blue.nouvelle(); window.blue.etats.pinned = true; window.blue.ouvrir(); window.blue.ile.expand('prompt'); });
+      /* sans le bouton (le code d'avant), chaque lecture rend du vide, et la vérification dit ✘ */
+      const clicM = sel => page.evaluate(s => { const e = document.querySelector(s); if (e) e.click(); return !!e; }, sel);
+      await page.waitForFunction(() => { const b = document.querySelector('#blueIle [data-r="modeleBtn"]'); return !b || !b.hidden; }, null, { polling: 100, timeout: 6000 }).catch(() => {});
+      const etatM = await page.evaluate(async () => (await window.bureau.ia.etat()).modeles);
+      const boutonM = await page.evaluate(() => { const b = document.querySelector('#blueIle [data-r="modeleBtn"]'); return { visible: !!b && !b.hidden, texte: b ? b.textContent : null }; });
+      await clicM('#blueIle [data-r="modeleBtn"]'); await attendre(200);
+      const itemsM = await page.evaluate(() => [...document.querySelectorAll('#blueIle [data-r="menuModele"] [data-modele]')].map(b => b.dataset.modele + '=' + b.querySelector('.blue-mm-n').textContent));
+      await clicM('#blueIle [data-r="menuModele"] [data-modele="mistralai/mistral-large-4-1t-a52b"]'); await attendre(200);
+      const c0 = cles.length, repM = await dire('Raconte-moi une histoire courte sur un phare');
+      const vers = cles.slice(c0).map(x => x.modele);
+      /* forgé par la page : un modèle que blue.json ne donne pas */
+      const c1 = cles.length; await page.evaluate(() => window.bureau.ia.appeler([{ role: 'user', content: '<demande>Bonjour</demande>' }], true, 'forge-modele', false, 'gpt-intrus'));
+      const forge = cles.slice(c1).map(x => x.modele);
+      const garde = await page.evaluate(() => { const b = document.querySelector('#blueIle [data-r="modeleBtn"]'); return { cle: localStorage.getItem('blue.bureau.modele'), texte: b ? b.textContent : null }; });
+      chk((etatM || []).map(m => m.id + '=' + m.nom).join() === 'llama3.2=llama3.2,mistralai/mistral-large-4-1t-a52b=Mistral Large 4' && boutonM.visible && boutonM.texte === 'Automatique'
+        && itemsM.join() === '=Automatique,llama3.2=llama3.2,mistralai/mistral-large-4-1t-a52b=Mistral Large 4' && vers.join() === 'mistralai/mistral-large-4-1t-a52b' && !!repM
+        && forge.join() === 'llama3.2' && garde.cle === 'mistralai/mistral-large-4-1t-a52b' && garde.texte === 'Mistral Large 4',
+        'le bouton du choix du modèle : blue.json donne deux modèles, la page les reçoit avec leurs noms et les propose sous le champ ; le modèle choisi part par le pont jusqu\'au service ; un nom forgé par la page ne compte pas',
+        { etatM, boutonM, itemsM, vers, repM: String(repM).slice(0, 120), forge, garde });
+      await page.evaluate(() => localStorage.removeItem('blue.bureau.modele'));
+      reglage();
+      await Promise.all([page.waitForEvent('load'), app.evaluate(({ BrowserWindow }) => BrowserWindow.getAllWindows().find(w => /page\.html/.test(w.webContents.getURL())).webContents.reload())]);
+      await page.waitForFunction(() => window.blue && document.getElementById('blueIle'), null, { timeout: 15000 });
+    }
     console.log('erreurs :', errs);
     chk(!errs.length, 'aucune erreur de script', errs);
   } finally { await app.close(); faux.close(); fauxClaude.close(); fauxMicrosoft.close(); fs.rmSync(tmp, { recursive: true, force: true }); }

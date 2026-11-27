@@ -341,19 +341,21 @@ function iaReglee() {
   } catch (e) { console.warn('[Blue] blue.json, ia :', e.message); try { reglerIA(null); } catch (x) { console.warn('[Blue] relais :', x.message); } }
 }
 repondre('halo', (e, oui) => haloAgit(oui));
-/* l'IA prête, son nom (NVIDIA, Amazon Bedrock) et son attente (en millisecondes : la page la donne au cœur, delaiIA) */
-repondre('ia:etat', () => { iaReglee(); const x = etatIA(); return { ia: pret(), nom: x.nom || '', delai: x.delai }; });
+/* l'IA prête, son nom (NVIDIA, Amazon Bedrock), son attente (en millisecondes : la page la donne au cœur, delaiIA) et ses
+   modèles avec leurs noms lisibles (le bouton du choix, sous le champ ; 27/11/2026) */
+repondre('ia:etat', () => { iaReglee(); const x = etatIA(); return { ia: pret(), nom: x.nom || '', delai: x.delai, modeles: x.pret ? x.choix : [] }; });
 /* chaque appel porte le numéro que la page lui donne : « Arrêter » ou le délai du cœur (delaiIA) l'interrompent ici aussi
    (ia:arreter), par l'abandon du relais, qui ferme la requête au service ; sa demande se règle alors (`interrompu`), rien
    n'attend plus. Un numéro mal formé ou déjà pris : l'appel part, sans pouvoir s'interrompre. Une page qui se recharge
    interrompt les siens (lacherAppels) */
 const APPELS = new Map();
 const lacherAppels = () => [...APPELS.values()].forEach(f => f());
-repondre('ia:appeler', (e, messages, json, id, long) => {
+repondre('ia:appeler', (e, messages, json, id, long, modele) => {
   iaReglee();
   const n = typeof id === 'string' && /^[\w.-]{1,64}$/.test(id) && !APPELS.has(id) ? id : '';
-  /* `long` : une réponse longue (une vue, un rapport) : plus de jetons pour cette réponse seulement */
-  return new Promise(ok => relais(JSON.stringify({ messages: messages, json: !!json }), (code, o) => { if (n) APPELS.delete(n); ok(Object.assign({ code: code }, o)); },
+  /* `long` : une réponse longue (une vue, un rapport) : plus de jetons pour cette réponse seulement ; `modele` : celui que
+     la personne a choisi sous le champ, que le relais ne prend que s'il est de sa liste */
+  return new Promise(ok => relais(JSON.stringify(Object.assign({ messages: messages, json: !!json }, typeof modele === 'string' && modele && modele.length <= 200 ? { modele: modele } : {})), (code, o) => { if (n) APPELS.delete(n); ok(Object.assign({ code: code }, o)); },
     stop => { if (n) APPELS.set(n, () => { APPELS.delete(n); stop(); ok({ code: 0, interrompu: true }); }); }, { long: long === true }));
 });
 repondre('ia:arreter', (e, id) => { const f = typeof id === 'string' ? APPELS.get(id) : null; if (f) f(); return !!f; });

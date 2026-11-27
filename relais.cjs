@@ -29,12 +29,17 @@
    réfléchit et ne rend aucun texte laisse la place au suivant.
 
    relais(texte, fini, abandon) : `texte` est le corps JSON reçu de la page
-   ({ messages, json }), ou null s'il dépassait 48 Ko ; `fini(code, objet)`
+   ({ messages, json, modele }), ou null s'il dépassait 48 Ko ; `fini(code, objet)`
    rend la réponse ; `abandon(stop)` donne de quoi interrompre l'appel quand
    la page part (ou, sur le bureau, à « Arrêter » ; `fini` n'est alors plus
    appelé). Seuls les messages « system » et « user » passent (6 au plus) ;
    modèles, température et longueur sont fixés ici. Un modèle que la clé
-   n'ouvre pas (quota à 0), saturé ou en panne est écarté et le suivant essayé. */
+   n'ouvre pas (quota à 0), saturé ou en panne est écarté et le suivant essayé.
+
+   Le choix du modèle (le propriétaire, 27/11/2026 : « un bouton comme dans claude web pour changer le modèle ») : la
+   page peut nommer l'un des modèles de la liste (`modele`), jamais un autre ; celui-là seul est alors essayé, sans
+   relève, pour que la réponse vienne du modèle choisi. Un nom hors de la liste ne compte pas : la liste s'essaie
+   dans son ordre, comme sans choix (« Automatique »). `etat().choix` donne la liste avec des noms lisibles. */
 const http = require('http');
 const https = require('https');
 const fs = require('fs');
@@ -124,7 +129,21 @@ function cleIA() {
 }
 /* prêt : une clé, ou un service du poste avec ses modèles */
 const pret = () => BEDROCK ? !!BEDROCK.sdk && MODELES.length > 0 && identiteAWS(BEDROCK.profil) : MODELES.length > 0 && (LOCAL || !!cleIA());
-const etat = () => Object.assign({ service: SERVICE.host, local: LOCAL, modeles: MODELES.slice(), pret: pret(), delai: DELAI }, NOM ? { nom: NOM } : {}, BEDROCK ? { bedrock: true, region: BEDROCK.region, module: !!BEDROCK.sdk } : {});
+/* les noms lisibles des modèles connus, pour le bouton du choix ; un autre garde son identifiant, sans son chemin
+   (« llama3.2 », « qwen2.5:7b ») ; Claude se lit de son identifiant (« anthropic.claude-opus-5-5 » : Claude Opus 5.5) */
+const NOMS_MODELES = {
+  'nvidia/nemotron-3.5-super-vl-120b-a12b': ['Nemotron 3.5 Super', 'NVIDIA · lit aussi les images'],
+  'mistralai/mistral-large-4-1t-a52b': ['Mistral Large 4', 'Mistral AI'],
+  'google/gemma-4-31b-it': ['Gemma 4', 'Google'],
+  'mistral-small-latest': ['Mistral Small', 'Mistral AI'], 'ministral-14b-latest': ['Ministral 14B', 'Mistral AI'], 'ministral-8b-latest': ['Ministral 8B', 'Mistral AI']
+};
+function nomModele(id) {
+  if (NOMS_MODELES[id]) return { id: id, nom: NOMS_MODELES[id][0], description: NOMS_MODELES[id][1] };
+  const c = /^(?:anthropic\.)?claude-(opus|sonnet|haiku|fable)-(\d+)(?:-(\d+))?$/.exec(id);
+  if (c) return { id: id, nom: 'Claude ' + c[1][0].toUpperCase() + c[1].slice(1) + ' ' + c[2] + (c[3] ? '.' + c[3] : ''), description: 'Anthropic' };
+  return { id: id, nom: id.replace(/^.*\//, '').slice(0, 60) || id, description: '' };
+}
+const etat = () => Object.assign({ service: SERVICE.host, local: LOCAL, modeles: MODELES.slice(), choix: MODELES.map(nomModele), pret: pret(), delai: DELAI }, NOM ? { nom: NOM } : {}, BEDROCK ? { bedrock: true, region: BEDROCK.region, module: !!BEDROCK.sdk } : {});
 regler();
 
 /* `op.long` : une réponse longue (une vue, sur le bureau) ; seul le processus principal du bureau le demande, jamais une
@@ -140,7 +159,9 @@ function relais(texte, fini, abandon, op) {
   const msgs = (Array.isArray(d && d.messages) ? d.messages : []).filter(m => m && (m.role === 'system' || m.role === 'user') && typeof m.content === 'string').slice(0, 6).map(m => ({ role: m.role, content: m.content }));
   if (!msgs.length) return rendre(400, { erreur: 'aucun message' });
   if (fermes.size >= MODELES.length) fermes.clear();
-  const essais = MODELES.filter(m => !fermes.has(m));
+  /* le modèle choisi dans la page, s'il est de la liste : lui seul ; sinon la liste, dans son ordre */
+  const voulu = d && typeof d.modele === 'string' && MODELES.includes(d.modele) ? d.modele : '';
+  const essais = voulu ? [voulu] : MODELES.filter(m => !fermes.has(m));
   if (BEDROCK) return versBedrock(msgs, essais, rendre, a => { appel = a; }, () => rendu, long);
   const essayer = i => {
     if (rendu) return;
@@ -206,4 +227,4 @@ function versBedrock(msgs, essais, rendre, poser, rendu, long) {
   essayer(0);
 }
 
-module.exports = { relais, cleIA, pret, etat, regler, jetonBedrock, modeleBedrock, identiteAWS, NVIDIA };
+module.exports = { relais, cleIA, pret, etat, regler, jetonBedrock, modeleBedrock, identiteAWS, NVIDIA, nomModele };
