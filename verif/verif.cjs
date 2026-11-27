@@ -525,7 +525,13 @@ const chk = (c, lb, d) => { if (c) { ok++; console.log('  ✔ ' + lb); } else { 
       await et.waitForFunction(() => window.blue.etats.state === 'petit', null, { polling: 100, timeout: 4000 }).catch(() => {});
       await et.evaluate(() => { const i = document.getElementById('blueIle'), r = i.getBoundingClientRect(); i.dispatchEvent(new MouseEvent('mousedown', { bubbles: true, clientX: r.left + r.width / 2, clientY: r.top + 10 })); });
       await et.waitForTimeout(600);
-      const clic = await et.evaluate(() => ({ etat: window.blue.etats.state, vue: window.blue.ile.view, champ: document.activeElement && document.activeElement.id }));
+      /* le clic ouvre l'accueil (« comme avant », le même jour) ; une lettre tapée y ouvre la discussion et y entre */
+      await et.evaluate(() => { const i = window.blue.ile; [i.w, i.h, i.r, i.bx, i.by, i.bs].forEach(s => s.set(s.target)); });
+      const accueil = await et.evaluate(() => { const q = s => document.querySelector('#blueIle ' + s), carte = q('.blue-card-ov').getBoundingClientRect(), bouton = q('[data-r="ovRow"] button').getBoundingClientRect(); return { etat: window.blue.etats.state, vue: window.blue.ile.view, pastilles: document.querySelectorAll('#blueIle [data-r="pills"] .blue-pill').length, rangee: getComputedStyle(q('[data-r="pills"]')).display, marge: Math.round(carte.bottom - bouton.bottom) }; });
+      await et.evaluate(() => { if (document.activeElement && document.activeElement !== document.body) document.activeElement.blur(); });
+      await et.keyboard.type('Q'); await et.waitForTimeout(400);
+      const clic = await et.evaluate(() => ({ etat: window.blue.etats.state, vue: window.blue.ile.view, champ: document.activeElement && document.activeElement.id, texte: document.getElementById('blueQ').value }));
+      await et.evaluate(() => { document.getElementById('blueQ').value = ''; });
       /* le curseur part, puis une réponse : aucune minuterie ne replie l'île */
       await et.evaluate(() => window.blue.etats.mouseLeft());
       const apresDepart = await et.evaluate(() => ({ due: window.blue.etats.due, etat: window.blue.etats.state }));
@@ -534,7 +540,7 @@ const chk = (c, lb, d) => { if (c) { ok++; console.log('  ✔ ' + lb); } else { 
       await et.waitForTimeout(400);
       await et.evaluate(() => window.blue.etats.mouseLeft());
       const apresReponse = await et.evaluate(() => ({ due: window.blue.etats.due, etat: window.blue.etats.state }));
-      const tailles = await et.evaluate(() => { const r = document.querySelector('#blueIle .blue-rep .blue-txt'), b = document.querySelector('#blueIle .blue-bulle'); return { reponse: r ? getComputedStyle(r).fontSize : '', question: b ? getComputedStyle(b).fontSize : '' }; });
+      const tailles = await et.evaluate(() => { const r = document.querySelector('#blueIle .blue-rep .blue-txt'), b = document.querySelector('#blueIle .blue-bulle'), c = document.querySelector('#blueIle .blue-bar'); return { reponse: r ? getComputedStyle(r).fontSize : '', question: b ? getComputedStyle(b).fontSize : '', coins: window.blue.ile.r.target, bulle: b ? getComputedStyle(b).borderRadius : '', champ: c ? getComputedStyle(c).borderRadius : '' }; });
       /* un fichier traîné ouvre l'île ; reparti sans être déposé, elle redevient repliée */
       await et.evaluate(() => window.blue.fermer());
       await et.waitForFunction(() => window.blue.etats.state !== 'home', null, { polling: 100, timeout: 4000 }).catch(() => {});
@@ -545,9 +551,9 @@ const chk = (c, lb, d) => { if (c) { ok++; console.log('  ✔ ' + lb); } else { 
         document.body.dispatchEvent(new DragEvent('dragleave', { bubbles: true, dataTransfer: dt }));
         await new Promise(r => setTimeout(r, 300)); return { pendant, apres: window.blue.etats.state };
       });
-      chk(clic.etat === 'home' && clic.vue === 'prompt' && clic.champ === 'blueQ' && apresDepart.due === 0 && apresDepart.etat === 'home' && apresReponse.due === 0 && apresReponse.etat === 'home'
-        && tailles.reponse === '14px' && tailles.question === '13.5px' && traine.pendant === 'upload/home' && traine.apres !== 'home',
-        'un clic sur l\'île repliée ouvre la discussion, le champ prêt ; ouverte, elle ne se replie plus d\'elle-même (ni quand le curseur part, ni après une réponse) ; la réponse en 14 px, la question en 13,5 px ; un fichier traîné qui repart rend l\'île repliée', { clic, apresDepart, apresReponse, tailles, traine });
+      chk(accueil.etat === 'home' && accueil.vue === 'overview' && accueil.pastilles === 0 && accueil.rangee === 'none' && accueil.marge >= 8 && clic.etat === 'home' && clic.vue === 'prompt' && clic.champ === 'blueQ' && clic.texte === 'Q' && apresDepart.due === 0 && apresDepart.etat === 'home' && apresReponse.due === 0 && apresReponse.etat === 'home'
+        && tailles.reponse === '14px' && tailles.question === '13.5px' && tailles.coins === 16 && tailles.bulle === '12px' && tailles.champ === '12px' && traine.pendant === 'upload/home' && traine.apres !== 'home',
+        'un clic sur l\'île repliée ouvre l\'accueil (sans pastilles de raccourcis, ni rangée vide qui couvre ses boutons), et une lettre tapée y ouvre la discussion, le champ prêt ; ouverte, elle ne se replie plus d\'elle-même (ni quand le curseur part, ni après une réponse) ; la réponse en 14 px, la question en 13,5 px ; des coins moins arrondis (l\'île 16, la bulle et le champ 12) ; un fichier traîné qui repart rend l\'île repliée', { accueil, clic, apresDepart, apresReponse, tailles, traine });
       await et.context().close();
     }
 
@@ -1923,8 +1929,8 @@ const chk = (c, lb, d) => { if (c) { ok++; console.log('  ✔ ' + lb); } else { 
       tailles.discussions = await taille('expanded', 'historique');
       await pr.evaluate(() => { window.blue.etats.pinned = false; window.blue.ile.view = 'prompt'; window.blue.fermer(); });
       tailles.entrouverte = await taille('compact');
-      chk(tailles.fermee === '176×26' && tailles.entrouverte === '328×46' && tailles.discussion === '600×390' && tailles.reglages === '420×390' && tailles.accueil === '420×210' && tailles.note === '420×160' && tailles.discussions === '420×176',
-        'l\'île a les proportions de Valkyie : fermée 176 × 26, entrouverte 328 × 46, ouverte 600 × 390 pour parler (640 × 480 jusqu\'au 18/11/2026, 600 × 450 jusqu\'au 19/11, 600 × 420 jusqu\'au 21/11 : la hauteur un peu réduite) ; ses autres vues font 420 de large, à la hauteur de leur contenu (Personnaliser 420 × 390 depuis le 23/11/2026, sous la discussion ; 420 × 412 avant, l\'accueil et ses raccourcis 420 × 210, une note 420 × 160, les discussions)', tailles);
+      chk(tailles.fermee === '176×26' && tailles.entrouverte === '328×46' && tailles.discussion === '600×390' && tailles.reglages === '420×390' && tailles.accueil === '420×172' && tailles.note === '420×160' && tailles.discussions === '420×176',
+        'l\'île a les proportions de Valkyie : fermée 176 × 26, entrouverte 328 × 46, ouverte 600 × 390 pour parler (640 × 480 jusqu\'au 18/11/2026, 600 × 450 jusqu\'au 19/11, 600 × 420 jusqu\'au 21/11 : la hauteur un peu réduite) ; ses autres vues font 420 de large, à la hauteur de leur contenu (Personnaliser 420 × 390 depuis le 23/11/2026, sous la discussion ; 420 × 412 avant, l\'accueil 420 × 172 (sans les pastilles de raccourcis depuis le 27/11/2026, 420 × 210 avec), une note 420 × 160, les discussions)', tailles);
       await pr.close();
     }
 
@@ -1973,7 +1979,7 @@ const chk = (c, lb, d) => { if (c) { ok++; console.log('  ✔ ' + lb); } else { 
         const avantIA = partisH.length; await direH('Que me conseillez-vous pour organiser la semaine ?'); const parti = partisH.slice(avantIA).join('\n');
         await clic('#blueIle [data-r="discussions"]'); await vue('historique'); const liste2 = await lignes();
         chk(rouverte.join('|') === 'Combien de matériels sont en panne ?|Que veut dire « réservé » ?' && partisH.length === avantIA + 1 && /r[ée]serv[ée]/i.test(parti) && !/en panne|9 860|9860/.test(parti) && !/page des lieux/.test(parti)
-          && liste2.length === 2 && liste2[0][0] === 'Combien de matériels sont en panne ?' && liste2[0][2] === 'true' && liste2[1][0] === 'Où est la page des lieux ?' && horsHisto === 'Blue 28',
+          && liste2.length === 2 && liste2[0][0] === 'Combien de matériels sont en panne ?' && liste2[0][2] === 'true' && liste2[1][0] === 'Où est la page des lieux ?' && horsHisto === 'Blue 16',
           'un clic rouvre une discussion telle qu\'elle était (l\'autre est rangée à sa place) ; la question suivante part avec ses échanges, sans ce qui y était privé (le chiffre lu par un outil), ni rien de l\'autre discussion ; hors de l\'historique, l\'en-tête et les coins de la discussion reviennent', { rouverte, horsHisto, parti: parti.slice(0, 300), liste2 });
         /* renommer (Échap annule, l'île reste ouverte), épingler, supprimer après confirmation dans l'île */
         await menuDe(1, 'renommer'); const champ = await hi.$('#blueIle [data-hist-form] input'); if (champ) await champ.press('Escape'); await hi.waitForTimeout(200);

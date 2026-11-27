@@ -25,7 +25,7 @@
   --blue-police-reponse:ui-serif,Georgia,Cambria,"Times New Roman",Times,serif;
   --blue-t11:11px;--blue-t12:12px;--blue-t13:13px;--blue-t14:14px;--blue-t16:16px;
   --blue-actif:#25406E;--blue-sur-actif:#DCEBFF;--blue-texte-reponse:#DCE3EE;--blue-rouge-doux:#F89B95;--blue-rouge-sombre:#9B3738;
-  --blue-rayon:10px;--blue-rayon-fin:2px;--blue-rayon-carte:16px;--blue-rayon-champ:18px;--blue-rond:999px;
+  --blue-rayon:8px;--blue-rayon-fin:2px;--blue-rayon-carte:10px;--blue-rayon-champ:12px;--blue-rond:999px;
   --blue-d50:50ms;--blue-d100:100ms;--blue-d150:150ms;--blue-d200:200ms;--blue-d300:300ms;--blue-d400:400ms;
   --blue-courbe-sortie:cubic-bezier(0.05,0.7,0.1,1);--blue-courbe-accent:cubic-bezier(0.2,0,0,1);
   --blue-desactive:.38;--blue-jauge:6px;--blue-decalage:0px;
@@ -106,7 +106,7 @@
   .blue-ile .blue-titre-fil:focus-visible{outline:2px solid var(--blue-ciel);outline-offset:2px}
   .blue-titre-form{margin-left:-8px;width:min(340px,100%)}
   .blue-titre-form input{width:100%;height:30px;padding:0 8px;box-sizing:border-box;border:1px solid color-mix(in srgb,var(--blue-ciel) 55%,transparent);border-radius:8px;background:var(--blue-surface);color:var(--blue-texte-fort);font:600 15px var(--blue-police);outline:none}
-  .blue-menu-fil{position:absolute;top:56px;left:64px;z-index:40;display:flex;flex-direction:column;min-width:200px;max-width:300px;padding:6px;border-radius:12px;background:var(--blue-surface);box-shadow:0 14px 32px -10px rgba(0,0,0,.7),inset 0 0 0 1px var(--blue-filet)}
+  .blue-menu-fil{position:absolute;top:56px;left:64px;z-index:40;display:flex;flex-direction:column;min-width:200px;max-width:300px;padding:6px;border-radius:8px;background:var(--blue-surface);box-shadow:0 14px 32px -10px rgba(0,0,0,.7),inset 0 0 0 1px var(--blue-filet)}
   .blue-menu-fil[hidden],.blue-menu-fil [hidden]{display:none}
   .blue-menu-fil > button{height:34px;padding:0 12px;border:0;border-radius:8px;background:transparent;color:var(--blue-texte-fort);font:500 var(--blue-t13)/1 var(--blue-police);text-align:left;cursor:pointer}
   .blue-menu-fil > button:hover,.blue-menu-fil > button:focus-visible{background:var(--blue-survol);outline:none}
@@ -124,6 +124,8 @@
   .blue-v.on{opacity:1;transform:none;transition:opacity var(--blue-d300) var(--blue-d150),transform var(--blue-d300) var(--blue-courbe-accent) var(--blue-d150);pointer-events:auto}
   .blue-card{position:absolute;left:12px;right:12px;top:0;bottom:10px;display:flex;flex-direction:column;justify-content:center;gap:4px;padding:0 18px 0 118px;border-radius:var(--blue-rayon-carte);background:var(--blue-surface);box-shadow:inset 0 0 0 1px var(--blue-filet-doux);overflow:hidden}
   .blue-avec-pills .blue-card-ov{bottom:58px}
+  /* sans raccourcis, la rangée vide ne se montre pas (son `display:flex` l'emportait sur `hidden` : un cadre vide couvrait les boutons de l'accueil) */
+  .blue-pills[hidden]{display:none}
   .blue-vert::after,.blue-rose::after{content:'';position:absolute;inset:0;pointer-events:none;background:radial-gradient(280px 280px at 50% 130%,var(--blue-wash) 0%,transparent 70%)}
   .blue-vert{--blue-wash:color-mix(in srgb,var(--blue-accent) 32%,transparent)}
   .blue-rose{--blue-wash:color-mix(in srgb,var(--blue-erreur) 24%,transparent);padding-left:128px}
@@ -201,7 +203,7 @@
   .blue-u-actions .blue-copier.fait{color:var(--blue-menthe)}
   .blue-u.en-edition{align-items:stretch}
   .blue-u.en-edition > .blue-bulle,.blue-u.en-edition > .blue-u-actions{display:none}
-  .blue-u-edit{display:flex;flex-direction:column;gap:8px;padding:10px 12px;border:1px solid color-mix(in srgb,var(--blue-ciel) 45%,transparent);border-radius:16px;background:var(--blue-surface)}
+  .blue-u-edit{display:flex;flex-direction:column;gap:8px;padding:10px 12px;border:1px solid color-mix(in srgb,var(--blue-ciel) 45%,transparent);border-radius:10px;background:var(--blue-surface)}
   .blue-u-edit textarea{display:block;width:100%;min-height:22px;max-height:116px;margin:0;padding:0;box-sizing:border-box;border:0;resize:none;background:transparent;outline:none;color:var(--blue-texte-fort);font:13.5px/20px var(--blue-police)}
   .blue-u-edit-b{display:flex;justify-content:flex-end;gap:8px}
   .blue-u-edit-b .blue-btn{height:30px;padding:0 12px;border-radius:8px;font-size:var(--blue-t13);font-weight:500}
@@ -209,7 +211,7 @@
   .blue-u-edit-b .blue-sec{background:transparent;box-shadow:inset 0 0 0 1px var(--blue-filet);color:var(--blue-texte-fort)}
   /* comme dans Claude Desktop (21/11/2026) : la question dans une bulle arrondie, sans filet ; la réponse à même l'île, à
      empattements, sur toute la largeur, et sa barre d'actions dessous */
-  .blue-bulle{max-width:80%;padding:9px 15px;border-radius:16px;background:var(--blue-survol);color:var(--blue-texte-fort);font-size:13.5px;line-height:20px;white-space:pre-wrap;overflow-wrap:anywhere}
+  .blue-bulle{max-width:80%;padding:9px 15px;border-radius:12px;background:var(--blue-survol);color:var(--blue-texte-fort);font-size:13.5px;line-height:20px;white-space:pre-wrap;overflow-wrap:anywhere}
   .blue-rep{display:flex;flex-direction:column;gap:8px;max-width:100%;padding-right:8px;color:var(--blue-texte);font-size:var(--blue-t14);line-height:22px}
   /* le texte de la discussion, un peu plus petit (le propriétaire, 27/11/2026 : « revoir la taille de police ») : la réponse
      en 14 px, la question en 13,5 px ; plus de texte tient dans l'île de 600 × 390 */
@@ -291,7 +293,7 @@
   .blue-volet-b:hover,.blue-volet-b:focus-visible{background:var(--blue-ligne);color:var(--blue-texte-fort)}
   .blue-volet-x{width:28px;padding:0;font-size:18px;line-height:28px}
   .blue-volet-bandeau{margin:0 18px 10px;font-size:var(--blue-t12);color:var(--blue-violet)}
-  .blue-volet-cadre{flex:1;width:auto;margin:0 12px 12px;border:0;border-radius:14px;background:var(--blue-volet-fond-cadre)}
+  .blue-volet-cadre{flex:1;width:auto;margin:0 12px 12px;border:0;border-radius:10px;background:var(--blue-volet-fond-cadre)}
   .blue-typing{display:flex;gap:4px;padding:4px 2px}
   .blue-typing i{width:5px;height:5px;border-radius:var(--blue-rond);background:var(--blue-texte);animation:blueIleTyping .9s ease-in-out infinite}
   .blue-typing i:nth-child(2){animation-delay:.14s}
@@ -410,8 +412,8 @@
   .blue-histo button:disabled{opacity:.38;cursor:default}
   .blue-histo svg{width:16px;height:16px}
   .blue-regl{position:absolute;inset:0 0 6px;color:var(--blue-texte-fort)}
-  .blue-onglets{position:absolute;left:50%;bottom:10px;z-index:14;transform:translateX(-50%);display:flex;gap:2px;height:38px;padding:3px;border-radius:19px;background:var(--blue-surface);box-shadow:inset 0 0 0 1px var(--blue-filet)}
-  .blue-onglet{display:grid;place-items:center;width:34px;height:32px;padding:0;border:0;border-radius:16px;background:none;color:var(--blue-texte);cursor:pointer;transition:background var(--blue-d200),color var(--blue-d150)}
+  .blue-onglets{position:absolute;left:50%;bottom:10px;z-index:14;transform:translateX(-50%);display:flex;gap:2px;height:38px;padding:3px;border-radius:10px;background:var(--blue-surface);box-shadow:inset 0 0 0 1px var(--blue-filet)}
+  .blue-onglet{display:grid;place-items:center;width:34px;height:32px;padding:0;border:0;border-radius:8px;background:none;color:var(--blue-texte);cursor:pointer;transition:background var(--blue-d200),color var(--blue-d150)}
   .blue-onglet svg{width:18px;height:18px}
   .blue-onglet:hover{color:var(--blue-texte-fort)}
   .blue-onglet[aria-selected="true"]{background:rgb(var(--blue-ambiance));color:var(--blue-fond)}

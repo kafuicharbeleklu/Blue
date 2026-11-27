@@ -401,6 +401,6 @@ Une proposition en dix écrans sur un canevas de design (« Blue, la refonte pre
 
 - [x] Le texte de la discussion plus petit : la réponse en 14 px, la question en 13,5 px, les titres d'une réponse 18, 16 et 15 px.
 - [x] Un clic sur la languette ou la bande ouvre la discussion elle-même, le champ prêt (l'accueil ne s'ouvre plus par un clic).
+- [x] Le même jour, après l'aperçu (« comme avant ») : un clic sur la bande rouvre l'interface intermédiaire (l'accueil), puis « Demander » ou une lettre tapée ouvre la discussion ; des bordures moins arrondies (l'île 16 px au lieu de 28, les cartes 10, le champ et la bulle 12) ; plus de pastilles de raccourcis sous l'accueil (« les boutons Inventaire et Aide sont inutiles pour moi ») ; bureau 0.1.23.
 - [x] L'île ouverte ne se replie plus d'elle-même : « × », Échap, ou, sur le bureau, un clic dans une autre application (sauf épinglée, ni pendant une tâche) ; un fichier traîné qui repart sans être déposé la rend comme elle était.
 - [ ] À essayer par le propriétaire sur son poste : la taille du texte, le clic qui ouvre, le repli quand il clique dans une autre application.
-- [ ] À décider : garder l'accueil (`accueil()` et ses pastilles) quelque part, ou le retirer.

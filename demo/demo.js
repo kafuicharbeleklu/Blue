@@ -192,7 +192,7 @@
       { libelle: 'Inventaire', url: '#inventaire', description: 'L\'inventaire liste chaque matériel avec son code, son lieu et sa valeur. Demandez-moi de déplacer des matériels : je vous montre la liste avant de rien changer.', mots: 'inventaire liste materiel* equipement*' },
       { libelle: 'Aide', url: '#aide', description: 'L\'aide explique les mots de l\'application.', mots: 'aide vocabulaire definition*' }
     ],
-    raccourcis: [1, 2],
+    /* pas de pastilles de raccourcis sous l'accueil (le propriétaire, 27/11/2026 : « les boutons Inventaire et Aide sont inutiles pour moi ») */
     textes: { modele: 'Aide de l\'Atelier', salut: 'Bonjour ! Je suis Blue. Demandez-moi la valeur de l\'inventaire, ce que veut dire un mot, ou de déplacer des matériels : « déplace PC-02 vers le bureau ».' },
     accueil: () => ({ titre: lire().length + ' matériels', sousTitre: 'Demandez-moi un chiffre ou un déplacement.', actions: [{ libelle: 'Ouvrir l\'inventaire', url: '#inventaire' }] }),
     connaissances: async () => ({

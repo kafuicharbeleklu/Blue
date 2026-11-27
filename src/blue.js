@@ -442,8 +442,9 @@
   Tracked.bouge = () => {};
 
   /* ---- core/layout : les dimensions de l'île ---- */
-  const L = { NOTCH_W: 184, NOTCH_H: 46, COMPACT_W: 328, EXPANDED_W: 600, AUX_W: 420, EXPANDED_H: 390, ROUNDED: 14, EXPANDED_CORNER: 28, BOT_OVERHANG: 40, BOT_SIDE: 24, HIT: 14 };
-  const VIEWS = { overview: { h: 160, cx: 68, cy: 101, d: 58 }, prompt: { h: 160, cx: 42, cy: 31, d: 34 }, upload: { h: 176, cx: 82, cy: 100, d: 84 }, uploading: { h: 176, cx: 46, cy: 103, d: 20 }, choose: { h: 176, cx: 60, cy: 101, d: 52 }, finished: { h: 160, cx: 62, d: 58 }, confused: { h: 160, cx: 76, d: 66 }, note: { h: 160, cx: 60, d: 50 }, greeting: { h: 150, cx: 210, cy: 90, d: 0 }, historique: { h: 176, cx: 210, cy: 30, d: 0 }, reglages: { h: 390, cx: 210, cy: 138, d: 110 } };
+  const L = { NOTCH_W: 184, NOTCH_H: 46, COMPACT_W: 328, EXPANDED_W: 600, AUX_W: 420, EXPANDED_H: 390, ROUNDED: 14, EXPANDED_CORNER: 16, BOT_OVERHANG: 40, BOT_SIDE: 24, HIT: 14 };
+  /* l'accueil sans raccourcis : 172 de haut, que ses boutons respirent dans leur carte (160 les collait à son bord) */
+  const VIEWS = { overview: { h: 172, cx: 68, cy: 107, d: 58 }, prompt: { h: 160, cx: 42, cy: 31, d: 34 }, upload: { h: 176, cx: 82, cy: 100, d: 84 }, uploading: { h: 176, cx: 46, cy: 103, d: 20 }, choose: { h: 176, cx: 60, cy: 101, d: 52 }, finished: { h: 160, cx: 62, d: 58 }, confused: { h: 160, cx: 76, d: 66 }, note: { h: 160, cx: 60, d: 50 }, greeting: { h: 150, cx: 210, cy: 90, d: 0 }, historique: { h: 176, cx: 210, cy: 30, d: 0 }, reglages: { h: 390, cx: 210, cy: 138, d: 110 } };
   /* la discussion, pour la retrouver sur l'écran suivant */
   const JOURNAL = [];
   /* cachée, l'île garde une lèvre au bord haut : elle dit où Blue sort
@@ -1669,9 +1670,10 @@
     launch() { this.cancel(); this.set('coucou'); },
     mouseEntered() { if (this.state === 'hidden') this.set('petit'); else if (this.state === 'petit' || this.state === 'home') this.cancel(); else if (this.state === 'coucou') this.after(this.greetHover, 'petit'); },
     mouseLeft() { if (this.state === 'petit') this.after(this.petitToHidden, 'hidden'); else if (this.state === 'home') this.after(this.hover ? this.hoverClose : this.homeDelay, 'petit'); else if (this.state === 'coucou') { this.cancel(); this.set('petit'); } },
-    /* un clic sur la languette ou sur la bande ouvre la discussion elle-même (le propriétaire, 27/11/2026, « les états de
-       l'île » : un clic, et l'on écrit) ; l'accueil (`overview`) ne s'ouvre plus par là */
-    click() { this.hover = false; if (this.state === 'petit') { if (!/^(upload|uploading|choose)$/.test(island.view)) island.view = 'prompt'; this.set('home'); } },
+    /* un clic sur la bande ouvre l'île sur sa vue : d'abord l'accueil (Blue à gauche, ses mots à droite, « Demander »), puis
+       la discussion une fois qu'on y a parlé (le propriétaire, 27/11/2026 : « comme avant ») ; « Demander », ou une lettre
+       tapée sur l'accueil, ouvre la discussion */
+    click() { this.hover = false; if (this.state === 'petit') this.set('home'); },
     greetComplete() { if (this.state === 'coucou' && !this.due) this.after(this.greetAuto, 'petit'); },
     reveal() { if (this.state === 'hidden') { this.set('petit'); this.after(this.petitToHidden, 'hidden'); } },
     userInteracted() { this.hover = false; if (this.state === 'home' && this.due) this.after(this.homeDelay, 'petit'); },
@@ -1689,7 +1691,7 @@
       const st = FSM.state;
       if (st === 'hidden') this.mode = 'hidden';
       else if (st === 'petit') { this.mode = 'compact'; this.engine.setMorph(0); }
-      else if (st === 'home') { this.mode = 'expanded'; this.cogneD = 30000; if (this.view === 'greeting') this.view = 'prompt'; }
+      else if (st === 'home') { this.mode = 'expanded'; this.cogneD = 30000; if (this.view === 'greeting') this.view = 'overview'; }
       else if (st === 'coucou') { this.mode = 'expanded'; this.view = 'greeting'; this.startGreeting(); }
       if (st !== 'coucou' && this.greeting) this.finCoucou();
       this.updateTargets(); this.render();
@@ -1788,10 +1790,10 @@
     /* le dépôt d'un fichier */
     /* un fichier traîné ouvre l'île pour le recevoir ; reparti sans être déposé, l'île redevient ce qu'elle était : repliée
        si elle l'était (elle ne se replie plus d'elle-même, 27/11/2026), sinon sa vue d'avant */
-    fileDragEnter() { this.fileOver = true; this.engine.setMorph(1); if (this.mode !== 'expanded' || this.view !== 'upload') { this.avantDepot = this.mode !== 'expanded' ? null : this.view === 'greeting' ? 'prompt' : this.view; this.expand('upload'); } this.render(); },
+    fileDragEnter() { this.fileOver = true; this.engine.setMorph(1); if (this.mode !== 'expanded' || this.view !== 'upload') { this.avantDepot = { ouverte: this.mode === 'expanded', vue: /^(greeting|upload|uploading)$/.test(this.view) ? 'overview' : this.view }; this.expand('upload'); } this.render(); },
     fileDragLeave() {
       this.fileOver = false; this.engine.setMorph(0);
-      if (this.view === 'upload') { if (this.avantDepot) { this.view = this.avantDepot; this.updateTargets(); } else { this.view = 'prompt'; FSM.set('petit'); FSM.after(FSM.petitToHidden, 'hidden'); } }
+      if (this.view === 'upload') { const a = this.avantDepot || { ouverte: true, vue: 'overview' }; this.view = a.vue; if (a.ouverte) this.updateTargets(); else { FSM.set('petit'); FSM.after(FSM.petitToHidden, 'hidden'); } }
       this.render();
     },
     /* la faim : plus le fichier traîné approche de sa bouche, plus il l'ouvre, et il se penche vers lui (D1) */
@@ -1850,7 +1852,7 @@
       };
       tick();
     },
-    discardDrop() { this.file = null; this.view = 'prompt'; this.updateTargets(); this.render(); },
+    discardDrop() { this.file = null; this.view = 'overview'; this.updateTargets(); this.render(); },
     /* l'accueil : le coucou de 4,6 s */
     startGreeting() {
       this.minuteries.forEach(clearTimeout); this.minuteries = [];
@@ -2115,11 +2117,11 @@
   wake.addEventListener('mouseenter', () => { if (FSM.state === 'hidden') FSM.set('petit'); island.inside = true; FSM.cancel(); });
   /* replié au clavier, le focus revient au bouton d'ouverture */
   R.fermer.addEventListener('click', e => { island.collapse(); if (e.detail === 0) R.compactO.focus(); });
-  R.retour.addEventListener('click', () => { if (island.view === 'historique') { island.expand(avantHisto); return; } if (island.view === 'uploading') return; if (island.view === 'choose') island.file = null; island.expand('prompt'); });
+  R.retour.addEventListener('click', () => { if (island.view === 'historique') { island.expand(avantHisto); return; } if (island.view === 'uploading') return; if (island.view === 'choose') island.file = null; island.expand('overview'); });
   /* Personnaliser (D3) : le bouton ouvre le menu, et le referme ; au clavier, le focus va au choix en cours */
   if (R.reglages) R.reglages.addEventListener('click', e => {
     if (island.view === 'uploading') return; if (island.view === 'choose') island.file = null;
-    island.expand(island.view === 'reglages' ? 'prompt' : 'reglages');
+    island.expand(island.view === 'reglages' ? 'overview' : 'reglages');
     if (island.view === 'reglages') ouvrirReglages();
     if (e.detail === 0 && island.view === 'reglages') setTimeout(() => { const b = R.regl.querySelector('[aria-pressed="true"]'); if (b) b.focus(); }, 300);
   });
@@ -2180,6 +2182,14 @@
      la miniature tant qu'il a le focus ; Entrée ouvre l'île sur son premier geste */
   R.compactO.addEventListener('focus', () => { if (FSM.state === 'hidden') FSM.set('petit'); if (FSM.state === 'petit') FSM.cancel(); });
   R.compactO.addEventListener('blur', () => { if (FSM.state === 'petit' && !island.inside) FSM.after(FSM.petitToHidden, 'hidden'); });
+  /* sur l'accueil, une lettre tapée ouvre la discussion et y entre (jamais depuis un champ de l'hôte, ni avec Ctrl, Alt
+     ou Cmd ; l'espace garde son rôle sur un bouton) */
+  ecoute(document, 'keydown', e => {
+    if (island.mode !== 'expanded' || island.view !== 'overview' || e.ctrlKey || e.metaKey || e.altKey || e.isComposing || !e.key || e.key.length !== 1) return;
+    const c = e.target; if (c && c !== document.body && c !== document.documentElement && !ile.contains(c)) return;
+    if (e.key === ' ' && c && c !== document.body && c !== document.documentElement) return;
+    island.expand('prompt'); R.input.focus();
+  }, true);
   R.compactO.addEventListener('keydown', e => {
     if ((e.key !== 'Enter' && e.key !== ' ') || island.mode !== 'compact') return;
     e.preventDefault(); FSM.click();

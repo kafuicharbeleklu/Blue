@@ -3155,7 +3155,7 @@
     iaDabord: cfg.iaDabord !== false,
     application: 'l\'ordinateur de la personne : ses applications, ses sites, ses fichiers (dans ' + cfg.racines.map(r => r.nom).join(', ') + ') et ses rappels',
     destinations: DEST.map(d => ({ libelle: d.libelle, url: d.cible, description: d.description || 'J\'ouvre ' + d.libelle + '.', mots: d.mots || plat(d.libelle).trim() })),
-    raccourcis: DEST.slice(0, 3).map((d, i) => i),
+    /* pas de pastilles de raccourcis sous l'accueil (le propriétaire, 27/11/2026 : « les boutons Inventaire et Aide sont inutiles pour moi ») */
     textes: {
       modele: 'Blue · bureau',
       /* court (l'essai du propriétaire, 19/11/2026 : deux « bonjour » récitaient deux fois tout ce qu'il sait faire) */
