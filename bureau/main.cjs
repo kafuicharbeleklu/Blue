@@ -184,6 +184,10 @@ const LARGEUR = 720, HAUTEUR = 490;
 let win = null, tray = null;
 /* le bouton de la barre des tâches répond sous Windows ; en essai, seulement le temps de la partie qui le vérifie (blueEtat.barreEssai) */
 const barreActive = () => ESSAI ? !!etat.barreEssai : process.platform === 'win32';
+/* le repli quand la personne clique ailleurs ; en essai, seulement le temps de la partie qui le vérifie (blueEtat.repliEssai) ;
+   DIALOGUE : une fenêtre du système est ouverte pour Blue (le choix d'un dossier) */
+const repliActif = () => ESSAI ? !!etat.repliEssai : true;
+let DIALOGUE = false;
 function creer() {
   const wa = screen.getPrimaryDisplay().workArea;
   win = new BrowserWindow({
@@ -215,6 +219,14 @@ function creer() {
      donne le focus à sa fenêtre alors que le curseur n'est pas sur Blue (les clics la traversent) : un clic sur Blue
      lui-même, ou sur une carte d'accord pendant une tâche, ne passe pas par ici ; pendant une tâche, rien. */
   win.on('focus', () => { if (win && barreActive() && souhait && !tache) win.webContents.send('raccourci'); });
+  /* la personne clique dans une autre application (sa fenêtre perd le focus, et aucune autre fenêtre de Blue ne le prend :
+     une vue, le halo) : l'île ouverte se replie, comme une fenêtre qui passe derrière ; elle ne se replie jamais d'elle-même
+     (le propriétaire, 27/11/2026). Ni pendant une tâche, ni pendant le choix d'un dossier (la fenêtre du système). */
+  win.on('blur', () => setTimeout(() => {
+    if (!win || !repliActif() || tache || DIALOGUE) return;
+    const f = BrowserWindow.getFocusedWindow(); if (f && f !== win) return;
+    win.webContents.send('replier');
+  }, 0));
   /* un second clic sur le bouton réduirait la fenêtre, et Blue disparaîtrait du haut de l'écran : elle revient aussitôt */
   win.on('minimize', () => { if (win) { win.restore(); win.showInactive(); } });
   win.loadURL(PAGE);
@@ -397,7 +409,7 @@ repondre('racines:ajouter', async () => {
   const c = reglagesLus();
   let choisi = null;
   if (ESSAI) choisi = etat.dossierChoisi || null;
-  else { const r = await dialog.showOpenDialog(win, { title: 'Le dossier que Blue peut lire et ranger', properties: ['openDirectory', 'createDirectory'] }); choisi = r.canceled || !r.filePaths.length ? null : r.filePaths[0]; }
+  else { DIALOGUE = true; let r; try { r = await dialog.showOpenDialog(win, { title: 'Le dossier que Blue peut lire et ranger', properties: ['openDirectory', 'createDirectory'] }); } finally { setTimeout(() => { DIALOGUE = false; }, 500); } choisi = r.canceled || !r.filePaths.length ? null : r.filePaths[0]; }
   if (!choisi) return { annule: true };
   const abs = path.resolve(String(choisi)); let st = null; try { st = fs.statSync(abs); } catch (e) { }
   if (!st || !st.isDirectory()) throw new Error('ce n\'est pas un dossier de cet ordinateur');

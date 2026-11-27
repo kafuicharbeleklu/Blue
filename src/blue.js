@@ -1661,12 +1661,17 @@
        taille quand le curseur quitte la zone ») */
     petitToHidden: 1.5, homeDelay: 15, hoverClose: .6, greetAuto: .6, greetHover: 10,
     set(s) { clearTimeout(this.timer); this.due = 0; this.state = s; island.applyState(); },
-    after(sec, s) { clearTimeout(this.timer); this.due = performance.now() + sec * 1000; this.timer = setTimeout(() => { if (!this.pinned) this.set(s); }, sec * 1000); },
+    /* l'île ouverte ne se replie jamais d'elle-même (le propriétaire, 27/11/2026, « l'auto rétraction » ; comme Claude
+       Desktop) : seulement par « × », Échap, ou, sur le bureau, quand la personne clique dans une autre application. Aucune
+       minuterie ne la ramène à la miniature ; le coucou et la miniature, eux, se retirent toujours seuls */
+    after(sec, s) { if (this.state === 'home' && s === 'petit') { this.cancel(); return; } clearTimeout(this.timer); this.due = performance.now() + sec * 1000; this.timer = setTimeout(() => { if (!this.pinned) this.set(s); }, sec * 1000); },
     cancel() { clearTimeout(this.timer); this.due = 0; },
     launch() { this.cancel(); this.set('coucou'); },
     mouseEntered() { if (this.state === 'hidden') this.set('petit'); else if (this.state === 'petit' || this.state === 'home') this.cancel(); else if (this.state === 'coucou') this.after(this.greetHover, 'petit'); },
     mouseLeft() { if (this.state === 'petit') this.after(this.petitToHidden, 'hidden'); else if (this.state === 'home') this.after(this.hover ? this.hoverClose : this.homeDelay, 'petit'); else if (this.state === 'coucou') { this.cancel(); this.set('petit'); } },
-    click() { this.hover = false; if (this.state === 'petit') this.set('home'); },
+    /* un clic sur la languette ou sur la bande ouvre la discussion elle-même (le propriétaire, 27/11/2026, « les états de
+       l'île » : un clic, et l'on écrit) ; l'accueil (`overview`) ne s'ouvre plus par là */
+    click() { this.hover = false; if (this.state === 'petit') { if (!/^(upload|uploading|choose)$/.test(island.view)) island.view = 'prompt'; this.set('home'); } },
     greetComplete() { if (this.state === 'coucou' && !this.due) this.after(this.greetAuto, 'petit'); },
     reveal() { if (this.state === 'hidden') { this.set('petit'); this.after(this.petitToHidden, 'hidden'); } },
     userInteracted() { this.hover = false; if (this.state === 'home' && this.due) this.after(this.homeDelay, 'petit'); },
@@ -1684,7 +1689,7 @@
       const st = FSM.state;
       if (st === 'hidden') this.mode = 'hidden';
       else if (st === 'petit') { this.mode = 'compact'; this.engine.setMorph(0); }
-      else if (st === 'home') { this.mode = 'expanded'; this.cogneD = 30000; if (this.view === 'greeting') this.view = 'overview'; }
+      else if (st === 'home') { this.mode = 'expanded'; this.cogneD = 30000; if (this.view === 'greeting') this.view = 'prompt'; }
       else if (st === 'coucou') { this.mode = 'expanded'; this.view = 'greeting'; this.startGreeting(); }
       if (st !== 'coucou' && this.greeting) this.finCoucou();
       this.updateTargets(); this.render();
@@ -1781,8 +1786,14 @@
       if (this.slaps.length >= 3) { this.slaps = []; this.engine.emote('dizzy'); if (this.view !== 'overview') return; const prev = this.view; this.view = 'confused'; this.updateTargets(); this.render(); setTimeout(() => { if (this.view === 'confused') { this.view = prev; this.updateTargets(); this.render(); } }, 3300); }
     },
     /* le dépôt d'un fichier */
-    fileDragEnter() { this.fileOver = true; this.engine.setMorph(1); if (this.mode !== 'expanded' || this.view !== 'upload') this.expand('upload'); this.render(); },
-    fileDragLeave() { this.fileOver = false; this.engine.setMorph(0); if (this.view === 'upload') { this.view = 'overview'; this.updateTargets(); } this.render(); },
+    /* un fichier traîné ouvre l'île pour le recevoir ; reparti sans être déposé, l'île redevient ce qu'elle était : repliée
+       si elle l'était (elle ne se replie plus d'elle-même, 27/11/2026), sinon sa vue d'avant */
+    fileDragEnter() { this.fileOver = true; this.engine.setMorph(1); if (this.mode !== 'expanded' || this.view !== 'upload') { this.avantDepot = this.mode !== 'expanded' ? null : this.view === 'greeting' ? 'prompt' : this.view; this.expand('upload'); } this.render(); },
+    fileDragLeave() {
+      this.fileOver = false; this.engine.setMorph(0);
+      if (this.view === 'upload') { if (this.avantDepot) { this.view = this.avantDepot; this.updateTargets(); } else { this.view = 'prompt'; FSM.set('petit'); FSM.after(FSM.petitToHidden, 'hidden'); } }
+      this.render();
+    },
     /* la faim : plus le fichier traîné approche de sa bouche, plus il l'ouvre, et il se penche vers lui (D1) */
     affame() {
       const e = this.engine;
@@ -1839,7 +1850,7 @@
       };
       tick();
     },
-    discardDrop() { this.file = null; this.view = 'overview'; this.updateTargets(); this.render(); },
+    discardDrop() { this.file = null; this.view = 'prompt'; this.updateTargets(); this.render(); },
     /* l'accueil : le coucou de 4,6 s */
     startGreeting() {
       this.minuteries.forEach(clearTimeout); this.minuteries = [];
@@ -2104,11 +2115,11 @@
   wake.addEventListener('mouseenter', () => { if (FSM.state === 'hidden') FSM.set('petit'); island.inside = true; FSM.cancel(); });
   /* replié au clavier, le focus revient au bouton d'ouverture */
   R.fermer.addEventListener('click', e => { island.collapse(); if (e.detail === 0) R.compactO.focus(); });
-  R.retour.addEventListener('click', () => { if (island.view === 'historique') { island.expand(avantHisto); return; } if (island.view === 'uploading') return; if (island.view === 'choose') island.file = null; island.expand('overview'); });
+  R.retour.addEventListener('click', () => { if (island.view === 'historique') { island.expand(avantHisto); return; } if (island.view === 'uploading') return; if (island.view === 'choose') island.file = null; island.expand('prompt'); });
   /* Personnaliser (D3) : le bouton ouvre le menu, et le referme ; au clavier, le focus va au choix en cours */
   if (R.reglages) R.reglages.addEventListener('click', e => {
     if (island.view === 'uploading') return; if (island.view === 'choose') island.file = null;
-    island.expand(island.view === 'reglages' ? 'overview' : 'reglages');
+    island.expand(island.view === 'reglages' ? 'prompt' : 'reglages');
     if (island.view === 'reglages') ouvrirReglages();
     if (e.detail === 0 && island.view === 'reglages') setTimeout(() => { const b = R.regl.querySelector('[aria-pressed="true"]'); if (b) b.focus(); }, 300);
   });
@@ -2145,8 +2156,7 @@
   ile.addEventListener('mousedown', e => {
     FSM.userInteracted();
     if (e.target.closest('.blue-x')) return;
-    if (island.mode === 'hidden') { FSM.set('petit'); FSM.click(); return; }
-    if (island.mode === 'compact') { FSM.click(); return; }
+    if (island.mode === 'hidden' || island.mode === 'compact') { if (island.mode === 'hidden') FSM.set('petit'); FSM.click(); if (island.view === 'prompt') setTimeout(() => { if (island.view === 'prompt' && island.mode === 'expanded') R.input.focus(); }, 300); return; }
     if (island.mode === 'expanded' && island.isBotHit(e.clientX, e.clientY) && island.view !== 'greeting' && island.view !== 'uploading') island.slap();
   });
   /* toutes les trente secondes environ, quelque chose cogne derrière le bord :
@@ -2173,7 +2183,7 @@
   R.compactO.addEventListener('keydown', e => {
     if ((e.key !== 'Enter' && e.key !== ' ') || island.mode !== 'compact') return;
     e.preventDefault(); FSM.click();
-    setTimeout(() => { const x = R.content.querySelector('.blue-v.on :is(button, input):not([disabled])'); if (x) x.focus(); }, 300);
+    setTimeout(() => { const x = island.view === 'prompt' && !R.input.disabled ? R.input : R.content.querySelector('.blue-v.on :is(button, input, textarea):not([disabled])'); if (x) x.focus(); }, 300);
   });
   /* Échap replie l'île ouverte et cache la repliée ; une fenêtre de l'hôte
      ouverte par-dessus (C.modale, un sélecteur CSS) garde la main */

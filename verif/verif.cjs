@@ -510,6 +510,47 @@ const chk = (c, lb, d) => { if (c) { ok++; console.log('  ✔ ' + lb); } else { 
       await da.context().close();
     }
 
+    console.log('═══ LA POLICE, LES ÉTATS DE L\'ÎLE ET LE REPLI (27/11/2026)');
+    {
+      /* le propriétaire, 27/11/2026 : « revoir la taille de police, les états de l'île et l'auto rétraction », puis ses choix :
+         le texte de la discussion plus petit (la réponse en 14 px, la question en 13,5 px) ; un clic sur la languette ou la
+         bande ouvre la discussion elle-même, le champ prêt ; l'île ouverte ne se replie plus d'elle-même (aucune minuterie,
+         ni quand le curseur part, ni après une réponse) ; un fichier traîné qui repart sans être déposé rend l'île repliée */
+      const et = await (await browser.newContext({ viewport: { width: 1440, height: 900 } })).newPage();
+      et.on('pageerror', e => errs.push(String(e.message).slice(0, 200))); et.setDefaultTimeout(8000);
+      await et.addInitScript(() => sessionStorage.setItem('atelier.blue.coucou', '1'));
+      await et.goto(BASE + 'demo/', { waitUntil: 'load' }); await et.waitForTimeout(800);
+      /* replié en miniature, puis un clic sur l'île */
+      await et.evaluate(() => { window.blue.fermer(); });
+      await et.waitForFunction(() => window.blue.etats.state === 'petit', null, { polling: 100, timeout: 4000 }).catch(() => {});
+      await et.evaluate(() => { const i = document.getElementById('blueIle'), r = i.getBoundingClientRect(); i.dispatchEvent(new MouseEvent('mousedown', { bubbles: true, clientX: r.left + r.width / 2, clientY: r.top + 10 })); });
+      await et.waitForTimeout(600);
+      const clic = await et.evaluate(() => ({ etat: window.blue.etats.state, vue: window.blue.ile.view, champ: document.activeElement && document.activeElement.id }));
+      /* le curseur part, puis une réponse : aucune minuterie ne replie l'île */
+      await et.evaluate(() => window.blue.etats.mouseLeft());
+      const apresDepart = await et.evaluate(() => ({ due: window.blue.etats.due, etat: window.blue.etats.state }));
+      await et.fill('#blueQ', 'Quelle est la valeur totale ?'); await et.press('#blueQ', 'Enter');
+      await et.waitForFunction(() => document.querySelectorAll('#blueIle .blue-rep').length > 0 && !document.getElementById('blueQ').disabled, null, { polling: 100, timeout: 8000 }).catch(() => {});
+      await et.waitForTimeout(400);
+      await et.evaluate(() => window.blue.etats.mouseLeft());
+      const apresReponse = await et.evaluate(() => ({ due: window.blue.etats.due, etat: window.blue.etats.state }));
+      const tailles = await et.evaluate(() => { const r = document.querySelector('#blueIle .blue-rep .blue-txt'), b = document.querySelector('#blueIle .blue-bulle'); return { reponse: r ? getComputedStyle(r).fontSize : '', question: b ? getComputedStyle(b).fontSize : '' }; });
+      /* un fichier traîné ouvre l'île ; reparti sans être déposé, elle redevient repliée */
+      await et.evaluate(() => window.blue.fermer());
+      await et.waitForFunction(() => window.blue.etats.state !== 'home', null, { polling: 100, timeout: 4000 }).catch(() => {});
+      const traine = await et.evaluate(async () => {
+        const dt = new DataTransfer(); dt.items.add(new File(['a;b'], 'essai.csv', { type: 'text/csv' }));
+        document.body.dispatchEvent(new DragEvent('dragenter', { bubbles: true, dataTransfer: dt }));
+        await new Promise(r => setTimeout(r, 300)); const pendant = window.blue.ile.view + '/' + window.blue.etats.state;
+        document.body.dispatchEvent(new DragEvent('dragleave', { bubbles: true, dataTransfer: dt }));
+        await new Promise(r => setTimeout(r, 300)); return { pendant, apres: window.blue.etats.state };
+      });
+      chk(clic.etat === 'home' && clic.vue === 'prompt' && clic.champ === 'blueQ' && apresDepart.due === 0 && apresDepart.etat === 'home' && apresReponse.due === 0 && apresReponse.etat === 'home'
+        && tailles.reponse === '14px' && tailles.question === '13.5px' && traine.pendant === 'upload/home' && traine.apres !== 'home',
+        'un clic sur l\'île repliée ouvre la discussion, le champ prêt ; ouverte, elle ne se replie plus d\'elle-même (ni quand le curseur part, ni après une réponse) ; la réponse en 14 px, la question en 13,5 px ; un fichier traîné qui repart rend l\'île repliée', { clic, apresDepart, apresReponse, tailles, traine });
+      await et.context().close();
+    }
+
     console.log('═══ LES VUES (COMME LES ARTEFACTS DE CLAUDE)');
     {
       /* le propriétaire, 18/11/2026 : « ajoute la fonctionnalité d'artefact pour créer des vues comme Claude ». Le modèle

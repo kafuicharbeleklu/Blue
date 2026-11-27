@@ -3250,6 +3250,9 @@
     if (dedans !== surBlue) { surBlue = dedans; B.traverser(!dedans); }
   });
   B.sur('raccourci', () => blue.ouvrir());
+  /* la personne a cliqué dans une autre application : l'île ouverte se replie (comme une fenêtre qui passe derrière), sauf
+     épinglée ; elle ne se replie jamais d'elle-même (le propriétaire, 27/11/2026) */
+  B.sur('replier', () => { if (!blue.etats.pinned && blue.ile.mode === 'expanded') blue.fermer(); });
   B.sur('nouvelle', () => blue.nouvelle());
   /* ---- ce que les rappels et l'agenda viennent dire ----
      Un signal (D7) : son carillon si la personne a activé les sons, il attend qu'elle ait fini de taper, et le texte,

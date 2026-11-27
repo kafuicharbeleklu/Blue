@@ -3,7 +3,7 @@
    processus principal (main.cjs) vérifie chaque demande de son côté. */
 const { contextBridge, ipcRenderer, webUtils } = require('electron');
 const appel = (canal, ...a) => ipcRenderer.invoke(canal, ...a);
-const CANAUX = ['curseur', 'raccourci', 'rappel', 'rappel:montrer', 'nouvelle', 'pilote', 'microsoft'];
+const CANAUX = ['curseur', 'raccourci', 'replier', 'rappel', 'rappel:montrer', 'nouvelle', 'pilote', 'microsoft'];
 
 contextBridge.exposeInMainWorld('bureau', {
   config: () => appel('config'),

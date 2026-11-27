@@ -396,3 +396,11 @@ Une proposition en dix écrans sur un canevas de design (« Blue, la refonte pre
 - [x] Sous Windows, Blue a son bouton dans la barre des tâches pendant qu'il tourne : un clic droit l'épingle, un clic ouvre Blue (jamais pendant une tâche de pilotage) ; un second clic ne le fait plus disparaître.
 - [x] Connu : aucun installateur ne peut épingler une application à la barre des tâches de Windows (réservé à la personne) ; l'installateur crée les raccourcis du Bureau et du menu Démarrer.
 - [ ] À essayer par le propriétaire sur Windows : le bouton, l'épinglage, un clic quand Blue est replié ou ouvert (vérifié ici en simulant le clic, sans vraie barre des tâches).
+
+### La police, les états de l'île et le repli (27/11/2026, « je pense que tu devrais revoir la taille de police, les états de l'île et l'auto rétraction » ; bureau 0.1.22)
+
+- [x] Le texte de la discussion plus petit : la réponse en 14 px, la question en 13,5 px, les titres d'une réponse 18, 16 et 15 px.
+- [x] Un clic sur la languette ou la bande ouvre la discussion elle-même, le champ prêt (l'accueil ne s'ouvre plus par un clic).
+- [x] L'île ouverte ne se replie plus d'elle-même : « × », Échap, ou, sur le bureau, un clic dans une autre application (sauf épinglée, ni pendant une tâche) ; un fichier traîné qui repart sans être déposé la rend comme elle était.
+- [ ] À essayer par le propriétaire sur son poste : la taille du texte, le clic qui ouvre, le repli quand il clique dans une autre application.
+- [ ] À décider : garder l'accueil (`accueil()` et ses pastilles) quelque part, ou le retirer.

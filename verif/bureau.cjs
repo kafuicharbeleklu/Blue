@@ -1310,6 +1310,22 @@ while True:
     await page.evaluate(() => window.blue.fermer()); await attendre(600);
     chk(modeAvant !== 'expanded' && parBarre === 'expanded' && surLui === false && parLui !== 'expanded',
       'son bouton dans la barre des tâches : un clic dessus (la fenêtre prend le focus, le curseur ailleurs) ouvre Blue ; un clic sur Blue lui-même ne l\'ouvre pas en plus', { modeAvant, parBarre, surLui, parLui });
+    /* la personne clique dans une autre application (le propriétaire, 27/11/2026 : l'île ne se replie plus d'elle-même ; elle
+       se replie quand on clique ailleurs, comme une fenêtre qui passe derrière) : la fenêtre perd le focus, l'île ouverte se
+       replie ; épinglée, elle reste. La perte du focus est émise sur la fenêtre, le repli ne répondant en essai que le temps
+       de cette partie (blueEtat.repliEssai) */
+    const perteFocus = () => app.evaluate(({ BrowserWindow }) => { const w = BrowserWindow.getAllWindows().find(x => /page\.html/.test(x.webContents.getURL())); w.emit('blur'); return true; });
+    await app.evaluate(() => { global.blueEtat.repliEssai = true; });
+    await page.evaluate(() => { window.blue.etats.pinned = false; window.blue.ouvrir(); });
+    await page.waitForFunction(() => window.blue.ile.mode === 'expanded', null, { polling: 100, timeout: 4000 }).catch(() => {});
+    await perteFocus(); await page.waitForFunction(() => window.blue.ile.mode !== 'expanded', null, { polling: 100, timeout: 4000 }).catch(() => {});
+    const apresClicAilleurs = await page.evaluate(() => window.blue.ile.mode);
+    await page.evaluate(() => { window.blue.etats.pinned = true; window.blue.ouvrir(); }); await attendre(600);
+    await perteFocus(); await attendre(800);
+    const epinglee = await page.evaluate(() => window.blue.ile.mode);
+    await app.evaluate(() => { global.blueEtat.repliEssai = false; });
+    await page.evaluate(() => { window.blue.etats.pinned = false; window.blue.fermer(); }); await attendre(600);
+    chk(apresClicAilleurs !== 'expanded' && epinglee === 'expanded', 'un clic dans une autre application (la fenêtre perd le focus) replie l\'île ouverte ; épinglée, elle reste ouverte', { apresClicAilleurs, epinglee });
 
     console.log('═══ LES FICHIERS, APRÈS LEUR CARTE');
     await page.evaluate(() => { window.blue.etats.pinned = true; window.blue.ouvrir(); }); await attendre(600);
