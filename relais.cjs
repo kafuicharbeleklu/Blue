@@ -28,6 +28,14 @@
    répondent en 2 à 30 s). La clé (« nvapi-… ») est celle de l'IA : BLUE_IA_CLE, sinon ~/.blue/ia.cle. Un modèle qui
    réfléchit et ne rend aucun texte laisse la place au suivant.
 
+   Gemini de Google (BLUE_IA_SERVICE=gemini, ou regler({ service: 'gemini' }) ; le propriétaire, 29/11/2026, avec une clé
+   de Google) : le même format, à l'adresse compatible OpenAI de l'API Gemini
+   (https://generativelanguage.googleapis.com/v1beta/openai/chat/completions), ses modèles par défaut (GEMINI.modeles :
+   les alias « -latest », qui suivent les dernières versions de Google) et une attente de 60 s. La clé est celle de l'IA
+   (BLUE_IA_CLE, sinon ~/.blue/ia.cle) ; posée seule, une clé de Google (« AQ.… », ou l'ancienne forme « AIza… ») suffit.
+   Ni « response_format » (Blue lit le JSON de la réponse lui-même), mais une réflexion courte (reasoning_effort « low »).
+   Un modèle introuvable (404), comme un modèle en panne, laisse la place au suivant.
+
    relais(texte, fini, abandon) : `texte` est le corps JSON reçu de la page
    ({ messages, json, modele }), ou null s'il dépassait 48 Ko ; `fini(code, objet)`
    rend la réponse ; `abandon(stop)` donne de quoi interrompre l'appel quand
@@ -50,12 +58,17 @@ const liste = v => (Array.isArray(v) ? v : String(v || '').split(',')).map(x => 
 const DEFAUT = 'https://api.mistral.ai/v1/chat/completions', MODELES_DEFAUT = ['mistral-small-latest', 'ministral-14b-latest', 'ministral-8b-latest'];
 /* le catalogue d'NVIDIA : son adresse, ses modèles par défaut, son attente (en millisecondes) */
 const NVIDIA = { url: 'https://integrate.api.nvidia.com/v1/chat/completions', modeles: ['nvidia/nemotron-3.5-super-vl-120b-a12b', 'mistralai/mistral-large-4-1t-a52b', 'google/gemma-4-31b-it'], delai: 60000 };
+/* Gemini de Google : son adresse compatible OpenAI, ses modèles par défaut, son attente ; une clé de Google se reconnaît
+   à sa forme (« AQ.… », ou l'ancienne « AIza… ») */
+const GEMINI = { url: 'https://generativelanguage.googleapis.com/v1beta/openai/chat/completions', modeles: ['gemini-flash-latest', 'gemini-pro-latest', 'gemini-flash-lite-latest'], delai: 60000 };
+const cleGoogle = c => /^(AQ\.|AIza)[\w.-]{20,}$/.test(String(c || ''));
+const hoteGoogle = h => /(^|\.)generativelanguage\.googleapis\.com$/.test(h);
 /* l'attente d'une réponse, en millisecondes : 30 s par défaut, 60 s pour NVIDIA ; `delai` (en secondes, de 10 à 180)
    la règle */
 const DELAI_DEFAUT = 30000;
 const delaiDe = (v, d) => { const n = +v; return isFinite(n) && n >= 10 && n <= 180 ? Math.round(n * 1000) : d; };
 const fermes = new Set();
-let SERVICE = null, MODELES = [], LOCAL = false, BEDROCK = null, NOM = '', DELAI = DELAI_DEFAUT;
+let SERVICE = null, MODELES = [], LOCAL = false, BEDROCK = null, NOM = '', DELAI = DELAI_DEFAUT, GOOGLE = false;
 const surLePoste = h => /^(localhost|127\.0\.0\.1|\[::1\])$/.test(h);
 /* le service et ses modèles : https, ou http sur le poste lui-même ; un service du poste n'a pas de modèles par défaut */
 function regler(o) {
@@ -64,14 +77,18 @@ function regler(o) {
   if (service === 'bedrock') return reglerBedrock(o);
   /* une clé d'NVIDIA (« nvapi-… ») posée seule, sans service ni adresse : c'est NVIDIA (le propriétaire, 23/11/2026 : « fais
      simple ») ; une adresse donnée garde son service */
-  const nv = service === 'nvidia' || (!service && !o.url && !process.env.BLUE_IA_URL && /^nvapi-/.test(cleIA()));
-  /* NVIDIA : son adresse sauf celle donnée (une passerelle de l'entreprise, ou les essais) ; jamais BLUE_IA_URL d'un autre service */
-  const url = new URL(o.url || (nv && o.service ? '' : process.env.BLUE_IA_URL) || (nv ? NVIDIA.url : DEFAUT)), local = surLePoste(url.hostname);
+  const seule = !service && !o.url && !process.env.BLUE_IA_URL, nv = service === 'nvidia' || (seule && /^nvapi-/.test(cleIA()));
+  /* une clé de Google posée seule, ou « service »: « gemini » : Gemini (le propriétaire, 29/11/2026) */
+  const ge = !nv && (service === 'gemini' || service === 'google' || (seule && cleGoogle(cleIA())));
+  /* NVIDIA, Gemini : leur adresse sauf celle donnée (une passerelle de l'entreprise, ou les essais) ; jamais BLUE_IA_URL d'un autre service */
+  const url = new URL(o.url || ((nv || ge) && o.service ? '' : process.env.BLUE_IA_URL) || (nv ? NVIDIA.url : ge ? GEMINI.url : DEFAUT)), local = surLePoste(url.hostname);
   if (url.protocol !== 'https:' && !(local && url.protocol === 'http:')) throw new Error('BLUE_IA_URL : https obligatoire hors du poste (' + url.href + ')');
   const m = liste(o.modeles || process.env.BLUE_IA_MODELES);
-  BEDROCK = null; SERVICE = url; LOCAL = local; MODELES = m.length ? m : local ? [] : (nv ? NVIDIA.modeles : MODELES_DEFAUT).slice(); fermes.clear();
-  NOM = nv || /(^|\.)nvidia\.com$/.test(url.hostname) ? 'NVIDIA' : '';
-  DELAI = delaiDe(o.delai != null ? o.delai : process.env.BLUE_IA_DELAI, nv ? NVIDIA.delai : DELAI_DEFAUT);
+  /* un service nommé (NVIDIA, Gemini) garde son catalogue, même derrière une passerelle du poste ; un autre service du poste n'en a pas */
+  BEDROCK = null; SERVICE = url; LOCAL = local; MODELES = m.length ? m : nv ? NVIDIA.modeles.slice() : ge ? GEMINI.modeles.slice() : local ? [] : MODELES_DEFAUT.slice(); fermes.clear();
+  GOOGLE = ge || hoteGoogle(url.hostname);
+  NOM = nv || /(^|\.)nvidia\.com$/.test(url.hostname) ? 'NVIDIA' : GOOGLE ? 'Gemini' : '';
+  DELAI = delaiDe(o.delai != null ? o.delai : process.env.BLUE_IA_DELAI, nv ? NVIDIA.delai : ge ? GEMINI.delai : DELAI_DEFAUT);
   return etat();
 }
 
@@ -94,7 +111,7 @@ function reglerBedrock(o) {
   const profil = String(o.profil || process.env.BLUE_IA_PROFIL || '').trim();
   if (profil && !/^[\w.@+-]{1,64}$/.test(profil)) throw new Error('Bedrock : nom de profil illisible');
   BEDROCK = { region: region, url: url ? url.href.replace(/\/+$/, '') : '', sdk: sdk, effort: EFFORTS.test(effort) ? effort : 'low', profil: profil, client: null, pour: '' };
-  SERVICE = url || new URL('https://bedrock-mantle.' + region + '.api.aws/anthropic'); LOCAL = false; MODELES = m.length ? m : BEDROCK_DEFAUT.slice(); fermes.clear();
+  SERVICE = url || new URL('https://bedrock-mantle.' + region + '.api.aws/anthropic'); LOCAL = false; MODELES = m.length ? m : BEDROCK_DEFAUT.slice(); fermes.clear(); GOOGLE = false;
   NOM = 'Amazon Bedrock'; DELAI = delaiDe(o.delai != null ? o.delai : process.env.BLUE_IA_DELAI, DELAI_DEFAUT);
   return etat();
 }
@@ -135,12 +152,16 @@ const NOMS_MODELES = {
   'nvidia/nemotron-3.5-super-vl-120b-a12b': ['Nemotron 3.5 Super', 'NVIDIA · lit aussi les images'],
   'mistralai/mistral-large-4-1t-a52b': ['Mistral Large 4', 'Mistral AI'],
   'google/gemma-4-31b-it': ['Gemma 4', 'Google'],
-  'mistral-small-latest': ['Mistral Small', 'Mistral AI'], 'ministral-14b-latest': ['Ministral 14B', 'Mistral AI'], 'ministral-8b-latest': ['Ministral 8B', 'Mistral AI']
+  'mistral-small-latest': ['Mistral Small', 'Mistral AI'], 'ministral-14b-latest': ['Ministral 14B', 'Mistral AI'], 'ministral-8b-latest': ['Ministral 8B', 'Mistral AI'],
+  'gemini-flash-latest': ['Gemini Flash', 'Google · la dernière version'], 'gemini-pro-latest': ['Gemini Pro', 'Google · la dernière version'], 'gemini-flash-lite-latest': ['Gemini Flash-Lite', 'Google · la dernière version, plus légère']
 };
 function nomModele(id) {
   if (NOMS_MODELES[id]) return { id: id, nom: NOMS_MODELES[id][0], description: NOMS_MODELES[id][1] };
   const c = /^(?:anthropic\.)?claude-(opus|sonnet|haiku|fable)-(\d+)(?:-(\d+))?$/.exec(id);
   if (c) return { id: id, nom: 'Claude ' + c[1][0].toUpperCase() + c[1].slice(1) + ' ' + c[2] + (c[3] ? '.' + c[3] : ''), description: 'Anthropic' };
+  /* « gemini-2.5-flash », « gemini-3-pro-preview » : Gemini 2.5 Flash, Gemini 3 Pro */
+  const g = /^gemini-(\d+(?:\.\d+)?)-(pro|flash-lite|flash)\b/.exec(id);
+  if (g) return { id: id, nom: 'Gemini ' + g[1] + ' ' + (g[2] === 'pro' ? 'Pro' : g[2] === 'flash' ? 'Flash' : 'Flash-Lite'), description: 'Google' };
   return { id: id, nom: id.replace(/^.*\//, '').slice(0, 60) || id, description: '' };
 }
 const etat = () => Object.assign({ service: SERVICE.host, local: LOCAL, modeles: MODELES.slice(), choix: MODELES.map(nomModele), pret: pret(), delai: DELAI }, NOM ? { nom: NOM } : {}, BEDROCK ? { bedrock: true, region: BEDROCK.region, module: !!BEDROCK.sdk } : {});
@@ -166,7 +187,9 @@ function relais(texte, fini, abandon, op) {
   const essayer = i => {
     if (rendu) return;
     const modele = essais[i], demande = { model: modele, temperature: 0.1, max_tokens: long ? 8000 : 3000, messages: msgs };
-    if (d.json) demande.response_format = { type: 'json_object' };
+    /* Gemini : une réflexion courte ; son JSON se lit dans la réponse (Blue l'extrait), sans response_format */
+    if (GOOGLE) demande.reasoning_effort = 'low';
+    else if (d.json) demande.response_format = { type: 'json_object' };
     const corps = JSON.stringify(demande), suivant = (c, o) => i + 1 < essais.length ? essayer(i + 1) : rendre(c, o);
     /* la clé ne part que si elle existe : un service du poste n'en demande pas */
     const entetes = { 'Content-Type': 'application/json', 'Content-Length': Buffer.byteLength(corps) }; if (cle) entetes.Authorization = 'Bearer ' + cle;
@@ -180,6 +203,8 @@ function relais(texte, fini, abandon, op) {
         if (s === 401 || s === 403) return rendre(401, { erreur: 'clé refusée' });
         if (s === 429) { if (String(rp.headers['x-ratelimit-limit-req-minute']) === '0') fermes.add(modele); return suivant(429, { erreur: 'quota atteint' }); }
         if (s >= 500) return suivant(502, { erreur: 'service en panne (' + s + ')' });
+        /* un modèle que le service ne connaît pas (retiré, ou mal écrit) laisse la place au suivant */
+        if (s === 404) return suivant(502, { erreur: 'modèle introuvable' });
         rendre(502, { erreur: 'réponse illisible (' + s + ')' });
       });
     });
@@ -227,4 +252,4 @@ function versBedrock(msgs, essais, rendre, poser, rendu, long) {
   essayer(0);
 }
 
-module.exports = { relais, cleIA, pret, etat, regler, jetonBedrock, modeleBedrock, identiteAWS, NVIDIA, nomModele };
+module.exports = { relais, cleIA, pret, etat, regler, jetonBedrock, modeleBedrock, identiteAWS, NVIDIA, GEMINI, cleGoogle, nomModele };

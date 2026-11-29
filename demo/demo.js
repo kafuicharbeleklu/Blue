@@ -219,6 +219,8 @@
     ia: Blue.relais('/__blue/ia', '/__blue/etat'),
     /* l'IA d'abord (demo/?dabord) : chaque question part d'abord vers l'IA, masquée, puis passe par les outils */
     iaDabord: /[?&]dabord\b/.test(location.search),
+    /* la bulle flottante (29/11/2026) : demo/?flottant la montre ; Blue se tire vers le bas depuis l'île du haut, ou se pose par le bouton de l'en-tête */
+    flottant: /[?&]flottant\b/.test(location.search),
     aller: url => { location.hash = url; },
     annonce: m => SPA ? montrerAnnonce(m) : sessionStorage.setItem('atelier.annonce', m),
     rafraichir: SPA ? dessiner : undefined,

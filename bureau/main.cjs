@@ -62,7 +62,7 @@ const path = require('path');
 const fs = require('fs');
 const os = require('os');
 const { execFile, spawn } = require('child_process');
-const { relais, pret, regler: reglerIA, jetonBedrock, modeleBedrock, identiteAWS, cleIA, etat: etatIA, NVIDIA } = require('../relais.cjs');
+const { relais, pret, regler: reglerIA, jetonBedrock, modeleBedrock, identiteAWS, cleIA, cleGoogle, etat: etatIA, NVIDIA, GEMINI } = require('../relais.cjs');
 const agenda = require('./agenda.cjs');
 const reunion = require('./reunion.js');
 const office = require('./office.cjs');
@@ -188,10 +188,22 @@ const barreActive = () => ESSAI ? !!etat.barreEssai : process.platform === 'win3
    DIALOGUE : une fenêtre du système est ouverte pour Blue (le choix d'un dossier) */
 const repliActif = () => ESSAI ? !!etat.repliEssai : true;
 let DIALOGUE = false;
-function creer() {
+/* La bulle flottante (le propriétaire, 29/11/2026, après l'aperçu : « c'est top, go ») : posé ailleurs qu'en haut, Blue
+   dessine sa bulle et son panneau où la personne l'a mis ; sa fenêtre couvre alors l'écran de travail (le principal),
+   toujours transparente, et les clics la traversent sauf sur lui (comme en haut). En haut, elle reprend ses 720 × 490 au
+   milieu du bord. Le mode se garde dans les données de Blue (fenetre.json), pour que la fenêtre s'ouvre déjà à la bonne
+   taille ; la place de la bulle, la page la garde. « bulle »: false dans blue.json retire la bulle. */
+const F_FENETRE = () => path.join(DONNEES(), 'fenetre.json');
+let MODE_FENETRE = null;
+const modeFenetre = () => { if (MODE_FENETRE) return MODE_FENETRE; try { MODE_FENETRE = config().bulle !== false && JSON.parse(fs.readFileSync(F_FENETRE(), 'utf8')).mode === 'bulle' ? 'bulle' : 'haut'; } catch (e) { MODE_FENETRE = 'haut'; } return MODE_FENETRE; };
+function bornesFenetre(mode) {
   const wa = screen.getPrimaryDisplay().workArea;
+  return mode === 'bulle' ? { x: wa.x, y: wa.y, width: wa.width, height: wa.height } : { x: Math.round(wa.x + (wa.width - LARGEUR) / 2), y: wa.y, width: LARGEUR, height: HAUTEUR };
+}
+function creer() {
+  const b0 = bornesFenetre(modeFenetre());
   win = new BrowserWindow({
-    width: LARGEUR, height: HAUTEUR, x: Math.round(wa.x + (wa.width - LARGEUR) / 2), y: wa.y,
+    width: b0.width, height: b0.height, x: b0.x, y: b0.y,
     frame: false, transparent: true, backgroundColor: '#00000000', hasShadow: false, resizable: false, movable: false,
     /* un bouton dans la barre des tâches sous Windows (barreActive, plus bas) */
     minimizable: false, maximizable: false, fullscreenable: false, skipTaskbar: process.platform !== 'win32', alwaysOnTop: true, show: false,
@@ -330,13 +342,13 @@ const dit = v => typeof v === 'string' ? v.trim().toLowerCase() : '';
 function iaReglee() {
   /* une clé d'NVIDIA posée seule (« nvapi-… » dans ~/.blue/ia.cle) suffit : le relais la reconnaît ; posée ou retirée
      pendant que Blue tourne, elle se relit ici */
-  const o = config().ia || null, b = reglageBedrock(), cle = JSON.stringify([o, b, /^nvapi-/.test(cleIA())]);
+  const o = config().ia || null, b = reglageBedrock(), cle = JSON.stringify([o, b, /^nvapi-/.test(cleIA()), cleGoogle(cleIA())]);
   if (cle === iaVue) return;
   iaVue = cle;
   const bedrock = o && typeof o === 'object' ? dit(o.service) === 'bedrock' : dit(process.env.BLUE_IA_SERVICE) === 'bedrock';
   try {
     reglerIA(o && typeof o === 'object'
-      ? (bedrock ? { service: 'bedrock', region: o.region || b.region, profil: o.profil || b.profil, modeles: o.modeles, effort: o.effort, url: o.url, sdk: sdkBedrock() } : { service: dit(o.service) === 'nvidia' ? 'nvidia' : '', url: o.url, modeles: o.modeles, delai: o.delai })
+      ? (bedrock ? { service: 'bedrock', region: o.region || b.region, profil: o.profil || b.profil, modeles: o.modeles, effort: o.effort, url: o.url, sdk: sdkBedrock() } : { service: /^(nvidia|gemini|google)$/.test(dit(o.service)) ? dit(o.service) : '', url: o.url, modeles: o.modeles, delai: o.delai })
       : bedrock ? { region: b.region, profil: b.profil, sdk: sdkBedrock() } : null);
   } catch (e) { console.warn('[Blue] blue.json, ia :', e.message); try { reglerIA(null); } catch (x) { console.warn('[Blue] relais :', x.message); } }
 }
@@ -360,10 +372,21 @@ repondre('ia:appeler', (e, messages, json, id, long, modele) => {
 });
 repondre('ia:arreter', (e, id) => { const f = typeof id === 'string' ? APPELS.get(id) : null; if (f) f(); return !!f; });
 
+/* la bulle flottante : la page change de mode (posé ailleurs, ou remis en haut) ; la fenêtre suit, et la page apprend de
+   combien elle a bougé (pour poser la bulle sous le curseur qui la tirait) */
+repondre('fenetre:mode', (e, mode) => {
+  mode = mode === 'bulle' && config().bulle !== false ? 'bulle' : 'haut';
+  const avant = win.getBounds(), b = bornesFenetre(mode);
+  if (avant.x !== b.x || avant.y !== b.y || avant.width !== b.width || avant.height !== b.height) win.setBounds(b);
+  if (MODE_FENETRE !== mode) { MODE_FENETRE = mode; try { fs.mkdirSync(DONNEES(), { recursive: true }); fs.writeFileSync(F_FENETRE(), JSON.stringify({ mode: mode }) + '\n'); } catch (x) { console.warn('[Blue] fenetre.json :', x.message); } refaireMenu(); }
+  etat.fenetre = mode;
+  return { mode: mode, dx: avant.x - b.x, dy: avant.y - b.y, largeur: b.width, hauteur: b.height };
+});
+
 /* ---- ouvrir ---- */
 /* `iaDabord` : avec une IA prête, chaque demande passe d'abord par elle (le propriétaire, 23/11/2026 : « tout doit passer
    par l'IA ») ; « ia » : { « dabord » : false } dans blue.json garde l'ordre d'avant (les règles du poste d'abord) */
-repondre('config', () => { const c = config(); let piloteIA = 'Claude'; try { piloteIA = iaDe(reglagePilote()); } catch (e) { } return { piloteIA: piloteIA, iaDabord: !(c.ia && typeof c.ia === 'object' && c.ia.dabord === false), destinations: c.destinations, applications: c.applications.map(a => ({ nom: a.nom, mots: a.mots })), racines: c.racines.map(r => ({ nom: path.basename(r), chemin: r })), reunions: c.reunions, journee: c.journee, microsoft: !!microsoft.reglage(c.microsoft), bureau: BUREAU() ? c.racines.indexOf(BUREAU()) : -1, plateforme: process.platform,
+repondre('config', () => { const c = config(); let piloteIA = 'Claude'; try { piloteIA = iaDe(reglagePilote()); } catch (e) { } return { piloteIA: piloteIA, bulle: c.bulle !== false, iaDabord: !(c.ia && typeof c.ia === 'object' && c.ia.dabord === false), destinations: c.destinations, applications: c.applications.map(a => ({ nom: a.nom, mots: a.mots })), racines: c.racines.map(r => ({ nom: path.basename(r), chemin: r })), reunions: c.reunions, journee: c.journee, microsoft: !!microsoft.reglage(c.microsoft), bureau: BUREAU() ? c.racines.indexOf(BUREAU()) : -1, plateforme: process.platform,
   /* les connecteurs réglés (des serveurs MCP distants) : leurs noms seulement */
   connecteurs: (() => { try { return reglageMcp().distants.map(s => ({ nom: s.nom, libelle: s.libelle })); } catch (e) { return []; } })() }; });
 /* permettre le dossier Bureau (après la carte de la page) : ce dossier-là, et aucun autre ; les réglages gardent le reste */
@@ -729,24 +752,30 @@ function reglagePilote() {
      la discussion est celle d'NVIDIA, le pilotage et les connecteurs la prennent aussi (le propriétaire, 19/11/2026 :
      « je n'ai pas encore claude ; tout doit fonctionner avec nvidia ») */
   if (!o.service) iaReglee();
-  const nv = dit(o.service) === 'nvidia' || (!o.service && !url && !sur && !clePilote() && etatIA().nom === 'NVIDIA');
-  /* l'adresse : celle du pilotage, sinon celle de l'IA de la discussion quand elle est celle d'NVIDIA (une passerelle,
-     ou les essais), sinon celle d'NVIDIA */
-  const ia = config().ia && typeof config().ia === 'object' ? config().ia : {}, urlIA = dit(ia.service) === 'nvidia' && typeof ia.url === 'string' ? ia.url.trim() : '';
-  if (nv && !url && urlIA) { try { const u = new URL(urlIA); permise = u.protocol === 'https:' || (u.protocol === 'http:' && /^(127\.0\.0\.1|localhost|\[::1\])$/.test(u.hostname)); } catch (e) { permise = false; } }
-  if (nv) return { url: url, permise: permise, bedrock: null, ouvert: { url: url || urlIA || NVIDIA.url, modele: o.modele ? String(o.modele) : NVIDIA_PILOTE, nom: 'NVIDIA', delai: 90000 },
-    modele: o.modele ? String(o.modele) : NVIDIA_PILOTE, effort: 'medium', budget: 0, prix: prixDe(o.prix) };
+  /* de même Gemini de Google (« pilote »: { « service »: « gemini » }, ou l'IA de la discussion quand c'est Gemini ; le
+     propriétaire, 29/11/2026, avec une clé de Google) : la même boucle, son adresse compatible OpenAI, Gemini Flash */
+  const svc = dit(o.service) === 'nvidia' ? 'NVIDIA' : /^(gemini|google)$/.test(dit(o.service)) ? 'Gemini'
+    : !o.service && !url && !sur && !clePilote() && /^(NVIDIA|Gemini)$/.test(etatIA().nom) ? etatIA().nom : '';
+  /* l'adresse : celle du pilotage, sinon celle de l'IA de la discussion quand elle est du même service (une passerelle,
+     ou les essais), sinon celle du service */
+  const ia = config().ia && typeof config().ia === 'object' ? config().ia : {}, urlIA = svc && etatIA().nom === svc && typeof ia.url === 'string' ? ia.url.trim() : '';
+  if (svc && !url && urlIA) { try { const u = new URL(urlIA); permise = u.protocol === 'https:' || (u.protocol === 'http:' && /^(127\.0\.0\.1|localhost|\[::1\])$/.test(u.hostname)); } catch (e) { permise = false; } }
+  const modeleO = o.modele ? String(o.modele) : svc === 'Gemini' ? GEMINI_PILOTE : NVIDIA_PILOTE;
+  if (svc) return { url: url, permise: permise, bedrock: null, ouvert: { url: url || urlIA || (svc === 'Gemini' ? GEMINI.url : NVIDIA.url), modele: modeleO, nom: svc, delai: 90000 },
+    modele: modeleO, effort: 'medium', budget: 0, prix: prixDe(o.prix) };
   return { url: url, permise: permise, bedrock: bedrock, modele: o.modele ? (sur ? modeleBedrock(String(o.modele)) : String(o.modele)) : sur ? 'anthropic.claude-opus-5-5' : 'claude-opus-5-5', effort: /^(low|medium|high|xhigh|max)$/.test(o.effort) ? o.effort : 'medium',
     budget: !sur && typeof o.budget !== 'boolean' && Number.isFinite(budget) && budget > 0 ? budget : 0, prix: prixDe(o.prix) };
 }
 /* le modèle d'NVIDIA qui pilote : il voit les captures et appelle des outils, vite (mesuré le 19/11/2026 : 2 s par tour) */
 const NVIDIA_PILOTE = 'nvidia/nemotron-3.5-super-vl-120b-a12b';
+/* le modèle de Google qui pilote : Gemini Flash, dans sa dernière version (il voit les captures et appelle des outils) */
+const GEMINI_PILOTE = 'gemini-flash-latest';
 /* la clé d'NVIDIA : celle du pilotage si elle est posée, sinon celle de l'IA */
 const cleOuverte = () => clePilote() || cleIA();
 /* de quoi appeler le service : la clé de Claude, ou, sur Bedrock, une région (ou l'adresse d'une passerelle) et une identité AWS */
 const identitePilote = r => r.ouvert ? !!cleOuverte() : r.bedrock ? (!!r.bedrock.region || !!r.bedrock.url) && identiteAWS(r.bedrock.profil) : !!clePilote();
 /* ce qui manque pour appeler le service, dit simplement */
-const sansIdentite = r => r.ouvert ? 'aucune clé pour NVIDIA (~/.blue/ia.cle)' : r.bedrock ? 'aucune identité AWS pour Amazon Bedrock (un jeton dans ~/.blue/bedrock.cle, ou un profil AWS)' : 'aucune clé pour Claude (~/.blue/pilote.cle)';
+const sansIdentite = r => r.ouvert ? 'aucune clé pour ' + r.ouvert.nom + ' (~/.blue/ia.cle)' : r.bedrock ? 'aucune identité AWS pour Amazon Bedrock (un jeton dans ~/.blue/bedrock.cle, ou un profil AWS)' : 'aucune clé pour Claude (~/.blue/pilote.cle)';
 /* ce que la boucle reçoit pour un service au format OpenAI : son adresse, son modèle, la clé (relue à chaque tâche) */
 const ouvertDe = r => r.ouvert ? Object.assign({ cle: cleOuverte() }, r.ouvert) : null;
 /* ---- les serveurs MCP (mcp.cjs) pour le pilotage : « mcp » dans blue.json ["windows", "edge"] ----
@@ -889,9 +918,9 @@ function repris(p) {
 }
 function arreterTache(pourquoi) { if (!tache || tache.ctrl.signal.aborted) return; tache.pourquoi = pourquoi; etat.pilote.arrets.push(pourquoi); tache.ctrl.abort(); }
 function echap() { if (tache && Date.now() > tache.echapLibre) arreterTache('echap'); }
-const serviceDe = r => r.ouvert ? 'NVIDIA, ' + String(r.ouvert.modele).split('/').pop() : r.bedrock ? 'Amazon Bedrock' + (r.bedrock.region ? ', ' + r.bedrock.region : '') : r.url ? new URL(r.url).host : 'Claude (Anthropic)';
-/* qui reçoit la tâche : Claude, ou l'IA d'NVIDIA (la page le dit sur ses cartes) */
-const iaDe = r => r.ouvert ? 'NVIDIA' : 'Claude';
+const serviceDe = r => r.ouvert ? r.ouvert.nom + ', ' + String(r.ouvert.modele).split('/').pop() : r.bedrock ? 'Amazon Bedrock' + (r.bedrock.region ? ', ' + r.bedrock.region : '') : r.url ? new URL(r.url).host : 'Claude (Anthropic)';
+/* qui reçoit la tâche : Claude, ou l'IA d'NVIDIA ou de Google (la page le dit sur ses cartes) */
+const iaDe = r => r.ouvert ? r.ouvert.nom : 'Claude';
 repondre('pilote:etat', () => { const r = reglagePilote(), cle = identitePilote(r); return { pret: cle && r.permise, cle: cle, permise: r.permise, modele: r.modele, bedrock: !!r.bedrock, region: r.bedrock ? r.bedrock.region : '',
   service: serviceDe(r), ia: iaDe(r), occupe: !!tache,
   mcp: (() => { try { return reglageMcp().serveurs.map(s => s.libelle); } catch (e) { return []; } })() }; });
@@ -1795,6 +1824,8 @@ function icone() {
   const menu = () => Menu.buildFromTemplate([
     { label: 'Ouvrir Blue', click: () => montrer() },
     { label: 'Nouvelle discussion', click: () => { montrer(); if (win) win.webContents.send('nouvelle'); } },
+    /* la bulle flottante : le poser sur l'écran, ou le remettre en haut */
+    ...(config().bulle !== false ? [{ label: modeFenetre() === 'bulle' ? 'Remettre Blue en haut' : 'Poser Blue sur l\'écran', click: () => { if (win) { win.showInactive(); win.webContents.send('flottant'); } } }] : []),
     { type: 'separator' },
     { label: 'Lancer au démarrage', type: 'checkbox', checked: !!config().demarrage, click: m => { demarrage(m.checked); tray.setContextMenu(menu()); } },
     { label: 'Réglages…', click: () => { config(); shell.openPath(F_CONFIG()); } },

@@ -642,6 +642,74 @@ const chk = (c, lb, d) => { if (c) { ok++; console.log('  ✔ ' + lb); } else { 
       await mo.context().close();
     }
 
+    console.log('═══ LA BULLE FLOTTANTE (29/11/2026)');
+    {
+      /* le propriétaire, 29/11/2026, après l'aperçu : « c'est top, go ». Avec `flottant` (demo/?flottant), Blue se pose où
+         l'on veut : il reste à sa place, l'île n'est plus que le panneau qui s'ouvre à côté de lui (du côté où il tient) ; on
+         le glisse, il garde sa place après un rechargement, les flèches le déplacent ; glissé en haut au milieu, il revient
+         dans l'île ; tiré vers le bas depuis l'île, il redevient une bulle ; le bouton de l'en-tête le remet en haut. Sans
+         `flottant`, rien de tout cela */
+      const bu = await (await browser.newContext({ viewport: { width: 1440, height: 900 } })).newPage();
+      bu.on('pageerror', e => errs.push(String(e.message).slice(0, 200))); bu.setDefaultTimeout(8000);
+      await bu.addInitScript(() => sessionStorage.setItem('atelier.blue.coucou', '1'));
+      const etatBu = () => bu.evaluate(() => {
+        const i = document.getElementById('blueIle'), r = i.getBoundingClientRect(), p = document.querySelector('#blueIle [data-r="pose"]'), rp = p && !p.hidden ? p.getBoundingClientRect() : null, ile = window.blue.ile;
+        return { flot: typeof window.blue.flottant === 'function' ? window.blue.flottant() : 'absent', flottant: i.classList.contains('flottant'), mode: ile.mode, vue: ile.view, ile: [Math.round(r.left), Math.round(r.top), Math.round(r.width), Math.round(r.height)],
+          pose: rp ? [Math.round(rp.left + rp.width / 2), Math.round(rp.top + rp.height / 2)] : null, blue: [Math.round(r.left + ile.bx.value), Math.round(r.top + ile.by.value)], garde: localStorage.getItem('atelier.blue.flottant') };
+      });
+      /* les ressorts de l'île posés sur leur cible avant de mesurer (WebKit en CI a peu d'images) */
+      const poserBu = async () => { await bu.evaluate(() => { const i = window.blue.ile; [i.w, i.h, i.r, i.bs].forEach(s => s.set(s.target)); }); await bu.waitForTimeout(200); };
+      const glisserBu = async (de, a, n) => { await bu.mouse.move(de[0], de[1]); await bu.mouse.down(); for (let k = 1; k <= (n || 10); k++) await bu.mouse.move(de[0] + (a[0] - de[0]) * k / (n || 10), de[1] + (a[1] - de[1]) * k / (n || 10)); await bu.mouse.up(); await bu.waitForTimeout(400); await poserBu(); };
+      await bu.goto(BASE + 'demo/?flottant', { waitUntil: 'load' }); await bu.waitForTimeout(800);
+      const pose0 = await bu.evaluate(async () => typeof window.blue.flotter === 'function' ? await window.blue.flotter({ x: 300, y: 400 }) : 'absent'); await bu.waitForTimeout(300); await poserBu();
+      const b1 = await etatBu();
+      await bu.mouse.click(300, 400); await bu.waitForTimeout(500); await poserBu();
+      const b2 = await etatBu();
+      await bu.keyboard.press('Escape'); await bu.waitForTimeout(400); await poserBu();
+      const b3 = await etatBu();
+      await glisserBu([300, 400], [1250, 650]);
+      const b4 = await etatBu();
+      await bu.mouse.click(1250, 650); await bu.waitForTimeout(500); await poserBu();
+      const b5 = await etatBu();
+      await bu.keyboard.press('Escape'); await bu.waitForTimeout(300);
+      await bu.reload({ waitUntil: 'load' }); await bu.waitForTimeout(900); await poserBu();
+      const b6 = await etatBu();
+      await bu.evaluate(() => { const p = document.querySelector('#blueIle [data-r="pose"]'); if (p) p.focus(); }); await bu.keyboard.press('ArrowLeft'); await bu.waitForTimeout(200);
+      const b7 = await etatBu();
+      const p7 = b7.pose || [1234, 650];
+      /* la place de l'île en haut : au milieu de la zone de travail (la démo a un menu à gauche, `--blue-decalage`) */
+      const haut = await bu.evaluate(() => { const w = document.querySelector('.blue-wake').getBoundingClientRect(); return Math.round(w.left + w.width / 2); });
+      await glisserBu(p7, [haut, 30], 12);
+      const b8 = await etatBu();
+      /* tiré vers le bas depuis l'île du haut */
+      await bu.mouse.move(720, 4); await bu.waitForTimeout(600); await poserBu();
+      const c8 = await bu.evaluate(() => { const r = document.getElementById('blueIle').getBoundingClientRect(); return [Math.round(r.left + r.width / 2), Math.round(r.top + r.height / 2)]; });
+      await glisserBu(c8, [c8[0] - 200, c8[1] + 300]);
+      const b9 = await etatBu();
+      /* le bouton de l'en-tête le remet en haut */
+      if (b9.pose) { await bu.mouse.click(b9.pose[0], b9.pose[1]); await bu.waitForTimeout(500); }
+      const ancre = await bu.evaluate(() => { const a = document.querySelector('#blueIle [data-r="ancre"]'); return a ? { visible: !a.hidden, label: a.getAttribute('aria-label') } : null; });
+      await bu.evaluate(() => { const a = document.querySelector('#blueIle [data-r="ancre"]'); if (a) a.click(); }); await bu.waitForTimeout(500);
+      const b10 = await etatBu();
+      /* sans `flottant` : ni bulle, ni bouton, et flotter() ne fait rien */
+      await bu.goto(BASE + 'demo/', { waitUntil: 'load' }); await bu.waitForTimeout(600);
+      const sans = await bu.evaluate(async () => ({ pose: !!document.querySelector('#blueIle [data-r="pose"]'), ancre: !!document.querySelector('#blueIle [data-r="ancre"]'), flotter: typeof window.blue.flotter === 'function' ? await window.blue.flotter({ x: 300, y: 300 }) : 'absent', flottant: document.getElementById('blueIle').classList.contains('flottant') }));
+      const pres = (a, b, t) => !!a && !!b && Math.abs(a[0] - b[0]) <= (t || 2) && Math.abs(a[1] - b[1]) <= (t || 2);
+      chk(pose0 === true && b1.flottant && pres(b1.pose, [300, 400]) && pres(b1.blue, [300, 400]) && b1.ile[2] === 0 && b1.ile[3] === 0 && b1.garde === '{"x":300,"y":400}'
+        && b2.mode === 'expanded' && b2.vue === 'prompt' && b2.ile.join() === '356,356,600,390' && pres(b2.blue, [300, 400]) && pres(b2.pose, [300, 400])
+        && b3.mode !== 'expanded' && b3.flottant && pres(b3.blue, [300, 400]),
+        'posé sur la page, Blue reste à sa place ; un clic ouvre la discussion dans le panneau à côté de lui (à droite, depuis son haut), Échap le referme et Blue ne bouge pas', { pose0, b1, b2, b3 });
+      chk(pres(b4.pose, [1250, 650]) && b4.garde === '{"x":1250,"y":650}' && b5.mode === 'expanded' && b5.ile[0] + b5.ile[2] === 1250 - 56 && b5.ile[1] + b5.ile[3] === 650 + 44 && pres(b5.blue, [1250, 650])
+        && b6.flottant && pres(b6.pose, [1250, 650]) && pres(b7.pose, [1234, 650]),
+        'on le glisse : il garde sa place, aussi après un rechargement ; près du bord droit et du bas, le panneau s\'ouvre à sa gauche et monte ; les flèches le déplacent', { b4, b5, b6, b7 });
+      chk(!b8.flottant && b8.garde === null && b8.mode === 'compact' && b8.ile[1] === 0 && Math.abs(b8.ile[0] + b8.ile[2] / 2 - c8[0]) <= 2
+        && b9.flottant && pres(b9.pose, [c8[0] - 200, c8[1] + 300], 3)
+        && ancre && ancre.visible && ancre.label === 'Remettre Blue en haut' && !b10.flottant && b10.garde === null
+        && !sans.pose && !sans.ancre && sans.flotter === false && !sans.flottant,
+        'glissé tout en haut au milieu, il revient dans l\'île ; tiré vers le bas depuis l\'île, il redevient une bulle sous le curseur ; le bouton de l\'en-tête le remet en haut ; sans `flottant`, rien de tout cela', { b8, c8, b9, ancre, b10, sans });
+      await bu.context().close();
+    }
+
     console.log('═══ LES VUES (COMME LES ARTEFACTS DE CLAUDE)');
     {
       /* le propriétaire, 18/11/2026 : « ajoute la fonctionnalité d'artefact pour créer des vues comme Claude ». Le modèle
@@ -3988,8 +4056,10 @@ const chk = (c, lb, d) => { if (c) { ok++; console.log('  ✔ ' + lb); } else { 
     const faux = http.createServer((rq, rs) => {
       const b = []; rq.on('data', c => b.push(c));
       rq.on('end', () => {
-        const d = JSON.parse(Buffer.concat(b).toString('utf8')); appels.push({ modele: d.model, cle: rq.headers.authorization, temperature: d.temperature });
+        const d = JSON.parse(Buffer.concat(b).toString('utf8')); appels.push({ modele: d.model, cle: rq.headers.authorization, temperature: d.temperature, effort: d.reasoning_effort, format: d.response_format });
         if (d.model === 'panne') { rs.writeHead(503); return rs.end('{}'); }
+        /* un modèle que le service ne connaît pas (retiré, mal écrit) */
+        if (d.model === 'absent') { rs.writeHead(404, { 'Content-Type': 'application/json' }); return rs.end('{"error":{"message":"model not found"}}'); }
         /* un modèle qui réfléchit sans rien écrire (ceux du catalogue d'NVIDIA le font quand leur réflexion est coupée) */
         if (d.model === 'reflechit') { rs.writeHead(200, { 'Content-Type': 'application/json' }); return rs.end(JSON.stringify({ choices: [{ message: { content: null, reasoning_content: 'Je réfléchis…' } }] })); }
         if (/lent/.test(JSON.stringify(d.messages))) { rs.on('close', () => { if (!rs.writableEnded) coupe = true; }); return setTimeout(() => { if (!rs.destroyed) rs.end(JSON.stringify({ choices: [{ message: { content: 'trop tard' } }] })); }, 4000); }
@@ -4051,6 +4121,28 @@ const chk = (c, lb, d) => { if (c) { ok++; console.log('  ✔ ' + lb); } else { 
         const eS = JSON.parse((await vers(PS, 'GET', '/__blue/etat')).corps || '{}'), eA = JSON.parse((await vers(PA, 'GET', '/__blue/etat')).corps || '{}');
         chk(eS.ia === true && eS.delai === 60000 && eA.ia === true && eA.delai === 30000, 'une clé d\'NVIDIA posée seule suffit : le relais la reconnaît (l\'attente d\'NVIDIA) ; une autre clé garde le service par défaut', { eS, eA });
       } finally { seule.kill(); autre.kill(); }
+      /* Gemini de Google (le propriétaire, 29/11/2026, avec une clé de Google) : une clé de Google posée seule suffit (son
+         adresse compatible OpenAI, ses modèles « -latest », l'attente de 60 s) ; à la demande, un modèle introuvable (404)
+         laisse la place au suivant, la clé part en Bearer, avec une réflexion courte et sans response_format (Blue lit le
+         JSON de la réponse) ; la forme d'une clé de Google se reconnaît, pas une autre */
+      {
+        const R = require('../relais.cjs'), avant = { cle: process.env.BLUE_IA_CLE, url: process.env.BLUE_IA_URL, service: process.env.BLUE_IA_SERVICE, modeles: process.env.BLUE_IA_MODELES };
+        const remettre = () => { for (const [k, v] of [['BLUE_IA_CLE', avant.cle], ['BLUE_IA_URL', avant.url], ['BLUE_IA_SERVICE', avant.service], ['BLUE_IA_MODELES', avant.modeles]]) { if (v === undefined) delete process.env[k]; else process.env[k] = v; } };
+        let eG = {}, rG = {}, aG = [], formes = [];
+        try {
+          Object.assign(process.env, { BLUE_IA_CLE: 'AQ.Ab-fausse-cle-de-google-pour-essai', BLUE_IA_URL: '', BLUE_IA_SERVICE: '', BLUE_IA_MODELES: '' });
+          eG = R.regler({});
+          R.regler({ service: 'gemini', url: 'http://127.0.0.1:' + faux.address().port + '/v1beta/openai/chat/completions', modeles: ['absent', 'gemini-flash-latest'] });
+          const n0 = appels.length;
+          rG = await new Promise(ok => R.relais(JSON.stringify({ messages: [{ role: 'user', content: 'Bonjour' }], json: true }), (c, o) => ok({ code: c, o: o }), () => {}));
+          aG = appels.slice(n0);
+          formes = [R.cleGoogle('AQ.Ab-fausse-cle-de-google-pour-essai'), R.cleGoogle('AIzaSyFausseCleDeGooglePourEssai12'), R.cleGoogle('nvapi-essai'), R.cleGoogle('sk-essai-1234567890abcdefghij')];
+        } finally { remettre(); }
+        chk(eG.nom === 'Gemini' && eG.service === 'generativelanguage.googleapis.com' && eG.modeles.join() === 'gemini-flash-latest,gemini-pro-latest,gemini-flash-lite-latest' && eG.delai === 60000 && (eG.choix || []).map(m => m.nom).join() === 'Gemini Flash,Gemini Pro,Gemini Flash-Lite'
+          && rG.code === 200 && rG.o.modele === 'gemini-flash-latest' && aG.map(a => a.modele).join() === 'absent,gemini-flash-latest' && aG.every(a => a.cle === 'Bearer AQ.Ab-fausse-cle-de-google-pour-essai' && a.effort === 'low' && a.format === undefined)
+          && formes.join() === 'true,true,false,false',
+          'Gemini de Google : une clé de Google posée seule suffit (son adresse, ses modèles, 60 s) ; un modèle introuvable laisse la place au suivant ; la clé part en Bearer, une réflexion courte, sans response_format', { eG, rG, aG, formes });
+      }
     } finally { relais.kill(); faux.close(); }
     console.log('erreurs :', errs);
     chk(!errs.length, 'aucune erreur de script', errs);

@@ -2043,10 +2043,10 @@ while True:
       const jamaisSF = ['Excel', 'Paint', 'Explorateur de fichiers', 'Outlook', 'Firefox', 'LibreOffice', 'Éditeur de texte', 'nouveau fichier texte', 'ajouter une ligne', 'renommer un fichier', 'un ou plusieurs fichiers', 'en voyant l\'écran', 'de la personne', 'J\'ouvre vos applications et vos sites'];
       /* une chose par ligne (le propriétaire, 14/11/2026 : en une phrase de 2 000 caractères, la liste ne se lisait pas) */
       chk(/^Voici ce que je sais faire ici :\n• /.test(sf.texte) && sf.texte.split('\n').filter(l => /^• /.test(l)).length > 20 && titresSF.every(t => sf.texte.includes(t)) && !jamaisSF.some(t => sf.texte.includes(t))
-        && /\nÀ régler sur ce poste :\n(?:• dans votre navigateur \(Chrome, Edge\)[^\n]*\(installez l'extension « Blue pour le navigateur », puis dites « relie mon navigateur »\)\n)• piloter vos applications à votre place avec Claude, une tâche à la fois, après votre accord \(posez la clé d'NVIDIA \(« nvapi-… »\) dans le fichier \.blue\/ia\.cle de votre dossier personnel, ou celle de Claude dans \.blue\/pilote\.cle\)\nChoisissez un exemple/.test(sf.texte)
+        && /\nÀ régler sur ce poste :\n(?:• dans votre navigateur \(Chrome, Edge\)[^\n]*\(installez l'extension « Blue pour le navigateur », puis dites « relie mon navigateur »\)\n)• piloter vos applications à votre place avec Claude, une tâche à la fois, après votre accord \(posez la clé d'NVIDIA \(« nvapi-… »\) ou de Google \(« AQ\.… »\) dans le fichier \.blue\/ia\.cle de votre dossier personnel, ou celle de Claude dans \.blue\/pilote\.cle\)\nChoisissez un exemple/.test(sf.texte)
         && sf.exemples.join(' | ') === 'Chercher dans mes fichiers | Ma journée | Préparer ma prochaine réunion | Planifier une réunion Teams | Un Word depuis un fichier | Envoyer un fichier par courriel'
         && !!sf.route && sf.route.route === 'local' && sf.route.prive === true
-        && /\(posez la clé d'NVIDIA \(« nvapi-… »\) dans le fichier \.blue\/ia\.cle de votre dossier personnel, ou celle de Claude dans \.blue\/pilote\.cle, et l'adresse du service, à la ligne « pilote » des réglages, doit être en https, ou en http sur cet ordinateur\)/.test(sfAdresse.texte)
+        && /\(posez la clé d'NVIDIA \(« nvapi-… »\) ou de Google \(« AQ\.… »\) dans le fichier \.blue\/ia\.cle de votre dossier personnel, ou celle de Claude dans \.blue\/pilote\.cle, et l'adresse du service, à la ligne « pilote » des réglages, doit être en https, ou en http sur cet ordinateur\)/.test(sfAdresse.texte)
         && recus.length === avantSF && claude.requetes.length === claudeSF,
         '« que sais-tu faire ? » sur le bureau : une chose par ligne ; la réponse vient du poste, depuis l\'aide de chaque outil, avec ce qui est permis ici seulement, ses exemples, et le pilotage à régler (sans clé, puis avec une adresse refusée) ; rien ne part', { sf, adresse: sfAdresse.texte, envois: recus.length - avantSF, claude: claude.requetes.length - claudeSF });
     }
@@ -2061,7 +2061,7 @@ while True:
       const envoisIA = recus.length;
       /* sans clé : il dit comment la poser, et rien ne part */
       r = await dire('Prends la main et remplis le formulaire de la fenêtre d\'essai');
-      chk(/^Pour agir dans une application, je dois voir l'écran/.test(r) && /la clé d'NVIDIA \(« nvapi-… »\) dans le fichier \.blue\/ia\.cle/.test(r) && /celle de Claude dans \.blue\/pilote\.cle/.test(r) && !claude.requetes.length, 'sans aucune clé : il dit où poser celle d\'NVIDIA (qui sert aussi à la discussion), ou celle de Claude, et rien ne part', r);
+      chk(/^Pour agir dans une application, je dois voir l'écran/.test(r) && /la clé d'NVIDIA \(« nvapi-… »\) ou de Google \(« AQ\.… »\) dans le fichier \.blue\/ia\.cle/.test(r) && /celle de Claude dans \.blue\/pilote\.cle/.test(r) && !claude.requetes.length, 'sans aucune clé : il dit où poser celle d\'NVIDIA (qui sert aussi à la discussion), ou celle de Claude, et rien ne part', r);
       /* la clé, dans le dossier personnel (jamais dans blue.json ni dans la page) */
       fs.mkdirSync(path.join(tmp, '.blue'), { recursive: true }); fs.writeFileSync(path.join(tmp, '.blue', 'pilote.cle'), 'cle-pilote-secrete\n');
       /* une fenêtre d'essai : un champ et un bouton, qui notent ce qu'ils reçoivent */
@@ -2480,6 +2480,35 @@ while True:
         'sans Claude, l\'IA d\'NVIDIA pilote : la carte la nomme, rien ne part avant « Commencer » ; ses fonctions et la clé du poste en Bearer' + (REEL ? ' ; sa grille de 0 à 1000 ramenée à l\'écran, le clic et la frappe arrivent pour de vrai dans la fenêtre d\'essai' : '') + ' ; la fin dit ce qui est fait et le compte ; la clé n\'est jamais dans la page',
         { etatN, carteN: carteN.slice(0, 260), avantCommencerN, n: fo.requetes.length, cle: (fo.requetes[0] || {}).cle, modele: q0N.model, vuN, entreesN: entreesN.length, finN: finN.slice(0, 200) });
       fo.fermer(); await app.evaluate(() => { if (global.essaiNvidia) global.essaiNvidia.destroy(); });
+      try { fs.unlinkSync(cleI); } catch (e) { } if (avaitP) fs.writeFileSync(cleP, avaitP);
+      reglage();
+    }
+
+    console.log('═══ LE PILOTAGE PAR GEMINI DE GOOGLE (29/11/2026)');
+    {
+      /* une clé de Google dans ~/.blue/ia.cle (le propriétaire, 29/11/2026 : « add this API key », une clé « AQ.… »), sans
+         clé de Claude : Gemini fait la discussion et pilote ; la carte nomme Gemini, rien ne part avant « Commencer », la
+         clé part en Bearer vers son adresse (ici le faux service, comme une passerelle), avec Gemini Flash, et jamais dans
+         la page */
+      const cleP = path.join(tmp, '.blue', 'pilote.cle'), cleI = path.join(tmp, '.blue', 'ia.cle'), avaitP = fs.existsSync(cleP) ? fs.readFileSync(cleP) : null;
+      try { fs.unlinkSync(cleP); } catch (e) { }
+      fs.mkdirSync(path.join(tmp, '.blue'), { recursive: true }); fs.writeFileSync(cleI, 'AQ.Ab-fausse-cle-de-google-secrete\n');
+      const fo = await fauxOuvert(() => [appelO('g1', 'terminer', { resume: 'Gemini a fini la tâche.' })]);
+      reglage({ ia: { service: 'gemini', url: fo.url, dabord: false }, pilote: {} });
+      const etatG = await page.evaluate(() => window.bureau.pilote.etat()), iaG = await page.evaluate(() => window.bureau.ia.etat()), repsG = (await reps()).length;
+      const carteG = await dire('Prends la main et écris dans le champ de la fenêtre d\'essai'), avantG = fo.requetes.length;
+      const okG = await page.waitForSelector('#blueIle .blue-log > div:last-child .blue-carte [data-ok]', { timeout: 8000 }).catch(() => null);
+      if (okG) await okG.evaluate(b => b.click());
+      await page.waitForFunction(n => [...document.querySelectorAll('#blueIle .blue-rep')].slice(n).some(x => /Gemini a fini la tâche/.test(x.textContent)), repsG, { polling: 100, timeout: 20000 }).catch(() => {});
+      const finG = (await reps()).slice(repsG).filter(t => /Gemini a fini/.test(t)).pop() || '', q0G = (fo.requetes[0] || {}).corps || {};
+      const pageSaitG = await page.evaluate(async () => { try { return JSON.stringify([await window.bureau.config(), await window.bureau.pilote.etat(), await window.bureau.ia.etat()]); } catch (e) { return 'absent'; } });
+      chk(etatG.ia === 'Gemini' && etatG.cle === true && /^Gemini, gemini-flash-latest/.test(etatG.service) && iaG.ia === true && (iaG.modeles || []).map(m => m.nom).join() === 'Gemini Flash,Gemini Pro,Gemini Flash-Lite'
+        && /captures d'écran partent vers Gemini, l'IA de Google \(Gemini, gemini-flash-latest/.test(carteG) && avantG === 0
+        && fo.requetes.length >= 1 && (fo.requetes[0] || {}).cle === 'Bearer AQ.Ab-fausse-cle-de-google-secrete' && q0G.model === 'gemini-flash-latest' && (q0G.tools || []).some(x => x.function && x.function.name === 'cliquer')
+        && /Gemini a fini la tâche/.test(finG) && !/fausse-cle-de-google/.test(pageSaitG),
+        'une clé de Google sans Claude : Gemini fait la discussion et pilote ; la carte le nomme, rien ne part avant « Commencer », sa clé en Bearer avec Gemini Flash, jamais dans la page',
+        { etatG, iaG, carteG: carteG.slice(0, 260), avantG, n: fo.requetes.length, cle: (fo.requetes[0] || {}).cle, modele: q0G.model, finG: finG.slice(0, 160) });
+      fo.fermer();
       try { fs.unlinkSync(cleI); } catch (e) { } if (avaitP) fs.writeFileSync(cleP, avaitP);
       reglage();
     }
@@ -3758,6 +3787,31 @@ while True:
       reglage();
       await Promise.all([page.waitForEvent('load'), app.evaluate(({ BrowserWindow }) => BrowserWindow.getAllWindows().find(w => /page\.html/.test(w.webContents.getURL())).webContents.reload())]);
       await page.waitForFunction(() => window.blue && document.getElementById('blueIle'), null, { timeout: 15000 });
+    }
+    console.log('═══ LA BULLE FLOTTANTE SUR LE BUREAU (29/11/2026)');
+    {
+      /* le propriétaire, 29/11/2026, après l'aperçu : « c'est top, go ». Posé ailleurs qu'en haut, Blue a besoin de tout
+         l'écran de travail : sa fenêtre le couvre (transparente, les clics la traversent sauf sur lui), et le mode se garde
+         dans fenetre.json ; un clic sur lui ouvre la discussion à côté ; remis en haut, la fenêtre reprend ses 720 × 490 au
+         milieu du bord */
+      const bornesF = () => app.evaluate(({ BrowserWindow, screen }) => { const w = BrowserWindow.getAllWindows().find(x => /page\.html/.test(x.webContents.getURL())); return { b: w.getBounds(), wa: screen.getPrimaryDisplay().workArea }; });
+      const lireF = () => { try { return JSON.parse(fs.readFileSync(path.join(donnees, 'fenetre.json'), 'utf8')).mode; } catch (e) { return null; } };
+      await page.evaluate(() => { window.blue.etats.pinned = false; window.blue.fermer(); }); await attendre(400);
+      const f0 = await bornesF();
+      const poseF = await page.evaluate(async () => typeof window.blue.flotter === 'function' ? await window.blue.flotter({ x: 300, y: 300 }) : 'absent'); await attendre(500);
+      const f1 = await bornesF(), modeF1 = lireF(), pageF1 = await page.evaluate(() => ({ f: typeof window.blue.flottant === 'function' ? window.blue.flottant() : null, l: innerWidth, h: innerHeight }));
+      await page.mouse.click(300, 300); await attendre(700);
+      await page.evaluate(() => { const i = window.blue.ile; [i.w, i.h, i.r].forEach(s => s.set(s.target)); }); await attendre(200);
+      const ouvF = await page.evaluate(() => { const r = document.getElementById('blueIle').getBoundingClientRect(), i = window.blue.ile; return { mode: i.mode, vue: i.view, ile: [Math.round(r.left), Math.round(r.top), Math.round(r.width), Math.round(r.height)], blue: [Math.round(r.left + i.bx.value), Math.round(r.top + i.by.value)] }; });
+      await page.keyboard.press('Escape'); await attendre(400);
+      await page.evaluate(async () => { if (typeof window.blue.flotter === 'function') await window.blue.flotter(false); }); await attendre(500);
+      const f2 = await bornesF(), modeF2 = lireF();
+      const egal = (b, c) => Math.abs(b.x - c.x) <= 1 && Math.abs(b.y - c.y) <= 1 && Math.abs(b.width - c.width) <= 1 && Math.abs(b.height - c.height) <= 1;
+      chk(poseF === true && egal(f1.b, f1.wa) && modeF1 === 'bulle' && pageF1.f && pageF1.f.x === 300 && pageF1.f.y === 300 && Math.abs(pageF1.l - f1.wa.width) <= 1
+        && ouvF.mode === 'expanded' && ouvF.vue === 'prompt' && ouvF.ile.join() === '356,256,600,390' && ouvF.blue.join() === '300,300'
+        && f0.b.width === 720 && f0.b.height === 490 && egal(f2.b, f0.b) && modeF2 === 'haut',
+        'posé sur le bureau, sa fenêtre couvre l\'écran de travail et le mode se garde ; un clic sur lui ouvre la discussion à côté ; remis en haut, la fenêtre reprend ses 720 × 490 au milieu du bord',
+        { f0: f0.b, poseF, f1, modeF1, pageF1, ouvF, f2: f2.b, modeF2 });
     }
     console.log('erreurs :', errs);
     chk(!errs.length, 'aucune erreur de script', errs);

@@ -61,7 +61,10 @@
     modele: 'Aide',
     /* le choix du modèle, comme sur claude.ai (27/11/2026) */
     modeleAuto: 'Automatique', modeleAutoD: 'Le premier qui répond, dans l\'ordre', modeleMenu: 'Modèle', modeleBouton: 'Modèle de l\'IA : {modele}',
-    modeleChoisi: 'Modèle choisi : {modele}.', iaAutreModele: 'Choisissez un autre modèle sous le champ, ou « Automatique ». ',
+    modeleChoisi: 'Modèle choisi : {modele}.',
+    /* la bulle flottante (29/11/2026) */
+    bulle: 'Blue. Cliquez pour lui parler ; glissez-le, ou utilisez les flèches, pour le déplacer', bulleCible: 'Relâchez pour le remettre en haut',
+    bulleEnHaut: 'Remettre Blue en haut', bulleDetacher: 'Poser Blue sur l\'écran', iaAutreModele: 'Choisissez un autre modèle sous le champ, ou « Automatique ». ',
     bonjour: 'Bonjour', bonsoir: 'Bonsoir', accueilQ: 'Comment puis-je vous aider aujourd\'hui ?',
     promesse: 'Ce que je lis reste sur cet ordinateur.', promesseIA: 'Ce que je lis reste sur cet ordinateur. Vers l\'IA, adresses, numéros et clés partent masqués.',
     joindre: 'Joindre un fichier', reponseCarte: 'Votre réponse',
@@ -476,7 +479,15 @@
   let majTitre = () => {};
   /* le menu du choix du modèle, et ce choix (lu une fois du navigateur) : déclarés tôt, l'IA pouvant se dire prête pendant le montage */
   let MENU_MODELE = false, MODELE = null;
+  /* La bulle flottante (le propriétaire, 29/11/2026, après l'aperçu : « c'est top, go ») : Blue posé où l'on veut sur la
+     page (sur le bureau, l'écran) au lieu de l'île du haut. FLOT est le centre de la bulle, en pixels de la page ; null, il
+     est en haut. La bulle fait 2 × BULLE_R de côté, Blue y a BULLE_D de diamètre ; l'île n'est plus que le panneau qui
+     s'ouvre à côté d'elle (à BULLE_ECART), du côté où il tient (FLOT_COTE : d, le panneau à droite de la bulle ; b, il
+     descend depuis son haut) ; repliée, elle n'a plus de taille, et seul Blue reste. Déclarés tôt : le montage les lit. */
+  let FLOT = null, FLOT_COTE = { d: true, b: true };
+  const BULLE_R = 44, BULLE_D = 60, BULLE_ECART = 12;
   function islandSize(mode, view) {
+    if (FLOT && (mode === 'hidden' || mode === 'compact')) return { w: 0, h: 0 };
     if (mode === 'hidden') return { w: LEVRE_W, h: LEVRE }; if (mode === 'compact') return { w: L.COMPACT_W, h: L.NOTCH_H };
     if (view === 'prompt') return { w: L.EXPANDED_W, h: L.EXPANDED_H };
     if (view === 'overview') return { w: L.AUX_W, h: RACCOURCIS ? 210 : VIEWS.overview.h };
@@ -732,6 +743,8 @@
   const I_ENVOI = '<svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M12 19V5M5 12l7-7 7 7"/></svg>';
   const I_ARRET = '<svg width="11" height="11" viewBox="0 0 24 24" aria-hidden="true"><rect x="5" y="5" width="14" height="14" rx="2.5" fill="currentColor"/></svg>';
   const I_PLUS = IC('<path d="M12 5v14M5 12h14"/>');
+  /* la bulle flottante : remettre Blue en haut (une flèche vers le bord), ou le poser sur l'écran (vers le bas) */
+  const I_ANCRE = IC('<path d="M5 4h14"/><path d="M12 20V9"/><path d="m7 13 5-5 5 5"/>'), I_DETACHER = IC('<path d="M5 4h14"/><path d="M12 8v12"/><path d="m7 15 5 5 5-5"/>');
   /* sous une réponse, comme dans Claude Desktop (21/11/2026) : copier, bonne réponse, mauvaise réponse, réessayer ; des
      icônes au trait de 16 px, nues */
   const IC16 = d => '<svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">' + d + '</svg>';
@@ -767,7 +780,7 @@
     + '<canvas class="blue-fx" aria-hidden="true"></canvas><i class="blue-levre" aria-hidden="true"></i>'
     + '<div class="blue-compact" data-r="compact"><button type="button" class="blue-compact-o" data-r="compactO" aria-label="' + E(T.ouvrirNom) + '"><i aria-hidden="true"></i><span data-r="compactTxt">' + E(C.nom) + '</span></button></div>'
     + '<div class="blue-head" data-r="head"><button type="button" class="blue-x" data-r="retour" aria-label="' + E(T.revenir) + '" hidden>' + I_RETOUR + '</button><span class="blue-nom"><b data-r="titreIle">' + E(C.nom) + '</b>' + (C.historique !== false ? '<button type="button" class="blue-titre-fil" data-r="titreFil" aria-haspopup="menu" aria-expanded="false" hidden><span data-r="titreFilTxt"></span>' + I_CHEVRON + '</button><form class="blue-titre-form" data-r="titreForm" hidden><input data-r="titreInput" maxlength="100" autocomplete="off" spellcheck="false" aria-label="' + E(T.histTitre) + '"></form>' : '') + '<span class="blue-etat-l"><i class="blue-point" aria-hidden="true"></i><span class="blue-etat" data-r="etat"></span></span></span>'
-    + '<button type="button" class="blue-x" data-r="neuf" aria-label="' + E(T.nouvelle) + '" title="' + E(T.nouvelle) + '" hidden>' + I_NEUF + '</button>' + (C.historique !== false ? '<button type="button" class="blue-x" data-r="discussions" aria-label="' + E(T.discussions) + '" title="' + E(T.discussions) + '" aria-pressed="false">' + I_HISTO + '</button>' : '') + (MENU_PERSO ? '<button type="button" class="blue-x" data-r="reglages" aria-label="' + E(T.personnaliser) + '" title="' + E(T.personnaliser) + '" aria-pressed="false">' + I_REGL + '</button>' : '') + (libre('sons') ? '<button type="button" class="blue-x" data-r="son" aria-pressed="false">' + I_SON_COUPE + '</button>' : '') + '<i class="blue-sep" aria-hidden="true"></i><button type="button" class="blue-x" data-r="fermer" aria-label="' + E(T.replier) + '" title="' + E(T.replier) + '">' + I_FERMER + '</button></div>'
+    + '<button type="button" class="blue-x" data-r="neuf" aria-label="' + E(T.nouvelle) + '" title="' + E(T.nouvelle) + '" hidden>' + I_NEUF + '</button>' + (C.historique !== false ? '<button type="button" class="blue-x" data-r="discussions" aria-label="' + E(T.discussions) + '" title="' + E(T.discussions) + '" aria-pressed="false">' + I_HISTO + '</button>' : '') + (MENU_PERSO ? '<button type="button" class="blue-x" data-r="reglages" aria-label="' + E(T.personnaliser) + '" title="' + E(T.personnaliser) + '" aria-pressed="false">' + I_REGL + '</button>' : '') + (libre('sons') ? '<button type="button" class="blue-x" data-r="son" aria-pressed="false">' + I_SON_COUPE + '</button>' : '') + (C.flottant ? '<button type="button" class="blue-x" data-r="ancre" hidden>' + I_ANCRE + '</button>' : '') + '<i class="blue-sep" aria-hidden="true"></i><button type="button" class="blue-x" data-r="fermer" aria-label="' + E(T.replier) + '" title="' + E(T.replier) + '">' + I_FERMER + '</button></div>'
     /* le menu du titre de la discussion (23/11/2026), comme dans Claude Desktop : Renommer, Épingler, Supprimer (confirmé) */
     + (C.historique !== false ? '<div class="blue-menu-fil" data-r="menuFil" role="menu" aria-label="' + E(T.histGestion) + '" hidden><button type="button" role="menuitem" data-fil="renommer">' + E(T.histRenommer) + '</button><button type="button" role="menuitem" data-fil="epingler">' + E(T.histEpingler) + '</button><button type="button" role="menuitem" class="blue-rouge" data-fil="supprimer">' + E(T.histSupprimer) + '</button>'
       + '<div class="blue-menu-sup" data-r="menuSup" role="group" aria-labelledby="blueMenuSupQ" hidden><b id="blueMenuSupQ">' + E(T.histSupprimerQ) + '</b><p data-r="menuSupTexte"></p><div><button type="button" class="blue-hist-non" data-fil="non" data-r="menuNon">' + E(T.annuler) + '</button><button type="button" class="blue-hist-oui" data-fil="oui">' + E(T.histSupprimer) + '</button></div></div></div>' : '')
@@ -793,6 +806,8 @@
     + '<div class="blue-v" data-v="reglages"><div class="blue-anneau" aria-hidden="true"></div><div class="blue-orbite-nom" data-r="orbiteNom" aria-hidden="true"></div><div class="blue-histo" data-r="histo"><button type="button" data-act="reglPrec" aria-label="' + E(T.reglPrec) + '" title="' + E(T.reglPrec) + '">' + ICONES.prec + '</button><button type="button" data-act="reglSuiv" aria-label="' + E(T.reglSuiv) + '" title="' + E(T.reglSuiv) + '">' + ICONES.suiv + '</button></div><div class="blue-regl" data-r="regl" role="group" aria-label="' + E(T.personnaliser) + '"></div></div>'
     + '</div><div class="blue-count" data-r="count"></div></div>'
     + '<canvas class="blue-bot" data-r="bot" aria-hidden="true"></canvas>'
+    /* la bulle flottante : ce qu'on attrape, clique ou déplace au clavier (Blue, dessiné dessous, ne prend pas les clics) */
+    + (C.flottant ? '<button type="button" class="blue-pose" data-r="pose" aria-label="' + E(T.bulle) + '" hidden></button>' : '')
     /* ce que Blue dit, annoncé une fois, entier, aux lecteurs d'écran : le fil, lui, s'écrit mot à mot */
     + '<div class="blue-sr" data-r="dire" aria-live="polite"></div>';
   const wake = document.createElement('div');
@@ -1697,18 +1712,24 @@
       const st = FSM.state;
       if (st === 'hidden') this.mode = 'hidden';
       else if (st === 'petit') { this.mode = 'compact'; this.engine.setMorph(0); }
-      else if (st === 'home') { this.mode = 'expanded'; this.cogneD = 30000; if (this.view === 'greeting') this.view = 'overview'; }
+      else if (st === 'home') { this.mode = 'expanded'; this.cogneD = 30000; if (this.view === 'greeting') this.view = 'overview'; if (FLOT && this.view === 'overview') this.view = 'prompt'; }
       else if (st === 'coucou') { this.mode = 'expanded'; this.view = 'greeting'; this.startGreeting(); }
       if (st !== 'coucou' && this.greeting) this.finCoucou();
       this.updateTargets(); this.render();
     },
-    expand(v) { this.view = v; FSM.forceHome(); this.updateTargets(); this.render(); },
+    /* posé ailleurs qu'en haut, un clic ouvre la discussion à côté de lui : l'accueil (Blue à gauche, ses mots à droite) n'y a pas de sens */
+    expand(v) { this.view = FLOT && v === 'overview' ? 'prompt' : v; FSM.forceHome(); this.updateTargets(); this.render(); },
     collapse() { taire(); FSM.forcePetit(); },
     updateTargets() {
       const s = islandSize(this.mode, this.view), grow = s.w > this.w.target || s.h > this.h.target;
       if (grow) { this.w.springTo(s.w); this.h.springTo(s.h); } else { this.w.curveTowards(s.w); this.h.curveTowards(s.h); }
       this.r.springTo(this.mode === 'expanded' && this.view !== 'historique' ? L.EXPANDED_CORNER : L.ROUNDED);
-      const p = this.view === 'confused' ? { cx: this.bx.target, cy: this.by.target, d: this.bs.target * .6 } : botPlace(this.mode, this.view, this.progress); this.bx.springTo(p.cx); this.by.springTo(p.cy); this.bs.springTo(p.d / .6);
+      const p = this.view === 'confused' ? { cx: this.bx.target, cy: this.by.target, d: this.bs.target * .6 } : botPlace(this.mode, this.view, this.progress);
+      /* posé ailleurs : Blue reste dans sa bulle (placé à chaque image, frame), sauf dans Personnaliser, au milieu de ses lunes ;
+         le côté du panneau se choisit à son ouverture, et se garde pendant qu'il se referme */
+      this.enBulle = !!FLOT && !(this.mode === 'expanded' && this.view === 'reglages');
+      if (FLOT && s.w > 0) FLOT_COTE = coteFlot(s);
+      if (this.enBulle) this.bs.springTo(BULLE_D / .6); else { this.bx.springTo(p.cx); this.by.springTo(p.cy); this.bs.springTo(p.d / .6); }
     },
     render() {
       const ouvert = this.mode === 'expanded' && this.view !== 'greeting';
@@ -1716,7 +1737,10 @@
       /* au clavier, ce qui ne se voit pas est inerte : caché ou replié, Blue est
          un seul arrêt de tabulation, le bouton qui l'ouvre */
       const entree = this.mode !== 'expanded';
-      R.compactO.tabIndex = entree ? 0 : -1; R.compact.setAttribute('aria-hidden', entree ? 'false' : 'true'); R.compact.inert = !entree;
+      R.compactO.tabIndex = entree && !FLOT ? 0 : -1; R.compact.setAttribute('aria-hidden', entree && !FLOT ? 'false' : 'true'); R.compact.inert = !entree || !!FLOT;
+      /* posé ailleurs, la bulle est l'arrêt de tabulation ; l'en-tête ouvert offre de le remettre en haut, ou de le poser */
+      if (R.pose) R.pose.tabIndex = FLOT ? 0 : -1;
+      if (R.ancre) { R.ancre.hidden = !ouvert; R.ancre.tabIndex = ouvert ? 0 : -1; const l = FLOT ? T.bulleEnHaut : T.bulleDetacher; if (R.ancre.getAttribute('aria-label') !== l) { R.ancre.setAttribute('aria-label', l); R.ancre.title = l; R.ancre.innerHTML = FLOT ? I_ANCRE : I_DETACHER; } }
       R.head.inert = R.content.inert = !ouvert;
       R.retour.hidden = !(ouvert && this.view !== 'overview'); R.retour.tabIndex = R.fermer.tabIndex = ouvert ? 0 : -1;
       if (R.reglages) { R.reglages.tabIndex = ouvert ? 0 : -1; R.reglages.setAttribute('aria-pressed', this.view === 'reglages' ? 'true' : 'false'); }
@@ -1779,10 +1803,12 @@
     onCursor(x, y) {
       if (x !== this.mouse.x || y !== this.mouse.y) this.bougeT = performance.now();
       this.mouse = { x: x, y: y }; const r = this.rect();
-      const inside = x >= r.x - L.HIT && x <= r.x + r.w + L.HIT && y >= r.y - L.HIT && y <= r.y + r.h + L.HIT;
+      /* posé ailleurs : le panneau ouvert, et la bulle (repliée, l'île n'a plus de taille) */
+      const boite = x >= r.x - L.HIT && x <= r.x + r.w + L.HIT && y >= r.y - L.HIT && y <= r.y + r.h + L.HIT;
+      const inside = FLOT ? (r.w > 0 && boite) || (!!R.pose && !R.pose.hidden && Math.hypot(x - (r.x + this.bx.value), y - (r.y + this.by.value)) <= BULLE_R + 4) : boite;
       if (inside && !this.inside) { this.inside = true; FSM.mouseEntered(); } else if (!inside && this.inside) { this.inside = false; FSM.mouseLeft(); }
       /* la lèvre s'épaissit un peu quand le curseur s'en approche, comme attirée */
-      if (this.mode === 'hidden' && !this.cogne) { const pres = Math.abs(x - (r.x + r.w / 2)) < 220 && y < 80, cible = pres ? LEVRE + 6 : LEVRE; if (this.h.target !== cible) this.h.springTo(cible, .4, .7); }
+      if (this.mode === 'hidden' && !this.cogne && !FLOT) { const pres = Math.abs(x - (r.x + r.w / 2)) < 220 && y < 80, cible = pres ? LEVRE + 6 : LEVRE; if (this.h.target !== cible) this.h.springTo(cible, .4, .7); }
       ile.classList.toggle('sur-bot', this.mode === 'expanded' && this.isBotHit(x, y));
     },
     isBotHit(x, y) { const r = this.rect(), d = this.bs.value * .6; return Math.hypot(x - (r.x + this.bx.value), y - (r.y + this.by.value)) < d * .6; },
@@ -1903,14 +1929,15 @@
       if (DETRUIT) return;
       const dt = Math.min(.05, (now - this.last) / 1000); this.last = now;
       [this.w, this.h, this.r, this.bx, this.by, this.bs].forEach(s => s.step(dt));
-      ile.style.width = this.w.value + 'px'; ile.style.height = Math.max(0, this.h.value) + 'px'; ile.style.borderRadius = '0 0 ' + this.r.value + 'px ' + this.r.value + 'px';
+      ile.style.width = this.w.value + 'px'; ile.style.height = Math.max(0, this.h.value) + 'px'; ile.style.borderRadius = FLOT ? this.r.value + 'px' : '0 0 ' + this.r.value + 'px ' + this.r.value + 'px';
+      if (FLOT) placerFlot(this);
       const e = this.engine; this.regarder();
       e.mange = this.view === 'uploading' && this.progress < .999;
       this.affame(); e.update(dt);
       const size = Math.max(1, Math.round(this.bs.value)), hCss = size + L.BOT_OVERHANG, wCss = size + L.BOT_SIDE * 2;
-      bot.style.width = wCss + 'px'; bot.style.height = hCss + 'px'; bot.style.left = (this.bx.value - wCss / 2) + 'px'; bot.style.top = (this.by.value - L.BOT_OVERHANG / 2 - hCss / 2) + 'px'; bot.style.opacity = this.mode === 'hidden' ? '0' : '1'; e.size = size;
+      bot.style.width = wCss + 'px'; bot.style.height = hCss + 'px'; bot.style.left = (this.bx.value - wCss / 2) + 'px'; bot.style.top = (this.by.value - L.BOT_OVERHANG / 2 - hCss / 2) + 'px'; bot.style.opacity = this.mode === 'hidden' && (!FLOT || DISCRET) ? '0' : '1'; e.size = size;
       /* caché et immobile, il ne se dessine pas */
-      const immobile = this.mode === 'hidden' && [this.w, this.h, this.r, this.bx, this.by, this.bs].every(s => s.settled());
+      const immobile = this.mode === 'hidden' && (!FLOT || DISCRET) && [this.w, this.h, this.r, this.bx, this.by, this.bs].every(s => s.settled());
       if (!immobile) { e.draw(); this.drawFx(); }
       this.updateCountdown();
       /* caché, ressorts posés : la boucle s'endort, rien ne tourne plus à chaque
@@ -2162,11 +2189,139 @@
   }
   /* la miniature n'a pas de « × » : elle redevient l'onglet seule, 1,5 s après le départ du curseur */
   ile.addEventListener('mousedown', e => {
+    if (e.target.closest('.blue-pose')) return;
     FSM.userInteracted();
     if (e.target.closest('.blue-x')) return;
     if (island.mode === 'hidden' || island.mode === 'compact') { if (island.mode === 'hidden') FSM.set('petit'); FSM.click(); if (island.view === 'prompt') setTimeout(() => { if (island.view === 'prompt' && island.mode === 'expanded') R.input.focus(); }, 300); return; }
     if (island.mode === 'expanded' && island.isBotHit(e.clientX, e.clientY) && island.view !== 'greeting' && island.view !== 'uploading') island.slap();
   });
+  /* ---- la bulle flottante (29/11/2026) ----
+     Avec `flottant` (true, ou { changer(mode) } : l'hôte qui doit d'abord agrandir sa fenêtre, le bureau), Blue se pose où
+     l'on veut : tiré vers le bas depuis l'île du haut (plus de 14 px avant de relâcher ; un clic, lui, l'ouvre comme avant,
+     au relâcher), ou par le bouton de l'en-tête. Posé, il garde sa place dans ce navigateur (`<cle>.flottant`) ; on le glisse
+     (au-delà de 5 px), un clic ouvre la discussion à côté de lui ou la referme, les flèches le déplacent (16 px, 64 avec
+     Maj) ; glissé tout en haut au milieu (la cible le dit), il revient dans l'île. Rien ne part : sa place reste ici. */
+  const FLOTTANT = C.flottant ? (typeof C.flottant === 'object' ? C.flottant : {}) : null;
+  const cible = document.createElement('div'); cible.className = 'blue-cible'; cible.setAttribute('aria-hidden', 'true'); cible.textContent = T.bulleCible;
+  if (FLOTTANT) document.body.appendChild(cible);
+  const borner = (x, y) => ({ x: Math.round(Math.min(Math.max(x, BULLE_R + 8), Math.max(BULLE_R + 8, innerWidth - BULLE_R - 8))), y: Math.round(Math.min(Math.max(y, BULLE_R + 8), Math.max(BULLE_R + 8, innerHeight - BULLE_R - 8))) });
+  /* le côté du panneau : à droite de la bulle s'il y tient (sinon à gauche) ; il descend depuis son haut s'il y tient (sinon il monte depuis son bas) */
+  function coteFlot(s) {
+    const m = 8, a = BULLE_R + BULLE_ECART;
+    return { d: FLOT.x + a + s.w + m <= innerWidth || FLOT.x - a - s.w < m, b: FLOT.y - BULLE_R + s.h + m <= innerHeight || FLOT.y + BULLE_R - s.h < m };
+  }
+  /* à chaque image : l'île (le panneau) posée contre la bulle, du côté choisi ; Blue au centre de la bulle */
+  function placerFlot(i) {
+    const st = ile.style, a = BULLE_R + BULLE_ECART;
+    if (FLOT_COTE.d) { st.left = (FLOT.x + a) + 'px'; st.right = 'auto'; } else { st.left = 'auto'; st.right = (innerWidth - FLOT.x + a) + 'px'; }
+    if (FLOT_COTE.b) { st.top = (FLOT.y - BULLE_R) + 'px'; st.bottom = 'auto'; } else { st.top = 'auto'; st.bottom = (innerHeight - FLOT.y - BULLE_R) + 'px'; }
+    const bx = FLOT_COTE.d ? -a : i.w.value + a, by = FLOT_COTE.b ? BULLE_R : Math.max(0, i.h.value) - BULLE_R;
+    if (i.enBulle) {
+      /* un grand écart (il revient de Personnaliser) se fait en vol ; sinon il suit la bulle exactement */
+      if (Math.abs(i.bx.value - bx) > 30 || Math.abs(i.by.value - by) > 30) { if (i.bx.target !== bx || i.by.target !== by) { i.bx.springTo(bx, .35); i.by.springTo(by, .35); } }
+      else { i.bx.value = i.bx.target = bx; i.by.value = i.by.target = by; i.bx.vel = i.by.vel = 0; }
+    }
+    if (R.pose) {
+      const cache = DISCRET && i.mode === 'hidden';
+      if (R.pose.hidden !== cache) R.pose.hidden = cache;
+      R.pose.style.left = (bx - BULLE_R) + 'px'; R.pose.style.top = (by - BULLE_R) + 'px';
+    }
+  }
+  const attendreTaille = (l, h) => new Promise(ok => { if (!l || !h) return ok(); const t0 = performance.now(); const voir = () => (innerWidth === l && innerHeight === h) || performance.now() - t0 > 600 ? ok() : requestAnimationFrame(voir); voir(); });
+  const garderFlot = () => { try { if (FLOT) localStorage.setItem(cle('flottant'), JSON.stringify(FLOT)); else localStorage.removeItem(cle('flottant')); } catch (e) { } };
+  /* le poser (pos : son centre dans la page ; relatif : la page était encore l'île du haut, l'hôte dit de combien elle a
+     bougé en s'agrandissant), ou le remettre en haut (false) */
+  let FLOT_ATTENTE = false;
+  async function flotter(pos, relatif) {
+    if (!FLOTTANT || DETRUIT || FLOT_ATTENTE) return !!FLOT;
+    if (pos) {
+      let d = { dx: 0, dy: 0 };
+      if (FLOTTANT.changer) {
+        FLOT_ATTENTE = true; try { d = Object.assign(d, (await FLOTTANT.changer('bulle')) || {}); } catch (e) { FLOT_ATTENTE = false; return !!FLOT; }
+        /* la page prend sa nouvelle taille un peu après la fenêtre : on l'attend (600 ms au plus) avant de borner la bulle */
+        await attendreTaille(d.largeur, d.hauteur); FLOT_ATTENTE = false;
+      }
+      const x = typeof pos.x === 'number' ? pos.x + (relatif ? d.dx : 0) : innerWidth - BULLE_R - 40, y = typeof pos.y === 'number' ? pos.y + (relatif ? d.dy : 0) : innerHeight - BULLE_R - 56;
+      const ouvert = island.mode === 'expanded';
+      FLOT = borner(x, y); ile.classList.add('flottant'); ile.style.transform = 'none'; garderFlot();
+      if (R.pose) R.pose.hidden = false;
+      island.bx.set(-BULLE_R - BULLE_ECART); island.by.set(BULLE_R);
+      if (ouvert && island.view === 'overview') island.view = 'prompt';
+      island.updateTargets(); island.render(); placerFlot(island);
+      emettre('bulle', { mode: 'bulle' });
+      return true;
+    }
+    if (!FLOT) return false;
+    FLOT = null; garderFlot(); ile.classList.remove('flottant'); ['left', 'right', 'top', 'bottom', 'transform'].forEach(k => { ile.style[k] = ''; });
+    if (R.pose) R.pose.hidden = true;
+    if (FLOTTANT.changer) { FLOT_ATTENTE = true; try { await FLOTTANT.changer('haut'); } catch (e) { } FLOT_ATTENTE = false; }
+    island.updateTargets(); island.render();
+    emettre('bulle', { mode: 'haut' });
+    return false;
+  }
+  /* près de la place de l'île en haut (au milieu de la zone de travail : la bande d'éveil y est, `--blue-decalage` compris) */
+  const pres = (x, y) => { const w = wake.getBoundingClientRect(); return y < 70 && Math.abs(x - (w.left + w.width / 2)) < 220; };
+  /* glisser la bulle : au-delà de 5 px ; un clic (sans glisser) ouvre la discussion à côté de lui, ou la referme */
+  let GL = null;
+  function debutGlisse(e, dejaParti) {
+    GL = { id: e.pointerId, x0: e.clientX, y0: e.clientY, dx: e.clientX - FLOT.x, dy: e.clientY - FLOT.y, parti: !!dejaParti };
+    try { R.pose.setPointerCapture(e.pointerId); } catch (x) { }
+    if (dejaParti) { island.glisse = true; ile.classList.add('glisse'); cible.classList.add('on'); }
+  }
+  if (R.pose) {
+    R.pose.addEventListener('pointerdown', e => { if (!FLOT || e.button !== 0) return; e.preventDefault(); FSM.userInteracted(); debutGlisse(e, false); });
+    R.pose.addEventListener('pointermove', e => {
+      if (!GL || e.pointerId !== GL.id || !FLOT) return;
+      if (!GL.parti) { if (Math.hypot(e.clientX - GL.x0, e.clientY - GL.y0) < 5) return; GL.parti = true; island.glisse = true; ile.classList.add('glisse'); cible.classList.add('on'); }
+      FLOT = borner(e.clientX - GL.dx, e.clientY - GL.dy); cible.classList.toggle('pres', pres(e.clientX, e.clientY));
+      if (island.mode === 'expanded') FLOT_COTE = coteFlot(islandSize('expanded', island.view));
+      placerFlot(island); Tracked.bouge();
+    });
+    const finGlisse = e => {
+      if (!GL || (e && e.pointerId !== GL.id)) return;
+      const g = GL; GL = null; island.glisse = false; ile.classList.remove('glisse'); cible.classList.remove('on', 'pres');
+      if (!g.parti) { if (e && e.type === 'pointerup') basculerBulle(); return; }
+      if (e && e.type === 'pointerup' && pres(e.clientX, e.clientY)) { flotter(false); return; }
+      garderFlot();
+    };
+    R.pose.addEventListener('pointerup', finGlisse); R.pose.addEventListener('pointercancel', finGlisse); R.pose.addEventListener('lostpointercapture', finGlisse);
+    /* au clavier : Entrée ou Espace (un « click » sans pointeur) ouvre ou referme ; les flèches le déplacent */
+    R.pose.addEventListener('click', e => { if (e.detail === 0) basculerBulle(); });
+    R.pose.addEventListener('keydown', e => {
+      const p = e.shiftKey ? 64 : 16, d = { ArrowLeft: [-p, 0], ArrowRight: [p, 0], ArrowUp: [0, -p], ArrowDown: [0, p] }[e.key];
+      if (!d || !FLOT) return; e.preventDefault(); FSM.userInteracted();
+      FLOT = borner(FLOT.x + d[0], FLOT.y + d[1]); if (island.mode === 'expanded') FLOT_COTE = coteFlot(islandSize('expanded', island.view)); placerFlot(island); Tracked.bouge(); garderFlot();
+    });
+  }
+  function basculerBulle() {
+    if (island.mode === 'expanded') { island.collapse(); return; }
+    island.expand('prompt'); setTimeout(() => { if (island.mode === 'expanded' && island.view === 'prompt' && !R.input.disabled) R.input.focus(); }, 300);
+  }
+  /* tiré vers le bas depuis l'île du haut (repliée, ou la lèvre) : il se pose sous le curseur et la glissée continue ; un
+     simple clic l'ouvre, au relâcher */
+  if (FLOTTANT) {
+    ile.addEventListener('pointerdown', e => {
+      if (FLOT || e.button !== 0 || !(island.mode === 'hidden' || island.mode === 'compact') || e.target.closest('.blue-x, .blue-pose')) return;
+      e.preventDefault(); FSM.userInteracted();
+      const id = e.pointerId, x0 = e.clientX, y0 = e.clientY; let fini = false;
+      try { ile.setPointerCapture(id); } catch (x) { }
+      const fin = () => { fini = true; ile.removeEventListener('pointermove', bouge); ile.removeEventListener('pointerup', leve); ile.removeEventListener('pointercancel', fin); };
+      const bouge = async ev => {
+        if (fini || ev.pointerId !== id || ev.clientY - y0 < 14) return;
+        fin(); const ok = await flotter({ x: ev.clientX, y: ev.clientY }, true);
+        if (ok && R.pose) { const c = { pointerId: id, clientX: FLOT.x, clientY: FLOT.y }; debutGlisse(c, true); }
+      };
+      const leve = ev => {
+        if (fini || ev.pointerId !== id) return; fin();
+        if (Math.hypot(ev.clientX - x0, ev.clientY - y0) > 14) return;
+        if (island.mode === 'hidden') FSM.set('petit'); FSM.click(); if (island.view === 'prompt') setTimeout(() => { if (island.view === 'prompt' && island.mode === 'expanded') R.input.focus(); }, 300);
+      };
+      ile.addEventListener('pointermove', bouge); ile.addEventListener('pointerup', leve); ile.addEventListener('pointercancel', fin);
+    });
+    if (R.ancre) R.ancre.addEventListener('click', () => { FSM.userInteracted(); if (FLOT) flotter(false); else flotter({}); });
+    /* la page change de taille : la bulle reste dedans */
+    ecoute(window, 'resize', () => { if (!FLOT) return; FLOT = borner(FLOT.x, FLOT.y); island.updateTargets(); Tracked.bouge(); });
+  }
   /* toutes les trente secondes environ, quelque chose cogne derrière le bord :
      la lèvre se gonfle d'un coup et retombe sur son ressort */
   /* De temps en temps, quelque chose cogne derrière le bord : la lèvre se
@@ -2176,7 +2331,7 @@
   let cogneT = 0;
   const prochainCoup = () => { clearTimeout(cogneT); cogneT = setTimeout(cogner, island.cogneD * (.75 + Math.random() * .75)); };
   function cogner() {
-    if (!(island.mode !== 'hidden' || island.inside || calme() || DISCRET || island.engine.state !== 'idle')) {
+    if (!(island.mode !== 'hidden' || island.inside || calme() || DISCRET || FLOT || island.engine.state !== 'idle')) {
       island.cogne = true; island.h.springTo(LEVRE + 12, .2, .4);
       setTimeout(() => { island.h.springTo(LEVRE, .4, .5); island.cogne = false; }, 240);
       island.cogneD = Math.min(600000, island.cogneD * 1.6);
@@ -5008,6 +5163,13 @@
     garderHisto();
   }
   if (!retrouve) island.applyState();
+  /* posé ailleurs la dernière fois : il y revient (l'hôte agrandit d'abord sa fenêtre) */
+  if (FLOTTANT) {
+    let f = null; try { f = JSON.parse(localStorage.getItem(cle('flottant')) || 'null'); } catch (e) { }
+    if (f && typeof f.x === 'number' && typeof f.y === 'number') flotter({ x: f.x, y: f.y }, false);
+    /* en haut : la fenêtre de l'hôte reprend sa place (elle couvrait peut-être encore l'écran) */
+    else if (FLOTTANT.changer) Promise.resolve().then(() => FLOTTANT.changer('haut')).catch(() => {});
+  }
   majNeuf();
   /* une discussion reprise (rechargée, ou une autre page) : l'IA se demande aussi, pour le nom du service sous le champ et
      le bouton du choix du modèle ; un fil vide l'a déjà demandée (majNeuf) */
@@ -5023,6 +5185,10 @@
     version: VERSION,
     /* ouvrir la discussion, replier l'île, la faire sortir repliée */
     ouvrir() { island.expand('prompt'); setTimeout(() => R.input.focus(), 300); },
+    /* la bulle flottante : le poser ({ x, y }, son centre dans la page ; {} : en bas à droite), le remettre en haut (false) ;
+       flottant() dit où il est (null : en haut) */
+    flotter: pos => flotter(pos || false, false),
+    flottant: () => FLOT ? { x: FLOT.x, y: FLOT.y, glisse: !!island.glisse } : null,
     fermer() { island.collapse(); },
     sortir() { FSM.reveal(); },
     /* écrire dans le fil, comme une réponse de Blue */
@@ -5057,7 +5223,7 @@
       if (DETRUIT) return; DETRUIT = true;
       couper(); FSM.cancel(); island.minuteries.forEach(clearTimeout); clearTimeout(agitT); clearTimeout(vigT);
       NETTOYER.splice(0).forEach(f => f());
-      ile.remove(); wake.remove(); halo.remove(); volet.remove(); if (agitTxt) haloHote(false);
+      ile.remove(); wake.remove(); halo.remove(); volet.remove(); cible.remove(); if (agitTxt) haloHote(false);
       INSTANCE = null;
     },
     ile: island, etats: FSM

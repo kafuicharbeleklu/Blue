@@ -3,7 +3,7 @@
    processus principal (main.cjs) vérifie chaque demande de son côté. */
 const { contextBridge, ipcRenderer, webUtils } = require('electron');
 const appel = (canal, ...a) => ipcRenderer.invoke(canal, ...a);
-const CANAUX = ['curseur', 'raccourci', 'replier', 'rappel', 'rappel:montrer', 'nouvelle', 'pilote', 'microsoft'];
+const CANAUX = ['curseur', 'raccourci', 'replier', 'rappel', 'rappel:montrer', 'nouvelle', 'pilote', 'microsoft', 'flottant'];
 
 contextBridge.exposeInMainWorld('bureau', {
   config: () => appel('config'),
@@ -14,6 +14,8 @@ contextBridge.exposeInMainWorld('bureau', {
   /* le fil lumineux quand il agit, au bord de tout l'écran (une fenêtre à part, que les clics traversent) */
   halo: oui => appel('halo', !!oui),
   /* l'IA : chaque appel porte le numéro que la page lui donne, par lequel « Arrêter » l'interrompt dans le processus principal */
+  /* la bulle flottante : la fenêtre couvre l'écran de travail (« bulle »), ou reprend sa place en haut (« haut ») */
+  fenetre: { mode: m => appel('fenetre:mode', m === 'bulle' ? 'bulle' : 'haut') },
   ia: { etat: () => appel('ia:etat'), appeler: (messages, json, id, long, modele) => appel('ia:appeler', messages, json, id, long === true, typeof modele === 'string' ? modele : ''), arreter: id => appel('ia:arreter', id) },
   /* une vue (une page à regarder) : dans sa propre fenêtre, sans réseau ; une vue de données y reçoit les lignes du tableau, lues par le processus principal */
   vue: { ouvrir: v => appel('vue:ouvrir', v), derniere: () => appel('vue:derniere'), enregistrer: (id, format) => appel('vue:enregistrer', id, format) },

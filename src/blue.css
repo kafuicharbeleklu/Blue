@@ -32,7 +32,7 @@
   --blue-defile:color-mix(in srgb,var(--blue-texte) 22%,transparent);--blue-defile-survol:color-mix(in srgb,var(--blue-ciel) 55%,transparent);
 }
 .blue-ile{font-family:var(--blue-police)}
-@media print{.blue-ile,.blue-wake,.blue-halo,.blue-miette,.blue-volet{display:none!important}}
+@media print{.blue-ile,.blue-wake,.blue-halo,.blue-miette,.blue-volet,.blue-cible{display:none!important}}
 /* l'angle qui fait tourner le halo et le point de Blue quand il agit : une
    propriété déclarée s'anime, et elle ne se déclare qu'au premier niveau */
 @property --blue-halo-a{syntax:'<angle>';inherits:false;initial-value:0deg}
@@ -65,6 +65,22 @@
   /* la lèvre de l'île cachée (176 × 26, posée par le script) porte le point ambre de la miniature en son centre */
   .blue-levre{position:absolute;left:50%;bottom:6px;width:6px;height:6px;margin-left:-3px;border-radius:var(--blue-rond);background:var(--blue-or);opacity:0;transition:opacity var(--blue-d150)}
   .blue-ile:not(.ouverte):not(.repliee) .blue-levre{opacity:1}
+  /* la bulle flottante (le propriétaire, 29/11/2026, après l'aperçu : « c'est top, go ») : Blue posé où l'on veut ; l'île
+     n'est plus que le panneau qui s'ouvre à côté de lui (le script la place et la dimensionne), ni lèvre, ni bande ; Blue
+     garde une ombre douce pour se lire sur n'importe quel fond ; la cible du haut dit où le relâcher pour le remettre dans l'île */
+  .blue-ile.flottant{transform:none}
+  .blue-ile.flottant.cachee .blue-clip,.blue-ile.flottant.repliee .blue-clip{-webkit-mask:none;mask:none;background:transparent}
+  .blue-ile.flottant .blue-compact,.blue-ile.flottant .blue-levre,.blue-ile.flottant .blue-salut-place,.blue-ile.flottant.en-discussion .blue-clip::before{display:none}
+  .blue-ile.flottant.en-discussion .blue-head{padding-left:18px}
+  .blue-ile.flottant.en-discussion.fil-vide .blue-nom{visibility:visible}
+  .blue-ile.flottant .blue-bot{filter:drop-shadow(0 6px 10px rgba(5,10,25,.32))}
+  .blue-pose{position:absolute;z-index:4;width:88px;height:88px;margin:0;padding:0;border:0;border-radius:50%;background:transparent;cursor:grab;touch-action:none;-webkit-tap-highlight-color:transparent}
+  .blue-pose[hidden]{display:none}
+  .blue-ile.glisse .blue-pose{cursor:grabbing}
+  .blue-ile .blue-pose:focus-visible{outline:2px solid var(--blue-ciel);outline-offset:2px}
+  .blue-cible{position:fixed;top:8px;left:calc(var(--blue-decalage) + (100vw - var(--blue-decalage)) / 2);z-index:69;width:360px;max-width:calc(100vw - 32px);height:60px;transform:translate(-50%,-8px);display:grid;place-items:center;box-sizing:border-box;border-radius:14px;border:1.5px dashed rgba(255,255,255,.55);background:rgba(10,14,24,.62);color:#FFFFFF;font:500 13px/1.3 var(--blue-police);opacity:0;transition:opacity var(--blue-d150),transform var(--blue-d150),background var(--blue-d150);pointer-events:none}
+  .blue-cible.on{opacity:1;transform:translate(-50%,0)}
+  .blue-cible.pres{background:color-mix(in srgb,var(--blue-action) 88%,transparent);border-color:var(--blue-ciel)}
   .blue-compact{position:absolute;inset:0;display:flex;align-items:center;gap:4px;padding:0 4px 0 0;opacity:0;transition:opacity var(--blue-d200)}
   .blue-compact-o{flex:1 1 auto;min-width:0;height:100%;display:flex;align-items:center;gap:8px;padding:0 24px 0 70px;border:0;background:none;color:var(--blue-texte);font-family:inherit;font-size:var(--blue-t13);font-weight:500;line-height:1;white-space:nowrap;overflow:hidden;cursor:pointer}
   .blue-compact-o i{display:none}
@@ -555,4 +571,4 @@
   @keyframes blueIleTyping{0%,100%{transform:scale(.6)}50%{transform:scale(1.2)}}
   @keyframes blueIleDash{to{stroke-dashoffset:-11}}
 }
-@media screen and (prefers-reduced-motion:reduce){.blue-ile,.blue-ile *{transition:none!important;animation:none!important}.blue-ile .blue-encours-t{background:none;color:var(--blue-texte)}}
+@media screen and (prefers-reduced-motion:reduce){.blue-ile,.blue-ile *,.blue-cible{transition:none!important;animation:none!important}.blue-ile .blue-encours-t{background:none;color:var(--blue-texte)}}
