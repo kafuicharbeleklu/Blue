@@ -182,6 +182,7 @@
   });
 
   /* ---- Blue ---- */
+  if (/[?&]encoche\b/.test(location.search)) document.body.insertAdjacentHTML('beforeend', '<div aria-hidden="true" style="position:fixed;top:0;left:calc(var(--blue-decalage) + (100vw - var(--blue-decalage)) / 2);transform:translateX(-50%);width:180px;height:30px;border-radius:0 0 10px 10px;background:#000;z-index:60"></div>');
   const blue = Blue.monter({
     nom: 'Blue',
     assets: '../assets/',
@@ -221,6 +222,8 @@
     iaDabord: /[?&]dabord\b/.test(location.search),
     /* la bulle flottante (29/11/2026) : demo/?flottant la montre ; Blue se tire vers le bas depuis l'île du haut, ou se pose par le bouton de l'en-tête */
     flottant: /[?&]flottant\b/.test(location.search),
+    /* demo/?encoche : l'île épouse une encoche d'écran de Mac (dessinée ici, en noir, au milieu de la zone de travail) */
+    encoche: /[?&]encoche\b/.test(location.search) ? { largeur: 180, hauteur: 30 } : null,
     aller: url => { location.hash = url; },
     annonce: m => SPA ? montrerAnnonce(m) : sessionStorage.setItem('atelier.annonce', m),
     rafraichir: SPA ? dessiner : undefined,

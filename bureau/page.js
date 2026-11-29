@@ -499,6 +499,7 @@
         ctx.prive(); const l = await enConcentration();
         if (!l.length) return ctx.repondre('Aucune concentration en cours.', { prive: true, ton: 'neutre' });
         for (const r of l) await B.rappels.annuler(r.id);
+        majDirects();
         const fait = Math.max(0, Math.round((l[0].duree * 6e4 - (l[0].quand - Date.now())) / 6e4));
         const dit = ctx.repondre('D\'accord, j\'arrête la concentration' + (fait ? ' : ' + enMinutes(fait) + ' de travail.' : '.'), { prive: true, ton: 'neutre' });
         /* puis, après cette réponse, ce qui a sonné pendant ce temps (ses notifications sont déjà parties) */
@@ -514,6 +515,7 @@
       const n = dureeDite(t);
       for (const r of await enConcentration()) await B.rappels.annuler(r.id);
       try { await B.rappels.programmer({ quand: Date.now() + n * 6e4, texte: 'Fin de la concentration (' + enMinutes(n) + ')', type: CONC, duree: n }); } catch (e) { return echec(ctx, e, true); }
+      majDirects();
       return ctx.repondre('Je me fais discret pendant ' + enMinutes(n) + '. Bon travail !', { prive: true, ton: 'ok', apres: () => setTimeout(() => blue.discret(true), 1800) });
     }
   };
@@ -1629,7 +1631,7 @@
   function finReunion(dire) {
     if (!REUNION) return false;
     const r = REUNION; REUNION = null; clearTimeout(r.minuterie);
-    blue.discret(false);
+    blue.discret(false); majDirects();
     if (dire) blue.signaler({ id: 'reunion', devant: true, texte: (r.titre ? '« ' + r.titre + ' » est finie' : 'Le mode réunion est fini') + ' : me revoici.', gestes: r.titre ? [{ libelle: 'Faire le compte rendu', demander: 'Fais le compte rendu de ma dernière réunion' }] : null });
     relacher(); return true;
   }
@@ -1637,6 +1639,7 @@
     if (REUNION) { clearTimeout(REUNION.minuterie); }
     REUNION = { titre: titre || '', fin: fin, auto: !!auto, minuterie: auto ? 0 : setTimeout(() => finReunion(true), Math.max(1000, fin - Date.now())) };
     setTimeout(() => { if (REUNION && !PILOTE) blue.discret(true); }, auto ? 6000 : 1800);
+    majDirects();
   }
   /* ---- ses réglages, changés depuis Blue (le propriétaire, 14/11/2026, parmi les suggestions retenues : « ok vas y ») ----
      « mes réglages » les dit, un par ligne, « Changer » au bout ; « dis-moi ma journée chaque matin à 8h30 », « préviens-moi
@@ -2736,8 +2739,9 @@
   async function piloterAvec(c2, tache, reprendre) {
     PILOTE = { ctx: c2 };
     /* il se met de côté : la discussion n'est pas dans les captures, et il ne gêne pas ; ouvert pendant une concentration
-       (déjà discret), il se cache aussi */
-    blue.discret(true);
+       (déjà discret), il se cache aussi ; ce qui dure (la concentration, la réunion) quitte aussi la bande : l'écran part
+       vers l'IA (discret total) */
+    blue.discret(true, true);
     let r;
     try { r = await B.pilote.lancer(tache, reprendre === true); } catch (x) { r = { fin: 'erreur', texte: propre(x) }; }
     /* la tâche finie, aucun accord n'attend plus : une carte restée dans le fil ne change plus rien */
@@ -2761,8 +2765,8 @@
     ctx.repondre(dit + (faits.length ? '\n\n' + enLignes('Ce que j\'ai fait', faits) : '') + (rates.length ? '\n\n' + enLignes('Sans mes outils MCP', rates) : ''), { prive: true, ton: r.fin === 'fait' ? 'fait' : r.fin === 'arrete' ? 'neutre' : 'echec', gestes: r.fin === 'limite' ? [['Continuer', null, null, 'Continue la tâche']] : null });
     /* puis, après cette réponse, ce qui a attendu la fin de la tâche ; encore discret pour une concentration, il le reste
        sans se cacher de nouveau (discret(true) le cacherait avant qu'on lise cette réponse) */
-    if (blue.discret() !== enCours) blue.discret(enCours);
-    relacher();
+    if (blue.discret() !== enCours) blue.discret(enCours); else if (enCours) blue.discret(true, false);
+    relacher(); majDirects();
   }
   /* ce que le processus principal dit en route : l'état (dans le halo de l'écran), un accord à demander, ou la fin d'un
      accord sans réponse de la page (2 minutes passées, la tâche arrêtée). Pour la carte d'un accord, Blue sort sans
@@ -2777,7 +2781,7 @@
     /* une demande aux connecteurs (sans écran) : Blue reste là, et dit ce qu'il fait en tête de l'île */
     const sans = !!PILOTE.sansEcran;
     if (m.type === 'etat') { if (sans) blue.agir(String(m.texte || '')); return; }
-    if (m.type === 'accord-fini') { if (ACCORDS.delete(m.id) && !sans) blue.discret(true); return; }
+    if (m.type === 'accord-fini') { if (ACCORDS.delete(m.id) && !sans) blue.discret(true, true); return; }
     if (m.type !== 'accord') return;
     ACCORDS.add(m.id);
     blue.ouvrir();
@@ -2789,9 +2793,9 @@
          l'accord ne compte pas (ni dans le journal, ni pour l'hôte) */
       appliquer: async (ids, c3) => {
         if (!ACCORDS.delete(m.id)) return c3.repondre('Trop tard : cette demande n\'attend plus de réponse.', { prive: true, ton: 'echec' });
-        if (PILOTE) PILOTE.ctx = c3; repondu(true); if (!sans) blue.discret(true);
+        if (PILOTE) PILOTE.ctx = c3; repondu(true); if (!sans) blue.discret(true, true);
       },
-      non: () => { if (!ACCORDS.delete(m.id)) return; repondu(false); if (!sans) blue.discret(true); }
+      non: () => { if (!ACCORDS.delete(m.id)) return; repondu(false); if (!sans) blue.discret(true, true); }
     });
   });
   /* ce qu'il ne fait pas lui-même (le propriétaire, 14/11/2026 : « ferme teams », « ajoute divine dans le formulaire de
@@ -3159,6 +3163,11 @@
     /* la bulle flottante (29/11/2026) : Blue posé où l'on veut sur l'écran ; la fenêtre couvre d'abord l'écran de travail
        (« bulle »), ou reprend sa place en haut (« haut ») ; « bulle »: false dans blue.json la retire */
     flottant: cfg.bulle === false ? false : { changer: mode => B.fenetre.mode(mode) },
+    /* le liseré de l'île sur un fond sombre (29/11/2026) : la fenêtre est transparente, son fond est celui du bureau ; il
+       suit le thème du système */
+    fond: () => matchMedia('(prefers-color-scheme: dark)').matches,
+    /* l'encoche d'un écran de Mac (« encoche » dans blue.json) : l'île en noir pur l'épouse */
+    encoche: cfg.encoche || null,
     application: 'l\'ordinateur de la personne : ses applications, ses sites, ses fichiers (dans ' + cfg.racines.map(r => r.nom).join(', ') + ') et ses rappels',
     destinations: DEST.map(d => ({ libelle: d.libelle, url: d.cible, description: d.description || 'J\'ouvre ' + d.libelle + '.', mots: d.mots || plat(d.libelle).trim() })),
     /* pas de pastilles de raccourcis sous l'accueil (le propriétaire, 27/11/2026 : « les boutons Inventaire et Aide sont inutiles pour moi ») */
@@ -3297,6 +3306,7 @@
     else if (m.type === 'echec') blue.signaler({ id: 'microsoft', ton: 'echec', texte: 'La connexion à Microsoft 365 n\'a pas abouti : ' + String(m.pourquoi || 'raison inconnue') + '.' });
   });
   B.sur('rappel', r => {
+    majDirects();
     /* la fin d'une concentration : il félicite d'abord, puis viennent les signaux gardés pendant qu'il était discret.
        Pendant un pilotage, les félicitations sont gardées avec le reste jusqu'à la fin de la tâche : confiées à Blue,
        elles viendraient au milieu, dès qu'une carte d'accord le fait sortir */
@@ -3358,4 +3368,22 @@
   /* une concentration en cours au démarrage (la fenêtre rouverte) : il reste discret jusqu'à sa fin ; puis la page dit
      qu'elle écoute, et le processus principal lui donne ce qui a sonné avant (un rappel manqué) */
   enConcentration().then(l => { if (l.some(r => r.quand > Date.now())) blue.discret(true); }, () => {}).then(() => B.rappels.ecoute()).catch(() => {});
+  /* ---- ce qui dure, dans la bande (29/11/2026, d'après la Dynamic Island d'Apple ; le propriétaire : « je valide tout ») ----
+     La concentration et le mode réunion, avec le temps qui reste (ils y restent pendant que Blue se fait discret, pas
+     pendant le pilotage) ; le prochain rappel, cinq minutes avant (« Rappel · 4:59 » : son texte ne vient qu'à l'aperçu,
+     d'un appui long). Relu toutes les trente secondes, et à chaque changement. Rien ne part. */
+  const DIRECTS = {};
+  function poserDirect(id, o) { if (o) DIRECTS[id] = blue.enDirect(Object.assign({ id: id }, o)); else if (DIRECTS[id]) { DIRECTS[id].finir(); delete DIRECTS[id]; } }
+  async function majDirects() {
+    let l = null; try { l = await B.rappels.lister(); } catch (e) { }
+    if (l) {
+      const t = Date.now(), c = l.find(r => r.type === CONC && r.quand > t);
+      poserDirect('concentration', c ? { texte: 'Concentration', debut: c.quand - (c.duree || 25) * 6e4, fin: c.quand, discret: true } : null);
+      const p = l.filter(r => r.type !== CONC && r.quand > t && r.quand - t <= 5 * 6e4).sort((a, b) => a.quand - b.quand)[0];
+      poserDirect('rappel', p ? { texte: 'Rappel', icone: 'cloche', fin: p.quand, detail: p.texte } : null);
+    }
+    poserDirect('reunion', REUNION && REUNION.fin ? { texte: 'Réunion', icone: 'point', fin: REUNION.fin, detail: REUNION.titre || '', discret: true } : null);
+  }
+  setInterval(majDirects, 30000); majDirects();
+  window.blueBureau.directs = majDirects;
 })();

@@ -1330,6 +1330,9 @@ while True:
     console.log('═══ LES FICHIERS, APRÈS LEUR CARTE');
     await page.evaluate(() => { window.blue.etats.pinned = true; window.blue.ouvrir(); }); await attendre(600);
     const dire = async q => {
+      /* la personne ouvre d'abord la discussion si elle ne l'est pas : depuis le 29/11/2026, un signal reçu l'île repliée
+         s'ouvre en alerte, qui se replie seule (avant, il laissait la discussion ouverte) */
+      await page.evaluate(() => { const i = window.blue.ile; if (i.mode !== 'expanded' || i.view !== 'prompt') window.blue.ouvrir(); });
       const n = await page.evaluate(() => document.querySelectorAll('#blueIle .blue-rep').length);
       await page.fill('#blueQ', q); await page.press('#blueQ', 'Enter');
       await page.waitForFunction(n => document.querySelectorAll('#blueIle .blue-rep').length > n && !document.getElementById('blueQ').disabled, n, { timeout: 10000 }).catch(() => {});
@@ -1781,10 +1784,10 @@ while True:
     await page.evaluate(id => window.bureau.rappels.annuler(id), idsPlein[0]).catch(() => {});
 
     console.log('═══ LA CONCENTRATION (D8)');
-    const discretDe = () => page.evaluate(() => ({ discret: typeof window.blue.discret === 'function' ? window.blue.discret() : null, mode: window.blue.ile.mode }));
+    const discretDe = () => page.evaluate(() => { const d = document.querySelector('#blueIle .blue-direct'); return { discret: typeof window.blue.discret === 'function' ? window.blue.discret() : null, mode: window.blue.ile.mode, direct: d && !d.hidden ? d.textContent : '' }; });
     r = await dire('Concentre-moi 25 minutes'); await attendre(3500);
     const conc = lireRappels().filter(x => x.type === 'concentration'), pendantConc = await discretDe();
-    chk(/discret pendant 25 minutes/.test(r) && conc.length === 1 && conc[0].duree === 25 && Math.abs(conc[0].quand - (Date.now() + 25 * 6e4)) < 3e4 && pendantConc.discret === true && pendantConc.mode === 'hidden', '« concentre-moi 25 minutes » : il se cache, discret, et la fin est programmée dans 25 minutes', { r, conc, pendantConc });
+    chk(/discret pendant 25 minutes/.test(r) && conc.length === 1 && conc[0].duree === 25 && Math.abs(conc[0].quand - (Date.now() + 25 * 6e4)) < 3e4 && pendantConc.discret === true && pendantConc.mode === 'compact' && /^Concentration · 2[45]:\d\d$/.test(pendantConc.direct), '« concentre-moi 25 minutes » : il se fait discret, la bande garde le temps qui reste (depuis le 29/11/2026), et la fin est programmée dans 25 minutes', { r, conc, pendantConc });
     /* la personne peut l'ouvrir : « mes rappels » ne mêle pas la concentration aux rappels ; « combien de temps reste-t-il ? » */
     await page.evaluate(() => window.blue.ouvrir()); await attendre(600);
     const listeConc = await dire('Mes rappels'), reste = await dire('Combien de temps reste-t-il ?');
@@ -3801,17 +3804,66 @@ while True:
       const poseF = await page.evaluate(async () => typeof window.blue.flotter === 'function' ? await window.blue.flotter({ x: 300, y: 300 }) : 'absent'); await attendre(500);
       const f1 = await bornesF(), modeF1 = lireF(), pageF1 = await page.evaluate(() => ({ f: typeof window.blue.flottant === 'function' ? window.blue.flottant() : null, l: innerWidth, h: innerHeight }));
       await page.mouse.click(300, 300); await attendre(700);
-      await page.evaluate(() => { const i = window.blue.ile; [i.w, i.h, i.r].forEach(s => s.set(s.target)); }); await attendre(200);
+      await page.evaluate(() => { const i = window.blue.ile; [i.w, i.h, i.r, i.bx, i.by, i.bs].forEach(s => s.set(s.target)); }); await attendre(200);
       const ouvF = await page.evaluate(() => { const r = document.getElementById('blueIle').getBoundingClientRect(), i = window.blue.ile; return { mode: i.mode, vue: i.view, ile: [Math.round(r.left), Math.round(r.top), Math.round(r.width), Math.round(r.height)], blue: [Math.round(r.left + i.bx.value), Math.round(r.top + i.by.value)] }; });
       await page.keyboard.press('Escape'); await attendre(400);
       await page.evaluate(async () => { if (typeof window.blue.flotter === 'function') await window.blue.flotter(false); }); await attendre(500);
       const f2 = await bornesF(), modeF2 = lireF();
       const egal = (b, c) => Math.abs(b.x - c.x) <= 1 && Math.abs(b.y - c.y) <= 1 && Math.abs(b.width - c.width) <= 1 && Math.abs(b.height - c.height) <= 1;
       chk(poseF === true && egal(f1.b, f1.wa) && modeF1 === 'bulle' && pageF1.f && pageF1.f.x === 300 && pageF1.f.y === 300 && Math.abs(pageF1.l - f1.wa.width) <= 1
-        && ouvF.mode === 'expanded' && ouvF.vue === 'prompt' && ouvF.ile.join() === '356,256,600,390' && ouvF.blue.join() === '300,300'
+        && ouvF.mode === 'expanded' && ouvF.vue === 'prompt' && ouvF.ile.join() === '268,268,600,390' && ouvF.blue[0] > 268 && ouvF.blue[0] < 868 && ouvF.blue[1] > 268 && ouvF.blue[1] < 658
         && f0.b.width === 720 && f0.b.height === 490 && egal(f2.b, f0.b) && modeF2 === 'haut',
-        'posé sur le bureau, sa fenêtre couvre l\'écran de travail et le mode se garde ; un clic sur lui ouvre la discussion à côté ; remis en haut, la fenêtre reprend ses 720 × 490 au milieu du bord',
+        'posé sur le bureau, sa fenêtre couvre l\'écran de travail et le mode se garde ; un clic sur sa petite île ronde l\'étire en discussion depuis son coin, Blue dedans ; remis en haut, la fenêtre reprend ses 720 × 490 au milieu du bord',
         { f0: f0.b, poseF, f1, modeF1, pageF1, ouvF, f2: f2.b, modeF2 });
+    }
+    console.log('═══ L\'ÎLE D\'APRÈS LA DYNAMIC ISLAND, SUR LE BUREAU (29/11/2026)');
+    {
+      /* le propriétaire, après les dix idées illustrées : « je valide tout ». Sur le bureau, ce qui dure se voit dans la
+         bande : le prochain rappel, cinq minutes avant (un résumé neutre : son texte ne vient qu'à l'aperçu), la
+         concentration (elle y reste pendant que Blue se fait discret, pas pendant le pilotage) ; le liseré suit le thème du
+         système ; l'encoche d'un Mac se règle dans blue.json (la fenêtre monte alors de sa hauteur) */
+      const bande = () => page.evaluate(() => { const i = document.getElementById('blueIle'), d = i.querySelector('.blue-direct'); return { mode: window.blue.ile.mode, vue: window.blue.ile.view, direct: d && !d.hidden ? d.textContent : '', tout: i.querySelector('.blue-compact').textContent, discret: window.blue.discret(), sombre: i.classList.contains('sombre') }; });
+      const directs = async () => { await page.evaluate(async () => { if (window.blueBureau && window.blueBureau.directs) await window.blueBureau.directs(); }); await attendre(400); };
+      await page.evaluate(() => { window.blue.etats.pinned = false; window.blue.fermer(); }); await attendre(600);
+      /* un rappel dans trois minutes */
+      const idR = await page.evaluate(async () => (await window.bureau.rappels.programmer({ quand: Date.now() + 3 * 60000, texte: 'Appeler le notaire pour la succession' })).id);
+      await directs();
+      const r1 = await bande();
+      await page.evaluate(() => document.querySelector('#blueIle [data-r="compactO"]').focus()); await page.keyboard.press('ArrowDown'); await attendre(600);
+      const r2 = await page.evaluate(() => ({ vue: window.blue.ile.view, titre: (document.querySelector('#blueIle [data-r="apT"]') || {}).textContent || '', detail: (document.querySelector('#blueIle [data-r="apD"]') || {}).textContent || '' }));
+      await page.keyboard.press('Escape'); await attendre(300);
+      await page.evaluate(id => window.bureau.rappels.annuler(id), idR); await directs(); await attendre(1900);
+      const r3 = await bande();
+      chk(r1.mode === 'compact' && /^Rappel · [0-3]:\d\d$/.test(r1.direct) && !/notaire|succession/i.test(r1.tout) && r2.vue === 'apercu' && /^Rappel · /.test(r2.titre) && r2.detail === 'Appeler le notaire pour la succession' && r3.direct === '' && r3.mode !== 'expanded',
+        'un rappel à moins de cinq minutes se voit dans la bande, en résumé neutre (« Rappel · 2:59 ») ; son texte ne vient qu\'à l\'aperçu ; annulé, la bande se retire', { r1, r2, r3 });
+      /* la concentration : dans la bande pendant qu'il se fait discret ; pas pendant le pilotage (discret total) */
+      await page.evaluate(() => window.blue.ouvrir()); await attendre(400);
+      await dire('Concentre-moi 25 minutes'); await attendre(2400); await directs();
+      const c1 = await bande();
+      await page.evaluate(() => window.blue.discret(true, true)); await attendre(300);
+      const c2 = await bande();
+      await page.evaluate(() => window.blue.discret(true, false)); await attendre(300);
+      const c3 = await bande();
+      await page.evaluate(() => window.blue.ouvrir()); await attendre(400);
+      await dire('Arrête la concentration'); await directs();
+      const c4 = await bande();
+      chk(c1.discret === true && c1.mode === 'compact' && /^Concentration · 2[45]:\d\d$/.test(c1.direct) && c2.mode === 'hidden' && c3.mode === 'compact' && /^Concentration/.test(c3.direct) && c4.discret === false && c4.direct === '',
+        'la concentration se lit dans la bande (le temps qui reste) pendant que Blue se fait discret ; pendant le pilotage, elle la quitte ; arrêtée, la bande n\'a plus rien', { c1, c2, c3, c4 });
+      /* le liseré suit le thème du système (la fenêtre est transparente : son fond est le bureau) */
+      await page.emulateMedia({ colorScheme: 'dark' }).catch(() => {}); await attendre(400);
+      const l1 = await bande();
+      await page.emulateMedia({ colorScheme: 'light' }).catch(() => {}); await attendre(400);
+      const l2 = await bande();
+      await page.emulateMedia({ colorScheme: null }).catch(() => {});
+      /* l'encoche d'un Mac : réglée dans blue.json, la fenêtre du haut monte de sa hauteur, et la page la reçoit */
+      const fichier = path.join(donnees, 'blue.json'), avantE = fs.readFileSync(fichier, 'utf8');
+      const hautF = async () => { await page.evaluate(async () => { await window.blue.flotter({ x: 300, y: 300 }); await window.blue.flotter(false); }); await attendre(500); return app.evaluate(({ BrowserWindow }) => BrowserWindow.getAllWindows().find(x => /page\.html/.test(x.webContents.getURL())).getBounds().height); };
+      fs.writeFileSync(fichier, JSON.stringify(Object.assign(JSON.parse(avantE), { encoche: { largeur: 180, hauteur: 30 } })));
+      const hE = await hautF(), cfgE = await page.evaluate(async () => (await window.bureau.config()).encoche || null);
+      fs.writeFileSync(fichier, avantE);
+      const hS = await hautF(), cfgS = await page.evaluate(async () => (await window.bureau.config()).encoche || null);
+      chk(l1.sombre === true && l2.sombre === false && hE === 520 && cfgE && cfgE.largeur === 180 && cfgE.hauteur === 30 && hS === 490 && cfgS === null,
+        'le liseré de l\'île suit le thème sombre du système ; l\'encoche d\'un Mac se règle dans blue.json : la fenêtre monte de sa hauteur et la page reçoit ses mesures ; sans réglage, rien', { l1: l1.sombre, l2: l2.sombre, hE, cfgE, hS, cfgS });
     }
     console.log('erreurs :', errs);
     chk(!errs.length, 'aucune erreur de script', errs);

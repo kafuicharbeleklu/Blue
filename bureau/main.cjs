@@ -196,9 +196,18 @@ let DIALOGUE = false;
 const F_FENETRE = () => path.join(DONNEES(), 'fenetre.json');
 let MODE_FENETRE = null;
 const modeFenetre = () => { if (MODE_FENETRE) return MODE_FENETRE; try { MODE_FENETRE = config().bulle !== false && JSON.parse(fs.readFileSync(F_FENETRE(), 'utf8')).mode === 'bulle' ? 'bulle' : 'haut'; } catch (e) { MODE_FENETRE = 'haut'; } return MODE_FENETRE; };
+/* L'encoche d'un écran de Mac (29/11/2026, d'après la Dynamic Island ; le propriétaire : « je valide tout ») : « encoche » :
+   true (ou { largeur, hauteur }, en points) dans blue.json, sous macOS seulement ; l'île en noir pur l'épouse, sa fenêtre
+   monte alors au bord de l'écran, sur la barre des menus (à son niveau). La hauteur est celle de la barre des menus (le haut
+   de l'écran de travail), la largeur 200 points sans réglage. Jamais essayé sur un vrai Mac à encoche. */
+function encocheDe(c) {
+  if (!c || !c.encoche || (process.platform !== 'darwin' && !ESSAI)) return null;
+  const d = screen.getPrimaryDisplay(), barre = Math.max(0, d.workArea.y - d.bounds.y), e = typeof c.encoche === 'object' ? c.encoche : {};
+  return { largeur: +e.largeur > 0 ? Math.min(400, Math.round(+e.largeur)) : 200, hauteur: +e.hauteur > 0 ? Math.min(60, Math.round(+e.hauteur)) : barre || 32 };
+}
 function bornesFenetre(mode) {
-  const wa = screen.getPrimaryDisplay().workArea;
-  return mode === 'bulle' ? { x: wa.x, y: wa.y, width: wa.width, height: wa.height } : { x: Math.round(wa.x + (wa.width - LARGEUR) / 2), y: wa.y, width: LARGEUR, height: HAUTEUR };
+  const d = screen.getPrimaryDisplay(), wa = d.workArea, enc = mode === 'bulle' ? null : encocheDe(config());
+  return mode === 'bulle' ? { x: wa.x, y: wa.y, width: wa.width, height: wa.height } : { x: Math.round(wa.x + (wa.width - LARGEUR) / 2), y: enc ? d.bounds.y : wa.y, width: LARGEUR, height: HAUTEUR + (enc ? enc.hauteur : 0) };
 }
 function creer() {
   const b0 = bornesFenetre(modeFenetre());
@@ -210,7 +219,8 @@ function creer() {
     /* le carillon d'un rappel sonne sans attendre un clic dans la fenêtre (les sons restent coupés tant que la personne ne les active pas) */
     webPreferences: { preload: path.join(__dirname, 'preload.cjs'), contextIsolation: true, sandbox: true, nodeIntegration: false, spellcheck: false, autoplayPolicy: 'no-user-gesture-required' }
   });
-  win.setAlwaysOnTop(true, 'floating');
+  /* sous l'encoche, au-dessus de la barre des menus (son niveau) ; sinon, au-dessus des fenêtres */
+  win.setAlwaysOnTop(true, process.platform === 'darwin' && modeFenetre() === 'haut' && encocheDe(config()) ? 'status' : 'floating');
   win.setVisibleOnAllWorkspaces(true, { visibleOnFullScreen: true });
   win.setIgnoreMouseEvents(true);
   /* rien d'autre que la page de Blue ne s'ouvre dans cette fenêtre */
@@ -386,7 +396,7 @@ repondre('fenetre:mode', (e, mode) => {
 /* ---- ouvrir ---- */
 /* `iaDabord` : avec une IA prête, chaque demande passe d'abord par elle (le propriétaire, 23/11/2026 : « tout doit passer
    par l'IA ») ; « ia » : { « dabord » : false } dans blue.json garde l'ordre d'avant (les règles du poste d'abord) */
-repondre('config', () => { const c = config(); let piloteIA = 'Claude'; try { piloteIA = iaDe(reglagePilote()); } catch (e) { } return { piloteIA: piloteIA, bulle: c.bulle !== false, iaDabord: !(c.ia && typeof c.ia === 'object' && c.ia.dabord === false), destinations: c.destinations, applications: c.applications.map(a => ({ nom: a.nom, mots: a.mots })), racines: c.racines.map(r => ({ nom: path.basename(r), chemin: r })), reunions: c.reunions, journee: c.journee, microsoft: !!microsoft.reglage(c.microsoft), bureau: BUREAU() ? c.racines.indexOf(BUREAU()) : -1, plateforme: process.platform,
+repondre('config', () => { const c = config(); let piloteIA = 'Claude'; try { piloteIA = iaDe(reglagePilote()); } catch (e) { } return { piloteIA: piloteIA, bulle: c.bulle !== false, encoche: encocheDe(c), iaDabord: !(c.ia && typeof c.ia === 'object' && c.ia.dabord === false), destinations: c.destinations, applications: c.applications.map(a => ({ nom: a.nom, mots: a.mots })), racines: c.racines.map(r => ({ nom: path.basename(r), chemin: r })), reunions: c.reunions, journee: c.journee, microsoft: !!microsoft.reglage(c.microsoft), bureau: BUREAU() ? c.racines.indexOf(BUREAU()) : -1, plateforme: process.platform,
   /* les connecteurs réglés (des serveurs MCP distants) : leurs noms seulement */
   connecteurs: (() => { try { return reglageMcp().distants.map(s => ({ nom: s.nom, libelle: s.libelle })); } catch (e) { return []; } })() }; });
 /* permettre le dossier Bureau (après la carte de la page) : ce dossier-là, et aucun autre ; les réglages gardent le reste */
