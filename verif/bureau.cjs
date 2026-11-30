@@ -3811,9 +3811,9 @@ while True:
       const f2 = await bornesF(), modeF2 = lireF();
       const egal = (b, c) => Math.abs(b.x - c.x) <= 1 && Math.abs(b.y - c.y) <= 1 && Math.abs(b.width - c.width) <= 1 && Math.abs(b.height - c.height) <= 1;
       chk(poseF === true && egal(f1.b, f1.wa) && modeF1 === 'bulle' && pageF1.f && pageF1.f.x === 300 && pageF1.f.y === 300 && Math.abs(pageF1.l - f1.wa.width) <= 1
-        && ouvF.mode === 'expanded' && ouvF.vue === 'prompt' && ouvF.ile.join() === '268,268,600,390' && ouvF.blue[0] > 268 && ouvF.blue[0] < 868 && ouvF.blue[1] > 268 && ouvF.blue[1] < 658
+        && ouvF.mode === 'expanded' && ouvF.vue === 'prompt' && ouvF.ile.slice(0, 3).join() === '268,268,600' && ouvF.ile[3] >= 150 && ouvF.ile[3] <= 390 && ouvF.blue[0] > 268 && ouvF.blue[0] < 868 && ouvF.blue[1] > 268 && ouvF.blue[1] < 658
         && f0.b.width === 720 && f0.b.height === 490 && egal(f2.b, f0.b) && modeF2 === 'haut',
-        'posé sur le bureau, sa fenêtre couvre l\'écran de travail et le mode se garde ; un clic sur sa petite île ronde l\'étire en discussion depuis son coin, Blue dedans ; remis en haut, la fenêtre reprend ses 720 × 490 au milieu du bord',
+        'posé sur le bureau, sa fenêtre couvre l\'écran de travail et le mode se garde ; un clic sur sa petite île ronde l\'étire en discussion depuis son coin (à la hauteur de son contenu depuis le 30/11/2026), Blue dedans ; remis en haut, la fenêtre reprend ses 720 × 490 au milieu du bord',
         { f0: f0.b, poseF, f1, modeF1, pageF1, ouvF, f2: f2.b, modeF2 });
     }
     console.log('═══ L\'ÎLE D\'APRÈS LA DYNAMIC ISLAND, SUR LE BUREAU (29/11/2026)');
@@ -3882,6 +3882,30 @@ while True:
       /* les deux fichiers demandés exprès et refusés (404) ne sont pas des erreurs de script */
       await attendre(400);
       for (let k = errs.length - 1; k >= nErrs; k--) if (/404/.test(String(errs[k]))) errs.splice(k, 1);
+    }
+    console.log('═══ LA SUITE DU CHAT, SUR LE BUREAU (30/11/2026)');
+    {
+      /* le propriétaire, après les idées 11 à 18 illustrées : « apply all fixing ». Sur le bureau, les discussions se gardent
+         d'un jour à l'autre (trente jours, dans les données de la page, sur le poste ; rien ne part) : Blue redémarré, la
+         précédente est dans « Discussions », sous « Aujourd'hui », et se cherche ; le brouillon revient dans le champ */
+      await page.evaluate(() => { window.blue.etats.pinned = true; window.blue.nouvelle(); window.blue.ouvrir(); }); await attendre(400);
+      await dire('il est quelle heure ?');
+      await page.fill('#blueQ', 'Prépare la réunion du lundi'); await attendre(600);
+      /* un redémarrage : la session de la page s'efface (sans coucou), la page se recharge */
+      await page.evaluate(() => { sessionStorage.clear(); sessionStorage.setItem('blue.bureau.coucou', '1'); });
+      await Promise.all([page.waitForEvent('load'), app.evaluate(({ BrowserWindow }) => BrowserWindow.getAllWindows().find(w => /page\.html/.test(w.webContents.getURL())).webContents.reload())]);
+      await page.waitForFunction(() => window.blue && window.blue.ile && document.getElementById('blueIle'), null, { timeout: 15000 }); await attendre(900);
+      await page.evaluate(() => { window.blue.etats.pinned = true; window.blue.ouvrir(); }); await attendre(600);
+      const champ = await page.evaluate(() => document.getElementById('blueQ').value);
+      await page.click('#blueIle [data-r="discussions"]'); await attendre(600);
+      const li = await page.evaluate(() => { const q = s => [...document.querySelectorAll('#blueIle ' + s)]; return { tete: (document.querySelector('#blueIle .blue-hist-tete span') || {}).textContent, groupes: q('.blue-hist-groupe').map(x => x.textContent), titres: q('.blue-hist-item strong').map(x => x.textContent) }; });
+      await page.fill('#blueIle [data-r="histChercher"]', 'quelle heure', { timeout: 2000 }).catch(() => {}); await attendre(300);
+      const ch = await page.evaluate(() => ({ titres: [...document.querySelectorAll('#blueIle .blue-hist-item strong')].map(x => x.textContent), mark: [...document.querySelectorAll('#blueIle .blue-hist-extrait mark')].map(x => x.textContent) }));
+      await page.fill('#blueIle [data-r="histChercher"]', '', { timeout: 2000 }).catch(() => {});
+      await page.evaluate(() => window.blue.ile.expand('prompt')); await attendre(300);
+      await page.fill('#blueQ', ''); await attendre(500);
+      chk(champ === 'Prépare la réunion du lundi' && li.tete === 'Sur cet ordinateur' && li.groupes[0] === 'Aujourd\'hui' && li.titres[0] === 'il est quelle heure ?' && ch.titres[0] === 'il est quelle heure ?' && ch.mark[0] === 'quelle heure',
+        'sur le bureau, Blue redémarré : la discussion d\'avant est dans « Discussions » (sur cet ordinateur, sous « Aujourd\'hui »), elle se cherche, et le brouillon revient dans le champ', { champ, li, ch });
     }
     console.log('erreurs :', errs);
     chk(!errs.length, 'aucune erreur de script', errs);

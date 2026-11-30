@@ -224,6 +224,8 @@
     flottant: /[?&]flottant\b/.test(location.search),
     /* demo/?encoche : l'île épouse une encoche d'écran de Mac (dessinée ici, en noir, au milieu de la zone de travail) */
     encoche: /[?&]encoche\b/.test(location.search) ? { largeur: 180, hauteur: 30 } : null,
+    /* demo/?garder : les discussions se gardent d'un jour à l'autre, trente jours, dans ce navigateur (l'idée 15, 30/11/2026) */
+    historique: /[?&]garder\b/.test(location.search) ? { jours: 30 } : true,
     aller: url => { location.hash = url; },
     annonce: m => SPA ? montrerAnnonce(m) : sessionStorage.setItem('atelier.annonce', m),
     rafraichir: SPA ? dessiner : undefined,

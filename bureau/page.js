@@ -3168,6 +3168,8 @@
     fond: () => matchMedia('(prefers-color-scheme: dark)').matches,
     /* l'encoche d'un écran de Mac (« encoche » dans blue.json) : l'île en noir pur l'épouse */
     encoche: cfg.encoche || null,
+    /* les discussions se gardent d'un jour à l'autre (30/11/2026, l'idée 15), trente jours, dans les données de la page, sur le poste */
+    historique: { jours: 30 },
     application: 'l\'ordinateur de la personne : ses applications, ses sites, ses fichiers (dans ' + cfg.racines.map(r => r.nom).join(', ') + ') et ses rappels',
     destinations: DEST.map(d => ({ libelle: d.libelle, url: d.cible, description: d.description || 'J\'ouvre ' + d.libelle + '.', mots: d.mots || plat(d.libelle).trim() })),
     /* pas de pastilles de raccourcis sous l'accueil (le propriétaire, 27/11/2026 : « les boutons Inventaire et Aide sont inutiles pour moi ») */

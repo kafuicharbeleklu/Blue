@@ -58,6 +58,8 @@
     /* l'étape 2 du chat comme Claude Desktop (23/11/2026) : le titre de la discussion et son menu, revenir en bas, modifier une question */
     filEpinglee: 'Discussion épinglée.', filDesepinglee: 'Discussion désépinglée.', descendre: 'Revenir en bas', copierQ: 'Copier la question', modifierQ: 'Modifier la question', actionsQuestion: 'Actions sur la question',
     histSupprimerTexte: 'La discussion « {titre} » sera retirée de cette session.', histSupprimee: 'Discussion supprimée.',
+    /* gardées d'un jour à l'autre (l'idée 15, 30/11/2026) */
+    histGardees: 'Sur cet ordinateur', histSupprimerTexteG: 'La discussion « {titre} » sera supprimée de cet ordinateur.',
     modele: 'Aide',
     /* le choix du modèle, comme sur claude.ai (27/11/2026) */
     modeleAuto: 'Automatique', modeleAutoD: 'Le premier qui répond, dans l\'ordre', modeleMenu: 'Modèle', modeleBouton: 'Modèle de l\'IA : {modele}',
@@ -69,6 +71,14 @@
        bande ; l'aperçu, d'un appui long ; l'alerte, à la bonne taille */
     directTravail: 'Au travail', directIA: 'Demande à l\'IA', directEcrit: 'Enregistrement', directEtape: 'Étape {n} / {m}',
     directOuvrir: 'Ouvrir {nom} : {texte}', directAussi: 'Aussi : {texte}', apercuOuvrir: 'Ouvrir', alerteOuvrir: 'Ouvrir la discussion',
+    /* la suite du chat et des discussions (30/11/2026 ; le propriétaire : « apply all fixing », les idées 11 à 18) */
+    agrandir: 'Agrandir', agrandirNom: 'Agrandir la réponse', reponseDe: 'Réponse de {nom}',
+    filRecentes: 'Récentes', filToutes: 'Toutes les discussions…', filEnCours: 'en cours',
+    reponsePrete: 'Réponse prête', alerteLire: 'Lire', alerteTard: 'Plus tard',
+    directCarte: 'À confirmer', directAnnuler: 'Annuler · {s} s',
+    collee: 'Remonter à la question : {q}', plusTot: 'Plus tôt · {n} échange{s} · {quand}', plusTotNom: 'Afficher {n} échange{s} plus ancien{s}',
+    jourAujourdhui: 'Aujourd\'hui', jourHier: 'Hier', histSemaine: 'Cette semaine', histAvant: 'Plus tôt',
+    histChercher: 'Rechercher dans les discussions', histAucune: 'Aucune discussion ne contient « {mot} ».',
     bonjour: 'Bonjour', bonsoir: 'Bonsoir', accueilQ: 'Comment puis-je vous aider aujourd\'hui ?',
     joindre: 'Joindre un fichier', reponseCarte: 'Votre réponse',
     travail: 'Ce que je fais', travailLocal: '{n} étape{s}, sur cet ordinateur', travailIA: '{n} étape{s}, avec l\'IA', travailMasque: ' ({m} élément{p} masqué{p})',
@@ -488,6 +498,8 @@
      Elles gardent la hauteur de leur contenu ; l'accueil met ses raccourcis
      sous sa carte. */
   const LEVRE = 26, LEVRE_W = 176; let RACCOURCIS = false, FIL_VIDE = true;
+  /* la hauteur de la discussion, qui suit son contenu (l'idée 11, 30/11/2026), jamais plus que L.EXPANDED_H */
+  let HAUT_CHAT = L.EXPANDED_H;
   /* l'accueil d'une discussion vide (21/11/2026) : Blue, de ce diamètre, à gauche de son salut, au milieu de l'île ;
      SALUT_CX se calcule sur la largeur du salut (placerSalut) ; dessiné, il fait SALUT_W de large (son voile, ses pétales) */
   const SALUT_D = 42, SALUT_W = 64; let SALUT_CX = L.EXPANDED_W / 2;
@@ -496,7 +508,7 @@
   /* le titre de la discussion dans l'en-tête (posé plus bas, appelé par render()) */
   let majTitre = () => {};
   /* la bande vivante et le liseré (29/11/2026), posés plus bas : render() et la machine d'états les appellent */
-  let majDirect = () => {}, majLisere = () => {}, survolDirect = () => {}, minuterieAlerte = () => {}, finAlerte = () => {};
+  let majDirect = () => {}, majLisere = () => {}, survolDirect = () => {}, minuterieAlerte = () => {}, finAlerte = () => {}, majAttente = () => {}, majCollee = () => {};
   const enBref = () => island.mode === 'expanded' && (island.view === 'apercu' || island.view === 'alerte');
   const directVisibles = () => DIRECT.filter(a => !DISCRET || (a.discret && !DISCRET_TOTAL));
   /* le menu du choix du modèle, et ce choix (lu une fois du navigateur) : déclarés tôt, l'IA pouvant se dire prête pendant le montage */
@@ -527,7 +539,7 @@
     if (ENCOCHE && !FLOT && mode === 'hidden') return { w: ENCOCHE.largeur, h: ENCOCHE.hauteur };
     if (ENCOCHE && !FLOT && mode === 'compact') return { w: ENCOCHE.largeur + ENCOCHE_COTE * 2, h: Math.max(40, ENCOCHE.hauteur + 8) };
     if (mode === 'hidden') return { w: LEVRE_W, h: LEVRE }; if (mode === 'compact') return { w: L.COMPACT_W, h: L.NOTCH_H };
-    const s = view === 'prompt' ? { w: L.EXPANDED_W, h: L.EXPANDED_H } : view === 'overview' ? { w: L.AUX_W, h: RACCOURCIS ? 210 : VIEWS.overview.h } : view === 'historique' ? { w: L.AUX_W, h: HIST_H } : { w: L.AUX_W, h: VIEWS[view].h };
+    const s = view === 'prompt' ? { w: L.EXPANDED_W, h: HAUT_CHAT } : view === 'overview' ? { w: L.AUX_W, h: RACCOURCIS ? 210 : VIEWS.overview.h } : view === 'historique' ? { w: L.AUX_W, h: HIST_H } : { w: L.AUX_W, h: VIEWS[view].h };
     s.h += haut(); return s;
   }
   function botPlace(mode, view, progress) { const p = botPlace0(mode, view, progress); if (mode === 'expanded') p.cy += haut(); return p; }
@@ -539,7 +551,7 @@
        sans qu'il glisse ailleurs en pleine bouchée (le propriétaire, 12/11/2026 : « l'animation n'est toujours pas parfaitement réussie ») */
     if (view === 'uploading') return { cx: VIEWS.upload.cx, cy: VIEWS.upload.cy, d: VIEWS.upload.d, o: 1 };
     /* une discussion vide l'accueille en grand, à gauche de son salut ; au premier message, il monte dans l'en-tête */
-    if (view === 'prompt' && FIL_VIDE) return { cx: SALUT_CX, cy: 160, d: SALUT_D, o: 1 };
+    if (view === 'prompt' && FIL_VIDE) return { cx: SALUT_CX, cy: 88, d: SALUT_D, o: 1 };
     return { cx: v.cx, cy: v.cy != null ? v.cy : 42 + (h - 42 - 84) / 2 + 42, d: v.d, o: 1 };
   }
 
@@ -789,6 +801,9 @@
   const I_BON = IC16('<path d="M7 10v11"/><path d="M15 5.9 14 10h5.8a2 2 0 0 1 1.9 2.6l-2.3 8A2 2 0 0 1 17.5 22H4a2 2 0 0 1-2-2v-8a2 2 0 0 1 2-2h2.8a2 2 0 0 0 1.8-1.1L12 2a3.1 3.1 0 0 1 3 3.9z"/>');
   const I_MAUVAIS = IC16('<path d="M17 14V3"/><path d="M9 18.1 10 14H4.2a2 2 0 0 1-1.9-2.6l2.3-8A2 2 0 0 1 6.5 2H20a2 2 0 0 1 2 2v8a2 2 0 0 1-2 2h-2.8a2 2 0 0 0-1.8 1.1L12 22a3.1 3.1 0 0 1-3-3.9z"/>');
   const I_REFAIRE = IC16('<path d="M3 12a9 9 0 1 0 2.6-6.4L3 8"/><path d="M3 3v5h5"/>');
+  /* agrandir une réponse (l'idée 13) ; « Nouvelle discussion » dans le menu du titre (l'idée 16) */
+  const I_HAUT = IC16('<path d="M12 19V5M5 12l7-7 7 7"/>');
+  const I_AGRANDIR = IC16('<path d="M15 3h6v6M9 21H3v-6M21 3l-7 7M3 21l7-7"/>'), I_PLUS16 = IC16('<path d="M12 5v14M5 12h14"/>');
   const I_MODIFIER = IC16('<path d="M12 20h9"/><path d="M16.5 3.5a2.1 2.1 0 0 1 3 3L7 19l-4 1 1-4z"/>'), I_CHEVRON = IC16('<path d="m6 9 6 6 6-6"/>'), I_BAS = IC16('<path d="M12 5v14M5 12l7 7 7-7"/>');
   /* les icônes de Personnaliser : ses onglets, ses vignettes sans image, revenir et refaire */
   const SVG = (d, plein) => '<svg viewBox="0 0 24 24" fill="' + (plein ? 'currentColor' : 'none') + '" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">' + d + '</svg>';
@@ -819,11 +834,11 @@
     + '<div class="blue-head" data-r="head"><button type="button" class="blue-x" data-r="retour" aria-label="' + E(T.revenir) + '" hidden>' + I_RETOUR + '</button><span class="blue-nom"><b data-r="titreIle">' + E(C.nom) + '</b>' + (C.historique !== false ? '<button type="button" class="blue-titre-fil" data-r="titreFil" aria-haspopup="menu" aria-expanded="false" hidden><span data-r="titreFilTxt"></span>' + I_CHEVRON + '</button><form class="blue-titre-form" data-r="titreForm" hidden><input data-r="titreInput" maxlength="100" autocomplete="off" spellcheck="false" aria-label="' + E(T.histTitre) + '"></form>' : '') + '<span class="blue-etat-l"><i class="blue-point" aria-hidden="true"></i><span class="blue-etat" data-r="etat"></span></span></span>'
     + '<button type="button" class="blue-x" data-r="neuf" aria-label="' + E(T.nouvelle) + '" title="' + E(T.nouvelle) + '" hidden>' + I_NEUF + '</button>' + (C.historique !== false ? '<button type="button" class="blue-x" data-r="discussions" aria-label="' + E(T.discussions) + '" title="' + E(T.discussions) + '" aria-pressed="false">' + I_HISTO + '</button>' : '') + (MENU_PERSO ? '<button type="button" class="blue-x" data-r="reglages" aria-label="' + E(T.personnaliser) + '" title="' + E(T.personnaliser) + '" aria-pressed="false">' + I_REGL + '</button>' : '') + (libre('sons') ? '<button type="button" class="blue-x" data-r="son" aria-pressed="false">' + I_SON_COUPE + '</button>' : '') + (C.flottant ? '<button type="button" class="blue-x" data-r="ancre" hidden>' + I_ANCRE + '</button>' : '') + '<i class="blue-sep" aria-hidden="true"></i><button type="button" class="blue-x" data-r="fermer" aria-label="' + E(T.replier) + '" title="' + E(T.replier) + '">' + I_FERMER + '</button></div>'
     /* le menu du titre de la discussion (23/11/2026), comme dans Claude Desktop : Renommer, Épingler, Supprimer (confirmé) */
-    + (C.historique !== false ? '<div class="blue-menu-fil" data-r="menuFil" role="menu" aria-label="' + E(T.histGestion) + '" hidden><button type="button" role="menuitem" data-fil="renommer">' + E(T.histRenommer) + '</button><button type="button" role="menuitem" data-fil="epingler">' + E(T.histEpingler) + '</button><button type="button" role="menuitem" class="blue-rouge" data-fil="supprimer">' + E(T.histSupprimer) + '</button>'
+    + (C.historique !== false ? '<div class="blue-menu-fil" data-r="menuFil" role="menu" aria-label="' + E(T.histGestion) + '" hidden><div class="blue-menu-recents" data-r="menuRecents" role="group" aria-label="' + E(T.filRecentes) + '"></div><button type="button" role="menuitem" data-fil="renommer">' + E(T.histRenommer) + '</button><button type="button" role="menuitem" data-fil="epingler">' + E(T.histEpingler) + '</button><button type="button" role="menuitem" class="blue-rouge" data-fil="supprimer">' + E(T.histSupprimer) + '</button>'
       + '<div class="blue-menu-sup" data-r="menuSup" role="group" aria-labelledby="blueMenuSupQ" hidden><b id="blueMenuSupQ">' + E(T.histSupprimerQ) + '</b><p data-r="menuSupTexte"></p><div><button type="button" class="blue-hist-non" data-fil="non" data-r="menuNon">' + E(T.annuler) + '</button><button type="button" class="blue-hist-oui" data-fil="oui">' + E(T.histSupprimer) + '</button></div></div></div>' : '')
     + '<div class="blue-content" data-r="content">'
     + '<div class="blue-v" data-v="overview"><div class="blue-card blue-card-ov"><div class="blue-hd" data-r="ovHd"></div><div class="blue-title" data-r="ovTitle"></div><div class="blue-sub" data-r="ovSub"></div><div class="blue-row" data-r="ovRow"><button type="button" class="blue-btn blue-pri" data-go="prompt">' + E(T.demander) + '</button></div></div><div class="blue-pills" data-r="pills"></div></div>'
-    + '<div class="blue-v" data-v="prompt"><div class="blue-chat"><div class="blue-chips" data-r="chips"></div><div class="blue-log" data-r="log"></div>'
+    + '<div class="blue-v" data-v="prompt"><div class="blue-chat"><div class="blue-chips" data-r="chips"></div><button type="button" class="blue-collee" data-r="collee" hidden><span data-r="colleeTxt"></span>' + I_HAUT + '</button><div class="blue-log" data-r="log"></div>'
     + '<form class="blue-bar" data-r="form"><button type="button" class="blue-descendre" data-r="descendre" aria-label="' + E(T.descendre) + '" title="' + E(T.descendre) + '" hidden>' + I_BAS + '</button><textarea class="blue-input" id="blueQ" rows="1" autocomplete="off" spellcheck="false" placeholder="' + E(T.placeholder) + '" aria-label="' + E(T.message) + '"></textarea>'
     + '<div class="blue-bar-o">' + (D ? '<button type="button" class="blue-x blue-joindre" data-r="joindre" aria-label="' + E(T.joindre) + '" title="' + E(T.joindre) + '">' + I_PLUS + '</button><input type="file" data-r="fichier" tabindex="-1" aria-hidden="true" hidden>' : '')
     + '<span class="blue-model-b" data-r="model" data-ia="0"><span data-r="modelTxt">' + E(T.modele) + '</span></span><button type="button" class="blue-model-b blue-modele" data-r="modeleBtn" data-ia="1" aria-haspopup="menu" aria-expanded="false" hidden><span data-r="modeleBtnTxt"></span>' + I_CHEVRON + '</button><button type="submit" class="blue-send" data-r="send" aria-label="' + E(T.envoyer) + '">' + I_ENVOI + '</button></div>'
@@ -841,7 +856,7 @@
        Bitmoji ; 14/11/2026 : « j'avais demandé une ui originale pour personnaliser le personnage ») : Blue au milieu, qui
        change sous les yeux de la personne ; ses choix tournent autour de lui comme des lunes sur son anneau, le choisi
        devant, son nom dessous ; les onglets en bas, « revenir » et « refaire » en haut à gauche, « Par défaut » à droite */
-    + '<div class="blue-v" data-v="historique"><div class="blue-hist" data-r="hist"><div class="blue-hist-tete"><span>' + E(T.histSession) + '</span><button type="button" class="blue-neuf" data-act="histNeuf" data-r="histNeuf">' + E(T.nouvelle) + '</button></div><div class="blue-hist-liste" data-r="histListe"></div><p class="blue-hist-vide" data-r="histVide">' + E(T.histVide) + '</p>'
+    + '<div class="blue-v" data-v="historique"><div class="blue-hist" data-r="hist"><div class="blue-hist-tete"><span>' + E(C.historique && C.historique.jours > 0 ? T.histGardees : T.histSession) + '</span><button type="button" class="blue-neuf" data-act="histNeuf" data-r="histNeuf">' + E(T.nouvelle) + '</button></div>' + (C.historique && C.historique.jours > 0 ? '<input type="search" class="blue-hist-chercher" data-r="histChercher" maxlength="80" autocomplete="off" spellcheck="false" placeholder="' + E(T.histChercher) + '" aria-label="' + E(T.histChercher) + '">' : '') + '<div class="blue-hist-liste" data-r="histListe"></div><p class="blue-hist-vide" data-r="histVide">' + E(T.histVide) + '</p>'
     + '<div class="blue-hist-sup" data-r="histSup" role="group" aria-labelledby="blueHistSupQ" hidden><b id="blueHistSupQ">' + E(T.histSupprimerQ) + '</b><p data-r="histSupTexte"></p><div class="blue-hist-sup-b"><button type="button" class="blue-hist-non" data-act="histNon" data-r="histNon">' + E(T.annuler) + '</button><button type="button" class="blue-hist-oui" data-act="histOui">' + E(T.histSupprimer) + '</button></div></div></div></div>'
     + '<div class="blue-v" data-v="reglages"><div class="blue-anneau" aria-hidden="true"></div><div class="blue-orbite-nom" data-r="orbiteNom" aria-hidden="true"></div><div class="blue-histo" data-r="histo"><button type="button" data-act="reglPrec" aria-label="' + E(T.reglPrec) + '" title="' + E(T.reglPrec) + '">' + ICONES.prec + '</button><button type="button" data-act="reglSuiv" aria-label="' + E(T.reglSuiv) + '" title="' + E(T.reglSuiv) + '">' + ICONES.suiv + '</button></div><div class="blue-regl" data-r="regl" role="group" aria-label="' + E(T.personnaliser) + '"></div></div>'
     + '</div><div class="blue-count" data-r="count"></div></div>'
@@ -2259,8 +2274,10 @@
   const borner = (x, y) => ({ x: Math.round(Math.min(Math.max(x, BULLE_R + 8), Math.max(BULLE_R + 8, innerWidth - BULLE_R - 8))), y: Math.round(Math.min(Math.max(y, BULLE_R + 8), Math.max(BULLE_R + 8, innerHeight - BULLE_R - 8))) });
   /* le côté du panneau : vers la droite s'il y tient (sinon vers la gauche) ; vers le bas s'il y tient (sinon il monte) */
   function coteFlot(s) {
-    const m = 8;
-    return { d: FLOT.x - BULLE_R + s.w + m <= innerWidth || FLOT.x + BULLE_R - s.w < m, b: FLOT.y - BULLE_R + s.h + m <= innerHeight || FLOT.y + BULLE_R - s.h < m };
+    /* la discussion grandit avec son fil (l'idée 11, 30/11/2026) : le côté se choisit pour sa plus grande hauteur, qu'elle
+       ait toujours la place de grandir sans sortir de l'écran */
+    const m = 8, h = s.w === L.EXPANDED_W ? Math.max(s.h, L.EXPANDED_H) : s.h;
+    return { d: FLOT.x - BULLE_R + s.w + m <= innerWidth || FLOT.x + BULLE_R - s.w < m, b: FLOT.y - BULLE_R + h + m <= innerHeight || FLOT.y + BULLE_R - h < m };
   }
   /* à chaque image : l'île posée par le coin de sa petite île ronde, du côté choisi (repliée, elle est cette petite île) ;
      repliée, Blue au milieu ; ce qu'on attrape le suit : la petite île, ou Blue dans l'en-tête de la discussion */
@@ -2570,14 +2587,15 @@
     /* repliée, l'île s'ouvre en alerte, à la bonne taille (29/11/2026, d'après la Dynamic Island) : son texte en grand, ses
        deux premiers gestes ; sans qu'on y touche, elle redevient la bande au bout de huit secondes (le propriétaire a validé
        qu'une alerte lancée par Blue revienne seule ; ce que la personne ouvre reste ouvert). Ouverte, il le dit dans la
-       discussion, comme avant. Le message entre au fil dans les deux cas. */
-    const bref = island.mode !== 'expanded' || island.view === 'alerte';
+       discussion, comme avant. Le message entre au fil dans les deux cas. L'aperçu ouvert compte comme replié : l'alerte le
+       remplace (30/11/2026 ; il ouvrait toute la discussion). */
+    const bref = island.mode !== 'expanded' || enBref();
     if (!bref) island.expand('prompt');
     /* chaque geste garde de quel signal il vient (son huitième élément), même après un rechargement */
     const gestes = s.gestes.map((g, i) => { const c = g.slice(0, 7); c[7] = { signal: n, id: s.id, geste: i }; if (Number.isInteger(g[9])) { c[8] = null; c[9] = g[9]; } return c; });
     if (bref) montrerAlerte(s.texte, gestes);
     emettre('signal', { etape: 'montre', signal: n, id: s.id, gestes: gestes.length, prive: s.prive });
-    repondre(s.texte, gestes.length ? gestes : null, null, 200, s.prive, s.ton || (/\?\s*$/.test(s.texte) ? 'question' : 'neutre'));
+    SIGNAL_DIT = true; try { repondre(s.texte, gestes.length ? gestes : null, null, 200, s.prive, s.ton || (/\?\s*$/.test(s.texte) ? 'question' : 'neutre')); } finally { SIGNAL_DIT = false; }
     if (SIGNAUX.length) signalT = setTimeout(livrer, 2500);
   }
   NETTOYER.push(() => clearTimeout(signalT));
@@ -2626,7 +2644,7 @@
   let DIRECT_N = 0, directT = 0, survolT = 0, goutteT = 0, alerteT = 0, alerteFin = 0, alerteReste = 0, APERCU_D = null, nDirect = 0;
   const ALERTE_MS = 8000;
   const ICONE_CLOCHE = '<svg viewBox="0 0 20 20" width="15" height="15" aria-hidden="true"><path d="M10 3a5 5 0 0 0-5 5v3l-1.5 2.5h13L15 11V8a5 5 0 0 0-5-5Zm-2 12a2 2 0 0 0 4 0" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linejoin="round"/></svg>';
-  const rondDirect = p => '<svg viewBox="0 0 20 20" width="17" height="17" class="blue-rond-d' + (p == null ? ' tourne' : '') + '" aria-hidden="true"><circle cx="10" cy="10" r="7" pathLength="100" class="f"/><circle cx="10" cy="10" r="7" pathLength="100" class="v" stroke-dashoffset="' + (p == null ? 72 : Math.round(100 - 100 * Math.min(1, Math.max(0, p)))) + '"/></svg>';
+  const rondDirect = (p, cl) => '<svg viewBox="0 0 20 20" width="17" height="17" class="blue-rond-d' + (p == null ? ' tourne' : '') + (cl ? ' ' + cl : '') + '" aria-hidden="true"><circle cx="10" cy="10" r="7" pathLength="100" class="f"/><circle cx="10" cy="10" r="7" pathLength="100" class="v" stroke-dashoffset="' + (p == null ? 72 : Math.round(100 - 100 * Math.min(1, Math.max(0, p)))) + '"/></svg>';
   const pointsDirect = (n, m) => '<span class="blue-direct-etapes" aria-hidden="true">' + Array.from({ length: Math.max(1, Math.min(8, m)) }, (_, i) => '<i' + (i < n ? ' class="f"' : '') + '></i>').join('') + '</span>';
   const deuxChiffres = n => String(n).padStart(2, '0');
   function compteDirect(a) {
@@ -2634,9 +2652,12 @@
     const s = Math.max(0, Math.round((a.fin - Date.now()) / 1000));
     return s >= 3600 ? Math.floor(s / 3600) + ' h ' + deuxChiffres(Math.floor(s % 3600 / 60)) : Math.floor(s / 60) + ':' + deuxChiffres(s % 60);
   }
-  const progressionDirect = a => a.coeur ? (PLAN_DIRECT ? (PLAN_DIRECT[0] - 1) / PLAN_DIRECT[1] : null) : typeof a.progression === 'number' ? a.progression : a.debut && a.fin && a.fin > a.debut ? Math.min(1, Math.max(0, (Date.now() - a.debut) / (a.fin - a.debut))) : null;
+  const progressionDirect = a => a.interne === 'carte' ? null : a.interne === 'annuler' ? Math.max(0, Math.min(1, (a.fin - Date.now()) / Math.max(1, a.fin - a.debut))) : a.coeur ? (PLAN_DIRECT ? (PLAN_DIRECT[0] - 1) / PLAN_DIRECT[1] : null) : typeof a.progression === 'number' ? a.progression : a.debut && a.fin && a.fin > a.debut ? Math.min(1, Math.max(0, (Date.now() - a.debut) / (a.fin - a.debut))) : null;
   /* ce que la bande montre d'une chose : son icône et son texte court */
   function vueDirect(a) {
+    /* l'idée 14 (30/11/2026) : une carte qui attend « Confirmer », et ce qui peut encore s'annuler (l'anneau d'or se vide) */
+    if (a.interne === 'carte') return { ic: '<i class="blue-direct-point or"></i>', t: T.directCarte };
+    if (a.interne === 'annuler') { const r = Math.max(0, a.fin - Date.now()); return { ic: rondDirect(r / Math.max(1, a.fin - a.debut), 'or'), t: T.directAnnuler.replace('{s}', Math.ceil(r / 1000)) }; }
     if (a.coeur) return PLAN_DIRECT ? { ic: pointsDirect(PLAN_DIRECT[0] - 1, PLAN_DIRECT[1]), t: T.directEtape.replace('{n}', PLAN_DIRECT[0]).replace('{m}', PLAN_DIRECT[1]) } : { ic: rondDirect(null), t: island.engine.demandeIA ? T.directIA : PATIENTE ? T.directEcrit : T.directTravail };
     if (a.etapes) return { ic: pointsDirect(a.etapes[0], a.etapes[1]), t: T.directEtape.replace('{n}', a.etapes[0]).replace('{m}', a.etapes[1]) };
     const ic = a.icone === 'cloche' ? ICONE_CLOCHE : a.icone === 'point' ? '<i class="blue-direct-point"></i>' : rondDirect(progressionDirect(a));
@@ -2728,11 +2749,35 @@
     if (R.apT.textContent !== x.t) R.apT.textContent = x.t;
     if (R.apD.textContent !== dd) R.apD.textContent = dd;
     R.apBarre.hidden = p == null; if (p != null) R.apFill.style.width = Math.round(p * 100) + '%';
-    R.apArret.hidden = !(a.coeur || a.arreter);
+    R.apArret.hidden = !(a.coeur || a.arreter || a.interne === 'annuler');
+    const lab = a.interne === 'annuler' ? T.annuler : T.arreter; if (R.apArret.textContent !== lab) R.apArret.textContent = lab;
   }
+  /* ce que le cœur pose lui-même dans la bande (l'idée 14) : il le retire quand ce n'est plus vrai */
+  function directInterne(id, o) {
+    const i = DIRECT.findIndex(x => x.id === id);
+    if (!o) { if (i < 0) return; DIRECT.splice(i, 1); if (APERCU_D === id && island.mode === 'expanded' && island.view === 'apercu') FSM.set('petit'); majDirect(); return; }
+    if (i >= 0) { Object.assign(DIRECT[i], o); majDirect(); return; }
+    DIRECT.splice(DIRECT.length && DIRECT[0].coeur ? 1 : 0, 0, Object.assign({ id: id }, o)); majDirect();
+  }
+  /* la carte qui attend : la dernière du fil, encore à confirmer, sans question après elle ; un clic sur la bande rouvre la
+     discussion sur elle (« Confirmer » prend le focus). La bande dit « À confirmer » ; l'aperçu, le début de sa phrase. */
+  function carteEnAttente() {
+    const cs = R.log.querySelectorAll('.blue-carte'), c = cs[cs.length - 1]; if (!c || !c.querySelector('[data-ok]:not(:disabled)')) return null;
+    for (let x = c.closest('.blue-rep'); x; x = x.nextElementSibling) if (x.classList.contains('blue-u')) return null;
+    return c;
+  }
+  majAttente = function () {
+    if (DETRUIT) return;
+    const c = carteEnAttente();
+    if (!c) { directInterne('__carte', null); return; }
+    const t = ((c.closest('.blue-rep') || {}).querySelector ? (c.closest('.blue-rep').querySelector('.blue-txt') || {}).textContent || '' : '').replace(/\s+/g, ' ').trim();
+    const ouvrir = () => { island.expand('prompt'); setTimeout(() => { const o = c.isConnected && c.querySelector('[data-ok]:not(:disabled)'); if (o) { o.scrollIntoView({ block: 'nearest' }); o.focus({ preventScroll: true }); } }, 320); };
+    directInterne('__carte', { interne: 'carte', detail: t.length > 70 ? t.slice(0, 69).replace(/\s+\S*$/, '') + '…' : t, ouvrir: ouvrir });
+  };
   R.apOuvrir.addEventListener('click', () => { const a = DIRECT.find(x => x.id === APERCU_D); FSM.set('petit'); ouvrirDirect(a); });
   R.apArret.addEventListener('click', () => {
     const a = DIRECT.find(x => x.id === APERCU_D); FSM.userInteracted();
+    if (a && a.interne === 'annuler') { FSM.set('petit'); annuler('bouton'); return; }
     if (a && a.coeur) arreter(); else if (a && a.arreter) { try { a.arreter(); } catch (e) { } }
     FSM.set('petit');
   });
@@ -2740,10 +2785,14 @@
      texte, ses deux premiers gestes ; Blue à gauche), sonne si les sons sont actifs, et redevient la bande au bout de huit
      secondes si on n'y touche pas ; le curseur posé dessus, ou le focus dedans, arrête le compte (son anneau se vide). Un
      clic sur son texte ouvre la discussion, où le message est entré. Elle ne prend jamais le focus. */
-  function montrerAlerte(texte, gestes) {
+  function montrerAlerte(texte, gestes, titre) {
     const lignes = texteLu(texte).split('\n').map(x => x.replace(/\s+/g, ' ').trim()).filter(Boolean);
-    R.alT.textContent = (lignes[0] || '').slice(0, 160); R.alD.textContent = lignes.slice(1).join(' ').slice(0, 260);
-    R.alAct.textContent = ''; poserGestes(R.alAct, (gestes || []).slice(0, 2).map(g => { const c = g.slice(); c[9] = null; return c; }));
+    /* `titre` : une réponse arrivée l'île repliée (l'idée 14) : « Réponse prête », sa première ligne dessous, « Plus tard »
+       et « Lire » ; sinon le signal, son texte en grand */
+    R.alT.textContent = (titre || lignes[0] || '').slice(0, 160); R.alD.textContent = (titre ? lignes : lignes.slice(1)).join(' ').slice(0, 260);
+    R.alAct.textContent = '';
+    if (titre) R.alAct.innerHTML = '<button type="button" class="blue-btn blue-sec" data-alerte="tard">' + E(T.alerteTard) + '</button><button type="button" class="blue-btn blue-pri" data-alerte="lire">' + E(T.alerteLire) + '</button>';
+    else poserGestes(R.alAct, (gestes || []).slice(0, 2).map(g => { const c = g.slice(); c[9] = null; return c; }));
     VIEWS.alerte.h = R.alAct.children.length ? 136 : 100;
     /* repliée, puis rouverte d'un clic : la discussion, où le message est entré */
     island.avantBref = 'prompt';
@@ -2762,7 +2811,10 @@
   R.alerte.addEventListener('focusin', () => minuterieAlerte(false));
   R.alerte.addEventListener('focusout', e => { if (!R.alerte.contains(e.relatedTarget)) minuterieAlerte(!island.inside); });
   R.alOuvrir.addEventListener('click', () => { FSM.userInteracted(); finAlerte(); island.expand('prompt'); });
-  R.alAct.addEventListener('click', e => { const b = e.target.closest('.blue-go'); if (!b) return; FSM.userInteracted(); finAlerte(); faireGeste(b); if (enBref()) FSM.set('petit'); });
+  R.alAct.addEventListener('click', e => {
+    const a = e.target.closest('[data-alerte]');
+    if (a) { FSM.userInteracted(); finAlerte(); if (a.dataset.alerte === 'lire') island.expand('prompt'); else { FSM.set('petit'); if (!island.inside) FSM.after(FSM.petitToHidden, 'hidden'); } return; }
+    const b = e.target.closest('.blue-go'); if (!b) return; FSM.userInteracted(); finAlerte(); faireGeste(b); if (enBref()) FSM.set('petit'); });
   /* Le liseré : sur un fond sombre, un filet fin à la couleur de Blue détache l'île d'encre du fond (la Dynamic Island le
      fait en mode sombre) ; sur un fond clair, rien. Le fond est celui de la page sous le bord de l'île ; s'il n'y a rien
      d'opaque dessous, le fond du navigateur ; l'hôte peut le dire (`fond` : 'sombre', 'clair', ou une fonction : le
@@ -2837,6 +2889,8 @@
   let TOUR = 0, ENVOI = null;
   /* QTOUR : le tour de la dernière question ; ses réponses peuvent se réessayer (sous la dernière, comme dans Claude Desktop) */
   let QTOUR = 0;
+  /* un signal se dit (livrer) : sa réponse ne s'annonce pas en « Réponse prête » (il a son alerte) */
+  let SIGNAL_DIT = false;
   /* d'où vient la réponse du tour (la refonte, 19/11/2026 : « dire où vont les données ») : sur cet ordinateur, ou avec
      l'IA et le nombre de valeurs parties masquées ; posé par la route, puis par le départ vers le modèle, et lu par la
      première réponse du tour (une mention au-dessus d'elle, hors de son texte) */
@@ -2890,11 +2944,39 @@
       + '<button type="button" class="blue-modifier" aria-label="' + E(T.modifierQ) + '" title="' + E(T.modifierQ) + '">' + I_MODIFIER + '</button>';
     row.appendChild(a); R.log.appendChild(row); R.log.scrollTop = R.log.scrollHeight;
     const e = muet ? null : p ? { k: 'u', t: t, p: 1 } : { k: 'u', t: t };
-    if (e) { LIGNE_DE.set(row, e); JOURNAL.push(e); island.updateTargets(); }
+    /* son heure (l'idée 18) : une date sépare les échanges éloignés */
+    if (e) { e.h = Date.now(); LIGNE_DE.set(row, e); JOURNAL.push(e); datesFil(); island.updateTargets(); }
     majNeuf(); return e;
   }
   /* l'entrée du fil d'une bulle ou d'une réponse posée (pour « Réessayer » et l'avis sous une réponse) */
   const LIGNE_DE = new WeakMap();
+  /* L'idée 18 (30/11/2026) : reprendre où l'on en était. Chaque question garde son heure (`h`) ; une date discrète sépare
+     deux échanges qu'une heure ou un jour éloigne (« Hier · 16 h 30 »), et le premier d'un autre jour. Une discussion
+     rouverte replie ses anciens échanges sous une ligne « Plus tôt · 3 échanges · hier » ; le dernier reste ouvert, un
+     clic déplie le reste. Rien de ceci n'entre au fil : ce sont des repères. */
+  const etiquetteJour = h => { const j = joursDepuis(h), d = new Date(h); return j <= 0 ? T.jourAujourdhui : j === 1 ? T.jourHier : j < 7 ? JOURS[d.getDay()].charAt(0).toUpperCase() + JOURS[d.getDay()].slice(1) + ' ' + d.getDate() + ' ' + MOIS[d.getMonth()] : d.getDate() + ' ' + MOIS[d.getMonth()] + (d.getFullYear() !== new Date().getFullYear() ? ' ' + d.getFullYear() : ''); };
+  const etiquetteDate = h => { const d = new Date(h); return etiquetteJour(h) + ' · ' + d.getHours() + ' h ' + String(d.getMinutes()).padStart(2, '0'); };
+  function datesFil() {
+    R.log.querySelectorAll(':scope > .blue-date').forEach(x => x.remove());
+    let avant = 0;
+    R.log.querySelectorAll(':scope > .blue-u').forEach(u => {
+      const e = LIGNE_DE.get(u), h = e && +e.h; if (!h) return;
+      if (avant ? h - avant >= 3600000 || debutJour(h) !== debutJour(avant) : joursDepuis(h) >= 1) { const d = document.createElement('div'); d.className = 'blue-date' + (u.classList.contains('blue-plie') ? ' blue-plie' : ''); d.textContent = etiquetteDate(h); u.before(d); }
+      avant = h;
+    });
+  }
+  function plierFil() {
+    const us = [...R.log.querySelectorAll(':scope > .blue-u')]; if (us.length < 2) return;
+    const der = us[us.length - 1], d0 = der.previousElementSibling && der.previousElementSibling.classList.contains('blue-date') ? der.previousElementSibling : der;
+    const vieux = []; for (let x = R.log.firstElementChild; x && x !== d0; x = x.nextElementSibling) vieux.push(x);
+    vieux.forEach(x => x.classList.add('blue-plie'));
+    const n = us.length - 1, h = +((LIGNE_DE.get(us[n - 1]) || {}).h || 0), s = n > 1 ? 's' : '';
+    const b = document.createElement('button'); b.type = 'button'; b.className = 'blue-plus-tot';
+    b.textContent = T.plusTot.replace('{n}', n).replace(/\{s\}/g, s).replace('{quand}', h ? etiquetteJour(h).toLowerCase() : '').replace(/ · $/, '');
+    b.setAttribute('aria-label', T.plusTotNom.replace('{n}', n).replace(/\{s\}/g, s)); b.setAttribute('aria-expanded', 'false');
+    R.log.prepend(b);
+  }
+  function deplierFil() { R.log.querySelectorAll(':scope > .blue-plie').forEach(x => x.classList.remove('blue-plie')); const b = R.log.querySelector(':scope > .blue-plus-tot'); if (b) b.remove(); majCollee(); }
   /* un fil vide accueille, comme dans Claude Desktop (le propriétaire, 21/11/2026 : « on garde les couleurs de Blue, la
      taille de l'île, mais le reste doit être comme Claude ») : au milieu, Blue à gauche de son salut (« Bonsoir »), le
      champ juste dessous, qui demande comment aider (sans promesse dessous depuis le 29/11/2026) ; au premier message, Blue monte dans l'en-tête et le
@@ -2920,7 +3002,7 @@
     if (vide !== FIL_VIDE) { FIL_VIDE = vide; ile.classList.toggle('fil-vide', vide); island.updateTargets(); }
     else if (vide) island.updateTargets();
     if (!R.input.disabled) R.input.placeholder = invite();
-    majRefaire(); majTitre(); majDescendre();
+    majRefaire(); majTitre(); majDescendre(); majAttente(); majCollee(); demanderHaut();
   }
   /* ---- sous une réponse, comme dans Claude Desktop (21/11/2026) ----
      Une barre d'icônes : « Copier » (le texte tel qu'il se lit), « Bonne réponse », « Mauvaise réponse » (un avis gardé avec
@@ -2936,8 +3018,25 @@
     const av = e && e.av;
     d.innerHTML = (C.copier === false ? '' : '<button type="button" class="blue-copier" data-l="' + E(T.copier) + '" aria-label="' + E(T.copierNom) + '" title="' + E(T.copier) + '">' + I_COPIER + '</button>')
       + '<button type="button" class="blue-avis" data-avis="1" aria-pressed="' + (av === 1) + '" aria-label="' + E(T.avisBon) + '" title="' + E(T.avisBon) + '">' + I_BON + '</button>'
-      + '<button type="button" class="blue-avis" data-avis="-1" aria-pressed="' + (av === -1) + '" aria-label="' + E(T.avisMauvais) + '" title="' + E(T.avisMauvais) + '">' + I_MAUVAIS + '</button>';
+      + '<button type="button" class="blue-avis" data-avis="-1" aria-pressed="' + (av === -1) + '" aria-label="' + E(T.avisMauvais) + '" title="' + E(T.avisMauvais) + '">' + I_MAUVAIS + '</button>'
+      + (grande(r, e) ? '<button type="button" class="blue-agrandir" aria-label="' + E(T.agrandirNom) + '" title="' + E(T.agrandir) + '">' + I_AGRANDIR + '</button>' : '');
     r.appendChild(d);
+  }
+  /* L'idée 13 (30/11/2026) : un tableau, un bloc de code ou un long texte se lit mal dans l'île ; « Agrandir », sous la
+     réponse, l'ouvre dans le volet de lecture (celui des vues ; sur le bureau, une fenêtre sans réseau), où l'on peut aussi
+     la copier ou l'enregistrer. Le texte est celui que la réponse montre, mis en forme sur le poste ; rien ne part. */
+  const grande = (r, e) => { const t = e && typeof e.t === 'string' ? e.t : ''; return !!r.querySelector('.blue-tableau,.blue-bloc') || t.length > 1200 || t.split('\n').length > 24; };
+  const STYLE_AGRANDI = '.blue-txt{font-size:15px;line-height:1.6;max-width:72ch}.blue-l{display:block}.blue-para{margin-top:.8em}.blue-titre{font-weight:600;margin:.7em 0 .2em}.blue-h1{font-size:1.4em}.blue-h2{font-size:1.2em}.blue-h3{font-size:1.05em}'
+    + '.blue-li{padding-left:1.3em;text-indent:-1.3em}.blue-niv1{margin-left:1.3em}.blue-niv2{margin-left:2.6em}.blue-niv3{margin-left:3.9em}.blue-puce{display:inline-block;width:1.3em;text-indent:0;color:#1D5BE0}.blue-coche-faite .blue-puce{color:#1E8E5A}'
+    + '.blue-citation{border-left:3px solid #DDE3EA;padding-left:12px;color:#4A5568}.blue-hr{border-top:1px solid #DDE3EA;margin:.9em 0;height:0}.blue-code,.blue-bloc pre{font-family:ui-monospace,Menlo,Consolas,monospace;font-size:.92em;background:#F3F6F9;border-radius:6px}'
+    + '.blue-code{padding:1px 5px}.blue-bloc{margin:.6em 0}.blue-bloc pre{margin:0;padding:12px 14px;overflow:auto;white-space:pre}.blue-tableau{overflow:auto;margin:.6em 0}.blue-tableau table{margin:0}.blue-lien{text-decoration:underline}';
+  function agrandir(r) {
+    const e = LIGNE_DE.get(r), t = e && typeof e.t === 'string' ? e.t : ''; if (!t) return false;
+    const b = miseEnForme(t, true).boite; b.querySelectorAll('.blue-bloc-copier').forEach(x => x.remove());
+    /* son titre : la question à laquelle elle répond (une réponse de son tour) ; sinon « Réponse de Blue » */
+    let q = r.dataset.rq ? r.previousElementSibling : null; while (q && !q.classList.contains('blue-u')) q = q.previousElementSibling;
+    const titre = q ? ((q.querySelector('.blue-bulle') || {}).textContent || '') : '';
+    return ouvrirVue({ titre: titre || T.reponseDe.replace('{nom}', C.nom), html: '<style>' + STYLE_AGRANDI + '</style>' + b.outerHTML, ia: r.dataset.prov === 'ia' }, undefined, 'reponse');
   }
   function donnerAvis(b) {
     const r = b.closest('.blue-rep'), e = r && LIGNE_DE.get(r), n = +b.dataset.avis, deja = b.getAttribute('aria-pressed') === 'true';
@@ -2981,24 +3080,37 @@
      rouvre, telle qu'elle était (ses lignes privées le restent : rien ne part qui ne partait pas). Tout reste dans la
      session du navigateur (sessionStorage), sur le poste, comme le fil : rien ne part, et l'hôte la ferme
      (`historique: false`). L'événement `blue:discussion` dit ce qui s'est fait, sans aucun texte (I8). */
-  const HISTORIQUE = C.historique !== false, PLAFOND_DISCUSSIONS = 8, PLAFOND_LIGNES = 120;
+  /* L'idée 15 (30/11/2026) : `historique: { jours: N }` (le bureau : 30) garde les discussions d'un jour à l'autre, dans ce
+     navigateur, sur le poste (localStorage ; rien ne part), N jours (les épinglées restent), trente au plus ; la liste se
+     range par jour, montre sous chaque titre le début de sa dernière réponse, et se cherche : un mot, et les discussions
+     qui le contiennent, avec la ligne où il paraît. Sans `jours`, comme avant : la session seulement. */
+  const HISTORIQUE = C.historique !== false, GARDER = HISTORIQUE && C.historique && typeof C.historique === 'object' && C.historique.jours > 0 ? Math.min(365, Math.round(C.historique.jours)) : 0;
+  const PLAFOND_DISCUSSIONS = GARDER ? 30 : 8, PLAFOND_LIGNES = 120;
+  const stockHisto = () => GARDER ? localStorage : sessionStorage;
+  const recente = d => d.epingle || !GARDER || Date.now() - (+d.t || 0) < GARDER * 86400000;
+  let HIST_Q = '';
   const nouveauFil = () => ({ id: 'd' + Date.now().toString(36) + Math.random().toString(36).slice(2, 6), titre: '', epingle: false });
   let FIL = nouveauFil(), DISCUSSIONS = [], HIST_MENU = null, HIST_NOM = null, HIST_SUP = null, avantHisto = 'prompt';
   const parle = () => JOURNAL.some(e => e && e.k === 'u');
   const titreDe = d => { const t = String(d.titre || '').trim() || String(((d.log || []).find(e => e && e.k === 'u') || {}).t || '').replace(/\s+/g, ' ').trim(); return t ? (t.length > 60 ? t.slice(0, 59).replace(/\s+\S*$/, '') + '…' : t) : T.sansTitre; };
   const heureDe = t => { const d = new Date(t || Date.now()); return String(d.getHours()).padStart(2, '0') + ':' + String(d.getMinutes()).padStart(2, '0'); };
+  /* quand, en mots courts : l'heure aujourd'hui, « hier », le jour de la semaine dans les sept jours, sinon la date */
+  const JOURS = ['dimanche', 'lundi', 'mardi', 'mercredi', 'jeudi', 'vendredi', 'samedi'], MOIS = ['janvier', 'février', 'mars', 'avril', 'mai', 'juin', 'juillet', 'août', 'septembre', 'octobre', 'novembre', 'décembre'];
+  const debutJour = t => { const d = new Date(t); d.setHours(0, 0, 0, 0); return d.getTime(); };
+  const joursDepuis = t => Math.round((debutJour(Date.now()) - debutJour(t || Date.now())) / 86400000);
+  const quandDe = t => { const j = joursDepuis(t), d = new Date(t || Date.now()); return j <= 0 ? heureDe(t) : j === 1 ? T.jourHier.toLowerCase() : j < 7 ? JOURS[d.getDay()] : String(d.getDate()).padStart(2, '0') + '/' + String(d.getMonth() + 1).padStart(2, '0'); };
   const ligneValide = e => e && (e.k === 'u' || e.k === 'a') && typeof e.t === 'string';
   function garderHisto() {
     if (!HISTORIQUE) return;
     const fil = Object.assign({}, FIL, { t: Date.now(), log: JOURNAL.filter(ligneValide).slice(-PLAFOND_LIGNES) });
-    for (let n = DISCUSSIONS.length; n >= 0; n--) { try { sessionStorage.setItem(cle('discussions'), JSON.stringify({ fil: fil, liste: DISCUSSIONS.slice(0, n) })); return; } catch (e) { } }
+    for (let n = DISCUSSIONS.length; n >= 0; n--) { try { stockHisto().setItem(cle('discussions'), JSON.stringify({ fil: fil, liste: DISCUSSIONS.slice(0, n) })); return; } catch (e) { } }
   }
   function lireHisto() {
     if (!HISTORIQUE) return null;
-    let m = null; try { m = JSON.parse(sessionStorage.getItem(cle('discussions')) || 'null'); } catch (e) { }
+    let m = null; try { m = JSON.parse(stockHisto().getItem(cle('discussions')) || 'null'); } catch (e) { }
     if (!m || typeof m !== 'object') return null;
-    DISCUSSIONS = (Array.isArray(m.liste) ? m.liste : []).filter(d => d && typeof d.id === 'string' && Array.isArray(d.log)).map(d => ({ id: d.id, titre: String(d.titre || '').slice(0, 100), epingle: !!d.epingle, t: +d.t || Date.now(), log: d.log.filter(ligneValide).slice(-PLAFOND_LIGNES) }));
-    return m.fil && typeof m.fil.id === 'string' ? m.fil : null;
+    DISCUSSIONS = (Array.isArray(m.liste) ? m.liste : []).filter(d => d && typeof d.id === 'string' && Array.isArray(d.log) && recente(d)).map(d => ({ id: d.id, titre: String(d.titre || '').slice(0, 100), epingle: !!d.epingle, t: +d.t || Date.now(), log: d.log.filter(ligneValide).slice(-PLAFOND_LIGNES) }));
+    return m.fil && typeof m.fil.id === 'string' && recente(m.fil) ? m.fil : null;
   }
   /* la discussion en cours entre dans la liste, la première ; au-delà de huit, les plus anciennes non épinglées partent */
   function archiver() {
@@ -3008,17 +3120,19 @@
     emettre('discussion', { quoi: 'rangee', discussions: DISCUSSIONS.length });
     return true;
   }
-  /* poser un fil : ses lignes reviennent telles qu'elles étaient (une ligne privée le reste) */
-  function poserFil(log) {
+  /* poser un fil : ses lignes reviennent telles qu'elles étaient (une ligne privée le reste) ; `plier` : une discussion
+     rouverte replie ses anciens échanges sous « Plus tôt » (l'idée 18) */
+  function poserFil(log, plier) {
     couper(); JOURNAL.length = 0; NOTES.length = 0; R.log.innerHTML = ''; ATTENTE = null; CARTES.clear();
     (log || []).forEach(e => { const x = Object.assign({}, e); if (x.k === 'u') { bulle(x.t, true); LIGNE_DE.set(R.log.lastElementChild, x); } else reponseDom(x.t, x.g, x); JOURNAL.push(x); });
+    datesFil(); if (plier) plierFil();
     R.log.scrollTop = R.log.scrollHeight; majNeuf(); island.updateTargets(); sauver();
   }
   function rouvrir(id) {
     if (id === FIL.id) { island.expand('prompt'); setTimeout(() => R.input.focus(), 300); return; }
     const d = DISCUSSIONS.find(x => x.id === id); if (!d) return;
     archiver(); DISCUSSIONS = DISCUSSIONS.filter(x => x.id !== id);
-    FIL = { id: d.id, titre: d.titre, epingle: d.epingle }; poserFil(d.log);
+    FIL = { id: d.id, titre: d.titre, epingle: d.epingle }; poserFil(d.log, true);
     emettre('discussion', { quoi: 'rouverte', discussions: DISCUSSIONS.length });
     island.expand('prompt'); setTimeout(() => R.input.focus(), 300);
   }
@@ -3032,35 +3146,63 @@
   let HIST_H = 176;
   function renderHisto() {
     if (!HISTORIQUE || !R.histListe) return;
-    const items = lesDiscussions(), focus = document.activeElement, idFocus = focus && focus.closest ? (focus.closest('[data-hist]') || {}).dataset : null;
-    const groupes = [[items.filter(d => d.epingle), T.histEpinglees], [items.filter(d => !d.epingle), items.some(d => d.epingle) ? T.histRecentes : '']];
+    const tous = lesDiscussions(), focus = document.activeElement, idFocus = focus && focus.closest ? (focus.closest('[data-hist]') || {}).dataset : null;
+    /* gardées (l'idée 15) : la recherche d'abord, puis par jour (Aujourd'hui, Hier, Cette semaine, Plus tôt) */
+    const q = GARDER ? sansAccents(HIST_Q.trim()) : '', extraits = new Map();
+    const items = q ? tous.filter(d => { const x = trouverDans(d, q); if (x) extraits.set(d.id, x); return !!x; }) : tous;
+    const jour = d => { const j = joursDepuis(d.t); return j <= 0 ? 0 : j === 1 ? 1 : j < 7 ? 2 : 3; }, NOMS_J = [T.jourAujourdhui, T.jourHier, T.histSemaine, T.histAvant];
+    const libres = items.filter(d => !d.epingle);
+    const groupes = [[items.filter(d => d.epingle), T.histEpinglees]].concat(GARDER ? [0, 1, 2, 3].map(j => [libres.filter(d => jour(d) === j), NOMS_J[j]]) : [[libres, items.some(d => d.epingle) ? T.histRecentes : '']]);
     R.histListe.innerHTML = groupes.map(([l, nom]) => !l.length ? '' : (nom ? '<h3 class="blue-hist-groupe">' + E(nom) + '</h3>' : '') + l.map(d => {
-      const titre = titreDe(d), etat = heureDe(d.t), menu = HIST_MENU === d.id, nom = HIST_NOM === d.id;
+      const titre = titreDe(d), etat = GARDER ? quandDe(d.t) : heureDe(d.t), menu = HIST_MENU === d.id, nom = HIST_NOM === d.id, ex = GARDER ? extraits.get(d.id) || E(derniereReponse(d)) : '';
       return '<div class="blue-hist-ligne" data-hist="' + E(d.id) + '"' + (menu ? ' data-menu' : '') + '>'
         + (nom ? '<form class="blue-hist-nom" data-hist-form><input name="titre" maxlength="100" autocomplete="off" aria-label="' + E(T.histTitre) + '" value="' + E(titre === T.sansTitre ? '' : titre) + '"><button type="submit" class="blue-x" aria-label="' + E(T.histEnregistrer) + '" title="' + E(T.histEnregistrer) + '">' + COCHE + '</button><button type="button" class="blue-x" data-hist-op="annulerNom" aria-label="' + E(T.histAnnulerNom) + '" title="' + E(T.histAnnulerNom) + '">' + CROIX + '</button></form>'
-          : '<button type="button" class="blue-hist-item" data-hist-op="ouvrir" aria-current="' + (d.courante ? 'true' : 'false') + '" aria-label="' + E(titre + ' · ' + etat) + '" title="' + E(titre) + '"><strong>' + E(titre) + '</strong><small>' + E(etat) + '</small></button>'
+          : '<button type="button" class="blue-hist-item' + (ex ? ' avec-extrait' : '') + '" data-hist-op="ouvrir" aria-current="' + (d.courante ? 'true' : 'false') + '" aria-label="' + E(titre + ' · ' + etat) + '" title="' + E(titre) + '"><strong>' + E(titre) + '</strong><small>' + E(etat) + '</small>' + (ex ? '<span class="blue-hist-extrait">' + ex + '</span>' : '') + '</button>'
             + '<button type="button" class="blue-x" data-hist-op="menu" aria-expanded="' + menu + '" aria-label="' + E(T.histGerer.replace('{titre}', titre)) + '" title="' + E(T.histGerer.replace('{titre}', titre)) + '">' + POINTS + '</button>')
         + (menu && !nom ? '<div class="blue-hist-actions" role="group" aria-label="' + E(T.histGestion) + '"><button type="button" class="blue-neuf" data-hist-op="renommer">' + E(T.histRenommer) + '</button><button type="button" class="blue-neuf" data-hist-op="epingler">' + E(d.epingle ? T.histDesepingler : T.histEpingler) + '</button><button type="button" class="blue-neuf blue-hist-rouge" data-hist-op="supprimer">' + E(T.histSupprimer) + '</button></div>' : '')
         + '</div>';
     }).join('')).join('');
-    R.histVide.hidden = items.length > 0;
-    const s = HIST_SUP && items.find(d => d.id === HIST_SUP);
-    R.histSup.hidden = !s; if (s) R.histSupTexte.textContent = T.histSupprimerTexte.replace('{titre}', titreDe(s));
-    /* sa hauteur suit son contenu, comme chez Valkyie (au plus 330, la liste défile au-delà) */
+    R.histVide.hidden = items.length > 0; R.histVide.textContent = q ? T.histAucune.replace('{mot}', HIST_Q.trim()) : T.histVide;
+    const s = HIST_SUP && tous.find(d => d.id === HIST_SUP);
+    R.histSup.hidden = !s; if (s) R.histSupTexte.textContent = (GARDER ? T.histSupprimerTexteG : T.histSupprimerTexte).replace('{titre}', titreDe(s));
+    /* sa hauteur suit son contenu, comme chez Valkyie (au plus 330, la liste défile au-delà) ; gardées, la recherche et
+       l'extrait sous chaque titre l'allongent (au plus 390) */
     const lignes = items.length + (HIST_MENU ? 1 : 0), titres = groupes.filter(g => g[0].length && g[1]).length;
-    HIST_H = Math.max(176, Math.min(330, 76 + Math.max(1, lignes) * 36 + (HIST_MENU ? 4 : 0) + titres * 28 + 18 + (s ? (R.histSup.offsetHeight || 143) + 8 : 0)));
+    HIST_H = Math.max(176, Math.min(GARDER ? 390 : 330, 76 + (GARDER ? 40 : 0) + Math.max(1, lignes) * (GARDER ? 52 : 36) + (HIST_MENU ? 4 : 0) + titres * 28 + 18 + (s ? (R.histSup.offsetHeight || 143) + 8 : 0)));
     if (island.view === 'historique') island.updateTargets();
     if (idFocus && idFocus.hist) { const r = R.histListe.querySelector('[data-hist="' + idFocus.hist + '"]'); const b = r && (r.querySelector('input') || r.querySelector('[data-hist-op="' + (focus.dataset.histOp === 'ouvrir' ? 'ouvrir' : 'menu') + '"]')); if (b) b.focus({ preventScroll: true }); }
     if (HIST_NOM) { const i = R.histListe.querySelector('[data-hist-form] input'); if (i && document.activeElement !== i) { i.focus(); i.select(); } }
   }
-  function ouvrirHisto() { if (island.view !== 'historique') avantHisto = island.view === 'overview' ? 'overview' : 'prompt'; HIST_MENU = HIST_NOM = HIST_SUP = null; renderHisto(); island.expand('historique'); }
+  function ouvrirHisto() { if (island.view !== 'historique') avantHisto = island.view === 'overview' ? 'overview' : 'prompt'; HIST_MENU = HIST_NOM = HIST_SUP = null; if (R.histChercher) { HIST_Q = ''; R.histChercher.value = ''; } renderHisto(); island.expand('historique'); }
+  /* la recherche (l'idée 15) : sans accents ni capitales, dans le titre et chaque ligne ; l'extrait montre le mot trouvé */
+  const sansAccents = t => String(t || '').normalize('NFD').replace(/[\u0300-\u036f]/g, '').toLowerCase();
+  const lignePlate = t => String(t || '').replace(/[*_`#>|~]+/g, ' ').replace(/\s+/g, ' ').trim();
+  function extraitAvec(t, q) {
+    let n = ''; const idx = [];
+    for (let i = 0; i < t.length; i++) { const c = sansAccents(t[i]); for (let k = 0; k < c.length; k++) { n += c[k]; idx.push(i); } }
+    const p = n.indexOf(q); if (p < 0) return null;
+    const a = idx[p], b = idx[p + q.length - 1] + 1, de = Math.max(0, a - 30), fin = Math.min(t.length, b + 60);
+    return (de ? '…' : '') + E(t.slice(de, a)) + '<mark>' + E(t.slice(a, b)) + '</mark>' + E(t.slice(b, fin)) + (fin < t.length ? '…' : '');
+  }
+  function trouverDans(d, q) {
+    if (!q) return null;
+    for (const e of (d.log || [])) { if (!e || typeof e.t !== 'string') continue; const x = extraitAvec(lignePlate(e.t), q); if (x) return x; }
+    /* un titre donné à la main, qu'aucune ligne ne porte */
+    return sansAccents(titreDe(d)).includes(q) ? E(derniereReponse(d)) || ' ' : null;
+  }
+  function derniereReponse(d) { const l = d.log || []; for (let i = l.length - 1; i >= 0; i--) if (l[i] && l[i].k === 'a' && typeof l[i].t === 'string') { const t = lignePlate(l[i].t); return t.length > 90 ? t.slice(0, 89).replace(/\s+\S*$/, '') + '…' : t; } return ''; }
+  if (R.histChercher) {
+    R.histChercher.addEventListener('input', () => { HIST_Q = R.histChercher.value.slice(0, 80); HIST_MENU = HIST_NOM = HIST_SUP = null; renderHisto(); });
+    /* Échap efface d'abord la recherche */
+    R.histChercher.addEventListener('keydown', e => { if (e.key === 'Escape' && R.histChercher.value) { e.preventDefault(); e.stopPropagation(); R.histChercher.value = ''; HIST_Q = ''; renderHisto(); } });
+  }
   /* une discussion se recommence : le fil, ce qui attendait une réponse et ce
      que la session gardait pour l'écran suivant s'effacent ; la discussion d'avant
      entre dans l'historique (sauf `historique: false`) */
   function nouvelle() {
     couper(); archiver(); FIL = nouveauFil(); HIST_MENU = HIST_NOM = HIST_SUP = null;
     JOURNAL.length = 0; NOTES.length = 0; R.log.innerHTML = ''; ATTENTE = null; CARTES.clear();
-    majNeuf(); island.updateTargets(); sauver(); R.input.value = ''; R.input.focus();
+    majNeuf(); island.updateTargets(); sauver(); R.input.value = ''; garderBrouillon(); R.input.focus();
   }
   /* ---- l'étape 2 du chat comme Claude Desktop (le propriétaire, 23/11/2026 : « oui aux deux ») ----
      Le titre de la discussion dans l'en-tête, à la place de son nom, dès qu'on y a parlé : sa première question (60
@@ -3080,14 +3222,22 @@
     if (montre) { const t = titreCourant(); if (R.titreFilTxt.textContent !== t) R.titreFilTxt.textContent = t; R.titreFil.title = t; R.titreFil.setAttribute('aria-label', T.histGerer.replace('{titre}', t)); }
     else { if (MENU_FIL) fermerMenuFil(false); TITRE_EDITION = false; R.titreForm.hidden = true; }
   };
+  /* L'idée 16 (30/11/2026) : le menu du titre liste aussi les dernières discussions, sous « Nouvelle discussion » ; on en
+     change sans quitter le fil. Les trois plus récentes, celle en cours d'abord ; « Toutes les discussions… » ouvre la
+     liste entière. */
+  function recentesMenu() {
+    const autres = DISCUSSIONS.slice().sort((a, b) => (b.t || 0) - (a.t || 0)).slice(0, 3), ligneD = (op, d, quand, courante) => '<button type="button" role="menuitem" data-fil="' + op + '"' + (d ? ' data-id="' + E(d.id) + '"' : '') + (courante ? ' aria-current="true"' : '') + '><span>' + E(d ? titreDe(d) : titreCourant()) + '</span><small>' + E(quand) + '</small></button>';
+    R.menuRecents.innerHTML = '<button type="button" role="menuitem" data-fil="neuf">' + I_PLUS16 + '<span>' + E(T.nouvelle) + '</span></button>'
+      + (autres.length ? '<b class="blue-menu-g" aria-hidden="true">' + E(T.filRecentes) + '</b>' + ligneD('courante', null, T.filEnCours, true) + autres.map(d => ligneD('ouvrir', d, quandDe(d.t))).join('') + '<button type="button" role="menuitem" data-fil="toutes"><span>' + E(T.filToutes) + '</span></button>' : '');
+  }
   function ouvrirMenuFil() {
-    MENU_FIL = true; R.menuSup.hidden = true; R.menuFil.querySelectorAll(':scope > button').forEach(b => { b.hidden = false; });
+    MENU_FIL = true; R.menuSup.hidden = true; R.menuRecents.hidden = false; recentesMenu(); R.menuFil.querySelectorAll(':scope > button').forEach(b => { b.hidden = false; });
     R.menuFil.querySelector('[data-fil="epingler"]').textContent = FIL.epingle ? T.histDesepingler : T.histEpingler;
-    R.menuFil.hidden = false; R.titreFil.setAttribute('aria-expanded', 'true'); R.menuFil.querySelector('[data-fil]').focus();
+    R.menuFil.hidden = false; R.titreFil.setAttribute('aria-expanded', 'true'); R.menuFil.querySelector('[data-fil]').focus(); majHautChat();
   }
   function fermerMenuFil(rendre) {
     if (!R.menuFil) return;
-    MENU_FIL = false; R.menuFil.hidden = true; R.menuSup.hidden = true; R.titreFil.setAttribute('aria-expanded', 'false');
+    MENU_FIL = false; R.menuFil.hidden = true; R.menuSup.hidden = true; R.titreFil.setAttribute('aria-expanded', 'false'); demanderHaut();
     if (rendre && !R.titreFil.hidden) R.titreFil.focus();
   }
   function renommerFil() {
@@ -3107,7 +3257,11 @@
       const op = b.dataset.fil;
       if (op === 'renommer') renommerFil();
       else if (op === 'epingler') { FIL.epingle = !FIL.epingle; emettre('discussion', { quoi: FIL.epingle ? 'epinglee' : 'desepinglee', discussions: DISCUSSIONS.length }); garderHisto(); R.dire.textContent = FIL.epingle ? T.filEpinglee : T.filDesepinglee; fermerMenuFil(true); }
-      else if (op === 'supprimer') { R.menuSupTexte.textContent = T.histSupprimerTexte.replace('{titre}', titreCourant()); R.menuFil.querySelectorAll(':scope > button').forEach(x => { x.hidden = true; }); R.menuSup.hidden = false; R.menuNon.focus(); }
+      else if (op === 'supprimer') { R.menuSupTexte.textContent = T.histSupprimerTexte.replace('{titre}', titreCourant()); R.menuFil.querySelectorAll(':scope > button').forEach(x => { x.hidden = true; }); R.menuRecents.hidden = true; R.menuSup.hidden = false; R.menuNon.focus(); }
+      else if (op === 'neuf') { fermerMenuFil(false); nouvelle(); }
+      else if (op === 'courante') fermerMenuFil(true);
+      else if (op === 'ouvrir') { fermerMenuFil(false); rouvrir(b.dataset.id); }
+      else if (op === 'toutes') { fermerMenuFil(false); ouvrirHisto(); }
       else if (op === 'non') fermerMenuFil(true);
       else if (op === 'oui') { fermerMenuFil(false); supprimer(FIL.id); R.input.focus(); }
     });
@@ -3183,9 +3337,53 @@
     if (j >= 0) { e.preventDefault(); os[j].focus(); }
   });
   ecoute(document, 'pointerdown', e => { if (MENU_MODELE && !R.menuModele.contains(e.target) && !R.modeleBtn.contains(e.target)) fermerMenuModele(false); }, true);
+  /* L'idée 12 (30/11/2026) : dans une longue réponse, sa question sort par le haut ; elle se colle alors sous l'en-tête,
+     sur une ligne, tant qu'on lit sa réponse, et un clic y remonte. */
+  let colleeQ = null;
+  majCollee = function () {
+    if (!R.collee || DETRUIT) return;
+    let q = null; const lr = R.log.getBoundingClientRect();
+    if (!FIL_VIDE && R.log.scrollTop > 24) {
+      for (const u of R.log.querySelectorAll(':scope > .blue-u:not(.blue-plie)')) { if (u.getBoundingClientRect().bottom <= lr.top + 6) q = u; else break; }
+      if (q) { let n = q.nextElementSibling; while (n && !n.classList.contains('blue-u')) n = n.nextElementSibling; if (n && n.getBoundingClientRect().top < lr.top + 44) q = null; }
+    }
+    colleeQ = q; R.collee.hidden = !q;
+    if (q) { const t = ((q.querySelector('.blue-bulle') || {}).textContent || '').replace(/\s+/g, ' ').trim(); if (R.colleeTxt.textContent !== t) { R.colleeTxt.textContent = t; R.collee.setAttribute('aria-label', T.collee.replace('{q}', t)); } }
+  };
+  R.log.addEventListener('scroll', () => majCollee(), { passive: true });
+  R.collee.addEventListener('click', () => { if (!colleeQ) return; FSM.userInteracted(); const d = colleeQ.getBoundingClientRect().top - R.log.getBoundingClientRect().top; R.log.scrollTo({ top: Math.max(0, R.log.scrollTop + d - 8), behavior: calme() ? 'auto' : 'smooth' }); });
+  /* L'idée 11 (30/11/2026) : la discussion à la hauteur de son contenu, comme la Dynamic Island. Vide, l'île n'a que son
+     salut et son champ ; elle grandit avec le fil jusqu'à L.EXPANDED_H, jamais plus ; au-delà, le fil défile comme avant.
+     Le fil a la largeur de l'île ouverte (sa hauteur ne change pas pendant qu'elle s'ouvre) ; le menu du titre ouvert lui
+     donne toute sa hauteur. Ce qui se mesure : l'en-tête, le salut, le contenu du fil (du premier élément visible au
+     dernier), le champ. */
+  function hauteurChat() {
+    if (MENU_FIL) return L.EXPANDED_H;
+    const chat = R.log.parentElement, st = getComputedStyle(chat);
+    let fil = 0;
+    if (!FIL_VIDE) {
+      let f = R.log.firstElementChild; while (f && f.offsetParent === null) f = f.nextElementSibling;
+      let l = R.log.lastElementChild; while (l && l.offsetParent === null) l = l.previousElementSibling;
+      if (f && l) { const ls = getComputedStyle(R.log); fil = l.getBoundingClientRect().bottom - f.getBoundingClientRect().top + parseFloat(ls.paddingTop) + parseFloat(ls.paddingBottom); }
+    }
+    const h = 60 + parseFloat(st.paddingTop) + R.chips.offsetHeight + fil + parseFloat(getComputedStyle(R.form).marginTop) + R.form.offsetHeight + R.sous.offsetHeight + (parseFloat(st.bottom) || 0);
+    return Math.round(Math.max(FIL_VIDE ? 150 : 220, Math.min(L.EXPANDED_H, h)));
+  }
+  let hautT = 0;
+  function majHautChat() {
+    hautT = 0; if (DETRUIT) return;
+    const h = hauteurChat(); if (Math.abs(h - HAUT_CHAT) < 1) return;
+    HAUT_CHAT = h; if (island.mode === 'expanded' && island.view === 'prompt') island.updateTargets();
+  }
+  const demanderHaut = () => { if (!hautT) hautT = requestAnimationFrame(majHautChat); };
+  { const mo = new MutationObserver(demanderHaut); mo.observe(R.log, { childList: true, subtree: true, characterData: true, attributes: true, attributeFilter: ['hidden', 'class'] }); NETTOYER.push(() => { mo.disconnect(); cancelAnimationFrame(hautT); }); }
+  R.input.addEventListener('input', demanderHaut);
   /* revenir en bas du fil : un bouton rond au-dessus du champ, dès qu'on est remonté de plus de 80 px */
   function majDescendre() { R.descendre.hidden = !(R.log.scrollHeight - R.log.scrollTop - R.log.clientHeight > 80); }
   R.log.addEventListener('scroll', majDescendre, { passive: true });
+  /* l'île grandit avec le fil (l'idée 11) : le fil change de taille sans défiler ; « Revenir en bas » et la question collée
+     se relisent alors (le bouton restait affiché alors que tout tenait) */
+  if (typeof ResizeObserver === 'function') { const ro = new ResizeObserver(() => { majDescendre(); majCollee(); }); ro.observe(R.log); NETTOYER.push(() => ro.disconnect()); }
   R.descendre.addEventListener('click', () => { FSM.userInteracted(); R.log.scrollTo({ top: R.log.scrollHeight, behavior: calme() ? 'auto' : 'smooth' }); R.descendre.hidden = true; });
   /* modifier une question déjà envoyée, comme dans Claude Desktop : sa bulle devient un champ ; envoyée, ce qui la suivait
      s'efface (réponses, cartes, entrées du fil : rien n'en repart) et la question modifiée repasse par le même chemin, comme
@@ -3207,6 +3405,7 @@
       const en = LIGNE_DE.get(row), i = en ? JOURNAL.indexOf(en) : -1;
       couper(); ATTENTE = null;
       while (row.nextElementSibling) row.nextElementSibling.remove();
+      if (row.previousElementSibling && row.previousElementSibling.classList.contains('blue-date')) row.previousElementSibling.remove();
       row.remove(); if (i >= 0) JOURNAL.splice(i);
       sauver(); traiter(t);
     });
@@ -3376,7 +3575,7 @@
     let m = null; try { m = JSON.parse(sessionStorage.getItem(cle('ile')) || 'null'); } catch (e) { }
     if (!m || !m.t || Date.now() - m.t > 600000 || !/^(petit|home)$/.test(m.etat)) return false;
     (m.log || []).forEach(e => { if (e.k === 'u') { bulle(e.t, true); LIGNE_DE.set(R.log.lastElementChild, e); } else reponseDom(e.t, e.g, e); JOURNAL.push(e); });
-    majRefaire();
+    datesFil(); majRefaire();
     R.log.scrollTop = R.log.scrollHeight;
     island.view = /^(overview|prompt|finished)$/.test(m.vue) ? m.vue : 'overview';
     FSM.state = m.etat; island.applyState();
@@ -3496,7 +3695,8 @@
   }
   function repondre(text, gestes, apres, attente, prive, ton) {
     ton = ton || (/\?\s*$/.test(text) ? 'question' : 'ok');
-    const tour = TOUR, vivant = () => tour === TOUR;
+    /* `alerte` : une réponse à la question de la personne, posée hors d'un signal (le signal a sa propre alerte) */
+    const tour = TOUR, vivant = () => tour === TOUR, alerte = !SIGNAL_DIT && QTOUR > 0 && tour === QTOUR;
     penser(true);
     const start = calme() ? 20 : (attente || 160);
     setTimeout(() => {
@@ -3518,6 +3718,10 @@
         /* la barre sous la réponse (copier, l'avis, réessayer) ; pas sous une carte ou un choix, qui se posent ensuite */
         poserGestes(r, gestes); if (apres) LIGNE_DE.set(r, e); else poserActions(r, e); R.log.scrollTop = R.log.scrollHeight;
         JOURNAL.push(e); penser(false); island.updateTargets(); exprimer(ton); const lu = f.boite.textContent; R.dire.textContent = lu; lire(lu); majNeuf();
+        /* l'île repliée pendant qu'il travaillait (l'idée 14, 30/11/2026) : la réponse à la question s'annonce en alerte, à
+           sa taille, puis redevient la bande si l'on n'y touche pas ; une carte, comme « À confirmer ». Pas s'il se fait
+           discret (une concentration, le pilotage). */
+        if (alerte && !DISCRET && (island.mode !== 'expanded' || enBref())) montrerAlerte(text, null, apres ? T.directCarte : T.reponsePrete);
         if (apres) setTimeout(() => { if (vivant()) apres(r); }, calme() ? 0 : 500);
       };
       suite();
@@ -3526,10 +3730,12 @@
   /* un geste : un écran à ouvrir, une recherche, une demande à lui faire (elle passe par ses outils et leurs
      cartes), un exemple à poser dans le champ (la personne l'envoie, ou le complète), ou une question à reposer */
   R.log.addEventListener('click', e => {
+    const pt = e.target.closest('.blue-plus-tot'); if (pt) { FSM.userInteracted(); deplierFil(); return; }
     const cp = e.target.closest('.blue-copier,.blue-bloc-copier'); if (cp) { FSM.userInteracted(); copierReponse(cp); return; }
     const av = e.target.closest('.blue-avis'); if (av) { FSM.userInteracted(); donnerAvis(av); return; }
     const mq = e.target.closest('.blue-modifier'); if (mq) { FSM.userInteracted(); modifierQuestion(mq.closest('.blue-u')); return; }
     const rf = e.target.closest('.blue-refaire'); if (rf) { FSM.userInteracted(); island.expand('prompt'); refaire(rf); return; }
+    const ag = e.target.closest('.blue-agrandir'); if (ag) { FSM.userInteracted(); agrandir(ag.closest('.blue-rep')); return; }
     const b = e.target.closest('.blue-go'); if (!b || b.dataset.choix) return;
     faireGeste(b);
   });
@@ -3555,9 +3761,34 @@
     R.joindre.addEventListener('click', () => { FSM.userInteracted(); R.fichier.value = ''; R.fichier.click(); });
     R.fichier.addEventListener('change', () => { const f = R.fichier.files && R.fichier.files[0]; if (!f) return; const b = R.joindre.getBoundingClientRect(); prendreFichier(f, b.left + b.width / 2, b.top + b.height / 2); });
   }
+  /* Le brouillon gardé, la dernière question rappelée (l'idée 17, 30/11/2026). Ce que la personne écrit reste dans ce
+     navigateur, sur le poste (`<cle>.brouillon`, 4 000 caractères), quand l'île se replie ou que Blue redémarre ; il ne
+     part qu'envoyé, et s'efface alors ; `brouillon: false` le ferme. Dans un champ vide, la flèche du haut rappelle la
+     dernière question de la discussion (encore : celle d'avant) pour la corriger et la renvoyer ; celle du bas revient
+     vers la plus récente, puis au champ vide. */
+  const BROUILLON = C.brouillon !== false;
+  let brouillonT = 0, RAPPEL = null;
+  function garderBrouillon() {
+    clearTimeout(brouillonT); brouillonT = 0; if (!BROUILLON) return;
+    const v = R.input.value; try { if (v.trim()) localStorage.setItem(cle('brouillon'), v.slice(0, 4000)); else localStorage.removeItem(cle('brouillon')); } catch (e) { }
+  }
+  R.input.addEventListener('input', () => { RAPPEL = null; clearTimeout(brouillonT); brouillonT = setTimeout(garderBrouillon, 300); });
+  NETTOYER.push(() => clearTimeout(brouillonT));
+  function rappeler(sens) {
+    const qs = JOURNAL.filter(x => x && x.k === 'u' && typeof x.t === 'string').map(x => x.t); if (!qs.length) return false;
+    let i = (RAPPEL && R.input.value === RAPPEL.t ? RAPPEL.i : qs.length) + sens; if (i < 0) i = 0;
+    if (i >= qs.length) { RAPPEL = null; R.input.value = ''; } else { RAPPEL = { i: i, t: qs[i] }; R.input.value = qs[i]; }
+    ajusterChamp(); const n = R.input.value.length; R.input.setSelectionRange(n, n); return true;
+  }
+  R.input.addEventListener('keydown', e => {
+    if ((e.key === 'ArrowUp' || e.key === 'ArrowDown') && !e.shiftKey && !e.altKey && !e.ctrlKey && !e.metaKey && !e.isComposing) {
+      const rappele = !!RAPPEL && R.input.value === RAPPEL.t;
+      if (e.key === 'ArrowUp' ? (!R.input.value || rappele) && rappeler(-1) : rappele && rappeler(1)) { e.preventDefault(); e.stopPropagation(); return; }
+    }
+  });
   R.input.addEventListener('keydown', e => { FSM.userInteracted(); island.frappe = performance.now(); if (e.key === 'Enter' && !e.shiftKey && !e.isComposing && e.keyCode !== 229) { e.preventDefault(); R.form.requestSubmit(); } if (e.key === 'Escape') { e.preventDefault(); if (island.mode === 'expanded') island.collapse(); R.input.blur(); } e.stopPropagation(); });
   R.form.addEventListener('submit', e => {
-    e.preventDefault(); const t = R.input.value.trim(); if (!t) return; R.input.value = '';
+    e.preventDefault(); const t = R.input.value.trim(); if (!t) return; R.input.value = ''; RAPPEL = null; garderBrouillon();
     if (EFFACER.test(t)) { nouvelle(); return; }
     traiter(t);
   });
@@ -4872,12 +5103,13 @@
       const a = document.activeElement;
       if ((!a || a === document.body || a === R.input) && !R.input.value.trim() && island.mode === 'expanded') { const o = d.querySelector('[data-ok]'); if (o) o.focus({ preventScroll: true }); }
       emettre('carte', Object.assign({ etape: 'montree' }, carteDe(k, op), { ids: (op.items || []).map(x => ident(x && x.id)) }, op.plan && Array.isArray(op.outils) ? { outils: op.outils.slice() } : {}));
+      majAttente();
     }, op.attente || 300, op.prive !== false, 'question');
     return true;
   }
   /* la carte figée dit où en est l'écriture (la refonte, 19/11/2026 : « une carte, trois temps ») : en cours, faite,
      ratée ou annulée (`data-etat`, que son style lit) */
-  function fige(boite, txt, etat) { boite.querySelectorAll('input,button').forEach(x => { x.disabled = true; }); const row = boite.querySelector('.blue-row'); if (row) { const m = document.createElement('div'); m.className = 'blue-carte-m'; m.dataset.etat = etat || 'cours'; m.textContent = txt; row.replaceWith(m); } }
+  function fige(boite, txt, etat) { boite.querySelectorAll('input,button').forEach(x => { x.disabled = true; }); const row = boite.querySelector('.blue-row'); if (row) { const m = document.createElement('div'); m.className = 'blue-carte-m'; m.dataset.etat = etat || 'cours'; m.textContent = txt; row.replaceWith(m); } majAttente(); }
   /* une ligne qu'on coche ou décoche (à la souris ou au clavier) attire son œil un instant (I16), sauf sous « réduire
      les animations » ; ni « Confirmer » ni « Annuler » ne le font */
   /* au clavier, dans une carte : Entrée sur une ligne confirme, Échap annule (et ne replie pas l'île) ; Entrée sur un
@@ -5006,7 +5238,9 @@
     clearInterval(annulerT); annulerT = 0;
     const maj = () => {
       const a = lireAnnulable(); let b = R.log.querySelector('[data-annuler]');
-      if (!a) { clearInterval(annulerT); annulerT = 0; if (b) b.remove(); return; }
+      if (!a) { clearInterval(annulerT); annulerT = 0; if (b) b.remove(); directInterne('__annuler', null); return; }
+      /* dans la bande aussi (l'idée 14) : « Annuler · 24 s », l'anneau d'or qui se vide ; l'aperçu offre « Annuler » */
+      if (!DIRECT.some(x => x.id === '__annuler' && x.fin === a.fin)) directInterne('__annuler', { interne: 'annuler', debut: a.fin - DUREE_ANNULER, fin: a.fin, detail: String(a.libelle || '').slice(0, 240) });
       /* la dernière réponse du fil (la ligne « en cours » ne compte pas : elle part dès qu'il rend la parole) */
       let der = R.log.lastElementChild; if (der && der === ENCOURS) der = der.previousElementSibling; if (der && !der.classList.contains('blue-rep')) der = null;
       if (der && (!b || b.parentElement !== der)) { if (b) b.remove(); b = document.createElement('button'); b.type = 'button'; b.className = 'blue-go blue-annuler'; b.dataset.annuler = '1'; der.appendChild(b); }
@@ -5299,7 +5533,7 @@
      et elle ne voit rien de la page. L'hôte qui a son propre écran pour cela (le bureau : une fenêtre sans réseau) le dit
      par `vue(v)`. Le geste « Ouvrir la vue » la garde dans le fil (et dans l'historique) ; une vue de l'IA porte un
      bandeau : à vérifier. Pour l'hôte (I8), `blue:vue` dit qu'une vue s'ouvre et d'où elle vient, jamais ce qu'elle montre. */
-  const VUE_BALISES = new Set('div p span h1 h2 h3 h4 h5 h6 ul ol li table thead tbody tfoot tr th td caption colgroup col strong em b i u s small sub sup br hr section article header footer main nav aside figure figcaption blockquote pre code kbd mark abbr time dl dt dd details summary label button input select option textarea progress meter svg g path rect circle ellipse line polyline polygon text tspan defs lineargradient radialgradient stop clippath title desc style img'.split(' '));
+  const VUE_BALISES = new Set('del ins div p span h1 h2 h3 h4 h5 h6 ul ol li table thead tbody tfoot tr th td caption colgroup col strong em b i u s small sub sup br hr section article header footer main nav aside figure figcaption blockquote pre code kbd mark abbr time dl dt dd details summary label button input select option textarea progress meter svg g path rect circle ellipse line polyline polygon text tspan defs lineargradient radialgradient stop clippath title desc style img'.split(' '));
   const VUE_RETIRER = new Set('script iframe frame frameset object embed link meta base noscript template audio video source track canvas portal applet head'.split(' '));
   const VUE_ATTRS = new Set('class id style title alt colspan rowspan width height align valign role for type value placeholder checked disabled selected name min max low high optimum open lang dir viewbox d x y x1 x2 y1 y2 cx cy r rx ry points fill stroke stroke-width stroke-linecap stroke-linejoin stroke-dasharray stroke-opacity fill-opacity fill-rule clip-rule transform opacity font-size font-weight font-family font-style text-anchor dominant-baseline alignment-baseline dx dy offset stop-color stop-opacity gradienttransform gradientunits preserveaspectratio xmlns clip-path rows cols span scope headers'.split(' '));
   const VUE_CSP = "default-src 'none'; style-src 'unsafe-inline'; img-src data:; font-src data:";
@@ -5347,9 +5581,10 @@
   const vueDe = v => v && typeof v === 'object' && typeof v.html === 'string' && v.html.trim() ? Object.assign({ titre: String(v.titre || '').replace(/\s+/g, ' ').trim().slice(0, 80) || T.vueTitre, html: v.html.slice(0, 200000), ia: !!v.ia },
     v.ref != null && JSON.stringify(v.ref).length <= 1000 ? { ref: v.ref } : {}) : null;
   const gesteVue = v => [T.vueOuvrir, null, null, null, null, null, null, null, null, null, v];
-  function ouvrirVue(v, donnees) {
+  function ouvrirVue(v, donnees, source) {
     const x = vueDe(v); if (!x) return false;
-    emettre('vue', { quoi: 'ouverte', source: x.ia ? 'ia' : 'hote' });
+    /* `source` : d'où vient la vue (ia, hote ; reponse, une réponse agrandie, l'idée 13) */
+    emettre('vue', { quoi: 'ouverte', source: source || (x.ia ? 'ia' : 'hote') });
     if (typeof C.vue === 'function') { try { if (C.vue(Object.assign({}, x, donnees !== undefined ? { donnees: donnees } : {})) !== false) return true; } catch (e) { if (racine.console) console.warn('[Blue] vue :', e && e.message || e); } }
     VUE = x;
     if (V.cadre) V.cadre.remove();
@@ -5433,6 +5668,8 @@
     else if (FLOTTANT.changer) Promise.resolve().then(() => FLOTTANT.changer('haut')).catch(() => {});
   }
   majNeuf();
+  /* le brouillon d'avant (l'idée 17) revient dans le champ, tel quel */
+  if (BROUILLON && !R.input.value) { let b = ''; try { b = localStorage.getItem(cle('brouillon')) || ''; } catch (e) { } if (b) { R.input.value = b.slice(0, 4000); ajusterChamp(); } }
   /* une discussion reprise (rechargée, ou une autre page) : l'IA se demande aussi, pour le nom du service sous le champ et
      le bouton du choix du modèle ; un fil vide l'a déjà demandée (majNeuf) */
   try { iaPrete().catch(() => {}); } catch (e) { }

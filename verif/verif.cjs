@@ -698,7 +698,7 @@ const chk = (c, lb, d) => { if (c) { ok++; console.log('  ✔ ' + lb); } else { 
       /* depuis le 29/11/2026 (« je valide tout ») : repliée, une petite île ronde de 64 px, Blue au milieu ; ouverte, le panneau
          s'étire depuis son coin (l'accueil d'une discussion vide : Blue à gauche de son salut, rien à attraper) */
       chk(pose0 === true && b1.flottant && pres(b1.pose, [300, 400]) && pres(b1.blue, [300, 400]) && b1.ile.join() === '268,368,64,64' && b1.garde === '{"x":300,"y":400}'
-        && b2.mode === 'expanded' && b2.vue === 'prompt' && b2.ile.join() === '268,368,600,390' && b2.pose === null
+        && b2.mode === 'expanded' && b2.vue === 'prompt' && b2.ile.slice(0, 3).join() === '268,368,600' && b2.ile[3] >= 150 && b2.ile[3] <= 260 && b2.pose === null
         && b3.mode !== 'expanded' && b3.flottant && pres(b3.blue, [300, 400]) && b3.ile.join() === '268,368,64,64',
         'posé sur la page, Blue est dans une petite île ronde, à sa place ; un clic l\'étire en panneau depuis son coin (vers la droite et le bas), Échap la referme en petite île, Blue au même endroit', { pose0, b1, b2, b3 });
       chk(pres(b4.pose, [1250, 650]) && b4.garde === '{"x":1250,"y":650}' && b5.mode === 'expanded' && b5.ile[0] + b5.ile[2] === 1250 + 32 && b5.ile[1] + b5.ile[3] === 650 + 32
@@ -804,7 +804,7 @@ const chk = (c, lb, d) => { if (c) { ok++; console.log('  ✔ ' + lb); } else { 
       await di.waitForTimeout(700); await poserDi();
       const referme = await etatDi();
       chk(rond.ile.join() === '868,268,64,64' && rond.rayon === '32px' && rond.fond === 'rgb(10, 14, 24)' && rond.blue.join() === '900,300'
-        && tete.ile.join() === '332,268,600,390' && Math.abs(tete.blue[0] - 42) <= 2 && Math.abs(tete.blue[1] - 31) <= 2 && tete.pose && Math.abs(tete.pose[0] - 42) <= 2 && tete.pose[2] === 40
+        && tete.ile.slice(0, 3).join() === '332,268,600' && tete.ile[3] >= 220 && tete.ile[3] <= 390 && Math.abs(tete.blue[0] - 42) <= 2 && Math.abs(tete.blue[1] - 31) <= 2 && tete.pose && Math.abs(tete.pose[0] - 42) <= 2 && tete.pose[2] === 40
         && referme.mode !== 'expanded' && referme.ile.join() === '868,268,64,64',
         'posé ailleurs, Blue est dans une petite île ronde d\'encre ; ouverte sur une discussion, elle s\'étire depuis son coin (ici vers la gauche, faute de place à droite) et Blue prend sa place dans l\'en-tête ; un clic sur lui la referme', { rond, tete, referme });
       /* 10 : l'encoche d'un Mac (demo/?encoche) : cachée, l'île est l'encoche ; repliée, elle la déborde ; ouverte, son en-tête
@@ -875,6 +875,187 @@ const chk = (c, lb, d) => { if (c) { ok++; console.log('  ✔ ' + lb); } else { 
       chk(pol.faces === 4 && pol.chargees >= 1 && /^"?Geist/.test(pol.ile) && /^"?Geist/.test(pol.reponse) && /^"?Geist/.test(pol.question) && /^"?Geist/.test(pol.champ) && pol.dessine && dici && apres === 0,
         'sa police est Geist, partout (l\'île, la question, la réponse, le champ), chargée depuis ses propres fichiers (assets/polices), jamais d\'un autre site ; démonté, il la retire', { pol, polices, apres });
       await po.context().close();
+    }
+
+    console.log('═══ LE CHAT ET LES DISCUSSIONS, LA SUITE (30/11/2026)');
+    {
+      /* le propriétaire, après les idées 11 à 18 illustrées (« Idées pour le chat de Blue ») : « apply all fixing ». Un
+         signal pendant l'aperçu s'annonce en alerte ; le brouillon reste et la flèche du haut rappelle la question ; le menu
+         du titre liste les dernières discussions ; « Agrandir » ouvre une longue réponse dans le volet ; l'île repliée dit
+         ce qui attend (une réponse prête, une carte, « Annuler ») ; la question se colle en haut pendant qu'on lit ; une
+         discussion rouverte replie ses anciens échanges sous « Plus tôt », avec leurs dates ; gardées d'un jour à l'autre,
+         rangées par jour, cherchées ; la discussion à la hauteur de son contenu */
+      const ctxS = await browser.newContext({ viewport: { width: 1440, height: 900 } });
+      const su = await ctxS.newPage(); su.on('pageerror', e => errs.push(String(e.message).slice(0, 200))); su.setDefaultTimeout(8000);
+      await su.addInitScript(() => { try { sessionStorage.setItem('atelier.blue.coucou', '1'); localStorage.setItem('atelier.blue.ia.accord', '1'); } catch (e) { } });
+      const partisS = [];
+      const reponseS = b => {
+        /* la question du tour : la dernière balise <demande> (la consigne et les échanges en parlent avant) */
+        const i = b.lastIndexOf('<demande>'), d = i < 0 ? '' : b.slice(i, b.indexOf('</demande>', i));
+        if (/lentement/.test(d)) return { attente: 1500, rep: { reponse: 'Le prêt se fait pour quinze jours.\nIl se prolonge une fois, sur demande.', choix: 0 } };
+        if (/deux ateliers/.test(d)) return { rep: { reponse: 'Voici la comparaison.\n\n| Fournisseur | Délai | Garantie |\n|---|---|---|\n| Atelier Nord | 3 semaines | 2 ans |\n| Lemaire | 5 semaines | 1 an |', choix: 0 } };
+        if (/points à revoir/.test(d)) return { rep: { reponse: Array.from({ length: 30 }, (_, i) => '- point ' + (i + 1) + ' : à revoir avec l\'équipe').join('\n'), choix: 0 } };
+        return { rep: { reponse: 'Bien noté.', choix: 0 } };
+      };
+      await su.route('**/__blue/etat', r => r.fulfill({ status: 200, contentType: 'application/json', body: '{"app":"Blue","ia":true}' }));
+      await su.route('**/__blue/ia', async r => { const b = r.request().postData() || ''; partisS.push(b); const x = reponseS(b); if (x.attente) await new Promise(f => setTimeout(f, x.attente)); r.fulfill({ status: 200, contentType: 'application/json', body: JSON.stringify({ ok: true, texte: JSON.stringify(x.rep) }) }).catch(() => {}); });
+      const direS = async (p, q) => { const n = await p.evaluate(() => document.querySelectorAll('#blueIle .blue-rep').length); await p.fill('#blueQ', q); await p.press('#blueQ', 'Enter'); await p.waitForFunction(n => document.querySelectorAll('#blueIle .blue-rep').length > n && !window.blue.ile.engine.parle && !document.getElementById('blueQ').disabled, n, { polling: 100, timeout: 12000 }).catch(() => {}); await p.waitForTimeout(400); };
+      const ouvrirS = async p => { await p.evaluate(() => { window.blue.etats.pinned = true; window.blue.ouvrir(); }); await p.waitForFunction(() => window.blue.ile.mode === 'expanded' && window.blue.ile.view === 'prompt', null, { polling: 50, timeout: 4000 }).catch(() => {}); await p.waitForTimeout(300); };
+      const replierS = async p => { await p.evaluate(() => { window.blue.etats.pinned = false; window.blue.fermer(); }); await p.mouse.move(700, 760); await p.waitForFunction(() => window.blue.ile.mode !== 'expanded', null, { polling: 100, timeout: 4000 }).catch(() => {}); await p.waitForTimeout(700); };
+      const vueS = p => p.evaluate(() => ({ mode: window.blue.ile.mode, vue: window.blue.ile.view }));
+      try {
+        await su.goto(BASE + 'demo/?spa', { waitUntil: 'load' }); await su.waitForTimeout(500);
+        const ecouterS = () => su.evaluate(() => { window.__vues = []; window.__annule = []; document.addEventListener('blue:vue', e => window.__vues.push(e.detail)); document.addEventListener('blue:annule', e => window.__annule.push(e.detail)); });
+        await ecouterS(); await su.evaluate(() => window.blue.fermer());
+        await su.mouse.move(700, 760); await su.waitForTimeout(800);
+        /* le défaut du 29/11 : l'aperçu ouvert, un signal arrive ; il s'annonce en alerte (il ouvrait toute la discussion) */
+        await su.evaluate(() => { window.__c = window.blue.enDirect && window.blue.enDirect({ id: 'conc', texte: 'Concentration', fin: Date.now() + 600000, detail: 'Le rapport annuel' }); });
+        await su.waitForFunction(() => window.blue.ile.mode === 'compact', null, { polling: 100, timeout: 4000 }).catch(() => {}); await su.waitForTimeout(300);
+        await su.focus('#blueIle [data-r="compactO"]'); await su.keyboard.press('ArrowDown'); await su.waitForTimeout(400);
+        const ap0 = await vueS(su);
+        await su.evaluate(() => window.blue.signaler({ texte: 'Rappel : appeler le notaire avant midi.' })); await su.waitForTimeout(1200);
+        const al0 = await su.evaluate(() => ({ mode: window.blue.ile.mode, vue: window.blue.ile.view, titre: (document.querySelector('#blueIle [data-r="alT"]') || {}).textContent }));
+        chk(ap0.vue === 'apercu' && al0.mode === 'expanded' && al0.vue === 'alerte' && /notaire/.test(al0.titre || ''),
+          'un signal qui arrive pendant l\'aperçu s\'annonce en alerte, à sa taille, au lieu d\'ouvrir toute la discussion', { ap0, al0 });
+        await su.evaluate(() => { if (window.__c) window.__c.finir(); }); await su.keyboard.press('Escape'); await su.waitForTimeout(400);
+        await su.evaluate(() => window.blue.nouvelle());
+        /* 11 : vide, la discussion n'a que son salut et son champ ; elle grandit avec le fil, jusqu'à 390 au plus */
+        await ouvrirS(su); await su.waitForTimeout(400);
+        const h0 = await su.evaluate(() => Math.round(window.blue.ile.h.target));
+        await direS(su, 'quelle heure est-il ?'); await su.waitForTimeout(300);
+        const h1 = await su.evaluate(() => Math.round(window.blue.ile.h.target)); await su.waitForTimeout(600);
+        /* l'île a grandi : tout tient, « Revenir en bas » ne reste pas affiché */
+        const bas1 = await su.evaluate(() => document.querySelector('#blueIle [data-r="descendre"]').hidden);
+        await su.click('#blueIle [data-r="titreFil"]'); await su.waitForTimeout(250);
+        const hMenu = await su.evaluate(() => Math.round(window.blue.ile.h.target)); await su.keyboard.press('Escape'); await su.waitForTimeout(250);
+        await direS(su, 'que sais-tu faire ?'); await su.waitForTimeout(300);
+        const h2 = await su.evaluate(() => Math.round(window.blue.ile.h.target));
+        chk(h0 >= 150 && h0 <= 260 && h1 > h0 + 40 && h1 < 390 && bas1 && hMenu === 390 && h2 === 390,
+          'la discussion à la hauteur de son contenu : vide, son salut et son champ ; elle grandit avec le fil jusqu\'à 390, jamais plus ; le menu du titre ouvert lui donne toute sa hauteur ; tout tient, « Revenir en bas » ne reste pas', { h0, h1, bas1, hMenu, h2 });
+        /* 17 : la flèche du haut rappelle la dernière question, puis celle d'avant ; celle du bas revient, puis le champ vide */
+        await su.focus('#blueQ'); const fl = [];
+        for (const k of ['ArrowUp', 'ArrowUp', 'ArrowDown', 'ArrowDown']) { await su.keyboard.press(k); fl.push(await su.inputValue('#blueQ')); }
+        /* le brouillon reste quand l'île se replie et quand la page se recharge ; il ne part pas ; envoyé, il s'efface */
+        const k17 = partisS.length;
+        await su.fill('#blueQ', 'Prépare un courriel pour Paul au sujet du'); await su.waitForTimeout(500);
+        await replierS(su); await su.reload({ waitUntil: 'load' }); await su.waitForTimeout(600); await ecouterS(); await ouvrirS(su);
+        const br = await su.evaluate(() => ({ champ: document.getElementById('blueQ').value, garde: localStorage.getItem('atelier.blue.brouillon') }));
+        const brParti = partisS.slice(k17).some(b => /courriel pour Paul/.test(b));
+        await su.fill('#blueQ', 'Prépare un courriel pour Paul au sujet du devis'); await su.press('#blueQ', 'Enter');
+        await su.waitForFunction(() => !document.getElementById('blueQ').disabled && !window.blue.ile.engine.parle, null, { polling: 100, timeout: 12000 }).catch(() => {}); await su.waitForTimeout(400);
+        const brApres = await su.evaluate(() => localStorage.getItem('atelier.blue.brouillon'));
+        chk(JSON.stringify(fl) === JSON.stringify(['que sais-tu faire ?', 'quelle heure est-il ?', 'que sais-tu faire ?', '']) && br.champ === 'Prépare un courriel pour Paul au sujet du' && br.garde === br.champ && !brParti && brApres === null,
+          'le brouillon reste dans le champ (île repliée, page rechargée), sur le poste, sans partir ; envoyé, il s\'efface ; la flèche du haut rappelle la dernière question, puis celle d\'avant, celle du bas revient', { fl, br, brParti, brApres });
+        /* 16 : le menu du titre liste « Nouvelle discussion », les dernières discussions (celle en cours d'abord) et « Toutes
+           les discussions… » ; une autre se rouvre sans quitter le fil */
+        await su.evaluate(() => window.blue.nouvelle()); await su.waitForTimeout(200);
+        await direS(su, 'combien de matériels ?');
+        await su.click('#blueIle [data-r="titreFil"]'); await su.waitForTimeout(250);
+        const me = await su.evaluate(() => { const m = document.querySelector('#blueIle [data-r="menuRecents"]'); return m ? { items: [...m.querySelectorAll('button')].filter(b => b.offsetParent !== null).map(b => (b.getAttribute('aria-current') ? '*' : '') + b.textContent), focus: document.activeElement && document.activeElement.dataset.fil } : null; });
+        await su.click('#blueIle [data-r="menuRecents"] [data-fil="ouvrir"]', { timeout: 2000 }).catch(() => su.keyboard.press('Escape')); await su.waitForTimeout(500);
+        const ro = await su.evaluate(() => ({ vue: window.blue.ile.view, titre: document.querySelector('#blueIle [data-r="titreFilTxt"]').textContent }));
+        await su.click('#blueIle [data-r="titreFil"]'); await su.waitForTimeout(250); await su.click('#blueIle [data-fil="toutes"]', { timeout: 2000 }).catch(() => su.keyboard.press('Escape')); await su.waitForTimeout(500);
+        const to = await vueS(su);
+        chk(me && me.items[0] === 'Nouvelle discussion' && /^\*combien de matériels \?en cours$/.test(me.items[1] || '') && /^quelle heure est-il \?/.test(me.items[2] || '') && me.items[me.items.length - 1] === 'Toutes les discussions…' && me.focus === 'neuf'
+          && ro.vue === 'prompt' && ro.titre === 'quelle heure est-il ?' && to.vue === 'historique',
+          'le menu du titre liste « Nouvelle discussion », les dernières discussions (celle en cours d\'abord) et « Toutes les discussions… » ; on en rouvre une sans quitter le fil', { me, ro, to });
+        await su.evaluate(() => window.blue.ile.expand('prompt')); await su.waitForTimeout(300);
+        /* 18 : la discussion rouverte replie ses anciens échanges sous « Plus tôt » ; le dernier reste ouvert ; un clic déplie */
+        const pt = await su.evaluate(() => { const b = document.querySelector('#blueIle .blue-plus-tot'), vus = [...document.querySelectorAll('#blueIle .blue-u')].filter(u => u.offsetParent !== null).map(u => u.querySelector('.blue-bulle').textContent); return { ligne: b ? b.textContent : null, vus: vus }; });
+        if (pt.ligne) await su.click('#blueIle .blue-plus-tot'); await su.waitForTimeout(200);
+        const pt2 = await su.evaluate(() => ({ ligne: !!document.querySelector('#blueIle .blue-plus-tot'), vus: [...document.querySelectorAll('#blueIle .blue-u')].filter(u => u.offsetParent !== null).length }));
+        chk(/^Plus tôt · 2 échanges · aujourd'hui$/.test(pt.ligne || '') && JSON.stringify(pt.vus) === JSON.stringify(['Prépare un courriel pour Paul au sujet du devis']) && !pt2.ligne && pt2.vus === 3,
+          'une discussion rouverte replie ses anciens échanges sous « Plus tôt · 2 échanges · aujourd\'hui » ; le dernier reste ouvert ; un clic déplie le reste', { pt, pt2 });
+        /* 13 : sous une réponse large (un tableau), « Agrandir » l'ouvre dans le volet, titrée de sa question ; pas sous une courte */
+        await su.evaluate(() => window.blue.nouvelle()); await su.waitForTimeout(200);
+        await direS(su, 'quelle heure est-il ?');
+        await direS(su, 'Compare les deux ateliers');
+        const ag = await su.evaluate(() => [...document.querySelectorAll('#blueIle .blue-rep')].map(r => !!r.querySelector('.blue-agrandir')));
+        await su.click('#blueIle .blue-rep:last-of-type .blue-agrandir', { timeout: 2000 }).catch(() => {}); await su.waitForTimeout(500);
+        const vo = await su.evaluate(() => { const v = document.querySelector('.blue-volet'), f = v && v.querySelector('iframe'); return { vu: !!v && !v.hidden, titre: v ? v.querySelector('.blue-volet-titre').textContent : '', table: !!f && /<table/.test(f.srcdoc) && /Atelier Nord/.test(f.srcdoc), source: (window.__vues.slice(-1)[0] || {}).source }; });
+        await su.keyboard.press('Escape'); await su.evaluate(() => { const v = document.querySelector('.blue-volet [data-volet="fermer"]'); if (v) v.click(); });
+        chk(JSON.stringify(ag) === '[false,true]' && vo.vu && vo.titre === 'Compare les deux ateliers' && vo.table && vo.source === 'reponse',
+          '« Agrandir » sous une réponse large (un tableau) l\'ouvre dans le volet de lecture, titrée de sa question ; pas sous une réponse courte ; l\'hôte apprend qu\'une réponse s\'est agrandie, sans son texte', { ag, vo });
+        /* 12 : dans une longue réponse, la question se colle en haut du fil ; un clic y remonte */
+        await direS(su, 'Quels sont les points à revoir ?');
+        await su.evaluate(() => { const l = document.querySelector('#blueIle .blue-log'); l.scrollTop = l.scrollHeight - l.clientHeight - 200; l.dispatchEvent(new Event('scroll')); }); await su.waitForTimeout(250);
+        const co = await su.evaluate(() => { const c = document.querySelector('#blueIle [data-r="collee"]'); return c ? { vu: !c.hidden && c.offsetParent !== null, texte: c.textContent } : null; });
+        if (co && co.vu) await su.click('#blueIle [data-r="collee"]'); await su.waitForTimeout(800);
+        const co2 = await su.evaluate(() => { const l = document.querySelector('#blueIle .blue-log').getBoundingClientRect(), us = [...document.querySelectorAll('#blueIle .blue-u')], u = us[us.length - 1].getBoundingClientRect(), c = document.querySelector('#blueIle [data-r="collee"]'); return { enVue: u.top >= l.top - 2 && u.top < l.top + 60, colle: !!c && !c.hidden }; });
+        chk(co && co.vu && co.texte === 'Quels sont les points à revoir ?' && co2.enVue && !co2.colle,
+          'dans une longue réponse, sa question se colle en haut du fil, sur une ligne ; un clic remonte jusqu\'à elle', { co, co2 });
+        /* 14 : la réponse arrive l'île repliée : elle s'annonce en alerte, « Réponse prête » et sa première ligne ; « Plus tard » la replie */
+        await su.fill('#blueQ', 'Raconte-moi lentement une histoire courte'); await su.press('#blueQ', 'Enter'); await su.waitForTimeout(250);
+        await replierS(su);
+        await su.waitForFunction(() => window.blue.ile.view === 'alerte' && window.blue.ile.mode === 'expanded', null, { polling: 100, timeout: 8000 }).catch(() => {});
+        const rp = await su.evaluate(() => ({ vue: window.blue.ile.view, titre: document.querySelector('#blueIle [data-r="alT"]').textContent, detail: document.querySelector('#blueIle [data-r="alD"]').textContent, boutons: [...document.querySelectorAll('#blueIle [data-r="alAct"] button')].map(b => b.textContent) }));
+        await su.click('#blueIle [data-alerte="tard"]', { timeout: 2000 }).catch(() => {}); await su.waitForTimeout(500);
+        const rp2 = await vueS(su);
+        chk(rp.vue === 'alerte' && rp.titre === 'Réponse prête' && /^Le prêt se fait pour quinze jours/.test(rp.detail) && rp.boutons.join() === 'Plus tard,Lire' && rp2.mode !== 'expanded',
+          'l\'île repliée pendant qu\'il travaillait, sa réponse s\'annonce en alerte (« Réponse prête », sa première ligne, « Plus tard », « Lire ») ; « Plus tard » la replie', { rp, rp2 });
+        /* 14 : une carte qui attend se lit dans la bande (« À confirmer », un point d'or) ; l'aperçu dit sa phrase ; un clic
+           rouvre la discussion sur elle, « Confirmer » au focus */
+        await ouvrirS(su); await su.evaluate(() => window.blue.nouvelle()); await su.waitForTimeout(200);
+        await su.fill('#blueQ', 'Déplace PC-02 vers la réserve'); await su.press('#blueQ', 'Enter');
+        await su.waitForSelector('#blueIle .blue-carte [data-ok]:not(:disabled)').catch(() => {}); await su.waitForTimeout(300);
+        await replierS(su); await su.waitForTimeout(600);
+        const ca = await su.evaluate(() => { const d = document.querySelector('#blueIle .blue-direct'), p = d && d.querySelector('.blue-direct-point'), r = p ? p.getBoundingClientRect() : null; return { mode: window.blue.ile.mode, texte: d && !d.hidden ? d.textContent : '', point: !!r && r.width >= 6 && r.height >= 6 }; });
+        await su.focus('#blueIle [data-r="compactO"]'); await su.keyboard.press('ArrowDown'); await su.waitForTimeout(400);
+        const ca2 = await su.evaluate(() => ({ vue: window.blue.ile.view, t: document.querySelector('#blueIle [data-r="apT"]').textContent, d: document.querySelector('#blueIle [data-r="apD"]').textContent }));
+        await su.click('#blueIle [data-r="apOuvrir"]', { timeout: 2000 }).catch(() => {}); await su.waitForTimeout(700);
+        const ca3 = await su.evaluate(() => ({ vue: window.blue.ile.view, mode: window.blue.ile.mode, focus: !!document.activeElement && !!document.activeElement.dataset.ok }));
+        chk(ca.mode === 'compact' && ca.texte === 'À confirmer' && ca.point && ca2.vue === 'apercu' && ca2.t === 'À confirmer' && /PC-02|réserve/i.test(ca2.d) && ca3.mode === 'expanded' && ca3.vue === 'prompt' && ca3.focus,
+          'une carte qui attend « Confirmer » se lit dans la bande, l\'île repliée (« À confirmer », un point d\'or) ; l\'aperçu dit sa phrase ; « Ouvrir » rouvre la discussion sur elle, « Confirmer » au focus', { ca, ca2, ca3 });
+        /* 14 : ce qui peut encore s'annuler, dans la bande (« Annuler · N s », l'anneau d'or) ; l'aperçu offre « Annuler » */
+        await su.keyboard.press('Enter'); await su.waitForSelector('#blueIle [data-annuler]', { timeout: 6000 }).catch(() => {}); await su.waitForTimeout(300);
+        await replierS(su);
+        const an = await su.evaluate(() => { const d = document.querySelector('#blueIle .blue-direct'); return { mode: window.blue.ile.mode, texte: d && !d.hidden ? d.textContent : '', or: !!(d && d.querySelector('.blue-rond-d.or')) }; });
+        await su.focus('#blueIle [data-r="compactO"]'); await su.keyboard.press('ArrowDown'); await su.waitForTimeout(400);
+        const an2 = await su.evaluate(() => { const b = document.querySelector('#blueIle [data-r="apArret"]'); return { vue: window.blue.ile.view, bouton: b && !b.hidden ? b.textContent : '' }; });
+        if (an2.bouton) await su.click('#blueIle [data-r="apArret"]');
+        await su.waitForFunction(() => window.__annule.length > 0, null, { polling: 100, timeout: 8000 }).catch(() => {});
+        const an3 = await su.evaluate(() => window.__annule.slice(-1)[0] || null);
+        chk(an.mode === 'compact' && /^Annuler · \d+ s$/.test(an.texte) && an.or && an2.vue === 'apercu' && an2.bouton === 'Annuler' && an3 && an3.par === 'bouton' && an3.issue === 'reussi',
+          'ce qui peut encore s\'annuler se lit dans la bande (« Annuler · N s », l\'anneau d\'or qui se vide) ; l\'aperçu offre « Annuler », qui défait sans rouvrir la discussion', { an, an2, an3 });
+      } catch (e) { chk(false, 'la suite du chat : ' + String(e && e.message || e).slice(0, 300)); }
+      /* 18 et 15 : gardées d'un jour à l'autre (demo/?garder), rangées par jour, avec leurs dates, et cherchées */
+      try {
+        const g1 = await ctxS.newPage(); g1.on('pageerror', e => errs.push(String(e.message).slice(0, 200))); g1.setDefaultTimeout(8000);
+        await g1.goto(BASE + 'demo/?garder', { waitUntil: 'load' }); await g1.waitForTimeout(400);
+        await g1.evaluate(() => {
+          const hier = new Date(); hier.setDate(hier.getDate() - 1); hier.setHours(16, 30, 0, 0); const h = hier.getTime(), vieux = Date.now() - 40 * 86400000;
+          localStorage.setItem('atelier.blue.discussions', JSON.stringify({ fil: null, liste: [
+            { id: 'martin', titre: '', epingle: false, t: h + 120000, log: [{ k: 'u', t: 'Je commence le dossier Martin', h: h }, { k: 'a', t: 'C\'est noté : dossier Martin.' }, { k: 'u', t: 'Crée un dossier Martin dans Devis', h: h + 60000 }, { k: 'a', t: 'C\'est fait : « Martin » est dans Devis.' }] },
+            { id: 'vieux', titre: 'Une vieille discussion', epingle: false, t: vieux, log: [{ k: 'u', t: 'Une vieille discussion', h: vieux }, { k: 'a', t: 'Oubliée.' }] },
+            { id: 'epin', titre: 'Les règles de prêt', epingle: true, t: vieux, log: [{ k: 'u', t: 'Quelles sont les règles de prêt ?', h: vieux }, { k: 'a', t: 'Quinze jours, une prolongation.' }] }] }));
+        });
+        await g1.reload({ waitUntil: 'load' }); await g1.waitForTimeout(500); await ouvrirS(g1);
+        await direS(g1, 'combien de matériels ?');
+        await g1.close();
+        /* un autre onglet, une autre session : ce qui était gardé est encore là */
+        const g2 = await ctxS.newPage(); g2.on('pageerror', e => errs.push(String(e.message).slice(0, 200))); g2.setDefaultTimeout(8000);
+        await g2.goto(BASE + 'demo/?garder', { waitUntil: 'load' }); await g2.waitForTimeout(400); await ouvrirS(g2);
+        await g2.click('#blueIle [data-r="discussions"]'); await g2.waitForTimeout(500);
+        const li = await g2.evaluate(() => { const q = s => [...document.querySelectorAll('#blueIle ' + s)]; return { tete: (document.querySelector('#blueIle .blue-hist-tete span') || {}).textContent, groupes: q('.blue-hist-groupe').map(x => x.textContent), titres: q('.blue-hist-item strong').map(x => x.textContent), extraits: q('.blue-hist-item').map(x => (x.querySelector('.blue-hist-extrait') || {}).textContent || ''), chercher: !!document.querySelector('#blueIle [data-r="histChercher"]') }; });
+        await g2.fill('#blueIle [data-r="histChercher"]', 'materiel', { timeout: 2000 }).catch(() => {}); await g2.waitForTimeout(250);
+        const ch = await g2.evaluate(() => ({ titres: [...document.querySelectorAll('#blueIle .blue-hist-item strong')].map(x => x.textContent), mark: [...document.querySelectorAll('#blueIle .blue-hist-extrait mark')].map(x => x.textContent) }));
+        await g2.fill('#blueIle [data-r="histChercher"]', 'zzz', { timeout: 2000 }).catch(() => {}); await g2.waitForTimeout(250);
+        const ch2 = await g2.evaluate(() => ({ n: document.querySelectorAll('#blueIle .blue-hist-item').length, vide: (document.querySelector('#blueIle [data-r="histVide"]') || {}).textContent }));
+        await g2.fill('#blueIle [data-r="histChercher"]', '', { timeout: 2000 }).catch(() => {}); await g2.waitForTimeout(200);
+        chk(li.tete === 'Sur cet ordinateur' && li.chercher && JSON.stringify(li.groupes) === JSON.stringify(['Épinglées', 'Aujourd\'hui', 'Hier']) && JSON.stringify(li.titres) === JSON.stringify(['Les règles de prêt', 'combien de matériels ?', 'Je commence le dossier Martin'])
+          && /^Dans tout l'inventaire, \d+ matériels/.test(li.extraits[1]) && /^C'est fait : « Martin » est dans Devis\.$/.test(li.extraits[2]) && JSON.stringify(ch.titres) === JSON.stringify(['combien de matériels ?']) && ch.mark[0] === 'matériel' && ch.mark.length === 1
+          && ch2.n === 0 && ch2.vide === 'Aucune discussion ne contient « zzz ».',
+          'gardées d\'un jour à l\'autre sur le poste (demo/?garder) : rangées par jour (Épinglées, Aujourd\'hui, Hier), le début de la dernière réponse sous chaque titre, au-delà de trente jours oubliées (pas les épinglées) ; un mot, sans accent, les cherche', { li, ch, ch2 });
+        /* 18 : la discussion d'hier rouverte : ses échanges datés, l'ancien replié sous « Plus tôt · 1 échange · hier » */
+        await g2.click('#blueIle .blue-hist-item[title="Je commence le dossier Martin"]', { timeout: 2000 }).catch(() => {}); await g2.waitForTimeout(500);
+        const da = await g2.evaluate(() => { const vu = x => x.offsetParent !== null; return { ligne: (document.querySelector('#blueIle .blue-plus-tot') || {}).textContent || null, dates: [...document.querySelectorAll('#blueIle .blue-date')].filter(vu).map(x => x.textContent), vus: [...document.querySelectorAll('#blueIle .blue-u')].filter(vu).map(u => u.querySelector('.blue-bulle').textContent) }; });
+        if (da.ligne) await g2.click('#blueIle .blue-plus-tot'); await g2.waitForTimeout(200);
+        const da2 = await g2.evaluate(() => [...document.querySelectorAll('#blueIle .blue-date')].filter(x => x.offsetParent !== null).map(x => x.textContent));
+        chk(da.ligne === 'Plus tôt · 1 échange · hier' && JSON.stringify(da.vus) === JSON.stringify(['Crée un dossier Martin dans Devis']) && JSON.stringify(da2) === JSON.stringify(['Hier · 16 h 30']),
+          'la discussion d\'hier, rouverte : l\'ancien échange replié sous « Plus tôt · 1 échange · hier », le dernier ouvert ; déplié, une date discrète en tête (« Hier · 16 h 30 »)', { da, da2 });
+        await g2.close();
+      } catch (e) { chk(false, 'les discussions gardées : ' + String(e && e.message || e).slice(0, 300)); }
+      await ctxS.close();
     }
 
     console.log('═══ LES VUES (COMME LES ARTEFACTS DE CLAUDE)');
@@ -2249,8 +2430,8 @@ const chk = (c, lb, d) => { if (c) { ok++; console.log('  ✔ ' + lb); } else { 
       tailles.discussions = await taille('expanded', 'historique');
       await pr.evaluate(() => { window.blue.etats.pinned = false; window.blue.ile.view = 'prompt'; window.blue.fermer(); });
       tailles.entrouverte = await taille('compact');
-      chk(tailles.fermee === '176×26' && tailles.entrouverte === '328×46' && tailles.discussion === '600×390' && tailles.reglages === '420×390' && tailles.accueil === '420×172' && tailles.note === '420×160' && tailles.discussions === '420×176',
-        'l\'île a les proportions de Valkyie : fermée 176 × 26, entrouverte 328 × 46, ouverte 600 × 390 pour parler (640 × 480 jusqu\'au 18/11/2026, 600 × 450 jusqu\'au 19/11, 600 × 420 jusqu\'au 21/11 : la hauteur un peu réduite) ; ses autres vues font 420 de large, à la hauteur de leur contenu (Personnaliser 420 × 390 depuis le 23/11/2026, sous la discussion ; 420 × 412 avant, l\'accueil 420 × 172 (sans les pastilles de raccourcis depuis le 27/11/2026, 420 × 210 avec), une note 420 × 160, les discussions)', tailles);
+      chk(tailles.fermee === '176×26' && tailles.entrouverte === '328×46' && /^600×(1[5-9]\d|2[0-5]\d)$/.test(tailles.discussion) && tailles.reglages === '420×390' && tailles.accueil === '420×172' && tailles.note === '420×160' && tailles.discussions === '420×176',
+        'l\'île a les proportions de Valkyie : fermée 176 × 26, entrouverte 328 × 46, ouverte 600 de large pour parler, à la hauteur de son contenu jusqu\'à 390 (vide, son salut et son champ, depuis le 30/11/2026 ; 600 × 390 avant, 640 × 480 jusqu\'au 18/11/2026) ; ses autres vues font 420 de large, à la hauteur de leur contenu (Personnaliser 420 × 390 depuis le 23/11/2026, sous la discussion ; 420 × 412 avant, l\'accueil 420 × 172 (sans les pastilles de raccourcis depuis le 27/11/2026, 420 × 210 avec), une note 420 × 160, les discussions)', tailles);
       await pr.close();
     }
 
@@ -2583,9 +2764,9 @@ const chk = (c, lb, d) => { if (c) { ok++; console.log('  ✔ ' + lb); } else { 
         await e2.evaluate(() => { window.blue.etats.pinned = false; }); await e2.keyboard.press('Escape'); await e2.waitForTimeout(250);
         const ferme = await etat(); await e2.evaluate(() => { window.blue.etats.pinned = true; });
         chk(avant.titre === null && avant.nom && apres.titre === 'Que me conseillez-vous pour organiser ma semaine ?' && !apres.nom
-          && JSON.stringify(menu.menu) === JSON.stringify(['Renommer', 'Épingler', 'Supprimer']) && menu.focus === 'renommer'
+          && JSON.stringify(menu.menu) === JSON.stringify(['Renommer', 'Épingler', 'Supprimer']) && menu.focus === 'neuf'
           && ferme.menu === null && ferme.mode === 'expanded' && ferme.focus === 'titreFil',
-          'comme dans Claude Desktop, le titre de la discussion (sa première question) prend la place du nom dans l\'en-tête ; son menu (Renommer, Épingler, Supprimer) prend le focus ; Échap le referme sans replier l\'île', { avant, apres, menu, ferme });
+          'comme dans Claude Desktop, le titre de la discussion (sa première question) prend la place du nom dans l\'en-tête ; son menu (Nouvelle discussion, puis Renommer, Épingler, Supprimer) prend le focus ; Échap le referme sans replier l\'île', { avant, apres, menu, ferme });
         /* renommer, épingler : les gestes de l'historique, sur la discussion en cours */
         await e2.click('#blueIle [data-r="titreFil"]'); await e2.click('#blueIle [data-fil="renommer"]');
         const champ = await e2.evaluate(() => { const i = document.querySelector('#blueIle [data-r="titreInput"]'); return { vu: i.offsetParent !== null, valeur: i.value, focus: document.activeElement === i }; });
