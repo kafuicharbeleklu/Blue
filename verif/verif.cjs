@@ -849,6 +849,34 @@ const chk = (c, lb, d) => { if (c) { ok++; console.log('  ✔ ' + lb); } else { 
       await di.context().close();
     }
 
+    console.log('═══ SA POLICE : GEIST, LIVRÉE AVEC BLUE (29/11/2026)');
+    {
+      /* le propriétaire, parmi trois choix illustrés (« il faut proposer une police convenable ») : « Geist partout ». Blue
+         prenait les polices du poste ; il livre maintenant la sienne avec ses images (assets/polices) et la charge de là :
+         l'île, la question, la réponse (plus d'empattements) et le champ ; rien n'est demandé à un autre site */
+      const po = await (await browser.newContext({ viewport: { width: 1440, height: 900 } })).newPage();
+      po.on('pageerror', e => errs.push(String(e.message).slice(0, 200))); po.setDefaultTimeout(8000);
+      const polices = []; po.on('request', rq => { if (rq.resourceType() === 'font' || /\.woff2?(\?|$)/.test(rq.url())) polices.push(rq.url()); });
+      await po.addInitScript(() => { try { sessionStorage.setItem('atelier.blue.coucou', '1'); sessionStorage.removeItem('atelier.blue.ile'); } catch (e) { } });
+      await po.goto(BASE + 'demo/', { waitUntil: 'load' }); await po.waitForTimeout(400);
+      await po.evaluate(() => window.blue.ouvrir()); await po.waitForTimeout(500);
+      await po.fill('#blueQ', 'quelle heure est-il ?'); await po.press('#blueQ', 'Enter');
+      await po.waitForFunction(() => document.querySelectorAll('#blueIle .blue-rep').length > 0 && !window.blue.ile.engine.parle, null, { polling: 100 }).catch(() => {});
+      await po.evaluate(() => Promise.race([document.fonts.ready, new Promise(r => setTimeout(r, 3000))])); await po.waitForTimeout(400);
+      const pol = await po.evaluate(() => {
+        const f = [...document.fonts].filter(x => /Geist/.test(x.family)), fam = s => { const e = document.querySelector(s); return e ? getComputedStyle(e).fontFamily : ''; };
+        /* elle dessine vraiment : un texte mesuré en Geist n'a pas la largeur de la police de repli seule */
+        const c = document.createElement('canvas').getContext('2d'), l = p => { c.font = '32px ' + p; return c.measureText('Blue, quelle heure est-il ? 0123456789').width; };
+        return { faces: f.length, chargees: f.filter(x => x.status === 'loaded').length, ile: fam('#blueIle'), reponse: fam('#blueIle .blue-rep .blue-txt'), question: fam('#blueIle .blue-bulle'), champ: fam('#blueQ'), dessine: Math.abs(l('Geist, monospace') - l('monospace')) > 1 };
+      });
+      const dici = polices.length > 0 && polices.every(u => u.indexOf(BASE + 'assets/polices/geist-') === 0);
+      await po.evaluate(() => window.blue.detruire());
+      const apres = await po.evaluate(() => [...document.fonts].filter(x => /Geist/.test(x.family)).length);
+      chk(pol.faces === 4 && pol.chargees >= 1 && /^"?Geist/.test(pol.ile) && /^"?Geist/.test(pol.reponse) && /^"?Geist/.test(pol.question) && /^"?Geist/.test(pol.champ) && pol.dessine && dici && apres === 0,
+        'sa police est Geist, partout (l\'île, la question, la réponse, le champ), chargée depuis ses propres fichiers (assets/polices), jamais d\'un autre site ; démonté, il la retire', { pol, polices, apres });
+      await po.context().close();
+    }
+
     console.log('═══ LES VUES (COMME LES ARTEFACTS DE CLAUDE)');
     {
       /* le propriétaire, 18/11/2026 : « ajoute la fonctionnalité d'artefact pour créer des vues comme Claude ». Le modèle
@@ -2401,10 +2429,10 @@ const chk = (c, lb, d) => { if (c) { ok++; console.log('  ✔ ' + lb); } else { 
             blueAGauche: !!sal && window.blue.ile.bx.target + (ile.left) < sal.left }; });
         await rf.click('#blueQ'); await rf.keyboard.type('/dép'); await rf.keyboard.press('ArrowDown');
         const sansCmd = await rf.evaluate(() => ({ champ: document.getElementById('blueQ').value, listes: document.querySelectorAll('#blueIle .blue-cmd, #blueIle [role="listbox"]').length, touche: [...document.querySelectorAll('#blueIle .blue-bar *')].filter(e => !e.children.length && e.textContent.trim() === '/').length, reps: document.querySelectorAll('#blueIle .blue-rep').length }));
-        chk(/^Bon(jour|soir)$/.test(accueil.salut || '') && /serif/.test(accueil.police) && accueil.amorces === 0 && !accueil.promesse && accueil.x > 60 && accueil.neuf
+        chk(/^Bon(jour|soir)$/.test(accueil.salut || '') && /^"?Geist/.test(accueil.police) && accueil.amorces === 0 && !accueil.promesse && accueil.x > 60 && accueil.neuf
           && accueil.invite === 'Comment puis-je vous aider aujourd\'hui ?' && accueil.ordre && accueil.milieu && accueil.blueAGauche
           && sansCmd.champ === '/dép' && sansCmd.listes === 0 && sansCmd.touche === 0 && sansCmd.reps === 0 && partisRf.length === 0,
-          'un fil vide accueille comme dans Claude Desktop (au milieu, Blue à gauche de son salut à empattements, le champ dessous qui demande comment aider ; ni promesse dessous, retirée le 29/11/2026, ni bouton d\'amorce) ; pas de commandes « / » : ni liste, ni touche « / », le « / » tapé reste dans le champ, rien ne part', { accueil, sansCmd });
+          'un fil vide accueille comme dans Claude Desktop (au milieu, Blue à gauche de son salut, en Geist depuis le 29/11/2026, le champ dessous qui demande comment aider ; ni promesse dessous, retirée le 29/11/2026, ni bouton d\'amorce) ; pas de commandes « / » : ni liste, ni touche « / », le « / » tapé reste dans le champ, rien ne part', { accueil, sansCmd });
         await rf.fill('#blueQ', '');
         await rf.click('#blueQ'); const h0 = await rf.evaluate(() => document.getElementById('blueQ').offsetHeight);
         await rf.keyboard.type('Combien de matériels'); await rf.keyboard.press('Shift+Enter'); await rf.keyboard.type('à l\'atelier ?');
@@ -2510,10 +2538,10 @@ const chk = (c, lb, d) => { if (c) { ok++; console.log('  ✔ ' + lb); } else { 
         await rf.evaluate(() => [...document.querySelectorAll('#blueIle .blue-rep')].pop().querySelector('[data-avis="1"]').click());
         await rf.reload({ waitUntil: 'load' }); await rf.waitForTimeout(600);
         const relu = await derRep();
-        chk(JSON.stringify(barre.boutons) === JSON.stringify(['Copier la réponse', 'Bonne réponse', 'Mauvaise réponse', 'Réessayer']) && barre.vue === '1' && barre.barreTexte === '' && /serif/.test(barre.police)
+        chk(JSON.stringify(barre.boutons) === JSON.stringify(['Copier la réponse', 'Bonne réponse', 'Mauvaise réponse', 'Réessayer']) && barre.vue === '1' && barre.barreTexte === '' && /^"?Geist/.test(barre.police)
           && bon.presse === 'true,false' && mauvais.presse === 'false,true' && refait.bulles === barre.bulles && /par saison/.test(refait.txt) && !/par usage/.test(refait.reps) && partisRf.length === n0 + 1
           && /ranger la réserve/.test(parti) && !/par usage/.test(parti) && refait.presse === 'false,false' && relu.presse === 'true,false' && relu.boutons.includes('Réessayer'),
-          'sous une réponse, comme dans Claude Desktop : copier, bonne et mauvaise réponse, « Réessayer » (leurs libellés hors du texte, la réponse à empattements) ; « Réessayer » l\'efface et repose la question à sa place, sans l\'ancienne réponse ; l\'avis et « Réessayer » reviennent avec le fil relu', { barre, bon, mauvais, refait, relu, partis: partisRf.length - n0 });
+          'sous une réponse, comme dans Claude Desktop : copier, bonne et mauvaise réponse, « Réessayer » (leurs libellés hors du texte, la réponse en Geist depuis le 29/11/2026) ; « Réessayer » l\'efface et repose la question à sa place, sans l\'ancienne réponse ; l\'avis et « Réessayer » reviennent avec le fil relu', { barre, bon, mauvais, refait, relu, partis: partisRf.length - n0 });
         chk(avis.length === 2 && avis[0][0] === 'bonne' && avis[0][1] === 'ia' && avis[1][0] === 'mauvaise' && avis.every(a => a[2] === 'note,source,t,v'),
           'l\'avis se dit à l\'hôte (blue:avis : bonne ou mauvaise, d\'où venait la réponse), sans aucun texte', avis);
         /* une question restée sur le poste (un outil l'a lue) se réessaie sur le poste : rien ne part */

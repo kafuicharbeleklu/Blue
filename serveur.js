@@ -41,7 +41,7 @@ const port = +process.argv[2] || 8094;
 const HOTE = process.env.BLUE_HOTE || '127.0.0.1';
 const liste = v => String(v || '').split(',').map(x => x.trim()).filter(Boolean);
 const ORIGINES = new Set(['http://localhost:' + port, 'http://127.0.0.1:' + port].concat(liste(process.env.BLUE_ORIGINES).map(o => o.replace(/\/+$/, ''))));
-const TYPES = { '.html': 'text/html; charset=utf-8', '.js': 'text/javascript; charset=utf-8', '.mjs': 'text/javascript; charset=utf-8', '.css': 'text/css; charset=utf-8', '.json': 'application/json; charset=utf-8', '.png': 'image/png', '.svg': 'image/svg+xml', '.ico': 'image/x-icon', '.md': 'text/plain; charset=utf-8' };
+const TYPES = { '.html': 'text/html; charset=utf-8', '.js': 'text/javascript; charset=utf-8', '.mjs': 'text/javascript; charset=utf-8', '.css': 'text/css; charset=utf-8', '.json': 'application/json; charset=utf-8', '.png': 'image/png', '.woff2': 'font/woff2', '.svg': 'image/svg+xml', '.ico': 'image/x-icon', '.md': 'text/plain; charset=utf-8' };
 const { relais, pret, etat } = require('./relais.cjs');
 
 /* les en-têtes CORS, pour une origine permise qui n'est pas celle du serveur */

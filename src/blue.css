@@ -20,9 +20,9 @@
   --blue-ombre-ile:0 30px 60px -18px rgba(4,8,22,.55),0 2px 8px rgba(4,8,22,.35);--blue-lueur:rgba(35,139,255,.20);
   --blue-accent:#1742C4;--blue-accent-survol:#12379E;--blue-sur-accent:#FFFFFF;--blue-electrique:#238BFF;--blue-ciel:#65DFFF;--blue-violet:#B9A1FF;--blue-or:#FFD32F;--blue-erreur:#B3261E;--blue-encre:#1A1917;
   --blue-volet-largeur:720px;--blue-volet-rayon:20px;--blue-volet-haut:72px;--blue-volet-bas:16px;--blue-volet-cote:16px;--blue-volet-fond-cadre:#FFFFFF;--blue-volet-ombre:0 18px 48px rgba(0,0,0,.35);
-  --blue-police:"Inter","Segoe UI Variable Text","Segoe UI",ui-sans-serif,system-ui,-apple-system,sans-serif;--blue-police-mono:"Geist Mono","IBM Plex Mono",ui-monospace,SFMono-Regular,"Cascadia Mono",monospace;
+  --blue-police:"Geist","Segoe UI Variable Text","Segoe UI",ui-sans-serif,system-ui,-apple-system,sans-serif;--blue-police-mono:"Geist Mono","IBM Plex Mono",ui-monospace,SFMono-Regular,"Cascadia Mono",monospace;
   /* les réponses et le salut, à empattements comme dans Claude Desktop (21/11/2026) ; les polices du poste */
-  --blue-police-reponse:ui-serif,Georgia,Cambria,"Times New Roman",Times,serif;
+  --blue-police-reponse:var(--blue-police);
   --blue-t11:11px;--blue-t12:12px;--blue-t13:13px;--blue-t14:14px;--blue-t16:16px;
   --blue-actif:#25406E;--blue-sur-actif:#DCEBFF;--blue-texte-reponse:#DCE3EE;--blue-rouge-doux:#F89B95;--blue-rouge-sombre:#9B3738;
   --blue-rayon:8px;--blue-rayon-fin:2px;--blue-rayon-carte:10px;--blue-rayon-champ:12px;--blue-rayon-coin:6px;--blue-rond:999px;

@@ -87,14 +87,15 @@ if (process.platform === 'linux') app.commandLine.appendSwitch('enable-transpare
    localStorage, et la reprise de l'ancienne origine (plus bas) en a besoin. */
 protocol.registerSchemesAsPrivileged([{ scheme: 'blue', privileges: { standard: true, secure: true } }]);
 const ORIGINE = 'blue://bureau', PAGE = ORIGINE + '/page.html', HALO = ORIGINE + '/halo.html';
-const TYPES = { '.html': 'text/html; charset=utf-8', '.js': 'text/javascript; charset=utf-8', '.css': 'text/css; charset=utf-8', '.png': 'image/png' };
+const TYPES = { '.html': 'text/html; charset=utf-8', '.js': 'text/javascript; charset=utf-8', '.css': 'text/css; charset=utf-8', '.png': 'image/png', '.woff2': 'font/woff2' };
 function servi(url) {
   let u; try { u = new URL(url); } catch (e) { return null; }
   if (u.protocol !== 'blue:' || u.host !== 'bureau') return null;
-  const p = u.pathname, im = /^\/assets\/([A-Za-z0-9-]+\.png)$/.exec(p);
+  /* ses images, et sa police (Geist, 29/11/2026 : quatre fichiers, dans assets/polices) */
+  const p = u.pathname, im = /^\/assets\/([A-Za-z0-9-]+\.png|polices\/geist-[a-z-]+\.woff2)$/.exec(p);
   if (['/page.html', '/page.js', '/quand.js', '/reunion.js', '/vues.js', '/page.css', '/halo.html'].includes(p)) return path.join(__dirname, p.slice(1));
   if (p === '/src/blue.js' || p === '/src/blue.css') return path.join(RACINE, 'src', p.slice(5));
-  return im ? path.join(RACINE, 'assets', im[1]) : null;
+  return im ? path.join(RACINE, 'assets', ...im[1].split('/')) : null;
 }
 /* fs.readFile lit aussi dans l'archive asar du paquet */
 const servir = req => new Promise(ok => {

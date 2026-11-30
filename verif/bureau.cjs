@@ -3865,6 +3865,24 @@ while True:
       chk(l1.sombre === true && l2.sombre === false && hE === 520 && cfgE && cfgE.largeur === 180 && cfgE.hauteur === 30 && hS === 490 && cfgS === null,
         'le liseré de l\'île suit le thème sombre du système ; l\'encoche d\'un Mac se règle dans blue.json : la fenêtre monte de sa hauteur et la page reçoit ses mesures ; sans réglage, rien', { l1: l1.sombre, l2: l2.sombre, hE, cfgE, hS, cfgS });
     }
+    console.log('═══ SA POLICE, SUR LE BUREAU (29/11/2026)');
+    {
+      /* le propriétaire : « Geist partout ». Sur le bureau, la police vient de blue://bureau (assets/polices), comme ses images ;
+         la liste des fichiers servis reste fermée (un autre nom n'est pas servi) */
+      const nErrs = errs.length;
+      const pol = await page.evaluate(async () => {
+        const f = [...document.fonts].filter(x => /Geist/.test(x.family));
+        await Promise.race([Promise.all(f.filter(x => x.style === 'normal').map(x => x.load().catch(() => null))), new Promise(r => setTimeout(r, 4000))]);
+        const charge = u => typeof FontFace === 'function' ? Promise.race([new FontFace('Essai' + Math.random().toString(36).slice(2), 'url("' + u + '")').load().then(() => true, () => false), new Promise(r => setTimeout(() => r(null), 4000))]) : null;
+        return { faces: f.length, chargees: f.filter(x => x.status === 'loaded').length, ile: getComputedStyle(document.getElementById('blueIle')).fontFamily, reponse: getComputedStyle(document.querySelector('#blueIle .blue-rep .blue-txt') || document.body).fontFamily,
+          bon: await charge('blue://bureau/assets/polices/geist-latin-wght-italic.woff2'), autre: await charge('blue://bureau/assets/polices/autre.woff2'), hors: await charge('blue://bureau/assets/polices/geist-..%2F..%2Fmain.woff2') };
+      });
+      chk(pol.faces === 4 && pol.chargees >= 2 && /^"?Geist/.test(pol.ile) && /^"?Geist/.test(pol.reponse) && pol.bon === true && pol.autre === false && pol.hors === false,
+        'sur le bureau, sa police (Geist) vient de blue://bureau, comme ses images ; un autre fichier de ce dossier n\'est pas servi', pol);
+      /* les deux fichiers demandés exprès et refusés (404) ne sont pas des erreurs de script */
+      await attendre(400);
+      for (let k = errs.length - 1; k >= nErrs; k--) if (/404/.test(String(errs[k]))) errs.splice(k, 1);
+    }
     console.log('erreurs :', errs);
     chk(!errs.length, 'aucune erreur de script', errs);
   } finally { await app.close(); faux.close(); fauxClaude.close(); fauxMicrosoft.close(); fs.rmSync(tmp, { recursive: true, force: true }); }

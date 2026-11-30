@@ -39,3 +39,11 @@ Blue (`outils-image/Blue.png`) est une image générée par le propriétaire de 
 ## Les polices
 
 La feuille de styles nomme Inter et IBM Plex Mono si l'application hôte les fournit, puis les polices du système. Aucune police n'est livrée ici.
+
+## Geist (sa police)
+
+Blue s'écrit en **Geist**, la police de Vercel, livrée avec lui : `assets/polices/geist-latin-wght-normal.woff2`, `geist-latin-ext-wght-normal.woff2`, `geist-latin-wght-italic.woff2` et `geist-latin-ext-wght-italic.woff2`, repris sans modification du paquet `@fontsource-variable/geist` (5.3.0).
+
+Copyright 2024 The Geist Project Authors (https://github.com/vercel/geist-font).
+
+Elle est publiée sous la **SIL Open Font License, version 1.1**, qui permet de l'utiliser, de la joindre à un logiciel et de la redistribuer, à condition que sa mention de droits et sa licence l'accompagnent : le texte entier est dans `assets/polices/OFL.txt`.

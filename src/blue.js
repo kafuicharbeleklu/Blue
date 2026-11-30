@@ -234,6 +234,21 @@
     }
     poserTextes();
     if (C.assets && !/\/$/.test(C.assets)) C.assets += '/';
+    /* Sa police : Geist, partout (le propriétaire, 29/11/2026, parmi trois choix illustrés : « Geist partout »), l'interface
+       comme les réponses et le salut. Elle est livrée avec ses images (`assets`/polices, quatre fichiers, le romain et
+       l'italique, latin et latin étendu ; licence SIL OFL, voir NOTICE.md) et chargée d'ici, à la demande du navigateur :
+       rien n'est demandé à un autre site. Avant, Blue prenait les polices du poste et ne se ressemblait pas d'un ordinateur
+       à l'autre. `police: false` (un hôte qui ne sert pas ces fichiers, ou qui a sa police : `--blue-police`) ne charge
+       rien ; sans elle, la pile retombe sur celles du poste. */
+    const POLICES = [];
+    if (C.police !== false && typeof racine.FontFace === 'function' && document.fonts && document.fonts.add) {
+      const LATIN = 'U+0000-00FF,U+0131,U+0152-0153,U+02BB-02BC,U+02C6,U+02DA,U+02DC,U+0304,U+0308,U+0329,U+2000-206F,U+20AC,U+2122,U+2191,U+2193,U+2212,U+2215,U+FEFF,U+FFFD', ETENDU = 'U+0100-02BA,U+02BD-02C5,U+02C7-02CC,U+02CE-02D7,U+02DD-02FF,U+0304,U+0308,U+0329,U+1D00-1DBF,U+1E00-1E9F,U+1EF2-1EFF,U+2020,U+20A0-20AB,U+20AD-20C0,U+2113,U+2C60-2C7F,U+A720-A7FF';
+      [['latin', 'normal', LATIN], ['latin-ext', 'normal', ETENDU], ['latin', 'italic', LATIN], ['latin-ext', 'italic', ETENDU]].forEach(([sous, style, plage]) => {
+        try { const f = new racine.FontFace('Geist', 'url("' + C.assets + 'polices/geist-' + sous + '-wght-' + style + '.woff2") format("woff2")', { weight: '100 900', style: style, unicodeRange: plage, display: 'swap' }); document.fonts.add(f); POLICES.push(f);
+          /* chargée, le salut d'une discussion vide se recentre (il avait été mesuré dans la police de repli) */
+          f.loaded.then(() => { try { if (FIL_VIDE) { placerSalut(); island.updateTargets(); } } catch (e) { } }, () => {}); } catch (e) { }
+      });
+    }
     /* « réduire les animations », lu une fois : la requête se met à jour seule */
     const MOUVEMENT_REDUIT = matchMedia('(prefers-reduced-motion: reduce)'), calme = () => MOUVEMENT_REDUIT.matches;
     const E = s => String(s == null ? '' : s).replace(/[&<>"']/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', '\'': '&#39;' }[c]));
@@ -5474,7 +5489,8 @@
       if (DETRUIT) return; DETRUIT = true;
       couper(); FSM.cancel(); island.minuteries.forEach(clearTimeout); clearTimeout(agitT); clearTimeout(vigT);
       NETTOYER.splice(0).forEach(f => f());
-      ile.remove(); wake.remove(); halo.remove(); volet.remove(); cible.remove(); DIRECT = []; if (agitTxt) haloHote(false);
+      ile.remove(); wake.remove(); halo.remove(); volet.remove(); cible.remove(); DIRECT = [];
+      POLICES.splice(0).forEach(f => { try { document.fonts.delete(f); } catch (e) { } }); if (agitTxt) haloHote(false);
       INSTANCE = null;
     },
     ile: island, etats: FSM

@@ -68,10 +68,12 @@ const attendre = ms => new Promise(r => setTimeout(r, ms));
     console.log('═══ LES FICHIERS DE BLUE, HORS DE L\'ARCHIVE');
     const fichiers = await page.evaluate(async () => {
       const charge = src => new Promise(r => { const im = new Image(); im.onload = () => r(im.naturalWidth > 0); im.onerror = () => r(false); im.src = src; });
-      return { version: window.Blue && window.Blue.version, style: getComputedStyle(document.getElementById('blueIle')).position, corps: await charge('../assets/corps-vierge.png'), sourcil: await charge('../assets/sourcil-d.png') };
+      return { version: window.Blue && window.Blue.version, style: getComputedStyle(document.getElementById('blueIle')).position, corps: await charge('../assets/corps-vierge.png'), sourcil: await charge('../assets/sourcil-d.png'),
+        /* sa police (Geist, 29/11/2026), livrée à côté de l'archive : chargée par la page, depuis blue://bureau */
+        police: await Promise.race([Promise.all([...document.fonts].filter(f => /Geist/.test(f.family) && f.style === 'normal').map(f => f.load())).then(l => l.length >= 2 && l.every(f => f.status === 'loaded'), () => false), new Promise(r => setTimeout(() => r(false), 5000))]) };
     });
     fichiers.page = page.url();
-    chk(fichiers.page === 'blue://bureau/page.html' && !!fichiers.version && fichiers.style === 'fixed' && fichiers.corps && fichiers.sourcil, 'la page vient de blue://bureau ; blue.js, blue.css et les images sont trouvés à côté de l\'archive', fichiers);
+    chk(fichiers.page === 'blue://bureau/page.html' && !!fichiers.version && fichiers.style === 'fixed' && fichiers.corps && fichiers.sourcil && fichiers.police === true, 'la page vient de blue://bureau ; blue.js, blue.css, les images et la police sont trouvés à côté de l\'archive', fichiers);
 
     console.log('═══ LE PONT ET LE PROCESSUS PRINCIPAL');
     const pont = await page.evaluate(async () => {
