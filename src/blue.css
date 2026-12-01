@@ -32,7 +32,7 @@
   --blue-defile:color-mix(in srgb,var(--blue-texte) 22%,transparent);--blue-defile-survol:color-mix(in srgb,var(--blue-ciel) 55%,transparent);
 }
 .blue-ile{font-family:var(--blue-police)}
-@media print{.blue-ile,.blue-wake,.blue-halo,.blue-miette,.blue-volet,.blue-cible{display:none!important}}
+@media print{.blue-ile,.blue-wake,.blue-halo,.blue-miette,.blue-volet,.blue-cible,.blue-aimant{display:none!important}}
 /* l'angle qui fait tourner le halo et le point de Blue quand il agit : une
    propriété déclarée s'anime, et elle ne se déclare qu'au premier niveau */
 @property --blue-halo-a{syntax:'<angle>';inherits:false;initial-value:0deg}
@@ -56,7 +56,18 @@
      « \_______/ » aux flancs en biais (un masque SVG) ; le propriétaire, 01/12/2026 : « les bordures de blue que je vois ne
      sont pas alignées avec ce que j'ai vu dans les artefacts », puis « va vérifier la bordure de l'artefact … dynamic
      island ». Cachée, l'île n'a plus de hauteur. */
-  .blue-ile.repliee:not(.flottant){box-shadow:0 12px 30px -14px rgba(5,10,25,.55)}
+  .blue-ile.repliee:not(.flottant),.blue-ile.cachee.au-repos:not(.flottant){box-shadow:0 12px 30px -14px rgba(5,10,25,.55)}
+  /* au repos (01/12/2026) : la toute petite île fermée, 80 × 24 ; lui seul, l'heure, ou ce que donne l'hôte (un point d'or devant) */
+  .blue-repos{position:absolute;inset:0;display:flex;align-items:center;justify-content:center;gap:6px;color:var(--blue-texte-fort);font-size:var(--blue-t11,11px);font-weight:500;line-height:1;font-variant-numeric:tabular-nums;white-space:nowrap;opacity:0;pointer-events:none;transition:opacity var(--blue-d200)}
+  .blue-repos > span{position:absolute;left:50%;top:50%;transform:translate(-50%,-50%);white-space:nowrap}
+  .blue-repos.point > span{transform:translate(calc(-50% + 6px),-50%)}
+  .blue-repos > i{display:none;position:absolute;left:12px;top:50%;width:6px;height:6px;margin-top:-3px;border-radius:50%;background:var(--blue-or)}
+  .blue-repos.point > i{display:block}
+  .blue-ile.cachee.au-repos.repos-texte:not(.flottant) .blue-repos{opacity:1}
+  .blue-ile.cachee.au-repos:not(.flottant){cursor:pointer}
+  /* la bande détachée du bord (au choix) : ce qui dure à sa droite se détache avec elle */
+  .blue-ile.detachee .blue-goutte-corps{top:24px;height:32px;border-radius:16px}
+  .blue-ile.detachee .blue-pastille{border-radius:16px}
   /* la bulle flottante (le propriétaire, 29/11/2026, après l'aperçu : « c'est top, go ») : Blue posé où l'on veut. Repliée,
      l'île est une petite île ronde d'encre, Blue au milieu ; ouverte, le panneau s'étire depuis son coin et Blue prend sa
      place dans l'en-tête, comme en haut (« ce n'est pas parce que Blue est hors de l'île qu'il doit flotter », puis « je
@@ -87,6 +98,9 @@
   .blue-ile .blue-pose:focus-visible{outline:2px solid var(--blue-ciel);outline-offset:2px}
   .blue-cible{position:fixed;top:8px;left:calc(var(--blue-decalage) + (100vw - var(--blue-decalage)) / 2);z-index:69;width:360px;max-width:calc(100vw - 32px);height:60px;transform:translate(-50%,-8px);display:grid;place-items:center;box-sizing:border-box;border-radius:14px;border:1.5px dashed rgba(255,255,255,.55);background:rgba(10,14,24,.62);color:#FFFFFF;font:500 13px/1.3 var(--blue-police);opacity:0;transition:opacity var(--blue-d150),transform var(--blue-d150),background var(--blue-d150);pointer-events:none}
   .blue-cible.on{opacity:1;transform:translate(-50%,0)}
+  /* l'aimant : le contour de la place où il se rangera, près d'un bord ou d'un coin */
+  .blue-aimant{position:fixed;z-index:69;width:64px;height:64px;box-sizing:border-box;border-radius:50%;border:1.5px dashed var(--blue-ciel);background:rgba(101,223,255,.08);opacity:0;transform:scale(.86);transition:opacity var(--blue-d150),transform var(--blue-d150),left var(--blue-d150),top var(--blue-d150);pointer-events:none}
+  .blue-aimant.on{opacity:1;transform:none}
   .blue-cible.pres{background:color-mix(in srgb,var(--blue-action) 88%,transparent);border-color:var(--blue-ciel)}
   .blue-compact{position:absolute;inset:0;display:flex;align-items:center;gap:4px;padding:0 4px 0 0;opacity:0;transition:opacity var(--blue-d200)}
   .blue-compact-o{flex:1 1 auto;min-width:0;height:100%;display:flex;align-items:center;gap:8px;padding:0 14px 0 50px;border:0;background:none;color:var(--blue-texte);font-family:inherit;font-size:var(--blue-t12);font-weight:500;line-height:1;white-space:nowrap;overflow:hidden;cursor:pointer}
@@ -662,6 +676,18 @@
   .blue-alerte.marche .blue-al-compte .v{animation:blueAlerte 8s linear forwards}
   .blue-alerte.pause .blue-al-compte .v{animation-play-state:paused}
   @keyframes blueAlerte{to{stroke-dashoffset:100}}
+  /* plusieurs alertes, chacune son tour : son rang en haut à droite (« 1 sur 3 »), « Alerte suivante », et des points en bas */
+  .blue-al-lot[hidden]{display:none}
+  .blue-al-rang{position:absolute;right:62px;top:12px;height:16px;line-height:16px;font-size:var(--blue-t11);font-weight:500;font-variant-numeric:tabular-nums;color:var(--blue-or);white-space:nowrap}
+  .blue-al-suite{position:absolute;right:34px;top:8px;width:24px;height:24px;display:grid;place-items:center;padding:0;border:0;border-radius:6px;background:none;color:var(--blue-texte);cursor:pointer}
+  .blue-al-suite[hidden]{display:none}
+  .blue-al-suite svg{width:16px;height:16px}
+  .blue-al-suite:hover{background:var(--blue-survol);color:var(--blue-texte-fort)}
+  .blue-al-suite:focus-visible{outline:2px solid var(--blue-ciel);outline-offset:2px}
+  .blue-al-points{position:absolute;left:0;right:0;bottom:5px;display:flex;justify-content:center;gap:4px;pointer-events:none}
+  .blue-al-points i{width:5px;height:5px;border-radius:50%;background:rgba(255,255,255,.2)}
+  .blue-al-points i.on{background:var(--blue-ciel)}
+  .blue-alerte.en-lot .blue-bref-t{padding-right:104px}
   /* un grand changement de taille : le nouveau contenu attend que la forme soit presque arrivée, et sort d'un léger flou */
   .blue-ile.blue-saut .blue-v:not(.on){transition:opacity 90ms}
   .blue-ile.blue-saut .blue-v.on{animation:blueApparait .34s .3s both}
@@ -674,7 +700,9 @@
   /* la bande a le même filet que l'île ouverte : un pixel, régulier, sur son bord même, et une lueur légère, comme sur le
      dessin (du 29/11 au 01/12/2026, un trait masqué à cheval sur le bord de l'onglet : 2 px sur ses flancs, 1 px en bas, et
      deux « oreilles » le long du bord haut) ; cachée, sans hauteur, elle n'en a pas */
-  .blue-ile.cachee:not(.flottant):not(.encoche)::after{opacity:0}
+  .blue-ile.cachee:not(.flottant):not(.encoche):not(.au-repos)::after{opacity:0}
+  /* détachée du bord, le filet fait tout le tour */
+  .blue-ile.detachee:not(.flottant)::after{box-shadow:inset 0 0 0 1px rgba(var(--blue-lisere,35,139,255),.75),0 0 16px -6px rgb(var(--blue-lisere,35,139,255))}
   /* sous l'encoche d'un Mac : l'île en noir pur l'épouse ; cachée, elle est l'encoche ; repliée, un rectangle aux coins du
      bas arrondis ; ouverte, son contenu commence sous elle (`--blue-haut`) */
   .blue-ile.encoche{--blue-fond:#000000}
@@ -691,4 +719,4 @@
   .blue-ile.encoche .blue-menu-fil{top:calc(56px + var(--blue-haut,0px))}
   .blue-ile.encoche.en-discussion .blue-clip::before{top:calc(-62px + var(--blue-haut,0px))}
 }
-@media screen and (prefers-reduced-motion:reduce){.blue-ile,.blue-ile *,.blue-cible{transition:none!important;animation:none!important}.blue-ile .blue-encours-t{background:none;color:var(--blue-texte)}}
+@media screen and (prefers-reduced-motion:reduce){.blue-ile,.blue-ile *,.blue-cible,.blue-aimant{transition:none!important;animation:none!important}.blue-ile .blue-encours-t{background:none;color:var(--blue-texte)}}

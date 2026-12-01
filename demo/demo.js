@@ -224,6 +224,9 @@
     flottant: /[?&]flottant\b/.test(location.search),
     /* demo/?encoche : l'île épouse une encoche d'écran de Mac (dessinée ici, en noir, au milieu de la zone de travail) */
     encoche: /[?&]encoche\b/.test(location.search) ? { largeur: 180, hauteur: 30 } : null,
+    /* au repos (01/12/2026) : ce que la démo peut laisser dans la toute petite île fermée, si la personne le choisit dans
+       Personnaliser (« Au repos ») : le nombre de matériels de l'inventaire */
+    repos: { nom: 'Matériels', texte: () => { const n = lire().length; return n + (n > 1 ? ' matériels' : ' matériel'); } },
     /* demo/?garder : les discussions se gardent d'un jour à l'autre, trente jours, dans ce navigateur (l'idée 15, 30/11/2026) */
     historique: /[?&]garder\b/.test(location.search) ? { jours: 30 } : true,
     aller: url => { location.hash = url; },

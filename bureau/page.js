@@ -3193,6 +3193,14 @@
 
   /* les appels au modèle, numérotés : le processus principal en interrompt un par son numéro */
   let nIA = 0;
+  /* le prochain rendez-vous d'aujourd'hui qui n'a pas commencé, pour la petite île fermée (relu toutes les trente
+     secondes au plus, et seulement quand le cœur le demande : la personne a choisi de le voir) */
+  let REPOS_RDV = '', REPOS_LU = 0;
+  const lireRdv = async () => {
+    REPOS_LU = Date.now(); let ag = null; try { ag = await B.agenda.lire(Date.now(), minuit(1)); } catch (e) { }
+    const o = ag && (ag.evenements || []).filter(x => !x.journee && x.debut > Date.now()).sort((a, b) => a.debut - b.debut)[0];
+    REPOS_RDV = o ? hhmm(o.debut) + ' · ' + (String(o.titre || '').replace(/\s+/g, ' ').trim().slice(0, 22) || 'Rendez-vous') : '';
+  };
   const blue = Blue.monter({
     nom: 'Blue',
     assets: '../assets/',
@@ -3208,6 +3216,9 @@
     /* le liseré de l'île sur un fond sombre (29/11/2026) : la fenêtre est transparente, son fond est celui du bureau ; il
        suit le thème du système */
     fond: () => matchMedia('(prefers-color-scheme: dark)').matches,
+    /* au repos, si la personne l'a choisi dans Personnaliser (« Prochain rendez-vous ») : l'heure et le titre du prochain
+       rendez-vous d'aujourd'hui, lus sur le poste (`majDirects`) ; aucun : le cœur écrit l'heure. Rien ne part */
+    repos: { nom: 'Prochain rendez-vous', texte: () => { if (Date.now() - REPOS_LU > 30000) lireRdv(); return REPOS_RDV; } },
     /* l'encoche d'un écran de Mac (« encoche » dans blue.json) : l'île en noir pur l'épouse */
     encoche: cfg.encoche || null,
     /* les discussions se gardent d'un jour à l'autre (30/11/2026, l'idée 15), trente jours, dans les données de la page, sur le poste */
@@ -3309,7 +3320,8 @@
      quand le curseur s'y tient (`blue.ile.inside`) */
   let surBlue = false, revoirT = 0;
   /* posé ailleurs, la fenêtre couvre l'écran : seuls Blue, son panneau et la glissée en cours retiennent les clics */
-  const majClics = () => { const f = blue.flottant(), dedans = blue.ile.inside || !!(f && f.glisse); if (dedans !== surBlue) { surBlue = dedans; B.traverser(!dedans); } };
+  /* (au repos, sa petite île fermée se voit : elle garde les clics dès que le curseur y est, `surRepos`) */
+  const majClics = () => { const f = blue.flottant(), dedans = blue.ile.inside || !!blue.ile.surRepos || !!(f && f.glisse); if (dedans !== surBlue) { surBlue = dedans; B.traverser(!dedans); } };
   B.sur('curseur', p => {
     blue.curseur(p.x, p.y); majClics();
     /* le curseur qui se tient dans la bande d'éveil sans plus bouger : le processus principal ne redit pas une position
@@ -3436,4 +3448,5 @@
   }
   setInterval(majDirects, 30000); majDirects();
   window.blueBureau.directs = majDirects;
+  window.blueBureau.rdv = async () => { await lireRdv(); return REPOS_RDV; };
 })();

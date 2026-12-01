@@ -70,7 +70,7 @@
     /* l'île, d'après la Dynamic Island d'Apple (29/11/2026 ; le propriétaire : « je valide tout ») : ce qui dure, dans la
        bande ; l'aperçu, d'un appui long ; l'alerte, à la bonne taille */
     directTravail: 'Au travail', directIA: 'Demande à l\'IA', directEcrit: 'Enregistrement', directEtape: 'Étape {n} / {m}',
-    directOuvrir: 'Ouvrir {nom} : {texte}', directAussi: 'Aussi : {texte}', apercuOuvrir: 'Ouvrir', alerteOuvrir: 'Ouvrir la discussion',
+    directOuvrir: 'Ouvrir {nom} : {texte}', directAussi: 'Aussi : {texte}', apercuOuvrir: 'Ouvrir', alerteOuvrir: 'Ouvrir la discussion', alerteRang: '{n} sur {total}', alerteSuite: 'Alerte suivante',
     /* la suite du chat et des discussions (30/11/2026 ; le propriétaire : « apply all fixing », les idées 11 à 18) */
     agrandir: 'Agrandir', agrandirNom: 'Agrandir la réponse', reponseDe: 'Réponse de {nom}',
     filRecentes: 'Récentes', filToutes: 'Toutes les discussions…', filEnCours: 'en cours',
@@ -201,7 +201,9 @@
       aucun: 'Rien', etoiles: 'Paillettes', pixels: 'Pixels',
       aqua: 'Aqua', nova: 'Nova', flora: 'Flora', sol: 'Sol', frost: 'Frost', shadow: 'Shadow', bloom: 'Bloom', pixel: 'Pixel',
       coupes: 'Coupés', actives: 'Activés', carillon: 'Carillon', fichier: 'Mon fichier…', porte: 'Porté', enleve: 'Enlevé',
-      voix: 'Voix', muette: 'Muette', haute: 'À voix haute'
+      voix: 'Voix', muette: 'Muette', haute: 'À voix haute',
+      repos: 'Au repos', rien: 'Rien', lui: 'Lui seul', heure: 'L\'heure', hote: 'Mon application',
+      bande: 'Sa bande', collee: 'Collée en haut', flottante: 'Détachée du bord'
     }
   };
   const DEFAUTS = {
@@ -500,7 +502,7 @@
      vues courtes (accueil, note, fichier, fin) faisaient une bande de 640 × 160.
      Elles gardent la hauteur de leur contenu ; l'accueil met ses raccourcis
      sous sa carte. */
-  const CACHE_W = 176, REVEIL_MS = 200; let RACCOURCIS = false, FIL_VIDE = true;
+  const CACHE_W = 176, REVEIL_MS = 200, BANDE_ECART = 6; let RACCOURCIS = false, FIL_VIDE = true;
   /* la hauteur de la discussion, qui suit son contenu (l'idée 11, 30/11/2026), jamais plus que L.EXPANDED_H */
   let HAUT_CHAT = L.EXPANDED_H;
   /* l'accueil d'une discussion vide (21/11/2026) : Blue, de ce diamètre, à gauche de son salut, au milieu de l'île ;
@@ -511,7 +513,10 @@
   /* le titre de la discussion dans l'en-tête (posé plus bas, appelé par render()) */
   let majTitre = () => {};
   /* la bande vivante et le liseré (29/11/2026), posés plus bas : render() et la machine d'états les appellent */
-  let majDirect = () => {}, majLisere = () => {}, survolDirect = () => {}, minuterieAlerte = () => {}, finAlerte = () => {}, majAttente = () => {}, majCollee = () => {};
+  let majDirect = () => {}, majLisere = () => {}, survolDirect = () => {}, minuterieAlerte = () => {}, finAlerte = () => {}, majAttente = () => {}, majCollee = () => {}, majLot = () => {};
+  /* `LOT` : le rang de l'alerte montrée parmi les signaux qui attendent (déclaré tôt, comme `DIRECT`) */
+  let LOT = { rang: 0, total: 0, montre: false, passe: false };
+  const alerteSignal = () => LOT.montre && island.mode === 'expanded' && island.view === 'alerte';
   const enBref = () => island.mode === 'expanded' && (island.view === 'apercu' || island.view === 'alerte');
   const directVisibles = () => DIRECT.filter(a => !DISCRET || (a.discret && !DISCRET_TOTAL));
   /* le menu du choix du modèle, et ce choix (lu une fois du navigateur) : déclarés tôt, l'IA pouvant se dire prête pendant le montage */
@@ -536,6 +541,13 @@
   let DIRECT = [], PLAN_DIRECT = null, PATIENTE = false, DISCRET = false, DISCRET_TOTAL = false;
   const ENCOCHE = (e => e && typeof e === 'object' && e.largeur > 0 && e.hauteur > 0 ? { largeur: Math.round(Math.min(400, e.largeur)), hauteur: Math.round(Math.min(60, e.hauteur)) } : null)(C.encoche), ENCOCHE_COTE = 120;
   const haut = () => ENCOCHE && !FLOT ? ENCOCHE.hauteur : 0;
+  /* au repos (01/12/2026) : caché, il peut laisser en haut une toute petite île fermée, de 80 × 24 (lui seul, l'heure,
+     ou ce que donne l'hôte, jusqu'à 280 de large), si la personne l'a choisi dans Personnaliser ; jamais posé ailleurs,
+     sous une encoche ou discret. `REPOS_L` : sa largeur, mesurée sur son texte */
+  const REPOS_H = 24, REPOS_MIN = 80, REPOS_MAX = 280; let REPOS_L = REPOS_MIN, REPOS_TXT = '';
+  const auRepos = () => !FLOT && !ENCOCHE && !DISCRET && REG.repos !== 'rien' ? REG.repos : null;
+  /* la bande détachée du bord (au choix, d'après le style flottant d'Oleo) : repliée ou au repos, à 6 px du haut */
+  const detachee = () => !FLOT && !ENCOCHE && REG.bande === 'flottante';
   function islandSize(mode, view) {
     /* posé ailleurs et replié : pas de panneau (la petite île ronde est à part, `.blue-rond`) */
     if (FLOT && (mode === 'hidden' || mode === 'compact')) return { w: 0, h: 0 };
@@ -543,13 +555,13 @@
        qui dure à droite, rien au milieu) ; ouverte, son contenu commence sous elle */
     if (ENCOCHE && !FLOT && mode === 'hidden') return { w: ENCOCHE.largeur, h: ENCOCHE.hauteur };
     if (ENCOCHE && !FLOT && mode === 'compact') return { w: ENCOCHE.largeur + ENCOCHE_COTE * 2, h: Math.max(40, ENCOCHE.hauteur + 8) };
-    if (mode === 'hidden') return { w: CACHE_W, h: 0 }; if (mode === 'compact') return { w: L.COMPACT_W, h: L.NOTCH_H };
+    if (mode === 'hidden') return auRepos() ? { w: REPOS_L, h: REPOS_H } : { w: CACHE_W, h: 0 }; if (mode === 'compact') return { w: L.COMPACT_W, h: L.NOTCH_H };
     const s = view === 'prompt' ? { w: L.EXPANDED_W, h: HAUT_CHAT } : view === 'overview' ? { w: L.AUX_W, h: RACCOURCIS ? 210 : VIEWS.overview.h } : view === 'historique' ? { w: L.AUX_W, h: HIST_H } : { w: L.AUX_W, h: VIEWS[view].h };
     s.h += haut(); return s;
   }
   function botPlace(mode, view, progress) { const p = botPlace0(mode, view, progress); if (mode === 'expanded') p.cy += haut(); return p; }
   function botPlace0(mode, view, progress) {
-    if (mode === 'hidden') return { cx: CACHE_W / 2, cy: 0, d: 6, o: 0 };
+    if (mode === 'hidden') return auRepos() === 'lui' ? { cx: REPOS_L / 2, cy: REPOS_H / 2, d: 14, o: 1 } : auRepos() ? { cx: REPOS_L / 2, cy: REPOS_H / 2, d: 6, o: 0 } : { cx: CACHE_W / 2, cy: 0, d: 6, o: 0 };
     /* sous l'encoche d'un Mac la bande garde sa hauteur et Blue ses 30 px ; ailleurs, 240 × 32 et Blue à 20 px, tout entier dans la forme */
     if (mode === 'compact') return ENCOCHE && !FLOT ? { cx: 46, cy: Math.max(40, ENCOCHE.hauteur + 8) / 2 + 1, d: 30, o: 1 } : { cx: 30, cy: L.NOTCH_H / 2 - 1, d: 20, o: 1 };
     const v = VIEWS[view], h = islandSize('expanded', view).h;
@@ -603,6 +615,7 @@
   };
   /* chaque gamme des pétales porte son nom : la clé des pousses peintes (`POUSSES`) */
   Object.keys(GAMMES.petales).forEach(n => { GAMMES.petales[n].nom = n; });
+  const REPOS_HOTE = C.repos && typeof C.repos === 'object' && typeof C.repos.texte === 'function' ? C.repos : null;
   const CHOIX = {
     /* quatre couleurs, dans le même ordre sur les deux lignes (le propriétaire, 31/10/2026 : « pas besoin de tant de couleur »),
        et le noir pour les pétales */
@@ -618,13 +631,18 @@
     annonce: { carillon: 0, fichier: 1 },
     /* D8 : lire ses réponses à voix haute, muette par défaut */
     voix: { muette: 0, haute: 1 },
-    accessoire: { porte: 1, enleve: 0 }
+    accessoire: { porte: 1, enleve: 0 },
+    /* ce qui reste en haut quand il est caché (01/12/2026, d'après la petite île fermée de Coucou) : rien (le choix du
+       propriétaire, par défaut), lui seul, l'heure, ou ce que l'hôte donne (`repos: { nom, texte() }`) ; et sa bande
+       repliée, collée au bord ou détachée (d'après le style flottant d'Oleo) */
+    repos: Object.assign({ rien: 0, lui: 1, heure: 1 }, REPOS_HOTE ? { hote: 1 } : {}),
+    bande: { collee: 0, flottante: 1 }
   };
   /* les réglages qui se voient sur lui : leurs vignettes le montrent dans chaque choix */
   const PASTILLES = { couleur: true, tete: true, petales: true, effet: true };
   const PERSO = C.personnaliser !== false, FIXE = PERSO && C.personnaliser && typeof C.personnaliser === 'object' ? C.personnaliser : {};
   const choixPermis = (k, v) => !!CHOIX[k] && typeof v === 'string' && Object.prototype.hasOwnProperty.call(CHOIX[k], v);
-  const REG_DEFAUT = { couleur: 'bleu', tete: 'petales', petales: 'jaune', effet: 'aucun', sons: 'coupes', annonce: 'carillon', voix: 'muette', accessoire: 'porte' }, REG = Object.assign({}, REG_DEFAUT);
+  const REG_DEFAUT = { couleur: 'bleu', tete: 'petales', petales: 'jaune', effet: 'aucun', sons: 'coupes', annonce: 'carillon', voix: 'muette', accessoire: 'porte', repos: 'rien', bande: 'collee' }, REG = Object.assign({}, REG_DEFAUT);
   if (PERSO) { let m = null; try { m = JSON.parse(localStorage.getItem(cle('reglages')) || 'null'); } catch (e) { } if (m) for (const k in REG) if (choixPermis(k, m[k])) REG[k] = m[k]; }
   for (const k in REG) if (choixPermis(k, FIXE[k])) REG[k] = FIXE[k];
   /* ce que la personne peut encore choisir : ni menu fermé, ni valeur fixée par l'hôte */
@@ -793,7 +811,7 @@
   const I_NEUF = IC('<path d="M12 3H5a2 2 0 0 0-2 2v14a2 2 0 0 0 2 2h14a2 2 0 0 0 2-2v-7"/><path d="M18.4 2.6a2.1 2.1 0 0 1 3 3L12 15l-4 1 1-4z"/>');
   const I_HISTO = IC('<path d="M3 12a9 9 0 1 0 3-6.7"/><path d="M3 4v4h4"/><path d="M12 7v5l3 2"/>');
   const I_REGL = IC('<path d="M4 7h10M18 7h2M4 17h4M12 17h8"/><circle cx="16" cy="7" r="2"/><circle cx="10" cy="17" r="2"/>');
-  const I_RETOUR = IC('<path d="m15 18-6-6 6-6"/>'), I_FERMER = IC('<path d="M18 6 6 18M6 6l12 12"/>');
+  const I_SUITE = IC('<path d="m9 18 6-6-6-6"/>'), I_RETOUR = IC('<path d="m15 18-6-6 6-6"/>'), I_FERMER = IC('<path d="M18 6 6 18M6 6l12 12"/>');
   const I_SON_COUPE = IC('<path d="M11 5 6 9H3v6h3l5 4z"/><path d="m22 9-6 6M16 9l6 6"/>'), I_SON_ACTIF = IC('<path d="M11 5 6 9H3v6h3l5 4z"/><path d="M15.5 8.5a5 5 0 0 1 0 7M18.5 5.5a9 9 0 0 1 0 13"/>');
   const I_ENVOI = '<svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M12 19V5M5 12l7-7 7 7"/></svg>';
   const I_ARRET = '<svg width="11" height="11" viewBox="0 0 24 24" aria-hidden="true"><rect x="5" y="5" width="14" height="14" rx="2.5" fill="currentColor"/></svg>';
@@ -829,6 +847,14 @@
     haute: SVG('<path d="M4.5 9.6h3l4.2-3.4v11.6l-4.2-3.4h-3z"/><path d="M15.4 9a4.2 4.2 0 0 1 0 6M17.9 6.6a7.6 7.6 0 0 1 0 10.8"/>'),
     porte: SVG('<path d="M3.5 17.6h17"/><path d="M6.8 17.6c0-5.6 2-9.4 5.2-9.4s5.2 3.8 5.2 9.4"/><path d="M7.4 14.2h9.2"/>'),
     enleve: SVG('<path d="M3.5 17.6h17"/><path d="M6.8 17.6c0-5.6 2-9.4 5.2-9.4s5.2 3.8 5.2 9.4"/><path d="M5 5l14 14"/>'),
+    repos: SVG('<path d="M3.5 5h17"/><path d="M8.5 5v2.500a3 3 0 0 0 3 3h1a3 3 0 0 0 3-3V5"/><path d="M9.500 15.500h5l-5 4.500h5"/>'),
+    rien: SVG('<path d="M3.5 5h17"/><path d="M8 11.500h8" stroke-dasharray="1.200 3"/>'),
+    lui: SVG('<circle cx="12" cy="13" r="6"/><path d="M9.800 12.200v1.600M14.200 12.200v1.600"/><path d="M12 7c-.200-1.800.800-3 2.600-3.200"/>'),
+    heure: SVG('<circle cx="12" cy="12" r="7.500"/><path d="M12 7.800V12l2.800 1.800"/>'),
+    hote: SVG('<rect x="4.500" y="6" width="15" height="13.500" rx="2.500"/><path d="M4.500 10.500h15M8.500 4v3.500M15.500 4v3.500"/>'),
+    bande: SVG('<path d="M3.5 5h17"/><rect x="5" y="9" width="14" height="6.500" rx="3.250"/>'),
+    collee: SVG('<path d="M3.5 5h17"/><path d="M6 5v4a3 3 0 0 0 3 3h6a3 3 0 0 0 3-3V5"/>'),
+    flottante: SVG('<path d="M3.5 5h17"/><rect x="5" y="9" width="14" height="6.500" rx="3.250"/>'),
     prec: SVG('<path d="M9 7.5 5 11.5l4 4"/><path d="M5.5 11.5h8.2a4.8 4.8 0 0 1 0 9.6H11"/>'),
     suiv: SVG('<path d="M15 7.5l4 4-4 4"/><path d="M18.5 11.5h-8.2a4.8 4.8 0 0 0 0 9.6H13"/>')
   };
@@ -837,6 +863,7 @@
   ile.innerHTML = '<div class="blue-clip">'
     + '<canvas class="blue-fx" aria-hidden="true"></canvas>'
     + '<div class="blue-compact" data-r="compact"><button type="button" class="blue-compact-o" data-r="compactO" aria-label="' + E(T.ouvrirNom) + '"><i aria-hidden="true"></i><span data-r="compactTxt">' + E(C.nom) + '</span><span class="blue-direct" data-r="direct" hidden><span class="blue-direct-ic" data-r="directIc" aria-hidden="true"></span><span class="blue-direct-t" data-r="directTxt"></span></span></button></div>'
+    + '<div class="blue-repos" data-r="repos" aria-hidden="true"><i></i><span data-r="reposTxt"></span></div>'
     + '<div class="blue-head" data-r="head"><button type="button" class="blue-x" data-r="retour" aria-label="' + E(T.revenir) + '" hidden>' + I_RETOUR + '</button><span class="blue-nom"><b data-r="titreIle">' + E(C.nom) + '</b>' + (C.historique !== false ? '<button type="button" class="blue-titre-fil" data-r="titreFil" aria-haspopup="menu" aria-expanded="false" hidden><span data-r="titreFilTxt"></span>' + I_CHEVRON + '</button><form class="blue-titre-form" data-r="titreForm" hidden><input data-r="titreInput" maxlength="100" autocomplete="off" spellcheck="false" aria-label="' + E(T.histTitre) + '"></form>' : '') + '<span class="blue-etat-l"><i class="blue-point" aria-hidden="true"></i><span class="blue-etat" data-r="etat"></span></span></span>'
     + '<button type="button" class="blue-x" data-r="neuf" aria-label="' + E(T.nouvelle) + '" title="' + E(T.nouvelle) + '" hidden>' + I_NEUF + '</button>' + (C.historique !== false ? '<button type="button" class="blue-x" data-r="discussions" aria-label="' + E(T.discussions) + '" title="' + E(T.discussions) + '" aria-pressed="false">' + I_HISTO + '</button>' : '') + (MENU_PERSO ? '<button type="button" class="blue-x" data-r="reglages" aria-label="' + E(T.personnaliser) + '" title="' + E(T.personnaliser) + '" aria-pressed="false">' + I_REGL + '</button>' : '') + (libre('sons') ? '<button type="button" class="blue-x" data-r="son" aria-pressed="false">' + I_SON_COUPE + '</button>' : '') + (C.flottant ? '<button type="button" class="blue-x" data-r="ancre" hidden>' + I_ANCRE + '</button>' : '') + '<i class="blue-sep" aria-hidden="true"></i><button type="button" class="blue-x" data-r="fermer" aria-label="' + E(T.replier) + '" title="' + E(T.replier) + '">' + I_FERMER + '</button></div>'
     /* le menu du titre de la discussion (23/11/2026), comme dans Claude Desktop : Renommer, Épingler, Supprimer (confirmé) */
@@ -857,7 +884,7 @@
     + '<div class="blue-v" data-v="note"><div class="blue-card blue-note"><div class="blue-title" data-r="noteTxt"></div></div></div>'
     /* l'aperçu de ce qui dure (un appui long sur la bande), et l'alerte d'un signal quand l'île était repliée (29/11/2026) */
     + '<div class="blue-v" data-v="apercu"><div class="blue-bref"><div class="blue-bref-t"><b data-r="apT"></b><span data-r="apD"></span></div><div class="blue-bref-barre" data-r="apBarre" hidden><i data-r="apFill"></i></div><div class="blue-bref-act"><button type="button" class="blue-btn blue-sec" data-r="apArret" hidden>' + E(T.arreter) + '</button><button type="button" class="blue-btn blue-pri" data-r="apOuvrir">' + E(T.apercuOuvrir) + '</button></div></div></div>'
-    + '<div class="blue-v" data-v="alerte"><div class="blue-bref blue-alerte" data-r="alerte"><button type="button" class="blue-bref-t blue-al-ouvrir" data-r="alOuvrir" aria-label="' + E(T.alerteOuvrir) + '"><b data-r="alT"></b><span data-r="alD"></span></button><div class="blue-bref-act" data-r="alAct"></div><svg class="blue-al-compte" viewBox="0 0 20 20" aria-hidden="true"><circle cx="10" cy="10" r="7"/><circle class="v" cx="10" cy="10" r="7" pathLength="100"/></svg></div></div>'
+    + '<div class="blue-v" data-v="alerte"><div class="blue-bref blue-alerte" data-r="alerte"><button type="button" class="blue-bref-t blue-al-ouvrir" data-r="alOuvrir" aria-label="' + E(T.alerteOuvrir) + '"><b data-r="alT"></b><span data-r="alD"></span></button><div class="blue-bref-act" data-r="alAct"></div><div class="blue-al-lot" data-r="alLot" hidden><span class="blue-al-rang" data-r="alRang"></span><button type="button" class="blue-al-suite" data-r="alSuite" data-alerte="suite" aria-label="' + E(T.alerteSuite) + '" title="' + E(T.alerteSuite) + '">' + I_SUITE + '</button><span class="blue-al-points" data-r="alPoints" aria-hidden="true"></span></div><svg class="blue-al-compte" viewBox="0 0 20 20" aria-hidden="true"><circle cx="10" cy="10" r="7"/><circle class="v" cx="10" cy="10" r="7" pathLength="100"/></svg></div></div>'
     /* Personnaliser (D3), « l'orbite » (le propriétaire, 13/11/2026 : une présentation plus originale que la grille à la
        Bitmoji ; 14/11/2026 : « j'avais demandé une ui originale pour personnaliser le personnage ») : Blue au milieu, qui
        change sous les yeux de la personne ; ses choix tournent autour de lui comme des lunes sur son anneau, le choisi
@@ -1771,7 +1798,7 @@
   /* ---- island/island.ts : l'île, son personnage, ses vues ---- */
   const bot = R.bot;
   const island = {
-    w: new Tracked(184), h: new Tracked(0), r: new Tracked(14), bx: new Tracked(46), by: new Tracked(16), bs: new Tracked(10),
+    w: new Tracked(184), h: new Tracked(0), r: new Tracked(14), bx: new Tracked(46), by: new Tracked(16), bs: new Tracked(10), dy: new Tracked(0),
     mode: 'hidden', view: 'overview', prevView: 'overview', progress: 0, mouse: { x: -1e4, y: -1e4 }, inside: false, engine: new Blue(bot), greeting: null, file: null, fileOver: false, slaps: [],
     rect() { const r = ile.getBoundingClientRect(); return { x: r.left, y: r.top, w: r.width, h: r.height }; },
     applyState() {
@@ -1793,7 +1820,11 @@
          arrivée, puis se pose net, en sortant d'un léger flou (29/11/2026, d'après la Dynamic Island) */
       if (this.mode === 'expanded' && Math.abs(s.w - this.w.target) + Math.abs(s.h - this.h.target) > 60 && !calme()) { ile.classList.add('blue-saut'); clearTimeout(this.sautT); this.sautT = setTimeout(() => ile.classList.remove('blue-saut'), 760); }
       if (grow) { this.w.springTo(s.w); this.h.springTo(s.h); } else { this.w.curveTowards(s.w); this.h.curveTowards(s.h); }
-      this.r.springTo(FLOT && this.mode !== 'expanded' ? L.EXPANDED_CORNER : this.mode === 'expanded' && this.view !== 'historique' ? L.EXPANDED_CORNER : L.ROUNDED);
+      /* détachée du bord (au choix) : repliée ou au repos, la bande est à 6 px du haut, arrondie tout autour ; ouverte, l'île
+         reste collée, comme avant. La petite île fermée a ses coins de 10 px (12 détachée) */
+      const loin = detachee() && this.mode !== 'expanded' && s.h > 0, repos = this.mode === 'hidden' && !!auRepos();
+      this.dy.springTo(loin ? BANDE_ECART : 0);
+      this.r.springTo(FLOT && this.mode !== 'expanded' ? L.EXPANDED_CORNER : this.mode === 'expanded' && this.view !== 'historique' ? L.EXPANDED_CORNER : repos ? (loin ? 12 : 10) : loin ? 16 : L.ROUNDED);
       const p = this.view === 'confused' ? { cx: this.bx.target, cy: this.by.target, d: this.bs.target * .6 } : botPlace(this.mode, this.view, this.progress);
       /* posé ailleurs : Blue reste au milieu de sa petite île ronde (placé à chaque image, placerFlot), la discussion ouverte
          ou non ; Personnaliser seul le prend au milieu de ses lunes. Le côté du panneau se choisit à son ouverture, et se
@@ -1818,7 +1849,8 @@
       if (R.discussions) { R.discussions.tabIndex = ouvert ? 0 : -1; R.discussions.setAttribute('aria-pressed', this.view === 'historique' ? 'true' : 'false'); }
       /* la page des discussions a la forme sobre de Valkyie : son titre dans l'en-tête, des coins plus fins */
       R.titreIle.textContent = this.view === 'historique' ? T.discussions : C.nom; ile.classList.toggle('en-historique', this.view === 'historique'); ile.classList.toggle('en-discussion', ouvert && this.view === 'prompt'); majTitre();
-      ile.classList.toggle('ouverte', ouvert); ile.classList.toggle('repliee', this.mode === 'compact'); ile.classList.toggle('cachee', this.mode === 'hidden');
+      ile.classList.toggle('ouverte', ouvert); ile.classList.toggle('repliee', this.mode === 'compact'); ile.classList.toggle('cachee', this.mode === 'hidden'); ile.classList.toggle('detachee', detachee() && this.mode !== 'expanded');
+      majRepos();
       ile.classList.toggle('en-bref', ouvert && (this.view === 'apercu' || this.view === 'alerte')); ile.classList.toggle('encoche', !!ENCOCHE && !FLOT); ile.style.setProperty('--blue-haut', haut() + 'px');
       majDirect();
       R.content.querySelectorAll('.blue-v').forEach(v => { const on = ouvert && v.dataset.v === this.view; v.classList.toggle('on', on); v.inert = !on; });
@@ -1882,10 +1914,13 @@
       /* cachée, l'île n'a pas de hauteur : seule sa zone de réveil compte, tout en haut, et le curseur doit s'y tenir
          REVEIL_MS (le rappel ci-dessous la relit : sur une page, rien ne vient d'un curseur immobile) */
       if (this.mode === 'hidden' && !FLOT && !ENCOCHE) {
-        const z = wake.getBoundingClientRect(), zone = x >= z.left && x <= z.right && y >= z.top - 2 && y <= z.bottom;
+        /* au repos, sa petite île fermée compte comme la zone : on s'y tient pour que la bande sorte, on y clique pour l'ouvrir
+           (`surRepos` : le bureau y prend les clics) */
+        this.surRepos = !!auRepos() && r.h > 0 && x >= r.x - 2 && x <= r.x + r.w + 2 && y >= r.y - 2 - this.dy.value && y <= r.y + r.h + 2;
+        const z = wake.getBoundingClientRect(), zone = this.surRepos || (x >= z.left && x <= z.right && y >= z.top - 2 && y <= z.bottom);
         if (!zone) { clearTimeout(this.reveilT); this.reveilDepuis = 0; inside = false; }
         else { if (!this.reveilDepuis) { this.reveilDepuis = performance.now(); clearTimeout(this.reveilT); this.reveilT = setTimeout(() => this.onCursor(this.mouse.x, this.mouse.y), REVEIL_MS + 20); } inside = performance.now() - this.reveilDepuis >= REVEIL_MS; }
-      } else this.reveilDepuis = 0;
+      } else { this.reveilDepuis = 0; this.surRepos = false; }
       /* posée ailleurs, la petite île ronde compte, à côté du panneau */
       if (!inside && FLOT && R.rond && !R.rond.classList.contains('loin')) inside = Math.hypot(x - FLOT.x, y - FLOT.y) <= BULLE_R + 6;
       if (!inside && R.pastille && ile.classList.contains('a-pastille')) { const p = R.pastille.getBoundingClientRect(); inside = x >= p.left - 6 && x <= p.right + 6 && y >= p.top - 6 && y <= p.bottom + 6; }
@@ -2009,16 +2044,19 @@
     frame(now) {
       if (DETRUIT) return;
       const dt = Math.min(.05, (now - this.last) / 1000); this.last = now;
-      [this.w, this.h, this.r, this.bx, this.by, this.bs].forEach(s => s.step(dt));
-      ile.style.width = this.w.value + 'px'; ile.style.height = Math.max(0, this.h.value) + 'px'; ile.style.borderRadius = FLOT ? this.r.value + 'px' : '0 0 ' + this.r.value + 'px ' + this.r.value + 'px';
-      if (FLOT) placerFlot(this);
+      [this.w, this.h, this.r, this.bx, this.by, this.bs, this.dy].forEach(s => s.step(dt));
+      /* les coins du haut s'arrondissent à mesure que la bande se détache du bord */
+      const ecart = FLOT ? 0 : Math.max(0, this.dy.value), rh = Math.round(this.r.value * Math.min(1, ecart / BANDE_ECART) * 100) / 100;
+      ile.style.width = this.w.value + 'px'; ile.style.height = Math.max(0, this.h.value) + 'px'; ile.style.borderRadius = FLOT ? this.r.value + 'px' : rh + 'px ' + rh + 'px ' + this.r.value + 'px ' + this.r.value + 'px';
+      if (FLOT) placerFlot(this); else if (ecart > .01 || ile.style.top) ile.style.top = ecart > .01 ? Math.round(ecart * 100) / 100 + 'px' : '';
       const e = this.engine; this.regarder();
       e.mange = this.view === 'uploading' && this.progress < .999;
       this.affame(); e.update(dt);
       const size = Math.max(1, Math.round(this.bs.value)), hCss = size + L.BOT_OVERHANG, wCss = size + L.BOT_SIDE * 2;
-      bot.style.width = wCss + 'px'; bot.style.height = hCss + 'px'; bot.style.left = (this.bx.value - wCss / 2) + 'px'; bot.style.top = (this.by.value - L.BOT_OVERHANG / 2 - hCss / 2) + 'px'; bot.style.opacity = this.mode === 'hidden' && (!FLOT || DISCRET) ? '0' : '1'; e.size = size;
+      bot.style.width = wCss + 'px'; bot.style.height = hCss + 'px'; bot.style.left = (this.bx.value - wCss / 2) + 'px'; bot.style.top = (this.by.value - L.BOT_OVERHANG / 2 - hCss / 2) + 'px'; bot.style.opacity = this.mode === 'hidden' && (!FLOT || DISCRET) && auRepos() !== 'lui' ? '0' : '1'; e.size = size;
       /* caché et immobile, il ne se dessine pas */
-      const immobile = this.mode === 'hidden' && (!FLOT || DISCRET) && [this.w, this.h, this.r, this.bx, this.by, this.bs].every(s => s.settled());
+      /* (au repos, « lui seul » : il se voit, tout petit, donc il se dessine ; l'heure ou le texte de l'hôte n'ont pas besoin de la boucle) */
+      const immobile = this.mode === 'hidden' && (!FLOT || DISCRET) && auRepos() !== 'lui' && [this.w, this.h, this.r, this.bx, this.by, this.bs, this.dy].every(s => s.settled());
       if (!immobile) { e.draw(); this.drawFx(); }
       this.updateCountdown();
       /* caché, ressorts posés : la boucle s'endort, rien ne tourne plus à chaque
@@ -2032,6 +2070,21 @@
   };
   Tracked.bouge = () => island.reveiller();
   requestAnimationFrame(n => island.frame(n));
+  /* ce que dit la petite île fermée, au repos : l'heure, ou ce que donne l'hôte (`repos.texte()`, une ligne de 40
+     caractères ; rien à dire : l'heure) ; sa largeur suit son texte, de 80 à 280. Relue à chaque changement d'état, et
+     toutes les cinq secondes tant qu'elle se voit. Rien ne part : elle s'écrit sur le poste */
+  function majRepos() {
+    if (DETRUIT || !R.repos) return; const m = auRepos(); let t = '', pt = false;
+    if (m === 'hote') { try { t = REPOS_HOTE.texte(); } catch (e) { t = ''; } t = typeof t === 'string' ? t.replace(/\s+/g, ' ').trim().slice(0, 40) : ''; pt = !!t; }
+    if (m === 'heure' || (m === 'hote' && !t)) { const d = new Date(); t = String(d.getHours()).padStart(2, '0') + ':' + String(d.getMinutes()).padStart(2, '0'); }
+    let l = REPOS_MIN;
+    if (R.reposTxt.textContent !== t) R.reposTxt.textContent = t; R.repos.classList.toggle('point', pt);
+    if (t) l = Math.min(REPOS_MAX, Math.max(REPOS_MIN, Math.ceil(R.reposTxt.getBoundingClientRect().width) + (pt ? 40 : 28)));
+    const change = l !== REPOS_L || t !== REPOS_TXT || ile.classList.contains('au-repos') !== !!m; REPOS_L = l; REPOS_TXT = t;
+    ile.classList.toggle('au-repos', !!m); ile.classList.toggle('repos-texte', !!t);
+    if (change && island.mode === 'hidden') { island.updateTargets(); island.reveiller(); }
+  }
+  chaque(() => { if (auRepos() && auRepos() !== 'lui' && island.mode === 'hidden') majRepos(); }, 5000);
 
   /* ---- ce que l'île montre ----
      Les destinations : les écrans de l'hôte, chacune avec le droit qu'il faut
@@ -2087,7 +2140,7 @@
     /* les compagnons d'abord, si la personne peut régler tout ce qu'ils règlent */
     const avecCompagnons = CLES_COMPAGNON.every(k => cles.indexOf(k) >= 0); if (avecCompagnons) cles.unshift('compagnon');
     if (cles.indexOf(ONGLET) < 0) ONGLET = cles[0] || null;
-    const nom = v => E(T.reglage[v] || v);
+    const nom = v => E(v === 'hote' && REPOS_HOTE && typeof REPOS_HOTE.nom === 'string' && REPOS_HOTE.nom ? REPOS_HOTE.nom.slice(0, 40) : T.reglage[v] || v);
     const onglets = cles.map(k => '<button type="button" role="tab" class="blue-onglet" data-onglet="' + k + '" aria-selected="' + (k === ONGLET) + '" tabindex="' + (k === ONGLET ? 0 : -1) + '" aria-label="' + nom(k) + '" title="' + nom(k) + '">' + (ICONES[k] || nom(k)) + '</button>').join('');
     const planches = cles.map(k => {
       /* un compagnon : sa vignette et son nom ; un clic règle sa couleur, ce qui pousse sur sa tête et ce qui scintille */
@@ -2200,6 +2253,7 @@
     Object.keys(o || {}).forEach(k => { if (libre(k) && choixPermis(k, o[k]) && REG[k] !== o[k]) { REG[k] = o[k]; change = true; } });
     if (change) {
       try { localStorage.setItem(cle('reglages'), JSON.stringify(REG)); } catch (e) { }
+      ile.classList.toggle('detachee', detachee() && island.mode !== 'expanded'); majRepos();
       marquerReglages(); island.updateTargets(); island.reveiller(); majLisere();
       if (island.mode !== 'hidden') island.engine.emote('happy');
       /* activer les sons, ou changer l'annonce, au menu, se fait entendre aussitôt */
@@ -2354,6 +2408,28 @@
   const pres = (x, y) => { const w = wake.getBoundingClientRect(); return y < 70 && Math.abs(x - (w.left + w.width / 2)) < 220; };
   /* glisser la bulle : au-delà de 5 px ; un clic (sans glisser) ouvre la discussion à côté de lui, ou la referme */
   let GL = null;
+  /* l'aimant (01/12/2026, d'après la tuile de coin de Coucou) : tiré à moins de AIMANT px d'un bord, un contour en
+     pointillés dit où il se rangera (contre ce bord, à AIMANT_BORD ; dans le coin près de deux bords) ; lâché, il y glisse.
+     Ailleurs il reste où on le lâche, et la cible du haut (le remettre dans l'île) passe devant */
+  const AIMANT = 96, AIMANT_BORD = BULLE_R + 16;
+  const aimant = document.createElement('div'); aimant.className = 'blue-aimant'; aimant.setAttribute('aria-hidden', 'true');
+  if (FLOTTANT) document.body.appendChild(aimant);
+  const aimante = (x, y) => {
+    const b = borner(x, y), ax = b.x < AIMANT ? AIMANT_BORD : b.x > innerWidth - AIMANT ? innerWidth - AIMANT_BORD : null, ay = b.y < AIMANT ? AIMANT_BORD : b.y > innerHeight - AIMANT ? innerHeight - AIMANT_BORD : null;
+    return ax == null && ay == null ? null : borner(ax == null ? b.x : ax, ay == null ? b.y : ay);
+  };
+  const montrerAimant = a => { aimant.classList.toggle('on', !!a); if (a) { aimant.style.left = (a.x - BULLE_R) + 'px'; aimant.style.top = (a.y - BULLE_R) + 'px'; } };
+  /* il glisse jusqu'à sa place (220 ms ; d'un coup sous mouvement réduit), puis elle est gardée */
+  let rangeT = 0;
+  function ranger(a) {
+    cancelAnimationFrame(rangeT); if (!FLOT) return;
+    const de = { x: FLOT.x, y: FLOT.y }, t0 = performance.now();
+    const poser = k => { FLOT = { x: Math.round(de.x + (a.x - de.x) * k), y: Math.round(de.y + (a.y - de.y) * k) }; if (island.mode === 'expanded') FLOT_COTE = coteFlot(islandSize('expanded', island.view)); placerFlot(island); Tracked.bouge(); };
+    if (calme()) { poser(1); garderFlot(); return; }
+    const pas = () => { if (!FLOT || GL || DETRUIT) return; const k = Math.min(1, (performance.now() - t0) / 220); poser(1 - Math.pow(1 - k, 3)); if (k < 1) rangeT = requestAnimationFrame(pas); else garderFlot(); };
+    /* sa place d'arrivée est gardée dès le lâcher (une page quittée pendant le trajet le retrouve rangé) */
+    try { localStorage.setItem(cle('flottant'), JSON.stringify(a)); } catch (e) { } rangeT = requestAnimationFrame(pas);
+  }
   function debutGlisse(e, dejaParti) {
     GL = { id: e.pointerId, x0: e.clientX, y0: e.clientY, dx: e.clientX - FLOT.x, dy: e.clientY - FLOT.y, parti: !!dejaParti };
     try { R.pose.setPointerCapture(e.pointerId); } catch (x) { }
@@ -2366,15 +2442,17 @@
     R.pose.addEventListener('pointermove', e => {
       if (!GL || e.pointerId !== GL.id || !FLOT) return;
       if (!GL.parti) { if (Math.hypot(e.clientX - GL.x0, e.clientY - GL.y0) < 5) return; clearTimeout(GL.long); GL.parti = true; island.glisse = true; ile.classList.add('glisse'); cible.classList.add('on'); }
-      FLOT = borner(e.clientX - GL.dx, e.clientY - GL.dy); cible.classList.toggle('pres', pres(e.clientX, e.clientY));
+      cancelAnimationFrame(rangeT); FLOT = borner(e.clientX - GL.dx, e.clientY - GL.dy); const haut = pres(e.clientX, e.clientY); cible.classList.toggle('pres', haut); montrerAimant(haut ? null : aimante(FLOT.x, FLOT.y));
       if (island.mode === 'expanded') FLOT_COTE = coteFlot(islandSize('expanded', island.view));
       placerFlot(island); Tracked.bouge();
     });
     const finGlisse = e => {
       if (!GL || (e && e.pointerId !== GL.id)) return;
-      const g = GL; GL = null; clearTimeout(g.long); island.glisse = false; ile.classList.remove('glisse'); cible.classList.remove('on', 'pres');
+      const g = GL; GL = null; clearTimeout(g.long); island.glisse = false; ile.classList.remove('glisse'); cible.classList.remove('on', 'pres'); montrerAimant(null);
       if (!g.parti) { if (e && e.type === 'pointerup' && !g.apercu) basculerBulle(); return; }
       if (e && e.type === 'pointerup' && pres(e.clientX, e.clientY)) { flotter(false); return; }
+      /* lâché près d'un bord : il se range où le contour le disait */
+      const a = FLOT && aimante(FLOT.x, FLOT.y); if (a && (a.x !== FLOT.x || a.y !== FLOT.y)) { ranger(a); return; }
       garderFlot();
     };
     R.pose.addEventListener('pointerup', finGlisse); R.pose.addEventListener('pointercancel', finGlisse); R.pose.addEventListener('lostpointercapture', finGlisse);
@@ -2586,7 +2664,12 @@
   function livrer() {
     clearTimeout(signalT); signalT = 0; PROV = null;
     if (!SIGNAUX.length || DETRUIT) return;
-    if (aLaParole() || (occupee() && Date.now() - SIGNAUX[0].t < 60000)) { signalT = setTimeout(livrer, 1000); return; }
+    /* plusieurs alertes, chacune son tour (01/12/2026, d'après la file de Coucou) : tant que l'alerte d'un signal se montre,
+       le suivant attend qu'elle ait eu ses huit secondes, ou qu'on la passe (« Alerte suivante ») ; elle dit combien
+       attendent (« 1 sur 3 »). Avant, la suivante la chassait au bout de 2,5 s */
+    if (alerteSignal() && !LOT.passe) { majLot(); signalT = setTimeout(livrer, 500); return; }
+    if (aLaParole() || (occupee() && Date.now() - SIGNAUX[0].t < 60000)) { signalT = setTimeout(livrer, LOT.passe ? 250 : 1000); return; }
+    const suite = alerteSignal(); LOT.passe = false;
     const s = SIGNAUX.shift(), n = ++nSignaux; sonner();
     /* repliée, l'île s'ouvre en alerte, à la bonne taille (29/11/2026, d'après la Dynamic Island) : son texte en grand, ses
        deux premiers gestes ; sans qu'on y touche, elle redevient la bande au bout de huit secondes (le propriétaire a validé
@@ -2597,7 +2680,7 @@
     if (!bref) island.expand('prompt');
     /* chaque geste garde de quel signal il vient (son huitième élément), même après un rechargement */
     const gestes = s.gestes.map((g, i) => { const c = g.slice(0, 7); c[7] = { signal: n, id: s.id, geste: i }; if (Number.isInteger(g[9])) { c[8] = null; c[9] = g[9]; } return c; });
-    if (bref) montrerAlerte(s.texte, gestes);
+    if (bref) { LOT = { rang: suite ? LOT.rang + 1 : 1, total: suite ? Math.max(LOT.total, LOT.rang + 1 + SIGNAUX.length) : 1 + SIGNAUX.length, montre: true, passe: false }; montrerAlerte(s.texte, gestes, null, true); }
     emettre('signal', { etape: 'montre', signal: n, id: s.id, gestes: gestes.length, prive: s.prive });
     SIGNAL_DIT = true; try { repondre(s.texte, gestes.length ? gestes : null, null, 200, s.prive, s.ton || (/\?\s*$/.test(s.texte) ? 'question' : 'neutre')); } finally { SIGNAL_DIT = false; }
     if (SIGNAUX.length) signalT = setTimeout(livrer, 2500);
@@ -2620,7 +2703,7 @@
     DISCRET = oui; DISCRET_TOTAL = oui && !!total;
     if (oui) { taire(); FSM.forceHidden(); }
     else if (SIGNAUX.length && !signalT) livrer();
-    island.updateTargets(); majDirect(true);
+    majRepos(); island.updateTargets(); island.reveiller(); majDirect(true);
     return DISCRET;
   }
   /* une tâche finie (un fichier produit, un import fait) : il sort et saute ;
@@ -2789,7 +2872,8 @@
      texte, ses deux premiers gestes ; Blue à gauche), sonne si les sons sont actifs, et redevient la bande au bout de huit
      secondes si on n'y touche pas ; le curseur posé dessus, ou le focus dedans, arrête le compte (son anneau se vide). Un
      clic sur son texte ouvre la discussion, où le message est entré. Elle ne prend jamais le focus. */
-  function montrerAlerte(texte, gestes, titre) {
+  function montrerAlerte(texte, gestes, titre, signal) {
+    if (!signal) LOT.montre = false;
     const lignes = texteLu(texte).split('\n').map(x => x.replace(/\s+/g, ' ').trim()).filter(Boolean);
     /* `titre` : une réponse arrivée l'île repliée (l'idée 14) : « Réponse prête », sa première ligne dessous, « Plus tard »
        et « Lire » ; sinon le signal, son texte en grand */
@@ -2802,19 +2886,34 @@
     island.avantBref = 'prompt';
     island.view = 'alerte'; finAlerte(); FSM.set('home');
     alerteReste = ALERTE_MS; R.alerte.classList.remove('marche'); void R.alerte.offsetWidth; R.alerte.classList.add('marche');
+    majLot();
     minuterieAlerte(!island.inside && !R.alerte.contains(document.activeElement));
   }
+  /* le rang de l'alerte parmi celles qui attendent : « 1 sur 3 », des points (six au plus), et « Alerte suivante » tant
+     qu'il en reste ; rien pour une alerte seule, ni pour une réponse prête */
+  majLot = function () {
+    const oui = alerteSignal() && (LOT.total = Math.max(LOT.total, LOT.rang + SIGNAUX.length)) > 1; R.alerte.classList.toggle('en-lot', oui); R.alLot.hidden = !oui; if (!oui) return;
+    const t = T.alerteRang.replace('{n}', LOT.rang).replace('{total}', LOT.total); if (R.alRang.textContent !== t) R.alRang.textContent = t;
+    const n = LOT.total <= 6 ? LOT.total : 0, pts = Array.from({ length: n }, (_, i) => '<i' + (i === LOT.rang - 1 ? ' class="on"' : '') + '></i>').join(''); if (R.alPoints.innerHTML !== pts) R.alPoints.innerHTML = pts;
+    R.alSuite.hidden = !SIGNAUX.length;
+  };
   minuterieAlerte = function (marche) {
     clearTimeout(alerteT); alerteT = 0;
     if (!(island.mode === 'expanded' && island.view === 'alerte')) return;
     if (!marche) { if (alerteFin) alerteReste = Math.max(0, alerteFin - Date.now()); alerteFin = 0; R.alerte.classList.add('pause'); return; }
     R.alerte.classList.remove('pause'); alerteFin = Date.now() + alerteReste;
-    alerteT = setTimeout(() => { if (island.mode === 'expanded' && island.view === 'alerte') { FSM.set('petit'); if (!island.inside) FSM.after(FSM.petitToHidden, 'hidden'); } }, alerteReste);
+    alerteT = setTimeout(() => {
+      if (!(island.mode === 'expanded' && island.view === 'alerte')) return;
+      /* d'autres signaux attendent : le suivant prend sa place ; s'il doit encore attendre (la personne écrit), la bande revient */
+      if (LOT.montre && SIGNAUX.length) { const avant = nSignaux; LOT.passe = true; livrer(); if (nSignaux !== avant) return; }
+      FSM.set('petit'); if (!island.inside) FSM.after(FSM.petitToHidden, 'hidden');
+    }, alerteReste);
   };
   finAlerte = function () { clearTimeout(alerteT); alerteT = 0; alerteFin = 0; };
   R.alerte.addEventListener('focusin', () => minuterieAlerte(false));
   R.alerte.addEventListener('focusout', e => { if (!R.alerte.contains(e.relatedTarget)) minuterieAlerte(!island.inside); });
   R.alOuvrir.addEventListener('click', () => { FSM.userInteracted(); finAlerte(); island.expand('prompt'); });
+  R.alSuite.addEventListener('click', () => { FSM.userInteracted(); if (!SIGNAUX.length) return; LOT.passe = true; livrer(); });
   R.alAct.addEventListener('click', e => {
     const a = e.target.closest('[data-alerte]');
     if (a) { FSM.userInteracted(); finAlerte(); if (a.dataset.alerte === 'lire') island.expand('prompt'); else { FSM.set('petit'); if (!island.inside) FSM.after(FSM.petitToHidden, 'hidden'); } return; }
@@ -2839,7 +2938,7 @@
     for (const [x, y] of pts) {
       if (x < 0 || y < 0 || x >= innerWidth || y >= innerHeight) continue;
       for (const el of document.elementsFromPoint(x, y)) {
-        if (ile.contains(el) || (el.closest && el.closest('[data-blue], .blue-volet, .blue-cible, .blue-halo'))) continue;
+        if (ile.contains(el) || (el.closest && el.closest('[data-blue], .blue-volet, .blue-cible, .blue-aimant, .blue-halo'))) continue;
         const l = luminance(getComputedStyle(el).backgroundColor); if (l != null) return l < .18;
       }
     }
@@ -2851,7 +2950,7 @@
     const s = fondSombre(); if (ile.classList.contains('sombre') !== s) ile.classList.toggle('sombre', s);
   };
   ecoute(THEME_SOMBRE, 'change', () => majLisere());
-  { const t = setInterval(() => { if (island.mode !== 'hidden' || FLOT) majLisere(); }, 3000); NETTOYER.push(() => clearInterval(t)); }
+  { const t = setInterval(() => { if (island.mode !== 'hidden' || FLOT || auRepos()) majLisere(); }, 3000); NETTOYER.push(() => clearInterval(t)); }
   majLisere(); majDirect();
   if (C.evenementFini) ecoute(document, C.evenementFini, e => { const d = e.detail || {}; if (C.filtreFini && !C.filtreFini(d)) return; terminer(d.msg || d.message || ''); });
 
@@ -5692,6 +5791,8 @@
     /* la bulle flottante : le poser ({ x, y }, son centre dans la page ; {} : en bas à droite), le remettre en haut (false) ;
        flottant() dit où il est (null : en haut) */
     flotter: pos => flotter(pos || false, false),
+    /* au repos : ce que montre la petite île fermée ({ mode, texte, largeur }), ou null (rien, posé ailleurs, discret) */
+    repos() { majRepos(); const m = auRepos(); return m ? { mode: m, texte: REPOS_TXT, largeur: REPOS_L } : null; },
     flottant: () => FLOT ? { x: FLOT.x, y: FLOT.y, glisse: !!island.glisse } : null,
     fermer() { island.collapse(); },
     sortir() { FSM.reveal(); },
@@ -5731,7 +5832,7 @@
       if (DETRUIT) return; DETRUIT = true;
       couper(); FSM.cancel(); island.minuteries.forEach(clearTimeout); clearTimeout(agitT); clearTimeout(vigT);
       NETTOYER.splice(0).forEach(f => f());
-      ile.remove(); wake.remove(); halo.remove(); volet.remove(); cible.remove(); DIRECT = [];
+      ile.remove(); wake.remove(); halo.remove(); volet.remove(); cible.remove(); aimant.remove(); cancelAnimationFrame(rangeT); DIRECT = [];
       POLICES.splice(0).forEach(f => { try { document.fonts.delete(f); } catch (e) { } }); if (agitTxt) haloHote(false);
       INSTANCE = null;
     },
