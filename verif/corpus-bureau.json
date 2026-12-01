@@ -772,6 +772,21 @@
       "outil:reglages"
     ],
     [
+      "reglages",
+      "Garde mes discussions 90 jours",
+      "outil:reglages"
+    ],
+    [
+      "reglages",
+      "conserve mes conversations pendant 2 semaines",
+      "outil:reglages"
+    ],
+    [
+      "reglages",
+      "Pouvez-vous garder mes discussions un an ?",
+      "outil:reglages"
+    ],
+    [
       "presse",
       "Qu'est-ce que j'ai copié ?",
       "outil:presse-papiers"

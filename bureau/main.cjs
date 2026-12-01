@@ -175,6 +175,8 @@ function config() {
   /* en minutes, de 0 (ne pas prévenir) à 240 ; false vaut 0 ; true, vide ou une valeur illisible, le défaut */
   const p = c.prevenir === false ? 0 : c.prevenir === true || c.prevenir == null || c.prevenir === '' ? 10 : Math.round(+c.prevenir);
   c.prevenir = Number.isFinite(p) && p >= 0 ? Math.min(240, p) : 10;
+  /* combien de jours les discussions restent sur cet ordinateur (« discussions » dans blue.json : 30 par défaut, de 1 à 365) */
+  const dj = Math.round(+c.discussions); c.discussions = Number.isFinite(dj) && dj >= 1 ? Math.min(365, dj) : 30;
   /* une réunion avec des invités s'ouvre dans Teams ; « agenda » pour un poste sans Teams : tout va à l'agenda */
   c.reunions = c.reunions === 'agenda' ? 'agenda' : 'teams';
   /* « ma journée », dite d'elle-même à cette heure (« 8:30 ») ; vide : seulement à la demande */
@@ -405,7 +407,7 @@ repondre('fenetre:mode', (e, mode) => {
 /* ---- ouvrir ---- */
 /* `iaDabord` : avec une IA prête, chaque demande passe d'abord par elle (le propriétaire, 23/11/2026 : « tout doit passer
    par l'IA ») ; « ia » : { « dabord » : false } dans blue.json garde l'ordre d'avant (les règles du poste d'abord) */
-repondre('config', () => { const c = config(); let piloteIA = 'Claude'; try { piloteIA = iaDe(reglagePilote()); } catch (e) { } return { piloteIA: piloteIA, bulle: c.bulle !== false, encoche: encocheDe(c), iaDabord: !(c.ia && typeof c.ia === 'object' && c.ia.dabord === false), destinations: c.destinations, applications: c.applications.map(a => ({ nom: a.nom, mots: a.mots })), racines: c.racines.map(r => ({ nom: path.basename(r), chemin: r })), reunions: c.reunions, journee: c.journee, microsoft: !!microsoft.reglage(c.microsoft), bureau: BUREAU() ? c.racines.indexOf(BUREAU()) : -1, plateforme: process.platform,
+repondre('config', () => { const c = config(); let piloteIA = 'Claude'; try { piloteIA = iaDe(reglagePilote()); } catch (e) { } return { piloteIA: piloteIA, bulle: c.bulle !== false, encoche: encocheDe(c), iaDabord: !(c.ia && typeof c.ia === 'object' && c.ia.dabord === false), destinations: c.destinations, applications: c.applications.map(a => ({ nom: a.nom, mots: a.mots })), racines: c.racines.map(r => ({ nom: path.basename(r), chemin: r })), reunions: c.reunions, journee: c.journee, discussions: c.discussions, microsoft: !!microsoft.reglage(c.microsoft), bureau: BUREAU() ? c.racines.indexOf(BUREAU()) : -1, plateforme: process.platform,
   /* les connecteurs réglés (des serveurs MCP distants) : leurs noms seulement */
   connecteurs: (() => { try { return reglageMcp().distants.map(s => ({ nom: s.nom, libelle: s.libelle })); } catch (e) { return []; } })() }; });
 /* permettre le dossier Bureau (après la carte de la page) : ce dossier-là, et aucun autre ; les réglages gardent le reste */
@@ -428,9 +430,11 @@ const REGLABLES = {
   prevenir: v => { const n = typeof v === 'number' ? Math.round(v) : NaN; if (!Number.isFinite(n) || n < 0 || n > 240) throw new Error('on prévient de 0 à 240 minutes avant un rendez-vous'); return n; },
   reunions: v => { if (v !== 'teams' && v !== 'agenda') throw new Error('les réunions s\'ouvrent dans Teams ou dans l\'agenda'); return v; },
   modeReunion: v => v === true,
+  /* combien de jours les discussions restent sur cet ordinateur */
+  discussions: v => { const n = typeof v === 'number' ? Math.round(v) : NaN; if (!Number.isFinite(n) || n < 1 || n > 365) throw new Error('les discussions se gardent de 1 à 365 jours'); return n; },
   demarrage: v => v === true
 };
-const reglagesDits = () => { const c = config(); return { journee: c.journee ? c.journee[0] + ':' + String(c.journee[1]).padStart(2, '0') : '', prevenir: c.prevenir, reunions: c.reunions, modeReunion: c.modeReunion === true, demarrage: c.demarrage === true }; };
+const reglagesDits = () => { const c = config(); return { journee: c.journee ? c.journee[0] + ':' + String(c.journee[1]).padStart(2, '0') : '', prevenir: c.prevenir, reunions: c.reunions, modeReunion: c.modeReunion === true, discussions: c.discussions, demarrage: c.demarrage === true }; };
 let refaireMenu = () => {};
 repondre('reglages:lire', () => reglagesDits());
 repondre('reglages:changer', (e, cle, valeur) => {
@@ -1429,6 +1433,14 @@ repondre('tableur:colonnes', (e, id) => {
    ici, dans window.DONNEES : elles ne sont jamais passées par la page ni par l'IA. Cinq fenêtres de vue au plus. */
 const VUE_CSP = "default-src 'none'; script-src 'unsafe-inline'; style-src 'unsafe-inline'; img-src data: blob:; font-src data:";
 const VUE_BASE = 'body{margin:0;padding:20px;font:14px/1.5 system-ui,-apple-system,"Segoe UI",sans-serif;color:#1D2433;background:#FFFFFF}.blue-vue-ia{margin:-20px -20px 16px;padding:6px 20px;background:#FFF6D6;color:#5C4500;font-size:12px}table{border-collapse:collapse}th,td{border:1px solid #DDE3EA;padding:6px 10px;text-align:left}';
+/* (la maquette validée de la vue, rattrapée le 01/12/2026) en tête de sa fenêtre, à l'écran seulement : d'où elle vient,
+   qu'elle ne peut rien envoyer, et « Enregistrer en PDF » (la vue n'a aucun pont : son bouton change le titre du document,
+   ce que ce processus voit ; il demande alors à la page de Blue de poser sa carte, comme la phrase « enregistre la vue
+   en PDF ») */
+const VUE_BARRE = '.blue-vue-barre{display:flex;align-items:center;gap:12px;margin:-20px -20px 16px;padding:8px 20px;background:#F3F6FB;border-bottom:1px solid #DDE3EA;color:#3A4660;font-size:12px}.blue-vue-barre span{flex:1}'
+  + '.blue-vue-barre button{flex:none;padding:5px 12px;border:1px solid #C9D3E3;border-radius:8px;background:#FFFFFF;color:#1742C4;font:inherit;font-weight:600;cursor:pointer}.blue-vue-barre button:hover{background:#EEF3FF}'
+  + '.blue-vue-barre + .blue-vue-ia{margin-top:-16px}@media print{.blue-vue-barre{display:none}.blue-vue-barre + .blue-vue-ia{margin-top:-20px}}';
+const VUE_PDF = /^blue-enregistrer-pdf \d+$/;
 let SESSION_VUE = null; const FENETRES_VUE = [];
 function sessionVue() {
   if (SESSION_VUE) return SESSION_VUE;
@@ -1462,7 +1474,15 @@ repondre('vue:ouvrir', async (e, v) => {
   w.webContents.on('will-frame-navigate', ev => { if (!/^(data|about):/i.test(String(ev.url || ''))) ev.preventDefault(); });
   w.webContents.on('will-redirect', ev => ev.preventDefault());
   w.webContents.on('will-attach-webview', ev => ev.preventDefault());
-  w.on('page-title-updated', ev => ev.preventDefault());
+  w.on('page-title-updated', (ev, t) => {
+    ev.preventDefault();
+    if (!VUE_PDF.test(String(t || ''))) return;
+    /* la vue passe en tête (c'est elle que la carte enregistrera), son titre de document revient */
+    const i = FENETRES_VUE.indexOf(w); if (i >= 0) { FENETRES_VUE.splice(i, 1); FENETRES_VUE.push(w); }
+    w.webContents.executeJavaScript('document.title = ' + JSON.stringify('Blue · ' + titre), true).catch(() => {});
+    if (ESSAI) etat.vuePdf = (etat.vuePdf || 0) + 1;
+    versPage('vue', { type: 'pdf', id: w.id });
+  });
   w.once('ready-to-show', () => w.show());
   /* ce qu'il faut pour l'enregistrer : son document, son titre ; la dernière vue regardée passe en tête */
   w.blueVue = { doc: doc, titre: titre };
@@ -1472,7 +1492,10 @@ repondre('vue:ouvrir', async (e, v) => {
   if (ESSAI) { etat.vues.push({ titre: titre, ia: ia, lignes: donnees ? donnees.length : null, id: w.id }); etat.lireVue = (id, code) => { const x = BrowserWindow.fromId(id); return x && !x.isDestroyed() ? x.webContents.executeJavaScript(String(code), true) : null; }; }
   /* une page qui tente de partir ailleurs pendant son chargement fait échouer ce chargement-là (ERR_ABORTED) : sa
      navigation est refusée, et la vue reste */
-  await w.loadURL('data:text/html;charset=utf-8;base64,' + Buffer.from(doc, 'utf8').toString('base64')).catch(() => {});
+  /* à l'écran, sa barre en tête ; le document gardé pour l'enregistrer reste sans elle */
+  const barre = '<div class="blue-vue-barre"><span>' + (ia ? '' : 'Construite sur cet ordinateur. ') + 'Sans réseau : elle ne peut rien envoyer.</span><button type="button" class="blue-vue-pdf" onclick="document.title=\'blue-enregistrer-pdf \'+Date.now()">Enregistrer en PDF</button></div>';
+  const montre = doc.replace('</style>', VUE_BARRE + '</style>').replace('<body>', '<body>' + barre);
+  await w.loadURL('data:text/html;charset=utf-8;base64,' + Buffer.from(montre, 'utf8').toString('base64')).catch(() => {});
   return { lignes: donnees ? donnees.length : null };
 });
 /* enregistrer une vue : la dernière ouverte ou regardée, en HTML (son document tel quel, sa règle CSP comprise : ouvert
@@ -1802,7 +1825,7 @@ function prevenir(t) {
   const m = minutes(Math.max(1, Math.round((dus[0].debut - t) / 6e4))), dans = 'Dans ' + m + ' : ';
   const annonce = notifier(dans + dus.map(o => o.titre + ' à ' + hhmm(o.debut) + (o.lieu ? ', ' + o.lieu : '')).join(' ; '), (dus.length > 1 ? 'Des rendez-vous dans ' + m + PENDANT_TACHE.replace(' le ', ' les ') : 'Un rendez-vous dans ' + m + PENDANT_TACHE));
   const enLigne = dus.find(o => o.lien);
-  versPage('rappel', { type: 'agenda', annonce: annonce, rejoindre: enLigne ? { titre: enLigne.titre, debut: enLigne.debut } : null, texte: dans + dus.map(o => o.titre + ', à ' + hhmm(o.debut) + (o.lieu ? ' (' + o.lieu + ')' : '')).join(' ; ') + '.' });
+  versPage('rappel', { type: 'agenda', annonce: annonce, debut: dus[0].debut, titre: String(dus[0].titre || '').slice(0, 120), rejoindre: enLigne ? { titre: enLigne.titre, debut: enLigne.debut } : null, texte: dans + dus.map(o => o.titre + ', à ' + hhmm(o.debut) + (o.lieu ? ' (' + o.lieu + ')' : '')).join(' ; ') + '.' });
 }
 repondre('rappels:programmer', (e, r) => {
   const texte = String(r && r.texte || '').trim(), repete = r && r.repete ? { jours: r.repete.jours, h: r.repete.h, m: r.repete.m } : null;

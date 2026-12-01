@@ -1279,10 +1279,11 @@ while True:
     const fen = await app.evaluate(({ BrowserWindow, screen }) => { const w = BrowserWindow.getAllWindows()[0], b = w.getBounds(), wa = screen.getPrimaryDisplay().workArea; return { fond: w.getBackgroundColor(), premierPlan: w.isAlwaysOnTop(), haut: b.y === wa.y, centre: Math.abs(b.x + b.width / 2 - (wa.x + wa.width / 2)) <= 1, traverse: global.blueEtat.traverse }; });
     chk(/^#0{6,8}$/.test(fen.fond) && fen.premierPlan && fen.haut && fen.centre, 'une fenêtre transparente, toujours au premier plan, en haut au centre de l\'écran', fen);
     chk(fen.traverse === true, 'au repos, les clics la traversent', fen);
-    /* l'île ouverte (600 × 390 depuis le 21/11/2026, les proportions de Valkyie, la hauteur un peu réduite) et Blue qui dépasse
-       tiennent dans la fenêtre : à 440 px de haut, le bas de la discussion et son champ étaient coupés */
+    /* l'île ouverte (600 × 340 au plus depuis le 01/12/2026, le propriétaire trouvant le chat trop long ; 390 avant ; 60 de
+       plus le temps d'une carte qui attend) et Blue qui dépasse tiennent dans la fenêtre : à 440 px de haut, le bas de la
+       discussion et son champ étaient coupés */
     const tient = await page.evaluate(() => { const i = window.blue.ile, b = window.Blue && i; if (!b) return null; const v = i.view; i.view = 'prompt'; const m = i.mode; i.mode = 'expanded'; i.updateTargets(); const r = { w: i.w.target, h: i.h.target, W: innerWidth, H: innerHeight }; i.mode = m; i.view = v; i.updateTargets(); return r; });
-    chk(tient && tient.h === 390 && tient.w <= tient.W && tient.h + 60 <= tient.H && tient.W - tient.w <= 140, 'l\'île ouverte pour parler (600 × 390) et Blue qui dépasse tiennent dans la fenêtre du bureau, sans marge de trop', tient);
+    chk(tient && tient.h <= 340 && tient.w <= tient.W && tient.h + 60 + 60 <= tient.H && tient.W - tient.w <= 140, 'l\'île ouverte pour parler (600 × 340 au plus, 60 de plus pour une carte) et Blue qui dépasse tiennent dans la fenêtre du bureau, sans marge de trop', tient);
     const W = await page.evaluate(() => innerWidth);
     /* le processus principal lit aussi le vrai curseur (toutes les 40 ms) et
        l'envoie s'il bouge : on redonne la position voulue jusqu'à l'état
@@ -2008,6 +2009,16 @@ while True:
       const avantAlerte = recus.length, nAlerte = (await notes()).length;
       reglage({ agenda: [alerte], prevenir: 15 });
       await verifier(); await ditEnEntier(/Point avec Lou/);
+      /* (l'idée 6 telle que dessinée, rattrapée le 01/12/2026) après l'alerte, la bande garde le compte à rebours jusqu'au
+         rendez-vous, sans son titre (il ne se lit qu'à l'aperçu) */
+      {
+        await attendre(500);
+        const bandeVue = () => page.evaluate(() => { const c = document.querySelector('#blueIle .blue-compact'), d = document.querySelector('#blueIle .blue-direct'); return c && c.classList.contains('vivant') && d ? d.textContent.trim() : ''; });
+        const bandeRdv = await bandeVue();
+        await page.evaluate(() => window.blueBureau.sansRdv ? window.blueBureau.sansRdv() : null); await attendre(300);
+        const bandeSans = await bandeVue();
+        chk(/^Rendez-vous · 1[01]:\d\d$/.test(bandeRdv) && !/Rendez-vous/.test(bandeSans), 'après l\'alerte d\'un rendez-vous, la bande garde le compte à rebours jusqu\'à son heure (« Rendez-vous · 11:42 »), sans son titre', { bandeRdv, bandeSans });
+      }
       /* au repos, « Prochain rendez-vous » (l'idée 20) : la petite île fermée dit l'heure et le titre du prochain rendez-vous
          d'aujourd'hui qui n'a pas commencé, lus sur le poste (ni la journée entière, ni celui d'après) ; rien ne part */
       {
@@ -2044,6 +2055,7 @@ while True:
       await dire('Arrête la concentration'); await ditEnEntier(/Visio avec Inès/);
       const apresVisio = await reps(), arretVisio = apresVisio.findIndex(t => /j'arrête la concentration/.test(t)), ditVisio = apresVisio.findIndex(t => /^Dans [89] minutes : Visio avec Inès/.test(t));
       chk(discretVisio.discret === true && notesVisio.length === 1 && /Visio avec Inès/.test(notesVisio[0]) && !pendantVisio && arretVisio >= 0 && ditVisio > arretVisio, 'pendant une concentration, seule la notification part à l\'heure ; Blue le dit quand elle s\'arrête', { discretVisio, notesVisio, pendantVisio, arretVisio, ditVisio });
+      await page.evaluate(() => window.blueBureau.sansRdv ? window.blueBureau.sansRdv() : null);
       reglage();
     }
 
@@ -2905,18 +2917,21 @@ while True:
       [['rapport.docx', 'r'], ['notes.txt', 'n'], ['budget.xlsx', 'b'], ['photo.png', 'la nouvelle'], ['vacances.JPG', 'v'], ['contrat.pdf', 'c'], ['archive.zip', 'z'], ['Blue.lnk', 'l'], ['outil.exe', 'x'], ['.cache', 'h'], ['Projets/plan.pdf', 'p'], ['Images/photo.png', 'celle d\'avant']].forEach(([n, c]) => fs.writeFileSync(b(n), c));
       const racine = ['rapport.docx', 'notes.txt', 'budget.xlsx', 'photo.png', 'vacances.JPG', 'contrat.pdf', 'archive.zip', 'Blue.lnk', 'outil.exe'];
       const reglages = () => { try { return JSON.parse(fs.readFileSync(path.join(donnees, 'blue.json'), 'utf8')); } catch (e) { return {}; } };
-      const lignes = () => page.evaluate(() => { const c = [...document.querySelectorAll('#blueIle .blue-carte')].pop(); return c ? [...c.querySelectorAll('.blue-coche')].map(x => x.textContent.replace(/\s+/g, ' ').trim()) : []; });
+      /* (01/12/2026) un type par ligne, son compte au bout : « Documents (2) rapport.docx, notes.txt » */
+      const lignes = () => page.evaluate(() => { const c = [...document.querySelectorAll('#blueIle .blue-carte')].pop(); return c ? [...c.querySelectorAll('.blue-carte-l > .blue-coche')].map(x => { const n = x.querySelector('.blue-compte'), sp = x.querySelector('span'); return (x.querySelector('b') || {}).textContent + ' (' + (n ? n.textContent : '') + ') ' + (sp ? sp.textContent.replace(/\s+/g, ' ').trim() : ''); }) : []; });
+      const tete = () => page.evaluate(() => { const c = [...document.querySelectorAll('#blueIle .blue-carte')].pop(), t = c && c.querySelector('.blue-carte-t'), ok = c && c.querySelector('[data-ok]'), n = c && c.querySelector('.blue-carte-n'); return { titre: t ? t.querySelector('b').textContent : null, sous: t ? t.querySelector('span').textContent : null, ok: ok ? ok.textContent : null, note: n ? n.textContent : null }; });
       const avantR = recus.length;
       r = await dire('Range mon bureau');
       const demande = r, permisAvant = reglages().bureau === true, racinesAvant = (await page.evaluate(() => window.bureau.config())).racines.length;
       await confirmer();
       /* la seconde carte arrive une fois sa phrase écrite : on l'attend (en millisecondes), puis on la lit */
-      await page.waitForFunction(() => { const c = [...document.querySelectorAll('#blueIle .blue-carte')].pop(); return !!c && !!c.querySelector('[data-ok]') && /Documents \(\d/.test(c.textContent); }, null, { timeout: 8000, polling: 100 }).catch(() => {});
-      const carteR = await page.evaluate(() => ([...document.querySelectorAll('#blueIle .blue-rep')].pop() || {}).textContent || ''), types = await lignes(), racinesApres = (await page.evaluate(() => window.bureau.config())).racines.map(x => x.chemin), intact = racine.every(la) && !la('Documents') && !la('PDF');
+      await page.waitForFunction(() => { const c = [...document.querySelectorAll('#blueIle .blue-carte')].pop(); return !!c && !!c.querySelector('[data-ok]') && /Documents/.test(c.textContent); }, null, { timeout: 8000, polling: 100 }).catch(() => {});
+      const carteR = await page.evaluate(() => ([...document.querySelectorAll('#blueIle .blue-rep')].pop() || {}).textContent || ''), types = await lignes(), teteR = await tete(), racinesApres = (await page.evaluate(() => window.bureau.config())).racines.map(x => x.chemin), intact = racine.every(la) && !la('Documents') && !la('PDF');
       chk(/Je n'ai pas encore accès à votre bureau/.test(demande) && !permisAvant && racinesAvant === 1 && reglages().bureau === true && racinesApres.length === 2 && racinesApres[1] === bur
         && /Je range ces 7 fichiers de Bureau par type/.test(carteR) && /2 autres restent en place \(raccourcis, programmes, types que je ne classe pas\)/.test(carteR)
-        && types.length === 5 && /^Documents \(2\)/.test(types[0]) && types.some(x => /^Images \(2\)/.test(x) && /photo\.png/.test(x) && /vacances\.JPG/.test(x)) && types.some(x => /^PDF \(1\)/.test(x)) && types.some(x => /^Tableurs \(1\)/.test(x)) && types.some(x => /^Archives \(1\)/.test(x)) && intact,
-        '« range mon bureau » : d\'abord la carte qui permet le dossier Bureau (lui seul s\'ajoute aux dossiers permis), puis une seule carte, un type par ligne, avec ce qui reste en place ; rien ne bouge avant « Confirmer »', { demande, carteR, types, racinesApres, intact });
+        && types.length === 5 && /^Documents \(2\)/.test(types[0]) && types.some(x => /^Images \(2\)/.test(x) && /photo\.png/.test(x) && /vacances\.JPG/.test(x)) && types.some(x => /^PDF \(1\)/.test(x)) && types.some(x => /^Tableurs \(1\)/.test(x)) && types.some(x => /^Archives \(1\)/.test(x)) && intact
+        && teteR.titre === 'Ranger Bureau' && teteR.sous === '7 fichiers, chacun dans le dossier de son type' && teteR.ok === 'Ranger 7 fichiers' && teteR.note === 'Annulable pendant 30 s',
+        '« range mon bureau » : d\'abord la carte qui permet le dossier Bureau (lui seul s\'ajoute aux dossiers permis), puis une seule carte, un type par ligne, avec ce qui reste en place ; rien ne bouge avant « Confirmer » ; depuis le 01/12/2026 la carte a son en-tête (« Ranger Bureau », combien), un compte par type, un bouton qui compte (« Ranger 7 fichiers ») et « Annulable pendant 30 s »', { demande, carteR, types, teteR, racinesApres, intact });
       await confirmer(); r = await lireFin(/pu l'être : .+\./);
       const range = la('Documents/rapport.docx') && la('Documents/notes.txt') && la('Tableurs/budget.xlsx') && la('Images/vacances.JPG') && la('PDF/contrat.pdf') && la('Archives/archive.zip') && !['rapport.docx', 'notes.txt', 'budget.xlsx', 'vacances.JPG', 'contrat.pdf', 'archive.zip'].some(la);
       const garde = la('photo.png') && fs.readFileSync(b('Images/photo.png'), 'utf8') === 'celle d\'avant' && la('Blue.lnk') && la('outil.exe') && la('.cache') && la('Projets/plan.pdf') && !la('PDF/plan.pdf');
@@ -2927,6 +2942,24 @@ while True:
       chk(/^Annuler/.test(offert || '') && revenu && /de Documents par type/.test(r) && !/accès à votre bureau/.test(r) && recus.length === avantR,
         '« Annuler » remet les six fichiers à leur place et retire les dossiers créés pour eux (pas celui qui existait) ; « range mes documents » : un dossier déjà permis se range sans autre carte ; rien n\'est parti vers l\'IA', { offert, revenu, r, bureau: fs.readdirSync(bur), envois: recus.length - avantR });
       await page.evaluate(() => { const n = [...document.querySelectorAll('#blueIle .blue-carte [data-non]')].pop(); if (n) n.click(); }); await attendre(400);
+      /* (01/12/2026, la carte telle que dessinée) un type se déplie sur ses fichiers : on en décoche un, il reste où il est ;
+         le bouton et l'en-tête le comptent ; à la fin, le pied dit le bilan et son temps, chaque ligne ce qu'elle a rangé */
+      {
+        r = await dire('Range mon bureau');
+        await page.waitForFunction(() => { const c = [...document.querySelectorAll('#blueIle .blue-carte')].pop(); return !!c && !!c.querySelector('[data-ok]:not(:disabled)') && !!c.querySelector('.blue-carte-t'); }, null, { timeout: 8000, polling: 100 }).catch(() => {});
+        const clicG = sel => page.evaluate(s => { const c = [...document.querySelectorAll('#blueIle .blue-carte')].pop(), x = c && c.querySelector(s); if (x) x.click(); return !!x; }, sel);
+        const sousD = await page.evaluate(() => { const c = [...document.querySelectorAll('#blueIle .blue-carte')].pop(); return c ? [...c.querySelectorAll('[data-sous="0"] .blue-sous-c')].map(l => l.textContent.trim()) : []; });
+        await clicG('[data-deplier="0"]'); const iNotes = sousD.indexOf('notes.txt'); await clicG('input[data-s="0:' + iNotes + '"]');
+        const teteG = await tete(), typesG = await lignes(), partielG = await page.evaluate(() => { const c = [...document.querySelectorAll('#blueIle .blue-carte')].pop(), g = c && c.querySelector('input[data-i="0"]'); return !!g && g.indeterminate; });
+        await confirmer(); r = await lireFin(/pu l'être : .+\./);
+        const piedG = await page.evaluate(() => { const c = [...document.querySelectorAll('#blueIle .blue-carte')].pop(), m = c && c.querySelector('.blue-carte-m'); return { mot: m ? m.textContent : null, bilan: m ? m.dataset.d || null : null, temps: m ? m.dataset.t || null : null, lignes: c ? [...c.querySelectorAll('.blue-carte-l > .blue-coche')].map(l => (l.querySelector('b') || {}).textContent + ':' + (l.dataset.etat || '-') + ':' + ((l.querySelector('em') || {}).textContent || '')).join('|') : '' }; });
+        const resteG = la('notes.txt') && !la('Documents/notes.txt') && la('Documents/rapport.docx') && la('PDF/contrat.pdf');
+        const offertG = await cliquerAnnuler(), revenuG = racine.every(la) && !la('Documents');
+        chk(sousD.length === 2 && iNotes >= 0 && teteG.sous === '6 sur 7 fichiers, chacun dans le dossier de son type' && teteG.ok === 'Ranger 6 fichiers' && /^Documents \(1 sur 2\)/.test(typesG[0] || '') && partielG && resteG
+          && /C'est fait : 5 fichiers rangés dans « Documents », /.test(r) && piedG.mot === 'Rangé.' && piedG.bilan === '5 fichiers dans 5 dossiers' && /^\d+,\d s$/.test(piedG.temps || '') && /^Documents:fait:1 rangé\|/.test(piedG.lignes) && /Images:rate:1 rangé sur 2/.test(piedG.lignes)
+          && /^Annuler/.test(offertG || '') && revenuG && recus.length === avantR,
+          'la carte du rangement telle que dessinée : un type se déplie sur ses fichiers, un fichier décoché reste où il est (« 1 sur 2 », la case « en partie », « Ranger 6 fichiers ») ; à la fin, son pied dit le bilan et le temps, chaque ligne ce qu\'elle a rangé ; « Annuler » remet tout ; rien ne part', { sousD, teteG, typesG, partielG, r, piedG, resteG, offertG, revenuG, bureau: fs.readdirSync(bur) });
+      }
       /* un poste dont le dossier Bureau ne se trouve pas : app.getPath('desktop') y lève (la machine Windows de la CI, le
          13/11/2026 : la page ne recevait plus ses réglages, et Blue ne se montait plus dans le paquet). Blue répond quand
          même, et « Permettre » dit que le dossier est introuvable */
@@ -3559,6 +3592,7 @@ while True:
       const pagesR = http.createServer((rq, rs) => {
         if (rq.url.startsWith('/absente')) { rs.writeHead(404); return rs.end('non'); }
         if (rq.url.startsWith('/ailleurs')) { rs.writeHead(302, { Location: '/visites' }); return rs.end(); }
+        if (rq.url.startsWith('/lente')) { setTimeout(() => { rs.writeHead(200, { 'Content-Type': 'text/html; charset=utf-8' }); rs.end('<!doctype html><meta charset="utf-8"><title>Une page lente</title><p>Elle arrive.</p>'); }, 800); return; }
         const corps = rq.url.startsWith('/visites') ? '<!doctype html><meta charset="utf-8"><title>Les visites</title><p>Les visites guidées durent une heure.</p>'
           : '<!doctype html><meta charset="utf-8"><title>Le port de Lom&#233;</title><style>.SECRET_STYLE{}</style><script>var x = "SECRET_SCRIPT";</script><h1>Le port</h1><p>Le port est ouvert la nuit &amp; le jour, l&#x27;&eacute;t&#233; aussi&#99999999;.</p><ul><li>Accès par la route</li></ul>';
         rs.writeHead(200, { 'Content-Type': 'text/html; charset=utf-8' }); rs.end(corps);
@@ -3585,6 +3619,14 @@ while True:
         const tropR = await dire('Fais un rapport à partir de ces pages : ' + [1, 2, 3, 4, 5, 6].map(i => uR + '/p' + i).join(' '));
         chk(/Annuler/.test(annuleR || '') && partiR && /J'envoie le texte de cette page à l'IA pour le résumer \?/.test(carteRs) && envoisRs === 1 && /rendez-vous chez le dentiste/i.test(resumeR) && /cinq pages au plus : j'en ai compté 6/.test(tropR) && recus.length === avantRs + 1,
           '« Annuler » met le rapport à la corbeille ; « résume cette page : … » : une carte, puis la réponse dans la discussion ; six pages : il en demande cinq au plus, et rien ne part', { annuleR, partiR, carteRs: carteRs.slice(0, 120), resumeR: resumeR.slice(0, 120), envoisRs, tropR });
+        /* (l'idée 1 telle que dessinée, rattrapée le 01/12/2026) pendant qu'il lit les pages, une à une, la bande dit où il en
+           est : « Rapport 1/3 », « Rapport 2/3 » */
+        await page.fill('#blueQ', 'Fais un rapport à partir de ces pages : ' + uR + '/port ' + uR + '/lente ' + uR + '/lente2'); await page.press('#blueQ', 'Enter');
+        const vusB = await page.evaluate(() => new Promise(ok => { const vus = [], t0 = Date.now(), i = setInterval(() => { const m = /Rapport \d\/\d/.exec((document.querySelector('#blueIle .blue-direct') || {}).textContent || ''); if (m && vus[vus.length - 1] !== m[0]) vus.push(m[0]);
+          if (document.querySelector('#blueIle .blue-log > div:last-child .blue-carte [data-ok]:not(:disabled)') || Date.now() - t0 > 12000) { clearInterval(i); ok(vus); } }, 30); }));
+        await attendre(400); const apresB = await page.evaluate(() => { const c = document.querySelector('#blueIle .blue-compact'), d = document.querySelector('#blueIle .blue-direct'); return c && c.classList.contains('vivant') && d ? d.textContent.trim() : ''; });
+        await page.evaluate(() => { const n = [...document.querySelectorAll('#blueIle .blue-carte [data-non]')].pop(); if (n) n.click(); }); await attendre(500);
+        chk(vusB.includes('Rapport 1/3') && vusB.includes('Rapport 2/3') && !/Rapport \d/.test(apresB), 'pendant qu\'il lit les pages d\'un rapport, une à une, la bande dit où il en est (« Rapport 1/3 », « Rapport 2/3 »), puis plus rien quand sa carte est posée', { vusB, apresB });
       } catch (e) { chk(false, 'un rapport à partir de pages web : ' + String(e && e.message || e).slice(0, 300)); }
       pagesR.close();
     }
@@ -3671,6 +3713,18 @@ while True:
         && forgeV.every(x => x === 'refusé') && recus.length === avantV && claude.requetes.length === avantC,
         '« Ouvrir la vue » refait la vue avec l\'agenda d\'aujourd\'hui ; « enregistre la vue en PDF » : une carte, rien avant ; puis un PDF dans le premier dossier permis, que « Annuler » met à la corbeille ; en HTML, la page garde sa règle qui l\'empêche de rien envoyer ; le processus principal refuse une vue fermée ou un autre format ; rien ne part',
         { dansR: String(dansR || '').slice(0, 200), carteP, rienP, finP, nomP, debutP, annP, resteP, finH, html: html.slice(0, 160), forgeV });
+      /* (01/12/2026, la maquette validée de la vue) en tête de sa fenêtre : d'où elle vient, qu'elle ne peut rien envoyer, et
+         « Enregistrer en PDF », qui pose la même carte que la phrase ; la page enregistrée ne porte pas cette barre */
+      {
+        const barreV = vR.id ? await lireL(vR.id, '(() => { const b = document.querySelector(".blue-vue-barre"), a = b && b.querySelector(".blue-vue-pdf"); return { texte: b ? b.querySelector("span").textContent : null, pdf: a ? a.textContent : null, haut: b ? Math.round(b.getBoundingClientRect().top + window.scrollY) : null }; })()') : null;
+        const nCartes = await page.evaluate(() => document.querySelectorAll('#blueIle .blue-carte').length);
+        if (vR.id) await lireL(vR.id, '(() => { const a = document.querySelector(".blue-vue-pdf"); if (a) a.click(); return !!a; })()');
+        await page.waitForFunction(n => document.querySelectorAll('#blueIle .blue-carte').length > n && !!document.querySelector('#blueIle .blue-log > div:last-child .blue-carte [data-ok]:not(:disabled)'), nCartes, { timeout: 8000, polling: 100 }).catch(() => {});
+        const carteB = await page.evaluate(() => ([...document.querySelectorAll('#blueIle .blue-rep')].pop() || {}).textContent || ''), clicsB = await app.evaluate(() => global.blueEtat.vuePdf || 0);
+        await page.evaluate(() => { const n = [...document.querySelectorAll('#blueIle .blue-carte [data-non]')].pop(); if (n) n.click(); }); await attendre(500);
+        chk(!!barreV && barreV.texte === 'Construite sur cet ordinateur. Sans réseau : elle ne peut rien envoyer.' && barreV.pdf === 'Enregistrer en PDF' && barreV.haut === 0 && clicsB === 1 && /J'enregistre la vue « Agenda : [^»]+ » en PDF, dans Documents \?/.test(carteB) && !!html && !/blue-vue-barre/.test(html),
+          'la fenêtre d\'une vue dit en tête d\'où elle vient (« Construite sur cet ordinateur. »), qu\'elle ne peut rien envoyer, et offre « Enregistrer en PDF », qui pose dans Blue la même carte que la phrase ; la page enregistrée ne porte pas cette barre', { barreV, clicsB, carteB: carteB.slice(0, 160), barreDansHtml: /blue-vue-barre/.test(html) });
+      }
       /* toutes les fenêtres de vue, fermées par le processus principal (Playwright perd celles dont la page a tenté de partir) */
       await app.evaluate(({ BrowserWindow }) => BrowserWindow.getAllWindows().filter(w => /^Blue · /.test(w.getTitle())).forEach(w => w.close())).catch(() => {});
       await attendre(800);
@@ -3737,7 +3791,7 @@ while True:
       r = await dire('Dis-moi ma journée chaque matin à ' + hJ + 'h45'); const rateI = await confirmer(), resteI = fs.readFileSync(path.join(donnees, 'blue.json'), 'utf8');
       reglage();
       const garde = Object.keys(BASE).every(k => JSON.stringify(apresRe[k]) === JSON.stringify(BASE[k]));
-      chk(lRe.length === 5 && lRe.every(l => l.g.length === 1 && l.g[0][0] === 'Changer') && lRe.some(l => /^• Ma journée, dite d'elle-même : seulement quand vous me la demandez/.test(l.t))
+      chk(lRe.length === 6 && lRe.every(l => l.g.length === 1 && l.g[0][0] === 'Changer') && lRe.some(l => /^• Vos discussions restent sur cet ordinateur : 30 jours/.test(l.t)) && lRe.some(l => /^• Ma journée, dite d'elle-même : seulement quand vous me la demandez/.test(l.t))
         && /Je change ce réglage \?/.test(carteJ) && new RegExp('chaque jour à ' + hJ + 'h30').test(carteJ) && /avant : seulement quand vous me la demandez/.test(carteJ) && carteMJ === 'Changé.' && /^C'est fait : ma journée, dite d'elle-même, chaque jour à /.test(faitJ) && apresJ.journee === hJ + ':30'
         && apresP.prevenir === 15 && /^C'est déjà réglé : vous prévenir avant un rendez-vous, 15 minutes avant\./.test(deja)
         && apresRe.reunions === 'agenda' && apresRe.journee === hJ + ':30' && apresRe.prevenir === 15 && garde
@@ -3747,6 +3801,21 @@ while True:
         && recus.length === avantR,
         'ses réglages depuis Blue : « mes réglages » un par ligne, « Changer » au bout ; « ma journée chaque matin à … », « préviens-moi 15 minutes avant mes rendez-vous », « ouvre mes réunions dans l\'agenda », « lance-toi au démarrage » : une carte, puis blue.json (le reste gardé) ; déjà réglé, il le dit ; « Annuler » remet l\'ancien ; « le mode réunion tout seul » a sa carte ; « préviens-moi 10 minutes avant ma réunion de 15h » reste un rappel, dix minutes avant ; illisibles, ils ne sont pas écrasés ; rien ne part',
         { lRe: lRe.length, faitJ: faitJ.slice(0, 80), carteMJ, journee: apresJ.journee, prevenir: apresP.prevenir, deja: deja.slice(0, 90), reunions: apresRe.reunions, garde, demarrage: [apresD.demarrage, demarre, apresA.demarrage, plusDemarre, apresA.reunions], annule, carteMode: carteMode.slice(0, 200), unRappel: unRappel.slice(0, 120), rateI: rateI.slice(0, 160), resteI, envois: recus.length - avantR });
+      /* (l'idée 15 telle qu'écrite, rattrapée le 01/12/2026 : « un réglage dit combien de temps les garder ») la durée de
+         garde des discussions : une carte, blue.json, et Blue suit sans redémarrer ; « Annuler » remet l'ancienne */
+      {
+        const gardeDe = () => page.evaluate(() => window.blue.garder ? window.blue.garder() : 'absent');
+        const g0 = await gardeDe();
+        r = await dire('Garde mes discussions 90 jours'); const carteG = r, faitG = await confirmer(), apresG = lu().discussions, g1 = await gardeDe();
+        const annuleG = await cliquerAnnuler(), apresGA = lu().discussions, g2 = await gardeDe();
+        r = await dire('Conserve mes discussions pendant un an'); await confirmer(); const apresAn = lu().discussions, g3 = await gardeDe();
+        const dejaG = await dire('Garde mes discussions 365 jours'), tropG = await dire('Garde mes discussions 2 ans');
+        r = await dire('Mes réglages'); const ditG = (await lignesRep()).filter(l => /discussions/.test(l.t)).map(l => l.t).join(' ');
+        reglage(); await page.evaluate(() => window.blue.garder && window.blue.garder(30));
+        chk(g0 === 30 && /Je change ce réglage \?/.test(carteG) && /Vos discussions restent sur cet ordinateur : 90 jours/.test(carteG) && /avant : 30 jours/.test(carteG) && /^C'est fait : vos discussions restent sur cet ordinateur, 90 jours\./.test(faitG) && apresG === 90 && g1 === 90
+          && /Annuler/.test(annuleG || '') && apresGA === 30 && g2 === 30 && apresAn === 365 && g3 === 365 && /^C'est déjà réglé : vos discussions restent sur cet ordinateur, 365 jours\./.test(dejaG) && /^Combien de temps \?/.test(tropG) && /365 jours/.test(ditG) && recus.length === avantR,
+          'combien de temps les discussions restent sur l\'ordinateur se règle depuis Blue (« garde mes discussions 90 jours », « … pendant un an ») : une carte, puis blue.json, et Blue suit sans redémarrer ; « Annuler » remet l\'ancienne durée ; au-delà d\'un an, il redemande ; « mes réglages » la dit ; rien ne part', { g0, carteG: carteG.slice(0, 200), faitG: faitG.slice(0, 100), apresG, g1, annuleG, apresGA, g2, apresAn, g3, dejaG: dejaG.slice(0, 100), tropG: tropG.slice(0, 80), ditG, envois: recus.length - avantR });
+      }
     }
 
     console.log('═══ OUVRIR');

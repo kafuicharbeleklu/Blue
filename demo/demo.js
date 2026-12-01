@@ -160,6 +160,8 @@
   function carte(ctx, items, lieu) {
     return ctx.carte({
       texte: 'Je déplace ' + (items.length > 1 ? 'ces ' + items.length + ' matériels' : 'ce matériel') + ' vers « ' + lieu + ' » ? Rien ne change avant « Confirmer ».',
+      /* la carte en trois temps : son titre, son compte (il suit ce qu'on coche), et « Annulable pendant 30 s » */
+      titre: 'Déplacer du matériel', sous: n => n + (n > 1 ? ' matériels' : ' matériel') + ', vers ' + lieu, annulable: true,
       items: items.map(x => ({ id: x.id, titre: x.id, detail: x.nom, note: x.lieu === lieu ? 'déjà là' : x.lieu, desactive: x.lieu === lieu })),
       appliquer: async (ids, c2) => {
         c2.agir('déplace du matériel…');

@@ -879,18 +879,28 @@
     return ctx.carte({
       texte: 'Je range ' + (total > 1 ? 'ces ' + total + ' fichiers' : 'ce fichier') + ' de ' + nomR + ' par type, chacun dans son dossier ? Rien n\'est écrasé.' + (restes ? ' ' + (restes > 1 ? restes + ' autres restent' : 'Un autre reste') + ' en place (raccourcis, programmes, types que je ne classe pas).' : ''),
       resume: nomR + ' rangé par type',
+      /* la carte en trois temps (la maquette validée le 19/11, rattrapée le 01/12/2026) : son titre et son compte, un type
+         par ligne avec son nombre, qui se déplie sur ses fichiers (on peut en décocher un : il reste où il est), le bouton
+         qui compte, « Annulable pendant 30 s » ; pendant le rangement, l'avancée fichier par fichier ; à la fin, le bilan */
+      titre: 'Ranger ' + nomR, sous: (n, m) => (n < m ? n + ' sur ' + pluriel(m, 'fichier', 'fichiers') : pluriel(m, 'fichier', 'fichiers')) + ', chacun dans le dossier de son type',
+      ok: n => 'Ranger ' + pluriel(n, 'fichier', 'fichiers'), annulable: true, enCours: 'Rangement…', fait: 'Rangé.', rate: 'Non rangé.',
       /* toujours dans le même ordre : Documents, PDF, Tableurs, Présentations, Images, Vidéos, Audio, Archives */
-      items: TYPES_RANGES.filter(x => groupes.has(x[0])).map(x => [x[0], groupes.get(x[0])]).map(([nom, fs]) => ({ id: nom, titre: nom + ' (' + fs.length + ')', detail: fs.slice(0, 4).map(f => f.nom).join(', ') + (fs.length > 4 ? ', et ' + (fs.length - 4) + ' de plus' : ''), coche: true })),
+      items: TYPES_RANGES.filter(x => groupes.has(x[0])).map(x => [x[0], groupes.get(x[0])]).map(([nom, fs]) => ({ id: nom, titre: nom, detail: fs.slice(0, 4).map(f => f.nom).join(', ') + (fs.length > 4 ? ', et ' + (fs.length - 4) + ' de plus' : ''), coche: true, sous: fs.map(f => ({ id: f.nom, titre: f.nom })) })),
       appliquer: async (ids, c2) => {
         c2.agir('range les fichiers…');
         let avant = []; try { avant = await B.fichiers.dossiers(); } catch (e) { }
         const faits = [], crees = [], dans = []; let rates = 0, err = null;
-        for (const nom of ids) {
+        /* ce qui est coché : tout le type, ou seulement ses fichiers restés cochés */
+        const lots = ids.map(nom => { const ch = c2.choisis(nom); return [nom, (groupes.get(nom) || []).filter(f => !ch || ch.includes(f.nom))]; }), aFaire = lots.reduce((n, x) => n + x[1].length, 0); let vus = 0;
+        for (const [nom, fichiers] of lots) {
           const neuf = !avant.some(d => d.r === ri && d.p === nom); let n = 0;
-          for (const f of groupes.get(nom) || []) { try { const g = await B.fichiers.deplacer(f.id, { r: ri, p: nom }, true); faits.push({ id: g.id, vers: { r: ri, p: '' } }); n++; } catch (e) { err = e; rates++; } }
+          c2.ligne(nom, 'cours');
+          for (const f of fichiers) { try { const g = await B.fichiers.deplacer(f.id, { r: ri, p: nom }, true); faits.push({ id: g.id, vers: { r: ri, p: '' } }); n++; } catch (e) { err = e; rates++; } c2.avance(++vus, aFaire); }
+          c2.ligne(nom, n === fichiers.length ? 'fait' : 'rate', n ? pluriel(n, 'rangé', 'rangés') + (n < fichiers.length ? ' sur ' + fichiers.length : '') : 'resté en place');
           if (n) { dans.push('« ' + nom + ' »'); if (neuf) crees.push({ r: ri, p: nom }); }
         }
         if (!faits.length) return echec(c2, err || 'rien', true);
+        c2.bilan(pluriel(faits.length, 'fichier', 'fichiers') + ' dans ' + pluriel(dans.length, 'dossier', 'dossiers'));
         c2.annulable({ type: 'ranger', items: faits, dossiers: crees, dit: pluriel(faits.length, 'fichier est revenu à sa place', 'fichiers sont revenus à leur place') }, nomR + ' rangé par type : ' + pluriel(faits.length, 'fichier', 'fichiers'));
         ecrit(c2, 'C\'est fait : ' + pluriel(faits.length, 'fichier rangé', 'fichiers rangés') + ' dans ' + et(dans) + '.' + (rates ? ' ' + (rates > 1 ? rates + ' n\'ont pas pu l\'être' : 'Un n\'a pas pu l\'être') + ' : ' + propre(err) + '.' : ''));
       }
@@ -1045,7 +1055,8 @@
       if (urls.length > 5) return ctx.repondre('Donnez-moi cinq pages au plus : j\'en ai compté ' + urls.length + '.', { prive: true, ton: 'neutre' });
       if (!(await ctx.ia())) return ctx.repondre('Pour en faire ' + (rapport ? 'un rapport' : 'un résumé') + ', il me faudrait une IA (une clé, ou une IA du poste dans blue.json). Je peux ouvrir ces pages : dites « va sur » et l\'adresse.', { prive: true, ton: 'neutre' });
       ctx.agir(urls.length > 1 ? 'lit les pages…' : 'lit la page…');
-      let lues; try { lues = await B.pages.lire(urls); } catch (e) { return echec(ctx, e); }
+      /* (l'idée 1 telle que dessinée, rattrapée le 01/12/2026) les pages se lisent une à une : la bande dit « Rapport 2/3 » */
+      let lues = []; try { for (let i = 0; i < urls.length; i++) { lues = lues.concat(await B.pages.lire([urls[i]])); ctx.avance(i + 1, urls.length, 'Rapport'); } } catch (e) { return echec(ctx, e); }
       ctx.agir('');
       const ok = lues.filter(p => !p.erreur && String(p.texte || '').trim()), rates = lues.filter(p => !ok.includes(p));
       const rateDit = rates.map(p => p.url.replace(/^https?:\/\//, '').slice(0, 60) + (p.erreur ? ' (' + p.erreur + ')' : ' (rien à lire)'));
@@ -1646,17 +1657,19 @@
      15 minutes avant mes rendez-vous », « ouvre mes réunions dans l'agenda », « passe en mode réunion tout seul »,
      « lance-toi au démarrage » (et leurs contraires) : une carte, puis le processus principal écrit blue.json (une liste
      fermée, chaque valeur validée là-bas) ; « Annuler » remet l'ancienne. Rien ne part. */
-  const REGLAGE_NOMS = { journee: 'Ma journée, dite d\'elle-même', prevenir: 'Vous prévenir avant un rendez-vous', reunions: 'Une réunion à préparer s\'ouvre', modeReunion: 'Le mode réunion', demarrage: 'Me lancer à l\'ouverture de la session' };
+  const REGLAGE_NOMS = { journee: 'Ma journée, dite d\'elle-même', prevenir: 'Vous prévenir avant un rendez-vous', reunions: 'Une réunion à préparer s\'ouvre', modeReunion: 'Le mode réunion', discussions: 'Vos discussions restent sur cet ordinateur', demarrage: 'Me lancer à l\'ouverture de la session' };
   const reglageDit = (cle, v) => cle === 'journee' ? (v ? 'chaque jour à ' + v.replace(':', 'h') : 'seulement quand vous me la demandez')
     : cle === 'prevenir' ? (v ? nb(v, 'minute avant', 'minutes avant') : 'jamais')
     : cle === 'reunions' ? (v === 'agenda' ? 'dans votre application d\'agenda' : 'dans Teams (en ligne ou avec des invités)')
     : cle === 'modeReunion' ? (v ? 'de lui-même, au début de chaque rendez-vous' : 'quand vous me le dites')
+    : cle === 'discussions' ? nb(v, 'jour', 'jours')
     : v ? 'oui' : 'non';
   /* « Changer » : une phrase à compléter (une heure, des minutes), ou le contraire du réglage, demandé tel quel (sa carte suit) */
   const reglageGeste = (cle, v) => cle === 'journee' ? ['Changer', null, null, null, v ? 'Ne me dis plus ma journée' : 'Dis-moi ma journée chaque matin à ']
     : cle === 'prevenir' ? ['Changer', null, null, null, 'Préviens-moi 15 minutes avant mes rendez-vous']
     : cle === 'reunions' ? ['Changer', null, null, v === 'agenda' ? 'Ouvre mes réunions dans Teams' : 'Ouvre mes réunions dans l\'agenda']
     : cle === 'modeReunion' ? ['Changer', null, null, v ? 'Ne passe plus en mode réunion tout seul' : 'Passe en mode réunion tout seul']
+    : cle === 'discussions' ? ['Changer', null, null, null, 'Garde mes discussions 90 jours']
     : ['Changer', null, null, v ? 'Ne te lance plus au démarrage' : 'Lance-toi au démarrage'];
   const DOSSIER_PERMIS = /^ (?:(?:ajoute|ajouter) (?:un |une )?(?:autre |nouveau )?dossier (?:a tes |aux |dans tes |dans les )?(?:dossiers )?permis|(?:permets|permettre|autorise|autoriser)(?: moi)? (?:l acces a )?(?:un |une )?(?:autre |nouveau )?dossier|donne toi acces a (?:un |une )?(?:autre )?dossier|choisis (?:un )?dossier (?:a lire|permis))/;
   const MES_DOSSIERS = /^ (?:(?:quels sont |montre moi |liste )?(?:mes|tes|les) dossiers permis|quels dossiers (?:peux tu|tu peux) (?:lire|voir|ranger))/;
@@ -1668,6 +1681,8 @@
   const PREVENIR_REGLE = new RegExp('^ (?:previens|avertis|alerte) moi (.+?) avant ' + RDV + ' ');
   const PREVENIR_PLUS = new RegExp('^ (?:ne (?:me )?(?:previens|avertis|alerte) plus avant ' + RDV + '|ne me previens plus de ' + RDV + ') ');
   const REUNIONS_REGLE = /^ (?:ouvre|prepare|mets|met|planifie) (?:mes|les) reunions (?:dans|avec|sur) (l agenda|mon agenda|le calendrier|mon calendrier|l application d agenda|teams|microsoft teams)\b|^ (?:n utilise pas|n utilise plus|sans) teams pour (?:mes|les) reunions\b/;
+  /* (l'idée 15, rattrapée le 01/12/2026) « garde mes discussions 90 jours », « … pendant 2 semaines », « … un an » */
+  const GARDER_REGLE = /^ (?:garde|conserve|retiens) (?:mes|les|nos|tes) (?:discussions|conversations|echanges) (?:pendant |durant |pour )?(.+?) $/;
   const MODE_AUTO = /^ (?:passe|mets toi|met toi) (?:tout seul |automatiquement |de toi meme )?en mode reunion (?:tout seul|automatiquement|de toi meme|a chaque (?:reunion|rendez vous))\b|^ (?:ne passe plus|ne te mets plus|ne te met plus|arrete de passer|ne passe pas) (?:tout seul |automatiquement |de toi meme )?en mode reunion\b/;
   const DEMARRAGE_REGLE = /^ (?:(?:ne )?(?:te )?lance(?: toi)?(?: plus| pas)?|demarre(?: toi)?|ouvre toi) (?:au|a l|avec le|des le) (?:demarrage|ouverture de (?:la )?session|allumage)\b|^ ne te lance (?:plus|pas) (?:au|a l) (?:demarrage|ouverture de (?:la )?session)\b|^ (?:ne )?(?:me )?lance (?:blue|toi) (?:plus |pas )?(?:au|a l) demarrage\b/;
   const minutesDites = x => { const P = ' ' + x + ' ', m = / (\d{1,3}) ?(?:min|mn|minute|minutes)? /.exec(P);
@@ -1684,6 +1699,7 @@
       resume: 'réglage changé : ' + REGLAGE_NOMS[cle].toLowerCase(),
       appliquer: async (ids, c2) => {
         let n; try { n = await B.reglages.changer(cle, v); } catch (e) { return echec(c2, e, true); }
+        if (cle === 'discussions') blue.garder(n[cle]);
         c2.annulable({ cle: cle, avant: avant }, 'réglage « ' + REGLAGE_NOMS[cle].toLowerCase() + ' »');
         c2.repondre('C\'est fait : ' + REGLAGE_NOMS[cle].toLowerCase() + ', ' + reglageDit(cle, n[cle]) + '.' + (cle === 'journee' && n[cle] ? ' Je vous la dirai à cette heure-là, ou dans les quatre heures qui suivent si l\'ordinateur était éteint.' : ''), { prive: true, ton: 'fait' });
       }
@@ -1692,12 +1708,12 @@
   const reglagesOutil = {
     nom: 'reglages',
     /* sans exemple : les six de « que sais-tu faire ? » restent aux tâches de la journée */
-    aide: { titre: 'changer mes réglages sur cet ordinateur (« mes réglages » : ma journée chaque matin, vous prévenir avant un rendez-vous, Teams ou l\'agenda, le mode réunion, le lancement)' },
+    aide: { titre: 'changer mes réglages sur cet ordinateur (« mes réglages » : ma journée chaque matin, vous prévenir avant un rendez-vous, Teams ou l\'agenda, le mode réunion, combien de temps vos discussions restent, le lancement)' },
     async defaire(d, ctx) {
       /* un dossier permis ajouté : il est retiré */
       if (d && d.chemin) { try { const r = await B.racines.retirer(d.chemin); cfg.racines = r.racines; ctx.repondre('Annulé : « ' + d.nom + ' » n\'est plus un dossier permis.', { prive: true, ton: 'fait' }); } catch (e) { echec(ctx, e); } return true; }
       if (!d || !d.cle) return false;
-      try { const n = await B.reglages.changer(d.cle, d.avant); ctx.repondre('Annulé : ' + REGLAGE_NOMS[d.cle].toLowerCase() + ', ' + reglageDit(d.cle, n[d.cle]) + ', comme avant.', { prive: true, ton: 'fait' }); }
+      try { const n = await B.reglages.changer(d.cle, d.avant); if (d.cle === 'discussions') blue.garder(n[d.cle]); ctx.repondre('Annulé : ' + REGLAGE_NOMS[d.cle].toLowerCase() + ', ' + reglageDit(d.cle, n[d.cle]) + ', comme avant.', { prive: true, ton: 'fait' }); }
       catch (e) { echec(ctx, e); }
       return true;
     },
@@ -1725,6 +1741,12 @@
       const ru = REUNIONS_REGLE.exec(P);
       if (ru) return changerReglage(ctx, 'reunions', ru[1] && / teams /.test(' ' + ru[1] + ' ') ? 'teams' : 'agenda');
       if (MODE_AUTO.test(P)) return changerReglage(ctx, 'modeReunion', !/^ (?:ne |arrete )/.test(P));
+      const gd = GARDER_REGLE.exec(P);
+      if (gd) {
+        const m = /^(\d{1,3}|un|une|deux|trois|six) ?(jours?|semaines?|mois|ans?|annees?)$/.exec(gd[1]), n = m ? ({ un: 1, une: 1, deux: 2, trois: 3, six: 6 }[m[1]] || +m[1]) * (/^jour/.test(m[2]) ? 1 : /^semaine/.test(m[2]) ? 7 : m[2] === 'mois' ? 30 : 365) : 0;
+        if (!n || n > 365) { ctx.prive(); return ctx.repondre('Combien de temps ? Dites par exemple « garde mes discussions 90 jours » (de 1 à 365 jours).', { prive: true }); }
+        return changerReglage(ctx, 'discussions', n);
+      }
       /* ses dossiers permis : en ajouter un (la personne le choisit dans la fenêtre du système), les dire, en retirer un */
       if (DOSSIER_PERMIS.test(P)) {
         ctx.prive();
@@ -3195,7 +3217,7 @@
   let nIA = 0;
   /* le prochain rendez-vous d'aujourd'hui qui n'a pas commencé, pour la petite île fermée (relu toutes les trente
      secondes au plus, et seulement quand le cœur le demande : la personne a choisi de le voir) */
-  let REPOS_RDV = '', REPOS_LU = 0;
+  let REPOS_RDV = '', REPOS_LU = 0, RDV_PROCHE = null;
   const lireRdv = async () => {
     REPOS_LU = Date.now(); let ag = null; try { ag = await B.agenda.lire(Date.now(), minuit(1)); } catch (e) { }
     const o = ag && (ag.evenements || []).filter(x => !x.journee && x.debut > Date.now()).sort((a, b) => a.debut - b.debut)[0];
@@ -3222,7 +3244,7 @@
     /* l'encoche d'un écran de Mac (« encoche » dans blue.json) : l'île en noir pur l'épouse */
     encoche: cfg.encoche || null,
     /* les discussions se gardent d'un jour à l'autre (30/11/2026, l'idée 15), trente jours, dans les données de la page, sur le poste */
-    historique: { jours: 30 },
+    historique: { jours: cfg.discussions || 30 },
     application: 'l\'ordinateur de la personne : ses applications, ses sites, ses fichiers (dans ' + cfg.racines.map(r => r.nom).join(', ') + ') et ses rappels',
     destinations: DEST.map(d => ({ libelle: d.libelle, url: d.cible, description: d.description || 'J\'ouvre ' + d.libelle + '.', mots: d.mots || plat(d.libelle).trim() })),
     /* pas de pastilles de raccourcis sous l'accueil (le propriétaire, 27/11/2026 : « les boutons Inventaire et Aide sont inutiles pour moi ») */
@@ -3335,6 +3357,8 @@
      épinglée ; elle ne se replie jamais d'elle-même (le propriétaire, 27/11/2026) */
   B.sur('replier', () => { if (!blue.etats.pinned && blue.ile.mode === 'expanded') blue.fermer(); });
   B.sur('nouvelle', () => blue.nouvelle());
+  /* « Enregistrer en PDF », cliqué dans la fenêtre d'une vue : sa carte, comme la phrase */
+  B.sur('vue', d => { if (d && d.type === 'pdf') blue.demander('Enregistre la vue en PDF'); });
   /* ---- ce que les rappels et l'agenda viennent dire ----
      Un signal (D7) : son carillon si la personne a activé les sons, il attend qu'elle ait fini de taper, et le texte,
      à elle, reste sur le poste (il ne part pas vers l'IA avec les échanges). Pendant une concentration ou un
@@ -3384,6 +3408,9 @@
     /* une routine : ses actions, chacune d'un clic (elle passe par son outil et sa carte) */
     /* « Faire » au bout de chaque étape (sa demande, par son outil et sa carte), et « Tout faire » sous une seule carte */
     if (Array.isArray(r.routine) && r.routine.length) return annoncer(r.annonce, { texte: enLignes('C\'est l\'heure de votre routine' + (r.retard ? ' (elle a sonné pendant mon absence)' : ''), r.routine), gestes: (r.routine.length > 1 ? [['Tout faire', null, null, 'Fais ces étapes : ' + r.routine.join(' ; ')]] : []).concat(gestesEnLignes(r.routine, x => [[r.routine.length > 1 ? 'Faire' : majuscule(x).slice(0, 48), null, null, x]])) });
+    /* (l'idée 6, rattrapée le 01/12/2026) après l'alerte, la bande garde le compte à rebours jusqu'au rendez-vous ; son
+       titre ne se lit qu'à l'aperçu */
+    if (r.type === 'agenda' && r.debut > Date.now()) { RDV_PROCHE = { fin: r.debut, titre: r.titre || '' }; majDirects(); }
     if (r.type === 'agenda') return annoncer(r.annonce, { texte: r.texte, gestes: r.rejoindre ? [['Rejoindre', 'reunion:' + JSON.stringify({ t: r.rejoindre.titre, d: r.rejoindre.debut })]] : null });
     if (r.type === 'absence') return annoncer(r.annonce, { texte: enLignes('Pendant votre absence', r.rappels.map(x => x.texte + ', ' + manque(x.quand))), gestes: reporter(r.rappels.map(x => x.texte)) });
     annoncer(r.annonce, { texte: 'Rappel : ' + r.texte + (r.retard ? ' (c\'était pendant mon absence)' : '') + '.', gestes: (r.relance && r.relance.a ? [['Préparer la relance', null, null, demandeRelance(r.relance)]] : []).concat(reporter([r.texte])) });
@@ -3445,8 +3472,12 @@
       poserDirect('rappel', p ? { texte: 'Rappel', icone: 'cloche', fin: p.quand, detail: p.texte } : null);
     }
     poserDirect('reunion', REUNION && REUNION.fin ? { texte: 'Réunion', icone: 'point', fin: REUNION.fin, detail: REUNION.titre || '', discret: true } : null);
+    if (RDV_PROCHE && RDV_PROCHE.fin <= Date.now()) RDV_PROCHE = null;
+    poserDirect('rdv', RDV_PROCHE ? { texte: 'Rendez-vous', icone: 'point', fin: RDV_PROCHE.fin, detail: RDV_PROCHE.titre } : null);
   }
   setInterval(majDirects, 30000); majDirects();
   window.blueBureau.directs = majDirects;
+  /* (pour les vérifications) oublier le rendez-vous que la bande annonce */
+  window.blueBureau.sansRdv = () => { RDV_PROCHE = null; return majDirects(); };
   window.blueBureau.rdv = async () => { await lireRdv(); return REPOS_RDV; };
 })();

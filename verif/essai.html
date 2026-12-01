@@ -48,6 +48,7 @@
     delaiOutil: 2500,
     delaiIA: 1500,
     secrets: '.coffre',
+    vuePdf: v => { window.__pdf = (window.__pdf || []).concat(v && v.titre); },
     ia: Blue.relais('/__blue/ia', '/__blue/etat', 'Essai'),
     peut: d => d !== 'fiche',
     destinations: [
@@ -73,6 +74,25 @@
       { nom: 'défait lentement', essayer(t, ctx) { if (!/ ecri pour defaire lentement /.test(ctx.plat)) return false; ctx.prive(); return ctx.carte({ texte: 'J\'écris ? Le défaire prendra 4 s.', items: [{ id: 'x', titre: 'Une écriture', detail: 'défaite en quatre secondes' }], appliquer: (ids, c2) => { c2.annulable({ n: 1 }, 'une écriture'); c2.repondre('Écrit.', { prive: true, ton: 'fait' }); } }); }, defaire: (d, ctx) => new Promise(ok => setTimeout(() => { window.__defaitLent = (window.__defaitLent || 0) + 1; ctx.repondre('Défait lentement.', { prive: true, ton: 'fait' }); ok(true); }, 4000)) },
       { nom: 'réservé', droit: 'fiche', essayer(t, ctx) { window.__essayes = (window.__essayes || []).concat(t); if (!/ range la fiche /.test(ctx.plat)) return false; ctx.prive(); return ctx.repondre('Rangée sans le droit.', { prive: true }); }, modele: { description: 'ranger une fiche', parametres: {}, droit: 'lecture', executer: executee('réservé') } },
       { nom: 'classer', essayer: () => false, modele: { description: 'classer les fiches', parametres: {}, droit: 'fiche', executer: executee('classer') } },
+      /* (01/12/2026) la carte telle que la maquette validée la dessinait : un en-tête, des lignes qui se déplient et se
+         comptent, un bouton qui compte, « Annulable », l'avancée en direct (une halte, `__halte`, laisse la lire), le bilan */
+      { nom: 'ranger le lot', defaire(d, ctx) { window.__defait = d; ctx.repondre('Annulé.', { prive: true }); return true; }, essayer(t, ctx) { if (!/ range le lot /.test(ctx.plat)) return false; ctx.prive();
+        return ctx.carte({ titre: 'Ranger le lot', sous: (n, m) => n + ' fichier' + (n > 1 ? 's' : '') + ' sur ' + m + ', dans 2 dossiers', texte: 'Je range le lot ?', ok: n => 'Ranger ' + n + ' fichier' + (n > 1 ? 's' : ''), annulable: true, enCours: 'Rangement…', fait: 'Rangé.', rate: 'Non rangé.',
+          items: [{ id: 'Documents', titre: 'Documents', detail: 'a.docx, b.md, c.txt', coche: true, sous: [{ id: 'a.docx', titre: 'a.docx' }, { id: 'b.md', titre: 'b.md' }, { id: 'c.txt', titre: 'c.txt' }] }, { id: 'Images', titre: 'Images', coche: true, sous: [{ id: 'x.png', titre: 'x.png' }, { id: 'y.jpg', titre: 'y.jpg', note: 'reste ici', coche: false }] }, { id: 'Seul', titre: 'Un fichier seul', compte: 1, coche: true }],
+          appliquer: async (ids, c2) => { const d = c2.choisis('Documents') || [], i = c2.choisis('Images') || [], total = d.length + i.length + (ids.includes('Seul') ? 1 : 0); window.__lot = { ids: ids, documents: d, images: i, seul: c2.choisis('Seul') }; let n = 0;
+            for (const id of ids) { c2.ligne(id, 'cours'); const k = id === 'Documents' ? d.length : id === 'Images' ? i.length : 1; for (let j = 0; j < k; j++) { await new Promise(ok => setTimeout(ok, 40)); c2.avance(++n, total); if (n === 2 && window.__halte) await new Promise(ok => { window.__suite = ok; }); } c2.ligne(id, 'fait', k + ' rangé' + (k > 1 ? 's' : '')); }
+            c2.bilan(total + ' fichiers dans 2 dossiers'); c2.annulable({ lot: total }, 'lot rangé'); c2.repondre('C\'est rangé.', { prive: true, ton: 'fait' }); } }); } },
+      /* une écriture qui dit son échec : la raison et « Réessayer » se posent dans le prolongement de sa carte */
+      { nom: 'rate', essayer(t, ctx) { if (!/ ecri et rate /.test(ctx.plat)) return false; ctx.prive(); window.__rates = (window.__rates || 0) + 1;
+        return ctx.carte({ texte: 'J\'écris ?', items: [{ id: 'x', titre: 'Une ligne', coche: true }], appliquer: (ids, c2) => c2.repondre('Ce n\'a pas été fait : « ventes.xlsx » est ouvert dans une autre application ; fermez-la, puis réessayez.', { prive: true, ton: 'echec', reessayer: true }) }); } },
+      /* un travail sans carte qui dit où il en est : la bande le dit (« Rapport 2/3 ») */
+      { nom: 'lire les pages', async essayer(t, ctx) { if (!/ lis? les? trois? pages? /.test(ctx.plat)) return false; ctx.prive();
+        for (let i = 1; i <= 3; i++) { ctx.avance(i, 3, 'Rapport'); if (i === 2) await new Promise(ok => { window.__suitePages = ok; }); } return ctx.repondre('Les trois pages sont lues.', { prive: true }); } },
+      /* une vue de l'hôte, et une réponse dont le tableau est large */
+      { nom: 'vue du lot', essayer(t, ctx) { if (!/ vue du lot /.test(ctx.plat)) return false; ctx.prive(); const g = ctx.vue({ titre: 'Le lot', html: '<h2>Le lot</h2><table><tr><th>Fichier</th></tr><tr><td>a.docx</td></tr></table>' }); return ctx.repondre('Voici la vue du lot.', { prive: true, gestes: g ? [g] : [] }); } },
+      { nom: 'grand tableau', essayer(t, ctx) { if (!/ grand tableau /.test(ctx.plat)) return false; ctx.prive(); return ctx.repondre('Voici le lot, dossier par dossier.\n\n| Dossier | Fichiers | Taille | Modifié | Par | État |\n|---|---|---|---|---|---|\n| Documents | trois | petite | hier | Awa | rangé |\n| Images | deux | grande | lundi | Paul | à ranger |', { prive: true }); } },
+      /* une étape de plan qui écrit par sa carte (un plan ne compte faite qu'une étape qui écrit) */
+      { nom: 'cocher', aide: false, essayer: () => false, modele: { description: 'cocher une note', parametres: {}, executer: (a, ctx) => { ctx.prive(); return ctx.carte({ texte: 'Je coche ?', items: [{ id: 'n', titre: 'La note' }], appliquer: (ids, c2) => { window.__coches = (window.__coches || 0) + 1; c2.repondre('C\'est fait : la note est cochée.', { prive: true, ton: 'fait' }); } }); } } },
       { nom: 'noter', essayer: () => false, modele: { description: 'noter une phrase', parametres: { phrase: { type: 'texte' } }, executer: executee('noter') } }
     ]
   });
