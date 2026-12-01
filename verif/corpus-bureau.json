@@ -972,6 +972,11 @@
       "local"
     ],
     [
+      "poste",
+      "tu sais créer les artefacts?",
+      "aide"
+    ],
+    [
       "plans",
       "Range mon bureau puis fais le point de ma semaine",
       "outil:enchainer"
@@ -1077,6 +1082,26 @@
       "outil:navigateur"
     ],
     [
+      "navigateur",
+      "ouvre la chaine youtube de Cuisine Facile dans youtube sur mon navigateur chrome",
+      "outil:navigateur"
+    ],
+    [
+      "navigateur",
+      "va sur la chaîne de Cuisine Facile sur YouTube",
+      "outil:navigateur"
+    ],
+    [
+      "navigateur",
+      "montre moi la chaine youtube de Cuisine Facile",
+      "outil:navigateur"
+    ],
+    [
+      "navigateur",
+      "ouvre la vidéo recette du flan sur youtube",
+      "outil:navigateur"
+    ],
+    [
       "fichiers",
       "quels sont les dossiers que j'au sur mon bureau?",
       "outil:contenu"
@@ -1099,6 +1124,31 @@
     [
       "fichiers",
       "où est le dossier Archives ?",
+      "outil:trouver"
+    ],
+    [
+      "fichiers",
+      "je cherche le dossier S1",
+      "outil:trouver"
+    ],
+    [
+      "fichiers",
+      "Je cherche le dossier S1 sur mon bureau",
+      "outil:trouver"
+    ],
+    [
+      "fichiers",
+      "je ne trouve pas mon fichier budget",
+      "outil:trouver"
+    ],
+    [
+      "fichiers",
+      "j'essaie de trouver le dossier Factures",
+      "outil:trouver"
+    ],
+    [
+      "fichiers",
+      "aide moi a trouver le dossier S1",
       "outil:trouver"
     ],
     [

@@ -1807,25 +1807,34 @@
   const NAV_ALLER = /^\s*(?:va|vas|aller|allez|ouvre|ouvrir|navigue|affiche)\s+(?:sur|vers|à|a)?\s*(?:le\s+site\s+(?:de\s+|d['’])?|la\s+page\s+)?((?:https?:\/\/)?[\w-]+(?:\.[\w-]+)+(?::\d{2,5})?(?:\/\S*)?)(?:\s+(?:dans|sur)\s+(?:le|mon)\s+navigateur)?(?:\s+dans\s+un\s+nouvel\s+onglet)?\s*[.!?]*$/i;
   /* les sites qu'il connaît par leur nom, et l'adresse de leur recherche */
   const SITES = [
-    { nom: 'YouTube', mots: 'you\\s?tube', url: 'https://www.youtube.com/', cherche: q => 'https://www.youtube.com/results?search_query=' + encodeURIComponent(q) },
+    { nom: 'YouTube', mots: 'you\\s?tube', url: 'https://www.youtube.com/', cherche: q => 'https://www.youtube.com/results?search_query=' + encodeURIComponent(q),
+      /* ses chaînes seules : le filtre « Chaînes » de sa page de résultats */
+      chaines: q => 'https://www.youtube.com/results?search_query=' + encodeURIComponent(q) + '&sp=EgIQAg%253D%253D' },
     { nom: 'Google Maps', mots: 'google\\s+maps?|maps', url: 'https://www.google.com/maps', cherche: q => 'https://www.google.com/maps/search/?api=1&query=' + encodeURIComponent(q) },
     { nom: 'Google', mots: 'google', url: 'https://www.google.com/', cherche: q => 'https://www.google.com/search?q=' + encodeURIComponent(q) },
     { nom: 'Wikipédia', mots: 'wikip[ée]dia|wiki', url: 'https://fr.wikipedia.org/', cherche: q => 'https://fr.wikipedia.org/w/index.php?search=' + encodeURIComponent(q) }
   ];
   const SITE_MOTS = SITES.map(x => x.mots).join('|');
   const SITE_ALLER = new RegExp('^\\s*(?:va|vas|aller|allez|ouvre|ouvrir|ouvrez|lance|lancer|affiche)\\s+(?:sur\\s+|vers\\s+|à\\s+|a\\s+)?(?:mon\\s+|ma\\s+|le\\s+site\\s+(?:de\\s+)?|la\\s+page\\s+(?:de\\s+)?)?(' + SITE_MOTS + ')(?:\\s*(?:,|et|puis|pour)?\\s*(?:y\\s+)?(?:cherche|cherches|chercher|recherche|rechercher|trouve|trouver|tape|taper|regarde|regarder|mets|mettre)(?:[\\s-]+moi)?\\s+(.+?))?\\s*[.!?]*$', 'iu');
-  const SITE_CHERCHER = new RegExp('^\\s*(?:cherche|cherches|chercher|recherche|rechercher|trouve|tape|regarde)(?:[\\s-]+moi)?\\s+(.+?)\\s+(?:sur|dans)\\s+(?:mon\\s+|ma\\s+|le\\s+site\\s+(?:de\\s+)?)?(' + SITE_MOTS + ')\\s*[.!?]*$', 'iu');
+  const SITE_CHERCHER = new RegExp('^\\s*(?:cherche|cherches|chercher|recherche|rechercher|trouve|tape|regarde|ouvre|ouvrir|ouvrez|mets|mettez|lance|lancez|montre|montrez|affiche|joue|passe|écoute|ecoute)(?:[\\s-]+moi)?\\s+(.+?)\\s+(?:sur|dans)\\s+(?:mon\\s+|ma\\s+|le\\s+site\\s+(?:de\\s+)?)?(' + SITE_MOTS + ')\\s*[.!?]*$', 'iu');
   /* « … sur mon navigateur chrome », « … dans Edge » : le site s'ouvre dans le navigateur (celui qui est relié, sinon celui
      du système) ; la fin qui nomme le navigateur ne cache plus le site (l'essai du propriétaire, 23/11/2026 : « ouvre youtube
      sur mon navigateur chrome » allait aux applications, qui ne le trouvaient pas) */
   const NAVIGATEURS = 'google\\s+chrome|chrome|microsoft\\s+edge|edge|mozilla\\s+firefox|firefox|safari|brave|op[ée]ra';
   const NAV_FIN = new RegExp('\\s+(?:sur|dans|avec|depuis|via)\\s+(?:mon\\s+|ma\\s+|le\\s+|la\\s+)?(?:navigateur(?:\\s+(?:web|internet))?(?:\\s+(?:' + NAVIGATEURS + '))?|' + NAVIGATEURS + ')\\s*([.!?]*)\\s*$', 'iu');
+  /* la chaîne de quelqu'un sur YouTube (l'essai du propriétaire, 01/12/2026 : « ouvre la chaîne youtube de … dans youtube
+     sur mon navigateur chrome » n'était pris par rien) : son adresse exacte n'est pas connue, et son nom peut être mal
+     écrit ; YouTube cherche parmi ses chaînes. YouTube doit être nommé : « la chaîne de France 2 » n'en est pas une */
+  const CHAINE = new RegExp('^\\s*(?:ouvre|ouvrir|ouvrez|va|vas|allez|aller|affiche|affichez|montre|montrez|trouve|trouvez|cherche|cherchez|recherche|mets|mettez|lance|lancez|regarde)(?:[\\s-]+moi)?\\s+(?:sur\\s+|vers\\s+|à\\s+|a\\s+)?(?:la|ma)\\s+cha[iî]ne\\s+(?:(you\\s?tube)\\s+)?(?:de\\s+|d[\'’]\\s*|du\\s+|des\\s+)?(.+?)(?:\\s+(?:sur|dans)\\s+(?:mon\\s+|le\\s+site\\s+(?:de\\s+)?)?(you\\s?tube))?\\s*[.!?]*$', 'iu');
+  const sansGuillemets = q => String(q).replace(/^[«"“]\s*|\s*[»"”]$/g, '').trim();
   function siteDit(t) {
     t = String(t).replace(NAV_FIN, '$1');
-    let m = SITE_ALLER.exec(t), nom, q = '';
-    if (m) { nom = m[1]; q = m[2] || ''; } else if ((m = SITE_CHERCHER.exec(t))) { nom = m[2]; q = m[1]; } else return null;
+    let m = CHAINE.exec(t), nom, q = '';
+    if (m && (m[1] || m[3])) { q = sansGuillemets(m[2]); return q && q.length <= 120 ? { site: SITES[0], q: q, chaine: true } : null; }
+    if ((m = SITE_ALLER.exec(t))) { nom = m[1]; q = m[2] || ''; } else if ((m = SITE_CHERCHER.exec(t))) { nom = m[2]; q = m[1]; } else return null;
     const site = SITES.find(x => new RegExp('^(?:' + x.mots + ')$', 'iu').test(nom.trim())); if (!site) return null;
-    q = q.replace(/^[«"“]\s*|\s*[»"”]$/g, '').trim();
+    /* « ouvre la vidéo recette du flan sur YouTube » : ce qu'on y cherche, sans « la vidéo » */
+    q = sansGuillemets(q).replace(/^(?:la|une|les|des|ma|mes)\s+(?:vid[ée]o|vid[ée]os|page|musique|chanson)\s+(?:de\s+|d['’]\s*|du\s+|des\s+|sur\s+)?/iu, '').trim();
     return q.length > 200 ? null : { site: site, q: q };
   }
   const TLD = /\.(?:fr|com|org|net|io|eu|be|ch|ca|info|co|uk|de|it|es|pt|tg|bj|sn|ci|ma|tn|dz|cm|ga|cd|app|dev|gouv\.fr|ai|tv|me|xyz|biz)(?:$|\/)/i;
@@ -1892,10 +1901,11 @@
       {
         const s = siteDit(t);
         if (s) {
-          ctx.prive(); const url = s.q ? s.site.cherche(s.q) : s.site.url;
-          return apresAccord(ctx, 'J\'ouvre ' + s.site.nom + (s.q ? ' sur « ' + s.q + ' »' : '') + ' ?', s.site.nom + (s.q ? ' : « ' + s.q + ' »' : ''), async c => {
+          ctx.prive(); const url = s.chaine ? s.site.chaines(s.q) : s.q ? s.site.cherche(s.q) : s.site.url;
+          const dit = s.chaine ? 'J\'ouvre YouTube sur les chaînes « ' + s.q + ' »' : 'J\'ouvre ' + s.site.nom + (s.q ? ' sur « ' + s.q + ' »' : '');
+          return apresAccord(ctx, dit + ' ?', s.chaine ? 'YouTube : la chaîne « ' + s.q + ' »' : s.site.nom + (s.q ? ' : « ' + s.q + ' »' : ''), async c => {
             let r; try { r = await B.navigateur.ouvrir(url, false); } catch (e) { return echec(c, e); }
-            return c.repondre('J\'ouvre ' + s.site.nom + (s.q ? ' sur « ' + s.q + ' »' : '') + (r && r.par === 'systeme' ? ' (votre navigateur n\'est pas relié : je l\'ouvre par le système).' : '.'), { prive: true, ton: 'neutre', attente: 60 });
+            return c.repondre(dit + (r && r.par === 'systeme' ? ' (votre navigateur n\'est pas relié : je l\'ouvre par le système)' : '') + (s.chaine ? '. Je ne connais pas son adresse exacte : choisissez-la dans la liste.' : '.'), { prive: true, ton: 'neutre', attente: 60 });
           });
         }
       }
@@ -2807,37 +2817,69 @@
      « trouve wonda », « où est le dossier Factures ? », « retrouve le fichier budget » : le nom des fichiers et des dossiers
      permis, leur contenu, et ses contacts ; un par ligne, « Ouvrir » au bout d'un fichier. Rien de trouvé, il le dit, et
      « Chercher sur Google » est un geste. Lu sur le poste, rien ne part (privé). Pas une demande vague (« trouve-moi un
-     restaurant ») : celle-là suit son chemin. */
-  const TROUVER = /^\s*(?:(?:est-ce que\s+|est ce que\s+)?(?:tu\s+peux|peux[\s-]tu|pourrais[\s-]tu|pouvez[\s-]vous|pourriez[\s-]vous)\s+)?(?:trouve|trouver|trouves|retrouve|retrouver|cherche|chercher|recherche|rechercher|localise)(?:[\s-]+moi)?\s+(.+?)\s*[?.!]*$|^\s*(?:où|ou)\s+(?:est|sont|se trouve|se trouvent|j['’]ai mis|ai-je mis|j['’]ai rangé|ai-je rangé|j['’]ai rangé)\s+(.+?)\s*[?.!]*$/i;
+     restaurant ») : celle-là suit son chemin. Dite à la première personne aussi (l'essai du 01/12/2026 : « je cherche le
+     dossier S1 » n'était pris par rien) : « je cherche … », « je ne trouve pas … », « j'essaie de trouver … », « aide-moi
+     à trouver … » ; jamais « je cherche à … ». Le lieu dit à la fin (« sur mon bureau », « dans mes fichiers ») ne fait
+     pas partie du nom. */
+  const TROUVER = /^\s*(?:(?:est-ce que\s+|est ce que\s+)?(?:tu\s+peux|peux[\s-]tu|pourrais[\s-]tu|pouvez[\s-]vous|pourriez[\s-]vous)\s+)?(?:trouve|trouver|trouves|retrouve|retrouver|cherche|chercher|recherche|rechercher|localise)(?:[\s-]+moi)?\s+(.+?)\s*[?.!]*$|^\s*(?:où|ou)\s+(?:est|sont|se trouve|se trouvent|j['’]ai mis|ai-je mis|j['’]ai rangé|ai-je rangé)\s+(.+?)\s*[?.!]*$|^\s*(?:je\s+(?:cherche|recherche)|je\s+(?:ne\s+)?(?:trouve|retrouve)\s+(?:pas|plus)|j['’]\s*(?:essaie|essaye)\s+de\s+(?:trouver|retrouver)|je\s+(?:n['’]\s*)?(?:arrive|parviens)\s+pas\s+(?:à|a)\s+(?:trouver|retrouver)|aide[\s-]moi\s+(?:à|a)\s+(?:trouver|retrouver))\s+(.+?)\s*[?.!]*$/i;
+  const LIEU_TROUVE = /\s+(?:sur|dans)\s+(?:mon|le|ma|l['’]|cet|cette)\s*(bureau|ordinateur|ordi|pc|poste|disque)\s*$|\s+(?:dans|parmi)\s+mes\s+(?:fichiers|dossiers|documents)\s*$/i;
   function chosesDites(t) {
     const m = TROUVER.exec(t); if (!m) return '';
-    let x = (m[1] || m[2] || '').replace(/^[«"“]\s*|\s*[»"”]$/g, '').trim();
-    if (/^(?:un|une|des|du|de la|de l['’]|d['’]|quelque|quelqu|comment|pourquoi|quand|combien|qui|quoi|ce que|ce qui|les doublons|mes doublons|un créneau|une date)\b/i.test(x)) return '';
+    let x = (m[1] || m[2] || m[3] || '').replace(/^[«"“]\s*|\s*[»"”]$/g, '').trim().replace(LIEU_TROUVE, '').trim();
+    if (/^(?:un|une|des|du|de la|de l['’]|d['’]|quelque|quelqu|comment|pourquoi|quand|combien|qui|quoi|ce que|ce qui|les doublons|mes doublons|un créneau|une date)\b|^(?:à|a)\s/i.test(x)) return '';
     x = x.replace(/^(?:le|la|les|l['’]|mon|ma|mes)\s*(?:(?:fichier|fichiers|dossier|dossiers|document|documents|répertoire|contact|contacts)\s+)?/i, '').replace(/^[«"“]\s*|\s*[»"”]$/g, '').trim();
     if (x.length < 2 || x.length > 60 || x.split(/\s+/).length > 4 || / (?:sur|dans|parmi) /i.test(' ' + x + ' ')) return '';
     return x;
+  }
+  /* ce qu'il trouve d'un nom dans les dossiers permis (noms, contenu) et les contacts : des lignes, et le fichier de chacune */
+  async function chercherNom(x) {
+    const n = plat(x).trim(), lignes = [];
+    let fs = [], ds = [], dedans = [];
+    try { fs = await B.fichiers.chercher(x); } catch (e) { }
+    try { ds = (await B.fichiers.dossiers()).filter(d => plat(d.nom).includes(' ' + n) || plat(d.nom).trim() === n); } catch (e) { }
+    try { dedans = (await B.fichiers.fouiller(x)).filter(f => !fs.some(g => g.id.r === f.id.r && g.id.p === f.id.p)); } catch (e) { }
+    const cs = (await chargerContacts()).filter(c => plat(c.nom).includes(' ' + n) || plat(c.adresse).includes(n));
+    const ou = (r, p) => (cfg.racines[r] ? cfg.racines[r].nom : '') + (p.includes('/') ? '/' + p.split('/').slice(0, -1).join('/') : '');
+    ds.slice(0, 5).forEach(d => lignes.push(['le dossier « ' + d.nom + ' », dans ' + ou(d.r, d.p)]));
+    fs.slice(0, 8).forEach(f => lignes.push([f.nom + ', dans ' + ou(f.id.r, f.id.p), PROGRAMME.test(f.nom) ? null : f]));
+    dedans.slice(0, 4).forEach(f => lignes.push([f.nom + ', ligne ' + f.ligne + ' : « ' + f.extrait + ' »', PROGRAMME.test(f.nom) ? null : f]));
+    cs.slice(0, 3).forEach(c => lignes.push(['votre contact ' + c.nom + ', ' + c.adresse]));
+    return lignes;
+  }
+  const rienTrouve = x => 'Je ne trouve « ' + x + ' » ni dans le nom de vos fichiers et dossiers (' + et(cfg.racines.map(r => r.nom)) + ', sur trois niveaux de dossiers), ni dans leur contenu, ni dans vos contacts.';
+  /* ce qu'il a trouvé, ou rien ; un fichier ou un dossier nommé comme tel ne se cherche pas sur Google : s'il est
+     ailleurs, son dossier peut devenir un dossier permis */
+  function direTrouve(ctx, x, lignes, fichierDit) {
+    if (!lignes.length) return ctx.repondre(rienTrouve(x) + (fichierDit ? ' S\'il est ailleurs, ajoutez son dossier aux dossiers permis.' : ''), { prive: true, ton: 'neutre',
+      gestes: fichierDit ? [['Ajouter un dossier permis', null, null, 'Ajoute un dossier permis']] : [['Chercher sur Google', null, null, 'Cherche ' + x + ' sur Google']] });
+    const gestes = [];
+    lignes.forEach(([l, f], i) => { if (f) gestes.push(lignes.length > 1 ? surLigne(['Ouvrir', lien(f.id)], i + 1) : ['Ouvrir ' + f.nom, lien(f.id)]); });
+    return ctx.repondre(enLignes('J\'ai trouvé « ' + x + ' »', lignes.map(([l]) => uneLigne(l))), { prive: true, ton: 'ok', gestes: gestes });
   }
   const trouverOutil = {
     nom: 'trouver',
     aide: { titre: 'retrouver un fichier, un dossier ou un contact par son nom', exemples: ['Où est le dossier '] },
     async essayer(t, ctx) {
       const x = chosesDites(t); if (!x) return false;
-      ctx.prive(); ctx.agir('cherche « ' + x + ' »…'); await relireRacines();
-      const n = plat(x).trim(), lignes = [], gestes = [];
-      let fs = [], ds = [], dedans = [];
-      try { fs = await B.fichiers.chercher(x); } catch (e) { }
-      try { ds = (await B.fichiers.dossiers()).filter(d => plat(d.nom).includes(' ' + n) || plat(d.nom).trim() === n); } catch (e) { }
-      try { dedans = (await B.fichiers.fouiller(x)).filter(f => !fs.some(g => g.id.r === f.id.r && g.id.p === f.id.p)); } catch (e) { }
-      const cs = (await chargerContacts()).filter(c => plat(c.nom).includes(' ' + n) || plat(c.adresse).includes(n));
-      ctx.agir('');
-      const ou = (r, p) => (cfg.racines[r] ? cfg.racines[r].nom : '') + (p.includes('/') ? '/' + p.split('/').slice(0, -1).join('/') : '');
-      ds.slice(0, 5).forEach(d => lignes.push(['le dossier « ' + d.nom + ' », dans ' + ou(d.r, d.p)]));
-      fs.slice(0, 8).forEach(f => lignes.push([f.nom + ', dans ' + ou(f.id.r, f.id.p), PROGRAMME.test(f.nom) ? null : f]));
-      dedans.slice(0, 4).forEach(f => lignes.push([f.nom + ', ligne ' + f.ligne + ' : « ' + f.extrait + ' »', PROGRAMME.test(f.nom) ? null : f]));
-      cs.slice(0, 3).forEach(c => lignes.push(['votre contact ' + c.nom + ', ' + c.adresse]));
-      if (!lignes.length) return ctx.repondre('Je ne trouve « ' + x + ' » ni dans le nom de vos fichiers et dossiers (' + et(cfg.racines.map(r => r.nom)) + '), ni dans leur contenu, ni dans vos contacts.', { prive: true, ton: 'neutre', gestes: [['Chercher sur Google', null, null, 'Cherche ' + x + ' sur Google']] });
-      lignes.forEach(([l, f], i) => { if (f) gestes.push(lignes.length > 1 ? surLigne(['Ouvrir', lien(f.id)], i + 1) : ['Ouvrir ' + f.nom, lien(f.id)]); });
-      return ctx.repondre(enLignes('J\'ai trouvé « ' + x + ' »', lignes.map(([l]) => uneLigne(l))), { prive: true, ton: 'ok', gestes: gestes });
+      ctx.prive(); await relireRacines();
+      const fichierDit = /\b(?:dossiers?|fichiers?|documents?|répertoires?|repertoires?)\b/i.test(t) || /\.[A-Za-z0-9]{1,5}$/.test(x);
+      const bureauDit = /\s(?:sur|dans)\s+(?:mon|le)\s+bureau\b/i.test(t);
+      /* le bureau n'est pas encore un dossier permis (l'essai du 01/12/2026 : un dossier du bureau n'était jamais trouvé, et
+         rien ne le disait) : nommé, la carte qui le permet vient d'abord ; sinon, quand rien n'est trouvé ailleurs */
+      const avecBureau = (texte) => ctx.carte({
+        texte: texte, ok: 'Permettre', resume: 'Dossier Bureau permis',
+        items: [{ id: 'b', titre: 'Le dossier Bureau', detail: 'Il s\'ajoute aux dossiers permis de vos réglages.', coche: true }],
+        appliquer: async (ids, c2) => {
+          let r; try { r = await B.dossierBureau.permettre(); } catch (e) { return echec(c2, e, true); }
+          cfg.racines.splice(0, cfg.racines.length, ...r.racines); cfg.bureau = r.bureau;
+          c2.agir('cherche « ' + x + ' »…'); const l = await chercherNom(x); c2.agir('');
+          return direTrouve(c2, x, l, fichierDit);
+        }
+      });
+      if (bureauDit && cfg.bureau < 0) return avecBureau('Je n\'ai pas encore accès à votre bureau. Vous me le permettez ? J\'y chercherai « ' + x + ' » ; je n\'y change rien sans votre accord.');
+      ctx.agir('cherche « ' + x + ' »…'); const lignes = await chercherNom(x); ctx.agir('');
+      if (!lignes.length && cfg.bureau < 0) return avecBureau(rienTrouve(x) + ' Il reste votre bureau, que je n\'ai pas encore le droit de lire : vous me le permettez ? J\'y chercherai « ' + x + ' » ; je n\'y change rien sans votre accord.');
+      return direTrouve(ctx, x, lignes, fichierDit);
     }
   };
   const limitesOutil = {
@@ -3197,6 +3239,8 @@
         { q: 'Quelles applications peux-tu ouvrir ?', r: 'Celles des réglages (la ligne « applications ») : ' + (APPS.map(a => a.nom).join(', ') || 'aucune pour l\'instant') + '. Chacune a un nom, des mots pour la reconnaître, et ce que le système ouvre (« lancer »). Je demande toujours votre accord avant.' },
         { q: 'As-tu accès à mon ordinateur ?', r: 'En partie, et toujours sur cet ordinateur : je lis et modifie seulement les fichiers de ' + cfg.racines.map(r => r.nom).join(', ') + ' (après votre accord pour toute écriture), j\'ouvre les applications et les sites des réglages, je lis votre agenda (.ics) et ce que vous avez copié quand vous me le demandez. Je ne vois votre écran que pendant une tâche que vous me confiez avec « prends la main », après une carte. Rien de ce que je lis ne part vers l\'IA ; les noms de vos fichiers y partent masqués.' },
         { q: 'Vois-tu mon écran ?', r: 'Non, sauf pendant une tâche que vous me confiez (« prends la main et … ») : une carte vous la montre d\'abord, puis les captures d\'écran partent vers ' + IA_PILOTE + ', et seulement elles, le temps de la tâche. Bougez la souris ou appuyez sur Échap pour reprendre la main.' },
+        /* l'essai du 01/12/2026 : « tu sais créer les artefacts? » n'avait pas de réponse ; ce sont ses vues */
+        { q: 'Sais-tu créer des artefacts ?', r: 'Oui : je les appelle des vues, des pages à regarder, comme les artefacts de Claude. Elles s\'ouvrent dans leur propre fenêtre, qui ne peut rien envoyer. Sans IA, je fais celles de votre agenda (« fais une vue de mon agenda de la semaine »), de votre carnet de bord et de votre semaine (« vue de ma semaine »). Avec une IA, demandez un tableau, un schéma ou un graphique (« fais-moi un schéma des étapes d\'un recrutement »), ou la vue d\'un tableur (« montre ventes.xlsx en graphique » : seuls les noms de ses colonnes partent, jamais ses valeurs). « Enregistre la vue en PDF » la garde dans vos dossiers. Pour un fichier à partager, je fais aussi des documents Word, des présentations PowerPoint et des tableaux Excel.' },
         { q: 'Où sont les fichiers que tu touches ?', r: 'Seulement dans ' + cfg.racines.map(r => r.chemin).join(', ') + '. Une suppression va à la corbeille ; une modification garde l\'ancienne version.' },
         { q: 'Comment ajouter une application ou un site ?', r: 'Dans les réglages (le menu de mon icône, « Réglages… ») : une destination a un libellé et une cible, une adresse ou le chemin d\'une application.' }
       ],

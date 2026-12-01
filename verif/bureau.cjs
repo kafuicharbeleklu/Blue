@@ -3394,6 +3394,38 @@ while True:
       reglage();
     }
 
+    console.log('═══ L\'ESSAI DU 01/12/2026 : UNE CHAÎNE YOUTUBE, UN DOSSIER CHERCHÉ, LES ARTEFACTS');
+    {
+      /* le propriétaire, 01/12/2026, sans IA : « ouvre la chaîne youtube de … dans youtube sur mon navigateur chrome »,
+         « je cherche le dossier S1 » (un dossier de son bureau, que Blue n'avait pas encore le droit de lire) et « tu sais
+         créer les artefacts? » n'avaient que « Je ne sais pas encore faire cela ici ». Ses tournures (la chaîne porte ici un
+         autre nom) ; le bureau n'est pas permis au départ (`reglage()` de la partie d'avant) ; rien ne part vers l'IA */
+      const avantIA = recus.length, bur = path.join(tmp, 'Bureau');
+      fs.mkdirSync(path.join(bur, 'S1'), { recursive: true });
+      await page.evaluate(() => { window.blue.nouvelle(); window.blue.etats.pinned = true; window.blue.ouvrir(); }); await attendre(300);
+      const sys0 = await app.evaluate(() => global.blueEtat.navigateur.systeme.length);
+      const chaine = await dire('ouvre la chaine youtube de Cuisine Facile dans youtube sur mon navigateur chrome');
+      const video = await dire('ouvre la vidéo recette du flan sur youtube');
+      const ouverts = await app.evaluate((e, n) => global.blueEtat.navigateur.systeme.slice(n), sys0);
+      let cherche = await dire('je cherche le dossier S1'); const carteB = /^Je ne trouve « S1 » /.test(cherche) && /Il reste votre bureau/.test(cherche) && /vous me le permettez \?/.test(cherche);
+      if (carteB) { await confirmer(); cherche = await lireFin(/J'ai trouvé « S1 »/); }
+      const perdu = await dire('je ne trouve pas mon fichier zorglub.txt');
+      const gestesP = await page.evaluate(() => [...[...document.querySelectorAll('#blueIle .blue-rep')].pop().querySelectorAll('.blue-go')].map(b => b.textContent));
+      const artefacts = await dire('tu sais créer les artefacts?');
+      chk(/^J'ouvre YouTube sur les chaînes « Cuisine Facile »/.test(chaine) && /choisissez-la dans la liste/.test(chaine)
+        && /^J'ouvre YouTube sur « recette du flan »/.test(video)
+        && ouverts.join(' ') === 'https://www.youtube.com/results?search_query=Cuisine%20Facile&sp=EgIQAg%253D%253D https://www.youtube.com/results?search_query=recette%20du%20flan'
+        && carteB && /^J'ai trouvé « S1 » : le dossier « S1 », dans Bureau\./.test(cherche)
+        && /^Je ne trouve « zorglub\.txt » ni dans le nom de vos fichiers et dossiers/.test(perdu) && /ajoutez son dossier aux dossiers permis/.test(perdu)
+        && gestesP.some(g => /^Ajouter un dossier permis/.test(g)) && !gestesP.some(g => /Google/.test(g))
+        && /^Oui : je les appelle des vues/.test(artefacts) && /Enregistre la vue en PDF/.test(artefacts)
+        && recus.length === avantIA,
+        'ses tournures : « ouvre la chaine youtube de … dans youtube sur mon navigateur chrome » ouvre YouTube sur ses chaînes de ce nom, « ouvre la vidéo … sur youtube » sa recherche ; « je cherche le dossier S1 », rien ailleurs : la carte qui permet le bureau, puis le dossier trouvé ; « je ne trouve pas mon fichier … » dit comment ajouter son dossier, sans Google ; « tu sais créer les artefacts? » : ses vues ; rien vers l\'IA',
+        { chaine, video, ouverts, carteB, cherche, perdu, gestesP, artefacts: artefacts.slice(0, 80), envois: recus.length - avantIA });
+      try { fs.rmSync(path.join(bur, 'S1'), { recursive: true, force: true }); } catch (e) { }
+      reglage();
+    }
+
     console.log('═══ BLUE DANS LE NAVIGATEUR (L\'EXTENSION, UN VRAI CHROMIUM)');
     {
       /* le propriétaire, 14/11/2026 : « si blue peut aussi remplir de formulaire ce serait bien, naviguer sur internet
