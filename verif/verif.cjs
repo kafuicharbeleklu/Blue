@@ -655,7 +655,8 @@ const chk = (c, lb, d) => { if (c) { ok++; console.log('  ✔ ' + lb); } else { 
       const etatBu = () => bu.evaluate(() => {
         const i = document.getElementById('blueIle'), r = i.getBoundingClientRect(), p = document.querySelector('#blueIle [data-r="pose"]'), rp = p && !p.hidden ? p.getBoundingClientRect() : null, ile = window.blue.ile;
         return { flot: typeof window.blue.flottant === 'function' ? window.blue.flottant() : 'absent', flottant: i.classList.contains('flottant'), mode: ile.mode, vue: ile.view, ile: [Math.round(r.left), Math.round(r.top), Math.round(r.width), Math.round(r.height)],
-          pose: rp ? [Math.round(rp.left + rp.width / 2), Math.round(rp.top + rp.height / 2)] : null, blue: [Math.round(r.left + ile.bx.value), Math.round(r.top + ile.by.value)], garde: localStorage.getItem('atelier.blue.flottant') };
+          pose: rp ? [Math.round(rp.left + rp.width / 2), Math.round(rp.top + rp.height / 2)] : null, blue: [Math.round(r.left + ile.bx.value), Math.round(r.top + ile.by.value)], garde: localStorage.getItem('atelier.blue.flottant'),
+          rond: (o => o && !o.classList.contains('loin') && getComputedStyle(o).display !== 'none' ? (q => [Math.round(q.left), Math.round(q.top), Math.round(q.width), Math.round(q.height)])(o.getBoundingClientRect()) : null)(i.querySelector('.blue-rond')) };
       });
       /* les ressorts de l'île posés sur leur cible avant de mesurer (WebKit en CI a peu d'images) */
       const poserBu = async () => { await bu.evaluate(() => { const i = window.blue.ile; [i.w, i.h, i.r, i.bs].forEach(s => s.set(s.target)); }); await bu.waitForTimeout(200); };
@@ -695,13 +696,13 @@ const chk = (c, lb, d) => { if (c) { ok++; console.log('  ✔ ' + lb); } else { 
       await bu.goto(BASE + 'demo/', { waitUntil: 'load' }); await bu.waitForTimeout(600);
       const sans = await bu.evaluate(async () => ({ pose: !!document.querySelector('#blueIle [data-r="pose"]'), ancre: !!document.querySelector('#blueIle [data-r="ancre"]'), flotter: typeof window.blue.flotter === 'function' ? await window.blue.flotter({ x: 300, y: 300 }) : 'absent', flottant: document.getElementById('blueIle').classList.contains('flottant') }));
       const pres = (a, b, t) => !!a && !!b && Math.abs(a[0] - b[0]) <= (t || 2) && Math.abs(a[1] - b[1]) <= (t || 2);
-      /* depuis le 29/11/2026 (« je valide tout ») : repliée, une petite île ronde de 64 px, Blue au milieu ; ouverte, le panneau
-         s'étire depuis son coin (l'accueil d'une discussion vide : Blue à gauche de son salut, rien à attraper) */
-      chk(pose0 === true && b1.flottant && pres(b1.pose, [300, 400]) && pres(b1.blue, [300, 400]) && b1.ile.join() === '268,368,64,64' && b1.garde === '{"x":300,"y":400}'
-        && b2.mode === 'expanded' && b2.vue === 'prompt' && b2.ile.slice(0, 3).join() === '268,368,600' && b2.ile[3] >= 150 && b2.ile[3] <= 260 && b2.pose === null
-        && b3.mode !== 'expanded' && b3.flottant && pres(b3.blue, [300, 400]) && b3.ile.join() === '268,368,64,64',
-        'posé sur la page, Blue est dans une petite île ronde, à sa place ; un clic l\'étire en panneau depuis son coin (vers la droite et le bas), Échap la referme en petite île, Blue au même endroit', { pose0, b1, b2, b3 });
-      chk(pres(b4.pose, [1250, 650]) && b4.garde === '{"x":1250,"y":650}' && b5.mode === 'expanded' && b5.ile[0] + b5.ile[2] === 1250 + 32 && b5.ile[1] + b5.ile[3] === 650 + 32
+      /* depuis le 01/12/2026 (« Dehors, la discussion à côté ») : Blue reste dans sa petite île ronde de 64 px, à sa place ; la
+         discussion s'ouvre à côté d'elle, en panneau séparé, à 12 px (du 29/11 au 01/12 la petite île s'étirait en panneau) */
+      chk(pose0 === true && b1.flottant && pres(b1.pose, [300, 400]) && pres(b1.blue, [300, 400]) && JSON.stringify(b1.rond) === '[268,368,64,64]' && b1.garde === '{"x":300,"y":400}'
+        && b2.mode === 'expanded' && b2.vue === 'prompt' && b2.ile.slice(0, 3).join() === '344,368,600' && b2.ile[3] >= 150 && b2.ile[3] <= 260 && JSON.stringify(b2.rond) === '[268,368,64,64]' && pres(b2.blue, [300, 400]) && pres(b2.pose, [300, 400])
+        && b3.mode !== 'expanded' && b3.flottant && pres(b3.blue, [300, 400]) && JSON.stringify(b3.rond) === '[268,368,64,64]',
+        'posé sur la page, Blue est dans une petite île ronde, à sa place ; un clic ouvre la discussion à côté d\'elle (à droite, vers le bas), Blue reste dehors, dans sa petite île ; Échap la referme', { pose0, b1, b2, b3 });
+      chk(pres(b4.pose, [1250, 650]) && b4.garde === '{"x":1250,"y":650}' && b5.mode === 'expanded' && b5.ile[0] + b5.ile[2] === 1250 - 44 && b5.ile[1] + b5.ile[3] === 650 + 32 && pres(b5.blue, [1250, 650])
         && b6.flottant && pres(b6.pose, [1250, 650]) && pres(b7.pose, [1234, 650]),
         'on le glisse : il garde sa place, aussi après un rechargement ; près du bord droit et du bas, le panneau s\'ouvre à sa gauche et monte ; les flèches le déplacent', { b4, b5, b6, b7 });
       chk(!b8.flottant && b8.garde === null && b8.mode === 'compact' && b8.ile[1] === 0 && Math.abs(b8.ile[0] + b8.ile[2] / 2 - c8[0]) <= 2
@@ -791,22 +792,23 @@ const chk = (c, lb, d) => { if (c) { ok++; console.log('  ✔ ' + lb); } else { 
       const carte = await di.evaluate(() => { const i = document.getElementById('blueIle').getBoundingClientRect(), c = document.querySelector('#blueIle .blue-card-ov'), r = c.getBoundingClientRect(); return { g: Math.round(r.left - i.left), d: Math.round(i.right - r.right), b: Math.round(i.bottom - r.bottom), rayon: getComputedStyle(c).borderRadius }; });
       chk(champ.g === 10 && champ.d === 10 && champ.b === 10 && champ.rayon === '6px' && carte.g === 10 && carte.d === 10 && carte.b === 10 && carte.rayon === '6px',
         'dans les coins de l\'île, des marges égales de 10 et un coin de 6 qui suit le sien (le champ de la discussion, la carte de l\'accueil)', { champ, carte });
-      /* 4 : posé ailleurs, une petite île ronde ; ouverte sur une discussion, Blue prend sa place dans l'en-tête, et c'est
-         par lui qu'on l'attrape */
+      /* 4 : posé ailleurs, une petite île ronde ; ouverte, la discussion est à côté d'elle, et Blue reste dans sa petite île,
+         par laquelle on l'attrape (01/12/2026 ; du 29/11 au 01/12, il passait dans l'en-tête) */
       await di.goto(BASE + 'demo/?flottant', { waitUntil: 'load' }); await di.waitForTimeout(600);
       await di.evaluate(() => window.blue.flotter({ x: 900, y: 300 })); await di.waitForTimeout(300); await poserDi();
-      const rond = await di.evaluate(() => { const i = document.getElementById('blueIle'), r = i.getBoundingClientRect(), s = getComputedStyle(i); return { ile: [Math.round(r.left), Math.round(r.top), Math.round(r.width), Math.round(r.height)], rayon: s.borderTopLeftRadius, fond: s.backgroundColor, blue: [Math.round(r.left + window.blue.ile.bx.value), Math.round(r.top + window.blue.ile.by.value)] }; });
+      const rondDe = () => di.evaluate(() => { const i = document.getElementById('blueIle'), o = i.querySelector('.blue-rond'), r = o ? o.getBoundingClientRect() : { left: 0, top: 0, width: 0, height: 0 }, s = o ? getComputedStyle(o) : {}, ri = i.getBoundingClientRect(); return { ile: [Math.round(r.left), Math.round(r.top), Math.round(r.width), Math.round(r.height)], vu: !!o && !o.classList.contains('loin') && s.display !== 'none', rayon: s.borderTopLeftRadius, fond: s.backgroundColor, flou: s.backdropFilter || s.webkitBackdropFilter || '', ombre: s.boxShadow, alpha: (m => m ? (m[4] === undefined ? 1 : +m[4]) : 1)(/rgba?\(([\d.]+),\s*([\d.]+),\s*([\d.]+)(?:,\s*([\d.]+))?\)/.exec(s.backgroundColor || '')), blue: [Math.round(ri.left + window.blue.ile.bx.value), Math.round(ri.top + window.blue.ile.by.value)] }; });
+      const rond = await rondDe();
       await di.mouse.click(900, 300); await di.waitForTimeout(600);
       await di.fill('#blueQ', 'quelle heure est-il ?'); await di.press('#blueQ', 'Enter');
       await di.waitForFunction(() => document.querySelectorAll('#blueIle .blue-rep').length > 0 && !window.blue.ile.engine.parle, null, { polling: 100 }).catch(() => {}); await poserDi(); await di.waitForTimeout(700);
-      const tete = await di.evaluate(() => { const i = document.getElementById('blueIle'), r = i.getBoundingClientRect(), p = i.querySelector('[data-r="pose"]'), q = p && !p.hidden ? p.getBoundingClientRect() : null, b = window.blue.ile; return { ile: [Math.round(r.left), Math.round(r.top), Math.round(r.width), Math.round(r.height)], blue: [Math.round(b.bx.value), Math.round(b.by.value)], pose: q ? [Math.round(q.left + q.width / 2 - r.left), Math.round(q.top + q.height / 2 - r.top), Math.round(q.width)] : null }; });
-      if (tete.pose) await di.mouse.click(tete.ile[0] + tete.pose[0], tete.ile[1] + tete.pose[1]);
+      const tete = await di.evaluate(() => { const i = document.getElementById('blueIle'), r = i.getBoundingClientRect(), p = i.querySelector('[data-r="pose"]'), q = p && !p.hidden ? p.getBoundingClientRect() : null, b = window.blue.ile, o = i.querySelector('.blue-rond'); return { ile: [Math.round(r.left), Math.round(r.top), Math.round(r.width), Math.round(r.height)], blue: [Math.round(r.left + b.bx.value), Math.round(r.top + b.by.value)], pose: q ? [Math.round(q.left + q.width / 2), Math.round(q.top + q.height / 2), Math.round(q.width)] : null, rond: !!o && !o.classList.contains('loin'), tetePlace: getComputedStyle(i.querySelector('.blue-head')).paddingLeft }; });
+      if (tete.pose) await di.mouse.click(tete.pose[0], tete.pose[1]);
       await di.waitForTimeout(700); await poserDi();
-      const referme = await etatDi();
-      chk(rond.ile.join() === '868,268,64,64' && rond.rayon === '32px' && rond.fond === 'rgb(10, 14, 24)' && rond.blue.join() === '900,300'
-        && tete.ile.slice(0, 3).join() === '332,268,600' && tete.ile[3] >= 220 && tete.ile[3] <= 390 && Math.abs(tete.blue[0] - 42) <= 2 && Math.abs(tete.blue[1] - 31) <= 2 && tete.pose && Math.abs(tete.pose[0] - 42) <= 2 && tete.pose[2] === 40
-        && referme.mode !== 'expanded' && referme.ile.join() === '868,268,64,64',
-        'posé ailleurs, Blue est dans une petite île ronde d\'encre ; ouverte sur une discussion, elle s\'étire depuis son coin (ici vers la gauche, faute de place à droite) et Blue prend sa place dans l\'en-tête ; un clic sur lui la referme', { rond, tete, referme });
+      const referme = Object.assign(await etatDi(), { rond: await rondDe() });
+      chk(rond.vu && rond.ile.join() === '868,268,64,64' && rond.rayon === '50%' && /blur\(/.test(rond.flou || '') && rond.alpha < .3 && rond.ombre === 'none' && rond.blue.join() === '900,300'
+        && tete.ile.slice(0, 3).join() === '256,268,600' && tete.ile[3] >= 220 && tete.ile[3] <= 390 && tete.ile[0] + tete.ile[2] <= 900 - 32 - 8 && tete.blue.join() === '900,300' && tete.rond && tete.pose && tete.pose[0] === 900 && tete.pose[1] === 300 && tete.tetePlace === '18px'
+        && referme.mode !== 'expanded' && referme.rond.vu && referme.rond.ile.join() === '868,268,64,64',
+        'posé ailleurs, Blue est sur un léger flou, sans disque noir ni bordure ; la discussion s\'ouvre à côté d\'elle, en panneau séparé (ici à gauche, faute de place à droite), et Blue reste dans sa petite île, hors du panneau ; un clic sur lui la referme', { rond, tete, referme });
       /* 10 : l'encoche d'un Mac (demo/?encoche) : cachée, l'île est l'encoche ; repliée, elle la déborde ; ouverte, son en-tête
          commence sous elle */
       await di.goto(BASE + 'demo/?encoche', { waitUntil: 'load' }); await di.waitForTimeout(700);

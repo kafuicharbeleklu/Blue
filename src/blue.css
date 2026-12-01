@@ -71,8 +71,24 @@
      valide tout ») ; ni lèvre, ni bande ; la cible du haut dit où le relâcher pour le remettre dans l'île */
   .blue-ile.flottant{transform:none;box-shadow:0 16px 34px -14px rgba(5,10,25,.62)}
   .blue-ile.flottant .blue-compact,.blue-ile.flottant .blue-levre{display:none}
+  /* depuis le 01/12/2026 (« Dehors, la discussion à côté ») : la petite île ronde reste à sa place, Blue dedans, et la
+     discussion s'ouvre à côté d'elle, en panneau séparé ; le panneau n'a donc pas de place pour lui (en-tête, accueil,
+     cartes, alertes) */
+  /* sans disque noir ni bordure (le propriétaire, 01/12/2026 : « je préfèrerais également sans le conteneur noir circulaire
+     de Blue, utilise un léger blur à la place », puis « non je ne veux pas voir de bordure qui entoure Blue ») : un léger flou
+     de ce qui est dessous, à peine teinté, qui s'efface vers ses bords (un masque radial), sans filet ni ombre : aucun cercle
+     ne se dessine. Sur le bureau, la fenêtre est transparente : il n'y a rien à flouter derrière */
+  .blue-rond{display:none;position:absolute;z-index:2;width:64px;height:64px;border-radius:50%;background:rgba(255,255,255,.05);-webkit-backdrop-filter:blur(8px);backdrop-filter:blur(8px);box-shadow:none;-webkit-mask:radial-gradient(closest-side,#000 55%,transparent 100%);mask:radial-gradient(closest-side,#000 55%,transparent 100%);pointer-events:none;transition:opacity var(--blue-d200)}
+  .blue-ile.flottant .blue-rond{display:block}
+  .blue-ile.flottant .blue-rond.loin{opacity:0}
+  .blue-ile.flottant.cachee .blue-clip,.blue-ile.flottant.repliee .blue-clip{background:transparent}
+  .blue-ile.flottant .blue-salut-place,.blue-ile.flottant.en-discussion .blue-clip::before{display:none}
+  .blue-ile.flottant.en-discussion .blue-head{padding-left:18px}
+  .blue-ile.flottant.en-discussion.fil-vide .blue-nom{visibility:visible}
+  .blue-ile.flottant :is(.blue-card,.blue-rose,.blue-note,.blue-drop,.blue-bref){padding-left:18px}
+  .blue-ile.flottant .blue-up{padding-left:24px}
   /* ce qui dure, posé ailleurs : un point de lumière sur la petite île */
-  .blue-ile.flottant.vivant:not(.ouverte)::before{content:"";position:absolute;right:3px;top:3px;z-index:5;width:11px;height:11px;border-radius:50%;background:var(--blue-ciel);box-shadow:0 0 0 2px var(--blue-fond)}
+  .blue-ile.flottant.vivant .blue-pose::after{content:"";position:absolute;right:4px;top:4px;width:9px;height:9px;border-radius:50%;background:var(--blue-ciel)}
   .blue-pose{position:absolute;z-index:4;width:88px;height:88px;margin:0;padding:0;border:0;border-radius:50%;background:transparent;cursor:grab;touch-action:none;-webkit-tap-highlight-color:transparent}
   .blue-pose[hidden]{display:none}
   .blue-ile.glisse .blue-pose{cursor:grabbing}

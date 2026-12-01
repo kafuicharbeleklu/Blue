@@ -519,10 +519,12 @@
      s'ouvre depuis elle, du côté où il tient (FLOT_COTE : d, le panneau va vers la droite ; b, il descend depuis son
      haut). Déclarés tôt : le montage les lit. */
   let FLOT = null, FLOT_COTE = { d: true, b: true };
-  /* repliée, elle est une petite île ronde d'encre de 2 × BULLE_R de côté, où Blue a BULLE_D de diamètre ; ouverte, le
-     panneau s'étire depuis son coin, et Blue prend sa place dans l'en-tête (29/11/2026, « je valide tout », après les
-     illustrations : « ce n'est pas parce que Blue est hors de l'île qu'il doit flotter ») */
-  const BULLE_R = 32, BULLE_D = 40;
+  /* Blue posé est dans une petite île ronde d'encre de 2 × BULLE_R de côté, où il a BULLE_D de diamètre ; ouverte, la
+     discussion est un panneau séparé, à BULLE_ECART de sa petite île, et Blue reste dedans, à sa place (le propriétaire,
+     01/12/2026 : « je n'aime pas le format du chat quand Blue est posé hors de l'île », puis, entre trois dessins :
+     « Dehors, la discussion à côté » ; du 29/11 au 01/12, la petite île s'étirait en panneau et Blue passait dans
+     l'en-tête). Personnaliser seul le prend au milieu de ses lunes. */
+  const BULLE_R = 32, BULLE_D = 40, BULLE_ECART = 12;
   /* Ce qui dure se voit dans la bande (29/11/2026, d'après la Dynamic Island d'Apple) : DIRECT, ce qui est en cours (son
      travail à lui, et ce que l'hôte pose avec `enDirect`), le plus récent dans la bande, le suivant dans une pastille
      détachée ; PLAN_DIRECT, l'étape du plan qui s'exécute ; DISCRET (D8) et DISCRET_TOTAL (le pilotage : même ce qui dure
@@ -532,8 +534,8 @@
   const ENCOCHE = (e => e && typeof e === 'object' && e.largeur > 0 && e.hauteur > 0 ? { largeur: Math.round(Math.min(400, e.largeur)), hauteur: Math.round(Math.min(60, e.hauteur)) } : null)(C.encoche), ENCOCHE_COTE = 120;
   const haut = () => ENCOCHE && !FLOT ? ENCOCHE.hauteur : 0;
   function islandSize(mode, view) {
-    /* posé ailleurs et replié : la petite île ronde (rien, s'il se fait discret) */
-    if (FLOT && (mode === 'hidden' || mode === 'compact')) return DISCRET ? { w: 0, h: 0 } : { w: BULLE_R * 2, h: BULLE_R * 2 };
+    /* posé ailleurs et replié : pas de panneau (la petite île ronde est à part, `.blue-rond`) */
+    if (FLOT && (mode === 'hidden' || mode === 'compact')) return { w: 0, h: 0 };
     /* sous l'encoche d'un Mac : cachée, l'île est l'encoche ; repliée, elle la déborde de chaque côté (Blue à gauche, ce
        qui dure à droite, rien au milieu) ; ouverte, son contenu commence sous elle */
     if (ENCOCHE && !FLOT && mode === 'hidden') return { w: ENCOCHE.largeur, h: ENCOCHE.hauteur };
@@ -860,6 +862,8 @@
     + '<div class="blue-hist-sup" data-r="histSup" role="group" aria-labelledby="blueHistSupQ" hidden><b id="blueHistSupQ">' + E(T.histSupprimerQ) + '</b><p data-r="histSupTexte"></p><div class="blue-hist-sup-b"><button type="button" class="blue-hist-non" data-act="histNon" data-r="histNon">' + E(T.annuler) + '</button><button type="button" class="blue-hist-oui" data-act="histOui">' + E(T.histSupprimer) + '</button></div></div></div></div>'
     + '<div class="blue-v" data-v="reglages"><div class="blue-anneau" aria-hidden="true"></div><div class="blue-orbite-nom" data-r="orbiteNom" aria-hidden="true"></div><div class="blue-histo" data-r="histo"><button type="button" data-act="reglPrec" aria-label="' + E(T.reglPrec) + '" title="' + E(T.reglPrec) + '">' + ICONES.prec + '</button><button type="button" data-act="reglSuiv" aria-label="' + E(T.reglSuiv) + '" title="' + E(T.reglSuiv) + '">' + ICONES.suiv + '</button></div><div class="blue-regl" data-r="regl" role="group" aria-label="' + E(T.personnaliser) + '"></div></div>'
     + '</div><div class="blue-count" data-r="count"></div></div>'
+    /* posé ailleurs (la bulle flottante), sa petite île ronde d'encre, sous lui, hors du panneau */
+    + (C.flottant ? '<div class="blue-rond loin" data-r="rond" aria-hidden="true"></div>' : '')
     + '<canvas class="blue-bot" data-r="bot" aria-hidden="true"></canvas>'
     /* la pastille de la deuxième chose qui dure : elle se détache de la bande comme une goutte (un filtre, le temps du geste) */
     + '<div class="blue-goutte" aria-hidden="true"><i class="blue-goutte-pont"></i><i class="blue-goutte-corps"></i></div><button type="button" class="blue-pastille" data-r="pastille" tabindex="-1"><span data-r="pastilleIc" aria-hidden="true"></span></button>'
@@ -1785,13 +1789,13 @@
          arrivée, puis se pose net, en sortant d'un léger flou (29/11/2026, d'après la Dynamic Island) */
       if (this.mode === 'expanded' && Math.abs(s.w - this.w.target) + Math.abs(s.h - this.h.target) > 60 && !calme()) { ile.classList.add('blue-saut'); clearTimeout(this.sautT); this.sautT = setTimeout(() => ile.classList.remove('blue-saut'), 760); }
       if (grow) { this.w.springTo(s.w); this.h.springTo(s.h); } else { this.w.curveTowards(s.w); this.h.curveTowards(s.h); }
-      this.r.springTo(FLOT && this.mode !== 'expanded' ? BULLE_R : this.mode === 'expanded' && this.view !== 'historique' ? L.EXPANDED_CORNER : L.ROUNDED);
+      this.r.springTo(FLOT && this.mode !== 'expanded' ? L.EXPANDED_CORNER : this.mode === 'expanded' && this.view !== 'historique' ? L.EXPANDED_CORNER : L.ROUNDED);
       const p = this.view === 'confused' ? { cx: this.bx.target, cy: this.by.target, d: this.bs.target * .6 } : botPlace(this.mode, this.view, this.progress);
-      /* posé ailleurs : repliée, Blue est au milieu de sa petite île ronde (placé à chaque image, placerFlot) ; ouverte, il
-         prend sa place dans le panneau, comme en haut ; le côté du panneau se choisit à son ouverture, et se garde pendant
-         qu'il se referme */
-      this.enBulle = !!FLOT && this.mode !== 'expanded';
-      if (FLOT && this.mode === 'expanded') FLOT_COTE = coteFlot(s);
+      /* posé ailleurs : Blue reste au milieu de sa petite île ronde (placé à chaque image, placerFlot), la discussion ouverte
+         ou non ; Personnaliser seul le prend au milieu de ses lunes. Le côté du panneau se choisit à son ouverture, et se
+         garde pendant qu'il se referme */
+      this.enBulle = !!FLOT && !(this.mode === 'expanded' && this.view === 'reglages');
+      if (FLOT && s.w > 0) FLOT_COTE = coteFlot(s);
       if (this.enBulle) this.bs.springTo(BULLE_D / .6); else { this.bx.springTo(p.cx); this.by.springTo(p.cy); this.bs.springTo(p.d / .6); }
     },
     render() {
@@ -1871,6 +1875,8 @@
       /* posé ailleurs, l'île est la petite île ronde ou le panneau ; la pastille de ce qui dure compte aussi */
       const boite = r.w > 0 && x >= r.x - L.HIT && x <= r.x + r.w + L.HIT && y >= r.y - L.HIT && y <= r.y + r.h + L.HIT;
       let inside = boite;
+      /* posée ailleurs, la petite île ronde compte, à côté du panneau */
+      if (!inside && FLOT && R.rond && !R.rond.classList.contains('loin')) inside = Math.hypot(x - FLOT.x, y - FLOT.y) <= BULLE_R + 6;
       if (!inside && R.pastille && ile.classList.contains('a-pastille')) { const p = R.pastille.getBoundingClientRect(); inside = x >= p.left - 6 && x <= p.right + 6 && y >= p.top - 6 && y <= p.bottom + 6; }
       if (inside && !this.inside) { this.inside = true; FSM.mouseEntered(); } else if (!inside && this.inside) { this.inside = false; FSM.mouseLeft(); }
       /* la lèvre s'épaissit un peu quand le curseur s'en approche, comme attirée */
@@ -2272,30 +2278,32 @@
   const cible = document.createElement('div'); cible.className = 'blue-cible'; cible.setAttribute('aria-hidden', 'true'); cible.textContent = T.bulleCible;
   if (FLOTTANT) document.body.appendChild(cible);
   const borner = (x, y) => ({ x: Math.round(Math.min(Math.max(x, BULLE_R + 8), Math.max(BULLE_R + 8, innerWidth - BULLE_R - 8))), y: Math.round(Math.min(Math.max(y, BULLE_R + 8), Math.max(BULLE_R + 8, innerHeight - BULLE_R - 8))) });
-  /* le côté du panneau : vers la droite s'il y tient (sinon vers la gauche) ; vers le bas s'il y tient (sinon il monte) */
+  /* le côté du panneau : à droite de la petite île s'il y tient (sinon à gauche) ; vers le bas depuis son haut s'il y tient
+     (sinon il monte depuis son bas) */
   function coteFlot(s) {
     /* la discussion grandit avec son fil (l'idée 11, 30/11/2026) : le côté se choisit pour sa plus grande hauteur, qu'elle
        ait toujours la place de grandir sans sortir de l'écran */
-    const m = 8, h = s.w === L.EXPANDED_W ? Math.max(s.h, L.EXPANDED_H) : s.h;
-    return { d: FLOT.x - BULLE_R + s.w + m <= innerWidth || FLOT.x + BULLE_R - s.w < m, b: FLOT.y - BULLE_R + h + m <= innerHeight || FLOT.y + BULLE_R - h < m };
+    const m = 8, a = BULLE_R + BULLE_ECART, h = s.w === L.EXPANDED_W ? Math.max(s.h, L.EXPANDED_H) : s.h;
+    return { d: FLOT.x + a + s.w + m <= innerWidth || FLOT.x - a - s.w < m, b: FLOT.y - BULLE_R + h + m <= innerHeight || FLOT.y + BULLE_R - h < m };
   }
-  /* à chaque image : l'île posée par le coin de sa petite île ronde, du côté choisi (repliée, elle est cette petite île) ;
-     repliée, Blue au milieu ; ce qu'on attrape le suit : la petite île, ou Blue dans l'en-tête de la discussion */
+  /* à chaque image : le panneau à côté de la petite île ronde, du côté choisi, à BULLE_ECART d'elle (replié, il n'a pas de
+     taille) ; la petite île à sa place, Blue au milieu ; ce qu'on attrape est la petite île */
   function placerFlot(i) {
-    const st = ile.style, w = i.w.value, h = Math.max(0, i.h.value);
-    if (FLOT_COTE.d) { st.left = (FLOT.x - BULLE_R) + 'px'; st.right = 'auto'; } else { st.left = 'auto'; st.right = (innerWidth - FLOT.x - BULLE_R) + 'px'; }
+    const st = ile.style, w = i.w.value, h = Math.max(0, i.h.value), a = BULLE_R + BULLE_ECART;
+    if (FLOT_COTE.d) { st.left = (FLOT.x + a) + 'px'; st.right = 'auto'; } else { st.left = 'auto'; st.right = (innerWidth - FLOT.x + a) + 'px'; }
     if (FLOT_COTE.b) { st.top = (FLOT.y - BULLE_R) + 'px'; st.bottom = 'auto'; } else { st.top = 'auto'; st.bottom = (innerHeight - FLOT.y - BULLE_R) + 'px'; }
-    const bx = FLOT_COTE.d ? BULLE_R : w - BULLE_R, by = FLOT_COTE.b ? BULLE_R : h - BULLE_R;
+    const bx = FLOT_COTE.d ? -a : w + a, by = FLOT_COTE.b ? BULLE_R : h - BULLE_R;
     if (i.enBulle) {
-      /* un grand écart (il revient du panneau) se fait en vol ; sinon il suit sa petite île exactement */
+      /* un grand écart (il revient de Personnaliser) se fait en vol ; sinon il suit sa petite île exactement */
       if (Math.abs(i.bx.value - bx) > 30 || Math.abs(i.by.value - by) > 30) { if (i.bx.target !== bx || i.by.target !== by) { i.bx.springTo(bx, .35); i.by.springTo(by, .35); } }
       else { i.bx.value = i.bx.target = bx; i.by.value = i.by.target = by; i.bx.vel = i.by.vel = 0; }
     }
+    /* la petite île ronde : cachée s'il se fait discret (replié), ou pendant que Personnaliser le prend */
+    const cache = (DISCRET && i.mode !== 'expanded') || !i.enBulle, c = BULLE_R * 2;
+    if (R.rond) { R.rond.classList.toggle('loin', cache); const q = R.rond.style; q.left = (bx - BULLE_R) + 'px'; q.top = (by - BULLE_R) + 'px'; }
     if (R.pose) {
-      /* ouverte, on l'attrape par Blue dans l'en-tête de la discussion ; ailleurs (l'accueil, Personnaliser), le panneau ne se glisse pas */
-      const ouverte = i.mode === 'expanded', enTete = ouverte && i.view === 'prompt' && !FIL_VIDE, cache = (DISCRET && !ouverte) || (ouverte && !enTete), c = ouverte ? 40 : BULLE_R * 2;
       if (R.pose.hidden !== cache) R.pose.hidden = cache;
-      const p = R.pose.style; p.width = p.height = c + 'px'; p.left = (i.bx.value - c / 2) + 'px'; p.top = (i.by.value - c / 2) + 'px';
+      const p = R.pose.style; p.width = p.height = c + 'px'; p.left = (bx - c / 2) + 'px'; p.top = (by - c / 2) + 'px';
     }
   }
   const attendreTaille = (l, h) => new Promise(ok => { if (!l || !h) return ok(); const t0 = performance.now(); const voir = () => (innerWidth === l && innerHeight === h) || performance.now() - t0 > 600 ? ok() : requestAnimationFrame(voir); voir(); });
@@ -2316,7 +2324,8 @@
       const ouvert = island.mode === 'expanded';
       FLOT = borner(x, y); ile.classList.add('flottant'); ile.style.transform = 'none'; garderFlot();
       if (R.pose) R.pose.hidden = false;
-      island.bx.set(BULLE_R); island.by.set(BULLE_R);
+      /* replié, Blue se pose net dans sa petite île ; ouvert, il y vole */
+      if (!ouvert) { island.bx.set(FLOT_COTE.d ? -(BULLE_R + BULLE_ECART) : BULLE_R + BULLE_ECART); island.by.set(FLOT_COTE.b ? BULLE_R : -BULLE_R); }
       if (ouvert && island.view === 'overview') island.view = 'prompt';
       island.updateTargets(); island.render(); placerFlot(island);
       emettre('bulle', { mode: 'bulle' });
@@ -2325,6 +2334,7 @@
     if (!FLOT) return false;
     FLOT = null; garderFlot(); ile.classList.remove('flottant'); ['left', 'right', 'top', 'bottom', 'transform'].forEach(k => { ile.style[k] = ''; });
     if (R.pose) R.pose.hidden = true;
+    if (R.rond) R.rond.classList.add('loin');
     if (FLOTTANT.changer) { FLOT_ATTENTE = true; try { await FLOTTANT.changer('haut'); } catch (e) { } FLOT_ATTENTE = false; }
     island.updateTargets(); island.render();
     emettre('bulle', { mode: 'haut' });
@@ -2829,7 +2839,8 @@
   function fondSombre() {
     if (C.fond === 'sombre' || C.fond === 'clair') return C.fond === 'sombre';
     if (typeof C.fond === 'function') { try { return !!C.fond(); } catch (e) { return false; } }
-    const r = ile.getBoundingClientRect(), mi = r.top + r.height / 2;
+    /* posé ailleurs et replié, le fond se lit autour de sa petite île ronde */
+    const r = (FLOT && island.mode !== 'expanded' && R.rond ? R.rond : ile).getBoundingClientRect(), mi = r.top + r.height / 2;
     const pts = FLOT ? [[r.left - 10, mi], [r.right + 10, mi], [r.left + r.width / 2, r.bottom + 10]] : [[r.left - 12, 4], [r.right + 12, 4], [r.left + r.width / 2, r.bottom + 8]];
     for (const [x, y] of pts) {
       if (x < 0 || y < 0 || x >= innerWidth || y >= innerHeight) continue;

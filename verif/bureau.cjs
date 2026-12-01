@@ -3811,9 +3811,9 @@ while True:
       const f2 = await bornesF(), modeF2 = lireF();
       const egal = (b, c) => Math.abs(b.x - c.x) <= 1 && Math.abs(b.y - c.y) <= 1 && Math.abs(b.width - c.width) <= 1 && Math.abs(b.height - c.height) <= 1;
       chk(poseF === true && egal(f1.b, f1.wa) && modeF1 === 'bulle' && pageF1.f && pageF1.f.x === 300 && pageF1.f.y === 300 && Math.abs(pageF1.l - f1.wa.width) <= 1
-        && ouvF.mode === 'expanded' && ouvF.vue === 'prompt' && ouvF.ile.slice(0, 3).join() === '268,268,600' && ouvF.ile[3] >= 150 && ouvF.ile[3] <= 390 && ouvF.blue[0] > 268 && ouvF.blue[0] < 868 && ouvF.blue[1] > 268 && ouvF.blue[1] < 658
+        && ouvF.mode === 'expanded' && ouvF.vue === 'prompt' && ouvF.ile.slice(0, 3).join() === '344,268,600' && ouvF.ile[3] >= 150 && ouvF.ile[3] <= 390 && Math.abs(ouvF.blue[0] - 300) <= 2 && Math.abs(ouvF.blue[1] - 300) <= 2
         && f0.b.width === 720 && f0.b.height === 490 && egal(f2.b, f0.b) && modeF2 === 'haut',
-        'posé sur le bureau, sa fenêtre couvre l\'écran de travail et le mode se garde ; un clic sur sa petite île ronde l\'étire en discussion depuis son coin (à la hauteur de son contenu depuis le 30/11/2026), Blue dedans ; remis en haut, la fenêtre reprend ses 720 × 490 au milieu du bord',
+        'posé sur le bureau, sa fenêtre couvre l\'écran de travail et le mode se garde ; un clic sur sa petite île ronde ouvre la discussion à côté d\'elle (depuis le 01/12/2026 ; à la hauteur de son contenu), Blue reste dans sa petite île ; remis en haut, la fenêtre reprend ses 720 × 490 au milieu du bord',
         { f0: f0.b, poseF, f1, modeF1, pageF1, ouvF, f2: f2.b, modeF2 });
     }
     console.log('═══ L\'ÎLE D\'APRÈS LA DYNAMIC ISLAND, SUR LE BUREAU (29/11/2026)');
