@@ -5203,7 +5203,7 @@
       plan: phrases => { const l = Array.isArray(phrases) ? phrases.map(x => String(x == null ? '' : x).trim()).filter(Boolean) : []; if (l.length < 2 || l.length > 8) return false; return parle() ? proposerPlanPhrases(t, tour, l) : true; },
       /* ce que l'outil vient de faire peut se défaire pendant 30 s : `donnees` (de quoi revenir en arrière, en
          JSON) iront à son `defaire(donnees, ctx)` ; `libelle` dit l'action, dans le journal et sur le bouton (D5) */
-      annulable: (donnees, libelle) => { ctx.journalise = true; return offrirAnnuler(ctx.outil, donnees, libelle); },
+      annulable: (donnees, libelle) => { ctx.journalise = true; return offrirAnnuler(ctx.outil, donnees, libelle, ctx.boite); },
       /* l'IA est-elle là ? (pour n'offrir « l'expliquer » qu'avec elle, D8) */
       ia: () => iaPrete(),
       /* après « Confirmer » seulement : ce que la carte a montré part vers le modèle, cette fois (D8), et seulement tant que
@@ -5426,12 +5426,14 @@
     const l = actions(); l.push({ t: Date.now(), libelle: String(libelle).slice(0, 200), outil: outil || '' });
     try { localStorage.setItem(cle('actions'), JSON.stringify(l.slice(-200))); } catch (e) { }
   }
-  function offrirAnnuler(outil, donnees, libelle) {
+  /* la carte dont l'écriture a offert d'annuler (`boite`) : le bouton peut se poser sous elle, jamais sous une autre */
+  let ANNULER_CARTE = null;
+  function offrirAnnuler(outil, donnees, libelle, boite) {
     journaliser(libelle, outil);
     const o = (C.outils || []).find(x => x && x.nom === outil);
     if (!o || typeof o.defaire !== 'function') return false;
     try { sessionStorage.setItem(cle('annuler'), JSON.stringify({ outil: outil, donnees: donnees == null ? null : donnees, libelle: String(libelle || ''), fin: Date.now() + DUREE_ANNULER })); } catch (e) { return false; }
-    montrerAnnuler(); return true;
+    ANNULER_CARTE = boite || null; montrerAnnuler(); return true;
   }
   /* le bouton suit la dernière réponse et compte les secondes ; il part à la fin */
   let annulerT = 0;
@@ -5444,6 +5446,11 @@
       if (!DIRECT.some(x => x.id === '__annuler' && x.fin === a.fin)) directInterne('__annuler', { interne: 'annuler', debut: a.fin - DUREE_ANNULER, fin: a.fin, detail: String(a.libelle || '').slice(0, 240) });
       /* la dernière réponse du fil (la ligne « en cours » ne compte pas : elle part dès qu'il rend la parole) */
       let der = R.log.lastElementChild; if (der && der === ENCOURS) der = der.previousElementSibling; if (der && !der.classList.contains('blue-rep')) der = null;
+      /* (01/12/2026) jamais sous une autre carte que la sienne (il y passerait pour son bouton, et la séparerait de l'échec
+         posé sous elle), ni dans cet échec : il reste sous la dernière réponse d'avant ; sans elle, la bande et « annule »
+         le gardent. Sous la carte dont l'écriture vient de l'offrir (ANNULER_CARTE), il est à sa place. */
+      const aCarte = x => x.classList.contains('blue-suite-carte') || [...x.querySelectorAll('.blue-carte')].some(c => c !== ANNULER_CARTE);
+      if (der && aCarte(der)) { let p = der.previousElementSibling; while (p && !(p.classList.contains('blue-rep') && !aCarte(p))) p = p.previousElementSibling; if (p) der = p; else { if (b) b.remove(); b = null; der = null; } }
       if (der && (!b || b.parentElement !== der)) { if (b) b.remove(); b = document.createElement('button'); b.type = 'button'; b.className = 'blue-go blue-annuler'; b.dataset.annuler = '1'; der.appendChild(b); }
       if (b) { b.textContent = T.annulerReste.replace('{s}', Math.ceil((a.fin - Date.now()) / 1000)); b.style.setProperty('--reste', Math.max(0, Math.min(1, (a.fin - Date.now()) / DUREE_ANNULER)).toFixed(3)); }
     };
@@ -5572,7 +5579,7 @@
       faites++;
     }
     island.tenir(null); PLAN_DIRECT = null; majDirect();
-    if (fin.annulables.length) offrirAnnulerPlan(fin.annulables);
+    if (fin.annulables.length) offrirAnnulerPlan(fin.annulables, c2.boite);
     const tout = faites === ordre.length, bilan = (tout ? T.planFait.replace('{n}', faites) : T.planArrete.replace('{n}', faites).replace('{m}', ordre.length) + (arret ? ' ' + arret.charAt(0).toUpperCase() + arret.slice(1) : '')) + (dits.length ? '\n' + dits.join('\n') : '');
     /* sa carte dit l'issue réelle : un plan arrêté le dit sur elle, même après « Arrêter » (ses lignes disent lesquelles
        sont faites), au lieu de « Enregistré. » */
@@ -5583,10 +5590,10 @@
     else { agit(''); c2.repondre(bilan, { prive: true, ton: tout ? 'fait' : 'echec' }); }
     return tout;
   }
-  function offrirAnnulerPlan(l) {
+  function offrirAnnulerPlan(l, boite) {
     if (l.some(x => { const o = (C.outils || []).find(y => y && y.nom === x.outil); return !o || typeof o.defaire !== 'function'; })) return false;
     try { sessionStorage.setItem(cle('annuler'), JSON.stringify({ plan: l, libelle: T.planLibelle.replace('{n}', l.length), fin: Date.now() + DUREE_ANNULER })); } catch (e) { return false; }
-    montrerAnnuler(); return true;
+    ANNULER_CARTE = boite || null; montrerAnnuler(); return true;
   }
   /* `c` : le contexte qui a la parole (la carte de « annule » tapé, ou le bouton), et son tour. Comme un plan, il n'est
      pas borné en entier (sa borne se suspend) : chacune de ses étapes l'est. Rend vrai si tout est défait ; défait en
