@@ -379,10 +379,13 @@ const chk = (c, lb, d) => { if (c) { ok++; console.log('  ✔ ' + lb); } else { 
     chk(auRepos.etat === 'hidden' && auRepos.images === 0, 'caché et immobile, Blue ne calcule plus aucune image', auRepos);
     chk(auRepos.halo.every(a => a === 'none') && auRepos.cadre === 'none', 'le halo éteint et le cadre du dépôt caché ne s\'animent pas', auRepos);
     const vw = await sobre.evaluate(() => innerWidth);
+    /* caché, il n'a plus de lèvre qui gonfle à l'approche (01/12/2026) : un curseur près du haut ne lui fait rien calculer ;
+       tout en haut, s'il s'y tient, la bande sort et il se remet à dessiner */
     await sobre.mouse.move(vw / 2 + 110, 40, { steps: 4 });
+    const approche = await compter(), etatApproche = await sobre.evaluate(() => window.blue.etats.state);
+    await sobre.mouse.move(vw / 2 + 110, 4, { steps: 3 });
     const reveil = await compter();
-    await sobre.mouse.move(vw / 2 + 110, 4, { steps: 3 }); await sobre.waitForTimeout(400);
-    chk(reveil > 10 && await sobre.evaluate(() => window.blue.etats.state) === 'petit', 'le curseur qui approche le réveille, et la miniature sort', { reveil, etat: await sobre.evaluate(() => window.blue.etats.state) });
+    chk(approche === 0 && etatApproche === 'hidden' && reveil > 10 && await sobre.evaluate(() => window.blue.etats.state) === 'petit', 'le curseur qui approche du haut ne lui fait rien calculer ; tout en haut, il le réveille, et la miniature sort', { approche, etatApproche, reveil, etat: await sobre.evaluate(() => window.blue.etats.state) });
     await sobre.context().close();
 
     console.log('═══ L\'IA PROPOSE UN OUTIL, SUR UNE DEMANDE MASQUÉE');
@@ -812,7 +815,7 @@ const chk = (c, lb, d) => { if (c) { ok++; console.log('  ✔ ' + lb); } else { 
       /* 10 : l'encoche d'un Mac (demo/?encoche) : cachée, l'île est l'encoche ; repliée, elle la déborde ; ouverte, son en-tête
          commence sous elle */
       await di.goto(BASE + 'demo/?encoche', { waitUntil: 'load' }); await di.waitForTimeout(700);
-      const e0 = await di.evaluate(() => { const i = document.getElementById('blueIle'), r = i.getBoundingClientRect(); return { mode: window.blue.ile.mode, w: Math.round(r.width), h: Math.round(r.height), fond: getComputedStyle(i.querySelector('.blue-clip')).backgroundColor, levre: getComputedStyle(i.querySelector('.blue-levre')).display }; });
+      const e0 = await di.evaluate(() => { const i = document.getElementById('blueIle'), r = i.getBoundingClientRect(); return { mode: window.blue.ile.mode, w: Math.round(r.width), h: Math.round(r.height), fond: getComputedStyle(i).backgroundColor, levre: i.querySelector('.blue-levre') ? 'là' : 'none' }; });
       const ce = await di.evaluate(() => { const w = document.querySelector('.blue-wake').getBoundingClientRect(); return Math.round(w.left + w.width / 2); });
       await di.mouse.move(ce, 10); await di.waitForTimeout(700); await poserDi();
       const e1 = await di.evaluate(() => { const i = document.getElementById('blueIle'), r = i.getBoundingClientRect(); return { mode: window.blue.ile.mode, w: Math.round(r.width), h: Math.round(r.height), nom: getComputedStyle(i.querySelector('[data-r="compactTxt"]')).visibility }; });
@@ -877,6 +880,58 @@ const chk = (c, lb, d) => { if (c) { ok++; console.log('  ✔ ' + lb); } else { 
       chk(pol.faces === 4 && pol.chargees >= 1 && /^"?Geist/.test(pol.ile) && /^"?Geist/.test(pol.reponse) && /^"?Geist/.test(pol.question) && /^"?Geist/.test(pol.champ) && pol.dessine && dici && apres === 0,
         'sa police est Geist, partout (l\'île, la question, la réponse, le champ), chargée depuis ses propres fichiers (assets/polices), jamais d\'un autre site ; démonté, il la retire', { pol, polices, apres });
       await po.context().close();
+    }
+
+    console.log('═══ BLUE DISCRET EN HAUT : INVISIBLE AU REPOS, LA BANDE ET SA BORDURE (01/12/2026)');
+    {
+      /* le propriétaire, 01/12/2026, deux captures où la lèvre et la bande passaient devant le champ de recherche d'une
+         application : « ça cache certains top bar … on devrait encore réduire légèrement pour rendre plus discret », puis,
+         entre trois dessins : « 3. Invisible, comme Mochi sur PC » ; et la bordure : « les bordures de blue que je vois ne sont
+         pas alignées avec ce que j'ai vu dans les artefacts » (sur le dessin : des côtés droits, les coins du bas arrondis,
+         un filet d'un pixel sur le bord même et une lueur ; en vrai : des flancs en biais et un trait épais qui débordait) */
+      const dh = await (await browser.newContext({ viewport: { width: 1440, height: 900 } })).newPage();
+      dh.on('pageerror', e => errs.push(String(e.message).slice(0, 200))); dh.setDefaultTimeout(8000);
+      await dh.addInitScript(() => { try { sessionStorage.setItem('atelier.blue.coucou', '1'); sessionStorage.removeItem('atelier.blue.ile'); } catch (e) { } });
+      await dh.clock.install({ time: new Date('2026-12-01T14:00:00Z') });
+      await dh.goto(BASE + 'demo/', { waitUntil: 'load' }); await dh.waitForFunction(() => window.blue && document.getElementById('blueIle'));
+      const etatDh = () => dh.evaluate(() => { const i = window.blue.ile; return { mode: i.mode, cible: Math.round(i.w.target) + '×' + Math.round(i.h.target) }; });
+      /* 1 : cachée, rien : ni hauteur, ni lèvre, ni point, et rien ne cogne au bord (deux minutes et demie d'horloge) */
+      const c0 = await dh.evaluate(() => { const i = document.getElementById('blueIle'); return { mode: window.blue.ile.mode, haut: Math.round(window.blue.ile.h.target), levre: !!i.querySelector('.blue-levre'), coups: 'cogneD' in window.blue.ile }; });
+      await dh.clock.runFor(150000);
+      const c1 = await dh.evaluate(() => { const i = document.getElementById('blueIle'); return { mode: window.blue.ile.mode, haut: Math.round(window.blue.ile.h.target), rect: Math.round(i.getBoundingClientRect().height) }; });
+      chk(c0.mode === 'hidden' && c0.haut === 0 && !c0.levre && !c0.coups && c1.mode === 'hidden' && c1.haut === 0 && c1.rect === 0,
+        'caché, Blue ne montre plus rien en haut de la page : ni lèvre, ni point, et rien ne cogne au bord (comme Mochi dans Coucou sur un PC)', { c0, c1 });
+      /* 2 : la zone de réveil, tout en haut (240 × 6) : un curseur qui la traverse ne le réveille pas, ni un curseur juste
+         dessous (là où était la lèvre) ; qui s'y tient, oui, et la bande fait 240 × 32 */
+      const zr = await dh.evaluate(() => { const w = document.querySelector('.blue-wake').getBoundingClientRect(); return { cx: Math.round(w.left + w.width / 2), l: Math.round(w.width), h: Math.round(w.height) }; });
+      await dh.mouse.move(zr.cx - 320, 3); await dh.mouse.move(zr.cx + 320, 3, { steps: 8 }); await dh.clock.runFor(600);
+      const traverse = await etatDh();
+      await dh.mouse.move(zr.cx, 20); await dh.clock.runFor(600);
+      const dessous = await etatDh();
+      await dh.mouse.move(zr.cx + 30, 3); await dh.clock.runFor(120);
+      const tot = await etatDh();
+      await dh.clock.runFor(400);
+      const tenu = await etatDh();
+      chk(zr.l === 240 && zr.h === 6 && traverse.mode === 'hidden' && dessous.mode === 'hidden' && tot.mode === 'hidden' && tenu.mode === 'compact' && tenu.cible === '240×32',
+        'la souris tout en haut de la page le fait sortir si elle s\'y tient (un cinquième de seconde) ; la traverser, ou passer juste dessous, ne le réveille pas ; la bande fait 240 × 32', { zr, traverse, dessous, tot, tenu });
+      /* 3 : la bande, sur un fond sombre : des côtés droits et les coins du bas arrondis (plus de masque en biais), un filet
+         d'un pixel sur son bord même, avec sa lueur ; Blue, à 20 px, tout entier dedans */
+      await dh.evaluate(() => { document.documentElement.style.background = document.body.style.background = '#111418'; document.querySelectorAll('body *:not(#blueIle):not(#blueIle *)').forEach(e => { if (getComputedStyle(e).backgroundColor !== 'rgba(0, 0, 0, 0)') e.style.background = '#111418'; }); window.blue.etats.forceHidden(); });
+      await dh.clock.runFor(400); await dh.evaluate(() => window.blue.etats.forcePetit()); await dh.clock.runFor(900);
+      /* le filet paraît en trois dixièmes de seconde (une transition, au temps réel) : on l'attend, 4 s au plus */
+      await dh.waitForFunction(() => parseFloat(getComputedStyle(document.getElementById('blueIle'), '::after').opacity) > .98, null, { polling: 100, timeout: 4000 }).catch(() => {});
+      const bd = await dh.evaluate(() => { const i = document.getElementById('blueIle'), c = getComputedStyle(i.querySelector('.blue-clip')), s = getComputedStyle(i), a = getComputedStyle(i, '::after'), b = window.blue.ile;
+        return { mode: b.mode, sombre: i.classList.contains('sombre'), masque: c.maskImage || c.webkitMaskImage, masqueA: a.maskImage || a.webkitMaskImage, rayon: [s.borderTopLeftRadius, s.borderBottomLeftRadius, s.borderBottomRightRadius].join(), fond: s.backgroundColor, op: Math.round(parseFloat(a.opacity) * 10) / 10, filet: a.boxShadow, bot: [Math.round(b.bx.target), Math.round(b.by.target), Math.round(b.bs.target)].join() }; });
+      /* (`bs` est le côté de son canevas : son corps de 20 px en occupe les six dixièmes) */
+      /* cachée de nouveau : plus de filet ni de lueur au bord */
+      await dh.evaluate(() => window.blue.etats.forceHidden()); await dh.clock.runFor(900);
+      /* le filet s'efface en trois dixièmes de seconde (une transition, au temps réel) : on l'attend, 4 s au plus */
+      await dh.waitForFunction(() => parseFloat(getComputedStyle(document.getElementById('blueIle'), '::after').opacity) < .02, null, { polling: 100, timeout: 4000 }).catch(() => {});
+      const bc = await dh.evaluate(() => { const i = document.getElementById('blueIle'); return { op: Math.round(parseFloat(getComputedStyle(i, '::after').opacity) * 10) / 10, haut: Math.round(window.blue.ile.h.target) }; });
+      chk(bd.mode === 'compact' && bd.sombre && bd.masque === 'none' && bd.masqueA === 'none' && bd.rayon === '0px,14px,14px' && bd.fond === 'rgb(10, 14, 24)' && bd.op === 1
+        && /inset/.test(bd.filet) && /16px -6px/.test(bd.filet) && bd.bot === '30,15,33' && bc.op === 0 && bc.haut === 0,
+        'la bande a la bordure des dessins : des côtés droits, les coins du bas arrondis, un filet d\'un pixel sur son bord même et une lueur légère à la couleur de Blue (plus de flancs en biais ni de trait épais qui déborde) ; Blue, à 20 px, tient dedans ; cachée, plus rien au bord', { bd, bc });
+      await dh.close();
     }
 
     console.log('═══ LE CHAT ET LES DISCUSSIONS, LA SUITE (30/11/2026)');
@@ -2432,8 +2487,8 @@ const chk = (c, lb, d) => { if (c) { ok++; console.log('  ✔ ' + lb); } else { 
       tailles.discussions = await taille('expanded', 'historique');
       await pr.evaluate(() => { window.blue.etats.pinned = false; window.blue.ile.view = 'prompt'; window.blue.fermer(); });
       tailles.entrouverte = await taille('compact');
-      chk(tailles.fermee === '176×26' && tailles.entrouverte === '328×46' && /^600×(1[5-9]\d|2[0-5]\d)$/.test(tailles.discussion) && tailles.reglages === '420×390' && tailles.accueil === '420×172' && tailles.note === '420×160' && tailles.discussions === '420×176',
-        'l\'île a les proportions de Valkyie : fermée 176 × 26, entrouverte 328 × 46, ouverte 600 de large pour parler, à la hauteur de son contenu jusqu\'à 390 (vide, son salut et son champ, depuis le 30/11/2026 ; 600 × 390 avant, 640 × 480 jusqu\'au 18/11/2026) ; ses autres vues font 420 de large, à la hauteur de leur contenu (Personnaliser 420 × 390 depuis le 23/11/2026, sous la discussion ; 420 × 412 avant, l\'accueil 420 × 172 (sans les pastilles de raccourcis depuis le 27/11/2026, 420 × 210 avec), une note 420 × 160, les discussions)', tailles);
+      chk(tailles.fermee === '176×0' && tailles.entrouverte === '240×32' && /^600×(1[5-9]\d|2[0-5]\d)$/.test(tailles.discussion) && tailles.reglages === '420×390' && tailles.accueil === '420×172' && tailles.note === '420×160' && tailles.discussions === '420×176',
+        'l\'île : fermée, elle n\'a plus de hauteur (une lèvre de 176 × 26 jusqu\'au 01/12/2026) ; entrouverte, 240 × 32 (328 × 46 avant) ; ouverte, les proportions de Valkyie, 600 de large pour parler, à la hauteur de son contenu jusqu\'à 390 (vide, son salut et son champ, depuis le 30/11/2026 ; 600 × 390 avant, 640 × 480 jusqu\'au 18/11/2026) ; ses autres vues font 420 de large, à la hauteur de leur contenu (Personnaliser 420 × 390 depuis le 23/11/2026, sous la discussion ; 420 × 412 avant, l\'accueil 420 × 172 (sans les pastilles de raccourcis depuis le 27/11/2026, 420 × 210 avec), une note 420 × 160, les discussions)', tailles);
       await pr.close();
     }
 
@@ -4255,15 +4310,15 @@ const chk = (c, lb, d) => { if (c) { ok++; console.log('  ✔ ' + lb); } else { 
     await dis.clock.install({ time: new Date('2026-10-30T14:00:00Z') });
     await dis.addInitScript(() => sessionStorage.setItem('atelier.blue.coucou', '1'));
     await dis.goto(BASE + 'demo/', { waitUntil: 'load' });
-    const dis1 = await dis.evaluate(() => { const b = window.blue, ok = typeof b.discret === 'function'; if (ok) b.discret(true); b.signaler('Pendant la discrétion.'); return { ok, discret: ok && b.discret(), coups: b.ile.cogneD }; });
-    /* deux minutes et demie : caché, il aurait cogné derrière le bord (vers 30 s) */
+    const dis1 = await dis.evaluate(() => { const b = window.blue, ok = typeof b.discret === 'function'; if (ok) b.discret(true); b.signaler('Pendant la discrétion.'); return { ok, discret: ok && b.discret() }; });
+    /* deux minutes et demie : caché, rien ne bouge au bord (il n'y cogne plus du tout depuis le 01/12/2026) */
     await dis.clock.runFor(150000);
-    const dis2 = await dis.evaluate(() => { const i = window.blue.ile; return { mode: i.mode, coups: i.cogneD, vu: [...document.querySelectorAll('#blueIle .blue-rep')].some(x => /Pendant la discrétion/.test(x.textContent)) }; });
+    const dis2 = await dis.evaluate(() => { const i = window.blue.ile; return { mode: i.mode, haut: Math.round(i.h.target), vu: [...document.querySelectorAll('#blueIle .blue-rep')].some(x => /Pendant la discrétion/.test(x.textContent)) }; });
     /* le retour sur l'onglet après onze minutes : pas de sursaut, il ne sort pas */
     await dis.evaluate(() => { Object.defineProperty(document, 'hidden', { configurable: true, get: () => true }); document.dispatchEvent(new Event('visibilitychange')); });
     await dis.clock.runFor(660000);
     const dis3 = await dis.evaluate(() => { Object.defineProperty(document, 'hidden', { configurable: true, get: () => false }); document.dispatchEvent(new Event('visibilitychange')); const i = window.blue.ile; return { mode: i.mode, face: (i.face || 0) > performance.now() }; });
-    chk(dis1.ok && dis1.discret === true && dis2.mode === 'hidden' && dis2.coups === dis1.coups && !dis2.vu && dis3.mode === 'hidden' && !dis3.face, 'discret : caché, il ne cogne plus derrière le bord, ne sort pas au retour sur l\'onglet, et un signal attend', { dis1, dis2, dis3 });
+    chk(dis1.ok && dis1.discret === true && dis2.mode === 'hidden' && dis2.haut === 0 && !dis2.vu && dis3.mode === 'hidden' && !dis3.face, 'discret : caché, rien ne bouge au bord, il ne sort pas au retour sur l\'onglet, et un signal attend', { dis1, dis2, dis3 });
     await dis.evaluate(() => { if (typeof window.blue.discret === 'function') window.blue.discret(false); }); await dis.clock.runFor(4000);
     const dis4 = await dis.evaluate(() => ({ mode: window.blue.ile.mode, vu: [...document.querySelectorAll('#blueIle .blue-rep')].some(x => /Pendant la discrétion/.test(x.textContent)) }));
     chk(dis1.ok && dis4.vu && dis4.mode === 'expanded', 'puis, la discrétion finie, le signal gardé vient', dis4);

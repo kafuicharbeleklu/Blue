@@ -50,27 +50,19 @@
   .blue-ile.sur-bot{cursor:pointer}
   /* un canevas est un élément remplacé : sans largeur CSS, `inset:0` ne l'étire pas */
   .blue-fx{position:absolute;left:0;top:0;width:100%;height:100%;pointer-events:none;z-index:2}
-  /* L'île cachée est un onglet « \_______/ » : il s'évase en courbe là où il
-     rejoint le bord haut, ses flancs descendent en biais et ses coins du bas
-     sont nettement arrondis (un masque SVG, étiré à la taille de l'île). La
-     miniature a le même dessin à son échelle. Le propriétaire (15/10/2026) :
-     les coins ronds de 14 px étaient trop arrondis, le trapèze trop pointu,
-     puis trop carré ; pas de flou ; la miniature doit avoir le même angle. Le
-     fond passe sur le cadre masqué ; le rayon posé en ligne par le script
-     s'efface. */
-  .blue-ile:not(.flottant):is(.cachee,.repliee){border-radius:0!important;background:transparent}
-  .blue-ile:not(.flottant):is(.cachee,.repliee) .blue-clip{border-radius:0;background:var(--blue-fond);-webkit-mask:var(--blue-forme) center/100% 100% no-repeat;mask:var(--blue-forme) center/100% 100% no-repeat}
-  .blue-ile.cachee{--blue-forme:url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 176 26' preserveAspectRatio='none'%3E%3Cpath d='M0 0H176C170 0 167 3 165 9L160 17C157 23.5 153 26 147 26H29C23 26 19 23.5 16 17L11 9C9 3 6 0 0 0Z'/%3E%3C/svg%3E")}
-  .blue-ile.repliee{--blue-forme:url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 328 46' preserveAspectRatio='none'%3E%3Cpath d='M0 0H328C320 0 317 4 315 10L308 30C304 41 298 46 288 46H40C30 46 24 41 20 30L13 10C11 4 8 0 0 0Z'/%3E%3C/svg%3E")}
-  /* la lèvre de l'île cachée (176 × 26, posée par le script) porte le point ambre de la miniature en son centre */
-  .blue-levre{position:absolute;left:50%;bottom:6px;width:6px;height:6px;margin-left:-3px;border-radius:var(--blue-rond);background:var(--blue-or);opacity:0;transition:opacity var(--blue-d150)}
-  .blue-ile:not(.ouverte):not(.repliee) .blue-levre{opacity:1}
+  /* La bande repliée (240 × 32) est un rectangle aux côtés droits, carré en haut où il rejoint le bord de l'écran, ses
+     coins du bas arrondis (le rayon posé par le script, 14 px), avec une ombre douce : le dessin des artefacts que le
+     propriétaire a validés (« Idées pour l'île de Blue », 29/11/2026). Du 15/10 au 01/12/2026 c'était un onglet
+     « \_______/ » aux flancs en biais (un masque SVG) ; le propriétaire, 01/12/2026 : « les bordures de blue que je vois ne
+     sont pas alignées avec ce que j'ai vu dans les artefacts », puis « va vérifier la bordure de l'artefact … dynamic
+     island ». Cachée, l'île n'a plus de hauteur. */
+  .blue-ile.repliee:not(.flottant){box-shadow:0 12px 30px -14px rgba(5,10,25,.55)}
   /* la bulle flottante (le propriétaire, 29/11/2026, après l'aperçu : « c'est top, go ») : Blue posé où l'on veut. Repliée,
      l'île est une petite île ronde d'encre, Blue au milieu ; ouverte, le panneau s'étire depuis son coin et Blue prend sa
      place dans l'en-tête, comme en haut (« ce n'est pas parce que Blue est hors de l'île qu'il doit flotter », puis « je
      valide tout ») ; ni lèvre, ni bande ; la cible du haut dit où le relâcher pour le remettre dans l'île */
   .blue-ile.flottant{transform:none;box-shadow:0 16px 34px -14px rgba(5,10,25,.62)}
-  .blue-ile.flottant .blue-compact,.blue-ile.flottant .blue-levre{display:none}
+  .blue-ile.flottant .blue-compact{display:none}
   /* depuis le 01/12/2026 (« Dehors, la discussion à côté ») : la petite île ronde reste à sa place, Blue dedans, et la
      discussion s'ouvre à côté d'elle, en panneau séparé ; le panneau n'a donc pas de place pour lui (en-tête, accueil,
      cartes, alertes) */
@@ -97,7 +89,7 @@
   .blue-cible.on{opacity:1;transform:translate(-50%,0)}
   .blue-cible.pres{background:color-mix(in srgb,var(--blue-action) 88%,transparent);border-color:var(--blue-ciel)}
   .blue-compact{position:absolute;inset:0;display:flex;align-items:center;gap:4px;padding:0 4px 0 0;opacity:0;transition:opacity var(--blue-d200)}
-  .blue-compact-o{flex:1 1 auto;min-width:0;height:100%;display:flex;align-items:center;gap:8px;padding:0 24px 0 70px;border:0;background:none;color:var(--blue-texte);font-family:inherit;font-size:var(--blue-t13);font-weight:500;line-height:1;white-space:nowrap;overflow:hidden;cursor:pointer}
+  .blue-compact-o{flex:1 1 auto;min-width:0;height:100%;display:flex;align-items:center;gap:8px;padding:0 14px 0 50px;border:0;background:none;color:var(--blue-texte);font-family:inherit;font-size:var(--blue-t12);font-weight:500;line-height:1;white-space:nowrap;overflow:hidden;cursor:pointer}
   /* la place de Blue dans la bande (son seul enfant <i>) ; pas le point ni les étapes de ce qui dure (ils se cachaient aussi, 30/11/2026) */
   .blue-compact-o > i{display:none}
   .blue-compact-o span{overflow:hidden;text-overflow:ellipsis}
@@ -602,7 +594,7 @@
   @keyframes blueIleDash{to{stroke-dashoffset:-11}}
   /* ---- l'île d'après la Dynamic Island d'Apple (29/11/2026 ; le propriétaire : « je valide tout ») ---- */
   /* ce qui dure, à droite de la bande : son icône et un résumé neutre ; le nom s'efface (Blue, à gauche, suffit) */
-  .blue-direct{position:absolute;right:40px;top:0;bottom:0;display:flex;align-items:center;gap:7px;max-width:180px;color:var(--blue-texte-fort);font-size:var(--blue-t13);font-weight:500;font-variant-numeric:tabular-nums;white-space:nowrap;pointer-events:none}
+  .blue-direct{position:absolute;right:16px;top:0;bottom:0;display:flex;align-items:center;gap:6px;max-width:150px;color:var(--blue-texte-fort);font-size:var(--blue-t12);font-weight:500;font-variant-numeric:tabular-nums;white-space:nowrap;pointer-events:none}
   .blue-direct[hidden]{display:none}
   .blue-direct-t{overflow:hidden;text-overflow:ellipsis}
   .blue-direct-ic{flex:none;display:grid;place-items:center;color:var(--blue-or)}
@@ -638,10 +630,10 @@
   .blue-ile.repliee:not(.flottant) .blue-goutte{visibility:visible}
   .blue-ile.goutte-vive .blue-goutte{filter:url(#blueGoutte)}
   .blue-goutte i{position:absolute;background:var(--blue-fond)}
-  .blue-goutte-pont{left:0;top:24px;width:34px;height:30px}
-  .blue-goutte-corps{left:14px;top:0;width:40px;height:64px;border-radius:0 0 20px 20px;opacity:0;transition:transform .55s var(--blue-courbe-accent),opacity .3s}
+  .blue-goutte-pont{left:0;top:24px;width:30px;height:20px}
+  .blue-goutte-corps{left:14px;top:0;width:32px;height:56px;border-radius:0 0 14px 14px;opacity:0;transition:transform .55s var(--blue-courbe-accent),opacity .3s}
   .blue-ile.a-pastille .blue-goutte-corps{opacity:1;transform:translateX(56px)}
-  .blue-pastille{position:absolute;left:100%;top:0;margin-left:10px;width:40px;height:40px;padding:0;border:0;border-radius:0 0 20px 20px;background:transparent;color:var(--blue-or);display:grid;place-items:center;cursor:pointer;opacity:0;visibility:hidden;transform:translateX(-56px);transition:transform .55s var(--blue-courbe-accent),opacity .3s,visibility 0s .55s}
+  .blue-pastille{position:absolute;left:100%;top:0;margin-left:10px;width:32px;height:32px;padding:0;border:0;border-radius:0 0 14px 14px;background:transparent;color:var(--blue-or);display:grid;place-items:center;cursor:pointer;opacity:0;visibility:hidden;transform:translateX(-56px);transition:transform .55s var(--blue-courbe-accent),opacity .3s,visibility 0s .55s}
   .blue-ile.a-pastille .blue-pastille{opacity:1;visibility:visible;transform:none;transition-delay:0s}
   .blue-pastille:focus-visible{outline:2px solid var(--blue-ciel);outline-offset:2px}
   /* l'aperçu (un appui long sur la bande) et l'alerte (un signal, l'île repliée) : sans en-tête, Blue à gauche */
@@ -676,19 +668,22 @@
   @keyframes blueApparait{from{opacity:0;filter:blur(6px);transform:translateY(4px)}to{opacity:1;filter:none;transform:none}}
   /* le liseré : sur un fond sombre, un filet fin à la couleur de Blue (`--blue-lisere`, posé par le script) ; ni sur le bord
      de l'écran, ni sur un fond clair */
-  .blue-ile::after{content:"";position:absolute;inset:0;z-index:6;border-radius:inherit;pointer-events:none;opacity:0;transition:opacity var(--blue-d300);box-shadow:inset 0 -1px 0 rgba(var(--blue-lisere,35,139,255),.62),inset 1px 0 0 rgba(var(--blue-lisere,35,139,255),.62),inset -1px 0 0 rgba(var(--blue-lisere,35,139,255),.62)}
+  .blue-ile::after{content:"";position:absolute;inset:0;z-index:6;border-radius:inherit;pointer-events:none;opacity:0;transition:opacity var(--blue-d300);box-shadow:inset 0 -1px 0 rgba(var(--blue-lisere,35,139,255),.75),inset 1px 0 0 rgba(var(--blue-lisere,35,139,255),.75),inset -1px 0 0 rgba(var(--blue-lisere,35,139,255),.75),0 0 16px -6px rgb(var(--blue-lisere,35,139,255))}
   .blue-ile.sombre::after{opacity:1}
   .blue-ile.flottant::after{box-shadow:inset 0 0 0 1px rgba(var(--blue-lisere,35,139,255),.62)}
-  .blue-ile.sombre:not(.flottant):not(.encoche):is(.cachee,.repliee)::after{box-shadow:none;background:rgba(var(--blue-lisere,35,139,255),.7);-webkit-mask:var(--blue-trait) center/100% 100% no-repeat;mask:var(--blue-trait) center/100% 100% no-repeat}
-  .blue-ile.cachee{--blue-trait:url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 176 26' preserveAspectRatio='none'%3E%3Cpath d='M0 0C6 0 9 3 11 9L16 17C19 23.5 23 26 29 26H147C153 26 157 23.5 160 17L165 9C167 3 170 0 176 0' fill='none' stroke='%23000' stroke-width='2' vector-effect='non-scaling-stroke'/%3E%3C/svg%3E")}
-  .blue-ile.repliee{--blue-trait:url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 328 46' preserveAspectRatio='none'%3E%3Cpath d='M0 0C8 0 11 4 13 10L20 30C24 41 30 46 40 46H288C298 46 304 41 308 30L315 10C317 4 320 0 328 0' fill='none' stroke='%23000' stroke-width='2' vector-effect='non-scaling-stroke'/%3E%3C/svg%3E")}
+  /* la bande a le même filet que l'île ouverte : un pixel, régulier, sur son bord même, et une lueur légère, comme sur le
+     dessin (du 29/11 au 01/12/2026, un trait masqué à cheval sur le bord de l'onglet : 2 px sur ses flancs, 1 px en bas, et
+     deux « oreilles » le long du bord haut) ; cachée, sans hauteur, elle n'en a pas */
+  .blue-ile.cachee:not(.flottant):not(.encoche)::after{opacity:0}
   /* sous l'encoche d'un Mac : l'île en noir pur l'épouse ; cachée, elle est l'encoche ; repliée, un rectangle aux coins du
      bas arrondis ; ouverte, son contenu commence sous elle (`--blue-haut`) */
   .blue-ile.encoche{--blue-fond:#000000}
-  .blue-ile.encoche:not(.flottant):is(.cachee,.repliee) .blue-clip{-webkit-mask:none;mask:none;border-radius:0 0 12px 12px}
-  .blue-ile.encoche:not(.flottant):is(.cachee,.repliee)::after{border-radius:0 0 12px 12px}
-  .blue-ile.encoche .blue-levre,.blue-ile.encoche .blue-goutte{display:none}
-  .blue-ile.encoche .blue-pastille{background:#000000}
+  .blue-ile.encoche:not(.flottant):is(.cachee,.repliee){border-radius:0 0 12px 12px!important;box-shadow:none}
+  .blue-ile.encoche::after{box-shadow:inset 0 -1px 0 rgba(var(--blue-lisere,35,139,255),.62),inset 1px 0 0 rgba(var(--blue-lisere,35,139,255),.62),inset -1px 0 0 rgba(var(--blue-lisere,35,139,255),.62)}
+  .blue-ile.encoche .blue-goutte{display:none}
+  .blue-ile.encoche .blue-pastille{background:#000000;width:40px;height:40px;border-radius:0 0 20px 20px}
+  .blue-ile.encoche .blue-compact-o{padding:0 24px 0 70px;font-size:var(--blue-t13)}
+  .blue-ile.encoche .blue-direct{right:40px;gap:7px;max-width:180px;font-size:var(--blue-t13)}
   .blue-ile.encoche .blue-head{top:var(--blue-haut,0px)}
   .blue-ile.encoche .blue-content{top:calc(42px + var(--blue-haut,0px))}
   .blue-ile.encoche.en-discussion .blue-content{top:calc(60px + var(--blue-haut,0px))}

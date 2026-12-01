@@ -116,6 +116,10 @@ if (ESSAI) {
   etat.dormir = (ids, ms) => { const l = rappels.filter(r => ids.includes(r.id)); l.forEach(r => { clearTimeout(minuteries.get(r.id)); minuteries.delete(r.id); r.quand -= ms; }); return l.length; };
   /* la vérification de l'heure, tout de suite */
   etat.verifier = () => aLHeure();
+  /* combien de fois sa fenêtre a pris les clics (le curseur sur Blue) */
+  etat.prises = 0;
+  /* a-t-il un bouton dans la barre des tâches, sur ce système et avec ces réglages ? (dansLaBarre, plus bas) */
+  etat.barreDe = (plateforme, c) => dansLaBarre(plateforme, c);
 }
 
 /* ---- la configuration ---- */
@@ -183,8 +187,12 @@ function config() {
    la dernière fois) ; la fenêtre garde autour la même marge pour son ombre et pour Blue qui dépasse */
 const LARGEUR = 720, HAUTEUR = 490;
 let win = null, tray = null;
-/* le bouton de la barre des tâches répond sous Windows ; en essai, seulement le temps de la partie qui le vérifie (blueEtat.barreEssai) */
-const barreActive = () => ESSAI ? !!etat.barreEssai : process.platform === 'win32';
+/* Blue n'a pas de bouton dans la barre des tâches (le propriétaire, 01/12/2026, devant sa zone de notification : « je préfère
+   que blue soit uniquement [là] plutôt que dans la barre de tâche quand il tourne ») : son icône près de l'horloge suffit.
+   Du 27/11 au 01/12/2026 il en avait un sous Windows ; `"barreDesTaches": true` dans blue.json le rend (Windows seul). */
+const dansLaBarre = (plateforme, c) => plateforme === 'win32' && !!c && c.barreDesTaches === true;
+/* ce bouton, quand il existe, ouvre Blue au clic ; en essai, seulement le temps de la partie qui le vérifie (blueEtat.barreEssai) */
+const barreActive = () => ESSAI ? !!etat.barreEssai : dansLaBarre(process.platform, config());
 /* le repli quand la personne clique ailleurs ; en essai, seulement le temps de la partie qui le vérifie (blueEtat.repliEssai) ;
    DIALOGUE : une fenêtre du système est ouverte pour Blue (le choix d'un dossier) */
 const repliActif = () => ESSAI ? !!etat.repliEssai : true;
@@ -215,8 +223,8 @@ function creer() {
   win = new BrowserWindow({
     width: b0.width, height: b0.height, x: b0.x, y: b0.y,
     frame: false, transparent: true, backgroundColor: '#00000000', hasShadow: false, resizable: false, movable: false,
-    /* un bouton dans la barre des tâches sous Windows (barreActive, plus bas) */
-    minimizable: false, maximizable: false, fullscreenable: false, skipTaskbar: process.platform !== 'win32', alwaysOnTop: true, show: false,
+    /* pas de bouton dans la barre des tâches, sauf réglage (dansLaBarre) */
+    minimizable: false, maximizable: false, fullscreenable: false, skipTaskbar: !dansLaBarre(process.platform, config()), alwaysOnTop: true, show: false,
     /* le carillon d'un rappel sonne sans attendre un clic dans la fenêtre (les sons restent coupés tant que la personne ne les active pas) */
     webPreferences: { preload: path.join(__dirname, 'preload.cjs'), contextIsolation: true, sandbox: true, nodeIntegration: false, spellcheck: false, autoplayPolicy: 'no-user-gesture-required' }
   });
@@ -236,7 +244,7 @@ function creer() {
      ne servent plus */
   win.webContents.on('did-start-loading', () => { ecoute = false; lacherAppels(); });
   win.webContents.on('render-process-gone', () => { ecoute = false; });
-  /* Son bouton dans la barre des tâches de Windows (le propriétaire, 27/11/2026 : « quand j'ouvre WhatsApp sur mon desktop
+  /* Son bouton dans la barre des tâches de Windows, s'il est réglé (`"barreDesTaches": true` ; le propriétaire, 27/11/2026 : « quand j'ouvre WhatsApp sur mon desktop
      après l'avoir installé, il est bien sur la barre de tâche ») : la personne peut l'épingler (clic droit, « Épingler à la
      barre des tâches » ; l'identifiant de l'application est celui de ses raccourcis), et un clic dessus ouvre Blue. Ce clic
      donne le focus à sa fenêtre alors que le curseur n'est pas sur Blue (les clics la traversent) : un clic sur Blue
@@ -268,7 +276,7 @@ setInterval(() => {
 }, 40);
 /* pendant une tâche de pilotage, les clics traversent toujours Blue (sauf le temps d'un accord) */
 let souhait = true;
-ipcMain.on('traverser', (e, oui) => { if (!dePage(e)) return; souhait = !!oui; etat.traverse = souhait || !!(tache && !tache.enAccord); win.setIgnoreMouseEvents(etat.traverse); });
+ipcMain.on('traverser', (e, oui) => { if (!dePage(e)) return; if (ESSAI && !oui) etat.prises++; souhait = !!oui; etat.traverse = souhait || !!(tache && !tache.enAccord); win.setIgnoreMouseEvents(etat.traverse); });
 
 /* ---- les erreurs dites simplement (I56) ----
    Une erreur du système (son code, e.code de Node : ENOENT, EBUSY, EPERM…) devient une phrase en français qui dit ce

@@ -3303,14 +3303,18 @@
   });
   window.blue = blue;
 
-  /* le curseur, donné par le processus principal : les clics traversent la
-     fenêtre, sauf quand il est sur Blue (ou sur la bande d'éveil, en haut) */
-  let surBlue = false;
+  /* le curseur, donné par le processus principal : les clics traversent la fenêtre, sauf quand il est sur Blue. Caché,
+     Blue n'a plus de hauteur (01/12/2026) : le haut de l'écran reste à l'application de dessous (ses onglets, son champ
+     de recherche) tant qu'il n'est pas sorti ; la bande d'éveil ne retient plus les clics, elle le réveille seulement
+     quand le curseur s'y tient (`blue.ile.inside`) */
+  let surBlue = false, revoirT = 0;
+  /* posé ailleurs, la fenêtre couvre l'écran : seuls Blue, son panneau et la glissée en cours retiennent les clics */
+  const majClics = () => { const f = blue.flottant(), dedans = blue.ile.inside || !!(f && f.glisse); if (dedans !== surBlue) { surBlue = dedans; B.traverser(!dedans); } };
   B.sur('curseur', p => {
-    blue.curseur(p.x, p.y);
-    /* posé ailleurs, la fenêtre couvre l'écran : seuls Blue, son panneau et la glissée en cours retiennent les clics */
-    const f = blue.flottant(), dedans = blue.ile.inside || (f ? f.glisse : p.y >= 0 && p.y < 10 && Math.abs(p.x - innerWidth / 2) < 130);
-    if (dedans !== surBlue) { surBlue = dedans; B.traverser(!dedans); }
+    blue.curseur(p.x, p.y); majClics();
+    /* le curseur qui se tient dans la bande d'éveil sans plus bouger : le processus principal ne redit pas une position
+       inchangée ; on relit donc une fois, passé le temps du réveil */
+    clearTimeout(revoirT); revoirT = setTimeout(majClics, 300);
   });
   B.sur('raccourci', () => blue.ouvrir());
   /* le menu de l'icône : poser Blue sur l'écran, ou le remettre en haut */

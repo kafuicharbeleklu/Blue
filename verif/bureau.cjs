@@ -1288,9 +1288,21 @@ while True:
        l'envoie s'il bouge : on redonne la position voulue jusqu'à l'état
        attendu, 5 s au plus (sur macOS en CI, le vrai curseur passait entre-temps) */
     const viser = async (p, voulu) => { let v; for (let n = 0; n < 25 && v !== voulu; n++) { await app.evaluate(({ BrowserWindow }, p) => BrowserWindow.getAllWindows()[0].webContents.send('curseur', p), p); await attendre(200); v = await app.evaluate(() => global.blueEtat.traverse); } return v; };
+    /* caché, Blue n'a plus de hauteur (le propriétaire, 01/12/2026 : sa lèvre et sa bande passaient devant le champ de
+       recherche d'une application ; « 3. Invisible, comme Mochi sur PC ») : le haut de l'écran reste à l'application de
+       dessous ; un curseur qui ne fait qu'y passer ne donne pas les clics à Blue ; s'il s'y tient, Blue sort et les prend */
+    await page.evaluate(() => { window.blue.etats.pinned = false; window.blue.etats.forceHidden(); }); await attendre(600);
+    const cacheF = await page.evaluate(() => { const i = window.blue.ile; return { mode: i.mode, haut: Math.round(i.h.target), levre: !!document.querySelector('#blueIle .blue-levre') }; });
+    const prises0 = await app.evaluate(() => global.blueEtat.prises);
+    await app.evaluate(({ BrowserWindow }, p) => { const w = BrowserWindow.getAllWindows()[0].webContents; w.send('curseur', p); w.send('curseur', { x: -1e4, y: -1e4 }); }, { x: W / 2, y: 4 });
+    await attendre(900);
+    const passe = await app.evaluate(() => ({ prises: global.blueEtat.prises, traverse: global.blueEtat.traverse })), modePasse = await page.evaluate(() => window.blue.ile.mode);
     const surBlue = await viser({ x: W / 2, y: 4 }, false);
+    const sorti = await page.evaluate(() => { const i = window.blue.ile; return { mode: i.mode, cible: Math.round(i.w.target) + '×' + Math.round(i.h.target) }; });
     const loin = await viser({ x: -1e4, y: -1e4 }, true);
-    chk(surBlue === false && loin === true, 'le curseur sur Blue : il prend les clics ; parti : ils traversent de nouveau', { surBlue, loin });
+    chk(cacheF.mode === 'hidden' && cacheF.haut === 0 && !cacheF.levre && typeof prises0 === 'number' && passe.prises === prises0 && passe.traverse === true && modePasse === 'hidden'
+      && surBlue === false && sorti.mode === 'compact' && sorti.cible === '240×32' && loin === true,
+      'caché, Blue ne montre rien en haut de l\'écran et laisse les clics à l\'application de dessous ; un curseur qui passe ne le réveille pas ; s\'il s\'y tient, la bande sort (240 × 32) et prend les clics ; parti, ils traversent de nouveau', { cacheF, prises0, passe, modePasse, surBlue, sorti, loin });
     /* son bouton dans la barre des tâches (le propriétaire, 27/11/2026 : « quand j'ouvre WhatsApp … il est bien sur la barre
        de tâche ») : un clic dessus donne le focus à la fenêtre sans que le curseur soit sur Blue, et Blue s'ouvre ; un clic sur
        Blue lui-même ne l'ouvre pas en plus. La barre de Windows est simulée ici : le focus est émis sur la fenêtre, le bouton
@@ -1309,7 +1321,12 @@ while True:
     await app.evaluate(() => { global.blueEtat.barreEssai = false; });
     await page.evaluate(() => window.blue.fermer()); await attendre(600);
     chk(modeAvant !== 'expanded' && parBarre === 'expanded' && surLui === false && parLui !== 'expanded',
-      'son bouton dans la barre des tâches : un clic dessus (la fenêtre prend le focus, le curseur ailleurs) ouvre Blue ; un clic sur Blue lui-même ne l\'ouvre pas en plus', { modeAvant, parBarre, surLui, parLui });
+      'son bouton dans la barre des tâches, quand il est réglé : un clic dessus (la fenêtre prend le focus, le curseur ailleurs) ouvre Blue ; un clic sur Blue lui-même ne l\'ouvre pas en plus', { modeAvant, parBarre, surLui, parLui });
+    /* le propriétaire, 01/12/2026, devant sa zone de notification : « je préfère que blue soit uniquement [là] plutôt que
+       dans la barre de tâche quand il tourne » : plus de bouton dans la barre des tâches ; « barreDesTaches » dans blue.json
+       le rend, sous Windows seul (ce que le processus principal décide, pour chaque système) */
+    const barre = await app.evaluate(() => { const b = global.blueEtat.barreDe; return typeof b === 'function' ? [b('win32', {}), b('win32', { barreDesTaches: true }), b('win32', { barreDesTaches: 'oui' }), b('linux', { barreDesTaches: true }), b('darwin', {})] : null; });
+    chk(!!barre && barre.join() === 'false,true,false,false,false', 'pas de bouton dans la barre des tâches quand il tourne : son icône près de l\'horloge suffit ; « barreDesTaches » dans blue.json le rend, sous Windows seul', barre);
     /* la personne clique dans une autre application (le propriétaire, 27/11/2026 : l'île ne se replie plus d'elle-même ; elle
        se replie quand on clique ailleurs, comme une fenêtre qui passe derrière) : la fenêtre perd le focus, l'île ouverte se
        replie ; épinglée, elle reste. La perte du focus est émise sur la fenêtre, le repli ne répondant en essai que le temps

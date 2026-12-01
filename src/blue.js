@@ -476,16 +476,19 @@
   Tracked.bouge = () => {};
 
   /* ---- core/layout : les dimensions de l'île ---- */
-  const L = { NOTCH_W: 184, NOTCH_H: 46, COMPACT_W: 328, EXPANDED_W: 600, AUX_W: 420, EXPANDED_H: 390, ROUNDED: 14, EXPANDED_CORNER: 16, BOT_OVERHANG: 40, BOT_SIDE: 24, HIT: 14 };
+  const L = { NOTCH_W: 184, NOTCH_H: 32, COMPACT_W: 240, EXPANDED_W: 600, AUX_W: 420, EXPANDED_H: 390, ROUNDED: 14, EXPANDED_CORNER: 16, BOT_OVERHANG: 40, BOT_SIDE: 24, HIT: 14 };
   /* l'accueil sans raccourcis : 172 de haut, que ses boutons respirent dans leur carte (160 les collait à son bord) */
   const VIEWS = { apercu: { h: 120, cx: 46, cy: 50, d: 46 }, alerte: { h: 136, cx: 46, cy: 52, d: 46 }, overview: { h: 172, cx: 68, cy: 107, d: 58 }, prompt: { h: 160, cx: 42, cy: 31, d: 34 }, upload: { h: 176, cx: 82, cy: 100, d: 84 }, uploading: { h: 176, cx: 46, cy: 103, d: 20 }, choose: { h: 176, cx: 60, cy: 101, d: 52 }, finished: { h: 160, cx: 62, d: 58 }, confused: { h: 160, cx: 76, d: 66 }, note: { h: 160, cx: 60, d: 50 }, greeting: { h: 150, cx: 210, cy: 90, d: 0 }, historique: { h: 176, cx: 210, cy: 30, d: 0 }, reglages: { h: 390, cx: 210, cy: 138, d: 110 } };
   /* la discussion, pour la retrouver sur l'écran suivant */
   const JOURNAL = [];
-  /* cachée, l'île garde une lèvre au bord haut : elle dit où Blue sort
-     (le propriétaire, 15/10/2026 : « un truc simple mais original pour attirer
-     l'attention », puis « trop petit ou trop plat » à 4 px). Elle gonfle de 6 px
-     quand le curseur approche, de 12 quand il cogne. Chez Mochi, une île cachée
-     a 0 px de haut. Les proportions de l'île sont celles de Valkyie (le
+  /* cachée, l'île n'a plus de hauteur : rien ne se voit, comme Mochi dans Coucou sur un PC (le propriétaire, 01/12/2026,
+     deux captures où la lèvre et la bande passaient devant le champ de recherche d'une application : « ça cache certains
+     top bar … on devrait encore réduire légèrement pour rendre plus discret », puis, entre trois dessins : « 3. Invisible,
+     comme Mochi sur PC »). Une zone de réveil invisible au bord haut (`.blue-wake`, les 240 × 6 de Mochi) fait
+     sortir la bande quand le curseur s'y tient REVEIL_MS (un curseur qui la traverse ne le réveille pas) ; la bande
+     repliée fait 240 × 32 (328 × 46 avant), Blue à 20 px. Du 15/10 au 01/12/2026, cachée, elle gardait une lèvre de
+     176 × 26 avec un point ambre, qui gonflait à l'approche du curseur et « cognait » de temps en temps : la lèvre, son
+     point et ses coups sont partis avec elle. Les proportions de l'île ouverte sont celles de Valkyie (le
      propriétaire, 13/11/2026 : « l'île de blue est trop large, aligne le sur les
      mêmes proportions ») : fermée 176 × 26, entrouverte 328 × 46, ouverte 640 de
      large et 480 de haut quand on lui parle, puis 600 × 450, la même proportion
@@ -497,7 +500,7 @@
      vues courtes (accueil, note, fichier, fin) faisaient une bande de 640 × 160.
      Elles gardent la hauteur de leur contenu ; l'accueil met ses raccourcis
      sous sa carte. */
-  const LEVRE = 26, LEVRE_W = 176; let RACCOURCIS = false, FIL_VIDE = true;
+  const CACHE_W = 176, REVEIL_MS = 200; let RACCOURCIS = false, FIL_VIDE = true;
   /* la hauteur de la discussion, qui suit son contenu (l'idée 11, 30/11/2026), jamais plus que L.EXPANDED_H */
   let HAUT_CHAT = L.EXPANDED_H;
   /* l'accueil d'une discussion vide (21/11/2026) : Blue, de ce diamètre, à gauche de son salut, au milieu de l'île ;
@@ -540,14 +543,15 @@
        qui dure à droite, rien au milieu) ; ouverte, son contenu commence sous elle */
     if (ENCOCHE && !FLOT && mode === 'hidden') return { w: ENCOCHE.largeur, h: ENCOCHE.hauteur };
     if (ENCOCHE && !FLOT && mode === 'compact') return { w: ENCOCHE.largeur + ENCOCHE_COTE * 2, h: Math.max(40, ENCOCHE.hauteur + 8) };
-    if (mode === 'hidden') return { w: LEVRE_W, h: LEVRE }; if (mode === 'compact') return { w: L.COMPACT_W, h: L.NOTCH_H };
+    if (mode === 'hidden') return { w: CACHE_W, h: 0 }; if (mode === 'compact') return { w: L.COMPACT_W, h: L.NOTCH_H };
     const s = view === 'prompt' ? { w: L.EXPANDED_W, h: HAUT_CHAT } : view === 'overview' ? { w: L.AUX_W, h: RACCOURCIS ? 210 : VIEWS.overview.h } : view === 'historique' ? { w: L.AUX_W, h: HIST_H } : { w: L.AUX_W, h: VIEWS[view].h };
     s.h += haut(); return s;
   }
   function botPlace(mode, view, progress) { const p = botPlace0(mode, view, progress); if (mode === 'expanded') p.cy += haut(); return p; }
   function botPlace0(mode, view, progress) {
-    if (mode === 'hidden') return { cx: LEVRE_W / 2, cy: LEVRE / 2 + 4, d: 6, o: 0 };
-    if (mode === 'compact') return { cx: 46, cy: (ENCOCHE && !FLOT ? Math.max(40, ENCOCHE.hauteur + 8) : L.NOTCH_H) / 2 + 1, d: 30, o: 1 };
+    if (mode === 'hidden') return { cx: CACHE_W / 2, cy: 0, d: 6, o: 0 };
+    /* sous l'encoche d'un Mac la bande garde sa hauteur et Blue ses 30 px ; ailleurs, 240 × 32 et Blue à 20 px, tout entier dans la forme */
+    if (mode === 'compact') return ENCOCHE && !FLOT ? { cx: 46, cy: Math.max(40, ENCOCHE.hauteur + 8) / 2 + 1, d: 30, o: 1 } : { cx: 30, cy: L.NOTCH_H / 2 - 1, d: 20, o: 1 };
     const v = VIEWS[view], h = islandSize('expanded', view).h;
     /* il garde un fichier : à la place et à la taille où il l'a mangé, à gauche de la barre, pour qu'on le voie mâcher
        sans qu'il glisse ailleurs en pleine bouchée (le propriétaire, 12/11/2026 : « l'animation n'est toujours pas parfaitement réussie ») */
@@ -831,7 +835,7 @@
   const MENU_PERSO = Object.keys(CHOIX).filter(k => k !== 'sons').some(libre);
   const D = C.depot || null;
   ile.innerHTML = '<div class="blue-clip">'
-    + '<canvas class="blue-fx" aria-hidden="true"></canvas><i class="blue-levre" aria-hidden="true"></i>'
+    + '<canvas class="blue-fx" aria-hidden="true"></canvas>'
     + '<div class="blue-compact" data-r="compact"><button type="button" class="blue-compact-o" data-r="compactO" aria-label="' + E(T.ouvrirNom) + '"><i aria-hidden="true"></i><span data-r="compactTxt">' + E(C.nom) + '</span><span class="blue-direct" data-r="direct" hidden><span class="blue-direct-ic" data-r="directIc" aria-hidden="true"></span><span class="blue-direct-t" data-r="directTxt"></span></span></button></div>'
     + '<div class="blue-head" data-r="head"><button type="button" class="blue-x" data-r="retour" aria-label="' + E(T.revenir) + '" hidden>' + I_RETOUR + '</button><span class="blue-nom"><b data-r="titreIle">' + E(C.nom) + '</b>' + (C.historique !== false ? '<button type="button" class="blue-titre-fil" data-r="titreFil" aria-haspopup="menu" aria-expanded="false" hidden><span data-r="titreFilTxt"></span>' + I_CHEVRON + '</button><form class="blue-titre-form" data-r="titreForm" hidden><input data-r="titreInput" maxlength="100" autocomplete="off" spellcheck="false" aria-label="' + E(T.histTitre) + '"></form>' : '') + '<span class="blue-etat-l"><i class="blue-point" aria-hidden="true"></i><span class="blue-etat" data-r="etat"></span></span></span>'
     + '<button type="button" class="blue-x" data-r="neuf" aria-label="' + E(T.nouvelle) + '" title="' + E(T.nouvelle) + '" hidden>' + I_NEUF + '</button>' + (C.historique !== false ? '<button type="button" class="blue-x" data-r="discussions" aria-label="' + E(T.discussions) + '" title="' + E(T.discussions) + '" aria-pressed="false">' + I_HISTO + '</button>' : '') + (MENU_PERSO ? '<button type="button" class="blue-x" data-r="reglages" aria-label="' + E(T.personnaliser) + '" title="' + E(T.personnaliser) + '" aria-pressed="false">' + I_REGL + '</button>' : '') + (libre('sons') ? '<button type="button" class="blue-x" data-r="son" aria-pressed="false">' + I_SON_COUPE + '</button>' : '') + (C.flottant ? '<button type="button" class="blue-x" data-r="ancre" hidden>' + I_ANCRE + '</button>' : '') + '<i class="blue-sep" aria-hidden="true"></i><button type="button" class="blue-x" data-r="fermer" aria-label="' + E(T.replier) + '" title="' + E(T.replier) + '">' + I_FERMER + '</button></div>'
@@ -1768,14 +1772,14 @@
   const bot = R.bot;
   const island = {
     w: new Tracked(184), h: new Tracked(0), r: new Tracked(14), bx: new Tracked(46), by: new Tracked(16), bs: new Tracked(10),
-    mode: 'hidden', view: 'overview', cogneD: 30000, prevView: 'overview', progress: 0, mouse: { x: -1e4, y: -1e4 }, inside: false, engine: new Blue(bot), greeting: null, file: null, fileOver: false, slaps: [],
+    mode: 'hidden', view: 'overview', prevView: 'overview', progress: 0, mouse: { x: -1e4, y: -1e4 }, inside: false, engine: new Blue(bot), greeting: null, file: null, fileOver: false, slaps: [],
     rect() { const r = ile.getBoundingClientRect(); return { x: r.left, y: r.top, w: r.width, h: r.height }; },
     applyState() {
       const st = FSM.state;
       if ((st === 'hidden' || st === 'petit') && (this.view === 'apercu' || this.view === 'alerte' || (this.view === 'finished' && this.finiBref))) { this.view = this.avantBref || 'overview'; this.finiBref = false; finAlerte(); }
       if (st === 'hidden') this.mode = 'hidden';
       else if (st === 'petit') { this.mode = 'compact'; this.engine.setMorph(0); }
-      else if (st === 'home') { this.mode = 'expanded'; this.cogneD = 30000; if (this.view === 'greeting') this.view = 'overview'; if (FLOT && this.view === 'overview') this.view = 'prompt'; }
+      else if (st === 'home') { this.mode = 'expanded'; if (this.view === 'greeting') this.view = 'overview'; if (FLOT && this.view === 'overview') this.view = 'prompt'; }
       else if (st === 'coucou') { this.mode = 'expanded'; this.view = 'greeting'; this.startGreeting(); }
       if (st !== 'coucou' && this.greeting) this.finCoucou();
       this.updateTargets(); this.render(); majLisere();
@@ -1875,12 +1879,17 @@
       /* posé ailleurs, l'île est la petite île ronde ou le panneau ; la pastille de ce qui dure compte aussi */
       const boite = r.w > 0 && x >= r.x - L.HIT && x <= r.x + r.w + L.HIT && y >= r.y - L.HIT && y <= r.y + r.h + L.HIT;
       let inside = boite;
+      /* cachée, l'île n'a pas de hauteur : seule sa zone de réveil compte, tout en haut, et le curseur doit s'y tenir
+         REVEIL_MS (le rappel ci-dessous la relit : sur une page, rien ne vient d'un curseur immobile) */
+      if (this.mode === 'hidden' && !FLOT && !ENCOCHE) {
+        const z = wake.getBoundingClientRect(), zone = x >= z.left && x <= z.right && y >= z.top - 2 && y <= z.bottom;
+        if (!zone) { clearTimeout(this.reveilT); this.reveilDepuis = 0; inside = false; }
+        else { if (!this.reveilDepuis) { this.reveilDepuis = performance.now(); clearTimeout(this.reveilT); this.reveilT = setTimeout(() => this.onCursor(this.mouse.x, this.mouse.y), REVEIL_MS + 20); } inside = performance.now() - this.reveilDepuis >= REVEIL_MS; }
+      } else this.reveilDepuis = 0;
       /* posée ailleurs, la petite île ronde compte, à côté du panneau */
       if (!inside && FLOT && R.rond && !R.rond.classList.contains('loin')) inside = Math.hypot(x - FLOT.x, y - FLOT.y) <= BULLE_R + 6;
       if (!inside && R.pastille && ile.classList.contains('a-pastille')) { const p = R.pastille.getBoundingClientRect(); inside = x >= p.left - 6 && x <= p.right + 6 && y >= p.top - 6 && y <= p.bottom + 6; }
       if (inside && !this.inside) { this.inside = true; FSM.mouseEntered(); } else if (!inside && this.inside) { this.inside = false; FSM.mouseLeft(); }
-      /* la lèvre s'épaissit un peu quand le curseur s'en approche, comme attirée */
-      if (this.mode === 'hidden' && !this.cogne && !FLOT && !ENCOCHE) { const pres = Math.abs(x - (r.x + r.w / 2)) < 220 && y < 80, cible = pres ? LEVRE + 6 : LEVRE; if (this.h.target !== cible) this.h.springTo(cible, .4, .7); }
       ile.classList.toggle('sur-bot', this.mode === 'expanded' && this.isBotHit(x, y));
     },
     isBotHit(x, y) { const r = this.rect(), d = this.bs.value * .6; return Math.hypot(x - (r.x + this.bx.value), y - (r.y + this.by.value)) < d * .6; },
@@ -2013,7 +2022,7 @@
       if (!immobile) { e.draw(); this.drawFx(); }
       this.updateCountdown();
       /* caché, ressorts posés : la boucle s'endort, rien ne tourne plus à chaque
-         image ; un ressort relancé (le curseur qui approche, la lèvre qui cogne,
+         image ; un ressort relancé (le curseur qui approche, la bande qui sort,
          l'île qui s'ouvre) la réveille (`reveiller`) */
       if (immobile) { this.endormie = true; return; }
       requestAnimationFrame(n => this.frame(n));
@@ -2219,7 +2228,8 @@
   function activite() { dernier = Date.now(); baille = false; const e = island.engine; if (e.state === 'sleeping') { e.state = 'idle'; e.emote('reveil'); island.render(); } }
   ecoute(document, 'mousemove', e => { island.onCursor(e.clientX, e.clientY); activite(); }, { passive: true });
   ecoute(document.documentElement, 'mouseleave', () => island.onCursor(-1e4, -1e4));
-  wake.addEventListener('mouseenter', () => { if (FSM.state === 'hidden') FSM.set('petit'); island.inside = true; FSM.cancel(); });
+  /* la bande d'éveil (`.blue-wake`, 240 × 6 au bord haut, comme chez Mochi) ne réveille plus au premier passage : c'est
+     `onCursor` qui la lit, et le curseur doit s'y tenir REVEIL_MS (01/12/2026) */
   /* replié au clavier, le focus revient au bouton d'ouverture */
   R.fermer.addEventListener('click', e => { island.collapse(); if (e.detail === 0) R.compactO.focus(); });
   R.retour.addEventListener('click', () => { if (island.view === 'historique') { island.expand(avantHisto); return; } if (island.view === 'uploading') return; if (island.view === 'choose') island.file = null; island.expand('overview'); });
@@ -2407,23 +2417,7 @@
     /* la page change de taille : la bulle reste dedans */
     ecoute(window, 'resize', () => { if (!FLOT) return; FLOT = borner(FLOT.x, FLOT.y); island.updateTargets(); Tracked.bouge(); });
   }
-  /* toutes les trente secondes environ, quelque chose cogne derrière le bord :
-     la lèvre se gonfle d'un coup et retombe sur son ressort */
-  /* De temps en temps, quelque chose cogne derrière le bord : la lèvre se
-     gonfle d'un coup et retombe sur son ressort. D'abord vers 30 s, à
-     intervalle irrégulier, puis de plus en plus espacé (jusqu'à 10 min) tant
-     que la personne n'ouvre pas Blue ; l'ouvrir remet le compte à zéro. */
-  let cogneT = 0;
-  const prochainCoup = () => { clearTimeout(cogneT); cogneT = setTimeout(cogner, island.cogneD * (.75 + Math.random() * .75)); };
-  function cogner() {
-    if (!(island.mode !== 'hidden' || island.inside || calme() || DISCRET || FLOT || ENCOCHE || island.engine.state !== 'idle')) {
-      island.cogne = true; island.h.springTo(LEVRE + 12, .2, .4);
-      setTimeout(() => { island.h.springTo(LEVRE, .4, .5); island.cogne = false; }, 240);
-      island.cogneD = Math.min(600000, island.cogneD * 1.6);
-    }
-    prochainCoup();
-  }
-  NETTOYER.push(() => clearTimeout(cogneT)); prochainCoup();
+  NETTOYER.push(() => clearTimeout(island.reveilT));
   /* au clavier : atteint par la tabulation, le bouton d'ouverture fait sortir
      la miniature tant qu'il a le focus ; Entrée ouvre l'île sur son premier geste */
   R.compactO.addEventListener('focus', () => { if (FSM.state === 'hidden') FSM.set('petit'); if (FSM.state === 'petit') FSM.cancel(); });
@@ -2610,7 +2604,7 @@
   }
   NETTOYER.push(() => clearTimeout(signalT));
   /* discret (D8) : le temps d'une concentration, l'hôte le fait se cacher ; il
-     ne cogne plus derrière le bord, ne sort plus au retour sur l'onglet, et les
+     ne sort plus au retour sur l'onglet, et les
      signaux attendent la fin (ils viennent alors, l'un après l'autre). La
      personne peut toujours l'ouvrir et lui parler, l'hôte aussi (la carte d'un
      accord, sur le bureau) sans qu'il cesse d'être discret ; redit discret, il
