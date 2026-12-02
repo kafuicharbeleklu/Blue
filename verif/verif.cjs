@@ -1470,6 +1470,68 @@ const chk = (c, lb, d) => { if (c) { ok++; console.log('  ✔ ' + lb); } else { 
         'le dépôt, comme chez Coucou : Blue suit le fichier le long de la carte (le texte s\'efface sous lui) ; lâché, il l\'aspire, sans miettes ; petit, il roule sur la barre ; une coche, puis il regrandit sur « prêt »', { suit, miettes, roule, pret });
       await dp.close();
     }
+    console.log('═══ LE GÉNIE DE MACOS : IL SORT DE L\'ICÔNE CLIQUÉE COMME UN VOILE (02/12/2026)');
+    {
+      /* le propriétaire, le 02/12/2026 : « implémente l'animation de macOS quand une fenêtre s'ouvre comme un voile lorsque
+         l'utilisateur clique sur le raccourci du bureau ». Ouvert depuis un point, l'île en sort comme une fenêtre qui revient
+         du Dock : posée invisible à sa taille, ses bandes (des copies figées d'elle) forment un voile accroché au point, puis
+         se détachent et se posent. Le temps du génie est posé à la main (son pas), pour ne pas dépendre des images */
+      const gp = await (await browser.newContext({ viewport: { width: 1280, height: 800 } })).newPage(); gp.on('pageerror', e => errs.push(String(e.message).slice(0, 200))); gp.setDefaultTimeout(8000);
+      await gp.addInitScript(() => { try { sessionStorage.setItem('atelier.blue.coucou', '1'); } catch (e) { } });
+      await gp.goto(BASE + 'demo/', { waitUntil: 'load' }); await gp.waitForFunction(() => window.blue && document.getElementById('blueIle'));
+      await gp.evaluate(() => { window.blue.etats.pinned = false; window.blue.etats.forceHidden(); }); await gp.waitForTimeout(500);
+      const P = { x: 120, y: 700 };
+      /* 1 : depuis un point bas à gauche (une icône du bureau) */
+      await gp.evaluate(p => window.blue.ouvrir({ depuis: p }), P);
+      await gp.waitForFunction(() => { const g = window.blue.ile.genie && window.blue.ile.genie(); return !!(g && g.couche && g.pas); }, null, { polling: 10, timeout: 3000 }).catch(() => {});
+      const pose = async t => gp.evaluate(t => {
+        const i = window.blue.ile, g = i.genie && i.genie(); if (!g || !g.pas) return null;
+        g.arreter(); g.pas(g.t0 + t * g.duree); const g2 = i.genie(); if (g2) g2.arreter();
+        const bs = [...document.querySelectorAll('.blue-genie .blue-genie-b')].filter(b => getComputedStyle(b).visibility === 'visible').map(b => b.getBoundingClientRect());
+        if (!bs.length) return { vides: true };
+        const haut = Math.min(...bs.map(b => b.top)), bas = Math.max(...bs.map(b => b.bottom)), dernier = bs.reduce((a, b) => b.bottom > a.bottom ? b : a);
+        return { haut: Math.round(haut), bas: Math.round(bas), basL: Math.round(dernier.width), basX: Math.round(dernier.left + dernier.width / 2), n: bs.length };
+      }, t);
+      const g0 = await gp.evaluate(() => { const c = document.querySelector('.blue-genie'), i = document.getElementById('blueIle'); return c ? { bandes: c.querySelectorAll('.blue-genie-b').length, ids: c.querySelectorAll('[id]').length, cache: c.getAttribute('aria-hidden'), inerte: !!c.inert, ile: getComputedStyle(i).opacity, enGenie: i.classList.contains('en-genie'), uneIle: document.querySelectorAll('#blueIle').length, rect: (() => { const r = i.getBoundingClientRect(); return [Math.round(r.left), Math.round(r.top), Math.round(r.width), Math.round(r.height)]; })() } : null; });
+      const tDebut = await pose(.02), tVoile = await pose(.3), tFin = await pose(.97);
+      await gp.evaluate(() => { const g = window.blue.ile.genie && window.blue.ile.genie(); if (g) g.pas(g.t0 + g.duree + 10); });
+      await gp.waitForTimeout(200);
+      const fin = await gp.evaluate(() => ({ couche: !!document.querySelector('.blue-genie'), enGenie: document.getElementById('blueIle').classList.contains('en-genie'), mode: window.blue.ile.mode, vue: window.blue.ile.view, focus: document.activeElement && document.activeElement.id, opacite: getComputedStyle(document.getElementById('blueIle')).opacity }));
+      chk(g0 && g0.bandes >= 14 && g0.ids === 0 && g0.cache === 'true' && g0.inerte && g0.ile === '0' && g0.enGenie && g0.uneIle === 1
+        && tDebut && (tDebut.vides || tDebut.bas >= P.y - 30)
+        && tVoile && !tVoile.vides && tVoile.bas >= P.y - 30 && tVoile.bas <= P.y + 30 && tVoile.haut < P.y - 200 && tVoile.basL < 120 && Math.abs(tVoile.basX - P.x) < 60
+        && tFin && !tFin.vides && Math.abs(tFin.haut - g0.rect[1]) < 12 && tFin.bas < g0.rect[1] + g0.rect[3] + 60
+        && !fin.couche && !fin.enGenie && fin.mode === 'expanded' && fin.vue === 'prompt' && fin.focus === 'blueQ' && fin.opacite === '1',
+        'ouvert depuis un point (le raccourci du bureau), il en sort comme un voile : l\'île posée invisible à sa taille, ses bandes (copies figées, sans identifiants, cachées aux lecteurs d\'écran) accrochées au point puis tendues jusqu\'à sa place, étroites près du point ; à la fin elles s\'en vont, l\'île se voit et le champ a le focus',
+        { g0, tDebut, tVoile, tFin, fin });
+      /* 2 : posé en bulle, seul son panneau sort du point (Blue reste dans sa petite île ronde) ; déjà ouverte, sans point,
+         ou sous « réduire les animations », rien de tout cela */
+      await gp.evaluate(p => window.blue.ouvrir({ depuis: p }), { x: 1200, y: 6 }); await gp.waitForTimeout(100);
+      const dejaOuverte = await gp.evaluate(() => !!document.querySelector('.blue-genie') || !!(window.blue.ile.genie && window.blue.ile.genie()));
+      await gp.evaluate(() => { window.blue.etats.forceHidden(); }); await gp.waitForTimeout(500);
+      await gp.evaluate(() => window.blue.ouvrir()); await gp.waitForTimeout(100);
+      const sansPoint = await gp.evaluate(() => !!document.querySelector('.blue-genie'));
+      await gp.evaluate(() => { window.blue.etats.forceHidden(); }); await gp.waitForTimeout(500);
+      await gp.emulateMedia({ reducedMotion: 'reduce' });
+      await gp.evaluate(() => window.blue.ouvrir({ depuis: { x: 120, y: 700 } })); await gp.waitForTimeout(100);
+      const calmeG = await gp.evaluate(() => ({ couche: !!document.querySelector('.blue-genie'), mode: window.blue.ile.mode }));
+      await gp.emulateMedia({ reducedMotion: 'no-preference' });
+      await gp.close();
+      const gb = await (await browser.newContext({ viewport: { width: 1280, height: 800 } })).newPage(); gb.on('pageerror', e => errs.push(String(e.message).slice(0, 200))); gb.setDefaultTimeout(8000);
+      await gb.addInitScript(() => { try { sessionStorage.setItem('atelier.blue.coucou', '1'); } catch (e) { } });
+      await gb.goto(BASE + 'demo/?flottant', { waitUntil: 'load' }); await gb.waitForFunction(() => window.blue && document.getElementById('blueIle'));
+      await gb.evaluate(() => window.blue.flotter({ x: 900, y: 560 })); await gb.waitForTimeout(1200);
+      await gb.evaluate(() => window.blue.ouvrir({ depuis: { x: 120, y: 760 } }));
+      await gb.waitForFunction(() => { const g = window.blue.ile.genie && window.blue.ile.genie(); return !!(g && g.couche); }, null, { polling: 10, timeout: 3000 }).catch(() => {});
+      const bulle = await gb.evaluate(() => { const i = document.getElementById('blueIle'), g = window.blue.ile.genie && window.blue.ile.genie(); if (g) g.arreter(); return { couche: !!(g && g.couche), ile: getComputedStyle(i).opacity, panneau: getComputedStyle(i.querySelector('.blue-clip')).opacity, blue: getComputedStyle(i.querySelector('.blue-bot')).opacity, bot: !!(g && g.couche && g.couche.querySelector('.blue-bot')) }; });
+      await gb.evaluate(() => { const g = window.blue.ile.genie && window.blue.ile.genie(); if (g) g.pas(g.t0 + g.duree + 10); }); await gb.waitForTimeout(200);
+      const bulleFin = await gb.evaluate(() => ({ couche: !!document.querySelector('.blue-genie'), mode: window.blue.ile.mode, panneau: getComputedStyle(document.querySelector('#blueIle .blue-clip')).opacity }));
+      chk(bulle.couche && bulle.ile === '1' && bulle.panneau === '0' && bulle.blue === '1' && !bulle.bot && !bulleFin.couche && bulleFin.mode === 'expanded' && bulleFin.panneau === '1'
+        && !dejaOuverte && !sansPoint && !calmeG.couche && calmeG.mode === 'expanded',
+        'posé en bulle, seul son panneau sort du point, Blue restant dans sa petite île ronde ; une île déjà ouverte ne rejoue rien, ouvrir sans point non plus (l\'icône près de l\'horloge, une notification, le raccourci clavier), et sous « réduire les animations » elle s\'ouvre simplement',
+        { bulle, bulleFin, dejaOuverte, sansPoint, calmeG });
+      await gb.close();
+    }
     console.log('═══ LE CHAT ET LES DISCUSSIONS, LA SUITE (30/11/2026)');
     {
       /* le propriétaire, après les idées 11 à 18 illustrées (« Idées pour le chat de Blue ») : « apply all fixing ». Un

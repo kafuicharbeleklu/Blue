@@ -4164,6 +4164,23 @@ while True:
       const devant = await app.evaluate(({ BrowserWindow }, d0) => { const w = BrowserWindow.getAllWindows().find(x => /page\.html/.test(x.webContents.getURL())); return { plus: (global.blueEtat.devant || 0) - d0, dessus: w.isAlwaysOnTop(), focus: w.isFocused() }; }, d0);
       chk(devant.plus >= 2 && devant.dessus,
         'devant les autres fenêtres « toujours au-dessus » : Blue se remet devant toutes les 2 s, à son niveau le plus haut, sans prendre le focus', devant);
+      /* le génie de macOS (le propriétaire : « implémente l'animation de macOS quand une fenêtre s'ouvre comme un voile
+         lorsque l'utilisateur clique sur le raccourci du bureau », « uniquement là où ce sera pertinent ») : un raccourci
+         cliqué pendant que Blue tourne (une seconde instance) l'ouvre depuis le point cliqué, où est le curseur */
+      await page.evaluate(() => { window.blue.etats.pinned = false; window.blue.etats.forceHidden(); }); await attendre(700);
+      const wa = await app.evaluate(({ screen }) => screen.getPrimaryDisplay().workArea);
+      const icone = { x: wa.x + 80, y: wa.y + wa.height - 60 };
+      await app.evaluate((e, p) => { global.blueEtat.curseurSimule = p; global.blueEtat.genies = []; }, icone);
+      await app.evaluate(({ app }) => app.emit('second-instance', {}, [], process.cwd()));
+      const vu = await page.waitForFunction(() => { const c = document.querySelector('.blue-genie'); return c ? { bandes: c.querySelectorAll('.blue-genie-b').length } : null; }, null, { polling: 10, timeout: 4000 }).then(h => h.jsonValue()).catch(() => null);
+      await page.waitForFunction(() => !document.querySelector('.blue-genie') && window.blue.ile.mode === 'expanded', null, { polling: 50, timeout: 6000 }).catch(() => {});
+      const apres = await page.evaluate(() => ({ mode: window.blue.ile.mode, couche: !!document.querySelector('.blue-genie'), opacite: getComputedStyle(document.getElementById('blueIle')).opacity }));
+      const envoye = await app.evaluate(({ BrowserWindow }) => { const w = BrowserWindow.getAllWindows().find(x => /page\.html/.test(x.webContents.getURL())); return { genies: global.blueEtat.genies, b: w.getBounds() }; });
+      await app.evaluate(() => { global.blueEtat.curseurSimule = null; });
+      const d = (envoye.genies || [])[0];
+      chk(vu && vu.bandes >= 14 && apres.mode === 'expanded' && !apres.couche && apres.opacite === '1' && d && d.x === icone.x - envoye.b.x && d.y === icone.y - envoye.b.y,
+        'le raccourci du bureau cliqué pendant que Blue tourne l\'ouvre avec le génie de macOS : il sort du point cliqué (le curseur, ramené dans la page) comme un voile, puis se pose', { vu, apres, envoye: envoye.genies, icone });
+      await page.evaluate(() => window.blue.fermer()); await attendre(600);
     }
     console.log('erreurs :', errs);
     chk(!errs.length, 'aucune erreur de script', errs);

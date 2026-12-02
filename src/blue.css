@@ -32,7 +32,7 @@
   --blue-defile:color-mix(in srgb,var(--blue-texte) 22%,transparent);--blue-defile-survol:color-mix(in srgb,var(--blue-ciel) 55%,transparent);
 }
 .blue-ile{font-family:var(--blue-police)}
-@media print{.blue-ile,.blue-wake,.blue-halo,.blue-miette,.blue-volet,.blue-cible,.blue-aimant,.blue-infobulle{display:none!important}}
+@media print{.blue-ile,.blue-wake,.blue-halo,.blue-miette,.blue-volet,.blue-cible,.blue-aimant,.blue-infobulle,.blue-genie{display:none!important}}
 /* l'angle qui fait tourner le halo et le point de Blue quand il agit : une
    propriété déclarée s'anime, et elle ne se déclare qu'au premier niveau */
 @property --blue-halo-a{syntax:'<angle>';inherits:false;initial-value:0deg}
@@ -114,6 +114,14 @@
   .blue-aimant{position:fixed;z-index:69;width:64px;height:64px;box-sizing:border-box;border-radius:50%;border:1.5px dashed var(--blue-ciel);background:rgba(101,223,255,.08);opacity:0;transform:scale(.86);transition:opacity var(--blue-d150),transform var(--blue-d150),left var(--blue-d150),top var(--blue-d150);pointer-events:none}
   .blue-aimant.on{opacity:1;transform:none}
   /* les infobulles (02/12/2026) : une étiquette d'encre au trait fin, qui paraît en glissant de 2 px */
+  /* le génie de macOS (02/12/2026) : l'île posée à sa taille d'arrivée reste invisible (posée ailleurs : seul son panneau ;
+     Blue reste dans sa petite île ronde) ; ses bandes, des copies figées d'elle, coulent depuis l'icône cliquée */
+  .blue-ile.en-genie{opacity:0!important;pointer-events:none}
+  .blue-ile.flottant.en-genie{opacity:1!important;pointer-events:auto}
+  .blue-ile.flottant.en-genie .blue-clip{opacity:0!important;pointer-events:none}
+  .blue-genie{position:fixed;left:0;top:0;width:0;height:0;z-index:70;pointer-events:none;contain:layout style}
+  .blue-genie-b{position:absolute;left:0;top:0;overflow:hidden;transform-origin:0 0;visibility:hidden;will-change:transform}
+  .blue-genie-b > .blue-ile{transition:none!important;animation:none!important}
   .blue-infobulle{position:fixed;left:0;top:0;z-index:2147483000;max-width:260px;padding:5px 9px;box-sizing:border-box;border-radius:7px;background:rgba(17,23,39,.97);color:#F3F6FB;font:500 12px/16px var(--blue-police);letter-spacing:.01em;white-space:normal;box-shadow:0 0 0 1px rgba(255,255,255,.09),0 10px 24px -10px rgba(0,0,0,.65);pointer-events:none;opacity:0;transform:translateY(-2px);transition:opacity .12s ease,transform .12s ease;-webkit-font-smoothing:antialiased}
   .blue-infobulle.on{opacity:1;transform:none}
   .blue-cible.pres{background:color-mix(in srgb,var(--blue-action) 88%,transparent);border-color:var(--blue-ciel)}

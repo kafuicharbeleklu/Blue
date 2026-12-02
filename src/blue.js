@@ -475,7 +475,9 @@
     constructor(v) { this.value = v; this.target = v; this.vel = 0; this.mode = 'spring'; this.w = 2 * Math.PI / .5; this.z = .72; this.from = v; this.t0 = 0; this.dur = 340; }
     springTo(v, response, damping) { this.w = 2 * Math.PI / (response || .5); this.z = damping == null ? .72 : damping; this.target = v; this.mode = 'spring'; Tracked.bouge(); }
     curveTowards(v, dur) { this.from = this.value; this.target = v; this.dur = dur || 340; this.t0 = performance.now(); this.vel = 0; this.mode = 'curve'; Tracked.bouge(); }
-    set(v) { this.value = this.target = v; this.vel = 0; Tracked.bouge(); }
+    /* posé d'un coup, et il y reste : une courbe en cours ne le ramène pas où elle allait (02/12/2026, trouvé par le génie :
+       posée pendant une courbe, la taille de l'île y retombait à l'image suivante) */
+    set(v) { this.value = this.target = this.from = v; this.vel = 0; this.mode = 'spring'; Tracked.bouge(); }
     step(dt) {
       if (this.mode === 'spring') {
         const n = Math.max(1, Math.ceil(dt * 240)), h = dt / n;
@@ -2150,6 +2152,8 @@
       R.count.style.width = remaining < windowS ? Math.max(0, clamp(remaining / windowS, 0, 1) * 160) + 'px' : '0px';
     },
     last: performance.now(),
+    /* le génie en cours (pour les vérifications : sa couche, son temps, son pas) */
+    genie: () => GENIE ? { t0: GENIE.t0, t: GENIE.t, bandes: GENIE.bandes, couche: GENIE.couche, pas: GENIE.pas, arreter: () => cancelAnimationFrame(GENIE.raf), duree: GENIE_MS } : null,
     frame(now) {
       if (DETRUIT) return;
       const dt = Math.min(.05, (now - this.last) / 1000); this.last = now;
@@ -6244,10 +6248,132 @@
   /* une île déjà ouverte (par la personne ou par l'hôte) n'est pas reprise par le salut */
   if (coucou) setTimeout(() => { if (DETRUIT || FSM.state !== 'hidden') return; try { sessionStorage.setItem(cle('coucou'), '1'); } catch (e) { } if (calme()) FSM.reveal(); else FSM.launch(); }, 900);
 
+  /* ---- le génie de macOS (02/12/2026, le propriétaire : « implémente l'animation de macOS quand une fenêtre s'ouvre
+     comme un voile lorsque l'utilisateur clique sur le raccourci du bureau ») ----
+     Ouverte depuis un point (l'icône cliquée : le raccourci du bureau, le bouton de la barre des tâches, son icône près de
+     l'horloge), l'île sort de ce point comme un voile : son haut d'abord, par un entonnoir qui s'élargit à mesure qu'elle
+     remonte, puis l'entonnoir se détend et elle se pose à sa place, comme une fenêtre qui revient du Dock. Fait comme le
+     Dock le fait : l'île est posée d'un coup à sa taille d'arrivée, invisible ; une copie figée d'elle (sans identifiants,
+     ses dessins recopiés, le fil réduit à ce qui s'en voit) est découpée en bandes de 8 px ; chaque bande glisse le long
+     du chemin, prend la largeur de l'entonnoir à sa hauteur, et se taille en trapèze (clip-path) pour que les bords
+     restent des courbes. Le chemin va vers le bas (ou vers le haut, si le point est au-dessus du milieu de l'île). Rien
+     sous « réduire les animations » ; une île déjà ouverte ne rejoue rien ; abandonné si l'île change d'état en chemin. */
+  const GENIE_MS = 560, GENIE_BEC = 24;
+  let GENIE = null;
+  function finirGenie(fini) {
+    const g = GENIE; if (!g) return; GENIE = null; cancelAnimationFrame(g.raf);
+    if (g.couche) g.couche.remove(); ile.classList.remove('en-genie');
+    if (fini && island.mode === 'expanded') { try { R.input.focus({ preventScroll: true }); } catch (e) { } }
+  }
+  /* la copie figée de l'île, telle qu'elle est posée : sans identifiants ni état du génie ; ses toiles marquées pour être
+     recopiées ; du fil, seul ce qui se voit garde ses nœuds (le reste devient des cales de même hauteur, pour que son
+     défilement tombe juste) */
+  function copieGenie() {
+    const c = ile.cloneNode(true), vives = [...ile.querySelectorAll('canvas')];
+    c.removeAttribute('id'); c.querySelectorAll('[id]').forEach(x => x.removeAttribute('id'));
+    c.classList.remove('en-genie', 'blue-saut');
+    c.querySelectorAll('canvas').forEach((x, i) => { x.dataset.genie = i; });
+    if (FLOT) c.querySelectorAll('.blue-bot,.blue-rond,.blue-pose').forEach(x => x.remove());
+    /* ce qui ne se voit pas, ouverte, ne coûte rien à copier : les autres vues, la bande, les menus fermés */
+    c.querySelectorAll('.blue-v:not(.on),.blue-compact,.blue-repos,.blue-goutte,.blue-pastille,.blue-filtres,[hidden]').forEach(x => x.remove());
+    const lc = c.querySelector('[data-r="log"]'), lv = R.log;
+    if (lc && lv && lv.children.length > 8) {
+      const haut = lv.scrollTop, bas = haut + lv.clientHeight, base = lv.getBoundingClientRect().top - haut, cales = [];
+      [...lv.children].forEach((x, i) => {
+        if (!x.getClientRects().length) return;
+        const b = x.getBoundingClientRect(), y0 = b.top - base;
+        if (y0 + b.height >= haut - 40 && y0 <= bas + 40) return;
+        const s = document.createElement('div'), cs = getComputedStyle(x);
+        s.style.cssText = 'flex:none;height:' + b.height + 'px;margin:' + cs.marginTop + ' 0 ' + cs.marginBottom;
+        cales.push([lc.children[i], s]);
+      });
+      cales.forEach(([a, s]) => { if (a) a.replaceWith(s); });
+    }
+    Object.assign(c.style, { position: 'absolute', left: '0', right: 'auto', bottom: 'auto', margin: '0', transform: 'none', opacity: '1', pointerEvents: 'none' });
+    return { c: c, vives: vives };
+  }
+  /* ouvrir la discussion depuis un point de la page ; faux (et rien fait) quand le génie n'a pas lieu */
+  function genie(depuis) {
+    if (DETRUIT || calme() || !depuis || !isFinite(depuis.x) || !isFinite(depuis.y) || !document.body || island.mode === 'expanded' || DISCRET) return false;
+    finirGenie(false);
+    island.expand('prompt');
+    if (island.mode !== 'expanded') return true;
+    const g = GENIE = { raf: 0, couche: null, essais: 0 };
+    /* tout à son arrivée, d'un coup : la taille, les coins, la place de Blue ; le saut de la Dynamic Island n'a pas lieu */
+    const poser = () => { ile.classList.remove('blue-saut'); clearTimeout(island.sautT); [island.w, island.h, island.r, island.bx, island.by, island.bs, island.dy].forEach(s => { if (Math.abs(s.value - s.target) > .01) s.set(s.target); }); if (FLOT) island.zoom.set(1); };
+    poser(); ile.classList.add('en-genie'); island.reveiller();
+    const lancer = () => {
+      if (GENIE !== g) return;
+      if (DETRUIT || island.mode !== 'expanded') return finirGenie(false);
+      /* la hauteur de la discussion se mesure une image après (son contenu posé) : on attend qu'elle ne bouge plus */
+      island.updateTargets();
+      if ((Math.abs(island.h.value - island.h.target) > .5 || Math.abs(island.w.value - island.w.target) > .5) && g.essais++ < 4) { poser(); g.raf = requestAnimationFrame(() => { g.raf = requestAnimationFrame(lancer); }); return; }
+      poser(); ile.style.width = island.w.value + 'px'; ile.style.height = Math.max(0, island.h.value) + 'px';
+      const r = ile.getBoundingClientRect(), W = r.width, H = r.height;
+      if (W < 20 || H < 20) return finirGenie(true);
+      const { c: modele, vives } = copieGenie(), couche = document.createElement('div');
+      couche.className = 'blue-genie'; couche.setAttribute('aria-hidden', 'true'); couche.setAttribute('data-blue', ''); couche.inert = true;
+      const px = clamp(depuis.x, GENIE_BEC / 2, innerWidth - GENIE_BEC / 2), py = clamp(depuis.y, -40, innerHeight + 40);
+      const versBas = py >= r.top + H / 2, D = Math.max(versBas ? py - r.top : r.bottom - py, H + 24);
+      /* 14 à 36 bandes, d'autant plus que le chemin est long (étirées le long du chemin, elles restent fines) ; chacune ne
+         peint que sa hauteur, plus deux pixels de chaque côté pour se raccorder */
+      const bandes = [], nb = clamp(Math.round(D / 18), 14, 36), hb = H / nb;
+      for (let i = 0; i < nb; i++) {
+        const r0 = i * hb, r1 = i === nb - 1 ? H : (i + 1) * hb, b = r1 - r0, yc = versBas ? r0 : H - r1;
+        const s = document.createElement('div'); s.className = 'blue-genie-b'; s.style.width = W + 'px'; s.style.height = (b + 4) + 'px';
+        const k = modele.cloneNode(true); k.style.top = (2 - yc) + 'px'; k.style.width = W + 'px'; k.style.height = H + 'px';
+        k.querySelectorAll('canvas').forEach(x => { const v = vives[+x.dataset.genie]; if (!v || !v.width || !v.height) return; x.width = v.width; x.height = v.height; try { x.getContext('2d').drawImage(v, 0, 0); } catch (e) { } });
+        const t = k.querySelector('textarea'); if (t) t.value = R.input.value;
+        s.appendChild(k); couche.appendChild(s); bandes.push({ s: s, r0: r0, r1: r1, b: b, vu: false });
+      }
+      document.body.appendChild(couche); g.couche = couche; g.bandes = bandes.length;
+      bandes.forEach(bd => { const l = bd.s.querySelector('[data-r="log"]'); if (l && R.log) l.scrollTop = R.log.scrollTop; });
+      /* le chemin : u part du bord de l'île le plus loin du point (0) et va jusqu'au point (D). Comme la fenêtre qui revient
+         du Dock, l'île est un voile tendu le long de ce chemin : son bord lointain (uF) monte du point jusqu'à sa place, son
+         bord proche restant accroché au point (uN = D), le contenu étiré entre les deux ; puis le bord proche se détache et
+         remonte (uN va de D à H) pendant que l'entonnoir se détend. À la hauteur u, sa largeur va de celle de l'île à celle
+         du bec (24 px) autour du point, selon une courbe douce qui commence à uS */
+      const doux = (a, b, x) => { const t = clamp((x - a) / Math.max(1e-6, b - a), 0, 1); return t * t * (3 - 2 * t); };
+      g.t0 = performance.now();
+      const pas = g.pas = now => {
+        if (GENIE !== g) return;
+        if (DETRUIT || island.mode !== 'expanded') return finirGenie(false);
+        const t = Math.min(1, (now - g.t0) / GENIE_MS), ta = clamp(t / .5, 0, 1), tb = clamp((t - .4) / .6, 0, 1);
+        const ea = 1 - Math.pow(1 - ta, 3), eb = tb < .5 ? 4 * tb * tb * tb : 1 - Math.pow(-2 * tb + 2, 3) / 2;
+        const uF = D * (1 - ea), uN = Math.max(uF + .5, D + (H - D) * eb), uS = H * eb, sv = (uN - uF) / H;
+        const bord = u => { const f = doux(uS, D, u); return [r.left + (px - GENIE_BEC / 2 - r.left) * f, r.right + (px + GENIE_BEC / 2 - r.right) * f]; };
+        const ecran = u => versBas ? r.top + u : r.bottom - u;
+        bandes.forEach((bd, i) => {
+          if (sv * H < 1) { if (bd.vu) { bd.s.style.visibility = 'hidden'; bd.vu = false; } return; }
+          /* ses deux bords : en haut (y 2 dans la bande, qui commence deux pixels au-dessus de son contenu) et en bas (2 + b) */
+          const uh = uF + (versBas ? bd.r0 : bd.r1) * sv, ub = uF + (versBas ? bd.r1 : bd.r0) * sv;
+          const [L1, R1] = bord(uh), [L2, R2] = bord(ub), y1 = 2, y2 = 2 + bd.b;
+          /* la largeur moyenne de la bande, un cisaillement qui mène son milieu d'un bord à l'autre (les bandes voisines se
+             raccordent, le contenu glisse en biais au lieu de marcher en escalier) et l'étirement du voile */
+          const w = Math.max(1, (R1 - L1 + R2 - L2) / 2), a = w / W, cs = ((L2 + R2) - (L1 + R1)) / 2 / (y2 - y1), e = (L1 + R1) / 2 - w / 2 - cs * y1, f = ecran(uh) - sv * y1;
+          /* elle déborde d'un pixel et demi sur la suivante (en dessous, ou au-dessus vers le haut), qui se peint par-dessus :
+             le bord adouci de chaque bande, étiré avec elle, tombe sur du plein, sans couture */
+          const joint = i < bandes.length - 1 ? 1.5 : 0, h1 = versBas ? y1 : y1 - joint, h2 = versBas ? y2 + joint : y2;
+          const lx = (x, y) => ((x - cs * y - e) / a).toFixed(1) + 'px ' + y.toFixed(2) + 'px';
+          bd.s.style.transform = 'matrix(' + a.toFixed(5) + ',0,' + cs.toFixed(5) + ',' + sv.toFixed(5) + ',' + e.toFixed(2) + ',' + f.toFixed(2) + ')';
+          bd.s.style.clipPath = 'polygon(' + lx(L1, h1) + ',' + lx(R1, h1) + ',' + lx(R2, h2) + ',' + lx(L2, h2) + ')';
+          if (!bd.vu) { bd.s.style.visibility = 'visible'; bd.vu = true; }
+        });
+        g.t = t;
+        if (t >= 1) return finirGenie(true);
+        g.raf = requestAnimationFrame(pas);
+      };
+      g.raf = requestAnimationFrame(pas);
+    };
+    g.raf = requestAnimationFrame(() => { g.raf = requestAnimationFrame(lancer); });
+    return true;
+  }
+
   INSTANCE = {
     version: VERSION,
     /* ouvrir la discussion, replier l'île, la faire sortir repliée */
-    ouvrir() { island.expand('prompt'); setTimeout(() => R.input.focus(), 300); },
+    /* ouvrir({ depuis: { x, y } }) : depuis un point de la page (l'icône cliquée), l'île en sort comme un voile (le génie) */
+    ouvrir(o) { if (o && o.depuis && genie(o.depuis)) return; island.expand('prompt'); setTimeout(() => R.input.focus(), 300); },
     /* la bulle flottante : le poser ({ x, y }, son centre dans la page ; {} : en bas à droite), le remettre en haut (false) ;
        flottant() dit où il est (null : en haut) */
     flotter: pos => flotter(pos || false, false),
@@ -6300,7 +6426,7 @@
        vue, un test) */
     detruire() {
       if (DETRUIT) return; DETRUIT = true;
-      couper(); FSM.cancel(); island.minuteries.forEach(clearTimeout); clearTimeout(agitT); clearTimeout(vigT); clearTimeout(nouvT);
+      finirGenie(false); couper(); FSM.cancel(); island.minuteries.forEach(clearTimeout); clearTimeout(agitT); clearTimeout(vigT); clearTimeout(nouvT);
       NETTOYER.splice(0).forEach(f => f());
       ile.remove(); wake.remove(); halo.remove(); volet.remove(); infobulle.remove(); cible.remove(); aimant.remove(); cancelAnimationFrame(rangeT); DIRECT = [];
       POLICES.splice(0).forEach(f => { try { document.fonts.delete(f); } catch (e) { } }); if (agitTxt) haloHote(false);

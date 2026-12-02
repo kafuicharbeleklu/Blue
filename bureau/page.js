@@ -43,6 +43,7 @@
      quelques lignes ; une version sans lignes ne dit rien */
   const NOUVEAUTES = {
     '0.1.34': [
+      'Ouvert par mon raccourci du bureau ou de la barre des tâches, je sors de l\'icône comme une fenêtre qui revient du Dock.',
       'Posé sur l\'écran, je vole jusqu\'en haut et retour sans à-coup, et la discussion s\'ouvre en douceur à côté de moi.',
       'Un fichier déposé : je le suis, je l\'aspire, je roule sur la barre, puis je vous dis ce qu\'il contient (comme Mochi).',
       'L\'accueil est plus simple : moi à gauche, le champ à côté. Les infobulles sont plus lisibles.',
@@ -3402,7 +3403,9 @@
        inchangée ; on relit donc une fois, passé le temps du réveil */
     clearTimeout(revoirT); revoirT = setTimeout(majClics, 300);
   });
-  B.sur('raccourci', () => blue.ouvrir());
+  /* ouvert par son icône (le raccourci du bureau, le bouton de la barre des tâches) : il en sort comme une fenêtre qui revient
+     du Dock (le génie de macOS, 02/12/2026) ; ailleurs, sans point, il s'ouvre comme avant */
+  B.sur('raccourci', d => blue.ouvrir(d && d.depuis ? { depuis: d.depuis } : undefined));
   /* le menu de l'icône : poser Blue sur l'écran, ou le remettre en haut */
   B.sur('flottant', () => blue.flotter(blue.flottant() ? false : {}));
   /* la personne a cliqué dans une autre application : l'île ouverte se replie (comme une fenêtre qui passe derrière), sauf
