@@ -3854,6 +3854,25 @@ document.getElementById('tLog').addEventListener('click', () => nouveau('logicie
           'la mémoire du dernier site : « cherche GTA6 » cherche dans les fichiers tant qu\'aucun site n\'est ouvert ; YouTube ouvert, la même phrase y cherche, le dit, et offre de chercher plutôt dans les fichiers ; « … dans la fenêtre ouverte » ne cache plus le site ; « cherche le dossier … » reste au poste ; une nouvelle discussion l\'oublie ; sans navigateur relié, il dit pourquoi un autre onglet s\'ouvre',
           { neuveM: neuveM.slice(0, 60), avantYT: avantYT.slice(0, 80), apresYT: apresYT.slice(0, 260), gestesM, memeFen: memeFen.slice(0, 120), dossierM: dossierM.slice(0, 80), ouvertsM, routesM });
 
+        /* 1 ter. ce qu'on cherche, sans ce qui l'annonce ; la musique ; « sur youtube » seul ; le site d'abord (son essai de la
+           nuit du 02/12/2026 : « cherche moi un contenu sur les IA et AGI » cherchait « un contenu sur … », « lance une music
+           de … plutot » allait aux sites inconnus, puis « sur youtube » et « youtube … » n'étaient pris par rien) */
+        const sysC = await app.evaluate(() => global.blueEtat.navigateur.systeme.length);
+        r = await dire('Ouvre YouTube'); r = await dire('cherche moi un contenu sur les  IA et AGI'); const contenuC = r;
+        r = await dire('lance une music de Lumo plutot'); const musiqueC = r;
+        r = await dire('sur youtube'); const surYT = r;
+        r = await dire('et sur google ?'); const surG = r;
+        r = await dire('youtube Lumo one in a million'); const dabordC = r;
+        const nSysC = await app.evaluate(() => global.blueEtat.navigateur.systeme.length);
+        r = await dire('youtube ne marche pas'); const panneC = r;
+        r = await dire('trouve la vidéo de la réunion'); const videoC = r;
+        const ouvertsC = await app.evaluate((e, n) => global.blueEtat.navigateur.systeme.slice(n), sysC), apresC = await app.evaluate(() => global.blueEtat.navigateur.systeme.length);
+        chk(/^Je cherche « les IA et AGI » sur YouTube, que je viens d'ouvrir/.test(contenuC) && /^J'ouvre YouTube sur « Lumo »/.test(musiqueC) && /^J'ouvre YouTube sur « Lumo »/.test(surYT) && /^J'ouvre Google sur « Lumo »/.test(surG) && /^J'ouvre YouTube sur « Lumo one in a million »/.test(dabordC)
+          && ouvertsC.join() === ['https://www.youtube.com/', 'https://www.youtube.com/results?search_query=les%20IA%20et%20AGI', 'https://www.youtube.com/results?search_query=Lumo', 'https://www.youtube.com/results?search_query=Lumo', 'https://www.google.com/search?q=Lumo', 'https://www.youtube.com/results?search_query=Lumo%20one%20in%20a%20million'].join()
+          && apresC === nSysC && !/YouTube/.test(panneC) && !/YouTube/.test(videoC),
+          'ce qu\'on cherche sur un site, sans ce qui l\'annonce : « cherche moi un contenu sur les IA et AGI » cherche « les IA et AGI » ; « lance une music de Lumo plutot » cherche Lumo sur YouTube ; « sur youtube » seul refait la demande d\'avant sur YouTube, « et sur google ? » sur Google ; « youtube Lumo one in a million » y cherche ; « youtube ne marche pas » et « trouve la vidéo de la réunion » n\'ouvrent rien',
+          { contenuC: contenuC.slice(0, 90), musiqueC: musiqueC.slice(0, 70), surYT: surYT.slice(0, 70), surG: surG.slice(0, 70), dabordC: dabordC.slice(0, 80), panneC: panneC.slice(0, 80), videoC: videoC.slice(0, 80), ouvertsC });
+
         /* 2. la capture d'une seule fenêtre : par son titre ; plusieurs ou aucune, il demande laquelle */
         const PNG1 = 'data:image/png;base64,iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQVR42mP8z8BQDwAEhQGAhKmMIQAAAABJRU5ErkJggg==';
         await app.evaluate((e, png) => { global.blueEtat.fenetresSimulees = [{ id: 'window:11:0', nom: 'Document1 - Word', image: png }, { id: 'window:12:0', nom: 'Budget 2026.xlsx - Excel', image: png }, { id: 'window:13:0', nom: 'Rapport annuel - Word', image: png }, { id: 'window:14:0', nom: 'Réduite', image: '' }]; }, PNG1);
@@ -3922,6 +3941,19 @@ document.getElementById('tLog').addEventListener('click', () => nouveau('logicie
           && /^J'ouvre Servis 24\./.test(encore) && ongletsS2.filter(u => u.split('#')[0] === urlP).length === 1 && ongletsS2.length === ongletsS.length && !/secret-de-session/.test(recusS) && !/Autre page/.test(recusS.split('\n').filter(l => /"pages"/.test(l)).join('\n')),
           'le navigateur relié, « ouvre servis 24 » (le nom dicté de travers d\'un site jamais dit à Blue) : il le retrouve dans l\'historique, montre son titre et son adresse sur une carte, l\'ouvre et le retient ; la fois suivante, l\'onglet déjà ouvert revient au lieu d\'un deuxième ; les paramètres de l\'adresse visitée ne viennent pas à Blue',
           { relieT, carteS: carteS.slice(0, 140), lignesS, destS, ongletsS, encore, ongletsS2, secret: /secret-de-session/.test(recusS) });
+
+        /* le portail de tickets pas encore réglé : ses sites retenus d'abord, au lieu de lui faire coller l'adresse (son essai de la
+           nuit du 02/12/2026 : il venait de retenir son portail par « ouvre … », et le ticket demandait l'adresse) */
+        r = await dire('Crée moi un ticket pour une demande de licence Office pour un collègue'); const qPortail = r;
+        await page.waitForFunction(() => ([...document.querySelectorAll('#blueIle .blue-rep')].pop() || document).querySelector('[data-choix]'), null, { timeout: 4000, polling: 100 }).catch(() => {});
+        const optPortail = await options();
+        r = await choisirO(/^Servis 24$/); const carteP = r, lignesP = await lignesCarte();
+        r = await confirmer(); const apresP = r, ticketsP = blueJson().tickets || {};
+        r = await dire('annule'); const abandonP = r;
+        chk(/Je ne connais pas encore votre portail de tickets\. Est-ce l'un de vos sites \?/.test(qPortail) && optPortail[0] === 'Servis 24' && optPortail.includes('Messagerie') && optPortail[optPortail.length - 1] === 'Une autre adresse' && !/Collez/.test(qPortail)
+          && /Je retiens ce portail pour vos tickets \?/.test(carteP) && /Servis 24/.test(lignesP[0] || '') && ticketsP.url === urlP && ticketsP.nom === 'Servis 24' && !/Collez/.test(apresP) && /j'abandonne ce ticket/.test(abandonP),
+          'le ticket sans portail réglé : il propose ses sites retenus, le dernier retenu d\'abord (« Servis 24 »), et « Une autre adresse », au lieu de lui faire coller son adresse ; choisi, une carte le retient pour les tickets, puis les questions du ticket viennent',
+          { qPortail: qPortail.slice(0, 160), optPortail, carteP: carteP.slice(0, 120), lignesP, apresP: apresP.slice(0, 160), ticketsP, abandonP: abandonP.slice(0, 80) });
 
         reglage({ ia: null, tickets: TICKETS });
         r = await dire('J\'ai un souci avec Outlook qui ne s\'ouvre plus depuis ce matin, crée un ticket'); r = await dire('oui');

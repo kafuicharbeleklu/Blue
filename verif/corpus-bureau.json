@@ -1147,6 +1147,51 @@
       "outil:navigateur"
     ],
     [
+      "navigateur",
+      "lance une music de Lumo plutot",
+      "outil:navigateur"
+    ],
+    [
+      "navigateur",
+      "mets une chanson de Lumo",
+      "outil:navigateur"
+    ],
+    [
+      "navigateur",
+      "joue des vidéos de chats",
+      "outil:navigateur"
+    ],
+    [
+      "navigateur",
+      "fais-moi écouter un morceau de Lumo",
+      "outil:navigateur"
+    ],
+    [
+      "navigateur",
+      "youtube Lumo one in a million",
+      "outil:navigateur"
+    ],
+    [
+      "navigateur",
+      "google maps Lomé",
+      "outil:navigateur"
+    ],
+    [
+      "navigateur",
+      "wikipedia Victor Hugo",
+      "outil:navigateur"
+    ],
+    [
+      "navigateur",
+      "sur youtube",
+      "outil:navigateur"
+    ],
+    [
+      "navigateur",
+      "et sur google ?",
+      "outil:navigateur"
+    ],
+    [
       "fichiers",
       "quels sont les dossiers que j'au sur mon bureau?",
       "outil:contenu"

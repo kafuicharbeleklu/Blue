@@ -1929,8 +1929,67 @@
     if ((m = SITE_ALLER.exec(t))) { nom = m[1]; q = m[2] || ''; } else if ((m = SITE_CHERCHER.exec(t))) { nom = m[2]; q = m[1]; } else return null;
     const site = SITES.find(x => new RegExp('^(?:' + x.mots + ')$', 'iu').test(nom.trim())); if (!site) return null;
     /* « ouvre la vidéo recette du flan sur YouTube » : ce qu'on y cherche, sans « la vidéo » */
-    q = sansGuillemets(q).replace(/^(?:la|une|les|des|ma|mes)\s+(?:vid[ée]o|vid[ée]os|page|musique|chanson)\s+(?:de\s+|d['’]\s*|du\s+|des\s+|sur\s+)?/iu, '').trim();
+    q = objetRecherche(q);
     return q.length > 200 ? null : { site: site, q: q };
+  }
+  /* Ce qu'on cherche, sans ce qui l'annonce (l'essai du propriétaire, 02/12/2026 : « cherche moi un contenu sur les IA et
+     AGI » cherchait « un contenu sur les IA et AGI », « lance une music de … plutot ») : « un contenu sur », « des infos
+     sur », « quelque chose sur » ; « la vidéo », « une musique de », « une chanson de » ; et à la fin « plutôt », « stp ». */
+  const ANNONCE_DE = /^(?:moi\s+)?(?:(?:un|une|du|de\s+la|des|les|la|le|l['’]\s*|ma|mes|quelques?)\s*)?(?:(?:contenus?|infos?|informations?|quelque\s+chose|articles?)\s+(?:de|d['’]|du|des)|(?:contenus?|infos?|informations?|quelque\s+chose|articles?|trucs?|choses?)\s+(?:sur|[àa]\s+propos\s+(?:de|d['’]|du|des)|au\s+sujet\s+(?:de|d['’]|du|des)|concernant))\s*/iu;
+  const ANNONCE_OEUVRE = /^(?:moi\s+)?(?:un|une|du|de\s+la|des|les|la|le|l['’]\s*|ma|mes|quelques?)\s*(?:vid[ée]os?|musiques?|musics?|chansons?|morceaux?|clips?|playlists?|albums?|pages?)(?:\s+(?:de\s+|d['’]\s*|du\s+|des\s+|sur\s+)|\s+|$)/iu;
+  const FIN_POLIE = /\s+(?:plut[ôo]t|stp|svp|s['’]il\s+(?:te|vous)\s+pla[iî]t|please|maintenant|aussi|alors|merci)\s*[.!?]*$/iu;
+  function objetRecherche(q) {
+    let x = sansGuillemets(String(q)).replace(/\s*[.!?]+$/, '');
+    for (let n = 0; n < 3 && FIN_POLIE.test(x); n++) x = x.replace(FIN_POLIE, '');
+    /* « un tuto Excel », « une recette de crêpes » : sans l'article qui ne dit rien (« Le Roi Lion » garde le sien) */
+    x = x.replace(ANNONCE_DE, '').replace(ANNONCE_OEUVRE, '').replace(/^(?:un|une|des|du|de\s+la|quelques?)\s+(?=\S)/iu, '');
+    return sansGuillemets(x).replace(/\s+/g, ' ').trim();
+  }
+  /* ce qui ne se cherche pas sur un site : un fichier nommé, un dossier, un contact, ce qui est sur le poste */
+  const DU_POSTE = t => !!nomDans(t) || /(?:^|[^\p{L}])(?:fichiers?|dossiers?|documents?|contacts?|doublons?|cr[ée]neaux?|rappels?|agenda|r[ée]unions?|mails?|courriels?|t[âa]ches?)(?![\p{L}])/iu.test(t) || /\s(?:sur|dans)\s+(?:mon|ma|mes|le|la|les|l['’])\s*(?:bureau|ordinateur|ordi|pc|poste)(?![\p{L}])/iu.test(t);
+  /* « lance une musique de Kiko », « mets une chanson de … », « joue des vidéos de chats », sans nommer de site : YouTube
+     (l'essai du 02/12/2026 : « lance une music de kiko plutot » allait aux sites inconnus). Les verbes qui jouent seulement :
+     « trouve la vidéo de la réunion » peut être un fichier. */
+  const MUSIQUE = /^\s*(?:lance[sz]?|lancer|mets|mettez|mettre|joue[sz]?|jouer|passe[sz]?|passer|[ée]coute[sz]?|[ée]couter|montre[sz]?|fai(?:s|tes)(?:[\s-]+(?:moi|nous))?\s+[ée]couter)(?:[\s-]+(?:moi|nous))?\s+((?:un|une|du|de\s+la|des|la|le|les|l['’]\s*|ma|mes|quelques?)\s*(?:musiques?|musics?|chansons?|morceaux?|clips?|playlists?|albums?|vid[ée]os?)\s+(?:de|d['’]|du|des|sur)\s*.+?)\s*[.!?]*$/iu;
+  function musiqueDite(t) {
+    const m = MUSIQUE.exec(String(t)); if (!m || DU_POSTE(t)) return null;
+    const q = objetRecherche(m[1]); return q && q.length <= 200 ? { site: SITES[0], q: q } : null;
+  }
+  /* « youtube kiko one in million », « google météo Lomé » : le site d'abord, sans verbe, puis ce qu'on y cherche (pas
+     « youtube ne marche pas », ni une question) */
+  const SITE_DABORD = new RegExp('^\\s*(' + SITE_MOTS + ')\\s*[:,]?\\s+(?!(?:est|[ée]tait|a|ai|ne|n[\'’]|marche|marchait|fonctionne|plante|bug|bugue|beugue|se|s[\'’]|c[\'’]est|ça|ca|y|de|du|des|d[\'’])(?:\\s|$))(.+?)\\s*[.!]*$', 'iu');
+  function siteDabord(t) {
+    const m = SITE_DABORD.exec(String(t)); if (!m || /\?\s*$/.test(t) || DU_POSTE(m[2])) return null;
+    const site = SITES.find(x => new RegExp('^(?:' + x.mots + ')$', 'iu').test(m[1].trim())), q = objetRecherche(m[2]);
+    /* « google drive », « google docs » : un produit à ouvrir, pas une recherche */
+    if (site && site.nom === 'Google' && /^(?:drive|docs?|sheets?|slides?|agenda|calendar|traduction|traducteur|translate|photos?|mail|gmail|meet|chrome|play|news|actualit[ée]s|earth|forms?|keep|classroom|lens|images?|contacts?|messages?|tasks?)(?:\s|$)/iu.test(q)) return null;
+    return site && q && q.length <= 200 ? { site: site, q: q } : null;
+  }
+  /* « sur youtube » seul, juste après une demande (l'essai du 02/12/2026 : « lance une music de kiko plutot », puis « sur
+     youtube », restait sans réponse) : la demande d'avant, sur ce site ; rien à y chercher, le site s'ouvre. Les questions
+     d'avant viennent des routes du cœur (`blue:route`), sur le poste. */
+  const QUESTIONS = [];
+  document.addEventListener('blue:route', e => {
+    const q = e.detail && e.detail.question; if (typeof q !== 'string' || !q.trim()) return;
+    const d = QUESTIONS[QUESTIONS.length - 1]; if (d && d.q === q) { d.t = Date.now(); return; }
+    QUESTIONS.push({ q: q, t: Date.now() }); if (QUESTIONS.length > 6) QUESTIONS.shift();
+  });
+  document.addEventListener('blue:discussion', e => { if (e.detail && /^(?:rangee|rouverte|supprimee)$/.test(e.detail.quoi)) QUESTIONS.length = 0; });
+  const SUR_SITE = new RegExp('^\\s*(?:(?:non|et|mais|ou|plut[ôo]t|alors)[\\s,]+)*(?:(?:sur|dans|avec|via|depuis|en)\\s+)?(?:mon\\s+|ma\\s+|le\\s+site\\s+(?:de\\s+)?|le\\s+|la\\s+)?(' + SITE_MOTS + ')(?:[\\s,]+(?:plut[ôo]t|alors|stp|svp|s[\'’]il\\s+(?:te|vous)\\s+pla[iî]t|please|aussi|cette\\s+fois))*\\s*[.!?]*$', 'iu');
+  const JOUE_OBJET = /^\s*(?:(?:peux|pouvez)[\s-](?:tu|vous)\s+|tu\s+peux\s+)?(?:lance[sz]?|mets|mettez|joue[sz]?|passe[sz]?|[ée]coute[sz]?|montre[sz]?|ouvre[sz]?|trouve[sz]?|regarde[sz]?|affiche[sz]?|cherche[sz]?|recherche[sz]?)(?:[\s-]+(?:moi|nous))?\s+(.+?)\s*[.!?]*$/iu;
+  function objetDe(p) {
+    if (!p || DU_POSTE(p)) return '';
+    const s = siteDit(p); if (s) return s.chaine ? '' : s.q;
+    const m = musiqueDite(p) || siteDabord(p); if (m) return m.q;
+    const v = JOUE_OBJET.exec(String(p)); return v ? objetRecherche(v[1].replace(LA_DESSUS, '')) : '';
+  }
+  function suiteSite(t, ctx) {
+    const m = SUR_SITE.exec(String(t)); if (!m) return null;
+    const site = SITES.find(x => new RegExp('^(?:' + x.mots + ')$', 'iu').test(m[1].trim())); if (!site) return null;
+    /* la dernière demande qui n'est ni celle-ci ni une autre de ces suites (« sur youtube », puis « et sur google ? ») */
+    const ici = [plat(t), ctx && ctx.reecrite ? plat(ctx.reecrite) : ''], l = QUESTIONS.filter(x => !ici.includes(plat(x.q))), d = l.slice().reverse().find(x => !SUR_SITE.test(x.q));
+    const q = d && Date.now() - (l[l.length - 1] || d).t < 10 * 60000 ? objetDe(d.q) : '';
+    return { site: site, q: q && q.length <= 200 && site.cherche ? q : '' };
   }
   /* La mémoire du dernier site (l'essai du propriétaire, 02/12/2026 : YouTube ouvert, puis « cherche GTA6 », pris pour un
      fichier ; « est-ce que Blue a une mémoire de contexte ? ») : le dernier site connu qu'il a ouvert, quinze minutes,
@@ -1944,8 +2003,8 @@
   function chercheLa(t) {
     if (!DERNIER_SITE || Date.now() - DERNIER_SITE.t > 15 * 60000 || !DERNIER_SITE.site.cherche) return null;
     const m = CHERCHE_SEUL.exec(String(t).replace(MEME_ONGLET, '$1')); if (!m) return null;
-    const q = sansGuillemets(m[1].replace(LA_DESSUS, '')).replace(/^(?:la|une|les|des)\s+(?:vid[ée]os?|musique|chanson)\s+(?:de\s+|d['’]\s*|du\s+|des\s+|sur\s+)?/iu, '').trim();
-    if (!q || q.length > 200 || nomDans(t) || /(?:^|[^\p{L}])(?:fichiers?|dossiers?|documents?|contacts?|doublons?|cr[ée]neaux?|rappels?|agenda|r[ée]unions?|mails?|courriels?|t[âa]ches?)(?![\p{L}])/iu.test(t) || /\s(?:sur|dans)\s+(?:mon|ma|mes|le|la|les|l['’])\s*(?:bureau|ordinateur|ordi|pc|poste)(?![\p{L}])/iu.test(t)) return null;
+    const q = objetRecherche(m[1].replace(LA_DESSUS, ''));
+    if (!q || q.length > 200 || DU_POSTE(t)) return null;
     return { site: DERNIER_SITE.site, q: q, la: true };
   }
   const TLD = /\.(?:fr|com|org|net|io|eu|be|ch|ca|info|co|uk|de|it|es|pt|tg|bj|sn|ci|ma|tn|dz|cm|ga|cd|app|dev|gouv\.fr|ai|tv|me|xyz|biz)(?:$|\/)/i;
@@ -2061,7 +2120,8 @@
         /* ses propres mots d'abord (le 02/12/2026 : avec l'IA d'abord, « cherche GTA6 dans youtube » revenait réécrit, sa
            recherche abîmée, « gta - ») : quand sa phrase à elle dit déjà le site, c'est elle qu'on lit, et sans carte,
            puisque c'est elle qui demande d'ouvrir ; puis la demande telle qu'elle arrive ; puis le dernier site ouvert */
-        const sien = ctx.reecrite ? (siteDit(ctx.reecrite) || chercheLa(ctx.reecrite)) : null, s = sien || siteDit(t) || chercheLa(t);
+        const lire = x => siteDit(x) || musiqueDite(x) || siteDabord(x) || suiteSite(x, ctx) || chercheLa(x);
+        const sien = ctx.reecrite ? lire(ctx.reecrite) : null, s = sien || lire(t);
         if (s) {
           ctx.prive(); const url = s.chaine ? s.site.chaines(s.q) : s.q ? s.site.cherche(s.q) : s.site.url;
           const dit = s.chaine ? 'J\'ouvre YouTube sur les chaînes « ' + s.q + ' »' : s.la ? 'Je cherche « ' + s.q + ' » sur ' + s.site.nom + ', que je viens d\'ouvrir' : 'J\'ouvre ' + s.site.nom + (s.q ? ' sur « ' + s.q + ' »' : '');
@@ -2561,14 +2621,15 @@
   let BROUILLON = null;
   const abandonner = c => { c.prive(); c.attendre(null); return c.repondre('D\'accord, j\'abandonne ce ticket.', { prive: true, ton: 'neutre' }); };
   /* une question à choix : ses boutons, et la même réponse tapée (le mot, son numéro, « oui » pour le premier) */
-  function poserChoix(ctx, texte, options, suite) {
+  function poserChoix(ctx, texte, options, suite, libre) {
     ctx.attendre((r, c) => {
       const p = plat(r); c.prive();
       if (ABANDON.test(p)) return abandonner(c);
+      if (libre) { const x = libre(r, c); if (x) return x; }
       const n = /^ (\d) $/.exec(p); let i = n && +n[1] >= 1 && +n[1] <= options.length ? +n[1] - 1 : options.findIndex(o => plat(o) === p);
       if (i < 0 && OUI_DIT.test(p)) i = 0;
       if (i < 0) { const l = options.map((o, k) => [k, plat(o)]).filter(x => x[1].includes(p) || p.includes(x[1])); if (l.length === 1) i = l[0][0]; }
-      return i >= 0 ? suite(i, c) : poserChoix(c, 'Je n\'ai pas compris. ' + texte.replace(/^Je n'ai pas compris\. /, ''), options, suite);
+      return i >= 0 ? suite(i, c) : poserChoix(c, 'Je n\'ai pas compris. ' + texte.replace(/^Je n'ai pas compris\. /, ''), options, suite, libre);
     }, { tout: true });
     return ctx.choix({ outil: 'tickets', texte: texte, options: options, choisir: (x, i, c) => { c.attendre(null); return suite(i, c); } });
   }
@@ -2714,16 +2775,30 @@
         + ' Relisez, joignez une capture au besoin, puis enregistrez vous-même : je n\'enregistre rien à votre place.', { prive: true, ton: 'fait' });
     } catch (x) { return echec(c2, x, true); }
   }
-  /* sans portail dans les réglages : il demande son adresse, la retient (une carte), puis fait le ticket */
+  /* sans portail dans les réglages : ses sites retenus d'abord (l'essai du propriétaire, 02/12/2026 : il venait de retenir
+     son portail par « ouvre … », et le ticket lui demandait de coller son adresse), sinon son adresse, à coller ; puis la
+     carte qui le retient, et le ticket */
+  const PORTAIL_MOTS = /ticket|support|helpdesk|help[\s-]?desk|assistance|service[\s-]?desk|servicedesk|itsm|incident|glpi|jira|zendesk|servicenow|freshdesk/i;
+  function retenirPortail(c, u, nom, k) {
+    const d = lesSites().find(x => { try { return new URL(x.cible).origin === new URL(u).origin; } catch (e) { return false; } });
+    nom = nom || (d ? d.libelle : majuscule(new URL(u).hostname.replace(/^www\./, '').split('.')[0]));
+    return c.carte({ outil: 'tickets', texte: 'Je retiens ce portail pour vos tickets ? Ensuite, je vous pose les questions du ticket.', ok: 'Retenir', enCours: 'Un instant…', fait: 'Retenu.', rate: 'Non retenu.', resume: 'portail de tickets retenu', sansJournal: true,
+      items: [{ id: 'p', titre: nom, detail: adresseCourte(u), coche: true }],
+      appliquer: async (ids, c2) => { let T; try { T = await B.tickets.regler({ url: u, nom: nom }); } catch (e) { return echec(c2, e); } cfg.tickets = { nom: T.nom }; return ticket(c2, T, k); } });
+  }
+  function collerPortail(ctx, k, debut) {
+    ctx.attendre((r, c) => { const u = adresseDans(r); if (!u) return false; c.prive(); return retenirPortail(c, u, '', k); });
+    return ctx.repondre(debut + ' Collez son adresse ici (par exemple https://support.exemple.fr) : je la retiens, puis nous faisons le ticket.', { prive: true, ton: 'question' });
+  }
   function demanderPortail(ctx, k) {
-    ctx.attendre((r, c) => {
-      const u = adresseDans(r); if (!u) return false; c.prive();
-      const d = lesSites().find(x => { try { return new URL(x.cible).origin === new URL(u).origin; } catch (e) { return false; } }), nom = d ? d.libelle : majuscule(new URL(u).hostname.replace(/^www\./, '').split('.')[0]);
-      return c.carte({ outil: 'tickets', texte: 'Je retiens ce portail pour vos tickets ? Ensuite, je vous pose les questions du ticket.', ok: 'Retenir', enCours: 'Un instant…', fait: 'Retenu.', rate: 'Non retenu.', resume: 'portail de tickets retenu', sansJournal: true,
-        items: [{ id: 'p', titre: nom, detail: adresseCourte(u), coche: true }],
-        appliquer: async (ids, c2) => { let T; try { T = await B.tickets.regler({ url: u, nom: nom }); } catch (e) { return echec(c2, e); } cfg.tickets = { nom: T.nom }; return ticket(c2, T, k); } });
-    });
-    return ctx.repondre('Je ne connais pas encore votre portail de tickets. Collez son adresse ici (par exemple https://support.exemple.fr) : je la retiens, puis nous faisons le ticket.', { prive: true, ton: 'question' });
+    /* ceux dont le nom ou l'adresse parle de support d'abord, puis les derniers retenus */
+    const sites = lesSites().map((d, i) => [d, PORTAIL_MOTS.test(d.libelle + ' ' + d.cible) ? 1 : 0, i]).sort((a, b) => b[1] - a[1] || b[2] - a[2]).map(x => x[0]).slice(0, 4);
+    if (!sites.length) return collerPortail(ctx, k, 'Je ne connais pas encore votre portail de tickets.');
+    const options = sites.map(d => d.libelle).concat(['Une autre adresse']);
+    /* un bouton, son nom ou son numéro tapés ; ou l'adresse collée tout de suite */
+    return poserChoix(ctx, 'Je ne connais pas encore votre portail de tickets. ' + (sites.length === 1 ? 'Est-ce « ' + sites[0].libelle + ' » (' + adresseCourte(sites[0].cible) + ') ?' : 'Est-ce l\'un de vos sites ?'), options,
+      (i, c) => i < sites.length ? retenirPortail(c, sites[i].cible, sites[i].libelle, k) : collerPortail(c, k, 'D\'accord.'),
+      (r, c) => { const u = adresseDans(r); return u ? retenirPortail(c, u, '', k) : null; });
   }
   const ticketsOutil = {
     nom: 'tickets',
