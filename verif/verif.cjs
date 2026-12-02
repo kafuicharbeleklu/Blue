@@ -1435,6 +1435,20 @@ const chk = (c, lb, d) => { if (c) { ok++; console.log('  ✔ ' + lb); } else { 
       await fx.close();
       chk(fChoix && f0 === 'hidden' && f1 === 'compact' && f2 === 'compact' && f3 === 'compact' && f4 === 'hidden' && f5 === 'compact' && f6 === 'compact' && f7 === 'hidden',
         'la bande fixée (« Sa bande, toujours », au repos ; le propriétaire, 02/12/2026 : « permettre à qui le veut de fixer la bande ») : elle sort et reste, le curseur loin, après Échap, une fois l\'île refermée, dès le chargement ; la discrétion la cache, puis elle revient ; « Rien » la laisse partir', { f0, f1, f2, f3, f4, f5, f6, f7 });
+      /* (son essai de la nuit du 02/12/2026 : « retry » n'avait pas de réponse) « réessaie », « retry » reposent la dernière
+         demande, qui repasse par son chemin ; sans demande avant, rien ne se repose */
+      const rs = await neuve('demo/'); await ouvrirM(rs); await poser(rs);
+      const bulles = () => rs.evaluate(() => [...document.querySelectorAll('#blueIle .blue-u .blue-bulle')].map(b => b.textContent));
+      await envoyer(rs, 'retry'); await rs.waitForTimeout(1200);
+      const rr0 = await bulles();
+      await rs.evaluate(() => window.blue.nouvelle()); await rs.waitForTimeout(300);
+      await envoyer(rs, 'Combien vaut PC-02 ?'); await rs.waitForFunction(() => document.querySelectorAll('#blueIle .blue-rep').length >= 1 && !window.blue.ile.engine.parle, null, { polling: 100, timeout: 8000 }).catch(() => {});
+      await envoyer(rs, 'Réessaie'); await rs.waitForFunction(() => document.querySelectorAll('#blueIle .blue-rep').length >= 2 && !window.blue.ile.engine.parle, null, { polling: 100, timeout: 8000 }).catch(() => {});
+      await envoyer(rs, 'retry'); await rs.waitForFunction(() => document.querySelectorAll('#blueIle .blue-rep').length >= 3 && !window.blue.ile.engine.parle, null, { polling: 100, timeout: 8000 }).catch(() => {});
+      const rr1 = await bulles(), rreps1 = await rs.evaluate(() => [...document.querySelectorAll('#blueIle .blue-rep .blue-txt')].map(x => x.textContent));
+      await rs.close();
+      chk(rr0.join('|') === 'retry' && rr1.join('|') === 'Combien vaut PC-02 ?|Combien vaut PC-02 ?|Combien vaut PC-02 ?' && rreps1.length === 3 && rreps1.every(x => x === rreps1[0] && x.length > 10),
+        '« réessaie », « retry » : la dernière demande repasse par son chemin, la même réponse revient ; sans demande avant, « retry » reste une question comme une autre (le propriétaire, 02/12/2026, son essai : « retry » n\'avait pas de réponse)', { rr0, rr1, rreps1: rreps1.map(x => x.slice(0, 60)) });
       /* 7 (24) : devant un plein écran il se cache et se tait ; un signal attend ; il revient, et rouvre la vue où il était */
       const pe = await neuve('demo/'); await ouvrirM(pe); await poser(pe);
       const p0 = await pe.evaluate(() => typeof window.blue.pleinEcran);

@@ -615,10 +615,13 @@ let LIEN = null;
    seule se relie sans code, après le « Relier » validé dans Blue */
 const originesExtension = () => { try { return Nav.originesDe(Nav.idDeCle(JSON.parse(fs.readFileSync(path.join(DOSSIER_EXTENSION(), 'manifest.json'), 'utf8')).key)); } catch (e) { return []; } };
 const lienNav = () => LIEN || (LIEN = Nav.lien({ port: portNavigateur(), essai: ESSAI, auto: originesExtension(), relie: () => { if (win && !win.isDestroyed()) win.webContents.send('navigateur', { relie: true }); },
+  /* l'extension de Blue se présente hors des minutes du « Relier » (chargée plus tard, ou après un redémarrage) : Blue
+     propose de la relier, la personne valide (02/12/2026) */
+  decouverte: () => { if (ESSAI) etat.navigateur.proposes = (etat.navigateur.proposes || 0) + 1; if (win && !win.isDestroyed()) win.webContents.send('navigateur', { propose: true }); },
   lire: () => lireJson(F_NAVIGATEUR(), null), garder: o => { if (o) ecrireJson(F_NAVIGATEUR(), o); else { try { fs.unlinkSync(F_NAVIGATEUR()); } catch (e) { } } } }));
 if (ESSAI) etat.navigateur = { recus: null, systeme: [] };
 /* au démarrage : écouter seulement si un navigateur a déjà été relié */
-app.whenReady().then(() => { if (fs.existsSync(F_NAVIGATEUR())) lienNav().demarrer().catch(e => console.warn('[Blue] navigateur :', e.message)); if (ESSAI) etat.navigateur.recus = lienNav().recus; });
+app.whenReady().then(() => { if (fs.existsSync(F_NAVIGATEUR()) || (!ESSAI && fs.existsSync(DOSSIER_EXTENSION()))) lienNav().demarrer().catch(e => console.warn('[Blue] navigateur :', e.message)); if (ESSAI) etat.navigateur.recus = lienNav().recus; });
 repondre('navigateur:etat', () => Object.assign(lienNav().etat(), { dossier: fs.existsSync(DOSSIER_EXTENSION()) }));
 repondre('navigateur:appairer', async () => { await lienNav().demarrer(); return lienNav().appairer(); });
 repondre('navigateur:oublier', () => { lienNav().oublier(); return true; });
@@ -652,7 +655,9 @@ repondre('navigateur:installer', async (e, quel) => {
   else { try { await lancerNavigateur(n); } catch (x) { console.warn('[Blue] installer l\'extension :', x && x.message); ouvert = false; } }
   return { chemin: chemin, ouvert: ouvert, code: p.code, nom: n.nom, page: n.page };
 });
-repondre('navigateur:dossier', async () => { const d = DOSSIER_EXTENSION(); if (!fs.existsSync(d)) throw new Error('le dossier de l\'extension est introuvable'); if (ESSAI) { etat.ouverts.push(d); return true; } const r = await shell.openPath(d); if (r) throw new Error('le dossier ne s\'ouvre pas'); return true; });
+/* le dossier de l'extension, ouvert pour la charger à la main : le lien l'attend dix minutes, comme après « Relier »
+   (02/12/2026 : chargée après le dossier ouvert, elle ne se reliait que si une carte « Relier » venait d'être validée) */
+repondre('navigateur:dossier', async () => { const d = DOSSIER_EXTENSION(); if (!fs.existsSync(d)) throw new Error('le dossier de l\'extension est introuvable'); try { await lienNav().demarrer(); lienNav().appairer(10 * 60000); } catch (e) { } if (ESSAI) { etat.ouverts.push(d); return true; } const r = await shell.openPath(d); if (r) throw new Error('le dossier ne s\'ouvre pas'); return true; });
 /* une adresse que la personne a dite : dans le navigateur relié, sinon par le système (http et https seulement) */
 repondre('navigateur:ouvrir', async (e, url, nouvel, reprendre, memeSite) => {
   const a = Nav.valider('aller', { url: url, nouvel: nouvel === true, reprendre: reprendre === true, memeSite: memeSite === true });

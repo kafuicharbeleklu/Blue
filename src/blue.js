@@ -4258,6 +4258,9 @@
   R.form.addEventListener('submit', e => {
     e.preventDefault(); const t = R.input.value.trim(); if (!t) return; R.input.value = ''; RAPPEL = null; garderBrouillon();
     if (EFFACER.test(t)) { nouvelle(); return; }
+    /* « réessaie », « retry », « refais » (02/12/2026, son essai : « retry » n'avait pas de réponse) : la dernière demande
+       repasse, comme par « Réessayer » ; restée sur le poste, elle y reste */
+    if (REESSAIE.test(plat(t))) { const d = JOURNAL.filter(x => x && x.k === 'u' && typeof x.t === 'string').pop(); if (d) { couper(); ATTENTE = null; traiter(d.t, { prive: !!d.p }); return; } }
     traiter(t);
   });
   /* Une question, tapée ou reposée par « Réessayer » (I56) : `op.prive`, elle
@@ -4421,6 +4424,7 @@
   const SALUT =/^(bonjour|salut|coucou|hello|bonsoir|hey)$/, MERCI = /^(merci|super|parfait|ok|daccord|top|genial|cool|bravo)$/;
   const RENONCE = /^(non|annule\w*|laisse\w*|stop|rien|tant pi)\b/;
   const EFFACER = /^(nouvelle discussion|nouveau|efface\w*( tout| la discussion| le fil)?|recommence\w*|clear|reset)\s*[.!]?$/i;
+  const REESSAIE = /^ (?:(?:peux tu|pouvez vous|tu peux|vous pouvez) )?(?:reessaie|reessaye|reessayer|reessayez|retry|try again|essaie encore|essaye encore|essaie de nouveau|essaye de nouveau|refai|refai le|refai ca|refaire|une autre foi|encore une foi)(?: (?:stp|svp|s il te plait|s il vous plait|please))? $/;
   const CLES = DEST.map(d => String(d.mots || '').split(/\s+/).filter(Boolean).map(m => plat(m.replace(/\*$/, '')).trim() + (/\*$/.test(m) ? '*' : '')));
   /* lue une fois, dans le délai des outils ; une aide qui n'a pas pu se lire se
      relit à la question suivante. Le lexique connu (`connu`) reste fait des
@@ -5704,16 +5708,19 @@
       if (!boite.querySelector('.blue-carte-a')) { const z = document.createElement('div'); z.className = 'blue-carte-a'; z.innerHTML = '<span>' + E(T.carteReste) + '</span><button type="button" class="blue-btn blue-sec" data-arret="1">' + E(T.carteArreter) + '</button>'; p.after(z); demanderHaut(); R.log.scrollTop = R.log.scrollHeight; } };
     c2.ligne = (id, e2, note) => { const i = (op.items || []).findIndex(x => x.id === id), l = i >= 0 ? boite.querySelector('input[data-i="' + i + '"]') : null, lab = l && l.closest('.blue-coche'); if (!lab) return; lab.dataset.etat = /^(cours|fait|rate)$/.test(e2) ? e2 : ''; if (note != null) { let em = lab.querySelector('em'); if (!em) { em = document.createElement('em'); lab.querySelector('span').appendChild(em); } em.textContent = String(note).slice(0, 80); } };
     c2.bilan = t => { suivi.bilan = String(t || '').slice(0, 160); };
+    /* le mot de la fin, quand l'écriture a eu lieu sans faire encore ce que dit `fait` (02/12/2026 : la carte « Relier »
+       disait « Relié. » juste avant « je ne vois pas encore l'extension ») : la carte dit vrai, sans couleur */
+    c2.mot = t => { suivi.mot = String(t || '').slice(0, 60); };
     const titres = ids.map(id => { const x = (op.items || []).find(it => it.id === id); return x ? x.titre : id; }).join(', ');
     const t0 = performance.now(); let issue = 'echoue';
     /* (le bilan et la durée se dessinent à côté du mot, par le style : le texte de la ligne reste le mot seul) */
-    const statut = t => { const m = boite.querySelector('.blue-carte-m'); if (m && m.textContent === enCours) { m.textContent = t; m.dataset.etat = t === faitTxt ? 'fait' : 'rate'; delete m.dataset.d; if (t === faitTxt) { if (suivi.bilan) m.dataset.d = suivi.bilan; const ms = performance.now() - t0; /* avec un bilan, toujours son temps (0,1 s au moins) ; sans bilan, seulement s'il a compté */ if (ms >= 100 || suivi.bilan) m.dataset.t = T.carteEnTemps.replace('{s}', (Math.max(1, Math.round(ms / 100)) / 10).toFixed(1).replace('.', ',')); } } const z = boite.querySelector('.blue-carte-a'); if (z) z.remove(); AVANCE_DIRECT = null; majDirect(); };
+    const statut = t => { const m = boite.querySelector('.blue-carte-m'); if (m && m.textContent === enCours) { m.textContent = t; m.dataset.etat = t === faitTxt ? 'fait' : suivi.mot && t === suivi.mot ? 'neutre' : 'rate'; delete m.dataset.d; if (t === faitTxt) { if (suivi.bilan) m.dataset.d = suivi.bilan; const ms = performance.now() - t0; /* avec un bilan, toujours son temps (0,1 s au moins) ; sans bilan, seulement s'il a compté */ if (ms >= 100 || suivi.bilan) m.dataset.t = T.carteEnTemps.replace('{s}', (Math.max(1, Math.round(ms / 100)) / 10).toFixed(1).replace('.', ',')); } } const z = boite.querySelector('.blue-carte-a'); if (z) z.remove(); AVANCE_DIRECT = null; majDirect(); };
     try {
       /* un plan rend faux quand une étape a échoué et arrêté la suite, « annule » tapé quand il n'a pas tout défait (D5) :
          son écriture n'a pas réussi */
       const rendu = await garderParole(tour, suivi, c2, op.plan ? 0 : C.delaiOutil, () => op.appliquer(ids, c2)), rate = ((op.plan || op.annulation) && rendu === false) || !!suivi.echec; issue = rate ? 'echoue' : 'reussi';
       if (!rate && !c2.journalise && !op.sansJournal) journaliser(op.resume || titres, op.outil);
-      statut(rate ? rateTxt : faitTxt);
+      statut(rate ? rateTxt : suivi.mot || faitTxt);
     } catch (err) {
       /* un échec dans son tour se dit ; après le délai ou « Arrêter », seule la carte le montre */
       statut(rateTxt);

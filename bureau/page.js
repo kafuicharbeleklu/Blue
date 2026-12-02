@@ -1970,6 +1970,8 @@
         c2.agir('');
         if (e.relie) { LIEN_ATTENDU = null; return c2.repondre('C\'est fait : votre navigateur est relié à Blue.' + (refaire ? '' : ' Je peux lire et remplir ses pages après votre accord, et chercher dans l\'onglet ouvert.'), { prive: true, ton: 'fait', gestes: geste }); }
         LIEN_ATTENDU = { refaire: refaire };
+        /* (02/12/2026 : la carte disait « Relié. » juste avant « je ne vois pas encore l'extension ») */
+        c2.mot('Pas encore relié.');
         return choisirNavigateur(c2, 'Je ne vois pas encore l\'extension de Blue dans votre navigateur. Je l\'y installe avec vous : dans lequel ?');
       }
     });
@@ -1994,6 +1996,9 @@
   const NAV_INSTALLER = /^ (?:installe|installer|installez|ajoute|ajouter|ajoutez|mets|charge)(?: moi)? l extension(?: de blue| du navigateur| blue| pour le navigateur)?(?: (?:dans|sur|pour|a) (?:mon |le )?(?:navigateur )?(google chrome|chrome|microsoft edge|edge|firefox|mozilla firefox))? $/;
   /* relié plus tard (l'extension installée après la carte, ou le code entré dans Firefox) : il le dit */
   B.sur('navigateur', d => {
+    /* l'extension s'est présentée hors des minutes du « Relier » : Blue propose, la personne valide (02/12/2026, son essai :
+       chargée plus tard, elle restait muette) */
+    if (d && d.propose) { const x = LIEN_ATTENDU; blue.signaler({ texte: 'L\'extension de Blue vient de se présenter dans votre navigateur. Je la relie à Blue ?', prive: true, gestes: [{ libelle: 'Relier', demander: 'Relie mon navigateur' + (x && x.refaire ? ', pour refaire « ' + uneLigne(x.refaire).slice(0, 120) + ' »' : '') }] }); return; }
     if (!d || !d.relie || !LIEN_ATTENDU) return;
     const x = LIEN_ATTENDU; LIEN_ATTENDU = null;
     blue.signaler({ texte: 'Votre navigateur est relié à Blue.', prive: true, gestes: x.refaire ? [{ libelle: 'Refaire « ' + uneLigne(x.refaire).slice(0, 40) + ' »', demander: x.refaire }] : [] });
@@ -2038,10 +2043,12 @@
     async essayer(t, ctx) {
       const P = plat(t);
       /* se relier : une carte, puis le code (5 minutes) à entrer dans la fenêtre de l'extension */
-      if (NAV_RELIER.test(P)) { ctx.prive(); return carteRelier(ctx); }
+      /* (« Relier mon navigateur » sous « ouvre X » : relié, Blue offre de refaire « ouvre X », son essai du 02/12/2026) */
+      if (NAV_RELIER.test(P)) { ctx.prive(); const m = /pour refaire « ([^«»]{1,200}) »\s*$/.exec(t); return carteRelier(ctx, '', m ? m[1] : null); }
       /* « installe l'extension », « installe l'extension dans Edge » : le navigateur nommé, sinon il demande lequel */
       { const m = NAV_INSTALLER.exec(P); if (m) { ctx.prive(); const n = m[1] ? (/edge/.test(m[1]) ? 'edge' : /firefox/.test(m[1]) ? 'firefox' : 'chrome') : ''; return n ? installerDans(ctx, n) : choisirNavigateur(ctx, 'Dans quel navigateur j\'installe mon extension ?'); } }
-      if (/^ ouvre le dossier de l extension(?: du navigateur)?\s*$/.test(P)) { ctx.prive(); try { await B.navigateur.dossier(); } catch (e) { return echec(ctx, e); } return ctx.repondre('J\'ouvre le dossier de l\'extension. Dans la page des extensions du navigateur (chrome://extensions ou edge://extensions), activez le mode développeur, puis « Charger l\'extension non empaquetée » et choisissez ce dossier.', { prive: true, ton: 'neutre' }); }
+      if (/^ ouvre le dossier de l extension(?: du navigateur)?\s*$/.test(P)) { ctx.prive(); try { await B.navigateur.dossier(); } catch (e) { return echec(ctx, e); } LIEN_ATTENDU = LIEN_ATTENDU || { refaire: null };
+        return ctx.repondre('J\'ouvre le dossier de l\'extension. Dans la page des extensions de votre navigateur (edge://extensions ou chrome://extensions) :\n1. Activez le « Mode développeur ».\n2. Cliquez « Charger l\'extension non empaquetée ».\n3. Choisissez ce dossier.\n\nJe me relie tout seul dès qu\'elle est chargée, dans les dix minutes, et je vous le dis.', { prive: true, ton: 'neutre' }); }
       if (NAV_OUBLIER.test(P)) {
         ctx.prive();
         return ctx.carte({ texte: 'J\'oublie votre navigateur ? Il faudra un nouveau code pour le relier.', ok: 'Oublier', enCours: 'Un instant…', fait: 'Oublié.', rate: 'Non oublié.', items: [{ id: 'n', titre: 'Votre navigateur', detail: 'le lien avec Blue', coche: true }],
@@ -2232,7 +2239,7 @@
       c.attendre((r, c3) => { const u = adresseDans(r); if (!u) return false; c3.prive(); return carteSite(c3, nom, u); });
       return c.repondre(debut + ' Si c\'est un site, collez son adresse ici : je l\'ouvre, et je la retiens.' + (estSite ? '' : ' Si c\'est une application, elle s\'ajoute dans les réglages (la ligne « applications »).')
         + (!nav.relie ? ' Votre navigateur relié, je la chercherais moi-même dans vos onglets et votre historique.' : nav.vieille || nav.sansHistorique ? ' Pour que je la cherche dans votre historique, rechargez l\'extension de Blue dans la page des extensions du navigateur.' : ''),
-        { prive: true, ton: 'question', gestes: (nav.relie ? [] : [['Relier mon navigateur', null, null, 'Relie mon navigateur']]).concat([['Chercher sur Google', null, null, 'Cherche ' + nom + ' sur Google']]) });
+        { prive: true, ton: 'question', gestes: (nav.relie ? [] : [['Relier mon navigateur', null, null, 'Relie mon navigateur, pour refaire « ouvre ' + nom + ' »']]).concat([['Chercher sur Google', null, null, 'Cherche ' + nom + ' sur Google']]) });
     };
     if (!pages.length && !fs.length) return demander(ctx, 'Je ne connais pas encore « ' + nom + ' »' + (nav.relie && !nav.vieille ? ', et je ne le trouve ni dans vos onglets ni dans votre historique.' : '.'));
     /* une seule page, et rien d'autre : la carte tout de suite (elle montre l'adresse, et « Annuler » reste là) */

@@ -423,17 +423,23 @@ while True:
          suivent le « Relier » validé dans Blue ; une autre extension, ou avant, ou après : rien ; Firefox garde le code */
       try {
       let manif = {}; try { manif = JSON.parse(fs.readFileSync(path.join(__dirname, '..', 'navigateur', 'manifest.json'), 'utf8')); } catch (e) { }
-      const idB = Nv.idDeCle(manif.key), ORIB = 'chrome-extension://' + idB; let gardeA = null, relies = 0;
-      const lienA = Nv.lien({ port: portNv, essai: true, auto: Nv.originesDe(idB), relie: () => { relies++; }, lire: () => gardeA, garder: o => { gardeA = o; } });
+      const idB = Nv.idDeCle(manif.key), ORIB = 'chrome-extension://' + idB; let gardeA = null, relies = 0, decouvertes = 0;
+      const lienA = Nv.lien({ port: portNv, essai: true, auto: Nv.originesDe(idB), relie: () => { relies++; }, decouverte: () => { decouvertes++; }, lire: () => gardeA, garder: o => { gardeA = o; } });
       await lienA.demarrer();
+      /* (02/12/2026, son essai : chargée hors de ces minutes, elle restait muette) hors des minutes, Blue l'apprend
+         (`decouverte`) pour proposer de la relier, une fois par dix minutes au plus */
       const tot = await client(ORIB); tot.envoyer({ type: 'decouverte' }); await attendreQue(() => tot.ferme(), 1500);
+      const tot2 = await client(ORIB); tot2.envoyer({ type: 'decouverte' }); await attendreQue(() => tot2.ferme(), 1500);
+      const decouvertesAvant = decouvertes;
       lienA.appairer();
       const autreExt = await client(ORI); autreExt.envoyer({ type: 'decouverte' }); await attendreQue(() => autreExt.recus.length);
       const sienne = await client(ORIB); sienne.envoyer({ type: 'decouverte' }); await attendreQue(() => sienne.recus.length);
       const jetonA = (sienne.recus[0] || {}).jeton || '', etatA = lienA.etat();
       const encore = await client(ORIB); encore.envoyer({ type: 'decouverte' }); await attendreQue(() => encore.ferme() || encore.recus.length, 1500);
-      [tot, autreExt, sienne, encore].forEach(c => { try { c.fermer(); } catch (e) { } });
+      [tot, tot2, autreExt, sienne, encore].forEach(c => { try { c.fermer(); } catch (e) { } });
       lienA.arreter();
+      chk(decouvertesAvant === 1 && decouvertes === 1 && tot2.recus.length === 0 && tot2.ferme(),
+        'l\'extension de Blue qui se présente hors des minutes du « Relier » (chargée plus tard) : fermée sans bruit, mais Blue l\'apprend pour proposer de la relier, une fois par dix minutes au plus (le propriétaire, 02/12/2026, son essai)', { decouvertesAvant, decouvertes, tot2: tot2.recus });
       chk(/^[a-p]{32}$/.test(idB) && tot.recus.length === 0 && tot.ferme() && (autreExt.recus[0] || {}).type === 'refus' && /code/.test((autreExt.recus[0] || {}).raison || '') && (sienne.recus[0] || {}).type === 'appaire' && /^[0-9a-f]{64}$/.test(jetonA)
         && !!gardeA && gardeA.origine === ORIB && gardeA.empreinte === Nv.empreinte(jetonA) && relies === 1 && etatA.relie && !etatA.attente && !encore.recus.some(m => m.type === 'appaire'),
         'relier sans code : l\'extension de Blue (son identifiant, fixé par la clé de son manifeste) se présente seule et n\'est reliée qu\'après le « Relier » validé dans Blue, une fois ; avant, elle est fermée sans bruit ; une autre extension apprend qu\'il lui faut le code', { idB, tot: tot.recus, autreExt: autreExt.recus, sienne: (sienne.recus[0] || {}).type, gardeA, relies, etatA, encore: encore.recus });
@@ -3788,6 +3794,27 @@ document.getElementById('tLog').addEventListener('click', () => nouveau('logicie
           && /applications permises/.test(appli),
           '« ouvre Zentrale », un site qu\'il ne connaît pas : il le dit et demande son adresse (rien n\'est ouvert ni écrit) ; l\'adresse collée, une carte l\'ouvre et la retient dans les réglages ; ensuite « ouvre Zentrale » suffit ; « mes sites » le liste, « oublie le site Zentrale » le retire après sa carte, « Annuler » le rend ; « ouvre le logiciel … » parle des applications',
           { demande: demande.slice(0, 260), gestesD, carteZ: carteZ.slice(0, 140), lignesZ, avantCarte, destZ, parSys, apresZ: apresZ.slice(0, 160), connue, ouvertsZ, mesSites: mesSites.slice(0, 200), carteO, oublie, resteZ, annuleO, revenuZ, appli: appli.slice(0, 120) });
+
+        /* 1 quater. (son essai de la nuit du 02/12/2026 : la carte disait « Relié. » avant « je ne vois pas encore
+           l'extension » ; chargée plus tard, l'extension restait muette ; « Relier mon navigateur » sous « ouvre X » oubliait
+           X) : la carte dit « Pas encore relié. » ; le geste sous « ouvre Zentrale » porte la demande à refaire ; « ouvre le
+           dossier de l'extension » ouvre aussi les dix minutes où elle se relie seule ; l'extension qui se présente plus tard,
+           Blue propose de la relier, avec la demande à refaire */
+        const gesteDQ = await page.evaluate(() => { const r = [...document.querySelectorAll('#blueIle .blue-rep')].find(x => /Je ne connais pas encore « Zentrale »/.test(x.textContent)); const b = r && [...r.querySelectorAll('.blue-go')].find(x => /Relier/.test(x.textContent)); return b ? b.dataset.demander || '' : ''; });
+        r = await dire('Relie mon navigateur, pour refaire « ouvre Zentrale »'); const nQ = await nReps(); await page.evaluate(() => { const b = document.querySelector('#blueIle .blue-log > div:last-child .blue-carte [data-ok]'); if (b) b.click(); });
+        await page.waitForFunction(n => [...document.querySelectorAll('#blueIle .blue-rep')].slice(n).some(x => /dans lequel \?/.test(x.textContent) && x.querySelector('[data-choix]')) && !window.blue.ile.engine.parle, nQ, { timeout: 20000, polling: 200 }).catch(() => {});
+        const piedQ = await page.evaluate(() => { const m = [...document.querySelectorAll('#blueIle .blue-carte .blue-carte-m')].pop(); return m ? m.textContent + '|' + (m.dataset.etat || '') : ''; });
+        await page.evaluate(() => window.bureau.navigateur.oublier().catch(() => {}));
+        r = await dire('Ouvre le dossier de l\'extension du navigateur'); const dossierQ = r, attenteQ = await page.evaluate(async () => { try { return !!(await window.bureau.navigateur.etat()).attente; } catch (e) { return 'erreur'; } });
+        const nP = await nReps();
+        await app.evaluate(({ BrowserWindow }) => BrowserWindow.getAllWindows().find(w => /page\.html/.test(w.webContents.getURL())).webContents.send('navigateur', { propose: true }));
+        await page.waitForFunction(n => [...document.querySelectorAll('#blueIle .blue-rep')].slice(n).some(x => /vient de se présenter/.test(x.textContent) && x.querySelector('.blue-go')), nP, { timeout: 15000, polling: 200 }).catch(() => {});
+        const propQ = await page.evaluate(n => { const r = [...document.querySelectorAll('#blueIle .blue-rep')].slice(n).find(x => /vient de se présenter/.test(x.textContent)); return r ? [r.textContent.replace(/\s+/g, ' ').trim(), [...r.querySelectorAll('.blue-go')].map(b => b.dataset.demander || '').join('|')] : null; }, nP);
+        await page.evaluate(() => window.bureau.navigateur.oublier().catch(() => {}));
+        chk(gesteDQ === 'Relie mon navigateur, pour refaire « ouvre Zentrale »' && piedQ === 'Pas encore relié.|neutre' && /^J'ouvre le dossier de l'extension\./.test(dossierQ) && /1\. Activez le « Mode développeur »/.test(dossierQ) && /dans les dix minutes/.test(dossierQ) && attenteQ === true
+          && !!propQ && /L'extension de Blue vient de se présenter dans votre navigateur\. Je la relie à Blue \?/.test(propQ[0]) && propQ[1] === 'Relie mon navigateur, pour refaire « ouvre Zentrale »',
+          'relier, la suite de son essai : la carte dit « Pas encore relié. » quand l\'extension n\'est pas là ; « Relier mon navigateur » sous « ouvre Zentrale » garde la demande à refaire ; « ouvre le dossier de l\'extension » dit les trois gestes et ouvre les dix minutes où elle se relie seule ; l\'extension qui se présente plus tard, Blue propose de la relier, la demande à refaire avec',
+          { gesteDQ, piedQ, dossierQ: dossierQ.slice(0, 200), attenteQ, propQ });
 
         /* 1 ter. relier quand l'extension n'est pas encore installée (le propriétaire, 02/12/2026 : « il faut simplifier le
            reliement des navigateurs ») : la carte « Relier », puis « dans lequel ? » ; Chrome choisi, Blue ouvre sa page des

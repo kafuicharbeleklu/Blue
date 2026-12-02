@@ -74,7 +74,7 @@ function lireTrame(b) {
 function lien(o) {
   o = o || {};
   const port = Number.isInteger(o.port) && o.port > 1023 && o.port < 65536 ? o.port : PORT_DEFAUT;
-  let serveur = null, ecoute = null, client = null, code = null, auto = 0, n = 0;
+  let serveur = null, ecoute = null, client = null, code = null, auto = 0, n = 0, propose = 0;
   const AUTO = new Set((Array.isArray(o.auto) ? o.auto : []).map(x => String(x).replace(/\/$/, '')));
   const attentes = new Map(), recus = [];
   const garde = () => { try { const g = o.lire ? o.lire() : null; return g && typeof g.empreinte === 'string' && typeof g.origine === 'string' ? g : null; } catch (e) { return null; } };
@@ -104,7 +104,8 @@ function lien(o) {
        et une autre extension apprend qu'il lui faut le code */
     if (m.type === 'decouverte') {
       if (!AUTO.has(c.origine)) return fermer(c, 'Entrez dans cette fenêtre le code que Blue montre (« relie mon navigateur »).');
-      if (!auto || Date.now() > auto) return fermer(c);
+      /* hors de ces minutes : fermée, et Blue propose de la relier (une fois par dix minutes au plus, `o.decouverte`) */
+      if (!auto || Date.now() > auto) { if (o.decouverte && Date.now() - propose > 10 * 60000) { propose = Date.now(); try { o.decouverte(); } catch (e) { } } return fermer(c); }
       return appaire(c);
     }
     if (m.type === 'bonjour') {
