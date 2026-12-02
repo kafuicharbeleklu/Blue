@@ -67,7 +67,7 @@ contextBridge.exposeInMainWorld('bureau', {
   reglages: { lire: () => appel('reglages:lire'), changer: (cle, valeur) => appel('reglages:changer', cle, valeur) },
   /* le navigateur relié par l'extension « Blue pour le navigateur » : l'état, l'appairage (un code), une commande d'une
      liste fermée (le processus principal la valide), une adresse ; et ses coordonnées, pour remplir un formulaire */
-  navigateur: { etat: () => appel('navigateur:etat'), appairer: () => appel('navigateur:appairer'), oublier: () => appel('navigateur:oublier'), commande: (quoi, args) => appel('navigateur:commande', quoi, args), dossier: () => appel('navigateur:dossier'), ouvrir: (url, nouvel, reprendre, memeSite) => appel('navigateur:ouvrir', url, !!nouvel, !!reprendre, !!memeSite) },
+  navigateur: { etat: () => appel('navigateur:etat'), appairer: () => appel('navigateur:appairer'), oublier: () => appel('navigateur:oublier'), commande: (quoi, args) => appel('navigateur:commande', quoi, args), dossier: () => appel('navigateur:dossier'), installer: quel => appel('navigateur:installer', quel), ouvrir: (url, nouvel, reprendre, memeSite) => appel('navigateur:ouvrir', url, !!nouvel, !!reprendre, !!memeSite) },
   tickets: { reglage: () => appel('tickets:reglage'), regler: o => appel('tickets:regler', o) },
   sites: { lister: () => appel('sites:lister'), retenir: (libelle, url) => appel('sites:retenir', libelle, url), oublier: libelle => appel('sites:oublier', libelle) },
   profil: { lire: () => appel('profil:lire'), ecrire: o => appel('profil:ecrire', o) },

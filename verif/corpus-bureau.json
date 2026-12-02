@@ -1385,6 +1385,46 @@
       "navigateur",
       "Cherche GTA6 dans la recherche YouTube",
       "outil:navigateur"
+    ],
+    [
+      "limites",
+      "Augmente le volume",
+      "outil:limites"
+    ],
+    [
+      "limites",
+      "active le wifi",
+      "outil:limites"
+    ],
+    [
+      "limites",
+      "Peux-tu mettre le titre en gras ?",
+      "outil:limites"
+    ],
+    [
+      "limites",
+      "coupe le son",
+      "outil:limites"
+    ],
+    [
+      "limites",
+      "clique sur le bouton Envoyer",
+      "outil:limites"
+    ],
+    [
+      "limites",
+      "redémarre l'ordinateur",
+      "outil:limites"
+    ],
+    [
+      "limites",
+      "Change le fond d'écran",
+      "outil:limites"
+    ],
+    [
+      "navigateur",
+      "Diagnostique cette page",
+      "outil:navigateur"
     ]
   ]
 }

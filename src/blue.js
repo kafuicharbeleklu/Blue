@@ -207,9 +207,10 @@
       aqua: 'Aqua', nova: 'Nova', flora: 'Flora', sol: 'Sol', frost: 'Frost', shadow: 'Shadow', bloom: 'Bloom', pixel: 'Pixel',
       coupes: 'Coupés', actives: 'Activés', carillon: 'Carillon', fichier: 'Mon fichier…', porte: 'Porté', enleve: 'Enlevé',
       voix: 'Voix', muette: 'Muette', haute: 'À voix haute',
-      repos: 'Au repos', rien: 'Rien', lui: 'Lui seul', heure: 'L\'heure', hote: 'Mon application',
+      repos: 'Au repos', rien: 'Rien', lui: 'Lui seul', heure: 'L\'heure', hote: 'Mon application', fixee: 'Sa bande, toujours',
       bande: 'Sa bande', collee: 'Collée en haut', flottante: 'Détachée du bord',
-      bandeDit: 'Dans la bande', nom: 'Son nom'
+      bandeDit: 'Dans la bande', nom: 'Son nom',
+      theme: 'Thème', sombre: 'Sombre', clair: 'Clair', systeme: 'Comme le système'
     }
   };
   const DEFAUTS = {
@@ -493,7 +494,7 @@
   /* ---- core/layout : les dimensions de l'île ---- */
   const L = { NOTCH_W: 184, NOTCH_H: 32, COMPACT_W: 240, EXPANDED_W: 600, AUX_W: 420, EXPANDED_H: 300, ROUNDED: 14, EXPANDED_CORNER: 16, BOT_OVERHANG: 40, BOT_SIDE: 24, HIT: 14 };
   /* l'accueil sans raccourcis : 172 de haut, que ses boutons respirent dans leur carte (160 les collait à son bord) */
-  const VIEWS = { apercu: { h: 120, cx: 46, cy: 50, d: 46 }, alerte: { h: 136, cx: 46, cy: 52, d: 46 }, nouveau: { h: 180, cx: 46, cy: 52, d: 46 }, overview: { h: 172, cx: 68, cy: 107, d: 58 }, prompt: { h: 160, cx: 42, cy: 31, d: 34 }, upload: { h: 176, cx: 82, cy: 96, d: 66 }, uploading: { h: 176, cx: 46, cy: 103, d: 20 }, choose: { h: 176, cx: 60, cy: 101, d: 52 }, finished: { h: 160, cx: 62, d: 58 }, confused: { h: 160, cx: 76, d: 66 }, note: { h: 160, cx: 60, d: 50 }, greeting: { h: 150, cx: 210, cy: 90, d: 0 }, historique: { h: 176, cx: 210, cy: 30, d: 0 }, reglages: { h: 300, cx: 210, cy: 92, d: 84 } };
+  const VIEWS = { apercu: { h: 120, cx: 46, cy: 50, d: 46 }, alerte: { h: 136, cx: 46, cy: 52, d: 46 }, nouveau: { h: 180, cx: 46, cy: 52, d: 46 }, overview: { h: 172, cx: 68, cy: 107, d: 58 }, prompt: { h: 160, cx: 42, cy: 31, d: 34 }, upload: { h: 176, cx: 82, cy: 96, d: 66 }, uploading: { h: 176, cx: 46, cy: 103, d: 20 }, choose: { h: 176, cx: 60, cy: 101, d: 52 }, finished: { h: 160, cx: 62, d: 58 }, confused: { h: 160, cx: 76, d: 66 }, note: { h: 160, cx: 60, d: 50 }, greeting: { h: 150, cx: 210, cy: 90, d: 0 }, historique: { h: 176, cx: 210, cy: 30, d: 0 }, reglages: { h: 300, cx: 210, cy: 106, d: 66 } };
   /* la discussion, pour la retrouver sur l'écran suivant */
   const JOURNAL = [];
   /* cachée, l'île n'a plus de hauteur : rien ne se voit, comme Mochi dans Coucou sur un PC (le propriétaire, 01/12/2026,
@@ -565,7 +566,17 @@
      ou ce que donne l'hôte, jusqu'à 280 de large), si la personne l'a choisi dans Personnaliser ; jamais posé ailleurs,
      sous une encoche ou discret. `REPOS_L` : sa largeur, mesurée sur son texte */
   const REPOS_H = 24, REPOS_MIN = 80, REPOS_MAX = 280; let REPOS_L = REPOS_MIN, REPOS_TXT = '';
-  const auRepos = () => !FLOT && !ENCOCHE && !DISCRET && !COUVERT && REG.repos !== 'rien' ? REG.repos : null;
+  const auRepos = () => !FLOT && !ENCOCHE && !DISCRET && !COUVERT && REG.repos !== 'rien' && REG.repos !== 'fixee' ? REG.repos : null;
+  /* la bande fixée (02/12/2026, le propriétaire : « ajouter une option dans les préférences pour permettre à qui le veut de
+     fixer la bande ») : au repos, la bande repliée reste toujours là, son nom ou l'heure, au lieu de se cacher ; seule la
+     discrétion (une concentration, une prise de main, un plein écran) la cache encore. Posé en bulle, rien ne change. */
+  const fixee = () => REG.repos === 'fixee' && !FLOT && !DISCRET;
+  /* le thème qui vaut : le choix de la personne, ou, « comme le système », le poste (`prefers-color-scheme`) ; sous l'encoche
+     d'un Mac, l'île reste noire, donc sombre */
+  const MQ_CLAIR = (() => { try { return window.matchMedia ? window.matchMedia('(prefers-color-scheme: light)') : null; } catch (e) { return null; } })();
+  const THEMES_EL = [];
+  const themeClair = () => !ENCOCHE && (REG.theme === 'clair' || (REG.theme === 'systeme' && !!(MQ_CLAIR && MQ_CLAIR.matches)));
+  function poserTheme() { const c = themeClair(); THEMES_EL.forEach(el => el.classList.toggle('blue-clair', c)); }
   /* la bande détachée du bord (au choix, d'après le style flottant d'Oleo) : repliée ou au repos, à 6 px du haut */
   const detachee = () => !FLOT && !ENCOCHE && REG.bande === 'flottante';
   function islandSize(mode, view) {
@@ -661,16 +672,19 @@
     /* ce qui reste en haut quand il est caché (01/12/2026, d'après la petite île fermée de Coucou) : rien (le choix du
        propriétaire, par défaut), lui seul, l'heure, ou ce que l'hôte donne (`repos: { nom, texte() }`) ; et sa bande
        repliée, collée au bord ou détachée (d'après le style flottant d'Oleo) */
-    repos: Object.assign({ rien: 0, lui: 1, heure: 1 }, REPOS_HOTE ? { hote: 1 } : {}),
+    repos: Object.assign({ rien: 0, lui: 1, heure: 1 }, REPOS_HOTE ? { hote: 1 } : {}, { fixee: 1 }),
     bande: { collee: 0, flottante: 1 },
     /* (l'idée 30, 02/12/2026, d'après Coucou : « Show clock in the island ») la bande repliée dit son nom, ou l'heure */
-    bandeDit: { nom: 0, heure: 1 }
+    bandeDit: { nom: 0, heure: 1 },
+    /* le thème de l'île (02/12/2026, le propriétaire : « implémente thème sombre, clair, système ») : sombre par défaut, celui
+       de Claude ; clair ; ou comme le système, qui suit le poste quand il change */
+    theme: { sombre: 0, clair: 1, systeme: 1 }
   };
   /* les réglages qui se voient sur lui : leurs vignettes le montrent dans chaque choix */
   const PASTILLES = { couleur: true, tete: true, petales: true, effet: true };
   const PERSO = C.personnaliser !== false, FIXE = PERSO && C.personnaliser && typeof C.personnaliser === 'object' ? C.personnaliser : {};
   const choixPermis = (k, v) => !!CHOIX[k] && typeof v === 'string' && Object.prototype.hasOwnProperty.call(CHOIX[k], v);
-  const REG_DEFAUT = { couleur: 'bleu', tete: 'petales', petales: 'jaune', effet: 'aucun', sons: 'coupes', annonce: 'carillon', voix: 'muette', accessoire: 'porte', repos: 'rien', bande: 'collee', bandeDit: 'nom' }, REG = Object.assign({}, REG_DEFAUT);
+  const REG_DEFAUT = { couleur: 'bleu', tete: 'petales', petales: 'jaune', effet: 'aucun', sons: 'coupes', annonce: 'carillon', voix: 'muette', accessoire: 'porte', repos: 'rien', bande: 'collee', bandeDit: 'nom', theme: 'sombre' }, REG = Object.assign({}, REG_DEFAUT);
   if (PERSO) { let m = null; try { m = JSON.parse(localStorage.getItem(cle('reglages')) || 'null'); } catch (e) { } if (m) for (const k in REG) if (choixPermis(k, m[k])) REG[k] = m[k]; }
   for (const k in REG) if (choixPermis(k, FIXE[k])) REG[k] = FIXE[k];
   /* ce que la personne peut encore choisir : ni menu fermé, ni valeur fixée par l'hôte */
@@ -829,6 +843,9 @@
   /* ---- l'île ---- */
   const ile = document.createElement('div');
   ile.id = 'blueIle'; ile.className = 'blue-ile fil-vide'; ile.setAttribute('data-blue', ''); ile.setAttribute('role', 'complementary'); ile.setAttribute('aria-label', T.compagnon);
+  THEMES_EL.push(ile); poserTheme();
+  /* « comme le système » : le poste passe en clair ou en sombre, l'île suit aussitôt */
+  if (MQ_CLAIR && MQ_CLAIR.addEventListener) ecoute(MQ_CLAIR, 'change', () => { if (REG.theme === 'systeme') poserTheme(); });
   /* replier ou cacher (×), revenir à l'accueil (‹) : Mochi ne se ferme qu'au
      curseur qui s'éloigne ou à Échap, et son chat n'a pas de retour */
   const CROIX = '<svg width="12" height="12" viewBox="0 0 12 12" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" aria-hidden="true"><path d="M2.5 2.5l7 7M9.5 2.5l-7 7"/></svg>';
@@ -881,9 +898,14 @@
     hote: SVG('<rect x="4.500" y="6" width="15" height="13.500" rx="2.500"/><path d="M4.500 10.500h15M8.500 4v3.500M15.500 4v3.500"/>'),
     bande: SVG('<path d="M3.5 5h17"/><rect x="5" y="9" width="14" height="6.500" rx="3.250"/>'),
     collee: SVG('<path d="M3.5 5h17"/><path d="M6 5v4a3 3 0 0 0 3 3h6a3 3 0 0 0 3-3V5"/>'),
+    fixee: SVG('<path d="M3.5 5h17"/><rect x="5" y="5" width="14" height="6.500" rx="2.500"/><path d="M12 14v6.500M9.500 17.500h5"/>'),
     bandeDit: SVG('<rect x="3.5" y="8" width="17" height="8" rx="4"/><path d="M8 12h3M14 12h2"/>'),
     nom: SVG('<path d="M4 12a8 8 0 0 1 16 0" opacity=".35"/><path d="M7 15h10M7 18h6"/>'),
     flottante: SVG('<path d="M3.5 5h17"/><rect x="5" y="9" width="14" height="6.500" rx="3.250"/>'),
+    theme: SVG('<circle cx="12" cy="12" r="8"/><path d="M12 4a8 8 0 0 1 0 16z" fill="currentColor"/>'),
+    sombre: SVG('<path d="M19.200 14.600A7.800 7.800 0 0 1 9.400 4.800a7.800 7.800 0 1 0 9.800 9.800z"/>'),
+    clair: SVG('<circle cx="12" cy="12" r="3.800"/><path d="M12 3v2.200M12 18.800V21M3 12h2.200M18.800 12H21M5.600 5.600l1.600 1.600M16.800 16.800l1.600 1.600M5.600 18.400l1.600-1.600M16.800 7.200l1.600-1.600"/>'),
+    systeme: SVG('<rect x="3.500" y="4.500" width="17" height="11.500" rx="2"/><path d="M9 20h6M12 16v4"/>'),
     prec: SVG('<path d="M9 7.5 5 11.5l4 4"/><path d="M5.5 11.5h8.2a4.8 4.8 0 0 1 0 9.6H11"/>'),
     suiv: SVG('<path d="M15 7.5l4 4-4 4"/><path d="M18.5 11.5h-8.2a4.8 4.8 0 0 0 0 9.6H13"/>')
   };
@@ -915,7 +937,7 @@
     + '<div class="blue-v" data-v="apercu"><div class="blue-bref"><div class="blue-bref-t"><b data-r="apT"></b><span data-r="apD"></span></div><div class="blue-bref-barre" data-r="apBarre" hidden><i data-r="apFill"></i></div><div class="blue-bref-act"><button type="button" class="blue-btn blue-sec" data-r="apArret" hidden>' + E(T.arreter) + '</button><button type="button" class="blue-btn blue-pri" data-r="apOuvrir">' + E(T.apercuOuvrir) + '</button></div></div></div>'
     + '<div class="blue-v" data-v="alerte"><div class="blue-bref blue-alerte" data-r="alerte"><button type="button" class="blue-bref-t blue-al-ouvrir" data-r="alOuvrir" aria-label="' + E(T.alerteOuvrir) + '"><b data-r="alT"></b><span data-r="alD"></span></button><div class="blue-bref-act" data-r="alAct"></div><div class="blue-al-lot" data-r="alLot" hidden><span class="blue-al-rang" data-r="alRang"></span><button type="button" class="blue-al-suite" data-r="alSuite" data-alerte="suite" aria-label="' + E(T.alerteSuite) + '" title="' + E(T.alerteSuite) + '">' + I_SUITE + '</button><span class="blue-al-points" data-r="alPoints" aria-hidden="true"></span></div><svg class="blue-al-compte" viewBox="0 0 20 20" aria-hidden="true"><circle cx="10" cy="10" r="7"/><circle class="v" cx="10" cy="10" r="7" pathLength="100"/></svg></div></div>'
     /* « Quoi de neuf » après une mise à jour (l'idée 28) : sans en-tête, Blue à gauche, la version et ses nouveautés */
-    + '<div class="blue-v" data-v="nouveau"><div class="blue-nouveau" data-r="nouv" role="group" aria-labelledby="blue-nouv-t"><b class="blue-nouv-t" id="blue-nouv-t">' + E(T.nouveautes) + '</b><span class="blue-nouv-v" data-r="nouvV"></span><ul class="blue-nouv-l" data-r="nouvL"></ul><div class="blue-nouv-act"><button type="button" class="blue-neuf blue-nouv-ok" data-r="nouvOk">' + E(T.nouveautesOk) + '</button></div></div></div>'
+    + '<div class="blue-v" data-v="nouveau"><div class="blue-nouveau" data-r="nouv" role="group" aria-labelledby="blue-nouv-t"><b class="blue-nouv-t" id="blue-nouv-t">' + E(T.nouveautes) + '</b><span class="blue-nouv-v" data-r="nouvV"></span><button type="button" class="blue-x blue-nouv-x" data-r="nouvX" aria-label="' + E(T.replier) + '" title="' + E(T.replier) + '">' + I_FERMER + '</button><ul class="blue-nouv-l" data-r="nouvL"></ul><div class="blue-nouv-act"><button type="button" class="blue-neuf blue-nouv-ok" data-r="nouvOk">' + E(T.nouveautesOk) + '</button></div></div></div>'
     /* Personnaliser (D3), « l'orbite » (le propriétaire, 13/11/2026 : une présentation plus originale que la grille à la
        Bitmoji ; 14/11/2026 : « j'avais demandé une ui originale pour personnaliser le personnage ») : Blue au milieu, qui
        change sous les yeux de la personne ; ses choix tournent autour de lui comme des lunes sur son anneau, le choisi
@@ -1823,11 +1845,11 @@
        (Mochi attend 60 s ; le propriétaire : « que la miniature retrouve sa
        taille quand le curseur quitte la zone ») */
     petitToHidden: 1.5, homeDelay: 15, hoverClose: .6, greetAuto: .6, greetHover: 10,
-    set(s) { clearTimeout(this.timer); this.due = 0; this.state = s; island.applyState(); },
+    set(s) { if (s === 'hidden' && fixee()) s = 'petit'; clearTimeout(this.timer); this.due = 0; this.state = s; island.applyState(); },
     /* l'île ouverte ne se replie jamais d'elle-même (le propriétaire, 27/11/2026, « l'auto rétraction » ; comme Claude
        Desktop) : seulement par « × », Échap, ou, sur le bureau, quand la personne clique dans une autre application. Aucune
        minuterie ne la ramène à la miniature ; le coucou et la miniature, eux, se retirent toujours seuls */
-    after(sec, s) { if (this.state === 'home' && s === 'petit' && !enBref()) { this.cancel(); return; } if (this.state === 'petit' && s === 'hidden' && directVisibles().length && !FLOT && !COUVERT) { this.cancel(); return; } clearTimeout(this.timer); this.due = performance.now() + sec * 1000; this.timer = setTimeout(() => { if (!this.pinned) this.set(s); }, sec * 1000); },
+    after(sec, s) { if (this.state === 'home' && s === 'petit' && !enBref()) { this.cancel(); return; } if (this.state === 'petit' && s === 'hidden' && fixee()) { this.cancel(); return; } if (this.state === 'petit' && s === 'hidden' && directVisibles().length && !FLOT && !COUVERT) { this.cancel(); return; } clearTimeout(this.timer); this.due = performance.now() + sec * 1000; this.timer = setTimeout(() => { if (!this.pinned) this.set(s); }, sec * 1000); },
     cancel() { clearTimeout(this.timer); this.due = 0; },
     launch() { this.cancel(); this.set('coucou'); },
     mouseEntered() { if (this.state === 'hidden') this.set('petit'); else if (this.state === 'petit' || this.state === 'home') this.cancel(); else if (this.state === 'coucou') this.after(this.greetHover, 'petit'); if (this.state === 'home' && island.view === 'alerte') minuterieAlerte(false); survolDirect(true); },
@@ -2366,7 +2388,12 @@
   /* Personnaliser sous la hauteur de la discussion (le propriétaire, 23/11/2026 : « oui aux deux », après « tu as ajusté la
      hauteur des pages préférences et autres également ? ») : 420 × 300 depuis le 02/12/2026, la discussion à 300 comme Mochi
      (« 300 comme Mochi ») ; l'anneau plus plat, les lunes de devant 56 px */
-  const ORBITE = { cx: 210, cy: 110, rx: 158, ry: 32, pas: 40 * Math.PI / 180 };
+  /* (02/12/2026, le propriétaire : « la page de personnalisation fait chevaucher l'aperçu et les boutons des options ») :
+     plus rien ne se chevauche. Blue (66 px) se tient en haut, entre « revenir » et « Par défaut » ; ses choix tournent sur
+     la moitié de devant de l'anneau, en U sous lui (le choisi en bas, au milieu, les autres remontant de part et d'autre
+     jusqu'à sa hauteur), chacun à sa place (`ANGLES`, en degrés, et `TAILLES` par rang), sans passer derrière lui ni
+     toucher son voisin. En coordonnées de la planche (l'île moins son en-tête de 42 px). */
+  const ORBITE = { cx: 210, cy: 54, rx: 185, ry: 84 }, ANGLES = [0, 22, 44, 66, 88], TAILLES = [52, 40, 34, 30, 26];
   function orbite() {
     if (!R.regl) return;
     R.regl.parentNode.style.setProperty('--blue-ambiance', AMBIANCE[SURVOL ? SURVOL.nom : REG.couleur] || AMBIANCE.bleu);
@@ -2375,9 +2402,10 @@
       const t = [...p.querySelectorAll('.blue-tuile')], n = t.length, ic = t.findIndex(b => b.getAttribute('aria-pressed') === 'true'), i0 = Math.max(0, ic);
       t.forEach((b, j) => {
         let off = (j - i0) % n; if (off > n / 2) off -= n; if (off <= -n / 2) off += n;
-        const a = off * ORBITE.pas, k = Math.cos(a), taille = Math.round(34 + 22 * Math.max(0, k)), x = ORBITE.cx + ORBITE.rx * Math.sin(a), y = ORBITE.cy + ORBITE.ry * k;
+        /* au-delà de quatre de part et d'autre (aucun onglet n'en a tant), la lune se range au bout, invisible */
+        const r = Math.min(Math.abs(off), 4), loin = Math.abs(off) > 4, a = Math.sign(off) * ANGLES[r] * Math.PI / 180, taille = TAILLES[r], x = ORBITE.cx + ORBITE.rx * Math.sin(a), y = ORBITE.cy + ORBITE.ry * Math.cos(a);
         b.style.left = Math.round(x - taille / 2) + 'px'; b.style.top = Math.round(y - taille / 2) + 'px'; b.style.width = b.style.height = taille + 'px';
-        b.style.zIndex = String(Math.abs(off) >= 3 ? 1 : 10 - Math.abs(off)); /* celles du fond, sous lui (il est au rang 3) */ b.style.opacity = String(Math.round((.5 + .5 * Math.max(0, k)) * 100) / 100); b.dataset.orbite = String(off);
+        b.style.zIndex = String(10 - r); b.style.opacity = loin ? '0' : String(Math.round((1 - .12 * r) * 100) / 100); b.style.visibility = loin ? 'hidden' : ''; b.dataset.orbite = String(off);
       });
       if (!p.hidden && R.orbiteNom) { const is = SURVOL ? t.indexOf(SURVOL.b) : -1, ia = is >= 0 ? is : ic, d = t[ia]; R.orbiteNom.textContent = d ? (d.getAttribute('aria-label') || d.textContent.trim()) : T.surMesure;
         /* son rang parmi les choix de l'onglet (« 3 / 8 »), et les flèches qui font tourner l'anneau (la maquette validée) */
@@ -2393,7 +2421,8 @@
     Object.keys(o || {}).forEach(k => { if (libre(k) && choixPermis(k, o[k]) && REG[k] !== o[k]) { REG[k] = o[k]; change = true; } });
     if (change) {
       try { localStorage.setItem(cle('reglages'), JSON.stringify(REG)); } catch (e) { }
-      ile.classList.toggle('detachee', detachee() && island.mode !== 'expanded'); majRepos(); majBandeDit(); SURVOL = null;
+      ile.classList.toggle('detachee', detachee() && island.mode !== 'expanded'); majRepos(); majBandeDit(); poserTheme(); SURVOL = null;
+      if (fixee() && FSM.state === 'hidden') FSM.set('petit'); else if (!fixee() && FSM.state === 'petit' && !island.inside && document.activeElement !== R.compactO) FSM.after(FSM.petitToHidden, 'hidden');
       marquerReglages(); island.updateTargets(); island.reveiller(); majLisere();
       if (island.mode !== 'hidden') island.engine.emote('happy');
       /* activer les sons, ou changer l'annonce, au menu, se fait entendre aussitôt */
@@ -2753,6 +2782,7 @@
     if (enBref()) { e.preventDefault(); e.stopPropagation(); const dedans = ile.contains(document.activeElement); FSM.set('petit'); if (dedans && !FLOT) R.compactO.focus(); return; }
     if (island.mode === 'expanded' && island.view === 'historique' && (HIST_NOM || HIST_SUP)) { e.preventDefault(); e.stopPropagation(); const id = HIST_NOM || HIST_SUP; HIST_NOM = HIST_SUP = null; renderHisto(); const b = R.histListe.querySelector('[data-hist="' + id + '"] [data-hist-op="menu"]'); if (b) b.focus(); return; }
     if (island.mode === 'expanded' && R.send.classList.contains('arret')) { e.preventDefault(); FSM.userInteracted(); arreter(); return; }
+    if (island.mode === 'expanded' && island.view === 'nouveau') { e.preventDefault(); e.stopPropagation(); fermerNouv(ile.contains(document.activeElement)); return; }
     if (island.mode === 'expanded') { if (!FSM.pinned) island.collapse(); }
     else if (island.mode === 'compact') FSM.forceHidden();
   }, true);
@@ -2896,8 +2926,10 @@
     try { localStorage.setItem(cle('version'), NOUV.version); } catch (e) { }
     R.nouvV.textContent = T.nouveautesV.replace('{v}', NOUV.version); R.nouvL.textContent = '';
     NOUV.lignes.forEach(l => { const li = document.createElement('li'); li.textContent = l; R.nouvL.appendChild(li); });
-    /* mesurée à sa largeur ouverte (l'île peut être encore repliée) */
-    R.nouv.style.width = L.AUX_W + 'px'; NOUV_H = Math.max(150, Math.min(L.EXPANDED_H, Math.ceil(R.nouv.offsetHeight) || 180)); R.nouv.style.width = '';
+    /* mesurée à sa largeur ouverte (l'île peut être encore repliée), à sa hauteur naturelle ; au-delà de 300, la liste
+       défile et « Compris » reste en bas, toujours visible (le propriétaire, 02/12/2026 : « une page de détails de version
+       qui vient au lancement qu'on a du mal à quitter » : dix lignes poussaient « Compris » hors de l'île) */
+    R.nouv.style.width = L.AUX_W + 'px'; R.nouv.style.bottom = 'auto'; NOUV_H = Math.max(150, Math.min(L.EXPANDED_H, Math.ceil(R.nouv.offsetHeight) || 180)); R.nouv.style.width = R.nouv.style.bottom = '';
     avantNouv = island.mode === 'expanded' && island.view !== 'nouveau' ? island.view : null;
     island.expand('nouveau'); emettre('nouveautes', { version: NOUV.version, lignes: NOUV.lignes.length });
     return true;
@@ -2910,7 +2942,10 @@
       nouvT = setTimeout(tenter, 3000);
     }
   }
-  R.nouvOk.addEventListener('click', e => { FSM.userInteracted(); const a = avantNouv; avantNouv = null; if (a) island.expand(a); else { island.collapse(); if (e.detail === 0) R.compactO.focus(); } });
+  /* « Compris », la croix en haut à droite ou Échap (même épinglée) la referment : retour à la vue qu'elle couvrait, ou repliée */
+  function fermerNouv(clavier) { FSM.userInteracted(); const a = avantNouv; avantNouv = null; if (a) island.expand(a); else { island.collapse(); if (clavier && !FLOT) R.compactO.focus(); } }
+  R.nouvOk.addEventListener('click', e => fermerNouv(e.detail === 0));
+  R.nouvX.addEventListener('click', e => fermerNouv(e.detail === 0));
   function signaler(o) {
     o = typeof o === 'string' ? { texte: o } : (o || {}); const texte = String(o.texte || '').trim(); if (!texte || DETRUIT) return false;
     const gestes = (Array.isArray(o.gestes) ? o.gestes : []).map(g => Array.isArray(g) ? g : g && [g.libelle, g.url || null, null, g.demander || null, null, null, null, null, null, Number.isInteger(g.ligne) ? g.ligne : null]).filter(g => g && g[0]);
@@ -2967,6 +3002,7 @@
     const avant = DISCRET; DISCRET = DISCRET_H || PLEIN; DISCRET_TOTAL = TOTAL_H || PLEIN;
     if (cacher && DISCRET) { taire(); FSM.forceHidden(); }
     else if (!DISCRET && avant && SIGNAUX.length && !signalT) livrer();
+    if (!DISCRET && avant && fixee() && FSM.state === 'hidden') FSM.set('petit');
     majRepos(); island.updateTargets(); island.reveiller(); majDirect(true);
   }
   /* Devant un plein écran (02/12/2026, l'idée 24 ; vu chez Lagoon, island-shell et Nectar) : une vidéo, un jeu, une
@@ -6089,7 +6125,12 @@
      devient son étiquette (et son nom accessible s'il n'en avait pas) ; la bulle elle-même est cachée aux lecteurs d'écran. */
   const infobulle = document.createElement('div'); infobulle.className = 'blue-infobulle'; infobulle.setAttribute('aria-hidden', 'true'); infobulle.setAttribute('data-blue', '');
   document.body.appendChild(infobulle);
-  let bulleDe = null, bulleT = 0, bulleVue = 0;
+  let bulleDe = null, bulleT = 0, bulleVue = 0, bougeX = -1, bougeY = -1;
+  /* le curseur a-t-il vraiment bougé ? (02/12/2026) l'île qui change de taille fait glisser un bouton sous un curseur
+     immobile (Personnaliser ouvert, la croix arrivait sous lui et « Replier Blue » couvrait « Par défaut ») : pas
+     d'étiquette. Un vrai passage arrive à de nouvelles coordonnées (`pointerover` vient avant le `pointermove` du même
+     geste) ; un bouton glissé sous le curseur, aux coordonnées du dernier mouvement */
+  ecoute(document, 'pointermove', e => { bougeX = e.clientX; bougeY = e.clientY; }, true);
   const etiquetteDe = el => { const t = el.getAttribute('title'); if (t != null) { el.removeAttribute('title'); if (t) { el.dataset.bulle = t; if (!el.hasAttribute('aria-label')) el.setAttribute('aria-label', t); } } return el.dataset.bulle || ''; };
   function montrerBulle(el) {
     const t = etiquetteDe(el); if (!t || !el.isConnected || DETRUIT) return;
@@ -6104,7 +6145,7 @@
   const porteur = e => { const el = e.target && e.target.closest ? e.target.closest('[title],[data-bulle]') : null; return el && (ile.contains(el) || (typeof volet !== 'undefined' && volet.contains(el))) ? el : null; };
   ecoute(document, 'pointerover', e => {
     if (e.pointerType === 'touch') return; const el = porteur(e); if (!el || el === bulleDe) return;
-    etiquetteDe(el); clearTimeout(bulleT);
+    etiquetteDe(el); clearTimeout(bulleT); if (e.clientX === bougeX && e.clientY === bougeY) return;
     /* d'une étiquette à l'autre, sans attendre */
     bulleT = setTimeout(() => montrerBulle(el), bulleDe || performance.now() - bulleVue < 400 ? 0 : 450);
   });
@@ -6115,7 +6156,7 @@
   ecoute(document, 'keydown', e => { if (e.key === 'Escape' && bulleDe) cacherBulle(); }, true);
   ecoute(window, 'scroll', () => cacherBulle(), true);
   const volet = document.createElement('div');
-  volet.className = 'blue-volet'; volet.setAttribute('data-blue', ''); volet.setAttribute('role', 'dialog'); volet.setAttribute('aria-modal', 'false'); volet.hidden = true;
+  volet.className = 'blue-volet'; volet.setAttribute('data-blue', ''); THEMES_EL.push(volet); poserTheme(); volet.setAttribute('role', 'dialog'); volet.setAttribute('aria-modal', 'false'); volet.hidden = true;
   volet.innerHTML = '<div class="blue-volet-tete"><h2 class="blue-volet-titre"></h2><button type="button" class="blue-volet-b" data-volet="pdf"></button><button type="button" class="blue-volet-b" data-volet="copier"></button><button type="button" class="blue-volet-b blue-volet-x" data-volet="fermer">×</button></div><p class="blue-volet-bandeau" hidden></p><p class="blue-volet-pied"></p>';
   document.body.appendChild(volet);
   /* le cadre de la vue ne naît qu'à son ouverture, et s'en va à sa fermeture : aucune page hôte ne porte de cadre vide */
@@ -6234,6 +6275,8 @@
   try { coucou = C.coucou !== false && !retrouve && !sessionStorage.getItem(cle('coucou')); } catch (e) { }
   /* une île déjà ouverte (par la personne ou par l'hôte) n'est pas reprise par le salut */
   if (coucou) setTimeout(() => { if (DETRUIT || FSM.state !== 'hidden') return; try { sessionStorage.setItem(cle('coucou'), '1'); } catch (e) { } if (calme()) FSM.reveal(); else FSM.launch(); }, 900);
+  /* la bande fixée est là dès le chargement (le salut, s'il vient, la laisse en place) */
+  else if (fixee() && FSM.state === 'hidden') FSM.set('petit');
 
   /* ---- le génie de macOS (02/12/2026, le propriétaire : « implémente l'animation de macOS quand une fenêtre s'ouvre
      comme un voile lorsque l'utilisateur clique sur le raccourci du bureau », puis « je veux comme macOS, cherche les

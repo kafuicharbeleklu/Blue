@@ -623,6 +623,35 @@ repondre('navigateur:etat', () => Object.assign(lienNav().etat(), { dossier: fs.
 repondre('navigateur:appairer', async () => { await lienNav().demarrer(); return lienNav().appairer(); });
 repondre('navigateur:oublier', () => { lienNav().oublier(); return true; });
 repondre('navigateur:commande', (e, quoi, args) => lienNav().commande(String(quoi || ''), args));
+/* Installer l'extension, en simple (le propriétaire, 02/12/2026 : « il faut simplifier le reliement des navigateurs ») : le
+   navigateur choisi s'ouvre sur sa page des extensions, le chemin de l'extension est copié (à coller dans la fenêtre
+   « Charger l'extension non empaquetée » ; pour Firefox, celui de son manifeste), et Blue l'attend dix minutes pour s'y
+   relier seul. Le navigateur se lance sans shell, par son nom (Windows : Start-Process ; macOS : open -a ; Linux : ses
+   commandes habituelles) ; s'il ne se lance pas, la page le dit et donne l'adresse à taper. */
+const NAVS_INSTALL = {
+  chrome: { nom: 'Google Chrome', page: 'chrome://extensions/', win: 'chrome', mac: 'Google Chrome', linux: ['google-chrome', 'google-chrome-stable', 'chromium', 'chromium-browser'] },
+  edge: { nom: 'Microsoft Edge', page: 'edge://extensions/', win: 'msedge', mac: 'Microsoft Edge', linux: ['microsoft-edge', 'microsoft-edge-stable'] },
+  firefox: { nom: 'Firefox', page: 'about:debugging#/runtime/this-firefox', win: 'firefox', mac: 'Firefox', linux: ['firefox'] }
+};
+function lancerNavigateur(n) {
+  return new Promise((ok, ko) => {
+    if (process.platform === 'win32') return execFile('powershell.exe', ['-NoProfile', '-NonInteractive', '-Command', "try { Start-Process -FilePath '" + n.win + "' -ArgumentList @('" + n.page + "') -ErrorAction Stop } catch { exit 1 }"], { timeout: 15000, windowsHide: true }, err => err ? ko(err) : ok(true));
+    if (process.platform === 'darwin') return execFile('open', ['-a', n.mac, '--args', n.page], { timeout: 15000 }, err => err ? ko(err) : ok(true));
+    const essai = i => { if (i >= n.linux.length) return ko(new Error('introuvable')); const c = spawn(n.linux[i], [n.page], { detached: true, stdio: 'ignore' }); c.once('error', () => essai(i + 1)); c.once('spawn', () => { c.unref(); ok(true); }); };
+    essai(0);
+  });
+}
+repondre('navigateur:installer', async (e, quel) => {
+  const n = NAVS_INSTALL[quel]; if (!n) throw new Error('un navigateur : Chrome, Edge ou Firefox');
+  const dossier = DOSSIER_EXTENSION(); if (!fs.existsSync(path.join(dossier, 'manifest.json'))) throw new Error('le dossier de l\'extension est introuvable');
+  const chemin = quel === 'firefox' ? path.join(dossier, 'manifest.json') : dossier;
+  clipboard.writeText(chemin); if (ESSAI) etat.copie = chemin;
+  await lienNav().demarrer(); const p = lienNav().appairer(10 * 60000);
+  let ouvert = true;
+  if (ESSAI) etat.navigateur.installe = (etat.navigateur.installe || []).concat([[quel, n.page]]);
+  else { try { await lancerNavigateur(n); } catch (x) { console.warn('[Blue] installer l\'extension :', x && x.message); ouvert = false; } }
+  return { chemin: chemin, ouvert: ouvert, code: p.code, nom: n.nom, page: n.page };
+});
 repondre('navigateur:dossier', async () => { const d = DOSSIER_EXTENSION(); if (!fs.existsSync(d)) throw new Error('le dossier de l\'extension est introuvable'); if (ESSAI) { etat.ouverts.push(d); return true; } const r = await shell.openPath(d); if (r) throw new Error('le dossier ne s\'ouvre pas'); return true; });
 /* une adresse que la personne a dite : dans le navigateur relié, sinon par le système (http et https seulement) */
 repondre('navigateur:ouvrir', async (e, url, nouvel, reprendre, memeSite) => {

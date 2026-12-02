@@ -234,7 +234,10 @@
     /* demo/?nouveautes : « Quoi de neuf » (l'idée 28, 02/12/2026) ; la démo fait comme si une version d'avant avait déjà été
        vue sur ce poste (une fois : ensuite, celle qu'il a montrée), pour qu'il se montre 3 s après le chargement ; avec
        &premier, elle n'en fait rien (la toute première fois sur un poste) */
-    nouveautes: /[?&]nouveautes\b/.test(location.search) ? (() => { try { if (!/[?&]premier\b/.test(location.search) && !localStorage.getItem('atelier.blue.version')) localStorage.setItem('atelier.blue.version', '1'); } catch (e) { } return { version: '2', lignes: ['La discussion tient en 300 pixels de haut.', 'Survolez un choix de Personnaliser : il se montre sur moi.', 'Une loupe cherche parmi les réglages.', 'La bande repliée peut dire l\'heure à la place de mon nom.'] }; })() : null,
+    nouveautes: /[?&]nouveautes\b/.test(location.search) ? (() => { try { if (!/[?&]premier\b/.test(location.search) && !localStorage.getItem('atelier.blue.version')) localStorage.setItem('atelier.blue.version', '1'); } catch (e) { } return { version: '2', lignes: /[?&]longues\b/.test(location.search)
+      /* demo/?nouveautes&longues : huit longues lignes, pour voir que la liste défile et que « Compris » reste en bas */
+      ? Array.from({ length: 8 }, (_, i) => 'Nouveauté ' + (i + 1) + ' : une ligne longue, comme en écrit une vraie mise à jour, qui prend deux ou trois lignes dans l\'île une fois coupée à sa largeur.')
+      : ['La discussion tient en 300 pixels de haut.', 'Survolez un choix de Personnaliser : il se montre sur moi.', 'Une loupe cherche parmi les réglages.', 'La bande repliée peut dire l\'heure à la place de mon nom.'] }; })() : null,
     aller: url => { location.hash = url; },
     annonce: m => SPA ? montrerAnnonce(m) : sessionStorage.setItem('atelier.annonce', m),
     rafraichir: SPA ? dessiner : undefined,

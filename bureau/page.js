@@ -42,17 +42,15 @@
   /* « Quoi de neuf » après une mise à jour (02/12/2026, l'idée 28) : une fois par version, 3 s après le lancement, en
      quelques lignes ; une version sans lignes ne dit rien */
   const NOUVEAUTES = {
-    /* (les premières lignes : cette version ; les suivantes : la 0.1.34, que peu ont eue entre-temps) */
+    /* six lignes au plus, courtes : la vue « Quoi de neuf » doit se lire d'un coup d'œil (le propriétaire, 02/12/2026 : dix
+       lignes poussaient « Compris » hors de l'île) */
     '0.1.35': [
-      'Un site que je ne connais pas (« ouvre … ») : je le cherche dans vos onglets et votre historique, ou je vous demande son adresse ; puis je le retiens.',
-      '« Capture la fenêtre de Word » : une seule fenêtre, par son titre. Si plusieurs y répondent, je vous demande laquelle.',
-      '« Crée un ticket : … » : je pose les questions du support, puis je remplis le formulaire de votre portail dans le navigateur, sans l\'enregistrer.',
-      'L\'extension du navigateur passe en 0.3.0 : rechargez-la dans la page des extensions pour que je lise l\'historique et les portails.',
-      '« Ouvre le Bloc-notes et écris … » passe par la prise de main, avec une IA qui voit l\'écran.',
-      'Ouvert par mon raccourci du bureau, je sors de l\'icône comme une fenêtre qui revient du Dock ; posé sur l\'écran, je vole sans à-coup.',
-      'Un fichier déposé : je le suis, je l\'aspire, je roule sur la barre, puis je vous dis ce qu\'il contient.',
-      'Après « ouvre YouTube », « cherche … » y cherche, dans l\'onglet déjà ouvert quand votre navigateur est relié.',
-      'Relier votre navigateur se valide d\'un clic : plus de code à recopier dans Chrome ou Edge.'
+      'Thème sombre, clair ou celui du système, dans Personnaliser ; ma bande peut rester toujours visible.',
+      'Un site que je ne connais pas : je le cherche dans votre navigateur, ou je vous demande son adresse, puis je le retiens.',
+      '« Crée un ticket : … » : je pose les questions, puis je remplis le formulaire de votre portail, sans l\'enregistrer.',
+      '« Capture la fenêtre de Word » : une seule fenêtre, choisie par son titre.',
+      'Votre navigateur se relie d\'un clic ; rechargez son extension (0.3.0) dans la page des extensions.',
+      '« Ferme Teams », « augmente le volume » : avec une IA qui voit l\'écran, je propose de le faire à votre place.'
     ],
     '0.1.34': [
       'Ouvert par mon raccourci du bureau ou de la barre des tâches, je sors de l\'icône comme une fenêtre qui revient du Dock.',
@@ -1965,17 +1963,35 @@
       ok: 'Relier', enCours: 'Un instant…', fait: 'Relié.', rate: 'Non relié.', resume: 'navigateur relié', sansJournal: true,
       items: [{ id: 'n', titre: 'Votre navigateur', detail: 'Chrome, Edge ou Firefox, avec l\'extension de Blue', coche: true }],
       appliquer: async (ids, c2) => {
+        LIEN_ATTENDU = null;
         let r; try { r = await B.navigateur.appairer(); } catch (e) { return echec(c2, e, true); }
         c2.agir('relie votre navigateur…');
         let e = {}; for (let i = 0; i < 16; i++) { try { e = await B.navigateur.etat(); } catch (x) { e = {}; } if (e.relie) break; await pause(500); }
         c2.agir('');
         if (e.relie) { LIEN_ATTENDU = null; return c2.repondre('C\'est fait : votre navigateur est relié à Blue.' + (refaire ? '' : ' Je peux lire et remplir ses pages après votre accord, et chercher dans l\'onglet ouvert.'), { prive: true, ton: 'fait', gestes: geste }); }
         LIEN_ATTENDU = { refaire: refaire };
-        return c2.repondre('Je ne vois pas encore l\'extension « Blue pour le navigateur » dans votre navigateur. Installez-la une fois : dans Chrome ou Edge, ouvrez la page des extensions (chrome://extensions ou edge://extensions), activez le mode développeur, cliquez « Charger l\'extension non empaquetée » et choisissez le dossier que je vous ouvre. Je m\'y relierai tout seul dans les 5 minutes, et je vous le dirai. Dans Firefox, entrez dans l\'extension ce code : ' + r.code.replace(/(\d{3})(\d{3})/, '$1 $2') + '.',
-          { prive: true, ton: 'neutre', gestes: [['Ouvrir le dossier de l\'extension', null, null, 'Ouvre le dossier de l\'extension du navigateur']] });
+        return choisirNavigateur(c2, 'Je ne vois pas encore l\'extension de Blue dans votre navigateur. Je l\'y installe avec vous : dans lequel ?');
       }
     });
   }
+  /* l'installer, en simple (« il faut simplifier le reliement des navigateurs ») : la personne choisit son navigateur ; Blue
+     l'ouvre sur sa page des extensions et copie le chemin de l'extension ; il reste trois gestes, dits un par ligne ; il se
+     relie seul dès qu'elle est chargée (dix minutes) et le dit */
+  const NAVS = [['Chrome', 'chrome'], ['Edge', 'edge'], ['Firefox', 'firefox']];
+  const choisirNavigateur = (ctx, texte) => ctx.choix({ outil: 'navigateur', texte: texte, options: NAVS.map(x => x[0]), choisir: (x, i, c3) => installerDans(c3, NAVS[i][1]) });
+  async function installerDans(ctx, quel) {
+    ctx.prive();
+    let r; try { r = await B.navigateur.installer(quel); } catch (e) { return echec(ctx, e); }
+    LIEN_ATTENDU = LIEN_ATTENDU || { refaire: null };
+    const ouvre = r.ouvert ? 'J\'ouvre ' + r.nom + ' sur sa page des extensions' : 'Je n\'ai pas pu ouvrir ' + r.nom + ' moi-même : ouvrez-le à l\'adresse ' + r.page;
+    const code = r.code.replace(/(\d{3})(\d{3})/, '$1 $2');
+    const etapes = quel === 'firefox'
+      ? ['Cliquez « Charger un module complémentaire temporaire… ».', 'Collez le chemin (Ctrl+V), puis « Ouvrir ».', 'Cliquez l\'icône de Blue dans la barre de Firefox et entrez ce code : ' + code + '.']
+      : ['Activez le « Mode développeur ».', 'Cliquez « Charger l\'extension non empaquetée ».', 'Collez le chemin (Ctrl+V) dans la fenêtre qui s\'ouvre, puis « Sélectionner un dossier ».'];
+    return ctx.repondre(ouvre + ', et j\'ai copié le chemin de ' + (quel === 'firefox' ? 'son fichier' : 'l\'extension') + '. Trois gestes :\n' + etapes.map((x, i) => (i + 1) + '. ' + x).join('\n') + '\n\n' + (quel === 'firefox' ? 'Je me relie dès que le code est entré (Firefox oublie l\'extension à sa fermeture).' : 'Je me relie tout seul dès qu\'elle est chargée, et je vous le dis.'),
+      { prive: true, ton: 'neutre', gestes: [['Ouvrir le dossier de l\'extension', null, null, 'Ouvre le dossier de l\'extension du navigateur']] });
+  }
+  const NAV_INSTALLER = /^ (?:installe|installer|installez|ajoute|ajouter|ajoutez|mets|charge)(?: moi)? l extension(?: de blue| du navigateur| blue| pour le navigateur)?(?: (?:dans|sur|pour|a) (?:mon |le )?(?:navigateur )?(google chrome|chrome|microsoft edge|edge|firefox|mozilla firefox))? $/;
   /* relié plus tard (l'extension installée après la carte, ou le code entré dans Firefox) : il le dit */
   B.sur('navigateur', d => {
     if (!d || !d.relie || !LIEN_ATTENDU) return;
@@ -2023,6 +2039,8 @@
       const P = plat(t);
       /* se relier : une carte, puis le code (5 minutes) à entrer dans la fenêtre de l'extension */
       if (NAV_RELIER.test(P)) { ctx.prive(); return carteRelier(ctx); }
+      /* « installe l'extension », « installe l'extension dans Edge » : le navigateur nommé, sinon il demande lequel */
+      { const m = NAV_INSTALLER.exec(P); if (m) { ctx.prive(); const n = m[1] ? (/edge/.test(m[1]) ? 'edge' : /firefox/.test(m[1]) ? 'firefox' : 'chrome') : ''; return n ? installerDans(ctx, n) : choisirNavigateur(ctx, 'Dans quel navigateur j\'installe mon extension ?'); } }
       if (/^ ouvre le dossier de l extension(?: du navigateur)?\s*$/.test(P)) { ctx.prive(); try { await B.navigateur.dossier(); } catch (e) { return echec(ctx, e); } return ctx.repondre('J\'ouvre le dossier de l\'extension. Dans la page des extensions du navigateur (chrome://extensions ou edge://extensions), activez le mode développeur, puis « Charger l\'extension non empaquetée » et choisissez ce dossier.', { prive: true, ton: 'neutre' }); }
       if (NAV_OUBLIER.test(P)) {
         ctx.prive();
@@ -3387,10 +3405,44 @@
       return direTrouve(ctx, x, lignes, fichierDit);
     }
   };
+  /* Ce qui ne se fait qu'à l'écran (le propriétaire, 02/12/2026 : « Blue doit être capable de faire tout ce qu'un user
+     [fait] sous instruction, afin d'être un véritable compagnon virtuel ») : fermer une application, régler le son ou la
+     luminosité, activer le wifi, mettre un texte en gras, imprimer, cliquer quelque part… Aucun outil du poste ne le fait :
+     il propose de le faire à la place de la personne, en prenant la main sur l'écran (la carte du pilotage, à valider), si
+     une IA qui voit l'écran est réglée ; sinon il dit ce qu'il lui faut. Jamais un texte à écrire, un fichier, un rappel. */
+  const TACHE_UI = new RegExp('^ ' + POLI + '(?:'
+    + '(?:clique|clic|double clique|appuie|appuyer) (?:sur|dans) '
+    + '|(?:active|desactive|allume|eteins|coupe|remets|reactive|rallume) (?:le |la |l |les |mon |ma |mes )?(?:wifi|wi fi|bluetooth|son|micro|micros|microphone|camera|webcam|mode avion|mode sombre|mode nuit|veille|notification|notifications|ecran|reseau|vpn|partage d ecran)\\b'
+    + '|(?:augmente|baisse|monte|diminue|regle|mets) (?:le |la |l )?(?:son|volume|luminosite)\\b'
+    + '|coupe le son|mets (?:le son |l ordinateur |l ordi |le pc )?en (?:sourdine|veille|pause|plein ecran)\\b'
+    + '|(?:mets|met|passe) (?:.{1,60} )?en (?:gras|italique|souligne|majuscules?|rouge|bleu|vert|surbrillance|plein ecran)\\b'
+    + '|(?:souligne|surligne|selectionne|centre|aligne|justifie|agrandis|maximise|minimise|redimensionne)\\b'
+    + '|(?:reduis|agrandis|deplace) (?:la |cette |les )?fenetres?\\b'
+    + '|(?:redemarre|eteins|verrouille|mets en veille) (?:l ordinateur|l ordi|le pc|mon pc|mon ordinateur|la session|windows)\\b'
+    + '|(?:installe|desinstalle|mets a jour|telecharge et installe) (?!(?:l |une |mon )?extension)'
+    + '|(?:change|modifie) (?:le |la |l |mon |ma )?(?:fond d ecran|langue|disposition du clavier|clavier|resolution|imprimante par defaut|navigateur par defaut|theme|mot de passe wifi)\\b'
+    + '|imprime (?:ce|le|la|cette|mon|ma|la page|le document|l onglet)\\b'
+    + '|(?:connecte|reconnecte)(?: moi| toi| l ordinateur)? (?:au|a un|a mon) (?:wifi|reseau|ecran|projecteur|imprimante|casque|bluetooth)\\b'
+    + '|(?:copie|colle|coupe) (?:ce|le|la|cette|tout|tout le) (?:texte|tableau|paragraphe|lien|mot|ligne|image|contenu)\\b'
+    + '|(?:enregistre|sauvegarde) (?:ce|le|mon|cette|la) (?:document|fichier ouvert|presentation|classeur|page)\\b(?! (?:en|au format) (?:pdf|html))'
+    + '|(?:annule|refais) (?:la |ma )?derniere (?:action|modification)\\b'
+    + ')');
+  /* « peux-tu mettre … », « pourriez-vous augmenter … » : l'infinitif après une formule polie, lu comme l'impératif */
+  const INF_IMP = { mettre: 'mets', remettre: 'remets', eteindre: 'eteins', reduire: 'reduis', agrandir: 'agrandis', choisir: 'choisis', faire: 'fais' };
+  const imperatif = P => P.replace(/^ (?:est ce que )?(?:tu peux|peux tu|pourrais tu|tu pourrais|pouvez vous|pourriez vous|vous pouvez|merci de|il faut|je veux que tu|j aimerais que tu) (?:me |nous |m )?([a-z]+)/, (m, v) => ' ' + (INF_IMP[v] || v.replace(/er$/, 'e').replace(/ir$/, 'is')));
+  async function aLecran(ctx, tache, avant) {
+    let e = {}; try { e = await B.pilote.etat(); } catch (x) { }
+    if (e.cle && e.permise && !e.occupe) return proposerPilotage(ctx, tache);
+    ctx.prive();
+    return ctx.repondre((avant ? avant + ' ' : '') + (e.occupe ? 'Je pilote déjà une tâche : bougez la souris ou appuyez sur Échap pour l\'arrêter, puis redemandez.' : 'Pour le faire à votre place, je dois voir l\'écran et me servir de la souris et du clavier, avec une IA. ' + SANS_CLE + '.'), { prive: true, ton: 'neutre' });
+  }
   const limitesOutil = {
     nom: 'limites', aide: false,
     async essayer(t, ctx) {
       const q = plat(t), f = FERMER_APP.exec(q), a = !f && REMPLIR.exec(q);
+      /* ses propres mots, pour la tâche (une demande réécrite par l'IA garde la phrase de la personne) */
+      const sienne = ctx.reecrite || t;
+      if (!f && !a && (TACHE_UI.test(q) || TACHE_UI.test(imperatif(q))) && !fichiersDits(t).length) return aLecran(ctx, sienne);
       /* « écris un truc dedans » sans application ouverte par lui : laquelle ? */
       if (!f && !a && ACTION_ECRAN_DEBUT.test(q) && DEDANS.test(q)) {
         ctx.prive();
@@ -3412,13 +3464,17 @@
       }
       if (!f && !a) return false;
       ctx.prive();
-      let pilote = false; try { const e = await B.pilote.etat(); pilote = !!(e && e.cle && e.permise); } catch (x) { }
+      let pilote = false; try { const e = await B.pilote.etat(); pilote = !!(e && e.cle && e.permise && !e.occupe); } catch (x) { }
+      /* fermer une application, remplir Teams une fois ouvert : il ne le fait pas directement ; avec une IA qui voit l'écran,
+         il propose de le faire à la place de la personne (la carte du pilotage, à valider) au lieu de lui dire quoi taper */
       if (f) {
         const nom = majuscule((/(?:ferme|fermer|fermez|quitte|quitter|quittez)\s+(?:l'application\s+|le logiciel\s+|la fenêtre\s+(?:de\s+|d')?)?(.+?)\s*[.!?]*$/i.exec(t) || [])[1] || 'cette application');
-        return ctx.repondre('Je ne ferme pas les applications moi-même : fermez ' + nom + ' de votre côté.' + (pilote ? ' Ou dites « prends la main et ferme ' + nom + ' » : je le ferai avec ' + IA_PILOTE + ', après votre accord.' : ''), { prive: true, ton: 'neutre' });
+        if (pilote) return proposerPilotage(ctx, sienne);
+        return ctx.repondre('Je ne ferme pas les applications moi-même : fermez ' + nom + ' de votre côté. Pour que je le fasse à votre place, il me faut une IA qui voie l\'écran. ' + SANS_CLE + '.', { prive: true, ton: 'neutre' });
       }
       const dit = (/(?:ajoute|ajouter|ajoutez|mets|mettre|mettez|invite|inviter|invitez|rajoute|rajoutez)\s+(.+?)\s+(?:dans|à|a|au|sur)\s/i.exec(t) || [])[1], adr = /@/.test(dit || ''), qui = !dit ? 'cette personne' : adr ? dit : personne(dit);
-      return ctx.repondre('Je ne remplis pas Teams moi-même une fois ouvert : ajoutez ' + qui + ' dans la réunion.' + (adr ? '' : ' Pour l\'inviter d\'office la prochaine fois, donnez-moi son adresse : « retiens que ' + qui + ' est … ».') + (pilote ? ' Ou dites « prends la main et ajoute ' + qui + ' à la réunion Teams » : je le ferai avec ' + IA_PILOTE + ', après votre accord.' : ''), { prive: true, ton: 'neutre' });
+      if (pilote) return proposerPilotage(ctx, sienne);
+      return ctx.repondre('Je ne remplis pas Teams moi-même une fois ouvert : ajoutez ' + qui + ' dans la réunion.' + (adr ? '' : ' Pour l\'inviter d\'office la prochaine fois, donnez-moi son adresse : « retiens que ' + qui + ' est … ».'), { prive: true, ton: 'neutre' });
     }
   };
   /* ---- les connecteurs : Jira, Salesforce, Microsoft 365 (des serveurs MCP distants, mcp-distant.cjs) ----

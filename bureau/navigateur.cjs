@@ -167,7 +167,7 @@ function lien(o) {
     arreter() { lacher('Blue s\'arrête'); if (client) fermer(client); client = null; if (serveur) serveur.close(); serveur = null; ecoute = null; },
     etat() { return { relie: !!(client && client.ok), appaire: !!garde(), ecoute: !!ecoute, port: port, attente: !!(auto && Date.now() < auto) }; },
     /* le « Relier » validé dans Blue : 5 minutes pendant lesquelles l'extension de Blue se relie seule ; et un code pour une autre */
-    appairer() { const fin = Date.now() + DUREE_CODE; auto = fin; code = { valeur: String(crypto.randomInt(0, 1000000)).padStart(6, '0'), fin: fin, essais: 0 }; return { code: code.valeur, fin: fin }; },
+    appairer(ms) { const fin = Date.now() + (Number.isInteger(ms) && ms > 0 && ms <= 30 * 60000 ? ms : DUREE_CODE); auto = fin; code = { valeur: String(crypto.randomInt(0, 1000000)).padStart(6, '0'), fin: fin, essais: 0 }; return { code: code.valeur, fin: fin }; },
     oublier() { if (o.garder) o.garder(null); code = null; auto = 0; if (client) fermer(client, 'Blue a oublié ce navigateur.'); client = null; lacher('le navigateur a été oublié'); },
     commande(quoi, args, ms) {
       let a; try { a = valider(quoi, args); } catch (e) { return Promise.reject(e); }

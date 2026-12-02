@@ -1389,7 +1389,7 @@ while True:
     const loinR = await viser({ x: -1e4, y: -1e4 }, true);
     await page.evaluate(() => { window.blue.regler({ repos: 'rien' }); window.blue.etats.forceHidden(); }); await attendre(600);
     const sansRepos = await page.evaluate(() => { const i = window.blue.ile; return Math.round(i.w.target) + '×' + Math.round(i.h.target); });
-    chk(reposB.mode === 'hidden' && reposB.cible === '80×24' && reposB.rect === '80×24' && reposB.choix === 'Rien|Lui seul|L\'heure|Prochain rendez-vous' && surPetite.sur && !surPetite.dedans && surPetite.mode === 'hidden' && !surPetite.aCote
+    chk(reposB.mode === 'hidden' && reposB.cible === '80×24' && reposB.rect === '80×24' && reposB.choix === 'Rien|Lui seul|L\'heure|Prochain rendez-vous|Sa bande, toujours' && surPetite.sur && !surPetite.dedans && surPetite.mode === 'hidden' && !surPetite.aCote
       && prisR === false && loinR === true && sansRepos === '176×0',
       'au repos, si on le choisit (« lui seul »), une toute petite île de 80 × 24 reste en haut : elle garde les clics dès que le curseur y est, pas à côté ; « rien » la retire', { reposB, surPetite, prisR, loinR, sansRepos });
     /* son bouton dans la barre des tâches (le propriétaire, 27/11/2026 : « quand j'ouvre WhatsApp … il est bien sur la barre
@@ -2608,7 +2608,9 @@ while True:
       const carteN = r, avantCommencerN = fo.requetes.length;
       const okN = await page.waitForSelector('#blueIle .blue-log > div:last-child .blue-carte [data-ok]', { timeout: 8000 }).catch(() => null);
       if (okN) await okN.evaluate(b => b.click());
-      await page.waitForFunction(n => [...document.querySelectorAll('#blueIle .blue-rep')].slice(n).some(x => /J'ai écrit dans le champ\.[^]*Pour cette tâche :/.test(x.textContent)), repsN, { timeout: 25000 }).catch(() => {});
+      /* la fin lue une fois Blue tout à fait écrite (02/12/2026 : lue 0,3 s après « Pour cette tâche : », elle s'écrivait
+         encore, « 2 captures » sans la suite) */
+      await page.waitForFunction(n => [...document.querySelectorAll('#blueIle .blue-rep')].slice(n).some(x => /J'ai écrit dans le champ\.[^]*Pour cette tâche :[^]*envoyées/.test(x.textContent)) && !window.blue.ile.engine.parle, repsN, { timeout: 25000, polling: 100 }).catch(() => {});
       await attendre(300);
       const finN = (await reps()).slice(repsN).filter(t => /J'ai écrit dans le champ/.test(t)).pop() || '';
       const vuN = await app.evaluate(async () => global.essaiNvidia.webContents.executeJavaScript('({ vu: window.vu, valeur: document.getElementById("champ").value })'));
@@ -3486,8 +3488,27 @@ while True:
       /* « Ouvrir » : Teams s'ouvre, rien n'est enregistré ; la carte le dit (elle disait « Enregistré. ») */
       await confirmer(); await repFinie(/s'ouvre sur/);
       const ouvert = await page.evaluate(() => ([...document.querySelectorAll('#blueIle .blue-carte-m')].pop() || {}).textContent || '');
+      /* sans IA qui voie l'écran (la clé du pilotage mise de côté) : ce qu'il ne fait pas lui-même, et ce qu'il lui faudrait */
+      const cleP19 = path.join(tmp, '.blue', 'pilote.cle'), avaitP19 = fs.existsSync(cleP19) ? fs.readFileSync(cleP19) : null; if (avaitP19) fs.unlinkSync(cleP19);
       await dire('ajoute divine dans le formulaire de reunion'); const remplir = await lireFin(/Divine/);
       await dire('ferme teams'); const ferme = await lireFin(/Teams/);
+      /* (02/12/2026, le propriétaire : « Blue doit être capable de faire tout ce qu'un user [fait] sous instruction ») avec une
+         IA qui voit l'écran, il propose de le faire à la place de la personne : la carte du pilotage, sur ses mots ; de même
+         pour ce qui ne se fait qu'à l'écran (le son, le wifi, un texte en gras) ; rien ne commence avant « Commencer » */
+      fs.mkdirSync(path.dirname(cleP19), { recursive: true }); fs.writeFileSync(cleP19, avaitP19 || 'cle-pilote-essai\n');
+      const carteDe19 = () => page.evaluate(() => ((document.querySelector('#blueIle .blue-log > div:last-child .blue-carte') || {}).textContent || '').replace(/\s+/g, ' '));
+      const nonCarte19 = () => page.evaluate(() => { const b = document.querySelector('#blueIle .blue-log > div:last-child .blue-carte [data-non]'); if (b) b.click(); }).then(() => attendre(500));
+      const tachesAvant19 = await app.evaluate(() => ((global.blueEtat.pilote || {}).taches || []).length).catch(() => 0);
+      const fermeP = await dire('ferme teams'), carteFerme = await carteDe19(); await nonCarte19();
+      const volume = await dire('Augmente le volume'), carteVolume = await carteDe19(); await nonCarte19();
+      const gras = await dire('Peux-tu mettre le titre en gras ?'), carteGras = await carteDe19(); await nonCarte19();
+      const sansSuite19 = await app.evaluate(() => ((global.blueEtat.pilote || {}).taches || []).length).catch(() => 0);
+      if (!avaitP19) fs.unlinkSync(cleP19);
+      chk(/^Je ne ferme pas les applications moi-même : fermez Teams de votre côté\. Pour que je le fasse à votre place, il me faut une IA qui voie l'écran\./.test(ferme)
+        && /^Je prends la main sur votre écran pour cette tâche \?/.test(fermeP) && /ferme teams/.test(carteFerme) && /^Je prends la main sur votre écran pour cette tâche \?/.test(volume) && /Augmente le volume/.test(carteVolume)
+        && /^Je prends la main sur votre écran pour cette tâche \?/.test(gras) && /mettre le titre en gras|Mets le titre en gras/.test(carteGras) && sansSuite19 === tachesAvant19,
+        'ce qui ne se fait qu\'à l\'écran (« ferme teams », « augmente le volume », « mets le titre en gras ») : avec une IA qui voit l\'écran, il propose de le faire à la place de la personne (la carte du pilotage, sur ses mots, rien avant « Commencer ») ; sans elle, il dit ce qu\'il lui faudrait',
+        { ferme: ferme.slice(0, 200), fermeP: fermeP.slice(0, 80), carteFerme: carteFerme.slice(-80), volume: volume.slice(0, 80), carteVolume: carteVolume.slice(-80), gras: gras.slice(0, 80), carteGras: carteGras.slice(-80), tachesAvant19, sansSuite19 });
       await dire('Planifie une réunion Teams demain à 16h avec paul@exemple.fr et lucie'); const carteZoe = await lireFin(/prochaine fois|Teams/);
       await page.evaluate(() => { const b = [...document.querySelectorAll('#blueIle .blue-log > div:last-child .blue-carte button')].find(x => !x.hasAttribute('data-ok')); if (b) b.click(); }); await attendre(600);
       chk(/^Il est \d{1,2} h \d\d, nous sommes le /.test(heure) && /je lis et modifie seulement les fichiers de Documents/.test(acces) && /Je ne vois votre écran que pendant une tâche/.test(acces)
@@ -3767,6 +3788,26 @@ document.getElementById('tLog').addEventListener('click', () => nouveau('logicie
           && /applications permises/.test(appli),
           '« ouvre Zentrale », un site qu\'il ne connaît pas : il le dit et demande son adresse (rien n\'est ouvert ni écrit) ; l\'adresse collée, une carte l\'ouvre et la retient dans les réglages ; ensuite « ouvre Zentrale » suffit ; « mes sites » le liste, « oublie le site Zentrale » le retire après sa carte, « Annuler » le rend ; « ouvre le logiciel … » parle des applications',
           { demande: demande.slice(0, 260), gestesD, carteZ: carteZ.slice(0, 140), lignesZ, avantCarte, destZ, parSys, apresZ: apresZ.slice(0, 160), connue, ouvertsZ, mesSites: mesSites.slice(0, 200), carteO, oublie, resteZ, annuleO, revenuZ, appli: appli.slice(0, 120) });
+
+        /* 1 ter. relier quand l'extension n'est pas encore installée (le propriétaire, 02/12/2026 : « il faut simplifier le
+           reliement des navigateurs ») : la carte « Relier », puis « dans lequel ? » ; Chrome choisi, Blue ouvre sa page des
+           extensions et copie le chemin de l'extension ; il reste trois gestes, un par ligne ; Firefox, le chemin de son
+           manifeste et un code */
+        r = await dire('Relie mon navigateur'); const nR = await nReps(); await page.evaluate(() => { const b = document.querySelector('#blueIle .blue-log > div:last-child .blue-carte [data-ok]'); if (b) b.click(); });
+        /* (les boutons d'un choix se posent une demi-seconde après la fin de l'écriture) */
+        await page.waitForFunction(n => [...document.querySelectorAll('#blueIle .blue-rep')].slice(n).some(x => /dans lequel \?/.test(x.textContent) && x.querySelector('[data-choix]')) && !window.blue.ile.engine.parle, nR, { timeout: 20000, polling: 200 }).catch(() => {});
+        const quelNav = await page.evaluate(() => ([...document.querySelectorAll('#blueIle .blue-rep')].pop() || {}).textContent || ''), optNav = await options();
+        r = await choisirO(/^Chrome$/); const etapesC = r, copieC = await app.evaluate(() => global.blueEtat.copie || '');
+        r = await dire('Installe l\'extension dans Firefox'); const etapesF = r, copieF = await app.evaluate(() => global.blueEtat.copie || '');
+        const installe = await app.evaluate(() => (global.blueEtat.navigateur || {}).installe || []);
+        await page.evaluate(() => window.bureau.navigateur.oublier().catch(() => {}));
+        const dossierExt = fs.realpathSync(path.join(__dirname, '..', 'navigateur'));
+        chk(/Je l'y installe avec vous : dans lequel \?/.test(quelNav) && optNav.join('|') === 'Chrome|Edge|Firefox'
+          && /^J'ouvre Google Chrome sur sa page des extensions, et j'ai copié le chemin de l'extension\. Trois gestes :\n1\. Activez le « Mode développeur »\.\n2\. Cliquez « Charger l'extension non empaquetée »\.\n3\. Collez le chemin \(Ctrl\+V\)/.test(etapesC) && fs.realpathSync(copieC || '.') === dossierExt
+          && /^J'ouvre Firefox sur sa page des extensions, et j'ai copié le chemin de son fichier\./.test(etapesF) && /entrez ce code : \d{3} \d{3}\./.test(etapesF) && /manifest\.json$/.test(copieF)
+          && JSON.stringify(installe) === JSON.stringify([['chrome', 'chrome://extensions/'], ['firefox', 'about:debugging#/runtime/this-firefox']]),
+          'relier quand l\'extension n\'est pas installée : après « Relier », il demande dans quel navigateur l\'installer ; Chrome choisi, il ouvre sa page des extensions et copie le chemin de l\'extension, puis dit les trois gestes, un par ligne ; « installe l\'extension dans Firefox » : sa page, le chemin du manifeste et un code',
+          { quelNav: quelNav.slice(0, 160), optNav, etapesC: etapesC.slice(0, 320), copieC, etapesF: etapesF.slice(0, 260), copieF, installe });
 
         /* 1 bis. la mémoire du dernier site (son essai du soir : YouTube ouvert, puis « cherche GTA6 », pris pour un fichier) :
            « cherche … » sans dire où se fait sur le site qu'il vient d'ouvrir ; ce qui se cherche sur le poste y reste */
