@@ -39,6 +39,18 @@
   const B = window.bureau;
   if (!B) return;
   const cfg = await B.config();
+  /* « Quoi de neuf » après une mise à jour (02/12/2026, l'idée 28) : une fois par version, 3 s après le lancement, en
+     quelques lignes ; une version sans lignes ne dit rien */
+  const NOUVEAUTES = {
+    '0.1.34': [
+      'La discussion tient en 300 pixels de haut, comme celle de Mochi.',
+      'Dans Personnaliser, survolez un choix : il se montre sur moi avant que vous le gardiez. Une loupe y cherche un réglage.',
+      'La bande repliée peut dire l\'heure à la place de mon nom (Personnaliser, « Dans la bande »).',
+      'Une carte qui vient d\'apparaître ne se confirme pas d\'un clic donné par accident.',
+      'Devant une vidéo ou un jeu en plein écran, je me cache et me tais, puis je reviens.',
+      'Sous la barre d\'une application, je ne sors plus de moi-même ; et je peux vivre sur l\'écran de votre choix (« mes écrans »).'
+    ]
+  };
   /* qui pilote et sert les connecteurs : Claude, ou une IA au format OpenAI, celle d'NVIDIA ou Gemini de Google (les
      réglages le disent au démarrage ; les cartes, elles, relisent l'état à chaque fois) ; son nom dans les phrases, et sa clé */
   const IA_NOM = { NVIDIA: 'l\'IA d\'NVIDIA', Gemini: 'Gemini, l\'IA de Google' }, IA_CLE = { NVIDIA: 'sa clé (« nvapi-… »)', Gemini: 'sa clé de Google (« AQ.… »)' };
@@ -1657,12 +1669,13 @@
      15 minutes avant mes rendez-vous », « ouvre mes réunions dans l'agenda », « passe en mode réunion tout seul »,
      « lance-toi au démarrage » (et leurs contraires) : une carte, puis le processus principal écrit blue.json (une liste
      fermée, chaque valeur validée là-bas) ; « Annuler » remet l'ancienne. Rien ne part. */
-  const REGLAGE_NOMS = { journee: 'Ma journée, dite d\'elle-même', prevenir: 'Vous prévenir avant un rendez-vous', reunions: 'Une réunion à préparer s\'ouvre', modeReunion: 'Le mode réunion', discussions: 'Vos discussions restent sur cet ordinateur', demarrage: 'Me lancer à l\'ouverture de la session' };
+  const REGLAGE_NOMS = { journee: 'Ma journée, dite d\'elle-même', prevenir: 'Vous prévenir avant un rendez-vous', reunions: 'Une réunion à préparer s\'ouvre', modeReunion: 'Le mode réunion', discussions: 'Vos discussions restent sur cet ordinateur', demarrage: 'Me lancer à l\'ouverture de la session', ecran: 'L\'écran où je vis', pleinEcran: 'Me cacher devant un plein écran', sousFenetre: 'Ne pas sortir de moi-même au-dessus d\'une fenêtre' };
   const reglageDit = (cle, v) => cle === 'journee' ? (v ? 'chaque jour à ' + v.replace(':', 'h') : 'seulement quand vous me la demandez')
     : cle === 'prevenir' ? (v ? nb(v, 'minute avant', 'minutes avant') : 'jamais')
     : cle === 'reunions' ? (v === 'agenda' ? 'dans votre application d\'agenda' : 'dans Teams (en ligne ou avec des invités)')
     : cle === 'modeReunion' ? (v ? 'de lui-même, au début de chaque rendez-vous' : 'quand vous me le dites')
     : cle === 'discussions' ? nb(v, 'jour', 'jours')
+    : cle === 'ecran' ? (v === 'curseur' ? 'celui où est la souris' : !v || v === 'principal' ? 'l\'écran principal' : /^\d+$/.test(v) ? 'l\'écran ' + v : '« ' + v + ' »')
     : v ? 'oui' : 'non';
   /* « Changer » : une phrase à compléter (une heure, des minutes), ou le contraire du réglage, demandé tel quel (sa carte suit) */
   const reglageGeste = (cle, v) => cle === 'journee' ? ['Changer', null, null, null, v ? 'Ne me dis plus ma journée' : 'Dis-moi ma journée chaque matin à ']
@@ -1670,6 +1683,9 @@
     : cle === 'reunions' ? ['Changer', null, null, v === 'agenda' ? 'Ouvre mes réunions dans Teams' : 'Ouvre mes réunions dans l\'agenda']
     : cle === 'modeReunion' ? ['Changer', null, null, v ? 'Ne passe plus en mode réunion tout seul' : 'Passe en mode réunion tout seul']
     : cle === 'discussions' ? ['Changer', null, null, null, 'Garde mes discussions 90 jours']
+    : cle === 'ecran' ? ['Changer', null, null, v === 'curseur' ? 'Reste sur l\'écran principal' : 'Suis ma souris d\'un écran à l\'autre']
+    : cle === 'pleinEcran' ? ['Changer', null, null, v ? 'Ne te cache plus devant un plein écran' : 'Cache-toi devant un plein écran']
+    : cle === 'sousFenetre' ? ['Changer', null, null, v ? 'Sors même au-dessus des fenêtres' : 'Cache-toi sous les fenêtres']
     : ['Changer', null, null, v ? 'Ne te lance plus au démarrage' : 'Lance-toi au démarrage'];
   const DOSSIER_PERMIS = /^ (?:(?:ajoute|ajouter) (?:un |une )?(?:autre |nouveau )?dossier (?:a tes |aux |dans tes |dans les )?(?:dossiers )?permis|(?:permets|permettre|autorise|autoriser)(?: moi)? (?:l acces a )?(?:un |une )?(?:autre |nouveau )?dossier|donne toi acces a (?:un |une )?(?:autre )?dossier|choisis (?:un )?dossier (?:a lire|permis))/;
   const MES_DOSSIERS = /^ (?:(?:quels sont |montre moi |liste )?(?:mes|tes|les) dossiers permis|quels dossiers (?:peux tu|tu peux) (?:lire|voir|ranger))/;
@@ -1685,6 +1701,14 @@
   const GARDER_REGLE = /^ (?:garde|conserve|retiens) (?:mes|les|nos|tes) (?:discussions|conversations|echanges) (?:pendant |durant |pour )?(.+?) $/;
   const MODE_AUTO = /^ (?:passe|mets toi|met toi) (?:tout seul |automatiquement |de toi meme )?en mode reunion (?:tout seul|automatiquement|de toi meme|a chaque (?:reunion|rendez vous))\b|^ (?:ne passe plus|ne te mets plus|ne te met plus|arrete de passer|ne passe pas) (?:tout seul |automatiquement |de toi meme )?en mode reunion\b/;
   const DEMARRAGE_REGLE = /^ (?:(?:ne )?(?:te )?lance(?: toi)?(?: plus| pas)?|demarre(?: toi)?|ouvre toi) (?:au|a l|avec le|des le) (?:demarrage|ouverture de (?:la )?session|allumage)\b|^ ne te lance (?:plus|pas) (?:au|a l) (?:demarrage|ouverture de (?:la )?session)\b|^ (?:ne )?(?:me )?lance (?:blue|toi) (?:plus |pas )?(?:au|a l) demarrage\b/;
+  /* l'écran où il vit, et ses deux discrétions (02/12/2026, les idées 25, 24 et 31) : « suis ma souris d'un écran à
+     l'autre », « reste sur l'écran principal », « va sur l'écran 2 », « vis sur l'écran DELL » ; « mes écrans » ; « ne te
+     cache plus devant un plein écran » ; « sors même au-dessus des fenêtres », « cache-toi sous les fenêtres » */
+  const ECRAN_SOURIS = /^ (?:suis|suit) (?:ma souris|mon curseur|le curseur|la souris)(?: d un ecran a l autre| partout)? $|^ (?:vis|reste|va|vas|mets toi|met toi|apparais|affiche toi|place toi) (?:sur|dans) l ecran (?:ou (?:est|se trouve) (?:ma souris|mon curseur|la souris|le curseur)|ou je travaille|de (?:ma souris|mon curseur|la souris|le curseur)) $/;
+  const ECRAN_REGLE = /^ (?:vis|reste|va|vas|mets toi|met toi|installe toi|place toi|passe|reviens|retourne|apparais|affiche toi) (?:sur|dans|a) (?:l ecran|mon ecran|mon autre ecran) (.+?) $/;
+  const MES_ECRANS = /^ (?:(?:quels sont |montre moi |liste |dis moi )?(?:mes|tes|les) ecrans?|quels ecrans? (?:as tu|vois tu|ai je)|sur quel ecran (?:es tu|vis tu|est tu)) $/;
+  const PLEIN_REGLE = /^ (?:(?:ne te cache (?:plus|pas)|arrete de te cacher|ne disparais plus|reste visible) (?:devant|pendant|en) (?:un |les |le )?pleins? ecrans?|(?:cache toi|disparais) (?:devant|pendant|en) (?:un |les |le )?pleins? ecrans?) $/;
+  const SOUS_REGLE = /^ (?:(?:ne te cache (?:plus|pas)|arrete de te cacher) sous (?:les |une )?fenetres?|(?:sors|sort|apparais)(?: meme)? (?:au dessus|par dessus) (?:des|les) fenetres?|cache toi sous (?:les |une )?fenetres?) $/;
   const minutesDites = x => { const P = ' ' + x + ' ', m = / (\d{1,3}) ?(?:min|mn|minute|minutes)? /.exec(P);
     if (/ une heure /.test(P)) return 60; if (/ (?:une )?demi heure /.test(P)) return 30; if (/ (?:un )?quart d heure /.test(P)) return 15; if (/ (\d) heures? /.test(P)) return +/ (\d) heures? /.exec(P)[1] * 60;
     return m ? +m[1] : null; };
@@ -1708,7 +1732,7 @@
   const reglagesOutil = {
     nom: 'reglages',
     /* sans exemple : les six de « que sais-tu faire ? » restent aux tâches de la journée */
-    aide: { titre: 'changer mes réglages sur cet ordinateur (« mes réglages » : ma journée chaque matin, vous prévenir avant un rendez-vous, Teams ou l\'agenda, le mode réunion, combien de temps vos discussions restent, le lancement)' },
+    aide: { titre: 'changer mes réglages sur cet ordinateur (« mes réglages » : ma journée chaque matin, vous prévenir avant un rendez-vous, Teams ou l\'agenda, le mode réunion, combien de temps vos discussions restent, le lancement, l\'écran où je vis, me cacher devant un plein écran ou sous les fenêtres)' },
     async defaire(d, ctx) {
       /* un dossier permis ajouté : il est retiré */
       if (d && d.chemin) { try { const r = await B.racines.retirer(d.chemin); cfg.racines = r.racines; ctx.repondre('Annulé : « ' + d.nom + ' » n\'est plus un dossier permis.', { prive: true, ton: 'fait' }); } catch (e) { echec(ctx, e); } return true; }
@@ -1773,6 +1797,26 @@
         if (!d) return ctx.repondre('« ' + rd[1] + ' » n\'est pas un de vos dossiers permis.', { prive: true, ton: 'neutre' });
         return ctx.carte({ texte: 'Je retire ce dossier de vos dossiers permis ? Ses fichiers ne bougent pas : je ne les lirai plus.', ok: 'Retirer', enCours: 'Un instant…', fait: 'Retiré.', rate: 'Non retiré.', resume: 'dossier permis retiré', items: [{ id: 'd', titre: d.nom, detail: d.chemin, coche: true }],
           appliquer: async (ids, c2) => { try { const r = await B.racines.retirer(d.chemin); cfg.racines = r.racines; c2.repondre('C\'est fait : je ne lis plus « ' + d.nom + ' ».', { prive: true, ton: 'fait' }); } catch (e) { echec(c2, e); } } });
+      }
+      if (PLEIN_REGLE.test(P)) return changerReglage(ctx, 'pleinEcran', /^ (?:cache toi|disparais) /.test(P));
+      if (SOUS_REGLE.test(P)) return changerReglage(ctx, 'sousFenetre', /^ cache toi /.test(P));
+      if (MES_ECRANS.test(P)) {
+        ctx.prive(); let e; try { e = await B.ecrans(); } catch (x) { return echec(ctx, x); }
+        const reg = e.reglage === 'curseur' ? 'je suis l\'écran où est la souris' : e.reglage === 'principal' ? 'je vis sur l\'écran principal' : 'je vis sur « ' + e.actuel + ' »' + (e.absent ? ' (« ' + e.reglage + ' » n\'est pas branché)' : '');
+        if (e.ecrans.length < 2) return ctx.repondre('Je ne vois qu\'un écran : « ' + (e.ecrans[0] ? e.ecrans[0].nom : 'Écran 1') + ' ». Avec un second, dites « suis ma souris d\'un écran à l\'autre », ou « vis sur l\'écran 2 ».', { prive: true, ton: 'neutre' });
+        return ctx.repondre(enLignes('Vos écrans, de gauche à droite (' + reg + ')', e.ecrans.map(d => d.rang + '. ' + d.nom + (d.principal ? ' (principal)' : '') + ', ' + d.largeur + ' × ' + d.hauteur)),
+          { prive: true, ton: 'neutre', gestes: gestesEnLignes(e.ecrans, d => [['Choisir', null, null, 'Vis sur l\'écran ' + d.rang]]).concat([['Suivre la souris', null, null, 'Suis ma souris d\'un écran à l\'autre']]) });
+      }
+      if (ECRAN_SOURIS.test(P)) return changerReglage(ctx, 'ecran', 'curseur');
+      const ec = ECRAN_REGLE.exec(P);
+      if (ec) {
+        const dit = ec[1].trim();
+        if (dit === 'principal') return changerReglage(ctx, 'ecran', 'principal');
+        let e; try { e = await B.ecrans(); } catch (x) { ctx.prive(); return echec(ctx, x); }
+        const n = /^(?:(?:numero|n|no) )?(\d{1,2})$/.exec(dit), l = e.ecrans;
+        const d = n ? l.find(x => x.rang === +n[1]) : dit === 'de droite' ? l[l.length - 1] : dit === 'de gauche' ? l[0] : l.find(x => plat(x.nom).trim() === dit) || l.find(x => plat(x.nom).includes(' ' + dit));
+        if (!d) { ctx.prive(); return ctx.repondre('Je ne vois pas cet écran : ' + (l.length > 1 ? 'vos écrans sont ' + et(l.map(x => x.rang + '. « ' + x.nom + ' »')) : 'je n\'en vois qu\'un, « ' + (l[0] ? l[0].nom : 'Écran 1') + ' »') + '.', { prive: true, ton: 'neutre' }); }
+        return changerReglage(ctx, 'ecran', d.principal && !n ? 'principal' : /^Écran \d+$/.test(d.nom) ? String(d.rang) : d.nom);
       }
       if (DEMARRAGE_REGLE.test(P)) return changerReglage(ctx, 'demarrage', !/ (?:ne|plus|pas) /.test(P.replace(/ (?:des|au|a l) .*$/, ' ')));
       return false;
@@ -3232,6 +3276,7 @@
     copier: t => B.presse.ecrire(t),
     /* avec une IA prête, chaque demande passe d'abord par elle (« ia » : { « dabord » : false } dans blue.json l'en retire) */
     iaDabord: cfg.iaDabord !== false,
+    nouveautes: cfg.version && NOUVEAUTES[cfg.version] ? { version: cfg.version, lignes: NOUVEAUTES[cfg.version] } : null,
     /* la bulle flottante (29/11/2026) : Blue posé où l'on veut sur l'écran ; la fenêtre couvre d'abord l'écran de travail
        (« bulle »), ou reprend sa place en haut (« haut ») ; « bulle »: false dans blue.json la retire */
     flottant: cfg.bulle === false ? false : { changer: mode => B.fenetre.mode(mode) },
@@ -3480,4 +3525,15 @@
   /* (pour les vérifications) oublier le rendez-vous que la bande annonce */
   window.blueBureau.sansRdv = () => { RDV_PROCHE = null; return majDirects(); };
   window.blueBureau.rdv = async () => { await lireRdv(); return REPOS_RDV; };
+  /* ---- devant un plein écran, sous une fenêtre (02/12/2026, les idées 24 et 31) ----
+     Le processus principal lit chaque seconde la fenêtre au premier plan (sa place seulement) : en plein écran, Blue se
+     cache et se tait, ses rappels attendent, puis il revient ; sa barre sous la bande, il ne sort pas de lui-même.
+     L'île ouverte ou non : la fenêtre ne change d'écran que fermée (l'idée 25). */
+  const poserVeille = v => { if (!v) return; blue.pleinEcran(!!v.plein); blue.couvert(!!v.couvert); };
+  B.sur('veille', poserVeille);
+  B.veille().then(poserVeille, () => {});
+  let ileOuverte = null;
+  setInterval(() => { const o = blue.ile.mode === 'expanded'; if (o !== ileOuverte) { ileOuverte = o; B.ile(o); } }, 400);
+  window.blueBureau.veille = () => ({ plein: blue.pleinEcran(), couvert: blue.couvert() });
+  window.blueBureau.nouveautes = () => NOUVEAUTES;
 })();

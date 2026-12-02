@@ -180,6 +180,16 @@ class Ecran {
     return c.clavier ? r.app : r.sous !== undefined ? r.sous : r.app;
   }
 
+  /* la fenêtre au premier plan, pour la discrétion de Blue (les idées 24 et 31) : { x, y, w, h, plein, ecran } en pixels
+     de l'écran (en points sous macOS), { soi: true } quand c'est Blue, null sans fenêtre ; undefined si la lecture n'a
+     pas abouti à temps (le processus d'aide lent ou arrêté, Wayland) */
+  async fenetre() {
+    if (this.noter) return undefined;
+    if (!(await borne(this.prete().then(() => true), 20000))) return undefined;
+    const r = await borne(this.envoyer({ f: 'fenetre', soi: this.soi }), LIMITE_LECTURE);
+    return r ? r.f : undefined;
+  }
+
   /* ---- les gestes élémentaires ---- */
   async bouger(c) { const p = this.versEcran(c); this.avant(); try { await this.envoyer({ f: 'bouger', x: p.x, y: p.y }); this.curseur = p; } finally { this.apres(p); } }
   async bouton(b, bas) { this.avant(); try { await this.envoyer(PLATEFORME.bouton(b, bas)); } finally { this.apres(this.curseur); } }
@@ -358,6 +368,34 @@ public static class BlueEntrees {
     return "{\"nom\":" + Chaine(nom) + ",\"classe\":" + Chaine(classe) + "}";
   }
   public static string Premier() { return Appli(GetForegroundWindow()); }
+  /* la fenêtre au premier plan, pour la discrétion de Blue (02/12/2026, les idées 24 et 31) : sa place et celle de son
+     écran (en pixels), et si elle le couvre en entier sans être agrandie (un plein écran : une vidéo, un jeu, une
+     présentation ; ou ce que Windows dit lui-même, D3D en plein écran ou le mode présentation) ; ni le bureau ni la barre
+     des tâches ; Blue lui-même (soi) se dit à part */
+  [StructLayout(LayoutKind.Sequential)] public struct RC { public int l, t, r, b; }
+  [StructLayout(LayoutKind.Sequential)] public struct MON { public int taille; public RC ecran, travail; public uint drapeaux; }
+  [DllImport("user32.dll")] static extern bool GetWindowRect(IntPtr h, out RC r);
+  [DllImport("user32.dll")] static extern IntPtr MonitorFromWindow(IntPtr h, uint f);
+  [DllImport("user32.dll")] static extern bool GetMonitorInfoW(IntPtr m, ref MON i);
+  [DllImport("user32.dll")] static extern bool IsWindowVisible(IntPtr h);
+  [DllImport("user32.dll")] static extern bool IsIconic(IntPtr h);
+  [DllImport("user32.dll")] static extern bool IsZoomed(IntPtr h);
+  [DllImport("dwmapi.dll")] static extern int DwmGetWindowAttribute(IntPtr h, int a, out int v, int n);
+  [DllImport("shell32.dll")] static extern int SHQueryUserNotificationState(out int s);
+  public static string Fenetre(uint soi) {
+    IntPtr h = GetForegroundWindow(); if (h == IntPtr.Zero) return "null";
+    IntPtr a = GetAncestor(h, 2); if (a != IntPtr.Zero) h = a;
+    if (!IsWindowVisible(h) || IsIconic(h)) return "null";
+    var s = new System.Text.StringBuilder(256); GetClassNameW(h, s, s.Capacity); string classe = s.ToString();
+    if (classe == "Progman" || classe == "WorkerW" || classe == "Shell_TrayWnd" || classe == "Shell_SecondaryTrayWnd") return "null";
+    uint pid = 0; GetWindowThreadProcessId(h, out pid); if (pid == soi) return "{\"soi\":true}";
+    int cachee = 0; try { DwmGetWindowAttribute(h, 14, out cachee, 4); } catch { } if (cachee != 0) return "null";
+    RC f; if (!GetWindowRect(h, out f)) return "null";
+    var m = new MON(); m.taille = Marshal.SizeOf(typeof(MON)); GetMonitorInfoW(MonitorFromWindow(h, 2), ref m);
+    int etat = 0; try { SHQueryUserNotificationState(out etat); } catch { }
+    bool plein = (f.l <= m.ecran.l && f.t <= m.ecran.t && f.r >= m.ecran.r && f.b >= m.ecran.b && !IsZoomed(h)) || etat == 3 || etat == 4;
+    return "{\"x\":" + f.l + ",\"y\":" + f.t + ",\"w\":" + (f.r - f.l) + ",\"h\":" + (f.b - f.t) + ",\"plein\":" + (plein ? "true" : "false") + ",\"ecran\":{\"x\":" + m.ecran.l + ",\"y\":" + m.ecran.t + ",\"w\":" + (m.ecran.r - m.ecran.l) + ",\"h\":" + (m.ecran.b - m.ecran.t) + "}}";
+  }
   public static string Sous(int x, int y) { PT p; p.x = x; p.y = y; return Appli(WindowFromPoint(p)); }
   public static string SousCurseur() { PT p; GetCursorPos(out p); return Appli(WindowFromPoint(p)); }
 }
@@ -380,6 +418,7 @@ while ($null -ne ($l = [Console]::In.ReadLine())) {
         if ($c.sous) { if ($null -ne $c.x) { $s = ',"sous":' + [BlueEntrees]::Sous([int]$c.x, [int]$c.y) } else { $s = ',"sous":' + [BlueEntrees]::SousCurseur() } }
         $r = '{"ok":true,"app":' + [BlueEntrees]::Premier() + $s + '}'
       }
+      'fenetre' { $r = '{"ok":true,"f":' + [BlueEntrees]::Fenetre([uint32]$c.soi) + '}' }
     }
   } catch { $r = '{"ok":false,"erreur":' + (ConvertTo-Json -Compress ([string]$_.Exception.Message)) + '}' }
   [Console]::Out.WriteLine($r)
@@ -517,6 +556,38 @@ def premier():
     if c: return c
     r = dedans(f.value)
     return r[1] if r else None
+# la fenêtre au premier plan, pour la discrétion de Blue (les idées 24 et 31) : sa place (avec son cadre), celle de
+# l'écran, et si elle est en plein écran (_NET_WM_STATE_FULLSCREEN, ou l'écran entier couvert) ; ni le bureau ni un
+# panneau (leur type) ; Blue lui-même (son _NET_WM_PID, soi) se dit à part
+def fenetre(soi):
+    racine = x11.XDefaultRootWindow(d)
+    actif = propriete(racine, b'_NET_ACTIVE_WINDOW', 1)
+    if actif is not None: w = actif[0] if actif else 0
+    else:
+        f, m = UL(), ctypes.c_int(); x11.XGetInputFocus(d, ctypes.byref(f), ctypes.byref(m)); w = f.value
+        if w in (1, racine): return None
+    if not w or w == racine: return None
+    haut = w
+    for i in range(40):
+        p = arbre(haut)[0]
+        if p in (0, racine): break
+        haut = p
+    r = dedans(haut); client = r[0] if r else w
+    pid = propriete(client, b'_NET_WM_PID', 1)
+    if pid and pid[0] == soi: return {'soi': True}
+    types = propriete(client, b'_NET_WM_WINDOW_TYPE', 8) or []
+    exclus = [x11.XInternAtom(d, n, 1) for n in (b'_NET_WM_WINDOW_TYPE_DESKTOP', b'_NET_WM_WINDOW_TYPE_DOCK')]
+    if any(t and t in exclus for t in types): return None
+    a = ATTRIBUTS()
+    if not x11.XGetWindowAttributes(d, haut, ctypes.byref(a)) or a.map_state != 2: return None
+    ox, oy, e = ctypes.c_int(), ctypes.c_int(), UL()
+    x11.XTranslateCoordinates(d, haut, racine, 0, 0, ctypes.byref(ox), ctypes.byref(oy), ctypes.byref(e))
+    R = ATTRIBUTS(); x11.XGetWindowAttributes(d, racine, ctypes.byref(R))
+    etats = propriete(client, b'_NET_WM_STATE', 16) or []
+    plein_a = x11.XInternAtom(d, b'_NET_WM_STATE_FULLSCREEN', 1)
+    x, y, l, h = ox.value, oy.value, a.width + 2 * a.border_width, a.height + 2 * a.border_width
+    plein = bool(plein_a and plein_a in etats) or (x <= 0 and y <= 0 and x + l >= R.width and y + h >= R.height)
+    return {'x': x, 'y': y, 'w': l, 'h': h, 'plein': plein, 'ecran': {'x': 0, 'y': 0, 'w': R.width, 'h': R.height}}
 def libre():
     a, b = ctypes.c_int(), ctypes.c_int(); x11.XDisplayKeycodes(d, ctypes.byref(a), ctypes.byref(b))
     n = ctypes.c_int(); m = x11.XGetKeyboardMapping(d, a.value, b.value - a.value + 1, ctypes.byref(n))
@@ -598,6 +669,10 @@ for l in sys.stdin:
                 r['app'] = premier()
                 if c.get('sous'): r['sous'] = sous(int(c['x']), int(c['y'])) if 'x' in c else sous(*pointeur())
             finally: x11.XSync(d, 0); x11.XSetErrorHandler(avant)
+        elif f == 'fenetre':
+            x11.XSync(d, 0); avant = x11.XSetErrorHandler(IGNORER_P)
+            try: r['f'] = fenetre(int(c.get('soi', 0)))
+            finally: x11.XSync(d, 0); x11.XSetErrorHandler(avant)
         x11.XFlush(d)
     except Exception as e: r = {'ok': False, 'erreur': str(e)}
     print(json.dumps(r), flush=True)
@@ -665,6 +740,12 @@ for (;;) {
       else if (c.f === 'car') { if (c.bas) SE.keystroke(c.c, { using: nomsMods() }); }
       else if (c.f === 'texte') SE.keystroke(c.t);
       else if (c.f === 'position') { const p = $.CGEventGetLocation($.CGEventCreate($())); r.p = Math.round(p.x) + ',' + Math.round(p.y); }
+      /* la fenêtre la plus en avant (calque 0), hors Blue : sa place en points, et si elle couvre l'écran principal */
+      else if (c.f === 'fenetre') {
+        const w = fenetres().find(f => f.kCGWindowLayer === 0 && f.kCGWindowAlpha !== 0);
+        if (!w) r.f = null; else if (w.kCGWindowOwnerPID === c.soi) r.f = { soi: true };
+        else { const b = w.kCGWindowBounds || {}, e = $.NSScreen.mainScreen.frame; r.f = { x: b.X, y: b.Y, w: b.Width, h: b.Height, plein: b.X <= 0 && b.Y <= 0 && b.Width >= e.size.width && b.Height >= e.size.height, ecran: { x: 0, y: 0, w: e.size.width, h: e.size.height } }; }
+      }
       else if (c.f === 'premier') {
         const a = devant(c.soi); if (a !== undefined) r.app = a;
         if (c.sous) { const p = typeof c.x === 'number' ? c : $.CGEventGetLocation($.CGEventCreate($())); const s = dessous(p.x, p.y, c.soi); if (s !== undefined) r.sous = s; }

@@ -68,6 +68,7 @@ const reunion = require('./reunion.js');
 const office = require('./office.cjs');
 const courriel = require('./courriel.cjs');
 const tableur = require('./tableur.cjs');
+const Ecrans = require('./ecrans.cjs');
 
 const RACINE = path.join(__dirname, '..');
 const ESSAI = process.env.BLUE_BUREAU_ESSAI === '1';
@@ -179,6 +180,9 @@ function config() {
   const dj = Math.round(+c.discussions); c.discussions = Number.isFinite(dj) && dj >= 1 ? Math.min(365, dj) : 30;
   /* une réunion avec des invités s'ouvre dans Teams ; « agenda » pour un poste sans Teams : tout va à l'agenda */
   c.reunions = c.reunions === 'agenda' ? 'agenda' : 'teams';
+  /* l'écran où il vit (l'idée 25) : « principal », « curseur », ou un écran nommé ; devant un plein écran il se cache
+     (l'idée 24), et sous la barre d'une application il ne sort pas de lui-même (l'idée 31) : vrais sans réglage */
+  c.ecran = Ecrans.reglageEcran(c.ecran); c.pleinEcran = c.pleinEcran !== false; c.sousFenetre = c.sousFenetre !== false;
   /* « ma journée », dite d'elle-même à cette heure (« 8:30 ») ; vide : seulement à la demande */
   const hj = /^\s*(\d{1,2})\s*(?::|h)\s*(\d{2})?\s*$/i.exec(String(c.journee == null ? '' : c.journee)); c.journee = hj && +hj[1] < 24 && +(hj[2] || 0) < 60 ? [+hj[1], +(hj[2] || 0)] : null;
   return c;
@@ -216,12 +220,26 @@ function encocheDe(c) {
   const d = screen.getPrimaryDisplay(), barre = Math.max(0, d.workArea.y - d.bounds.y), e = typeof c.encoche === 'object' ? c.encoche : {};
   return { largeur: +e.largeur > 0 ? Math.min(400, Math.round(+e.largeur)) : 200, hauteur: +e.hauteur > 0 ? Math.min(60, Math.round(+e.hauteur)) : barre || 32 };
 }
+/* ---- l'écran où il vit (02/12/2026, l'idée 25 ; le propriétaire : « fais les idées 24 à 32 ») ----
+   « ecran » dans blue.json : l'écran principal (sans réglage), celui où est la souris (« curseur », relu toutes les
+   demi-secondes, comme Coucou), ou un écran nommé (son nom, une partie de ce nom, ou son rang de gauche à droite) ; un écran
+   nommé débranché laisse le principal. La fenêtre ne change d'écran que quand l'île est fermée (jamais sous les yeux de la
+   personne, ni pendant une tâche). En essai, `blueEtat.ecrans` simule les écrans et `blueEtat.curseurSimule` le curseur. */
+let REGLES_ECRAN = null, REGLES_LU = 0, ECRAN_ID = null, ILE_OUVERTE = false;
+const reglesEcran = () => { if (!REGLES_ECRAN || Date.now() - REGLES_LU > 2000) { const c = config(); REGLES_ECRAN = { ecran: c.ecran, pleinEcran: c.pleinEcran, sousFenetre: c.sousFenetre }; REGLES_LU = Date.now(); } return REGLES_ECRAN; };
+const ecransDuSysteme = () => ESSAI && Array.isArray(etat.ecrans) ? Ecrans.ecransDe(etat.ecrans, (etat.ecrans.find(d => d.primary) || etat.ecrans[0] || {}).id) : Ecrans.ecransDe(screen.getAllDisplays(), screen.getPrimaryDisplay().id);
+function ecranVise() {
+  const p = ESSAI && etat.curseurSimule ? etat.curseurSimule : screen.getCursorScreenPoint();
+  const d = Ecrans.choisirEcran(ecransDuSysteme(), reglesEcran().ecran, p);
+  if (d) return d;
+  const x = screen.getPrimaryDisplay(); return { id: x.id, nom: 'Écran 1', rang: 1, principal: true, bounds: x.bounds, workArea: x.workArea, scaleFactor: x.scaleFactor };
+}
 function bornesFenetre(mode) {
-  const d = screen.getPrimaryDisplay(), wa = d.workArea, enc = mode === 'bulle' ? null : encocheDe(config());
+  const d = ecranVise(), wa = d.workArea, enc = mode === 'bulle' ? null : encocheDe(config());
   return mode === 'bulle' ? { x: wa.x, y: wa.y, width: wa.width, height: wa.height } : { x: Math.round(wa.x + (wa.width - LARGEUR) / 2), y: enc ? d.bounds.y : wa.y, width: LARGEUR, height: HAUTEUR + (enc ? enc.hauteur : 0) };
 }
 function creer() {
-  const b0 = bornesFenetre(modeFenetre());
+  const b0 = bornesFenetre(modeFenetre()); ECRAN_ID = ecranVise().id;
   win = new BrowserWindow({
     width: b0.width, height: b0.height, x: b0.x, y: b0.y,
     frame: false, transparent: true, backgroundColor: '#00000000', hasShadow: false, resizable: false, movable: false,
@@ -276,6 +294,54 @@ setInterval(() => {
   if (cle === dernier) return; dernier = cle;
   win.webContents.send('curseur', pres ? { x: x, y: y } : { x: -1e4, y: -1e4 });
 }, 40);
+/* l'écran où il vit : relu toutes les demi-secondes ; la fenêtre le suit quand l'île est fermée (la page dit si elle est
+   ouverte, `ile`) ; un écran branché, débranché ou changé la replace aussi */
+function placerEcran(force) {
+  if (!win || tache) return;
+  const d = ecranVise(); if (d.id === ECRAN_ID && !force) return;
+  if (ILE_OUVERTE && !force) return;
+  ECRAN_ID = d.id; const b = bornesFenetre(modeFenetre()); win.setBounds(b); etat.ecran = { id: d.id, nom: d.nom, bornes: win.getBounds() };
+}
+setInterval(() => placerEcran(false), 500);
+app.whenReady().then(() => ['display-added', 'display-removed', 'display-metrics-changed'].forEach(ev => screen.on(ev, () => setTimeout(() => placerEcran(true), 200))));
+ipcMain.on('ile', (e, o) => { if (dePage(e)) ILE_OUVERTE = !!o; });
+/* ---- devant un plein écran, sous une fenêtre (02/12/2026, les idées 24 et 31) ----
+   Chaque seconde, un processus d'aide à part (ecran.cjs, le même que celui du pilotage, démarré une fois) lit la fenêtre
+   au premier plan : en plein écran (une vidéo, un jeu, une présentation), la page se cache et se tait, ses rappels
+   attendent, puis il revient (« pleinEcran » : false dans blue.json l'en retire) ; sa barre sous la zone où sort la bande,
+   il ne sort pas de lui-même par-dessus, sauf si on le demande (« sousFenetre » : false). Rien n'est lu de la fenêtre que sa
+   place ; rien ne part. Pas pendant une tâche. En essai, seulement le temps de la partie qui le vérifie
+   (`blueEtat.veilleEssai`), et `blueEtat.veilleSimulee` remplace la lecture (sous Linux, la vraie lecture se vérifie avec
+   une fenêtre X11 de l'essai). */
+let VEILLE_AIDE = null, VEILLE = { plein: false, couvert: false }, VEILLE_LIT = false;
+const veilleActive = () => ESSAI ? !!etat.veilleEssai : true;
+function zoneEcran() {
+  if (!win) return null;
+  const z = Ecrans.zoneBande(win.getBounds());
+  if (process.platform === 'win32') { try { return screen.dipToScreenRect(win, z); } catch (e) { return z; } }
+  if (process.platform === 'darwin') return z;
+  const k = screen.getDisplayMatching(z).scaleFactor || 1; return { x: Math.round(z.x * k), y: Math.round(z.y * k), width: Math.round(z.width * k), height: Math.round(z.height * k) };
+}
+async function veiller() {
+  if (!win || VEILLE_LIT || tache) return;
+  const r = reglesEcran();
+  let v = { plein: false, couvert: false };
+  if (veilleActive() && (r.pleinEcran || r.sousFenetre)) {
+    VEILLE_LIT = true;
+    try {
+      let lu;
+      if (ESSAI && etat.veilleSimulee !== undefined) lu = etat.veilleSimulee;
+      else { if (!VEILLE_AIDE) VEILLE_AIDE = new Ecran({ soi: process.pid }); lu = await VEILLE_AIDE.fenetre(); }
+      if (lu === undefined) return;
+      etat.veilleLue = lu;
+      v = Ecrans.veilleDe(lu, zoneEcran(), r, modeFenetre() === 'bulle');
+    } catch (e) { return; } finally { VEILLE_LIT = false; }
+  } else if (VEILLE_AIDE) { VEILLE_AIDE.arreter(); VEILLE_AIDE = null; }
+  etat.veille = v;
+  if (v.plein !== VEILLE.plein || v.couvert !== VEILLE.couvert) { VEILLE = v; if (win) win.webContents.send('veille', v); }
+}
+setInterval(veiller, 1000);
+app.on('will-quit', () => { if (VEILLE_AIDE) VEILLE_AIDE.arreter(); });
 /* pendant une tâche de pilotage, les clics traversent toujours Blue (sauf le temps d'un accord) */
 let souhait = true;
 ipcMain.on('traverser', (e, oui) => { if (!dePage(e)) return; if (ESSAI && !oui) etat.prises++; souhait = !!oui; etat.traverse = souhait || !!(tache && !tache.enAccord); win.setIgnoreMouseEvents(etat.traverse); });
@@ -326,6 +392,9 @@ function dite(err, canal) {
    principal : rien d'autre ne parle au processus principal ; ce qui échoue est dit simplement (`dite`) */
 const dePage = e => !!win && e.sender === win.webContents && e.senderFrame === win.webContents.mainFrame && String(e.senderFrame.url).split('#')[0] === PAGE;
 const repondre = (canal, fn) => ipcMain.handle(canal, async (e, ...a) => { if (!dePage(e)) throw new Error('demande refusée'); try { return await fn(e, ...a); } catch (err) { throw dite(err, canal); } });
+/* l'écran où il vit, et ce qui passe devant lui (02/12/2026, les idées 25, 24 et 31 ; plus haut) */
+repondre('ecrans:lister', () => { const v = ecranVise(); return { reglage: reglesEcran().ecran, actuel: v.nom, absent: !!v.absent, ecrans: ecransDuSysteme().map(d => ({ nom: d.nom, rang: d.rang, principal: d.principal, largeur: d.bounds.width, hauteur: d.bounds.height })) }; });
+repondre('veille:etat', () => VEILLE);
 
 /* l'ancienne origine : la page venait de file://, et ce qu'elle gardait sur le poste (ses réglages, son journal, le son
    choisi, dans localStorage) y est resté ; une fenêtre cachée, sans pont, le lit une fois, et la page le reprend avant de
@@ -407,7 +476,10 @@ repondre('fenetre:mode', (e, mode) => {
 /* ---- ouvrir ---- */
 /* `iaDabord` : avec une IA prête, chaque demande passe d'abord par elle (le propriétaire, 23/11/2026 : « tout doit passer
    par l'IA ») ; « ia » : { « dabord » : false } dans blue.json garde l'ordre d'avant (les règles du poste d'abord) */
-repondre('config', () => { const c = config(); let piloteIA = 'Claude'; try { piloteIA = iaDe(reglagePilote()); } catch (e) { } return { piloteIA: piloteIA, bulle: c.bulle !== false, encoche: encocheDe(c), iaDabord: !(c.ia && typeof c.ia === 'object' && c.ia.dabord === false), destinations: c.destinations, applications: c.applications.map(a => ({ nom: a.nom, mots: a.mots })), racines: c.racines.map(r => ({ nom: path.basename(r), chemin: r })), reunions: c.reunions, journee: c.journee, discussions: c.discussions, microsoft: !!microsoft.reglage(c.microsoft), bureau: BUREAU() ? c.racines.indexOf(BUREAU()) : -1, plateforme: process.platform,
+repondre('config', () => { const c = config(); let piloteIA = 'Claude'; try { piloteIA = iaDe(reglagePilote()); } catch (e) { } return { piloteIA: piloteIA,
+  /* sa version, pour « Quoi de neuf » (l'idée 28) ; en essai, seulement si BLUE_BUREAU_NOUVEAUTES le demande (sinon ses
+     nouveautés s'ouvriraient au milieu des autres parties) */
+  version: ESSAI && !process.env.BLUE_BUREAU_NOUVEAUTES ? '' : app.getVersion(), bulle: c.bulle !== false, encoche: encocheDe(c), iaDabord: !(c.ia && typeof c.ia === 'object' && c.ia.dabord === false), destinations: c.destinations, applications: c.applications.map(a => ({ nom: a.nom, mots: a.mots })), racines: c.racines.map(r => ({ nom: path.basename(r), chemin: r })), reunions: c.reunions, journee: c.journee, discussions: c.discussions, microsoft: !!microsoft.reglage(c.microsoft), bureau: BUREAU() ? c.racines.indexOf(BUREAU()) : -1, plateforme: process.platform,
   /* les connecteurs réglés (des serveurs MCP distants) : leurs noms seulement */
   connecteurs: (() => { try { return reglageMcp().distants.map(s => ({ nom: s.nom, libelle: s.libelle })); } catch (e) { return []; } })() }; });
 /* permettre le dossier Bureau (après la carte de la page) : ce dossier-là, et aucun autre ; les réglages gardent le reste */
@@ -432,9 +504,14 @@ const REGLABLES = {
   modeReunion: v => v === true,
   /* combien de jours les discussions restent sur cet ordinateur */
   discussions: v => { const n = typeof v === 'number' ? Math.round(v) : NaN; if (!Number.isFinite(n) || n < 1 || n > 365) throw new Error('les discussions se gardent de 1 à 365 jours'); return n; },
-  demarrage: v => v === true
+  demarrage: v => v === true,
+  /* l'écran où il vit (l'idée 25) */
+  ecran: v => { const r = Ecrans.reglageEcran(v); if (typeof v !== 'string' || r.length > 60) throw new Error('l\'écran se dit « principal », « curseur » ou par son nom'); return r; },
+  /* devant un plein écran, il se cache (l'idée 24) ; sous la barre d'une application, il ne sort pas de lui-même (l'idée 31) */
+  pleinEcran: v => v === true,
+  sousFenetre: v => v === true
 };
-const reglagesDits = () => { const c = config(); return { journee: c.journee ? c.journee[0] + ':' + String(c.journee[1]).padStart(2, '0') : '', prevenir: c.prevenir, reunions: c.reunions, modeReunion: c.modeReunion === true, discussions: c.discussions, demarrage: c.demarrage === true }; };
+const reglagesDits = () => { const c = config(); return { journee: c.journee ? c.journee[0] + ':' + String(c.journee[1]).padStart(2, '0') : '', prevenir: c.prevenir, reunions: c.reunions, modeReunion: c.modeReunion === true, discussions: c.discussions, demarrage: c.demarrage === true, ecran: c.ecran, pleinEcran: c.pleinEcran, sousFenetre: c.sousFenetre }; };
 let refaireMenu = () => {};
 repondre('reglages:lire', () => reglagesDits());
 repondre('reglages:changer', (e, cle, valeur) => {
@@ -445,6 +522,7 @@ repondre('reglages:changer', (e, cle, valeur) => {
   /* le lancement au démarrage passe par le système (en essai : seulement noté) ; la case du menu de l'icône le suit */
   if (cle === 'demarrage' && !ESSAI) demarrage(v);
   else { if (cle === 'demarrage') etat.demarrage = v; c[cle] = v; ecrireJson(F_CONFIG(), c); }
+  REGLES_ECRAN = null; if (cle === 'ecran') placerEcran(true);
   refaireMenu();
   return reglagesDits();
 });
@@ -1870,6 +1948,14 @@ function icone() {
     ...(config().bulle !== false ? [{ label: modeFenetre() === 'bulle' ? 'Remettre Blue en haut' : 'Poser Blue sur l\'écran', click: () => { if (win) { win.showInactive(); win.webContents.send('flottant'); } } }] : []),
     { type: 'separator' },
     { label: 'Lancer au démarrage', type: 'checkbox', checked: !!config().demarrage, click: m => { demarrage(m.checked); tray.setContextMenu(menu()); } },
+    /* l'écran où il vit, et ses deux discrétions (02/12/2026, les idées 25, 24 et 31) : écrits dans blue.json, le reste gardé */
+    ...(() => { const c = config(), l = ecransDuSysteme(), ecrire = (cle, v) => { try { const j = reglagesLus(); j[cle] = v; ecrireJson(F_CONFIG(), j); } catch (e) { console.warn('[Blue] réglages :', e.message); } REGLES_ECRAN = null; if (cle === 'ecran') placerEcran(true); tray.setContextMenu(menu()); };
+      return [
+        { label: 'Écran', submenu: [{ label: 'L\'écran principal', type: 'radio', checked: c.ecran === 'principal', click: () => ecrire('ecran', 'principal') }, { label: 'Celui de la souris', type: 'radio', checked: c.ecran === 'curseur', click: () => ecrire('ecran', 'curseur') }]
+          .concat(l.length > 1 ? [{ type: 'separator' }].concat(l.map(d => ({ label: d.nom + (d.principal ? ' (principal)' : ''), type: 'radio', checked: c.ecran !== 'principal' && c.ecran !== 'curseur' && Ecrans.choisirEcran(l, c.ecran).id === d.id && !Ecrans.choisirEcran(l, c.ecran).absent, click: () => ecrire('ecran', d.nom) }))) : []) },
+        { label: 'Se cacher devant un plein écran', type: 'checkbox', checked: c.pleinEcran, click: m => ecrire('pleinEcran', m.checked) },
+        { label: 'Se cacher sous les fenêtres', type: 'checkbox', checked: c.sousFenetre, click: m => ecrire('sousFenetre', m.checked) }
+      ]; })(),
     { label: 'Réglages…', click: () => { config(); shell.openPath(F_CONFIG()); } },
     { type: 'separator' },
     { label: 'Quitter', click: () => app.quit() }

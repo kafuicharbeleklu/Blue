@@ -3,7 +3,7 @@
    processus principal (main.cjs) vérifie chaque demande de son côté. */
 const { contextBridge, ipcRenderer, webUtils } = require('electron');
 const appel = (canal, ...a) => ipcRenderer.invoke(canal, ...a);
-const CANAUX = ['curseur', 'raccourci', 'replier', 'rappel', 'rappel:montrer', 'nouvelle', 'pilote', 'microsoft', 'flottant', 'vue'];
+const CANAUX = ['curseur', 'raccourci', 'replier', 'rappel', 'rappel:montrer', 'nouvelle', 'pilote', 'microsoft', 'flottant', 'vue', 'veille'];
 
 contextBridge.exposeInMainWorld('bureau', {
   config: () => appel('config'),
@@ -11,6 +11,11 @@ contextBridge.exposeInMainWorld('bureau', {
   reprise: () => appel('stockage:reprise'),
   /* les clics traversent la fenêtre (vrai) ou Blue les prend (faux) */
   traverser: oui => ipcRenderer.send('traverser', !!oui),
+  /* l'île ouverte ou non : la fenêtre ne change d'écran que fermée (l'idée 25) */
+  ile: ouverte => ipcRenderer.send('ile', !!ouverte),
+  /* devant un plein écran, sous une fenêtre (les idées 24 et 31) : { plein, couvert } ; les écrans, pour « mes écrans » */
+  veille: () => appel('veille:etat'),
+  ecrans: () => appel('ecrans:lister'),
   /* le fil lumineux quand il agit, au bord de tout l'écran (une fenêtre à part, que les clics traversent) */
   halo: oui => appel('halo', !!oui),
   /* l'IA : chaque appel porte le numéro que la page lui donne, par lequel « Arrêter » l'interrompt dans le processus principal */

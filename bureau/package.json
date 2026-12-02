@@ -1,6 +1,6 @@
 {
   "name": "blue-bureau",
-  "version": "0.1.33",
+  "version": "0.1.34",
   "private": true,
   "description": "Blue sur le bureau : le même compagnon dans une fenêtre transparente, toujours au premier plan (Windows, macOS, Linux).",
   "main": "main.cjs",
@@ -25,6 +25,7 @@
       "main.cjs",
       "agenda.cjs",
       "ecran.cjs",
+      "ecrans.cjs",
       "garde.cjs",
       "pilote.cjs",
       "mcp.cjs",

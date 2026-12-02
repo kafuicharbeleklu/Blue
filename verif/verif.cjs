@@ -85,7 +85,7 @@ if (!MOTEUR) { console.error('BLUE_NAVIGATEUR inconnu : ' + NAV + ' (chrome, edg
 const PORT = +process.env.BLUE_PORT || 8095, BASE = 'http://127.0.0.1:' + PORT + '/';
 const code = u => new Promise(r => http.get(BASE + u, res => { res.resume(); r(res.statusCode); }).on('error', () => r(0)));
 let ok = 0, ko = 0;
-const chk = (c, lb, d) => { if (c) { ok++; console.log('  ✔ ' + lb); } else { ko++; console.log('  ✘ ' + lb + (d !== undefined ? '  → ' + JSON.stringify(d).slice(0, 300) : '')); } };
+const chk = (c, lb, d) => { if (c) { ok++; console.log('  ✔ ' + lb); } else { ko++; console.log('  ✘ ' + lb + (d !== undefined ? '  → ' + JSON.stringify(d).slice(0, +process.env.BLUE_VERIF_DETAIL || 300) : '')); } };
 
 (async () => {
   const srv = spawn(process.execPath, ['serveur.js', String(PORT)], { cwd: path.join(__dirname, '..'), stdio: 'ignore' });
@@ -1097,9 +1097,9 @@ const chk = (c, lb, d) => { if (c) { ok++; console.log('  ✔ ' + lb); } else { 
         return { pos: a ? getComputedStyle(a).position : '', ecart: b && s ? Math.round(s.getBoundingClientRect().top - b.getBoundingClientRect().bottom) : -1 }; });
       await direM(ch, 'Que sais-tu faire ?'); await ch.waitForTimeout(500);
       const h2 = await hautM();
-      chk(h0 >= 150 && h0 <= 180 && h1 > h0 + 40 && h1 <= 300 && h2 === 340 && sousQ.pos === 'absolute' && sousQ.ecart >= 0 && sousQ.ecart <= 16,
-        'la discussion est plus courte (« trop long ») : vide, 164 px (226 avant) ; un échange d\'une ligne, 290 (336 avant), les boutons d\'une question ne réservant plus de hauteur sous elle ; jamais plus de 340 (390 avant)', { h0, h1, h2, sousQ });
-      /* 2 : Personnaliser, à 340 lui aussi : le rang du choix (« 1 / 8 ») sous son nom, une flèche de chaque côté, et rien ne
+      chk(h0 >= 150 && h0 <= 180 && h1 > h0 + 40 && h1 <= 300 && h2 === 300 && sousQ.pos === 'absolute' && sousQ.ecart >= 0 && sousQ.ecart <= 16,
+        'la discussion est plus courte (« trop long ») : vide, 164 px (226 avant) ; un échange d\'une ligne, 290 (336 avant), les boutons d\'une question ne réservant plus de hauteur sous elle ; jamais plus de 300, comme Mochi (340 le 01/12/2026, 390 avant)', { h0, h1, h2, sousQ });
+      /* 2 : Personnaliser, à 300 lui aussi (340 le 01/12/2026) : le rang du choix (« 1 / 8 ») sous son nom, une flèche de chaque côté, et rien ne
          se chevauche (le choisi, son nom, son rang, les onglets) */
       await ch.evaluate(() => { const b = document.querySelector('#blueIle [data-r="reglages"]'); if (b) b.click(); }); await ch.waitForTimeout(900); await poser(ch); await ch.waitForTimeout(400);
       const orb = () => ch.evaluate(() => { const I = document.getElementById('blueIle').getBoundingClientRect(), q = s => document.querySelector('#blueIle ' + s), r = e => e ? e.getBoundingClientRect() : null, rg = q('.blue-orbite-rang'), nom = q('.blue-orbite-nom'), fl = [...document.querySelectorAll('#blueIle .blue-orbite-f')];
@@ -1108,8 +1108,8 @@ const chk = (c, lb, d) => { if (c) { ok++; console.log('  ✔ ' + lb); } else { 
           cotes: fl.length === 2 && r(fl[0]).right < mi && r(fl[1]).left > mi, tient: !!(D && M && G && O) && D.bottom <= M.top + 1 && M.bottom <= G.top + 1 && G.bottom <= O.top && O.bottom <= I.bottom }; });
       const tourner = async s => { await ch.evaluate(s => { const f = document.querySelector('#blueIle .blue-orbite-f[data-tourne="' + s + '"]'); if (f) f.click(); }, s); await ch.waitForTimeout(500); };
       const o1 = await orb(); await tourner('1'); const o2 = await orb(); await tourner('-1'); const o3 = await orb();
-      chk(o1.taille === '420×340' && o1.rang === '1 / 8' && o1.nom === 'Aqua' && o1.fleches === 'Choix précédent|Choix suivant' && o1.cotes && o1.tient && o2.rang === '2 / 8' && o2.nom === 'Nova' && o2.tient && o3.rang === '1 / 8' && o3.nom === 'Aqua',
-        'Personnaliser, à 340 de haut comme la discussion : le rang du choix (« 1 / 8 ») sous son nom, une flèche de chaque côté qui passe au choix suivant ou précédent ; le choisi, son nom, son rang et les onglets ne se chevauchent pas', { o1, o2, o3 });
+      chk(o1.taille === '420×300' && o1.rang === '1 / 8' && o1.nom === 'Aqua' && o1.fleches === 'Choix précédent|Choix suivant' && o1.cotes && o1.tient && o2.rang === '2 / 8' && o2.nom === 'Nova' && o2.tient && o3.rang === '1 / 8' && o3.nom === 'Aqua',
+        'Personnaliser, à 300 de haut comme la discussion (340 le 01/12/2026) : le rang du choix (« 1 / 8 ») sous son nom, une flèche de chaque côté qui passe au choix suivant ou précédent ; le choisi, son nom, son rang et les onglets ne se chevauchent pas', { o1, o2, o3 });
       await ch.close();
       /* 3 : la carte telle que dessinée : son en-tête (ce qu'elle fait, combien), des lignes qui se comptent et se déplient
          (une case « en partie »), un bouton qui dit combien, « Annulable pendant 30 s » avant de confirmer */
@@ -1225,6 +1225,168 @@ const chk = (c, lb, d) => { if (c) { ok++; console.log('  ✔ ' + lb); } else { 
       chk(g0 === 'function' && g1 === 7 && l1 === 'd20,d3' && l0 === 'd10,d20,d3' && g2.join() === '7,365' && g3 === 0,
         'la durée de garde des discussions se change sans remonter Blue (`garder(jours)`, le réglage du bureau) : ce qui est plus ancien part, sauf épinglé ; de 1 à 365 jours ; sans discussions gardées (la session), rien', { g0, l0, g1, l1, g2, g3 });
     }
+    console.log('═══ 300 COMME MOCHI, ET LES IDÉES 24 À 32 (02/12/2026)');
+    {
+      /* le propriétaire, le 02/12/2026 : « 300 comme Mochi, et fais les idées 24 à 32 » (la page « Étude de Mochi et
+         d'Oleo ») : la discussion à 300 au plus ; une carte qui ignore les clics 0,6 s (26) ; une lumière par nature de
+         demande (27) ; « Quoi de neuf » une fois par version (28) ; l'aperçu au survol dans Personnaliser (29) ; l'heure dans
+         la bande (30) ; une recherche dans les réglages (32) ; devant un plein écran il se cache (24) ; sous une fenêtre il ne
+         sort pas de lui-même (31). Le bureau vérifie l'écran où il vit (25) et la lecture de la fenêtre au premier plan. */
+      const neuve = async (url, init) => { const p = await (await browser.newContext({ viewport: { width: 1440, height: 900 } })).newPage(); p.on('pageerror', e => errs.push(String(e.message).slice(0, 200))); p.setDefaultTimeout(8000);
+        await p.addInitScript(() => { try { sessionStorage.setItem('atelier.blue.coucou', '1'); sessionStorage.setItem('essai.blue.coucou', '1'); } catch (e) { } });
+        if (init) await init(p);
+        await p.goto(BASE + url, { waitUntil: 'load' }); await p.waitForFunction(() => window.blue && document.getElementById('blueIle')); return p; };
+      const ouvrirM = async p => { await p.evaluate(() => { window.blue.etats.pinned = true; window.blue.ouvrir(); }); await p.waitForFunction(() => window.blue.ile.mode === 'expanded' && window.blue.ile.view === 'prompt', null, { polling: 50 }); };
+      const poser = async p => { await p.evaluate(() => { const i = window.blue.ile; [i.w, i.h, i.r, i.bx, i.by, i.bs].forEach(s => s.set(s.target)); }); await p.waitForTimeout(150); };
+      const envoyer = async (p, q) => { await p.fill('#blueQ', q); await p.press('#blueQ', 'Enter'); };
+      const nature = p => p.evaluate(() => document.getElementById('blueIle').dataset.nature || '');
+      /* 1 (26) : une carte ne se confirme pas par accident. Un vrai clic sur « Confirmer » dans les 0,6 s qui suivent son
+         apparition ne fait rien (ni Entrée sur une ligne), le bouton le dit (aria-disabled) ; passé ce temps, il confirme */
+      const ga = await neuve('verif/essai.html'); await ouvrirM(ga);
+      await ga.evaluate(() => { window.__halte = true; });
+      await envoyer(ga, 'range le lot');
+      await ga.waitForSelector('#blueIle .blue-carte [data-ok]', { state: 'attached' });
+      const tot = await ga.evaluate(() => { const b = [...document.querySelectorAll('#blueIle .blue-carte [data-ok]')].pop(); if (!b) return null; const r = b.getBoundingClientRect(); return { x: r.left + r.width / 2, y: r.top + r.height / 2, dis: b.getAttribute('aria-disabled'), garde: b.closest('.blue-carte').classList.contains('garde') }; });
+      if (tot) await ga.mouse.click(tot.x, tot.y);
+      await ga.keyboard.press('Enter');
+      await ga.waitForTimeout(80);
+      const apres1 = await ga.evaluate(() => { const c = [...document.querySelectorAll('#blueIle .blue-carte')].pop(); if (!c) return {}; return { etat: (c.querySelector('.blue-carte-m') || {}).dataset ? (c.querySelector('.blue-carte-m').dataset.etat || '') : '', fige: !!c.querySelector('[data-ok]:disabled') }; });
+      await ga.waitForTimeout(650);
+      const plus = await ga.evaluate(() => { const b = [...document.querySelectorAll('#blueIle .blue-carte [data-ok]')].pop(); if (!b) return {}; return { dis: b.getAttribute('aria-disabled'), garde: b.closest('.blue-carte').classList.contains('garde') }; });
+      const pos = await ga.evaluate(() => { const b = [...document.querySelectorAll('#blueIle .blue-carte [data-ok]')].pop(); if (!b) return null; const r = b.getBoundingClientRect(); return { x: r.left + r.width / 2, y: r.top + r.height / 2 }; });
+      if (pos) await ga.mouse.click(pos.x, pos.y);
+      await ga.waitForFunction(() => { const c = [...document.querySelectorAll('#blueIle .blue-carte')].pop(), m = c && c.querySelector('.blue-carte-m'); return m && m.dataset.etat; }, null, { polling: 50, timeout: 4000 }).catch(() => {});
+      const apres2 = await ga.evaluate(() => { const c = [...document.querySelectorAll('#blueIle .blue-carte')].pop(), m = c && c.querySelector('.blue-carte-m'); return m ? m.dataset.etat || '' : ''; });
+      chk(!!tot && tot.dis === 'true' && tot.garde && apres1.etat === '' && !apres1.fige && plus.dis === null && !plus.garde && apres2 !== '',
+        'une carte ne se confirme pas par accident (l\'idée 26, comme Coucou) : un vrai clic sur « Confirmer » ou Entrée dans les 0,6 s qui suivent son apparition ne fait rien (le bouton le dit, aria-disabled) ; passé ce temps, le clic confirme', { tot, apres1, plus, apres2 });
+      await ga.close();
+      /* 2 (27) : une lumière par nature de demande : or quand une carte attend son accord, ciel quand il pose une question,
+         rouge doux après un échec ; rien sinon ; l'alerte d'un signal qui demande quelque chose prend la lumière du ciel */
+      const na = await neuve('verif/essai.html'); await ouvrirM(na);
+      const n0 = await nature(na);
+      await envoyer(na, 'range le lot'); await na.waitForSelector('#blueIle .blue-carte [data-ok]:not([aria-disabled])', { timeout: 4000 }).catch(() => {});
+      const n1 = await nature(na);
+      const lueur = await na.evaluate(() => getComputedStyle(document.getElementById('blueIle')).getPropertyValue('--blue-lueur').trim());
+      await na.evaluate(() => { const b = [...document.querySelectorAll('#blueIle .blue-carte [data-non]')].pop(); if (b) b.click(); }); await na.waitForTimeout(300);
+      const n2 = await nature(na);
+      await envoyer(na, 'pose-moi une question'); await na.waitForFunction(() => /Quel nom/.test(document.querySelector('#blueIle .blue-log').textContent), null, { polling: 50 }); await na.waitForTimeout(300);
+      const n3 = await nature(na);
+      await envoyer(na, 'Pierre'); await na.waitForFunction(() => /Bien reçu/.test(document.querySelector('#blueIle .blue-log').textContent), null, { polling: 50 }); await na.waitForTimeout(300);
+      const n4 = await nature(na);
+      await envoyer(na, 'quel est mon salaire ?'); await na.waitForTimeout(1500);
+      const n5 = await nature(na);
+      await na.evaluate(() => { window.blue.etats.pinned = false; window.blue.fermer(); }); await na.waitForTimeout(500);
+      await na.evaluate(() => window.blue.signaler({ texte: 'Votre rendez-vous approche. Je le prépare ?', gestes: [{ libelle: 'Préparer', demander: 'range le lot' }] }));
+      await na.waitForFunction(() => window.blue.ile.view === 'alerte', null, { polling: 50, timeout: 5000 }).catch(() => {});
+      const n6 = await na.evaluate(() => [document.getElementById('blueIle').dataset.nature || '', document.getElementById('blueIle').classList.contains('en-alerte')]);
+      chk(n0 === '' && n1 === 'accord' && /255,\s*211,\s*47/.test(lueur) && n2 === '' && n3 === 'question' && n4 === '' && n5 === 'echec' && n6[0] === 'question' && n6[1],
+        'une lumière par nature de demande (l\'idée 27) : or quand une carte attend son accord, ciel quand il pose une question, rouge doux après un échec, rien sinon ; l\'alerte d\'un signal qui demande prend la sienne', { n0, n1, lueur, n2, n3, n4, n5, n6 });
+      await na.close();
+      /* 3 (30) : l'heure dans la bande repliée, à la place de son nom (Personnaliser, « Dans la bande ») */
+      const bd = await neuve('demo/');
+      const b0 = await bd.evaluate(() => [Object.keys(window.blue.reglages()).includes('bandeDit') ? window.blue.reglages().bandeDit : 'absent', document.querySelector('#blueIle [data-r="compactTxt"]').textContent]);
+      await bd.evaluate(() => window.blue.regler({ bandeDit: 'heure' })); await bd.waitForTimeout(100);
+      const b1 = await bd.evaluate(() => { const t = document.querySelector('#blueIle [data-r="compactTxt"]'); return [t.textContent, t.classList.contains('blue-heure-b')]; });
+      const att = await bd.evaluate(() => { const d = new Date(); return String(d.getHours()).padStart(2, '0') + ':' + String(d.getMinutes()).padStart(2, '0'); });
+      await bd.evaluate(() => { window.blue.etats.pinned = true; window.blue.ouvrir(); document.querySelector('#blueIle [data-r="reglages"]').click(); }); await bd.waitForTimeout(700);
+      const b2 = await bd.evaluate(() => { const o = document.querySelector('#blueIle [data-onglet="bandeDit"]'); return o ? [o.getAttribute('aria-label'), [...document.querySelectorAll('#blueIle [data-planche="bandeDit"] [data-val]')].map(b => b.dataset.val + ':' + b.getAttribute('aria-pressed')).join()] : null; });
+      await bd.evaluate(() => window.blue.regler({ bandeDit: 'nom' })); const b3 = await bd.evaluate(() => document.querySelector('#blueIle [data-r="compactTxt"]').textContent);
+      chk(b0[0] === 'nom' && b0[1] === 'Blue' && /^\d\d:\d\d$/.test(b1[0]) && Math.abs(parseInt(b1[0].replace(':', ''), 10) - parseInt(att.replace(':', ''), 10)) <= 1 && b1[1] && b2 && b2[0] === 'Dans la bande' && b2[1] === 'nom:false,heure:true' && b3 === 'Blue',
+        'l\'heure dans la bande repliée, à la place de son nom (l\'idée 30) : un onglet de Personnaliser, « Dans la bande » (son nom ou l\'heure, son nom sans réglage), l\'heure en chiffres de même largeur', { b0, b1, att, b2, b3 });
+      /* 4 (29) : un aperçu au survol dans Personnaliser : survoler la lune « Rouge » le montre sur lui (le nom, le rang et
+         la lueur de l'île la suivent, et Blue est dessiné en rouge), sans le garder ; le curseur parti, il redevient bleu */
+      await bd.evaluate(() => document.querySelector('#blueIle [data-onglet="couleur"]').click()); await bd.waitForTimeout(400);
+      const dessin = () => bd.evaluate(() => { const cv = document.querySelector('canvas.blue-bot'); const x = cv.getContext('2d'), d = x.getImageData(0, 0, cv.width, cv.height).data; let r = 0, b = 0; for (let i = 0; i < d.length; i += 16) { if (d[i + 3] < 200) continue; if (d[i] > d[i + 2] + 40) r++; else if (d[i + 2] > d[i] + 40) b++; } return { r, b }; });
+      const d0 = await dessin();
+      const rouge = await bd.evaluate(() => { const r = document.querySelector('#blueIle [data-planche="couleur"] [data-val="rouge"]').getBoundingClientRect(); return { x: r.left + r.width / 2, y: r.top + r.height / 2 }; });
+      await bd.mouse.move(rouge.x, rouge.y); await bd.waitForTimeout(500);
+      const s1 = await bd.evaluate(() => { const v = document.querySelector('#blueIle [data-v="reglages"]'); return [document.querySelector('#blueIle .blue-orbite-nom').textContent, document.querySelector('#blueIle .blue-orbite-rang').textContent, getComputedStyle(v).getPropertyValue('--blue-ambiance').trim(), v.classList.contains('en-survol'), window.blue.reglages().couleur]; });
+      const d1 = await dessin();
+      await bd.mouse.move(5, 880); await bd.waitForTimeout(500);
+      const s2 = await bd.evaluate(() => [document.querySelector('#blueIle .blue-orbite-nom').textContent, window.blue.reglages().couleur, document.querySelector('#blueIle [data-v="reglages"]').classList.contains('en-survol')]);
+      const d2 = await dessin();
+      chk(s1[0] === 'Rouge' && s1[1] === '3 / 9' && s1[2] === '240,69,58' && s1[3] && s1[4] === 'bleu' && d1.r > d0.r + 200 && d1.b < d0.b && s2[0] === 'Bleu' && s2[1] === 'bleu' && !s2[2] && d2.b > d1.b + 200,
+        'un aperçu au survol dans Personnaliser (l\'idée 29) : survoler une lune le montre sur lui (dessiné dans cette couleur, le nom, le rang et la lueur suivent) sans le garder ; le curseur parti, il redevient comme il était', { d0, s1, d1, s2, d2 });
+      /* 5 (32) : une recherche dans les réglages : la loupe ouvre un champ ; « heure » trouve « L'heure » sous « Au repos » et
+         sous « Dans la bande » ; le premier résultat ouvre son onglet, et sa lune s'entoure d'un halo 2 s, le focus sur
+         elle ; un mot sans réglage le dit ; Échap ferme le champ seul */
+      const loupe = await bd.evaluate(() => { const l = document.querySelector('#blueIle .blue-loupe'); if (l) l.click(); return l ? l.getAttribute('aria-label') : null; });
+      await bd.waitForTimeout(150); await bd.keyboard.type('heure'); await bd.waitForTimeout(150);
+      const r1 = await bd.evaluate(() => [...document.querySelectorAll('#blueIle .blue-regl-r')].map(b => b.querySelector('span').textContent + '/' + (b.querySelector('small') || {}).textContent));
+      await bd.keyboard.press('Enter'); await bd.waitForTimeout(250);
+      const r2 = await bd.evaluate(() => { const t = document.querySelector('#blueIle .blue-trouve'), q = document.querySelector('#blueIle .blue-regl-q'); return { onglet: (document.querySelector('#blueIle [role="tab"][aria-selected="true"]') || { dataset: {} }).dataset.onglet, trouve: t ? t.dataset.regle + ':' + t.dataset.val : null, focus: !!t && document.activeElement === t, ferme: !!q && q.hidden }; });
+      await bd.waitForTimeout(2100);
+      const r3 = await bd.evaluate(() => document.querySelectorAll('#blueIle .blue-trouve').length);
+      await bd.evaluate(() => { const l = document.querySelector('#blueIle .blue-loupe'); if (l) l.click(); }); await bd.waitForTimeout(100); await bd.keyboard.type('zzz'); await bd.waitForTimeout(100);
+      const r4 = await bd.evaluate(() => (document.querySelector('#blueIle .blue-regl-res') || {}).textContent);
+      await bd.keyboard.press('Escape'); await bd.waitForTimeout(200);
+      const r5 = await bd.evaluate(() => [!!document.querySelector('#blueIle .blue-regl-q') && document.querySelector('#blueIle .blue-regl-q').hidden, window.blue.ile.mode, window.blue.ile.view]);
+      chk(loupe === 'Chercher un réglage' && r1.join('|') === 'L\'heure/Au repos|L\'heure/Dans la bande' && r2.onglet === 'repos' && r2.trouve === 'repos:heure' && r2.focus && r2.ferme && r3 === 0 && r4 === 'Aucun réglage ne contient « zzz ».' && r5[0] && r5[1] === 'expanded' && r5[2] === 'reglages',
+        'une recherche dans les réglages (l\'idée 32, comme Coucou) : la loupe ouvre un champ, « heure » trouve « L\'heure » sous ses deux onglets ; le résultat ouvre son onglet et sa lune s\'entoure d\'un halo 2 s, le focus sur elle ; sans réglage, il le dit ; Échap ferme le champ seul', { loupe, r1, r2, r3, r4, r5 });
+      await bd.close();
+      /* 6 (28) : « Quoi de neuf » après une mise à jour : une version déjà vue avant, il s'ouvre 3 s après le chargement,
+         sans en-tête, la version et ses lignes ; « Compris » le referme ; rechargé, il ne revient pas ; « quoi de neuf ? »
+         le redit dans la discussion, sur le poste ; la toute première fois sur un poste, il ne se montre pas */
+      const nv = await neuve('demo/?nouveautes');
+      const t0 = Date.now();
+      await nv.waitForFunction(() => window.blue.ile.view === 'nouveau' && window.blue.ile.mode === 'expanded', null, { polling: 100, timeout: 9000 }).catch(() => {});
+      const dt = Date.now() - t0; await poser(nv);
+      const v1 = await nv.evaluate(() => { const i = document.getElementById('blueIle'); return { classe: i.classList.contains('en-nouveau'), version: (document.querySelector('#blueIle .blue-nouv-v') || {}).textContent, lignes: document.querySelectorAll('#blueIle .blue-nouv-l li').length, focus: document.activeElement && document.activeElement.closest ? !!document.activeElement.closest('#blueIle') : false, tete: getComputedStyle(document.querySelector('#blueIle .blue-head')).visibility, h: Math.round(window.blue.ile.h.target), vu: localStorage.getItem('atelier.blue.version') }; });
+      await nv.evaluate(() => { const b = document.querySelector('#blueIle .blue-nouv-ok'); if (b) b.click(); }); await nv.waitForTimeout(300);
+      const v2 = await nv.evaluate(() => window.blue.ile.mode);
+      await nv.reload({ waitUntil: 'load' }); await nv.waitForFunction(() => window.blue); await nv.waitForTimeout(4500);
+      const v3 = await nv.evaluate(() => window.blue.ile.view);
+      await ouvrirM(nv); await envoyer(nv, 'Quoi de neuf ?'); await nv.waitForFunction(() => /Quoi de neuf dans la version 2/.test(document.querySelector('#blueIle .blue-log').textContent), null, { polling: 50, timeout: 5000 }).catch(() => {});
+      const v4 = await nv.evaluate(() => { const r = [...document.querySelectorAll('#blueIle .blue-rep')].pop(); return r ? [r.querySelectorAll('.blue-l, li').length, r.dataset.prov || ''] : null; });
+      await nv.close();
+      const pr = await neuve('demo/?nouveautes', async p => { await p.addInitScript(() => { try { if (!sessionStorage.getItem('fait')) { sessionStorage.setItem('fait', '1'); Object.keys(localStorage).filter(k => k.indexOf('atelier.blue.') === 0).forEach(k => localStorage.removeItem(k)); } } catch (e) { } }); });
+      await pr.evaluate(() => localStorage.removeItem('atelier.blue.version'));
+      await pr.close();
+      chk(dt >= 2800 && dt < 9000 && v1.classe && v1.version === 'Version 2' && v1.lignes === 4 && !v1.focus && v1.tete === 'hidden' && v1.h >= 150 && v1.h <= 300 && v1.vu === '2' && v2 !== 'expanded' && v3 !== 'nouveau' && v4 && v4[0] >= 4 && v4[1] === 'local',
+        '« Quoi de neuf » après une mise à jour (l\'idée 28) : une autre version que celle déjà vue s\'ouvre 3 s après le chargement, sans prendre le focus, sa version et ses lignes ; « Compris » le referme ; il ne revient pas ; « quoi de neuf ? » le redit, sur le poste', { dt, v1, v2, v3, v4 });
+      /* la toute première fois sur un poste (aucune trace de Blue), rien ne se montre : la version est seulement notée */
+      const ctxP = await browser.newContext({ viewport: { width: 1440, height: 900 } }), pp = await ctxP.newPage(); pp.setDefaultTimeout(8000);
+      await pp.addInitScript(() => { try { sessionStorage.setItem('atelier.blue.coucou', '1'); } catch (e) { } });
+      await pp.goto(BASE + 'demo/', { waitUntil: 'load' }); await pp.evaluate(() => localStorage.clear());
+      await pp.goto(BASE + 'demo/?nouveautes&premier', { waitUntil: 'load' });
+      await pp.waitForFunction(() => window.blue); await pp.waitForTimeout(4200);
+      const pv = await pp.evaluate(() => [window.blue.ile.view, localStorage.getItem('atelier.blue.version')]);
+      await ctxP.close();
+      chk(pv[0] !== 'nouveau' && pv[1] === '2',
+        '« Quoi de neuf », la toute première fois sur un poste (aucune trace de Blue) : rien ne se montre, la version est seulement notée', pv);
+      /* 7 (24) : devant un plein écran il se cache et se tait ; un signal attend ; il revient, et rouvre la vue où il était */
+      const pe = await neuve('demo/'); await ouvrirM(pe); await poser(pe);
+      const p0 = await pe.evaluate(() => typeof window.blue.pleinEcran);
+      await pe.evaluate(() => window.blue.pleinEcran && window.blue.pleinEcran(true)); await pe.waitForTimeout(500);
+      await pe.evaluate(() => window.blue.signaler({ texte: 'Un rappel pendant le film.' })); await pe.waitForTimeout(1500);
+      const p1 = await pe.evaluate(() => ({ mode: window.blue.ile.mode, h: Math.round(window.blue.ile.h.target), dit: /pendant le film/.test(document.querySelector('#blueIle .blue-log').textContent), plein: window.blue.pleinEcran ? window.blue.pleinEcran() : null }));
+      await pe.evaluate(() => window.blue.pleinEcran && window.blue.pleinEcran(false));
+      await pe.waitForFunction(() => /pendant le film/.test(document.querySelector('#blueIle .blue-log').textContent), null, { polling: 100, timeout: 6000 }).catch(() => {});
+      const p2 = await pe.evaluate(() => ({ mode: window.blue.ile.mode, vue: window.blue.ile.view, dit: /pendant le film/.test(document.querySelector('#blueIle .blue-log').textContent) }));
+      await pe.close();
+      chk(p0 === 'function' && p1.mode === 'hidden' && p1.h === 0 && !p1.dit && p1.plein === true && p2.mode === 'expanded' && p2.vue === 'prompt' && p2.dit,
+        'devant un plein écran (l\'idée 24) : il se cache et se tait, un signal attend ; puis il revient, rouvre la vue où il était, et dit ce qui attendait', { p0, p1, p2 });
+      /* 8 (31) : sous une fenêtre, il ne sort pas de lui-même : la petite île au repos disparaît, une chose qui dure ne fait
+         plus sortir la bande, le curseur doit se tenir 0,7 s au bord (0,2 s sinon) ; découvert, la bande ressort */
+      const cv = await neuve('demo/');
+      await cv.evaluate(() => window.blue.regler({ repos: 'heure' })); await cv.waitForTimeout(300); await poser(cv);
+      const q0 = await cv.evaluate(() => [Math.round(window.blue.ile.h.target), typeof window.blue.couvert]);
+      await cv.evaluate(() => window.blue.couvert && window.blue.couvert(true)); await cv.waitForTimeout(200); await poser(cv);
+      const q1 = await cv.evaluate(() => Math.round(window.blue.ile.h.target));
+      await cv.evaluate(() => { window.__d = window.blue.enDirect({ id: 'essai', texte: 'Copie' }); }); await cv.waitForTimeout(400);
+      const q2 = await cv.evaluate(() => window.blue.ile.mode);
+      const zone = await cv.evaluate(() => { const w = document.querySelector('.blue-wake'), r = w ? w.getBoundingClientRect() : { left: 600, width: 240, top: 0 }; return { x: r.left + r.width / 2, y: r.top + 2 }; });
+      await cv.mouse.move(zone.x, zone.y); await cv.waitForTimeout(400);
+      const q3 = await cv.evaluate(() => window.blue.ile.mode);
+      await cv.waitForTimeout(600);
+      const q4 = await cv.evaluate(() => window.blue.ile.mode);
+      await cv.mouse.move(5, 880); await cv.waitForTimeout(200);
+      await cv.evaluate(() => window.blue.couvert && window.blue.couvert(false)); await cv.waitForTimeout(400);
+      const q5 = await cv.evaluate(() => window.blue.ile.mode);
+      await cv.close();
+      chk(q0[0] === 24 && q0[1] === 'function' && q1 === 0 && q2 === 'hidden' && q3 === 'hidden' && q4 !== 'hidden' && q5 === 'compact',
+        'sous une fenêtre (l\'idée 31, le mode « Smart ») : la petite île au repos disparaît, ce qui dure ne fait plus sortir la bande de lui-même, le curseur doit se tenir 0,7 s au bord ; découvert, la bande ressort pour ce qui dure', { q0, q1, q2, q3, q4, q5 });
+    }
     console.log('═══ LE CHAT ET LES DISCUSSIONS, LA SUITE (30/11/2026)');
     {
       /* le propriétaire, après les idées 11 à 18 illustrées (« Idées pour le chat de Blue ») : « apply all fixing ». Un
@@ -1267,7 +1429,7 @@ const chk = (c, lb, d) => { if (c) { ok++; console.log('  ✔ ' + lb); } else { 
           'un signal qui arrive pendant l\'aperçu s\'annonce en alerte, à sa taille, au lieu d\'ouvrir toute la discussion', { ap0, al0 });
         await su.evaluate(() => { if (window.__c) window.__c.finir(); }); await su.keyboard.press('Escape'); await su.waitForTimeout(400);
         await su.evaluate(() => window.blue.nouvelle());
-        /* 11 : vide, la discussion n'a que son salut et son champ ; elle grandit avec le fil, jusqu'à 390 au plus */
+        /* 11 : vide, la discussion n'a que son salut et son champ ; elle grandit avec le fil, jusqu'à 300 au plus (comme Mochi) */
         await ouvrirS(su); await su.waitForTimeout(400);
         const h0 = await su.evaluate(() => Math.round(window.blue.ile.h.target));
         await direS(su, 'quelle heure est-il ?'); await su.waitForTimeout(300);
@@ -1278,8 +1440,8 @@ const chk = (c, lb, d) => { if (c) { ok++; console.log('  ✔ ' + lb); } else { 
         const hMenu = await su.evaluate(() => Math.round(window.blue.ile.h.target)); await su.keyboard.press('Escape'); await su.waitForTimeout(250);
         await direS(su, 'que sais-tu faire ?'); await su.waitForTimeout(300);
         const h2 = await su.evaluate(() => Math.round(window.blue.ile.h.target));
-        chk(h0 >= 150 && h0 <= 180 && h1 > h0 + 40 && h1 < 340 && bas1 && hMenu === 340 && h2 === 340,
-          'la discussion à la hauteur de son contenu : vide, son salut et son champ (164 px depuis le 01/12/2026, 226 avant) ; elle grandit avec le fil jusqu\'à 340 (390 avant : « trop long »), jamais plus ; le menu du titre ouvert lui donne toute sa hauteur ; tout tient, « Revenir en bas » ne reste pas', { h0, h1, bas1, hMenu, h2 });
+        chk(h0 >= 150 && h0 <= 180 && h1 > h0 + 40 && h1 <= 300 && bas1 && hMenu === 300 && h2 === 300,
+          'la discussion à la hauteur de son contenu : vide, son salut et son champ (164 px depuis le 01/12/2026, 226 avant) ; elle grandit avec le fil jusqu\'à 300 comme Mochi (340 le 01/12/2026, 390 avant : « trop long »), jamais plus ; le menu du titre ouvert lui donne toute sa hauteur ; tout tient, « Revenir en bas » ne reste pas', { h0, h1, bas1, hMenu, h2 });
         /* 17 : la flèche du haut rappelle la dernière question, puis celle d'avant ; celle du bas revient, puis le champ vide */
         await su.focus('#blueQ'); const fl = [];
         for (const k of ['ArrowUp', 'ArrowUp', 'ArrowDown', 'ArrowDown']) { await su.keyboard.press(k); fl.push(await su.inputValue('#blueQ')); }
@@ -2778,8 +2940,8 @@ const chk = (c, lb, d) => { if (c) { ok++; console.log('  ✔ ' + lb); } else { 
       tailles.discussions = await taille('expanded', 'historique');
       await pr.evaluate(() => { window.blue.etats.pinned = false; window.blue.ile.view = 'prompt'; window.blue.fermer(); });
       tailles.entrouverte = await taille('compact');
-      chk(tailles.fermee === '176×0' && tailles.entrouverte === '240×32' && /^600×(1[5-9]\d|2[0-5]\d)$/.test(tailles.discussion) && /^600×1[5-7]\d$/.test(tailles.discussion) && tailles.reglages === '420×340' && tailles.accueil === '420×172' && tailles.note === '420×160' && tailles.discussions === '420×176',
-        'l\'île : fermée, elle n\'a plus de hauteur (une lèvre de 176 × 26 jusqu\'au 01/12/2026) ; entrouverte, 240 × 32 (328 × 46 avant) ; ouverte, les proportions de Valkyie, 600 de large pour parler, à la hauteur de son contenu jusqu\'à 340 (vide, son salut et son champ : 164 px depuis le 01/12/2026, le propriétaire trouvant le chat trop long ; jusqu\'à 390 avant, 640 × 480 jusqu\'au 18/11/2026) ; ses autres vues font 420 de large, à la hauteur de leur contenu (Personnaliser 420 × 340 depuis le 01/12/2026, comme la discussion ; 420 × 390 avant, l\'accueil 420 × 172 (sans les pastilles de raccourcis depuis le 27/11/2026, 420 × 210 avec), une note 420 × 160, les discussions)', tailles);
+      chk(tailles.fermee === '176×0' && tailles.entrouverte === '240×32' && /^600×(1[5-9]\d|2[0-5]\d)$/.test(tailles.discussion) && /^600×1[5-7]\d$/.test(tailles.discussion) && tailles.reglages === '420×300' && tailles.accueil === '420×172' && tailles.note === '420×160' && tailles.discussions === '420×176',
+        'l\'île : fermée, elle n\'a plus de hauteur (une lèvre de 176 × 26 jusqu\'au 01/12/2026) ; entrouverte, 240 × 32 (328 × 46 avant) ; ouverte, les proportions de Valkyie, 600 de large pour parler, à la hauteur de son contenu jusqu\'à 300 comme Mochi (340 le 01/12/2026 ; vide, son salut et son champ : 164 px depuis le 01/12/2026, le propriétaire trouvant le chat trop long ; jusqu\'à 390 avant, 640 × 480 jusqu\'au 18/11/2026) ; ses autres vues font 420 de large, à la hauteur de leur contenu (Personnaliser 420 × 300 depuis le 02/12/2026 (340 le 01/12), comme la discussion ; 420 × 390 avant, l\'accueil 420 × 172 (sans les pastilles de raccourcis depuis le 27/11/2026, 420 × 210 avec), une note 420 × 160, les discussions)', tailles);
       await pr.close();
     }
 
@@ -3038,7 +3200,8 @@ const chk = (c, lb, d) => { if (c) { ok++; console.log('  ✔ ' + lb); } else { 
         chk(focus1.ok && JSON.stringify(focus1.options) === JSON.stringify([['Annuler', 'none', 'none', ''], ['Confirmer', 'none', 'none', '']]) && focus1.cote && focus1.plein === 'rgb(29, 91, 224)' && !focus1.refaire && chiffre && gauche && deux.etat === 'annule' && deux.lieu === 'Réserve',
           'la réponse d\'une carte comme dans Claude Desktop : « Annuler » puis « Confirmer » (plein), côte à côte en bas à droite, sans numéro ni touche dessinée ; posée, elle prend le focus sur « Confirmer » ; un chiffre ne répond plus ; ← passe à « Annuler », Entrée l\'annule, rien n\'est écrit ; pas de « Réessayer » sous une carte', { focus1, chiffre, gauche, deux });
         await direRf('Déplace PC-03 vers la réserve');
-        await rf.waitForSelector('#blueIle .blue-log > div:last-child .blue-carte [data-ok]');
+        /* (02/12/2026, l'idée 26) une carte qui vient d'apparaître ne prend ni clic ni Entrée 0,6 s : on attend qu'elle les prenne */
+        await rf.waitForSelector('#blueIle .blue-log > div:last-child .blue-carte:not(.garde) [data-ok]');
         const recharge = rf.waitForNavigation({ waitUntil: 'load', timeout: 15000 }).catch(() => {});
         await rf.focus('#blueIle .blue-log > div:last-child .blue-carte input'); await rf.keyboard.press('Enter'); await recharge; await rf.waitForTimeout(500);
         const entree = await rf.evaluate(() => { const l = JSON.parse(localStorage.getItem('atelier.materiel') || 'null'); return l ? l.find(x => x.id === 'PC-03').lieu : ''; });
@@ -3294,7 +3457,7 @@ const chk = (c, lb, d) => { if (c) { ok++; console.log('  ✔ ' + lb); } else { 
           return { defautHautDroite: I.right - N.right < 24 && N.top - I.top < 90, histoHautGauche: H.left - I.left < 24 && H.top - I.top < 90, ongletsBas: I.bottom - O.bottom < 30 && Math.abs(O.left + O.width / 2 - (I.left + I.width / 2)) < 4,
             sansChevauchement: !!(M && D) && D.bottom <= M.top + 1 && M.bottom <= O.top && O.bottom <= I.bottom }; })() };
     });
-    chk(menu.bouton && menu.vue === 'reglages' && menu.onglets.join() === 'compagnon,couleur,tete,petales,effet,annonce,repos,bande' && menu.icones && menu.choisi === 'compagnon' && menu.planches === 'compagnon' && menu.presses.join() === 'bleu,petales,jaune,aucun,carillon,rien,collee' && menu.compagnons === 'aqua,nova,flora,sol,frost,shadow,bloom,pixel|aqua' && menu.tons === 'bleu,jaune,rouge,vert,orange,violet,rose,glace,nuit|bleu,jaune,rouge,vert,rose,violet,ciel,noir' && !menu.retires.length
+    chk(menu.bouton && menu.vue === 'reglages' && menu.onglets.join() === 'compagnon,couleur,tete,petales,effet,annonce,repos,bande,bandeDit' && menu.icones && menu.choisi === 'compagnon' && menu.planches === 'compagnon' && menu.presses.join() === 'bleu,petales,jaune,aucun,carillon,rien,collee,nom' && menu.compagnons === 'aqua,nova,flora,sol,frost,shadow,bloom,pixel|aqua' && menu.tons === 'bleu,jaune,rouge,vert,orange,violet,rose,glace,nuit|bleu,jaune,rouge,vert,rose,violet,ciel,noir' && !menu.retires.length
       && menu.vignettes.length === 37 && menu.vignettes.every(n => n > 400) && menu.bord && menu.bord.choisie !== menu.bord.autre && menu.histo === 'true,true'
       && menu.orbite && menu.orbite.blueAuMilieu && menu.orbite.devantCentre && menu.orbite.devantSous && menu.orbite.plusGrand && menu.orbite.plusBas && menu.orbite.deuxCotes && menu.orbite.anneau && menu.orbite.nom === 'Aqua' && menu.orbite.attendu === 'Aqua'
       && menu.coins && menu.coins.defautHautDroite && menu.coins.histoHautGauche && menu.coins.ongletsBas && menu.coins.sansChevauchement,
@@ -3315,7 +3478,7 @@ const chk = (c, lb, d) => { if (c) { ok++; console.log('  ✔ ' + lb); } else { 
       out.presses = [...document.querySelectorAll('#blueIle .blue-tuile[data-regle][aria-pressed="true"]:not([data-regle="voix"])')].map(x => x.dataset.val).join();
       return out;
     }).catch(e => ({ erreur: String(e && e.message).slice(0, 160) }));
-    chk(menuGestes.petales === 'petales' && menuGestes.fleche === 'effet:effet' && menuGestes.retour === 'couleur' && menuGestes.rouge === 'rouge false,true' && menuGestes.noir === 'noir' && menuGestes.prec1 === 'rouge,jaune false,false' && menuGestes.prec2 === 'bleu,jaune true,false' && menuGestes.suiv === 'rouge,jaune false,false' && menuGestes.defaut === 'bleu,jaune false,true' && menuGestes.presses === 'bleu,petales,jaune,aucun,carillon,rien,collee',
+    chk(menuGestes.petales === 'petales' && menuGestes.fleche === 'effet:effet' && menuGestes.retour === 'couleur' && menuGestes.rouge === 'rouge false,true' && menuGestes.noir === 'noir' && menuGestes.prec1 === 'rouge,jaune false,false' && menuGestes.prec2 === 'bleu,jaune true,false' && menuGestes.suiv === 'rouge,jaune false,false' && menuGestes.defaut === 'bleu,jaune false,true' && menuGestes.presses === 'bleu,petales,jaune,aucun,carillon,rien,collee,nom',
       'les onglets changent de planche (au clic, aux flèches du clavier) ; « revenir » et « refaire » rejouent les choix faits dans le menu, un nouveau choix efface ce qui était à refaire', menuGestes);
     /* dessiné grand, d'un coup, dans une pose figée (ni clignement, ni rebond, ni souffle, ni nageoire qui bat) :
        chaque mesure ne diffère que par le choix (un clignement attrapé pendant une mesure faussait la forme des yeux) */
@@ -3457,7 +3620,7 @@ const chk = (c, lb, d) => { if (c) { ok++; console.log('  ✔ ' + lb); } else { 
     /* le choix reste sur le poste : après un rechargement, il est là, et le menu le montre */
     await perso.reload({ waitUntil: 'load' }); await perso.evaluate(() => { window.blue.etats.pinned = true; window.blue.ouvrir(); }); await perso.waitForTimeout(400);
     const garde = await perso.evaluate(() => ({ reg: window.blue.reglages ? window.blue.reglages() : null, presses: [...document.querySelectorAll('#blueIle [data-regle]:not([data-regle="voix"])[aria-pressed="true"]')].map(x => x.dataset.val) }));
-    chk(garde.reg && garde.reg.couleur === 'vert' && garde.reg.petales === 'noir' && garde.presses.join() === 'vert,petales,noir,aucun,carillon,rien,collee', 'le choix reste sur le poste : rechargé, Blue le garde et le menu le montre', garde);
+    chk(garde.reg && garde.reg.couleur === 'vert' && garde.reg.petales === 'noir' && garde.presses.join() === 'vert,petales,noir,aucun,carillon,rien,collee,nom', 'le choix reste sur le poste : rechargé, Blue le garde et le menu le montre', garde);
     /* « Par défaut » rend le Blue de l'image ; l'hôte peut fermer le menu, ou fixer une valeur */
     const hote = await perso.evaluate(() => {
       const b = document.querySelector('#blueIle [data-act="parDefaut"]'); if (b) b.click(); const defaut = window.blue.reglages ? window.blue.reglages() : null;

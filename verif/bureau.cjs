@@ -3791,7 +3791,7 @@ while True:
       r = await dire('Dis-moi ma journée chaque matin à ' + hJ + 'h45'); const rateI = await confirmer(), resteI = fs.readFileSync(path.join(donnees, 'blue.json'), 'utf8');
       reglage();
       const garde = Object.keys(BASE).every(k => JSON.stringify(apresRe[k]) === JSON.stringify(BASE[k]));
-      chk(lRe.length === 6 && lRe.every(l => l.g.length === 1 && l.g[0][0] === 'Changer') && lRe.some(l => /^• Vos discussions restent sur cet ordinateur : 30 jours/.test(l.t)) && lRe.some(l => /^• Ma journée, dite d'elle-même : seulement quand vous me la demandez/.test(l.t))
+      chk(lRe.length === 9 && lRe.every(l => l.g.length === 1 && l.g[0][0] === 'Changer') && lRe.some(l => /^• L'écran où je vis : l'écran principal/.test(l.t)) && lRe.some(l => /^• Me cacher devant un plein écran : oui/.test(l.t)) && lRe.some(l => /^• Vos discussions restent sur cet ordinateur : 30 jours/.test(l.t)) && lRe.some(l => /^• Ma journée, dite d'elle-même : seulement quand vous me la demandez/.test(l.t))
         && /Je change ce réglage \?/.test(carteJ) && new RegExp('chaque jour à ' + hJ + 'h30').test(carteJ) && /avant : seulement quand vous me la demandez/.test(carteJ) && carteMJ === 'Changé.' && /^C'est fait : ma journée, dite d'elle-même, chaque jour à /.test(faitJ) && apresJ.journee === hJ + ':30'
         && apresP.prevenir === 15 && /^C'est déjà réglé : vous prévenir avant un rendez-vous, 15 minutes avant\./.test(deja)
         && apresRe.reunions === 'agenda' && apresRe.journee === hJ + ':30' && apresRe.prevenir === 15 && garde
@@ -4050,6 +4050,90 @@ while True:
       await page.fill('#blueQ', ''); await attendre(500);
       chk(champ === 'Prépare la réunion du lundi' && li.tete === 'Sur cet ordinateur' && li.groupes[0] === 'Aujourd\'hui' && li.titres[0] === 'il est quelle heure ?' && ch.titres[0] === 'il est quelle heure ?' && ch.mark[0] === 'quelle heure',
         'sur le bureau, Blue redémarré : la discussion d\'avant est dans « Discussions » (sur cet ordinateur, sous « Aujourd\'hui »), elle se cherche, et le brouillon revient dans le champ', { champ, li, ch });
+    }
+    console.log('═══ L\'ÉCRAN OÙ IL VIT, LE PLEIN ÉCRAN, LA FENÊTRE DESSOUS, QUOI DE NEUF (02/12/2026)');
+    {
+      /* le propriétaire, le 02/12/2026 : « fais les idées 24 à 32 ». Sur le bureau : choisir l'écran où il vit (25 : le
+         principal, celui de la souris, un écran nommé, la fenêtre ne bougeant que l'île fermée) ; devant un plein écran il se
+         cache (24) ; sous la barre d'une application il ne sort pas de lui-même (31), la fenêtre au premier plan lue par le
+         processus d'aide (sa place seulement) ; « Quoi de neuf » a ses lignes pour cette version (28) */
+      let E = null; try { E = require(path.join(__dirname, '..', 'bureau', 'ecrans.cjs')); } catch (e) { }
+      if (!E) chk(false, 'le module des écrans (bureau/ecrans.cjs) se charge');
+      else {
+        const D = [{ id: 7, label: 'DELL U2723QE', bounds: { x: 1280, y: 0, width: 1920, height: 1080 } }, { id: 3, label: '', bounds: { x: 0, y: 0, width: 1280, height: 800 } }, { id: 9, label: 'Projecteur', bounds: { x: -1024, y: 100, width: 1024, height: 768 } }];
+        const l = E.ecransDe(D, 3), nom = e => e ? e.nom + (e.absent ? '!' : '') : null;
+        const ordre = l.map(e => e.rang + ':' + e.nom + (e.principal ? '*' : '')).join('|');
+        const choix = [E.choisirEcran(l, undefined), E.choisirEcran(l, 'principal'), E.choisirEcran(l, 'curseur', { x: 1500, y: 300 }), E.choisirEcran(l, 'curseur', { x: 3300, y: 300 }), E.choisirEcran(l, 'curseur', null), E.choisirEcran(l, 'dell'), E.choisirEcran(l, 'Projecteur'), E.choisirEcran(l, '3'), E.choisirEcran(l, 'écran 2'), E.choisirEcran(l, 'Samsung'), E.choisirEcran(l, '8')].map(nom).join('|');
+        const z = E.zoneBande({ x: 280, y: 0, width: 720, height: 490 });
+        const v = [E.veilleDe({ x: 0, y: 0, w: 1280, h: 800, plein: true }, z, {}), E.veilleDe({ x: 0, y: 0, w: 1280, h: 760 }, z, {}), E.veilleDe({ x: 0, y: 0, w: 1280, h: 760 }, z, { sousFenetre: false }), E.veilleDe({ x: 0, y: 0, w: 1280, h: 800, plein: true }, z, { pleinEcran: false }), E.veilleDe({ x: 0, y: 0, w: 1280, h: 760 }, z, {}, true), E.veilleDe({ x: 0, y: 300, w: 600, h: 300 }, z, {}), E.veilleDe({ x: 0, y: 0, w: 200, h: 760 }, z, {}), E.veilleDe({ soi: true }, z, {}), E.veilleDe(null, z, {})].map(x => (x.plein ? 'P' : '-') + (x.couvert ? 'C' : '-')).join(' ');
+        chk(ordre === '1:Projecteur|2:Écran 2*|3:DELL U2723QE' && choix === 'Écran 2|Écran 2|DELL U2723QE|DELL U2723QE|Écran 2|DELL U2723QE|Projecteur|DELL U2723QE|Écran 2|Écran 2!|Écran 2!'
+          && z.x === 500 && z.width === 280 && z.height === 40 && v === 'P- -C -- -C -- -- -- -- --' && E.reglageEcran('') === 'principal' && E.reglageEcran('la souris') === 'curseur' && E.reglageEcran('DELL') === 'DELL',
+          'l\'écran où il vit (l\'idée 25), seul dans Node : les écrans rangés de gauche à droite et nommés ; le principal sans réglage, celui de la souris (le plus proche hors de tout écran), un écran nommé par une partie de son nom ou son rang ; un écran absent laisse le principal et le dit ; la fenêtre au premier plan cache Blue en plein écran, ou le couvre quand elle passe sous la bande (un plein écran aussi, quand il ne s\'y cache plus), sauf réglage contraire ou posé ailleurs', { ordre, choix, z, v });
+      }
+      /* « Quoi de neuf » : cette version a ses lignes (une version sans lignes ne dirait rien), sans tiret long */
+      const ver = await app.evaluate(({ app }) => app.getVersion());
+      const nv = await page.evaluate(() => window.blueBureau && window.blueBureau.nouveautes ? window.blueBureau.nouveautes() : null);
+      const lignesV = nv && nv[ver];
+      chk(Array.isArray(lignesV) && lignesV.length >= 3 && lignesV.every(x => typeof x === 'string' && x.length <= 160 && !/—/.test(x)),
+        '« Quoi de neuf » (l\'idée 28) : la version ' + ver + ' a ses lignes, courtes et sans tiret long, que Blue dit une fois après la mise à jour', { ver, lignesV });
+      /* devant un plein écran, sous une fenêtre : la lecture simulée de la fenêtre au premier plan */
+      await page.evaluate(() => { window.blue.etats.pinned = false; window.blue.fermer(); }); await attendre(500);
+      const veille = () => page.evaluate(() => window.blueBureau && window.blueBureau.veille ? window.blueBureau.veille() : null);
+      const simuler = async (f, ms) => { await app.evaluate((x, f) => { global.blueEtat.veilleEssai = true; global.blueEtat.veilleSimulee = f; }, f); await attendre(ms || 1600); return veille(); };
+      const W = await app.evaluate(({ screen }) => screen.getPrimaryDisplay().bounds);
+      const vPlein = await simuler({ x: 0, y: 0, w: W.width, h: W.height, plein: true });
+      const modePlein = await page.evaluate(() => [window.blue.ile.mode, Math.round(window.blue.ile.h.target)]);
+      const vBarre = await simuler({ x: 0, y: 0, w: W.width, h: W.height - 40, plein: false });
+      await page.evaluate(async () => { await window.bureau.reglages.changer('sousFenetre', false); }).catch(() => {}); await attendre(2600);
+      const vSans = await veille();
+      await page.evaluate(async () => { await window.bureau.reglages.changer('sousFenetre', true); }).catch(() => {}); await attendre(2600);
+      const vAvec = await veille();
+      const vLoin = await simuler({ x: 40, y: 400, w: 500, h: 300, plein: false });
+      const vSoi = await simuler({ soi: true });
+      const vRien = await simuler(null);
+      chk(vPlein && vPlein.plein && !vPlein.couvert && modePlein[0] === 'hidden' && modePlein[1] === 0 && vBarre.couvert && !vBarre.plein && !vSans.couvert && vAvec.couvert && !vLoin.couvert && !vLoin.plein && !vSoi.couvert && !vSoi.plein && !vRien.couvert && !vRien.plein,
+        'sur le bureau, la fenêtre au premier plan (lue chaque seconde) : en plein écran Blue se cache (l\'idée 24) ; sa barre sous la bande, il ne sort plus de lui-même (l\'idée 31 ; « sousFenetre » : false l\'en retire) ; plus bas, ou Blue lui-même, rien', { vPlein, modePlein, vBarre, vSans, vAvec, vLoin, vSoi, vRien });
+      /* sous Linux, pour de vrai : une fenêtre X11 au bord haut (le focus du clavier, sans gestionnaire de fenêtres), lue par le
+         processus d'aide ; puis une fenêtre de la taille de l'écran : un plein écran */
+      if (process.platform === 'linux') {
+        await app.evaluate(() => { delete global.blueEtat.veilleSimulee; global.blueEtat.veilleEssai = true; });
+        const fenetreX = async (geo) => {
+          const fx = require('child_process').spawn('python3', ['-c', FAUSSE_FENETRE].concat(geo.map(String), ['essai', 'Essai']), { stdio: ['pipe', 'pipe', 'pipe'] }), recus = []; let t = '';
+          fx.stdout.setEncoding('utf8'); fx.stdout.on('data', d => { t += d; let i; while ((i = t.indexOf('\n')) >= 0) { try { recus.push(JSON.parse(t.slice(0, i))); } catch (e) { } t = t.slice(i + 1); } }); fx.on('error', () => {});
+          for (let i = 0; i < 100 && !recus.some(x => x.pret); i++) await attendre(50);
+          return fx;
+        };
+        const f1 = await fenetreX([0, 0, W.width, 120]); await attendre(3500);
+        const x1 = await veille(), lu1 = await app.evaluate(() => global.blueEtat.veilleLue);
+        f1.kill(); await attendre(2500);
+        const x2 = await veille();
+        const f2 = await fenetreX([0, 0, W.width, W.height]); await attendre(3000);
+        const x3 = await veille(), mode3 = await page.evaluate(() => window.blue.ile.mode);
+        f2.kill(); await attendre(2500);
+        const x4 = await veille();
+        chk(x1 && x1.couvert && !x1.plein && lu1 && lu1.y === 0 && lu1.w === W.width && !x2.couvert && x3.plein && mode3 === 'hidden' && !x4.plein && !x4.couvert,
+          'sous Linux, pour de vrai : le processus d\'aide lit la fenêtre au premier plan (une fenêtre X11 au bord haut : Blue ne sort plus par-dessus ; de la taille de l\'écran : il se cache), et rien quand elle s\'en va', { x1, lu1, x2, x3, mode3, x4 });
+      }
+      await app.evaluate(() => { global.blueEtat.veilleEssai = false; delete global.blueEtat.veilleSimulee; }); await attendre(1500);
+      /* l'écran où il vit : deux écrans simulés ; « mes écrans » les dit ; « vis sur l'écran 2 » (une carte) y met la fenêtre ;
+         « suis ma souris d'un écran à l'autre » : la fenêtre suit le curseur, mais seulement l'île fermée */
+      await app.evaluate((x, w) => { global.blueEtat.ecrans = [{ id: 1, label: '', bounds: w, workArea: w, primary: true }, { id: 2, label: 'Moniteur Essai', bounds: { x: w.x + w.width, y: 0, width: 1600, height: 900 }, workArea: { x: w.x + w.width, y: 0, width: 1600, height: 900 } }]; }, W);
+      const bornes = () => app.evaluate(({ BrowserWindow }) => { const w = BrowserWindow.getAllWindows().find(x => /page\.html/.test(x.webContents.getURL())); return w.getBounds(); });
+      let r = await dire('mes écrans');
+      const liste = r;
+      r = await dire('vis sur l\'écran 2'); const carteE = r; r = await confirmer(); await attendre(800);
+      const b2 = await bornes();
+      await app.evaluate((e, x) => { global.blueEtat.curseurSimule = { x: x, y: 300 }; }, W.x + W.width + 100);
+      r = await dire('suis ma souris d\'un écran à l\'autre'); r = await confirmer();
+      await app.evaluate((e, x) => { global.blueEtat.curseurSimule = { x: x, y: 300 }; }, W.x + 20); await attendre(1200);
+      const bOuverte = await bornes();
+      await page.evaluate(() => { window.blue.etats.pinned = false; window.blue.fermer(); }); await attendre(1500);
+      const bFermee = await bornes();
+      await page.evaluate(async () => { await window.bureau.reglages.changer('ecran', 'principal'); }).catch(() => {});
+      await app.evaluate(() => { delete global.blueEtat.ecrans; delete global.blueEtat.curseurSimule; }); await attendre(1500);
+      const b0 = await bornes();
+      chk(/Écran 1 \(principal\)/.test(liste) && /Moniteur Essai/.test(liste) && liste.indexOf('Écran 1') < liste.indexOf('Moniteur Essai') && /Moniteur Essai/.test(carteE) && b2.x >= W.x + W.width && bOuverte.x >= W.x + W.width && bFermee.x < W.x + W.width && b0.x < W.x + W.width,
+        'l\'écran où il vit (l\'idée 25) : « mes écrans » les dit, de gauche à droite ; « vis sur l\'écran 2 », après sa carte, y met Blue ; « suis ma souris d\'un écran à l\'autre » : il suit le curseur, l\'île fermée seulement', { liste: liste.slice(0, 300), carteE: carteE.slice(0, 200), b2, bOuverte, bFermee, b0 });
     }
     console.log('erreurs :', errs);
     chk(!errs.length, 'aucune erreur de script', errs);

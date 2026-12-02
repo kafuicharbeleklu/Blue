@@ -718,6 +718,36 @@
     ],
     [
       "reglages",
+      "Mes écrans",
+      "outil:reglages"
+    ],
+    [
+      "reglages",
+      "suis ma souris d'un ecran a l'autre",
+      "outil:reglages"
+    ],
+    [
+      "reglages",
+      "Reste sur l'écran principal",
+      "outil:reglages"
+    ],
+    [
+      "reglages",
+      "vis sur l'écran 2",
+      "outil:reglages"
+    ],
+    [
+      "reglages",
+      "ne te cache plus devant un plein ecran",
+      "outil:reglages"
+    ],
+    [
+      "reglages",
+      "Sors même au-dessus des fenêtres",
+      "outil:reglages"
+    ],
+    [
+      "reglages",
       "Quels sont tes réglages ?",
       "outil:reglages"
     ],

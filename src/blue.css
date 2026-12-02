@@ -41,6 +41,14 @@
   .blue-ile{position:fixed;top:0;left:calc(var(--blue-decalage) + (100vw - var(--blue-decalage)) / 2);transform:translateX(-50%);z-index:70;width:184px;height:0;overflow:visible;background:var(--blue-fond);color:var(--blue-texte-fort);font-family:var(--blue-police);font-size:var(--blue-t13);line-height:18px}
   .blue-clip{position:absolute;inset:0;overflow:hidden;overflow:clip;border-radius:inherit}
   .blue-ile.ouverte{box-shadow:var(--blue-ombre-ile)}
+  /* (l'idée 27) sa lueur dit ce qu'il attend : l'or d'un accord, le ciel d'une question, le violet de l'IA, le rouge d'un
+     échec ; l'alerte la porte aussi, derrière lui */
+  .blue-ile[data-nature="accord"]{--blue-lueur:rgba(255,211,47,.24)}
+  .blue-ile[data-nature="question"]{--blue-lueur:rgba(101,223,255,.24)}
+  .blue-ile[data-nature="ia"]{--blue-lueur:rgba(185,161,255,.28)}
+  .blue-ile[data-nature="echec"]{--blue-lueur:rgba(248,155,149,.22)}
+  .blue-ile.en-alerte .blue-clip::before{content:"";position:absolute;left:-48px;top:-38px;width:188px;height:180px;background:radial-gradient(closest-side,var(--blue-lueur),transparent);pointer-events:none}
+  .blue-ile.flottant.en-alerte .blue-clip::before{display:none}
   .blue-ile.en-discussion .blue-clip::before{content:"";position:absolute;left:-44px;top:-62px;width:180px;height:160px;background:radial-gradient(closest-side,var(--blue-lueur),transparent);pointer-events:none}
   .blue-bot{position:absolute;z-index:3;pointer-events:none;opacity:0}
   /* le fichier déposé, une petite page qui vole jusque dans sa bouche */
@@ -88,7 +96,7 @@
   .blue-ile.flottant .blue-salut-place,.blue-ile.flottant.en-discussion .blue-clip::before{display:none}
   .blue-ile.flottant.en-discussion .blue-head{padding-left:18px}
   .blue-ile.flottant.en-discussion.fil-vide .blue-nom{visibility:visible}
-  .blue-ile.flottant :is(.blue-card,.blue-rose,.blue-note,.blue-drop,.blue-bref){padding-left:18px}
+  .blue-ile.flottant :is(.blue-card,.blue-rose,.blue-note,.blue-drop,.blue-bref,.blue-nouveau){padding-left:18px}
   .blue-ile.flottant .blue-up{padding-left:24px}
   /* ce qui dure, posé ailleurs : un point de lumière sur la petite île */
   .blue-ile.flottant.vivant .blue-pose::after{content:"";position:absolute;right:4px;top:4px;width:9px;height:9px;border-radius:50%;background:var(--blue-ciel)}
@@ -105,6 +113,7 @@
   .blue-compact{position:absolute;inset:0;display:flex;align-items:center;gap:4px;padding:0 4px 0 0;opacity:0;transition:opacity var(--blue-d200)}
   .blue-compact-o{flex:1 1 auto;min-width:0;height:100%;display:flex;align-items:center;gap:8px;padding:0 14px 0 50px;border:0;background:none;color:var(--blue-texte);font-family:inherit;font-size:var(--blue-t12);font-weight:500;line-height:1;white-space:nowrap;overflow:hidden;cursor:pointer}
   /* la place de Blue dans la bande (son seul enfant <i>) ; pas le point ni les étapes de ce qui dure (ils se cachaient aussi, 30/11/2026) */
+  .blue-heure-b{font-variant-numeric:tabular-nums;letter-spacing:.02em}
   .blue-compact-o > i{display:none}
   .blue-compact-o span{overflow:hidden;text-overflow:ellipsis}
   .blue-compact-o:focus-visible{outline:2px solid var(--blue-ciel);outline-offset:-3px}
@@ -144,8 +153,10 @@
   .blue-ile .blue-titre-fil:focus-visible{outline:2px solid var(--blue-ciel);outline-offset:2px}
   .blue-titre-form{margin-left:-8px;width:min(340px,100%)}
   .blue-titre-form input{width:100%;height:30px;padding:0 8px;box-sizing:border-box;border:1px solid color-mix(in srgb,var(--blue-ciel) 55%,transparent);border-radius:8px;background:var(--blue-surface);color:var(--blue-texte-fort);font:600 15px var(--blue-police);outline:none}
-  .blue-menu-fil{position:absolute;top:56px;left:64px;z-index:40;display:flex;flex-direction:column;min-width:200px;max-width:300px;padding:6px;border-radius:8px;background:var(--blue-surface);box-shadow:0 14px 32px -10px rgba(0,0,0,.7),inset 0 0 0 1px var(--blue-filet)}
+  .blue-menu-fil{position:absolute;top:56px;left:64px;z-index:40;display:flex;flex-direction:column;min-width:200px;max-width:300px;max-height:calc(100% - 64px);overflow-y:auto;overscroll-behavior:contain;scrollbar-width:thin;padding:6px;border-radius:8px;background:var(--blue-surface);box-shadow:0 14px 32px -10px rgba(0,0,0,.7),inset 0 0 0 1px var(--blue-filet)}
   .blue-menu-fil[hidden],.blue-menu-fil [hidden]{display:none}
+  /* (02/12/2026) l'île à 300 de haut : le menu défile dans l'île plutôt que de passer sous son bord (« Supprimer » n'y était plus) */
+  .blue-menu-fil > *{flex-shrink:0}
   .blue-menu-fil > button{height:34px;padding:0 12px;border:0;border-radius:8px;background:transparent;color:var(--blue-texte-fort);font:500 var(--blue-t13)/1 var(--blue-police);text-align:left;cursor:pointer}
   .blue-menu-fil > button:hover,.blue-menu-fil > button:focus-visible{background:var(--blue-survol);outline:none}
   .blue-menu-fil > .blue-rouge{color:var(--blue-rouge-doux)}
@@ -389,6 +400,15 @@
   .blue-sous:empty{display:none}
   /* les gestes dans la discussion : un choix en boutons, la carte à cocher */
   .blue-choix{display:flex;flex-wrap:wrap;gap:6px}
+  /* (l'idée 27) une question à choix : ses boutons, d'un filet de ciel */
+  .blue-choix .blue-go:not(:disabled):not(.pris){box-shadow:inset 0 0 0 1px rgba(101,223,255,.38);background:rgba(101,223,255,.05)}
+  /* une carte qui attend « Confirmer » : une lueur d'or dans son coin ; faite, de menthe ; ratée, de rouge doux ; et
+     (l'idée 26) pendant ses 0,6 premières secondes, « Confirmer » s'allume */
+  .blue-carte:has(> .blue-options){background:radial-gradient(90% 120% at 0% 0%,rgba(255,211,47,.09),transparent 62%),var(--blue-surface)}
+  .blue-carte:has(> .blue-carte-m[data-etat="fait"]){background:radial-gradient(90% 120% at 0% 0%,rgba(110,231,183,.07),transparent 62%),var(--blue-surface)}
+  .blue-carte:has(> .blue-carte-m[data-etat="rate"]){background:radial-gradient(90% 120% at 0% 0%,rgba(248,155,149,.08),transparent 62%),var(--blue-surface)}
+  .blue-carte.garde .blue-opt.blue-pri{opacity:.45;cursor:default}
+  .blue-carte .blue-opt.blue-pri{transition:opacity .4s ease-out,background var(--blue-d100)}
   .blue-choix .blue-go{max-width:100%;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
   .blue-choix .blue-go:disabled{cursor:default;opacity:var(--blue-desactive)}
   .blue-choix .blue-go.pris{opacity:1;background:var(--blue-accent);color:var(--blue-sur-accent)}
@@ -446,7 +466,7 @@
   .blue-carte-a span{flex:1 1 auto;min-width:0}
   .blue-carte-a .blue-btn{flex:none;height:28px}
   /* l'échec d'une écriture, dans le prolongement de sa carte : la raison, et « Réessayer » qui reprend la même carte */
-  .blue-rep.blue-suite-carte{position:relative;margin-top:-4px;padding:10px 12px;gap:8px;border:1px solid rgba(248,155,149,.3);border-radius:var(--blue-rayon-carte);background:var(--blue-surface)}
+  .blue-rep.blue-suite-carte{position:relative;margin-top:-4px;padding:10px 12px;gap:8px;border:1px solid rgba(248,155,149,.3);border-radius:var(--blue-rayon-carte);background:radial-gradient(90% 140% at 0% 0%,rgba(248,155,149,.08),transparent 62%),var(--blue-surface)}
   .blue-rep.blue-suite-carte .blue-txt{font-size:var(--blue-t13);line-height:20px}
   .blue-rep.blue-suite-carte > .blue-go[data-reessayer]{align-self:flex-end}
   .blue-rep.blue-suite-carte .blue-actions{display:none}
@@ -516,12 +536,12 @@
   /* Personnaliser, « l'orbite » (14/11/2026) : l'île sombre prend la lueur de sa couleur ; ses choix tournent sur un
      anneau autour de lui (leur place est posée par orbite() : left, top, taille, z-index, opacité) */
   .blue-v[data-v="reglages"]{--blue-ambiance:35,139,255;background:radial-gradient(62% 46% at 50% 26%,rgba(var(--blue-ambiance),.26),transparent 72%)}
-  .blue-anneau{position:absolute;left:52px;top:98px;width:316px;height:76px;border:1px solid rgba(var(--blue-ambiance),.42);border-radius:50%;pointer-events:none;transition:border-color var(--blue-d400)}
-  .blue-orbite-nom{position:absolute;left:0;right:0;top:207px;z-index:12;font-size:var(--blue-t13);font-weight:600;line-height:18px;text-align:center;color:var(--blue-texte-fort);pointer-events:none}
+  .blue-anneau{position:absolute;left:52px;top:78px;width:316px;height:64px;border:1px solid rgba(var(--blue-ambiance),.42);border-radius:50%;pointer-events:none;transition:border-color var(--blue-d400)}
+  .blue-orbite-nom{position:absolute;left:0;right:0;top:171px;z-index:12;font-size:var(--blue-t13);font-weight:600;line-height:18px;text-align:center;color:var(--blue-texte-fort);pointer-events:none}
   .blue-histo{position:absolute;left:12px;top:6px;z-index:14;display:flex;gap:2px}
   /* le rang du choix (« 3 / 8 ») sous son nom, et une flèche de chaque côté (la maquette validée, rattrapée le 01/12/2026) */
-  .blue-orbite-rang{position:absolute;left:0;right:0;top:226px;z-index:12;font:500 11px/14px var(--blue-police-mono);text-align:center;color:var(--blue-texte-discret);pointer-events:none}
-  .blue-orbite-f{position:absolute;left:128px;top:211px;z-index:13;display:grid;place-items:center;width:24px;height:24px;padding:0;border:0;border-radius:7px;background:none;color:var(--blue-texte);cursor:pointer}
+  .blue-orbite-rang{position:absolute;left:0;right:0;top:189px;z-index:12;font:500 11px/14px var(--blue-police-mono);text-align:center;color:var(--blue-texte-discret);pointer-events:none}
+  .blue-orbite-f{position:absolute;left:128px;top:175px;z-index:13;display:grid;place-items:center;width:24px;height:24px;padding:0;border:0;border-radius:7px;background:none;color:var(--blue-texte);cursor:pointer}
   .blue-orbite-f.blue-orbite-fs{left:auto;right:128px}
   .blue-orbite-f svg{width:16px;height:16px}
   .blue-orbite-f:hover{background:var(--blue-survol);color:var(--blue-texte-fort)}
@@ -545,9 +565,30 @@
   .blue-tuile canvas{width:100%;height:100%}
   .blue-tuile > span{display:none}
   .blue-mot svg{width:46%;height:46%}
-  .blue-regl-m{position:absolute;left:0;right:0;top:274px;font-size:var(--blue-t12);text-align:center;color:var(--blue-texte)}
+  .blue-regl-m{position:absolute;left:0;right:0;bottom:52px;z-index:13;font-size:var(--blue-t12);text-align:center;color:var(--blue-texte)}
   .blue-regl-m:empty{display:none}
-  .blue-regl-p{position:absolute;right:12px;top:6px;z-index:14}
+  .blue-regl-p{position:absolute;right:12px;top:6px;z-index:14;display:flex;align-items:center;gap:2px}
+  /* la recherche dans les réglages (idée 32) : la loupe, un champ par-dessus le haut, ses résultats en dessous */
+  .blue-regl-p .blue-loupe{width:28px;height:28px;border-radius:10px}
+  .blue-regl-p .blue-loupe svg{width:16px;height:16px}
+  .blue-regl-q{position:absolute;left:12px;right:12px;top:4px;z-index:20;display:flex;align-items:center;gap:6px;height:34px;padding:0 3px 0 10px;border-radius:10px;background:var(--blue-surface);box-shadow:inset 0 0 0 1px var(--blue-filet)}
+  .blue-regl-q[hidden]{display:none}
+  .blue-regl-q > span{display:grid;color:var(--blue-texte-discret)}
+  .blue-regl-q > span svg{width:15px;height:15px}
+  .blue-regl-q input{flex:1;min-width:0;height:30px;padding:0;border:0;background:transparent;color:var(--blue-texte-fort);font:inherit;font-size:var(--blue-t13);outline:none}
+  .blue-regl-q input::-webkit-search-cancel-button{display:none}
+  .blue-regl-q .blue-x{width:28px;height:28px}
+  .blue-regl-res{position:absolute;left:0;right:0;top:38px;display:flex;flex-direction:column;padding:4px;border-radius:10px;background:var(--blue-surface);box-shadow:inset 0 0 0 1px var(--blue-filet),0 12px 28px rgba(0,0,0,.45)}
+  .blue-regl-res:empty{display:none}
+  .blue-regl-r{display:flex;align-items:baseline;gap:8px;min-height:30px;padding:0 10px;border:0;border-radius:7px;background:none;color:var(--blue-texte-fort);font:inherit;font-size:var(--blue-t13);text-align:left;cursor:pointer}
+  .blue-regl-r small{color:var(--blue-texte-discret);font-size:var(--blue-t12)}
+  .blue-regl-r:hover,.blue-regl-r:focus-visible{background:var(--blue-survol);outline:none}
+  .blue-regl-aucun{margin:0;padding:6px 10px;color:var(--blue-texte);font-size:var(--blue-t12)}
+  /* le résultat choisi : sa lune, son onglet ou l'icône des sons s'entoure d'un halo 2 s */
+  .blue-ile .blue-trouve{animation:blueTrouve 2s var(--blue-courbe-accent) both}
+  @keyframes blueTrouve{0%,70%{box-shadow:0 0 0 3px rgba(var(--blue-ambiance,101,223,255),.9),0 0 22px 6px rgba(var(--blue-ambiance,101,223,255),.55)}100%{box-shadow:0 0 0 0 transparent}}
+  /* l'aperçu au survol (idée 29) : le nom sous l'anneau prend la couleur de ce qu'on survole */
+  .blue-v.en-survol .blue-orbite-nom{color:rgb(var(--blue-ambiance))}
   .blue-regl-p .blue-neuf{margin:0;height:28px;padding:0 10px;border-radius:10px;background:transparent;color:var(--blue-texte);font-weight:500}
   .blue-regl-p .blue-neuf:hover{background:var(--blue-survol);color:var(--blue-texte-fort)}
   .blue-ile :is(.blue-onglet,.blue-tuile,.blue-histo button,.blue-regl-p .blue-neuf):focus-visible{outline:2px solid var(--blue-ciel);outline-offset:2px}
@@ -720,6 +761,19 @@
   .blue-pastille:focus-visible{outline:2px solid var(--blue-ciel);outline-offset:2px}
   /* l'aperçu (un appui long sur la bande) et l'alerte (un signal, l'île repliée) : sans en-tête, Blue à gauche */
   .blue-ile.en-bref .blue-head{visibility:hidden}
+  /* « Quoi de neuf » (l'idée 28) : sans en-tête, Blue à gauche, la version en ciel, ses nouveautés, « Compris » */
+  .blue-ile.en-nouveau .blue-head{visibility:hidden}
+  .blue-ile.en-nouveau .blue-content{top:var(--blue-haut,0px)}
+  .blue-nouveau{position:absolute;left:0;right:0;top:0;display:flex;flex-direction:column;gap:2px;padding:16px 18px 14px 92px;box-sizing:border-box}
+  .blue-nouv-t{font-size:15px;line-height:20px;font-weight:600;color:var(--blue-texte-fort)}
+  .blue-nouv-v{font-size:var(--blue-t12);line-height:16px;color:var(--blue-ciel)}
+  .blue-nouv-l{margin:8px 0 0;padding:0;list-style:none;display:flex;flex-direction:column;gap:5px}
+  .blue-nouv-l li{position:relative;padding-left:14px;font-size:var(--blue-t13);line-height:18px;color:var(--blue-texte-reponse)}
+  .blue-nouv-l li::before{content:"";position:absolute;left:2px;top:7px;width:5px;height:5px;border-radius:50%;background:var(--blue-ciel)}
+  .blue-nouv-act{display:flex;justify-content:flex-end;margin-top:10px}
+  .blue-ile .blue-nouv-ok{margin:0;height:30px;padding:0 14px;border-radius:8px;background:var(--blue-action);color:#fff;font-size:var(--blue-t13);font-weight:600}
+  .blue-ile .blue-nouv-ok:hover{background:color-mix(in srgb,var(--blue-action) 86%,#fff)}
+  .blue-ile .blue-nouv-ok:focus-visible{outline:2px solid var(--blue-ciel);outline-offset:2px}
   .blue-ile.en-bref .blue-content{top:var(--blue-haut,0px)}
   .blue-bref{position:absolute;inset:0;display:flex;flex-direction:column;justify-content:center;gap:10px;padding:14px 18px 14px 92px;box-sizing:border-box}
   .blue-bref-t{display:flex;flex-direction:column;gap:3px;min-width:0;padding:0;margin:0;border:0;background:none;color:inherit;font:inherit;text-align:left}
@@ -790,4 +844,4 @@
   .blue-ile.encoche .blue-menu-fil{top:calc(56px + var(--blue-haut,0px))}
   .blue-ile.encoche.en-discussion .blue-clip::before{top:calc(-62px + var(--blue-haut,0px))}
 }
-@media screen and (prefers-reduced-motion:reduce){.blue-ile,.blue-ile *,.blue-cible,.blue-aimant{transition:none!important;animation:none!important}.blue-ile .blue-encours-t{background:none;color:var(--blue-texte)}}
+@media screen and (prefers-reduced-motion:reduce){.blue-ile,.blue-ile *,.blue-cible,.blue-aimant{transition:none!important;animation:none!important}.blue-ile .blue-encours-t{background:none;color:var(--blue-texte)}.blue-ile .blue-trouve{box-shadow:0 0 0 3px rgba(var(--blue-ambiance,101,223,255),.9)!important}}
