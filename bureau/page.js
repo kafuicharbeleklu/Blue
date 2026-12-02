@@ -2748,6 +2748,10 @@
     if (ids.includes('impact')) l.push('- Impact' + champ('impact', 'Impact') + ' : ' + k.impact);
     if (ids.includes('urgence')) l.push('- Urgence' + champ('urgence', 'Urgence') + ' : ' + k.urgence);
     if (ids.includes('description')) l.push('- Description' + champ('description', 'Description') + ' :\n' + b.description);
+    /* l'essai du propriétaire (03/12/2026) : le champ obligatoire « Utilisateur » restait vide, et le portail demandait de
+       préciser la catégorie */
+    l.push((k.type === 'demande' && k.precisions ? '- La personne concernée (un champ « Utilisateur », « Demandeur » ou « Bénéficiaire ») : celle que nomment les précisions ci-dessus (« ' + k.precisions + ' ») ; tape son nom et choisis la suggestion.\n' : '')
+      + 'Remplis aussi un champ obligatoire que la page signale, si ces informations le permettent ; une catégorie que la page demande de préciser : choisis la sous-catégorie la plus proche de la demande. Ce que tu ne peux pas déduire, laisse-le et dis-le.');
     l.push(n(ouvrir ? '4' : '') + 'Ne clique pas le bouton qui enregistre, envoie ou soumet le ticket : la personne relit, puis l\'envoie elle-même. À la fin, dis ce qui est rempli, et ce qui n\'a pas pu l\'être.');
     return l.join('\n');
   }

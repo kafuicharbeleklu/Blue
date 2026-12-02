@@ -204,7 +204,8 @@ async function dansLaPage(quoi, a) {
     if (!net(t)) t = el.getAttribute('aria-label') || voisin(el, tous || champs());
     return net(t || el.placeholder || el.title || el.name || el.id).replace(/\s*[*:]+$/, '').slice(0, 80);
   };
-  const texteBouton = el => net(el.innerText || el.value || el.getAttribute('aria-label') || el.title).slice(0, 60);
+  /* sans les mots d'une police d'icônes (« change_history Créer un ticket », le 03/12/2026) */
+  const texteBouton = el => { let t = net(el.innerText || el.value || el.getAttribute('aria-label') || el.title); for (const i of el.querySelectorAll('mat-icon, [class*="material-icons" i], [class*="material-symbols" i], i[class*="icon" i]')) { const x = net(i.textContent); if (x && x.length <= 40) t = net(t.replace(x, ' ')); } return t.replace(/^(?:[a-z]+(?:_[a-z]+)+\s+)+/, '').trim().slice(0, 60); };
   /* ce qui se clique : les boutons et les liens, ce qu'un rôle ou un attribut dit cliquable, puis un texte court sous
      un curseur en forme de main ; d'un cadre cliquable et de ce qu'il contient, le plus petit */
   const boutons = () => {
@@ -347,6 +348,9 @@ async function pourAgent(quoi, a) {
     if (el.checkVisibility) return el.checkVisibility({ checkOpacity: true, checkVisibilityCSS: true });
     const s = getComputedStyle(el); return s.visibility !== 'hidden' && s.display !== 'none' && +s.opacity !== 0;
   };
+  /* les mots d'une police d'icônes (Material : « change_history Créer un ticket », le portail du propriétaire,
+     03/12/2026) : ni dans le nom d'un bouton, ni dans le texte visible */
+  const ICONES = 'mat-icon, .material-icons, .material-icons-outlined, .material-icons-round, .material-symbols-outlined, .material-symbols-rounded, [class*="material-icons" i], [class*="material-symbols" i], [class*="mdi-" i], i[class*="icon" i], span[class*="icon" i][aria-hidden="true"]';
   /* les racines : le document, chaque ombre ouverte et chaque cadre de la même origine, parcourus dans l'ordre où ils
      s'affichent (une ombre à la place de son hôte) ; l'ordre de chaque élément, et le texte visible (1 500 caractères) */
   const R = [], ordre = new Map(), vusTexte = new Map(); let k = 0, texteVu = '';
@@ -356,7 +360,7 @@ async function pourAgent(quoi, a) {
     for (let e = w.nextNode(); e && k < 80000; e = w.nextNode()) {
       if (e.nodeType === 3) {
         if (texteVu.length >= 1500 || !e.nodeValue.trim()) continue;
-        const p = e.parentElement; if (!p || /^(?:SCRIPT|STYLE|NOSCRIPT|TEMPLATE)$/.test(p.tagName)) continue;
+        const p = e.parentElement; if (!p || /^(?:SCRIPT|STYLE|NOSCRIPT|TEMPLATE)$/.test(p.tagName) || p.matches(ICONES)) continue;
         if (!vusTexte.has(p)) vusTexte.set(p, visible(p)); if (vusTexte.get(p)) texteVu += ' ' + e.nodeValue;
         continue;
       }
@@ -399,7 +403,8 @@ async function pourAgent(quoi, a) {
     if (!net(t) && r.host) { const h = r.host; t = h.getAttribute('aria-label') || h.getAttribute('label') || h.getAttribute('placeholder') || ''; if (!net(t) && h.id) { try { const l = h.getRootNode().querySelector('label[for="' + CSS.escape(h.id) + '"]'); if (l) t = l.innerText; } catch (e) { } } }
     return net(t || el.placeholder || el.title || el.getAttribute('name') || '').replace(/\s*[*:]+$/, '').slice(0, 80);
   };
-  const texteDe = el => net(el.innerText || el.value || el.getAttribute('aria-label') || el.title || (el.querySelector && el.querySelector('img[alt]') ? el.querySelector('img[alt]').alt : '')).slice(0, 80);
+  const sansIcones = (el, t) => { t = net(t); if (el.querySelectorAll) for (const i of el.querySelectorAll(ICONES)) { const x = net(i.textContent); if (x && x.length <= 40) t = net(t.replace(x, ' ')); } return t.replace(/^(?:[a-z]+(?:_[a-z]+)+\s+)+/, '').trim(); };
+  const texteDe = el => sansIcones(el, el.innerText || el.value || el.getAttribute('aria-label') || el.title || (el.querySelector && el.querySelector('img[alt]') ? el.querySelector('img[alt]').alt : '')).slice(0, 80);
   const valeur = el => {
     if (secret(el)) return '';
     if (el.tagName === 'SELECT') return net(el.selectedOptions && el.selectedOptions[0] ? el.selectedOptions[0].text : '');
@@ -459,6 +464,16 @@ async function pourAgent(quoi, a) {
     if (G.prochain + l.filter(el => !G.num.has(el)).length > 380) { G.num = new WeakMap(); G.prochain = 0; }
     G.par = new Map();
     for (const el of l) { if (!G.num.has(el)) G.num.set(el, ++G.prochain); G.par.set(G.num.get(el), el); }
+    /* les messages de la page (« Le champ doit être renseigné », « Merci de bien préciser la catégorie ») : ceux d'un
+       champ s'écrivent sur sa ligne, les autres en tête */
+    const MESSAGES = '[role=alert], [aria-live=assertive], [aria-live=polite], .error, .invalid-feedback, mat-error, [class*="error" i], [class*="invalid" i], [class*="validation" i], [class*="warning" i], [class*="toast" i], [class*="snack" i], [class*="notification" i]';
+    const surChamp = new Map(), erreurs = [];
+    for (const e of tous(MESSAGES)) {
+      if (erreurs.length >= 8 || !visible(e) || champ(e) || e.matches('button, a, [role=button], [role=link], [role=menuitem], [role=tab]') || (e.querySelector && e.querySelector('input, textarea, select, button, [contenteditable]'))) continue;
+      const t = net(e.innerText); if (!t || t.length < 3 || t.length > 200 || !/\p{L}{3,}/u.test(t) || t.split(' ').length < 2 || erreurs.includes(t) || [...surChamp.values()].includes(t)) continue;
+      let f = null; for (let p = parent(e), n = 0; p && n < 3 && !f; p = parent(p), n++) { const d = l.filter(x => champ(x) && contient(p, x)); if (d.length === 1) f = d[0]; else if (d.length > 1) break; }
+      if (f && !surChamp.has(f)) surChamp.set(f, t); else erreurs.push(t);
+    }
     const lignes = l.map(el => {
       const s = sorte(el), lab = champ(el) || /^(?:case|bouton radio|fichier)$/.test(s) ? intitule(el) : '', txt = champ(el) ? '' : texteDe(el), sec = (el.tagName === 'INPUT' || el.tagName === 'TEXTAREA') && secret(el);
       let x = '[' + G.num.get(el) + '] ' + s + ' « ' + (lab || txt || '(sans nom)') + ' »';
@@ -469,12 +484,12 @@ async function pourAgent(quoi, a) {
       if (el.required || el.getAttribute('aria-required') === 'true') x += ' (obligatoire)';
       if (el.disabled || el.getAttribute('aria-disabled') === 'true') x += ' (désactivé)';
       if (el.getAttribute('aria-invalid') === 'true') x += ' (invalide)';
+      if (surChamp.has(el)) x += ' (message : ' + JSON.stringify(surChamp.get(el).slice(0, 120)) + ')';
       if (el.getAttribute('aria-expanded') === 'true') x += ' (ouvert)';
       if (/^(?:bouton|cliquable|lien)$/.test(s) && engage(el)) x += ' (engage)';
       return x;
     });
     const titres = tous('h1, h2, h3, [role=heading]').filter(visible).map(h => net(h.innerText)).filter(Boolean).slice(0, 12);
-    const erreurs = tous('[role=alert], [aria-live=assertive], .error, .invalid-feedback, [class*="error-message" i], mat-error').filter(visible).map(e => net(e.innerText)).filter(t => t && t.length <= 200).slice(0, 8);
     let u = ''; try { const x = new URL(location.href); u = x.origin + x.pathname + (x.hash && x.hash.length < 80 ? x.hash.replace(/[?&].*$/, '') : ''); } catch (e) { }
     const texte = net(texteVu).slice(0, 1500);
     return { pret: document.readyState, n: total, texte: ['Page : ' + net(document.title).slice(0, 120) + ' · ' + u]

@@ -3999,22 +3999,25 @@ document.getElementById('tLog').addEventListener('click', () => nouveau('logicie
            liste faite maison, une zone de texte enrichi, une liste déroulante, un mot de passe pré-rempli et un bouton
            « Enregistrer » ; un faux service au format d'NVIDIA lit les numéros des éléments dans ce que Blue lui envoie */
         const PORTAIL_N = `<!doctype html><meta charset="utf-8"><title>Servix Nuage</title><body style="font:15px sans-serif"><sp-app></sp-app><script>
-window.portailO = { titre: '', categorie: '', details: '', priorite: 'Basse', enregistre: 0, ouvert: 0 };
+window.portailO = { titre: '', categorie: '', details: '', priorite: 'Basse', utilisateur: '', enregistre: 0, ouvert: 0 };
 class SpForm extends HTMLElement { connectedCallback() { const r = this.attachShadow({ mode: 'open' });
-  r.innerHTML = '<h2>Nouvel incident</h2><div><span id="lt">Titre</span> <input id="titre" aria-labelledby="lt"></div>'
+  r.innerHTML = '<h2>Nouvel incident</h2><div class="champ"><span>Utilisateur</span> <input id="util"><ul id="sug" hidden></ul><div class="m42-error-text">Le champ doit être renseigné</div></div>'
+    + '<div><span id="lt">Titre</span> <input id="titre" aria-labelledby="lt"></div>'
     + '<div><span>Catégorie</span><div id="cat" role="combobox" tabindex="0" aria-expanded="false" style="cursor:pointer;border:1px solid #999;padding:4px;width:200px">Choisir…</div><div id="opts" hidden><div role="option">Logiciel</div><div role="option">Matériel</div><div role="option">Réseau</div></div></div>'
     + '<div><span>Détails</span><div id="det" contenteditable="true" style="min-height:40px;border:1px solid #999"></div></div>'
     + '<div><label for="prio">Priorité</label> <select id="prio"><option>Basse</option><option>Moyenne</option><option>Haute</option></select></div>'
     + '<div><label for="code">Code d&#39;accès</label> <input id="code" type="password" value="motdepasse-secret"></div><button id="enr">Enregistrer</button>';
   const $ = i => r.getElementById(i);
   $('titre').addEventListener('input', e => portailO.titre = e.target.value);
+  $('util').addEventListener('input', e => { const v = e.target.value.toLowerCase(), l = ['Awa Koffi', 'Paul Martin'].filter(n => v.length >= 2 && n.toLowerCase().includes(v)); $('sug').innerHTML = l.map(n => '<li role="option">' + n + '</li>').join(''); $('sug').hidden = !l.length;
+    for (const li of $('sug').querySelectorAll('li')) li.addEventListener('click', () => { $('util').value = li.textContent; portailO.utilisateur = li.textContent; $('sug').hidden = true; }); });
   $('cat').addEventListener('click', () => { $('opts').hidden = false; $('cat').setAttribute('aria-expanded', 'true'); });
   for (const o of r.querySelectorAll('[role=option]')) o.addEventListener('click', () => { $('cat').textContent = o.textContent; portailO.categorie = o.textContent; $('opts').hidden = true; });
   $('det').addEventListener('input', () => portailO.details = $('det').innerText);
   $('prio').addEventListener('change', e => portailO.priorite = e.target.value);
   $('enr').addEventListener('click', () => portailO.enregistre++); } }
 class SpApp extends HTMLElement { connectedCallback() { const r = this.attachShadow({ mode: 'open' });
-  r.innerHTML = '<style>.tuile{cursor:pointer;padding:12px;border:1px solid #ccc;display:inline-block;margin:8px}</style><h1>Accueil du support</h1><div class="tuile" id="t1">Signaler un incident</div><div class="tuile" id="t2">Faire une demande</div><div id="f"></div>';
+  r.innerHTML = '<style>.tuile{cursor:pointer;padding:12px;border:1px solid #ccc;display:inline-block;margin:8px}</style><h1>Accueil du support</h1><div class="tuile" id="t1"><span class="material-icons">change_history</span> Signaler un incident</div><div class="tuile" id="t2"><span class="material-icons">add_task</span> Faire une demande</div><div id="f"></div>';
   r.getElementById('t1').addEventListener('click', () => setTimeout(() => { portailO.ouvert++; r.getElementById('f').innerHTML = '<sp-form></sp-form>'; }, 400)); } }
 customElements.define('sp-form', SpForm); customElements.define('sp-app', SpApp);
 </script>`;
@@ -4032,7 +4035,7 @@ customElements.define('sp-form', SpForm); customElements.define('sp-app', SpApp)
           const p = dernierOutil(j), n = tourA++;
           if (n === 0) return [appelO('a1', 'page__aller', { url: urlN })];
           if (n === 1) return [appelO('a2', 'page__cliquer', { ref: refDe(p, 'Signaler un incident') })];
-          if (n === 2) return [appelO('a3', 'page__remplir', { ref: refDe(p, 'Titre'), valeur: 'Outlook ne s\'ouvre plus' }), appelO('a4', 'page__choisir', { ref: refDe(p, 'Catégorie'), valeur: 'Logiciel' }),
+          if (n === 2) return [appelO('a2b', 'page__choisir', { ref: refDe(p, 'Utilisateur'), valeur: 'Awa Koffi' }), appelO('a3', 'page__remplir', { ref: refDe(p, 'Titre'), valeur: 'Outlook ne s\'ouvre plus' }), appelO('a4', 'page__choisir', { ref: refDe(p, 'Catégorie'), valeur: 'Logiciel' }),
             appelO('a5', 'page__remplir', { ref: refDe(p, 'Détails'), valeur: 'Outlook ne s\'ouvre plus depuis ce matin.' }), appelO('a6', 'page__choisir', { ref: refDe(p, 'Priorité'), valeur: 'Haute' })];
           if (n === 3) return [appelO('a7', 'page__cliquer', { ref: refDe(p, 'Enregistrer') })];
           return [appelO('a8', 'terminer', { resume: 'Le formulaire de Servix Nuage est rempli : titre, catégorie, détails et priorité.' })];
@@ -4059,11 +4062,11 @@ customElements.define('sp-form', SpForm); customElements.define('sp-app', SpApp)
           await page.evaluate(() => { const b = document.querySelector('#blueIle .blue-log > div:last-child .blue-carte [data-non]'); if (b) b.click(); }); await attendre(800);
           chk(/Je prépare ce ticket dans Servix Nuage \? L'IA d'NVIDIA \(NVIDIA, nemotron/.test(carteA) && /jamais un mot de passe/.test(carteA) && /Je ne l'enregistre pas/.test(carteA) && avantA === 0
             && outils.includes('page__lire') && outils.includes('page__choisir') && /navigateur de la personne/.test(sys) && /Servix Nuage/.test(dem) && /Outlook ne s'ouvre plus depuis ce matin/.test(dem) && /Ne clique pas le bouton qui enregistre/.test(dem)
-            && /\[\d+\] champ « Titre »/.test(tout) && /« Code d'accès » \(secret/.test(tout) && !/motdepasse-secret/.test(tout) && /Non cliqué : « Enregistrer »/.test(apresEnr)
-            && !!etatA && etatA.ouvert === 1 && etatA.titre === 'Outlook ne s\'ouvre plus' && etatA.categorie === 'Logiciel' && /depuis ce matin/.test(etatA.details) && etatA.priorite === 'Haute' && etatA.enregistre === 0
+            && /\[\d+\] champ « Titre »/.test(tout) && /\[\d+\] cliquable « Signaler un incident »/.test(tout) && !/change_history/.test(tout) && /« Utilisateur » = \\"\\" \(message : \\"Le champ doit être renseigné\\"\)/.test(tout) && /« Code d'accès » \(secret/.test(tout) && !/motdepasse-secret/.test(tout) && /Non cliqué : « Enregistrer »/.test(apresEnr)
+            && !!etatA && etatA.ouvert === 1 && etatA.titre === 'Outlook ne s\'ouvre plus' && etatA.categorie === 'Logiciel' && /depuis ce matin/.test(etatA.details) && etatA.priorite === 'Haute' && etatA.utilisateur === 'Awa Koffi' && etatA.enregistre === 0
             && /Le formulaire de Servix Nuage est rempli/.test(finA) && /je n'enregistre rien à votre place/.test(finA) && /Ce que j'ai fait/.test(finA) && /remplit « Titre »/.test(finA)
             && /Je fais cette tâche dans votre navigateur avec l'IA d'NVIDIA/.test(carteG),
-            'l\'agent du navigateur : le ticket confié à l\'IA d\'NVIDIA (la carte dit ce qui part, rien avant « Préparer ») ; elle lit le portail à travers ses composants, ouvre le formulaire par sa tuile, remplit le titre, la liste faite maison, la zone de texte enrichi et la liste déroulante ; le mot de passe ne lui parvient jamais ; « Enregistrer » n\'est pas cliqué, et elle l\'apprend ; « dans mon navigateur, … » pose la carte de l\'agent',
+            'l\'agent du navigateur : le ticket confié à l\'IA d\'NVIDIA (la carte dit ce qui part, rien avant « Préparer ») ; elle lit le portail à travers ses composants (le nom d\'une tuile sans le mot de son icône, le message « doit être renseigné » sur la ligne de son champ), ouvre le formulaire par sa tuile, choisit l\'utilisateur dans les suggestions de sa recherche, remplit le titre, la liste faite maison, la zone de texte enrichi et la liste déroulante ; le mot de passe ne lui parvient jamais ; « Enregistrer » n\'est pas cliqué, et elle l\'apprend ; « dans mon navigateur, … » pose la carte de l\'agent',
             { carteA: carteA.slice(0, 260), avantA, outils, finA: finA.slice(0, 400), etatA, apresEnr: apresEnr.slice(0, 200), n: foA.requetes.length, carteG: carteG.slice(0, 160) });
         } finally {
           foA.fermer(); portailN.close();
