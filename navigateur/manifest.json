@@ -1,13 +1,14 @@
 {
   "manifest_version": 3,
   "name": "Blue pour le navigateur",
-  "version": "0.2.0",
-  "description": "Relie ce navigateur à Blue, sur cet ordinateur : il lit la page, remplit un formulaire après votre accord, fait défiler et ouvre une adresse. Rien ne part ailleurs.",
+  "version": "0.3.0",
+  "description": "Relie ce navigateur à Blue, sur cet ordinateur : il lit la page, remplit un formulaire après votre accord, fait défiler, ouvre une adresse et retrouve un site par son nom dans vos onglets et votre historique. Rien ne part ailleurs.",
   "permissions": [
     "scripting",
     "tabs",
     "storage",
-    "alarms"
+    "alarms",
+    "history"
   ],
   "host_permissions": [
     "<all_urls>"

@@ -76,11 +76,11 @@
     filRecentes: 'Récentes', filToutes: 'Toutes les discussions…', filEnCours: 'en cours',
     reponsePrete: 'Réponse prête', alerteLire: 'Lire', alerteTard: 'Plus tard',
     directCarte: 'À confirmer', directAnnuler: 'Annuler · {s} s',
-    collee: 'Remonter à la question : {q}', plusTot: 'Plus tôt · {n} échange{s} · {quand}', plusTotNom: 'Afficher {n} échange{s} plus ancien{s}',
+    plusTot: 'Plus tôt · {n} échange{s} · {quand}', plusTotNom: 'Afficher {n} échange{s} plus ancien{s}',
     jourAujourdhui: 'Aujourd\'hui', jourHier: 'Hier', histSemaine: 'Cette semaine', histAvant: 'Plus tôt',
     histChercher: 'Rechercher dans les discussions', histAucune: 'Aucune discussion ne contient « {mot} ».',
     bonjour: 'Bonjour', bonsoir: 'Bonsoir', accueilQ: 'Demandez-moi ce que vous voulez…',
-    joindre: 'Joindre un fichier', reponseCarte: 'Votre réponse',
+    reponseCarte: 'Votre réponse',
     travail: 'Ce que je fais', travailLocal: '{n} étape{s}, sur cet ordinateur', travailIA: '{n} étape{s}, avec l\'IA', travailMasque: ' ({m} élément{p} masqué{p})',
     pasIA: 'Demandé à l\'IA', compris: 'Compris : « {q} »', pasIAMasque: '{m} élément{p} masqué{p}', pasAide: 'Lu l\'aide de l\'application',
     provParti: 'Parti : {quoi}, avec la liste des écrans et mes consignes ({n} caractères en tout).', provPartiTexte: 'Parti : le texte confié et mes consignes ({n} caractères en tout).', provDemande: 'votre demande', provAide: '{n} extrait{p} de l\'aide', provEchanges: '{n} échange{p} d\'avant', provMasque: 'Parti sous étiquette : {l}.', provReste: 'Resté sur cet ordinateur : {l}.', provRien: 'Rien n\'était à masquer dans cette demande.',
@@ -529,7 +529,7 @@
   /* (l'idée 27) la nature de ce qu'il attend, pour sa lueur : déclarée tôt, `render()` l'appelle dès le montage */
   let majNature = () => {}, NATURE_ALERTE = '';
   /* la bande vivante et le liseré (29/11/2026), posés plus bas : render() et la machine d'états les appellent */
-  let majDirect = () => {}, majLisere = () => {}, survolDirect = () => {}, minuterieAlerte = () => {}, finAlerte = () => {}, majAttente = () => {}, majCollee = () => {}, majLot = () => {};
+  let majDirect = () => {}, majLisere = () => {}, survolDirect = () => {}, minuterieAlerte = () => {}, finAlerte = () => {}, majAttente = () => {}, majLot = () => {};
   /* `LOT` : le rang de l'alerte montrée parmi les signaux qui attendent (déclaré tôt, comme `DIRECT`) */
   let LOT = { rang: 0, total: 0, montre: false, passe: false };
   const alerteSignal = () => LOT.montre && island.mode === 'expanded' && island.view === 'alerte';
@@ -844,7 +844,6 @@
   const I_SON_COUPE = IC('<path d="M11 5 6 9H3v6h3l5 4z"/><path d="m22 9-6 6M16 9l6 6"/>'), I_SON_ACTIF = IC('<path d="M11 5 6 9H3v6h3l5 4z"/><path d="M15.5 8.5a5 5 0 0 1 0 7M18.5 5.5a9 9 0 0 1 0 13"/>');
   const I_ENVOI = '<svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M12 19V5M5 12l7-7 7 7"/></svg>';
   const I_ARRET = '<svg width="11" height="11" viewBox="0 0 24 24" aria-hidden="true"><rect x="5" y="5" width="14" height="14" rx="2.5" fill="currentColor"/></svg>';
-  const I_PLUS = IC('<path d="M12 5v14M5 12h14"/>');
   /* la bulle flottante : remettre Blue en haut (une flèche vers le bord), ou le poser sur l'écran (vers le bas) */
   const I_ANCRE = IC('<path d="M5 4h14"/><path d="M12 20V9"/><path d="m7 13 5-5 5 5"/>'), I_DETACHER = IC('<path d="M5 4h14"/><path d="M12 8v12"/><path d="m7 15 5 5 5-5"/>');
   /* sous une réponse, comme dans Claude Desktop (21/11/2026) : copier, bonne réponse, mauvaise réponse, réessayer ; des
@@ -855,7 +854,6 @@
   const I_MAUVAIS = IC16('<path d="M17 14V3"/><path d="M9 18.1 10 14H4.2a2 2 0 0 1-1.9-2.6l2.3-8A2 2 0 0 1 6.5 2H20a2 2 0 0 1 2 2v8a2 2 0 0 1-2 2h-2.8a2 2 0 0 0-1.8 1.1L12 22a3.1 3.1 0 0 1-3-3.9z"/>');
   const I_REFAIRE = IC16('<path d="M3 12a9 9 0 1 0 2.6-6.4L3 8"/><path d="M3 3v5h5"/>');
   /* agrandir une réponse (l'idée 13) ; « Nouvelle discussion » dans le menu du titre (l'idée 16) */
-  const I_HAUT = IC16('<path d="M12 19V5M5 12l7-7 7 7"/>');
   const I_AGRANDIR = IC16('<path d="M15 3h6v6M9 21H3v-6M21 3l-7 7M3 21l7-7"/>'), I_PLUS16 = IC16('<path d="M12 5v14M5 12h14"/>');
   const I_MODIFIER = IC16('<path d="M12 20h9"/><path d="M16.5 3.5a2.1 2.1 0 0 1 3 3L7 19l-4 1 1-4z"/>'), I_CHEVRON = IC16('<path d="m6 9 6 6 6-6"/>'), I_BAS = IC16('<path d="M12 5v14M5 12l7 7 7-7"/>');
   /* les icônes de Personnaliser : ses onglets, ses vignettes sans image, revenir et refaire */
@@ -902,9 +900,9 @@
       + '<div class="blue-menu-sup" data-r="menuSup" role="group" aria-labelledby="blueMenuSupQ" hidden><b id="blueMenuSupQ">' + E(T.histSupprimerQ) + '</b><p data-r="menuSupTexte"></p><div><button type="button" class="blue-hist-non" data-fil="non" data-r="menuNon">' + E(T.annuler) + '</button><button type="button" class="blue-hist-oui" data-fil="oui">' + E(T.histSupprimer) + '</button></div></div></div>' : '')
     + '<div class="blue-content" data-r="content">'
     + '<div class="blue-v" data-v="overview"><div class="blue-card blue-card-ov"><div class="blue-hd" data-r="ovHd"></div><div class="blue-title" data-r="ovTitle"></div><div class="blue-sub" data-r="ovSub"></div><div class="blue-row" data-r="ovRow"><button type="button" class="blue-btn blue-pri" data-go="prompt">' + E(T.demander) + '</button></div></div><div class="blue-pills" data-r="pills"></div></div>'
-    + '<div class="blue-v" data-v="prompt"><div class="blue-chat"><div class="blue-chips" data-r="chips"></div><button type="button" class="blue-collee" data-r="collee" hidden><span data-r="colleeTxt"></span>' + I_HAUT + '</button><div class="blue-log" data-r="log"></div>'
+    + '<div class="blue-v" data-v="prompt"><div class="blue-chat"><div class="blue-chips" data-r="chips"></div><div class="blue-log" data-r="log"></div>'
     + '<form class="blue-bar" data-r="form"><button type="button" class="blue-descendre" data-r="descendre" aria-label="' + E(T.descendre) + '" title="' + E(T.descendre) + '" hidden>' + I_BAS + '</button><textarea class="blue-input" id="blueQ" rows="1" autocomplete="off" spellcheck="false" placeholder="' + E(T.placeholder) + '" aria-label="' + E(T.message) + '"></textarea>'
-    + '<div class="blue-bar-o">' + (D ? '<button type="button" class="blue-x blue-joindre" data-r="joindre" aria-label="' + E(T.joindre) + '" title="' + E(T.joindre) + '">' + I_PLUS + '</button><input type="file" data-r="fichier" tabindex="-1" aria-hidden="true" hidden>' : '')
+    + '<div class="blue-bar-o">'
     + '<span class="blue-model-b' + (T.modele ? '' : ' vide') + '" data-r="model" data-ia="0"><span data-r="modelTxt">' + E(T.modele) + '</span></span><button type="button" class="blue-model-b blue-modele" data-r="modeleBtn" data-ia="1" aria-haspopup="menu" aria-expanded="false" hidden><span data-r="modeleBtnTxt"></span>' + I_CHEVRON + '</button><button type="submit" class="blue-send" data-r="send" aria-label="' + E(T.envoyer) + '">' + I_ENVOI + '</button></div>'
     + '<div class="blue-menu-modele" data-r="menuModele" role="menu" aria-label="' + E(T.modeleMenu) + '" hidden></div></form><div class="blue-sous" data-r="sous"></div></div></div>'
     + '<div class="blue-v" data-v="upload"><div class="blue-drop" data-r="drop"><svg class="blue-frame" aria-hidden="true"><rect x="1" y="1" width="calc(100% - 2px)" height="calc(100% - 2px)" rx="6"/></svg><div><div class="blue-title">' + E(T.deposer) + '</div><div class="blue-sub">' + E(T.deposerSous) + '</div></div></div></div>'
@@ -3386,7 +3384,7 @@
     b.setAttribute('aria-label', T.plusTotNom.replace('{n}', n).replace(/\{s\}/g, s)); b.setAttribute('aria-expanded', 'false');
     R.log.prepend(b);
   }
-  function deplierFil() { R.log.querySelectorAll(':scope > .blue-plie').forEach(x => x.classList.remove('blue-plie')); const b = R.log.querySelector(':scope > .blue-plus-tot'); if (b) b.remove(); majCollee(); }
+  function deplierFil() { R.log.querySelectorAll(':scope > .blue-plie').forEach(x => x.classList.remove('blue-plie')); const b = R.log.querySelector(':scope > .blue-plus-tot'); if (b) b.remove(); }
   /* un fil vide accueille, comme dans Claude Desktop (le propriétaire, 21/11/2026 : « on garde les couleurs de Blue, la
      taille de l'île, mais le reste doit être comme Claude ») : au milieu, Blue à gauche de son salut (« Bonsoir »), le
      champ juste dessous, qui demande comment aider (sans promesse dessous depuis le 29/11/2026) ; au premier message, Blue monte dans l'en-tête et le
@@ -3412,7 +3410,7 @@
     if (vide !== FIL_VIDE) { FIL_VIDE = vide; ile.classList.toggle('fil-vide', vide); island.updateTargets(); }
     else if (vide) island.updateTargets();
     if (!R.input.disabled) R.input.placeholder = invite();
-    majRefaire(); majTitre(); majDescendre(); majAttente(); majCollee(); demanderHaut();
+    majRefaire(); majTitre(); majDescendre(); majAttente(); demanderHaut();
   }
   /* ---- sous une réponse, comme dans Claude Desktop (21/11/2026) ----
      Une barre d'icônes : « Copier » (le texte tel qu'il se lit), « Bonne réponse », « Mauvaise réponse » (un avis gardé avec
@@ -3780,22 +3778,8 @@
     if (j >= 0) { e.preventDefault(); os[j].focus(); }
   });
   ecoute(document, 'pointerdown', e => { if (MENU_MODELE && !R.menuModele.contains(e.target) && !R.modeleBtn.contains(e.target)) fermerMenuModele(false); }, true);
-  /* L'idée 12 (30/11/2026) : dans une longue réponse, sa question sort par le haut ; elle se colle alors sous l'en-tête,
-     sur une ligne, tant qu'on lit sa réponse, et un clic y remonte. */
-  let colleeQ = null;
-  majCollee = function () {
-    if (!R.collee || DETRUIT) return;
-    let q = null; const lr = R.log.getBoundingClientRect();
-    /* (une carte qui attend, ou qui écrit, garde le haut du fil pour elle : la question collée couvrait son titre) */
-    if (!FIL_VIDE && R.log.scrollTop > 24 && !carteEnAttente() && !R.log.querySelector('.blue-carte-m[data-etat="cours"]')) {
-      for (const u of R.log.querySelectorAll(':scope > .blue-u:not(.blue-plie)')) { if (u.getBoundingClientRect().bottom <= lr.top + 6) q = u; else break; }
-      if (q) { let n = q.nextElementSibling; while (n && !n.classList.contains('blue-u')) n = n.nextElementSibling; if (n && n.getBoundingClientRect().top < lr.top + 44) q = null; }
-    }
-    colleeQ = q; R.collee.hidden = !q;
-    if (q) { const t = ((q.querySelector('.blue-bulle') || {}).textContent || '').replace(/\s+/g, ' ').trim(); if (R.colleeTxt.textContent !== t) { R.colleeTxt.textContent = t; R.collee.setAttribute('aria-label', T.collee.replace('{q}', t)); } }
-  };
-  R.log.addEventListener('scroll', () => majCollee(), { passive: true });
-  R.collee.addEventListener('click', () => { if (!colleeQ) return; FSM.userInteracted(); const d = colleeQ.getBoundingClientRect().top - R.log.getBoundingClientRect().top; R.log.scrollTo({ top: Math.max(0, R.log.scrollTop + d - 8), behavior: calme() ? 'auto' : 'smooth' }); });
+  /* (L'idée 12, la question collée en haut du fil pendant qu'on lit sa réponse, du 30/11 au 02/12/2026 : retirée à la
+     demande du propriétaire, « on peut retirer "question se colle en haut du fil" ».) */
   /* L'idée 11 (30/11/2026) : la discussion à la hauteur de son contenu, comme la Dynamic Island. Vide, l'île n'a que son
      salut et son champ ; elle grandit avec le fil jusqu'à L.EXPANDED_H, jamais plus ; au-delà, le fil défile comme avant.
      Le fil a la largeur de l'île ouverte (sa hauteur ne change pas pendant qu'elle s'ouvre) ; le menu du titre ouvert lui
@@ -3829,7 +3813,7 @@
   R.log.addEventListener('scroll', majDescendre, { passive: true });
   /* l'île grandit avec le fil (l'idée 11) : le fil change de taille sans défiler ; « Revenir en bas » et la question collée
      se relisent alors (le bouton restait affiché alors que tout tenait) */
-  if (typeof ResizeObserver === 'function') { const ro = new ResizeObserver(() => { majDescendre(); majCollee(); }); ro.observe(R.log); NETTOYER.push(() => ro.disconnect()); }
+  if (typeof ResizeObserver === 'function') { const ro = new ResizeObserver(() => { majDescendre(); }); ro.observe(R.log); NETTOYER.push(() => ro.disconnect()); }
   R.descendre.addEventListener('click', () => { FSM.userInteracted(); R.log.scrollTo({ top: R.log.scrollHeight, behavior: calme() ? 'auto' : 'smooth' }); R.descendre.hidden = true; });
   /* modifier une question déjà envoyée, comme dans Claude Desktop : sa bulle devient un champ ; envoyée, ce qui la suivait
      s'efface (réponses, cartes, entrées du fil : rien n'en repart) et la question modifiée repasse par le même chemin, comme
@@ -4207,10 +4191,8 @@
   function ajusterChamp() { R.input.style.height = 'auto'; R.input.style.height = Math.min(R.input.scrollHeight, 116) + 'px'; }
   R.input.addEventListener('input', ajusterChamp);
   R.form.addEventListener('submit', () => setTimeout(ajusterChamp, 0));
-  if (R.joindre) {
-    R.joindre.addEventListener('click', () => { FSM.userInteracted(); R.fichier.value = ''; R.fichier.click(); });
-    R.fichier.addEventListener('change', () => { const f = R.fichier.files && R.fichier.files[0]; if (!f) return; const b = R.joindre.getBoundingClientRect(); prendreFichier(f, b.left + b.width / 2, b.top + b.height / 2); });
-  }
+  /* (Le bouton « + » du champ, qui ouvrait le choix d'un fichier, du 19/11 au 02/12/2026 : retiré à la demande du
+     propriétaire, « retire le bouton joindre un fichier de la zone de saisie ». Un fichier se dépose toujours sur Blue.) */
   /* Le brouillon gardé, la dernière question rappelée (l'idée 17, 30/11/2026). Ce que la personne écrit reste dans ce
      navigateur, sur le poste (`<cle>.brouillon`, 4 000 caractères), quand l'île se replie ou que Blue redémarre ; il ne
      part qu'envoyé, et s'efface alors ; `brouillon: false` le ferme. Dans un champ vide, la flèche du haut rappelle la
@@ -4282,7 +4264,8 @@
     try {
       if (ATTENTE) {
         const f = ATTENTE; ATTENTE = null;
-        if (RENONCE.test(plat(t).trim())) { prive(); repondre(T.renonce, null, null, 200, true, 'neutre'); return; }
+        /* « non », « rien » renoncent, sauf pour un outil qui attend une réponse où ces mots en sont une (`attendre(fn, { tout })`) */
+        if (!f.tout && RENONCE.test(plat(t).trim())) { prive(); repondre(T.renonce, null, null, 200, true, 'neutre'); return; }
         attendue = true;
         /* la réponse à « Lesquels ? » (I1) complète la demande de l'outil qui l'a posée (`reprendre`, plus bas) */
         const pris = typeof f === 'function' ? f(t, contexte(t, tour, suivi, null, q.selection)) : f.reprendre(t, tour, suivi, q);
@@ -5444,7 +5427,7 @@
      personne par le même chemin, privée si elle était restée sur le poste ;
      une carte et un choix la gardent pour leur suite, I56),
      prive() (la question ne partira pas vers l'IA), peut(droit),
-     attendre(fn) (le message suivant va d'abord à fn(texte, ctx)),
+     attendre(fn, { tout }) (le message suivant va d'abord à fn(texte, ctx) ; `tout` : même « non » ou « rien »),
      choix({ texte, options, choisir(option, i) }),
      carte({ texte, items: [{ id, titre, detail, note, coche, desactive }],
      ok, annuler, appliquer(ids, ctx) }), agir(quoi, suite), noter(texte, gestes)
@@ -5500,7 +5483,9 @@
       repondre: (texte, op) => { op = op || {}; if (suivi && op.ton === 'echec') suivi.echec = true; if (!parle()) return true; repondre(texte, op.reessayer ? reessai(q).concat(op.gestes || []) : op.gestes, op.apres, op.attente == null ? 300 : op.attente, !!op.prive, op.ton); return true; },
       prive: prive,
       peut: peut,
-      attendre: fn => { if (vivant()) ATTENTE = fn; },
+      /* `op.tout` : la réponse attendue peut être « non », « rien », « aucun » (un outil qui pose une question ouverte) ;
+         l'outil reçoit alors tout, et renonce lui-même s'il le faut */
+      attendre: (fn, op) => { if (vivant()) ATTENTE = op && op.tout && typeof fn === 'function' ? Object.assign((x, c) => fn(x, c), { tout: true }) : fn; },
       choix: op => parle() ? choix(Object.assign(op, { outil: op.outil || ctx.outil, question: q, selection: selection })) : true,
       carte: op => parle() ? carte(Object.assign(op, { outil: op.outil || ctx.outil, question: q, selection: selection })) : true,
       /* plusieurs demandes sous une seule carte (2 à 8) : chacune passera par les outils, sa carte faite aussitôt */
@@ -5676,7 +5661,9 @@
        l'écrit au pied de la carte et dans la bande, avec « Arrêter » et ce qui reste vrai si l'on arrête ; `ligne(id,
        etat, note)` marque une ligne (cours, fait, rate) ; `bilan(texte)` : ce que le pied dira à la fin, avec son temps */
     const pied = () => boite.querySelector('.blue-carte-m');
-    c2.avance = (n, m) => { n = Math.max(0, Math.round(+n) || 0); m = Math.max(n, Math.round(+m) || 0); const p = pied(); if (!p || p.dataset.etat !== 'cours') return;
+    /* (02/12/2026) une écriture qui dit où elle en est reprend sa borne à chaque étape dite, comme les étapes d'un plan :
+       un portail qui met dix secondes à s'ouvrir, puis son formulaire à remplir, ne sont pas une écriture en panne */
+    c2.avance = (n, m) => { n = Math.max(0, Math.round(+n) || 0); m = Math.max(n, Math.round(+m) || 0); const borne = BORNES.get(c2); if (borne && vivant()) borne(false); const p = pied(); if (!p || p.dataset.etat !== 'cours') return;
       p.dataset.d = T.carteAvance.replace('{n}', n).replace('{m}', m); AVANCE_DIRECT = [n, m, String(enCours).replace(/[….\s]+$/, '')]; majDirect();
       if (!boite.querySelector('.blue-carte-a')) { const z = document.createElement('div'); z.className = 'blue-carte-a'; z.innerHTML = '<span>' + E(T.carteReste) + '</span><button type="button" class="blue-btn blue-sec" data-arret="1">' + E(T.carteArreter) + '</button>'; p.after(z); demanderHaut(); R.log.scrollTop = R.log.scrollHeight; } };
     c2.ligne = (id, e2, note) => { const i = (op.items || []).findIndex(x => x.id === id), l = i >= 0 ? boite.querySelector('input[data-i="' + i + '"]') : null, lab = l && l.closest('.blue-coche'); if (!lab) return; lab.dataset.etat = /^(cours|fait|rate)$/.test(e2) ? e2 : ''; if (note != null) { let em = lab.querySelector('em'); if (!em) { em = document.createElement('em'); lab.querySelector('span').appendChild(em); } em.textContent = String(note).slice(0, 80); } };

@@ -1215,6 +1215,176 @@
       "limites",
       "ouvre wonda",
       "outil:limites"
+    ],
+    [
+      "sites",
+      "Mes sites",
+      "outil:sites"
+    ],
+    [
+      "sites",
+      "quels sont mes sites",
+      "outil:sites"
+    ],
+    [
+      "sites",
+      "Retiens le site Intranet : https://intranet.exemple.fr",
+      "outil:sites"
+    ],
+    [
+      "sites",
+      "retiens que le portail RH est https://rh.exemple.fr",
+      "outil:sites"
+    ],
+    [
+      "sites",
+      "Oublie le site Messagerie",
+      "outil:sites"
+    ],
+    [
+      "sites",
+      "oublie le site intranet",
+      "outil:sites"
+    ],
+    [
+      "sites",
+      "va sur wonda",
+      "outil:limites"
+    ],
+    [
+      "sites",
+      "ouvre le site wonda",
+      "outil:limites"
+    ],
+    [
+      "sites",
+      "ouvre le portail zentrale",
+      "outil:limites"
+    ],
+    [
+      "sites",
+      "lance zentrale",
+      "outil:limites"
+    ],
+    [
+      "sites",
+      "Ouvrez Zentrale",
+      "outil:limites"
+    ],
+    [
+      "sites",
+      "Peux-tu ouvrir le site de Zentrale ?",
+      "outil:limites"
+    ],
+    [
+      "capture",
+      "Capture la fenêtre de Word",
+      "outil:capture"
+    ],
+    [
+      "capture",
+      "fais une capture d ecran de la fenetre excel",
+      "outil:capture"
+    ],
+    [
+      "capture",
+      "capture cette fenêtre",
+      "outil:capture"
+    ],
+    [
+      "capture",
+      "Prends une capture de l'application Teams",
+      "outil:capture"
+    ],
+    [
+      "capture",
+      "Fais une capture d'écran de Word",
+      "outil:capture"
+    ],
+    [
+      "capture",
+      "Pouvez-vous capturer la fenêtre du navigateur ?",
+      "outil:capture"
+    ],
+    [
+      "tickets",
+      "Crée un ticket : Outlook ne s'ouvre plus depuis ce matin",
+      "outil:tickets"
+    ],
+    [
+      "tickets",
+      "cree un ticket pour signaler que mon ecran reste noir",
+      "outil:tickets"
+    ],
+    [
+      "tickets",
+      "Signale un problème d'imprimante au deuxième étage",
+      "outil:tickets"
+    ],
+    [
+      "tickets",
+      "Fais une demande d'accès au dossier Comptabilité",
+      "outil:tickets"
+    ],
+    [
+      "tickets",
+      "J'ai un souci avec le VPN, crée un ticket",
+      "outil:tickets"
+    ],
+    [
+      "tickets",
+      "Pouvez-vous ouvrir un ticket ? Mon clavier ne répond plus",
+      "outil:tickets"
+    ],
+    [
+      "tickets",
+      "Remplis le ticket",
+      "outil:tickets"
+    ],
+    [
+      "tickets",
+      "je voudrais un accès à la base clients",
+      "outil:tickets"
+    ],
+    [
+      "tickets",
+      "ouvre un ticket",
+      "outil:tickets"
+    ],
+    [
+      "tickets",
+      "Déclare un incident : le wifi est coupé au deuxième",
+      "outil:tickets"
+    ],
+    [
+      "applications",
+      "Ouvre le bloc-notes et écris bonjour",
+      "outil:applications"
+    ],
+    [
+      "applications",
+      "lance word puis tape le compte rendu",
+      "outil:applications"
+    ],
+    [
+      "navigateur",
+      "Diagnostique ce formulaire",
+      "outil:navigateur"
+    ],
+    [
+      "navigateur",
+      "cherche GTA6 sur youtube dans la fenêtre ouverte",
+      "outil:navigateur"
+    ],
+    [
+      "navigateur",
+      "cherche gta6 dans le youtube ouvert",
+      "outil:navigateur"
+    ],
+    [
+      "navigateur",
+      "Cherche GTA6 dans la recherche YouTube",
+      "outil:navigateur"
     ]
   ]
 }

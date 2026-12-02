@@ -48,7 +48,7 @@ contextBridge.exposeInMainWorld('bureau', {
   /* les modèles de l'entreprise (les .docx et .pptx des dossiers « Modèles ») : leurs champs, une copie remplie */
   modeles: { lister: () => appel('modeles:lister'), remplir: o => appel('modeles:remplir', o) },
   /* une capture de l'écran principal, rangée dans « Captures » (après la carte de la page) */
-  capture: { prendre: () => appel('capture:prendre') },
+  capture: { prendre: () => appel('capture:prendre'), fenetres: () => appel('capture:fenetres'), fenetre: (id, nom) => appel('capture:fenetre', id, nom) },
   /* les contacts : un nom, une adresse, sur le poste */
   contacts: { lister: () => appel('contacts:lister'), ajouter: o => appel('contacts:ajouter', o), retirer: nom => appel('contacts:retirer', nom) },
   /* le carnet de bord : le temps par dossier, noté sur le poste */
@@ -67,7 +67,9 @@ contextBridge.exposeInMainWorld('bureau', {
   reglages: { lire: () => appel('reglages:lire'), changer: (cle, valeur) => appel('reglages:changer', cle, valeur) },
   /* le navigateur relié par l'extension « Blue pour le navigateur » : l'état, l'appairage (un code), une commande d'une
      liste fermée (le processus principal la valide), une adresse ; et ses coordonnées, pour remplir un formulaire */
-  navigateur: { etat: () => appel('navigateur:etat'), appairer: () => appel('navigateur:appairer'), oublier: () => appel('navigateur:oublier'), commande: (quoi, args) => appel('navigateur:commande', quoi, args), dossier: () => appel('navigateur:dossier'), ouvrir: (url, nouvel) => appel('navigateur:ouvrir', url, !!nouvel) },
+  navigateur: { etat: () => appel('navigateur:etat'), appairer: () => appel('navigateur:appairer'), oublier: () => appel('navigateur:oublier'), commande: (quoi, args) => appel('navigateur:commande', quoi, args), dossier: () => appel('navigateur:dossier'), ouvrir: (url, nouvel, reprendre, memeSite) => appel('navigateur:ouvrir', url, !!nouvel, !!reprendre, !!memeSite) },
+  tickets: { reglage: () => appel('tickets:reglage'), regler: o => appel('tickets:regler', o) },
+  sites: { lister: () => appel('sites:lister'), retenir: (libelle, url) => appel('sites:retenir', libelle, url), oublier: libelle => appel('sites:oublier', libelle) },
   profil: { lire: () => appel('profil:lire'), ecrire: o => appel('profil:ecrire', o) },
   /* un dossier permis choisi par la personne dans la fenêtre du système, ou retiré (après la carte de la page) */
   racines: { ajouter: () => appel('racines:ajouter'), retirer: chemin => appel('racines:retirer', chemin) },

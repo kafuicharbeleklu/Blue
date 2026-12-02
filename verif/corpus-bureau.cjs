@@ -33,7 +33,9 @@ const { phrases } = require('./corpus-bureau.json');
   fs.writeFileSync(path.join(donnees, 'blue.json'), JSON.stringify({
     destinations: [{ libelle: 'Messagerie', cible: 'https://messagerie.exemple', mots: 'messagerie courriel mail' }],
     applications: [{ nom: 'Calculatrice', mots: 'calculatrice calculette', lancer: 'calc' }, { nom: 'Word', mots: 'word', lancer: 'winword' }, { nom: 'Excel', mots: 'excel tableur', lancer: 'excel' }, { nom: 'Bloc-notes', mots: 'bloc-notes blocnotes notepad', lancer: 'notepad' }],
-    microsoft: { client: '11111111-2222-4333-8444-555555555555', locataire: 'exemple.onmicrosoft.com' }
+    microsoft: { client: '11111111-2222-4333-8444-555555555555', locataire: 'exemple.onmicrosoft.com' },
+    /* un portail de tickets inventé (le 02/12/2026) */
+    tickets: { nom: 'Servix24', url: 'https://aide.exemple/wm/', boutons: { Logiciel: 'Ticket Logiciel' }, categories: [{ chemin: 'Informatique > Logiciel > Messagerie', mots: 'outlook mail' }, { chemin: 'Informatique > Matériel > Imprimante', mots: 'imprimante' }, 'Informatique > Réseau > Wifi'] }
   }));
   const vides = {}; Object.keys(process.env).filter(k => /^AWS_|^ANTHROPIC_/.test(k)).forEach(k => { vides[k] = ''; });
   const app = await pw._electron.launch({ executablePath: electron, args: ['--no-sandbox', path.join(__dirname, '..', 'bureau')], env: Object.assign({}, process.env, vides, { HOME: tmp, USERPROFILE: tmp, BLUE_BUREAU_DONNEES: donnees, BLUE_BUREAU_RACINES: docs, BLUE_BUREAU_BUREAU: path.join(tmp, 'Bureau'), BLUE_BUREAU_ESSAI: '1', BLUE_PILOTE_CLE: '', BLUE_IA_CLE: '', BLUE_IA_URL: '' }) });

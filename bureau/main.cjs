@@ -492,7 +492,7 @@ repondre('fenetre:mode', (e, mode) => {
 repondre('config', () => { const c = config(); let piloteIA = 'Claude'; try { piloteIA = iaDe(reglagePilote()); } catch (e) { } return { piloteIA: piloteIA,
   /* sa version, pour « Quoi de neuf » (l'idée 28) ; en essai, seulement si BLUE_BUREAU_NOUVEAUTES le demande (sinon ses
      nouveautés s'ouvriraient au milieu des autres parties) */
-  version: ESSAI && !process.env.BLUE_BUREAU_NOUVEAUTES ? '' : app.getVersion(), bulle: c.bulle !== false, encoche: encocheDe(c), iaDabord: !(c.ia && typeof c.ia === 'object' && c.ia.dabord === false), destinations: c.destinations, applications: c.applications.map(a => ({ nom: a.nom, mots: a.mots })), racines: c.racines.map(r => ({ nom: path.basename(r), chemin: r })), reunions: c.reunions, journee: c.journee, discussions: c.discussions, microsoft: !!microsoft.reglage(c.microsoft), bureau: BUREAU() ? c.racines.indexOf(BUREAU()) : -1, plateforme: process.platform,
+  version: ESSAI && !process.env.BLUE_BUREAU_NOUVEAUTES ? '' : app.getVersion(), bulle: c.bulle !== false, encoche: encocheDe(c), iaDabord: !(c.ia && typeof c.ia === 'object' && c.ia.dabord === false), destinations: c.destinations, applications: c.applications.map(a => ({ nom: a.nom, mots: a.mots })), racines: c.racines.map(r => ({ nom: path.basename(r), chemin: r })), reunions: c.reunions, journee: c.journee, discussions: c.discussions, microsoft: !!microsoft.reglage(c.microsoft), bureau: BUREAU() ? c.racines.indexOf(BUREAU()) : -1, plateforme: process.platform, tickets: (() => { const t = reglageTickets(c.tickets); return t ? { nom: t.nom } : null; })(),
   /* les connecteurs réglés (des serveurs MCP distants) : leurs noms seulement */
   connecteurs: (() => { try { return reglageMcp().distants.map(s => ({ nom: s.nom, libelle: s.libelle })); } catch (e) { return []; } })() }; });
 /* permettre le dossier Bureau (après la carte de la page) : ce dossier-là, et aucun autre ; les réglages gardent le reste */
@@ -621,8 +621,8 @@ repondre('navigateur:oublier', () => { lienNav().oublier(); return true; });
 repondre('navigateur:commande', (e, quoi, args) => lienNav().commande(String(quoi || ''), args));
 repondre('navigateur:dossier', async () => { const d = DOSSIER_EXTENSION(); if (!fs.existsSync(d)) throw new Error('le dossier de l\'extension est introuvable'); if (ESSAI) { etat.ouverts.push(d); return true; } const r = await shell.openPath(d); if (r) throw new Error('le dossier ne s\'ouvre pas'); return true; });
 /* une adresse que la personne a dite : dans le navigateur relié, sinon par le système (http et https seulement) */
-repondre('navigateur:ouvrir', async (e, url, nouvel) => {
-  const a = Nav.valider('aller', { url: url, nouvel: nouvel === true });
+repondre('navigateur:ouvrir', async (e, url, nouvel, reprendre, memeSite) => {
+  const a = Nav.valider('aller', { url: url, nouvel: nouvel === true, reprendre: reprendre === true, memeSite: memeSite === true });
   if (lienNav().etat().relie) { await lienNav().commande('aller', a); return { par: 'navigateur' }; }
   if (ESSAI) { etat.navigateur.systeme.push(a.url); return { par: 'systeme' }; }
   await shell.openExternal(a.url); return { par: 'systeme' };
@@ -657,7 +657,67 @@ async function ouvrirCible(cible, nom) {
   return true;
 }
 /* seulement une destination de la configuration */
-repondre('ouvrir', (e, cible) => { const d = config().destinations.find(x => x.cible === cible); if (!d) throw new Error('destination inconnue'); return ouvrirCible(d.cible, '« ' + d.libelle + ' »'); });
+repondre('ouvrir', async (e, cible) => {
+  const d = config().destinations.find(x => x.cible === cible); if (!d) throw new Error('destination inconnue');
+  /* un site : dans le navigateur relié (un onglet déjà ouvert dessus revient devant), sinon par le système */
+  if (/^https?:\/\//i.test(d.cible) && lienNav().etat().relie) { try { await lienNav().commande('aller', { url: d.cible, reprendre: true }); etat.ouverts.push(d.cible); return true; } catch (x) { console.warn('[Blue] ouvrir, navigateur :', x.message); } }
+  return ouvrirCible(d.cible, '« ' + d.libelle + ' »');
+});
+/* ---- le portail de tickets de l'entreprise (02/12/2026 ; « tickets » dans blue.json) ----
+   Rien d'une entreprise n'est écrit dans Blue : l'adresse du portail, le bouton de son accueil qui ouvre le formulaire
+   (par branche de catégories s'il y en a plusieurs), l'arbre de ses catégories (« A > B > C », avec des mots pour la
+   reconnaître), les intitulés de ses champs et ses niveaux d'impact et d'urgence viennent des réglages de la personne.
+   La page relit ce réglage à chaque demande de ticket ; le nom du poste (pour la description) vient d'ici aussi. */
+function reglageTickets(t) {
+  if (!t || typeof t !== 'object' || Array.isArray(t)) return null;
+  const txt = (v, n) => typeof v === 'string' || typeof v === 'number' ? String(v).replace(/[\u0000-\u001f]+/g, ' ').replace(/\s+/g, ' ').trim().slice(0, n) : '';
+  let url = ''; try { const x = new URL(String(t.url || '')); if (/^https?:$/.test(x.protocol) && !x.username && !x.password) url = x.href; } catch (e) { }
+  if (!url) return null;
+  const categories = (Array.isArray(t.categories) ? t.categories : []).slice(0, 300).map(c => typeof c === 'string' ? { chemin: c } : c && typeof c === 'object' ? c : null).filter(Boolean)
+    .map(c => ({ chemin: txt(c.chemin, 200).split(/\s*>\s*/).map(x => x.trim()).filter(Boolean).slice(0, 6), mots: txt(c.mots, 600), bouton: txt(c.bouton, 60) })).filter(c => c.chemin.length);
+  const ch = t.champs && typeof t.champs === 'object' && !Array.isArray(t.champs) ? t.champs : {};
+  const niveaux = (Array.isArray(t.niveaux) ? t.niveaux : []).map(x => txt(x, 30)).filter(Boolean).slice(0, 6);
+  const boutons = t.boutons && typeof t.boutons === 'object' && !Array.isArray(t.boutons) ? Object.entries(t.boutons).slice(0, 40).map(([k, v]) => [txt(k, 60), txt(v, 60)]).filter(x => x[0] && x[1]) : [];
+  return { nom: txt(t.nom, 40) || 'le portail', url: url, bouton: txt(t.bouton, 60), boutons: boutons, categories: categories,
+    champs: { sujet: txt(ch.sujet, 60) || 'Sujet', description: txt(ch.description, 60) || 'Description', categorie: txt(ch.categorie, 60) || 'Catégorie', impact: txt(ch.impact, 60) || 'Impact', urgence: txt(ch.urgence, 60) || 'Urgence' },
+    niveaux: niveaux.length >= 2 ? niveaux : ['Faible', 'Moyen', 'Élevé'], telephone: txt(t.telephone, 40),
+    /* ce que la catégorie reçoit dans le formulaire : sa dernière branche (« feuille », par défaut), son chemin entier, ou rien */
+    categorieDite: t.categorieDite === 'chemin' || t.categorieDite === 'rien' ? t.categorieDite : 'feuille' };
+}
+repondre('tickets:reglage', () => { const r = reglageTickets(config().tickets); return r ? Object.assign(r, { poste: os.hostname() }) : null; });
+/* le portail donné depuis Blue (après la carte de la page) : son adresse et son nom seulement, validés ici ; le reste de
+   « tickets » (catégories, boutons, intitulés), écrit par la personne dans blue.json, est gardé */
+repondre('tickets:regler', (e, o) => {
+  o = o && typeof o === 'object' ? o : {};
+  const a = Nav.valider('aller', { url: String(o.url || '') }), nom = String(o.nom || '').replace(/[\u0000-\u001f]+/g, ' ').replace(/\s+/g, ' ').trim().slice(0, 40);
+  const c = reglagesLus(), t = c.tickets && typeof c.tickets === 'object' && !Array.isArray(c.tickets) ? c.tickets : {};
+  c.tickets = Object.assign({}, t, { url: a.url }, nom ? { nom: nom } : {}); ecrireJson(F_CONFIG(), c);
+  return Object.assign(reglageTickets(config().tickets), { poste: os.hostname() });
+});
+/* ---- un site retenu depuis Blue (02/12/2026 : « ouvre … » d'un site qu'il ne connaît pas ; il demande, puis retient) ----
+   Après la carte de la page : un nom court et une adresse http(s) sans identifiant, validés ici ; il s'ajoute aux
+   `destinations` de blue.json, le reste gardé ; un nom déjà pris n'est pas remplacé. « Annuler » ou « oublie le site … »
+   le retire (seulement un site, jamais une destination qui lance une application). */
+const sitesDits = () => config().destinations.filter(d => /^https?:\/\//i.test(d.cible)).map(d => ({ libelle: d.libelle, cible: d.cible }));
+repondre('sites:lister', () => sitesDits());
+repondre('sites:retenir', (e, libelle, url) => {
+  const nom = String(libelle || '').replace(/[\u0000-\u001f]+/g, ' ').replace(/\s+/g, ' ').trim();
+  if (nom.length < 2 || nom.length > 40 || /[<>"«»@\\/]/.test(nom)) throw new Error('le nom d\'un site fait de 2 à 40 caractères, sans signe particulier');
+  const a = Nav.valider('aller', { url: String(url || '') });
+  const c = reglagesLus(), l = Array.isArray(c.destinations) ? c.destinations.slice() : [];
+  if (l.length >= 100) throw new Error('cent sites et raccourcis au plus : retirez-en dans blue.json');
+  const deja = l.find(d => d && memeNom(d.libelle, nom));
+  if (deja && String(deja.cible) !== a.url) throw new Error('« ' + deja.libelle + ' » est déjà dans vos sites : dites « oublie le site ' + deja.libelle + ' » d\'abord');
+  if (!deja) { l.push({ libelle: nom, cible: a.url }); c.destinations = l; ecrireJson(F_CONFIG(), c); }
+  return { libelle: nom, cible: a.url, deja: !!deja, destinations: config().destinations };
+});
+repondre('sites:oublier', (e, libelle) => {
+  const c = reglagesLus(), l = Array.isArray(c.destinations) ? c.destinations : [];
+  const i = l.findIndex(d => d && memeNom(d.libelle, String(libelle || '')) && /^https?:\/\//i.test(String(d.cible)));
+  if (i < 0) throw new Error('ce site n\'est pas dans vos réglages');
+  const d = l[i]; c.destinations = l.filter((x, k) => k !== i); ecrireJson(F_CONFIG(), c);
+  return { libelle: String(d.libelle), cible: String(d.cible), destinations: config().destinations };
+});
 
 /* ---- les applications de la configuration ----
    lancées sans shell : sous Windows par Start-Process (qui trouve winword, excel…), sous macOS par « open -a », sous
@@ -728,7 +788,11 @@ const F_MICROSOFT = () => path.join(DONNEES(), 'microsoft.jeton');
 /* en essai seulement : un faux service de Microsoft, sur le poste */
 const BASES_MS = (() => { if (!ESSAI || !process.env.BLUE_BUREAU_MICROSOFT) return null; try { const u = new URL(process.env.BLUE_BUREAU_MICROSOFT); return /^(127\.0\.0\.1|localhost)$/.test(u.hostname) ? { login: u.origin + '/login', graph: u.origin + '/graph' } : null; } catch (e) { return null; } })();
 const GRAPH = (BASES_MS || microsoft.BASES).graph + '/v1.0';
-const chiffre = () => { try { return safeStorage.isEncryptionAvailable() && !(process.platform === 'linux' && safeStorage.getSelectedStorageBackend() === 'basic_text'); } catch (e) { return false; } };
+/* (02/12/2026) Sous macOS, demander au trousseau peut ouvrir une fenêtre du système et arrêter Blue tant que personne n'y
+   répond. La CI s'y est figée une heure, trois fois de suite, à la première demande de courriel : elle lisait l'état de
+   Microsoft 365, donc le trousseau, même sans Microsoft 365 réglé. En essai sous macOS, on n'y touche jamais (la connexion
+   dure alors la session, comme sous Linux) ; ailleurs, seulement quand Microsoft 365 ou un connecteur le demande. */
+const chiffre = () => { if (ESSAI && process.platform === 'darwin') return false; try { return safeStorage.isEncryptionAvailable() && !(process.platform === 'linux' && safeStorage.getSelectedStorageBackend() === 'basic_text'); } catch (e) { return false; } };
 let MS = null, msVu = null, MS_EVTS = null, msLecture = null, msEchec = 0;
 function compteMS() {
   const r = microsoft.reglage(config().microsoft), cle = JSON.stringify(r);
@@ -764,7 +828,7 @@ function lireMS() {
   return msLecture;
 }
 const relireMS = () => { if (MS_EVTS) MS_EVTS.t = 0; lireMS(); };
-repondre('microsoft:etat', () => { const r = microsoft.reglage(config().microsoft), c = compteMS(), x = c ? c.etat() : { connecte: false, compte: null, enCours: false }; return { regle: !!r, connecte: x.connecte, compte: x.compte, enCours: x.enCours, garde: chiffre() }; });
+repondre('microsoft:etat', () => { const r = microsoft.reglage(config().microsoft), c = compteMS(), x = c ? c.etat() : { connecte: false, compte: null, enCours: false }; return { regle: !!r, connecte: x.connecte, compte: x.compte, enCours: x.enCours, garde: r ? chiffre() : false }; });
 /* la connexion : le navigateur s'ouvre ; la page n'attend pas (la personne tape son mot de passe chez Microsoft), elle
    apprend la suite par un message */
 repondre('microsoft:connecter', () => {
@@ -1437,11 +1501,56 @@ repondre('fichiers:doublons', () => {
 /* ---- une capture de l'écran, rangée dans « Captures » (le premier dossier permis) ----
    Après la carte de la page. Blue n'est pas sur l'image : sa fenêtre est tenue hors des captures (Windows, macOS), ou
    cachée un instant (Linux). L'image reste sur le poste. */
-repondre('capture:prendre', async () => {
+/* le dossier « Captures » du premier dossier permis, créé au besoin ; et l'image rangée sous un nom daté (`suite` : le
+   titre de la fenêtre capturée), jamais par-dessus un fichier */
+function dossierCaptures() {
   const r = config().racines[0]; if (!r) throw new Error('aucun dossier permis où ranger la capture');
   const d = chemin({ r: 0, p: 'Captures' });
   if (!fs.existsSync(d)) { fs.mkdirSync(d); chemin({ r: 0, p: 'Captures' }); }
   if (!fs.statSync(d).isDirectory()) throw new Error('« Captures » n\'est pas un dossier');
+  return { r: r, d: d };
+}
+function rangerCapture(r, d, image, suite) {
+  const t = new Date(), deux = n => String(n).padStart(2, '0'), base = 'Capture ' + t.getFullYear() + '-' + deux(t.getMonth() + 1) + '-' + deux(t.getDate()) + ' ' + deux(t.getHours()) + 'h' + deux(t.getMinutes()) + 'm' + deux(t.getSeconds()) + (suite ? ' - ' + suite : '');
+  let nom = base + '.png', abs = path.join(d, nom); for (let n = 2; fs.existsSync(abs) && n < 50; n++) { nom = base + ' (' + n + ').png'; abs = path.join(d, nom); }
+  fs.writeFileSync(abs, image.toPNG(), { flag: 'wx' });
+  const taille = image.getSize();
+  return Object.assign(decrire(0, r, abs, fs.statSync(abs)), { largeur: taille.width, hauteur: taille.height });
+}
+/* ---- la capture d'une seule fenêtre (le propriétaire, 02/12/2026 : « fais une capture d'écran de telle fenêtre
+   d'application ») ---- Les fenêtres ouvertes, par leur titre (jamais celles de Blue) ; la page n'en garde que le titre
+   et un numéro, que le processus principal revérifie au moment de capturer. L'image reste sur le poste. En essai,
+   `blueEtat.fenetresSimulees` ([{ id, nom, image }], une image en data:) tient lieu de fenêtres. */
+const titreNet = x => String(x || '').replace(/[\u0000-\u001f]+/g, ' ').replace(/\s+/g, ' ').trim().slice(0, 120);
+async function fenetresOuvertes(taille) {
+  if (ESSAI && Array.isArray(etat.fenetresSimulees)) return etat.fenetresSimulees.map(f => ({ id: String(f.id), name: String(f.nom), thumbnail: taille && f.image ? nativeImage.createFromDataURL(String(f.image)) : null }));
+  const { desktopCapturer } = require('electron');
+  const l = await desktopCapturer.getSources({ types: ['window'], thumbnailSize: taille || { width: 0, height: 0 } });
+  /* les siennes : « window:XX:YY », XX le numéro de la fenêtre (YY change selon qui la demande) */
+  const numero = id => String(id).split(':')[1] || '', soi = new Set(BrowserWindow.getAllWindows().map(w => { try { return numero(w.getMediaSourceId()); } catch (e) { return ''; } }).filter(Boolean));
+  return l.filter(x => titreNet(x.name) && !soi.has(numero(x.id)));
+}
+repondre('capture:fenetres', async () => (await fenetresOuvertes()).slice(0, 40).map(x => ({ id: String(x.id), nom: titreNet(x.name) })));
+repondre('capture:fenetre', async (e, id, nom) => {
+  const { r, d } = dossierCaptures(), ec = screen.getPrimaryDisplay(), k = ec.scaleFactor || 1;
+  const cacher = process.platform === 'linux' && win && !win.isDestroyed() && win.isVisible() && !ESSAI;
+  let image = null, s = null;
+  try {
+    if (win && !win.isDestroyed()) win.setContentProtection(true);
+    if (cacher) { win.hide(); await new Promise(x => setTimeout(x, 250)); }
+    const l = await fenetresOuvertes({ width: Math.round(ec.size.width * k), height: Math.round(ec.size.height * k) });
+    s = l.find(x => String(x.id) === String(id) && titreNet(x.name) === String(nom)) || l.find(x => titreNet(x.name) === String(nom));
+    image = s ? s.thumbnail : null;
+  } finally {
+    if (cacher && win && !win.isDestroyed()) win.showInactive();
+    if (win && !win.isDestroyed() && !tache) win.setContentProtection(false);
+  }
+  if (!s) throw new Error('cette fenêtre n\'est plus ouverte');
+  if (!image || image.isEmpty()) throw new Error('cette fenêtre ne se laisse pas capturer ; si elle est réduite dans la barre des tâches, rouvrez-la, puis réessayez' + (process.platform === 'darwin' ? ' (et autorisez l\'enregistrement de l\'écran pour Blue dans les réglages du système)' : ''));
+  return Object.assign(rangerCapture(r, d, image, titreNet(s.name).replace(/[\\/:*?"<>|]+/g, ' ').replace(/\s+/g, ' ').trim().slice(0, 40).trim()), { fenetre: titreNet(s.name) });
+});
+repondre('capture:prendre', async () => {
+  const { r, d } = dossierCaptures();
   const { desktopCapturer } = require('electron'), e = screen.getPrimaryDisplay(), k = e.scaleFactor || 1;
   const cacher = process.platform === 'linux' && win && !win.isDestroyed() && win.isVisible();
   let image = null;
@@ -1455,11 +1564,7 @@ repondre('capture:prendre', async () => {
     if (win && !win.isDestroyed() && !tache) win.setContentProtection(false);
   }
   if (!image || image.isEmpty()) throw new Error('le système n\'a pas laissé capturer l\'écran' + (process.platform === 'darwin' ? ' ; autorisez l\'enregistrement de l\'écran pour Blue dans les réglages du système, puis réessayez' : ''));
-  const t = new Date(), deux = n => String(n).padStart(2, '0'), base = 'Capture ' + t.getFullYear() + '-' + deux(t.getMonth() + 1) + '-' + deux(t.getDate()) + ' ' + deux(t.getHours()) + 'h' + deux(t.getMinutes()) + 'm' + deux(t.getSeconds());
-  let nom = base + '.png', abs = path.join(d, nom); for (let n = 2; fs.existsSync(abs) && n < 50; n++) { nom = base + ' (' + n + ').png'; abs = path.join(d, nom); }
-  fs.writeFileSync(abs, image.toPNG(), { flag: 'wx' });
-  const taille = image.getSize();
-  return Object.assign(decrire(0, r, abs, fs.statSync(abs)), { largeur: taille.width, hauteur: taille.height });
+  return rangerCapture(r, d, image);
 });
 
 /* ---- les contacts : « Paul » vaut paul@exemple.fr ----

@@ -275,6 +275,24 @@ const chk = (c, lb, d) => { if (c) { ok++; console.log('  ✔ ' + lb); } else { 
     })).catch(e => ({ erreur: String(e.message).slice(0, 160) }));
     chk(/J'écris longuement/.test(x.rep) && longue.carte && longue.arret && longue.dit === 'D\'accord, je vous rends la main. Ce que j\'ai commencé peut encore aboutir ; vérifiez avant de le redemander.' && longue.ecritures === 1 && !longue.fil.some(t => /Écrit longuement/.test(t)) && longue.statut === 'Enregistré.' && longue.libre,
       '« Arrêter » pendant l\'écriture d\'une carte : il rend la parole et le dit ; l\'écriture aboutit quand même, la carte le montre, et ce que l\'outil dirait ensuite est laissé', longue);
+    /* (02/12/2026) une écriture qui dit où elle en est (c2.avance) reprend sa borne à chaque étape, comme les étapes d'un
+       plan : trois étapes de 1,2 s, plus longues en tout que delaiOutil (2,5 s ici), aboutissent et le disent ; avant, Blue
+       rendait la parole au milieu (un portail à ouvrir, puis son formulaire à remplir, passaient pour une panne) */
+    x = await poser('Écris par étapes');
+    await essai.waitForSelector('#blueIle .blue-rep:last-child .blue-carte [data-ok]', { timeout: 4000 }).catch(() => {});
+    const etapes = await essai.evaluate(() => new Promise(ok => {
+      const b = document.querySelector('#blueIle .blue-rep:last-child .blue-carte [data-ok]'); if (!b) return ok({ carte: false });
+      b.click();
+      const fil = () => [...document.querySelectorAll('#blueIle .blue-rep')].map(r => r.textContent);
+      setTimeout(() => ok({ carte: true, fil: fil().slice(-2), ecritures: window.__etapes, statut: ([...document.querySelectorAll('#blueIle .blue-carte-m')].pop() || {}).textContent, libre: !document.getElementById('blueQ').disabled }), 5600);
+    })).catch(e => ({ erreur: String(e.message).slice(0, 160) }));
+    chk(/J'écris par étapes/.test(x.rep) && etapes.carte && etapes.ecritures === 1 && etapes.fil.some(t => /^Écrit par étapes\./.test(t)) && !etapes.fil.some(t => /je vous rends la main/.test(t)) && etapes.statut === 'Enregistré.' && etapes.libre,
+      'une écriture qui dit ses étapes (c2.avance) reprend sa borne à chacune : plus longue en tout que delaiOutil, elle aboutit et le dit, sans « je vous rends la main »', etapes);
+    /* (02/12/2026) une question ouverte (attendre(fn, { tout })) : « non » y est une réponse, que l'outil reçoit ; sans
+       cette option, « non » renonce toujours (la question d'avant, plus bas) */
+    x = await poser('Pose-moi une question ouverte'); const ouverteQ = x.rep;
+    x = await poser('non');
+    chk(/Y a-t-il un message d'erreur/.test(ouverteQ) && /^Noté : non/.test(x.rep), 'un outil qui pose une question ouverte (attendre(fn, { tout })) reçoit « non » comme une réponse, au lieu d\'un renoncement', { ouverteQ, rep: x.rep });
 
     reponseIA = Array.from({ length: 40 }, () => 'une réponse longue').join(' ') + '.';
     await essai.fill('#blueQ', 'Expliquez-moi encore autre chose').then(() => essai.press('#blueQ', 'Enter')).catch(() => {});
@@ -1655,14 +1673,12 @@ const chk = (c, lb, d) => { if (c) { ok++; console.log('  ✔ ' + lb); } else { 
         await su.keyboard.press('Escape'); await su.evaluate(() => { const v = document.querySelector('.blue-volet [data-volet="fermer"]'); if (v) v.click(); });
         chk(JSON.stringify(ag) === '[false,true]' && vo.vu && vo.titre === 'Compare les deux ateliers' && vo.table && vo.source === 'reponse',
           '« Agrandir » sous une réponse large (un tableau) l\'ouvre dans le volet de lecture, titrée de sa question ; pas sous une réponse courte ; l\'hôte apprend qu\'une réponse s\'est agrandie, sans son texte', { ag, vo });
-        /* 12 : dans une longue réponse, la question se colle en haut du fil ; un clic y remonte */
+        /* 12, retirée le 02/12/2026 (le propriétaire : « on peut retirer "question se colle en haut du fil" ») : dans une longue
+           réponse, plus rien ne se colle en haut du fil */
         await direS(su, 'Quels sont les points à revoir ?');
         await su.evaluate(() => { const l = document.querySelector('#blueIle .blue-log'); l.scrollTop = l.scrollHeight - l.clientHeight - 200; l.dispatchEvent(new Event('scroll')); }); await su.waitForTimeout(250);
-        const co = await su.evaluate(() => { const c = document.querySelector('#blueIle [data-r="collee"]'); return c ? { vu: !c.hidden && c.offsetParent !== null, texte: c.textContent } : null; });
-        if (co && co.vu) await su.click('#blueIle [data-r="collee"]'); await su.waitForTimeout(800);
-        const co2 = await su.evaluate(() => { const l = document.querySelector('#blueIle .blue-log').getBoundingClientRect(), us = [...document.querySelectorAll('#blueIle .blue-u')], u = us[us.length - 1].getBoundingClientRect(), c = document.querySelector('#blueIle [data-r="collee"]'); return { enVue: u.top >= l.top - 2 && u.top < l.top + 60, colle: !!c && !c.hidden }; });
-        chk(co && co.vu && co.texte === 'Quels sont les points à revoir ?' && co2.enVue && !co2.colle,
-          'dans une longue réponse, sa question se colle en haut du fil, sur une ligne ; un clic remonte jusqu\'à elle', { co, co2 });
+        const co = await su.evaluate(() => { const l = document.querySelector('#blueIle .blue-log'), us = [...document.querySelectorAll('#blueIle .blue-u')], u = us[us.length - 1].getBoundingClientRect(); return { defile: l.scrollTop > 24, questionSortie: u.bottom <= l.getBoundingClientRect().top + 6, collee: !!document.querySelector('#blueIle .blue-collee, #blueIle [data-r="collee"]') }; });
+        chk(co.defile && co.questionSortie && !co.collee, 'dans une longue réponse, la question sortie par le haut ne se colle plus en haut du fil (retirée à la demande du propriétaire)', co);
         /* 14 : la réponse arrive l'île repliée : elle s'annonce en alerte, « Réponse prête » et sa première ligne ; « Plus tard » la replie */
         await su.fill('#blueQ', 'Raconte-moi lentement une histoire courte'); await su.press('#blueQ', 'Enter'); await su.waitForTimeout(250);
         await replierS(su);
@@ -2915,6 +2931,8 @@ const chk = (c, lb, d) => { if (c) { ok++; console.log('  ✔ ' + lb); } else { 
       try {
         await pg.goto(BASE + 'verif/essai.html', { waitUntil: 'load' });
         await pg.evaluate(() => { window.blue.etats.pinned = true; window.blue.ouvrir(); }); await pg.waitForTimeout(800);
+        /* un curseur dans le coin de la page, comme celui que la CI lui a donné : la partie ne doit pas en dépendre */
+        await pg.mouse.move(0, 0);
         await pg.evaluate(() => {
           const i = window.blue.ile, e = i.engine; [i.w, i.h, i.r, i.bx, i.by, i.bs].forEach(s => s.set(s.target));
           const image = i.frame.bind(i); i.frame = () => {}; image(performance.now());
@@ -2924,6 +2942,10 @@ const chk = (c, lb, d) => { if (c) { ok++; console.log('  ✔ ' + lb); } else { 
           window.__lu = 0; const P = HTMLInputElement.prototype;
           ['motDePasse', 'codeUnique', 'phrase'].forEach(id => { const el = document.getElementById(id); ['value', 'selectionStart', 'selectionEnd'].forEach(k => { const d = Object.getOwnPropertyDescriptor(P, k); Object.defineProperty(el, k, { configurable: true, get() { window.__lu++; return d.get.call(this); }, set(v) { d.set.call(this, v); } }); }); });
           i.face = Infinity; e.happyUntil = e.now() + 600; e.nextBlink = Infinity;
+          /* le curseur ne compte pas ici (02/12/2026 : en CI, le Chromium sans écran a donné à la page un curseur dans son
+             coin haut gauche ; sous « réduire les animations », où sa tête ne se détourne pas du champ secret, Blue le
+             regardait : sa tête tournée de -0,57, pour « moins de 0,05 ». Reproduit ici d'un `mouse.move(0, 0)`) */
+          i.mouse = { x: -1e4, y: -1e4 }; i.bougeT = -1e9; i.onCursor = () => {};
         });
         /* le focus posé sur `id`, puis n images ; `hop` : le plus haut de la tête (un signe de tête) */
         const mesure = (id, n) => pg.evaluate(([id, n]) => {
@@ -3289,14 +3311,8 @@ const chk = (c, lb, d) => { if (c) { ok++; console.log('  ✔ ' + lb); } else { 
           envoi: (b => [getComputedStyle(b).borderRadius, getComputedStyle(b).backgroundColor])(document.querySelector('#blueIle .blue-send')), barre: [...document.querySelector('#blueIle .blue-bar-o').children].filter(e => !e.hidden).map(e => e.dataset.r || e.tagName),
           bas: document.querySelector('#blueIle .blue-clip').getBoundingClientRect().bottom - document.querySelector('#blueIle .blue-bar').getBoundingClientRect().bottom, defile: document.querySelector('#blueIle .blue-clip').scrollTop }));
         chk(champ2.tag === 'TEXTAREA' && champ2.v === 'Combien de matériels\nà l\'atelier ?' && champ2.h > h0 && envoye.bulle === 'Combien de matériels\nà l\'atelier ?' && envoye.champ === '' && envoye.h === h0 && partisRf.length === 0
-          && envoye.invite === 'Répondre à Blue…' && envoye.envoi[0] === '9px' && envoye.envoi[1] === 'rgb(29, 91, 224)' && envoye.barre.join() === 'joindre,model,send' && envoye.bas < 24 && envoye.defile === 0,
-          'le champ : Maj+Entrée va à la ligne et il grandit ; Entrée envoie la question entière, puis il redevient d\'une ligne ; comme dans Claude Desktop, il descend au bas de l\'île (qui ne défile jamais : une deuxième ligne tapée sur l\'accueil court la décalait, 01/12/2026), invite à répondre à Blue, « + » à gauche, le service et l\'envoi carré à droite', { h0, champ2, envoye });
-        const choix = rf.waitForEvent('filechooser', { timeout: 4000 }).catch(() => null);
-        await rf.click('#blueIle [data-r="joindre"]').catch(() => {}); const fc = await choix;
-        if (fc) await fc.setFiles({ name: 'ventes.csv', mimeType: 'text/csv', buffer: Buffer.from('a;b\n1;2\n') }).catch(() => {});
-        await rf.waitForFunction(() => /^(uploading|choose)$/.test(window.blue.ile.view), null, { polling: 100, timeout: 5000 }).catch(() => {});
-        const joint = await rf.evaluate(() => ({ vue: window.blue.ile.view, nom: (document.querySelector('#blueIle [data-r="chName"]') || {}).textContent }));
-        chk(!!fc && /^(uploading|choose)$/.test(joint.vue) && joint.nom === 'ventes.csv', '« + » dans le champ joint un fichier : il le mange comme un fichier déposé sur lui', { fc: !!fc, joint });
+          && envoye.invite === 'Répondre à Blue…' && envoye.envoi[0] === '9px' && envoye.envoi[1] === 'rgb(29, 91, 224)' && envoye.barre.join() === 'model,send' && envoye.bas < 24 && envoye.defile === 0,
+          'le champ : Maj+Entrée va à la ligne et il grandit ; Entrée envoie la question entière, puis il redevient d\'une ligne ; comme dans Claude Desktop, il descend au bas de l\'île (qui ne défile jamais : une deuxième ligne tapée sur l\'accueil court la décalait, 01/12/2026), invite à répondre à Blue, le service et l\'envoi carré à droite ; plus de « + » pour joindre un fichier (retiré le 02/12/2026 : un fichier se dépose sur lui)', { h0, champ2, envoye });
         await rf.evaluate(() => { window.blue.nouvelle(); window.blue.ile.expand('prompt'); }); await rf.waitForTimeout(400);
         await direRf('Que me conseillez-vous pour écrire à paul@exemple.fr cette semaine ?');
         const enTete = await rf.evaluate(() => window.blue.ile.bx.target);

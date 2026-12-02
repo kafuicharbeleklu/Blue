@@ -48,7 +48,18 @@ let electron;
 try { electron = require(path.join(__dirname, '..', 'bureau', 'node_modules', 'electron')); } catch (e) { console.error('Electron est absent : cd bureau && npm install.'); process.exit(2); }
 
 let ok = 0, ko = 0;
-const chk = (c, lb, d) => { if (c) { ok++; console.log('  ✔ ' + lb); } else { ko++; console.log('  ✘ ' + lb + (d !== undefined ? '  → ' + JSON.stringify(d).slice(0, +process.env.BLUE_VERIF_DETAIL || 300) : '')); } };
+const chk = (c, lb, d) => { dernierChk = Date.now(); if (c) { ok++; console.log('  ✔ ' + lb); } else { ko++; console.log('  ✘ ' + lb + (d !== undefined ? '  → ' + JSON.stringify(d).slice(0, +process.env.BLUE_VERIF_DETAIL || 300) : '')); } };
+/* (02/12/2026) La vérification ne reste jamais figée : sans un seul contrôle depuis cinq minutes (`BLUE_VERIF_SILENCE`,
+   en minutes ; le plus long silence d'une suite saine est de 45 s), elle le dit d'un ✘ et s'arrête. Sous macOS, en CI,
+   elle a attendu une heure, trois fois de suite, une fenêtre du trousseau que personne ne pouvait fermer : le processus
+   principal arrêté, `page.evaluate` et `app.evaluate` n'ont pas de délai. */
+let dernierChk = Date.now();
+const SILENCE = (+process.env.BLUE_VERIF_SILENCE || 5) * 60000;
+setInterval(() => {
+  if (Date.now() - dernierChk < SILENCE) return;
+  console.log('  ✘ la vérification n\'avance plus depuis ' + Math.round(SILENCE / 60000) + ' minutes : arrêtée (elle s\'est figée après le contrôle juste au-dessus)');
+  console.log('\n' + ok + ' succès · ' + (ko + 1) + ' échec(s)'); process.exit(1);
+}, 10000).unref();
 const attendre = ms => new Promise(r => setTimeout(r, ms));
 /* une promesse, ou null passé `ms` (son échec, en { erreur }) : une vérification finit toujours */
 const borneEssai = (p, ms) => Promise.race([Promise.resolve(p).catch(e => ({ erreur: String(e && e.message || e) })), attendre(ms).then(() => null)]);
@@ -114,6 +125,8 @@ const proposer = d => {
   /* une tournure libre (le propriétaire, 20/11/2026) : la même demande, réécrite à la manière des phrases de l'outil */
   if (/fais passer FICHIER_1 à COURRIEL_1 par mail/.test(d)) return { demande: 'Envoie FICHIER_1 à COURRIEL_1' };
   if (/mets moi youtube stp/.test(d)) return { demande: 'Va sur YouTube' };
+  /* l'essai du 02/12/2026 : sa recherche revenait abîmée de l'IA (« gta - ») ; ses propres mots priment */
+  if (/cherche GTA6 dans youtube/.test(d)) return { demande: 'Cherche gta - sur YouTube' };
   /* l'IA d'abord (le 23/11/2026) : la question elle-même, réécrite, passe par les outils */
   if (/^ouvre la calculatrice$/.test(d)) return { demande: 'Ouvre la calculatrice' };
   return null;
@@ -418,11 +431,50 @@ while True:
     let mf = {}; try { mf = JSON.parse(lireN('manifest.json')); } catch (e) { }
     const fond = lireN('fond.js'), app2 = lireN('appairage.js'), htm = lireN('appairage.html'), g = (mf.browser_specific_settings || {}).gecko || {};
     const apis = [...new Set((fond + app2).match(/chrome\.[a-zA-Z]+(?:\.[a-zA-Z]+)?/g) || [])].sort();
-    const PERMISES = ['chrome.alarms.create', 'chrome.alarms.onAlarm', 'chrome.permissions', 'chrome.permissions.contains', 'chrome.permissions.request', 'chrome.runtime.getManifest', 'chrome.runtime.onInstalled', 'chrome.runtime.onMessage', 'chrome.runtime.onStartup', 'chrome.runtime.sendMessage', 'chrome.scripting.executeScript', 'chrome.storage.local', 'chrome.tabs.create', 'chrome.tabs.goBack', 'chrome.tabs.goForward', 'chrome.tabs.query', 'chrome.tabs.reload', 'chrome.tabs.update'];
+    const PERMISES = ['chrome.alarms.create', 'chrome.alarms.onAlarm', 'chrome.permissions', 'chrome.permissions.contains', 'chrome.permissions.request', 'chrome.runtime.getManifest', 'chrome.runtime.onInstalled', 'chrome.runtime.onMessage', 'chrome.runtime.onStartup', 'chrome.runtime.sendMessage', 'chrome.scripting.executeScript', 'chrome.storage.local', 'chrome.tabs.create', 'chrome.tabs.goBack', 'chrome.tabs.goForward', 'chrome.tabs.query', 'chrome.tabs.reload', 'chrome.tabs.update', 'chrome.history.search', 'chrome.windows.update'];
     chk(mf.manifest_version === 3 && mf.background && mf.background.service_worker === 'fond.js' && JSON.stringify(mf.background.scripts) === '["fond.js"]' && +mf.minimum_chrome_version >= 121
       && /^[a-z0-9._-]+@[a-z0-9._-]+$/.test(g.id || '') && parseFloat(g.strict_min_version) >= 128 && JSON.stringify((g.data_collection_permissions || {}).required) === '["none"]'
       && apis.every(a => PERMISES.includes(a)) && /chrome\.permissions\.contains\(\{ origins: \['<all_urls>'\] \}\)/.test(fond) && /addEventListener\('click', \(\) => \{ chrome\.permissions\.request\(TOUT\)/.test(app2) && /id="permettre"/.test(htm),
       'l\'extension se charge aussi dans Firefox (128 et plus) : le manifeste donne le service worker et la page d\'événements, l\'identifiant de Firefox et ce qu\'elle collecte (rien) ; son code n\'appelle que des API que Firefox a aussi ; l\'accès aux pages se demande d\'un clic s\'il manque, et se vérifie avant de lire une page', { mf, apis: apis.filter(a => !PERMISES.includes(a)) });
+  }
+  console.log('═══ UN SITE RETROUVÉ PAR SON NOM, DANS L\'EXTENSION (dans Node seul)');
+  {
+    /* le propriétaire, 02/12/2026 : « ouvre [le portail de son entreprise] … normalement l'adresse doit être dans l'historique de mon
+       navigateur ». L'extension (0.3.0, la permission « history ») compare elle-même les onglets et l'historique au nom
+       dit : seules les pages qui le portent partent vers Blue, une par site, sans leurs paramètres ni leur ancre (un jeton
+       de session peut s'y trouver). Son code tourne ici avec un faux navigateur (des onglets, un historique inventés). */
+    const dN = path.join(__dirname, '..', 'navigateur'); let mf = {}, ext = null, err = '';
+    const onglets = [{ id: 1, windowId: 1, title: 'Boîte de réception', url: 'https://courriel.exemple/boite?dossier=1' }, { id: 2, windowId: 1, title: 'Servix24 Self Service Portal', url: 'https://aide.exemple/wm/#/accueil?jeton=secret-onglet' }];
+    const historique = [{ title: 'Servix24 Self Service Portal', url: 'https://aide.exemple/wm/?session=secret-historique#/ticket/12', visitCount: 40, typedCount: 2 }, { title: 'Servix24 : nouveau ticket', url: 'https://aide.exemple/wm/app/ticket?id=77', visitCount: 3 },
+      { title: 'Recette du flan', url: 'https://cuisine.exemple/flan', visitCount: 9 }, { title: 'Servix 24, avis des clients', url: 'https://avis.exemple/servix-24', visitCount: 1 }, { title: 'Compte', url: 'https://jean:motdepasse@prive.exemple/servix24', visitCount: 5 }, { title: 'Servix24 (ancien)', url: 'ftp://vieux.exemple/servix24', visitCount: 2 }];
+    const demandes = [], cree = [], actives = [], devant = [];
+    const faux = {
+      runtime: { getManifest: () => ({ version: 'essai' }), sendMessage: async () => {}, onMessage: { addListener() {} }, onStartup: { addListener() {} }, onInstalled: { addListener() {} } },
+      alarms: { create() {}, onAlarm: { addListener() {} } }, storage: { local: { get: async () => ({}), set: async () => {}, remove: async () => {} } },
+      tabs: { query: async q => q && q.active ? [onglets[0]] : onglets.slice(), create: async o => { cree.push(o.url); return { id: 9, windowId: 1 }; }, update: async (id, o) => { actives.push([id, o]); return {}; } },
+      windows: { update: async (id, o) => { devant.push(id); return {}; } }, history: { search: async q => { demandes.push(q); return historique.slice(); } }
+    };
+    try { mf = JSON.parse(fs.readFileSync(path.join(dN, 'manifest.json'), 'utf8')); ext = new Function('chrome', 'WebSocket', fs.readFileSync(path.join(dN, 'fond.js'), 'utf8') + '\n;return { chercher: chercher, faire: faire };')(faux, function () {}); } catch (e) { err = String(e && e.message || e); }
+    try {
+      const exact = await ext.chercher('Servix24'), dicte = await ext.chercher('servis 24'), rien = await ext.chercher('zebulon'), court = await ext.chercher('ab');
+      const sansH = await new Function('chrome', 'WebSocket', fs.readFileSync(path.join(dN, 'fond.js'), 'utf8') + '\n;return { chercher: chercher };')(Object.assign({}, faux, { history: undefined }), function () {}).chercher('Servix24');
+      const tout = JSON.stringify([exact, dicte, sansH]);
+      chk((mf.permissions || []).includes('history') && /^0\.[3-9]\./.test(mf.version || '') && exact.pages.length === 2 && exact.pages[0].url === 'https://aide.exemple/wm/' && exact.pages[0].ouvert === true && exact.pages[0].titre === 'Servix24 Self Service Portal' && exact.pages[1].url === 'https://avis.exemple/servix-24'
+        && dicte.pages.length === 2 && dicte.pages[0].url === 'https://aide.exemple/wm/' && rien.pages.length === 0 && court.pages.length === 0 && !/secret|jeton|session|motdepasse|ftp:|flan|courriel/.test(tout)
+        && sansH.sansHistorique === true && sansH.pages.length === 1 && sansH.pages[0].ouvert === true && demandes.length >= 2 && demandes.every(q => q.text === ''),
+        'l\'extension retrouve un site par son nom parmi les onglets et l\'historique : une page par site, l\'onglet ouvert d\'abord, sans paramètres ni ancre (un jeton n\'en sort pas) ; un nom dicté de travers (« servis 24 » pour « Servix24 ») le retrouve par ses cinq premières lettres ; rien d\'autre de l\'historique ne sort ; sans la permission, les onglets seuls, et elle le dit',
+        { err, version: mf.version, exact, dicte, rien, court, sansH, demandes: demandes.length });
+      /* une adresse à ouvrir : un onglet déjà ouvert dessus revient devant au lieu d'un deuxième ; sinon un nouvel onglet ; la fenêtre du navigateur vient devant */
+      const repris = await ext.faire('aller', { url: 'https://aide.exemple/wm/', reprendre: true }), nCree = cree.length, neuf = await ext.faire('aller', { url: 'https://ailleurs.exemple/', reprendre: true });
+      /* une recherche sur un site déjà ouvert (`memeSite`) se fait dans son onglet, pas dans un nouveau ni à la place d'une autre page */
+      const nA = actives.length, nC = cree.length, dansLeSien = await ext.faire('aller', { url: 'https://aide.exemple/wm/recherche?q=gta6', memeSite: true }), ailleursS = await ext.faire('aller', { url: 'https://videos.exemple/resultats?q=gta6', memeSite: true });
+      const memeSiteOk = dansLeSien.deja === true && actives.slice(nA).some(x => x[0] === 2 && x[1].url === 'https://aide.exemple/wm/recherche?q=gta6' && x[1].active === true) && ailleursS.deja !== true && cree.slice(nC).join() === 'https://videos.exemple/resultats?q=gta6';
+      const Nv = require(path.join(__dirname, '..', 'bureau', 'navigateur.cjs')), val = (q, a) => { try { return Nv.valider(q, a); } catch (e) { return 'refus'; } };
+      chk(repris.deja === true && nCree === 0 && actives.some(x => x[0] === 2 && x[1].active === true) && neuf.deja !== true && cree[0] === 'https://ailleurs.exemple/' && devant.length === 4 && memeSiteOk && val('aller', { url: 'https://aide.exemple/', memeSite: true }).memeSite === true
+        && JSON.stringify(val('chercher', { q: '  Servix24  ' })) === '{"q":"Servix24"}' && val('chercher', { q: 'ab' }) === 'refus' && val('chercher', { q: 'x'.repeat(61) }) === 'refus' && val('chercher', {}) === 'refus'
+        && val('aller', { url: 'https://aide.exemple/wm/', reprendre: true }).reprendre === true && val('aller', { url: 'https://aide.exemple/' }).reprendre === false && val('lire', { diag: true }).diag === true && val('lire', {}).diag === false,
+        '« ouvre … » d\'un site déjà ouvert ramène son onglet devant au lieu d\'en ouvrir un deuxième, sinon un nouvel onglet, la fenêtre du navigateur devant ; une recherche sur un site déjà ouvert se fait dans son onglet ; côté Blue, la commande « chercher » ne prend qu\'un nom de 3 à 60 caractères', { repris, neuf, cree, actives, devant, dansLeSien, ailleursS });
+    } catch (e) { chk(false, 'un site retrouvé par son nom, dans l\'extension : ' + String(e && e.message || e).slice(0, 200), { err }); }
   }
   console.log('═══ LES MOTS DU TEMPS D\'UN RAPPEL (dans Node seul)');
   {
@@ -1458,6 +1510,15 @@ while True:
       phrases: /préparer un courriel avec ses pièces jointes[^\n]*« Envoie notes\.md à paul@exemple\.fr »/.test(capaT.replace(/\\n/g, '\n')), carte: /garder\.txt/.test(tournure.carte) && /paul@exemple\.fr/.test(tournure.carte), compris: tournure.pas.includes('Compris : « Envoie garder.txt à paul@exemple.fr »') };
     chk(Object.values(condT).every(Boolean),
       'une tournure libre : partie masquée avec ce que Blue fait lui-même (ses phrases types, aucun fichier de la personne), réécrite par le modèle, démasquée sur le poste, elle ouvre la carte du courriel avec le vrai fichier et la vraie adresse ; le travail dit ce que Blue a compris', { condT, n: recus.length - avantT, tournure: tournure.carte, capa: (capaT.match(/- préparer un courriel[^\\]*/) || [''])[0].slice(0, 300) });
+    await page.evaluate(() => { const b = document.querySelector('#blueIle .blue-log > div:last-child .blue-carte [data-non]'); if (b) b.click(); }); await attendre(800);
+    /* (02/12/2026) le trousseau du système ne se lit pas pour une demande de courriel quand Microsoft 365 n'est pas réglé :
+       sous macOS, le lire peut ouvrir une fenêtre du système et arrêter Blue tant que personne n'y répond (la CI s'y est
+       figée une heure, à cette demande-ci). On compte ici les lectures que le processus principal en fait. */
+    const lusAvant = await app.evaluate(({ safeStorage }) => { if (!global.__trousseau) { global.__trousseau = { n: 0 }; const v = safeStorage.isEncryptionAvailable.bind(safeStorage); safeStorage.isEncryptionAvailable = () => { global.__trousseau.n++; return v(); }; } return global.__trousseau.n; });
+    r = await dire('Envoie garder.txt à paul@exemple.fr');
+    const lusApres = await app.evaluate(() => global.__trousseau.n), etatMS = await page.evaluate(() => window.bureau.microsoft.etat());
+    chk(/paul@exemple\.fr/.test(await page.evaluate(() => ((document.querySelector('#blueIle .blue-log > div:last-child .blue-carte') || {}).textContent || ''))) && lusApres === lusAvant && etatMS.regle === false && etatMS.garde === false,
+      'une demande de courriel ne lit pas le trousseau du système quand Microsoft 365 n\'est pas réglé (sous macOS, cette lecture peut arrêter Blue sur une fenêtre du système)', { lusAvant, lusApres, etatMS });
     await page.evaluate(() => { const b = document.querySelector('#blueIle .blue-log > div:last-child .blue-carte [data-non]'); if (b) b.click(); }); await attendre(800);
     /* une demande réécrite n'ouvre rien d'elle-même : « Va sur YouTube », que la personne n'a pas tapé, passe par une carte */
     const sysT = await app.evaluate(() => global.blueEtat.navigateur.systeme.length);
@@ -3595,6 +3656,225 @@ while True:
       pagesNv.close();
     }
 
+    console.log('═══ IL DEMANDE AU LIEU DE RESTER BLOQUÉ : UN SITE INCONNU, UNE FENÊTRE À CAPTURER, UN TICKET (02/12/2026)');
+    {
+      /* le propriétaire, 02/12/2026 : « s'il ne comprend pas un truc, au lieu de rester bloqué, qu'il demande à
+         l'utilisateur le lien, ou de confirmer si c'est de ceci ou de cela qu'il parle », « ouvre [le portail de son entreprise] … l'adresse
+         doit être dans l'historique de mon navigateur », « fais une capture d'écran de telle fenêtre d'application »,
+         « crée-moi un ticket pour signaler un problème … qu'il puisse remplir les formulaires … de la plateforme accessible
+         depuis mon navigateur ». Un faux portail (inventé : « Servix24 ») qui a la forme de ceux des entreprises : des
+         tuiles qui ne sont pas des boutons, un formulaire qui arrive après coup, des intitulés posés à côté des champs,
+         une liste déroulante faite maison, une recherche de catégorie, une zone de texte enrichi, et un bouton qui
+         enregistre, que Blue ne doit jamais cliquer. Sans IA ici : rien ne peut partir. */
+      const avantIA = recus.length;
+      const PORTAIL = `<!doctype html><meta charset="utf-8"><title>Servix24 Self Service Portal</title>
+<style>.tuile{display:inline-block;padding:14px 18px;margin:6px;background:#d92;color:#fff} .main{cursor:pointer} .champ{margin:10px 0} .libelle{font:12px sans-serif;color:#555} .k-widget{display:inline-block;border:1px solid #999;padding:2px}
+.k-select{cursor:pointer;padding:0 6px} ul{list-style:none;margin:0;padding:0;border:1px solid #999;width:260px;background:#fff} li{padding:4px 8px} .editeur{min-height:90px;border:1px solid #999;width:480px}</style>
+<nav><a href="#/accueil">Accueil</a> <a href="#/tickets">Tickets</a></nav><h1>Bonjour</h1>
+<div id="accueil"><div class="tuile main" id="tMat">Ticket Matériel</div><div class="tuile" ng-click="nouveau('logiciel')" id="tLog">Ticket Logiciel</div><div class="tuile main">Passer une commande</div></div>
+<div id="formulaire"></div>
+<script>
+window.portail = { enregistre: 0, sujet: '', description: '', impact: 'Moyen', urgence: 'Moyen', categorie: '', ouvertPar: '' };
+const NIVEAUX = ['Faible', 'Moyen', 'Élevé'], CATEGORIES = ['Informatique > Logiciel > Messagerie', 'Informatique > Logiciel > Bureautique', 'Informatique > Matériel > Imprimante', 'Informatique > Réseau > Wifi'];
+let liste = null;
+function fermer() { if (liste) { liste.remove(); liste = null; } }
+function ouvrirListe(sous, valeurs, choisir) {
+  fermer(); liste = document.createElement('div'); liste.className = 'k-animation-container';
+  liste.innerHTML = '<ul role="listbox">' + valeurs.map(v => '<li role="option" class="k-item">' + v + '</li>').join('') + '</ul>';
+  document.body.appendChild(liste); const r = sous.getBoundingClientRect(); liste.style.cssText = 'position:absolute;left:' + (r.left + scrollX) + 'px;top:' + (r.bottom + scrollY) + 'px';
+  liste.addEventListener('click', e => { const li = e.target.closest('li'); if (li) { choisir(li.textContent); fermer(); } });
+}
+function nouveau(quoi) {
+  portail.ouvertPar = quoi; portail.categorie = quoi === 'logiciel' ? 'Logiciel' : 'Matériel';
+  document.getElementById('accueil').hidden = true;
+  setTimeout(() => {
+    document.getElementById('formulaire').innerHTML = '<h2>Ticket Nouveau</h2>'
+      + '<div class="champ"><div class="libelle">Utilisateur</div><input id="util" value="Awa Koffi" readonly></div>'
+      + '<div class="champ"><div class="libelle">Impact</div><span class="k-widget k-combobox"><span class="k-dropdown-wrap"><input id="impact" class="k-input" role="combobox" autocomplete="off" value="Moyen"><span class="k-select" id="impactF">▾</span></span></span></div>'
+      + '<div class="champ"><div class="libelle">Urgence</div><span id="urgence" class="k-widget k-dropdown" role="listbox" tabindex="0"><span class="k-input">Moyen</span><span class="k-select">▾</span></span></div>'
+      + '<div class="champ"><div class="libelle">Catégorie</div><span class="mx-picker"><input id="cat" class="recherche" autocomplete="off" value="' + portail.categorie + '"></span></div>'
+      + '<div class="champ"><div class="libelle">Sujet <span class="requis">*</span></div><input id="sujet" type="text" class="saisie"></div>'
+      + '<div class="champ"><div class="libelle">Description <span class="requis">*</span></div><div id="desc" class="editeur" contenteditable="true"></div></div>'
+      + '<div class="champ"><div class="libelle">Pièces jointes</div><input type="file"></div>'
+      + '<button type="button" id="enr">Enregistrer Et Fermer</button>';
+    const g = id => document.getElementById(id);
+    /* le modèle ne suit que les vrais événements de saisie, comme une application d'une seule page */
+    g('sujet').addEventListener('input', e => { portail.sujet = e.target.value; });
+    g('desc').addEventListener('input', e => { portail.description = e.target.innerText; });
+    g('impactF').addEventListener('click', () => ouvrirListe(g('impact'), NIVEAUX, v => { g('impact').value = v; portail.impact = v; }));
+    g('urgence').addEventListener('click', () => ouvrirListe(g('urgence'), NIVEAUX, v => { g('urgence').querySelector('.k-input').textContent = v; portail.urgence = v; }));
+    let t = 0; g('cat').addEventListener('input', e => { clearTimeout(t); const q = e.target.value.toLowerCase(); t = setTimeout(() => { const l = CATEGORIES.filter(c => c.toLowerCase().includes(q)); if (q && l.length) ouvrirListe(g('cat'), l, v => { g('cat').value = v.split(' > ').pop(); portail.categorie = v; }); else fermer(); }, 250); });
+    g('enr').addEventListener('click', () => { portail.enregistre++; });
+  }, 500);
+}
+document.getElementById('tMat').addEventListener('click', () => nouveau('materiel'));
+document.getElementById('tLog').addEventListener('click', () => nouveau('logiciel'));
+</script>`;
+      const portailS = http.createServer((rq, rs) => { rs.writeHead(200, { 'Content-Type': 'text/html; charset=utf-8' }); rs.end(rq.url.startsWith('/wm') ? PORTAIL : '<!doctype html><meta charset="utf-8"><title>Autre page</title><p>Rien ici.</p>'); });
+      await new Promise(ok => portailS.listen(0, '127.0.0.1', ok));
+      const urlP = 'http://127.0.0.1:' + portailS.address().port + '/wm/', extT = path.join(__dirname, '..', 'navigateur');
+      const blueJson = () => JSON.parse(fs.readFileSync(path.join(donnees, 'blue.json'), 'utf8'));
+      /* la réponse suivante, écrite en entier (`ms` : une carte qui ouvre un portail prend son temps) */
+      const suivante = async (n, ms) => { await page.waitForFunction(n => document.querySelectorAll('#blueIle .blue-rep').length > n && !document.getElementById('blueQ').disabled, n, { timeout: ms || 10000 }).catch(() => {}); await attendre(500); await page.waitForFunction(() => !window.blue.ile.engine.parle && !document.getElementById('blueQ').disabled, null, { polling: 100, timeout: 15000 }).catch(() => {}); return page.evaluate(() => ([...document.querySelectorAll('#blueIle .blue-rep')].pop() || {}).textContent || ''); };
+      const nReps = () => page.evaluate(() => document.querySelectorAll('#blueIle .blue-rep').length);
+      /* les boutons d'un choix (la dernière réponse), et le clic sur l'un d'eux */
+      const options = () => page.evaluate(() => [...([...document.querySelectorAll('#blueIle .blue-rep')].pop() || document).querySelectorAll('[data-choix]')].map(b => b.textContent));
+      const choisirO = async re => { const n = await nReps(); const fait = await page.evaluate(s => { const b = [...([...document.querySelectorAll('#blueIle .blue-rep')].pop() || document).querySelectorAll('[data-choix]')].find(x => !x.disabled && new RegExp(s).test(x.textContent)); if (b) b.click(); return !!b; }, re.source); return fait ? suivante(n) : ''; };
+      const lignesCarte = () => page.evaluate(() => [...([...document.querySelectorAll('#blueIle .blue-carte')].pop() || document).querySelectorAll('.blue-coche')].map(x => x.textContent));
+      let ctxT = null;
+      try {
+        /* sans IA (le cœur ne la sonde qu'une fois : la page se recharge sur ces réglages) */
+        const recharger = async () => { await Promise.all([page.waitForEvent('load'), app.evaluate(({ BrowserWindow }) => BrowserWindow.getAllWindows().find(w => /page\.html/.test(w.webContents.getURL())).webContents.reload())]); await page.waitForFunction(() => window.blue && document.getElementById('blueIle'), null, { timeout: 15000 }); await page.evaluate(() => { window.blue.nouvelle(); window.blue.etats.pinned = true; window.blue.ouvrir(); }); await attendre(500); };
+        reglage({ ia: null }); await recharger();
+        /* 1. un site qu'il ne connaît pas, sans navigateur relié : il demande l'adresse, puis la retient (une carte) */
+        try { fs.unlinkSync(path.join(donnees, 'navigateur.json')); } catch (e) { }
+        await page.evaluate(() => window.bureau.navigateur.oublier().catch(() => {}));
+        r = await dire('Ouvre Zentrale'); const demande = r, gestesD = await page.evaluate(() => [...([...document.querySelectorAll('#blueIle .blue-rep')].pop() || document).querySelectorAll('.blue-go')].map(b => b.textContent));
+        r = await dire('C\'est ' + urlP + ' je crois.'); const carteZ = r, lignesZ = await lignesCarte(), avantCarte = (blueJson().destinations || []).length;
+        r = await confirmer(); const apresZ = r, destZ = (blueJson().destinations || []).find(d => d.libelle === 'Zentrale'), parSys = await app.evaluate(() => ((global.blueEtat.navigateur || {}).systeme || []).slice());
+        const nOuv = await app.evaluate(() => global.blueEtat.ouverts.length);
+        r = await dire('Ouvre Zentrale'); const connue = r, ouvertsZ = (await app.evaluate(() => global.blueEtat.ouverts.slice())).slice(nOuv);
+        r = await dire('Mes sites'); const mesSites = r;
+        r = await dire('Oublie le site Zentrale'); const carteO = r; r = await confirmer(); const oublie = r, resteZ = (blueJson().destinations || []).some(d => d.libelle === 'Zentrale');
+        const annuleO = await cliquerAnnuler(), revenuZ = (blueJson().destinations || []).some(d => d.libelle === 'Zentrale');
+        r = await dire('Ouvre le logiciel Photoplus'); const appli = r;
+        chk(/Je ne connais pas encore « Zentrale »/.test(demande) && /collez son adresse ici/.test(demande) && gestesD.some(g => /Relier mon navigateur/.test(g)) && /J'ouvre 127\.0\.0\.1:\d+\/wm, et je retiens que c'est « Zentrale » \?/.test(carteZ) && lignesZ.length === 2 && avantCarte === 1
+          && !!destZ && destZ.cible === urlP && parSys.includes(urlP) && /Je retiens « Zentrale »/.test(apresZ) && /^J'ouvre Zentrale\./.test(connue) && ouvertsZ.join() === urlP
+          && /Zentrale : 127\.0\.0\.1:\d+\/wm/.test(mesSites) && /Messagerie : messagerie\.exemple/.test(mesSites) && /J'oublie le site « Zentrale » \?/.test(carteO) && /j'ai oublié « Zentrale »/.test(oublie) && !resteZ && /Annuler/.test(annuleO || '') && revenuZ
+          && /applications permises/.test(appli),
+          '« ouvre Zentrale », un site qu\'il ne connaît pas : il le dit et demande son adresse (rien n\'est ouvert ni écrit) ; l\'adresse collée, une carte l\'ouvre et la retient dans les réglages ; ensuite « ouvre Zentrale » suffit ; « mes sites » le liste, « oublie le site Zentrale » le retire après sa carte, « Annuler » le rend ; « ouvre le logiciel … » parle des applications',
+          { demande: demande.slice(0, 260), gestesD, carteZ: carteZ.slice(0, 140), lignesZ, avantCarte, destZ, parSys, apresZ: apresZ.slice(0, 160), connue, ouvertsZ, mesSites: mesSites.slice(0, 200), carteO, oublie, resteZ, annuleO, revenuZ, appli: appli.slice(0, 120) });
+
+        /* 1 bis. la mémoire du dernier site (son essai du soir : YouTube ouvert, puis « cherche GTA6 », pris pour un fichier) :
+           « cherche … » sans dire où se fait sur le site qu'il vient d'ouvrir ; ce qui se cherche sur le poste y reste */
+        await page.evaluate(() => { window.__routesM = []; document.addEventListener('blue:route', e => window.__routesM.push([e.detail.question, e.detail.outil])); });
+        const sysM = await app.evaluate(() => global.blueEtat.navigateur.systeme.length);
+        r = await dire('Cherche GTA6'); const avantYT = r;
+        r = await dire('Ouvre YouTube'); r = await dire('cherche GTA6'); const apresYT = r, gestesM = await page.evaluate(() => [...([...document.querySelectorAll('#blueIle .blue-rep')].pop() || document).querySelectorAll('.blue-go')].map(b => b.textContent));
+        r = await dire('cherche GTA6 sur youtube dans la fenêtre ouverte'); const memeFen = r;
+        r = await dire('cherche le dossier Archives'); const dossierM = r;
+        /* une nouvelle discussion l'oublie */
+        await page.evaluate(() => { window.blue.nouvelle(); window.blue.ouvrir(); }); await attendre(300);
+        r = await dire('cherche GTA6'); const neuveM = r;
+        const ouvertsM = await app.evaluate((e, n) => global.blueEtat.navigateur.systeme.slice(n), sysM), routesM = await page.evaluate(() => window.__routesM);
+        chk(/Je ne trouve « GTA6 »/.test(avantYT) && /^Je cherche « GTA6 » sur YouTube, que je viens d'ouvrir/.test(apresYT) && /relié, je chercherais dans celui qui est ouvert/.test(apresYT) && gestesM.some(g => /Relier mon navigateur/.test(g)) && gestesM.some(g => /Chercher plutôt dans mes fichiers/.test(g))
+          && /^J'ouvre YouTube sur « GTA6 »/.test(memeFen) && ouvertsM.join() === 'https://www.youtube.com/,https://www.youtube.com/results?search_query=GTA6,https://www.youtube.com/results?search_query=GTA6'
+          && !/YouTube/.test(dossierM) && /Je ne trouve « GTA6 »/.test(neuveM) && (routesM.find(x => x[0] === 'cherche GTA6') || [])[1] === 'navigateur' && (routesM.find(x => x[0] === 'Cherche GTA6') || [])[1] === 'trouver' && (routesM.find(x => x[0] === 'cherche le dossier Archives') || [])[1] === 'trouver',
+          'la mémoire du dernier site : « cherche GTA6 » cherche dans les fichiers tant qu\'aucun site n\'est ouvert ; YouTube ouvert, la même phrase y cherche, le dit, et offre de chercher plutôt dans les fichiers ; « … dans la fenêtre ouverte » ne cache plus le site ; « cherche le dossier … » reste au poste ; une nouvelle discussion l\'oublie ; sans navigateur relié, il dit pourquoi un autre onglet s\'ouvre',
+          { neuveM: neuveM.slice(0, 60), avantYT: avantYT.slice(0, 80), apresYT: apresYT.slice(0, 260), gestesM, memeFen: memeFen.slice(0, 120), dossierM: dossierM.slice(0, 80), ouvertsM, routesM });
+
+        /* 2. la capture d'une seule fenêtre : par son titre ; plusieurs ou aucune, il demande laquelle */
+        const PNG1 = 'data:image/png;base64,iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQVR42mP8z8BQDwAEhQGAhKmMIQAAAABJRU5ErkJggg==';
+        await app.evaluate((e, png) => { global.blueEtat.fenetresSimulees = [{ id: 'window:11:0', nom: 'Document1 - Word', image: png }, { id: 'window:12:0', nom: 'Budget 2026.xlsx - Excel', image: png }, { id: 'window:13:0', nom: 'Rapport annuel - Word', image: png }, { id: 'window:14:0', nom: 'Réduite', image: '' }]; }, PNG1);
+        const capDir = path.join(docs, 'Captures'), captures = () => fs.existsSync(capDir) ? fs.readdirSync(capDir).sort() : [];
+        const avantCap = captures();
+        r = await dire('Fais une capture d\'écran de la fenêtre Excel'); const carteX = r; r = await confirmer(); const faitX = r, apresX = captures().filter(f => !avantCap.includes(f));
+        r = await dire('Capture la fenêtre de Word'); const lesquelles = r, optW = await options(); r = await choisirO(/Rapport annuel/); const carteW = r; r = await confirmer(); const apresW = captures().filter(f => !avantCap.includes(f));
+        r = await dire('Capture cette fenêtre'); const quelle = r, optT = await options();
+        r = await dire('Capture la fenêtre Photoshop'); const absente = r, optA = await options();
+        r = await dire('Capture la fenêtre Réduite'); r = await confirmer(); const reduite = r;
+        r = await dire('Capture l\'écran'); const ecranEntier = r;
+        const png = apresX[0] ? fs.readFileSync(path.join(capDir, apresX[0])) : Buffer.alloc(0);
+        await app.evaluate(() => { global.blueEtat.fenetresSimulees = null; });
+        chk(/Je capture la fenêtre « Budget 2026\.xlsx - Excel », elle seule/.test(carteX) && /C'est fait : « Capture .* - Budget 2026\.xlsx - Excel\.png » est dans « Captures »/.test(faitX) && apresX.length === 1 && png.slice(1, 4).toString() === 'PNG'
+          && /Plusieurs fenêtres répondent à « word »\. Laquelle \?/.test(lesquelles) && optW.join('|') === 'Document1 - Word|Rapport annuel - Word|Tout l\'écran' && /Je capture la fenêtre « Rapport annuel - Word »/.test(carteW) && apresW.some(f => /Rapport annuel - Word\.png$/.test(f))
+          && /^Quelle fenêtre \?/.test(quelle) && optT.length === 5 && /Je ne vois pas de fenêtre « photoshop »\. Laquelle voulez-vous \?/.test(absente) && optA.length === 5
+          && /Ce n'a pas été fait : cette fenêtre ne se laisse pas capturer/.test(reduite) && /Je capture votre écran, tout entier/.test(ecranEntier),
+          '« fais une capture d\'écran de la fenêtre Excel » : une carte qui nomme la fenêtre trouvée par son titre, puis son image seule dans « Captures » ; « la fenêtre de Word », quand deux y répondent : il demande laquelle ; « cette fenêtre » ou une fenêtre qu\'il ne voit pas : il propose celles qui sont ouvertes, ou tout l\'écran ; une fenêtre réduite est dite ; « capture l\'écran » reste tout l\'écran',
+          { carteX: carteX.slice(0, 120), faitX: faitX.slice(0, 140), apresX, lesquelles, optW, carteW: carteW.slice(0, 100), apresW, quelle, optT, absente, optA, reduite: reduite.slice(0, 140), ecranEntier: ecranEntier.slice(0, 60) });
+
+        /* 3. un ticket, sans navigateur relié : les questions, la carte, puis le ticket copié et le portail ouvert par le système */
+        const TICKETS = { nom: 'Servix24', url: urlP, boutons: { Logiciel: 'Ticket Logiciel', 'Matériel': 'Ticket Matériel' }, telephone: '01 23 45 67 89',
+          categories: [{ chemin: 'Informatique > Logiciel > Messagerie', mots: 'outlook mail courriel messagerie' }, { chemin: 'Informatique > Logiciel > Bureautique', mots: 'word excel powerpoint' }, { chemin: 'Informatique > Matériel > Imprimante', mots: 'imprimante impression imprimer scanner' }, 'Informatique > Réseau > Wifi'] };
+        reglage({ ia: null, tickets: TICKETS });
+        r = await dire('Crée un ticket : Outlook ne s\'ouvre plus depuis ce matin'); const qCat = r, optCat = await options();
+        r = await dire('oui'); const qErr = r;
+        r = await dire('non'); const qEssais = r;
+        r = await dire('J\'ai redémarré le poste'); const qImpact = r, optImp = await options();
+        r = await choisirO(/^Élevé$/); const qUrg = r;
+        r = await dire('moyen'); const carteT = r, lignesT = await lignesCarte();
+        const nSys = (await app.evaluate(() => ((global.blueEtat.navigateur || {}).systeme || []).length));
+        r = await confirmer(); const sansNav = r, copie = await app.evaluate(() => String(global.blueEtat.copie || '')), sysT = (await app.evaluate(() => ((global.blueEtat.navigateur || {}).systeme || []).slice())).slice(nSys);
+        /* « annule » au milieu des questions abandonne ; un problème sans description se fait d'abord décrire */
+        r = await dire('Signale un problème d\'imprimante au deuxième étage'); const qCat2 = r; r = await dire('annule'); const abandon = r;
+        r = await dire('Crée un ticket'); const qObjet = r; r = await dire('Le wifi de la salle de réunion ne marche plus'); const qCat3 = r; r = await dire('laisse tomber'); const abandon2 = r;
+        r = await dire('Remplis le ticket'); const reprise = r;
+        chk(/Je propose la catégorie « Logiciel > Messagerie »\. C'est bien cela \?/.test(qCat) && optCat[0] === 'Oui' && optCat[optCat.length - 1] === 'Une autre' && /Y a-t-il un message d'erreur \?/.test(qErr) && /Qu'avez-vous déjà essayé \?/.test(qEssais)
+          && /Quel est l'impact/.test(qImpact) && optImp.join('|') === 'Faible|Moyen|Élevé' && /Et l'urgence/.test(qUrg) && /Je prépare ce ticket dans Servix24 \?/.test(carteT) && /Je ne l'enregistre pas/.test(carteT)
+          && lignesT.length === 5 && /Sujet.*Outlook ne s'ouvre plus depuis ce matin/.test(lignesT[0]) && /Catégorie.*Informatique > Logiciel > Messagerie/.test(lignesT[1]) && /Impact.*Élevé/.test(lignesT[2]) && /Urgence.*Moyen/.test(lignesT[3]) && /Message d'erreur : aucun\..*Déjà essayé : J'ai redémarré le poste\..*Poste : /.test(lignesT[4])
+          && /votre navigateur n'est pas relié/.test(sansNav) && /le ticket est copié/.test(sansNav) && /^Sujet : Outlook ne s'ouvre plus depuis ce matin\nCatégorie : Informatique > Logiciel > Messagerie\nImpact : Élevé\nUrgence : Moyen\n\nOutlook ne s'ouvre plus depuis ce matin\.\nMessage d'erreur : aucun\.\nDéjà essayé : J'ai redémarré le poste\.\nPoste : /.test(copie) && sysT.join() === urlP
+          && /Je propose la catégorie « Matériel > Imprimante »/.test(qCat2) && /j'abandonne ce ticket/.test(abandon) && /Quel est le problème \? Décrivez-le en une phrase\./.test(qObjet) && /Je propose la catégorie « Réseau > Wifi »/.test(qCat3) && /j'abandonne ce ticket/.test(abandon2)
+          && /Je remplis le formulaire ouvert/.test(reprise),
+          '« crée un ticket : … » : il propose la catégorie d\'après les mots de la demande et la fait confirmer, demande le message d\'erreur (« non » est une réponse), ce qui a été essayé, l\'impact et l\'urgence (un bouton ou le mot tapé), puis montre le ticket sur une carte ; sans navigateur relié, il le copie et ouvre le portail par le système ; « annule » abandonne ; « crée un ticket » seul fait d\'abord décrire le problème',
+          { qCat, optCat, qErr, qEssais, qImpact, optImp, qUrg, carteT: carteT.slice(0, 200), lignesT, sansNav: sansNav.slice(0, 220), copie, sysT, qCat2, abandon, qObjet, qCat3, abandon2, reprise: reprise.slice(0, 80) });
+
+        /* 4. le navigateur relié (un vrai Chromium, l'extension) : le site retrouvé par son nom dicté de travers, puis le ticket rempli dans le portail */
+        ctxT = await pw.chromium.launchPersistentContext(fs.mkdtempSync(path.join(os.tmpdir(), 'blue-chromium-')), { headless: false, args: ['--disable-extensions-except=' + extT, '--load-extension=' + extT, '--no-first-run'] });
+        ctxT.setDefaultTimeout(10000);
+        let swT = ctxT.serviceWorkers()[0]; if (!swT) swT = await ctxT.waitForEvent('serviceworker', { timeout: 15000 });
+        const idT = new URL(swT.url()).host;
+        r = await dire('Relie mon navigateur'); r = await confirmer(); const codeT = ((/Le code : (\d{3}) (\d{3})/.exec(r) || []).slice(1).join(''));
+        const fenT = await ctxT.newPage(); await fenT.goto('chrome-extension://' + idT + '/appairage.html');
+        await fenT.evaluate(() => { const d = document.querySelector('details'); if (d) d.open = true; });
+        await fenT.fill('#port', String(PORT_NAV)); await fenT.fill('#code', codeT); await fenT.click('#relier');
+        const relieT = await page.waitForFunction(() => window.bureau.navigateur.etat().then(e => e.relie), null, { timeout: 10000, polling: 200 }).then(() => true, () => false);
+        await fenT.close();
+        /* le portail, visité puis fermé : il est dans l'historique ; un autre onglet reste ouvert */
+        const visite = await ctxT.newPage(); await visite.goto(urlP + '?session=secret-de-session#/accueil'); await attendre(600); await visite.goto(urlP.replace('/wm/', '/autre')); await attendre(300);
+        reglage({ ia: null });
+        r = await dire('Ouvre servis 24'); const carteS = r, lignesS = await lignesCarte();
+        r = await confirmer(); await attendre(800);
+        const ongletsS = ctxT.pages().map(x => x.url()), destS = (blueJson().destinations || []).find(d => /^Servis 24$/.test(d.libelle));
+        r = await dire('Ouvre servis 24'); const encore = r; await attendre(600); const ongletsS2 = ctxT.pages().map(x => x.url());
+        const recusS = await app.evaluate(() => ((global.blueEtat.navigateur || {}).recus || []).join('\n'));
+        chk(relieT && /J'ouvre 127\.0\.0\.1:\d+\/wm, et je retiens que c'est « Servis 24 » \?/.test(carteS) && /Servix24 Self Service Portal/.test(lignesS[0] || '') && !!destS && destS.cible === urlP && ongletsS.filter(u => u === urlP).length === 1
+          && /^J'ouvre Servis 24\./.test(encore) && ongletsS2.filter(u => u.split('#')[0] === urlP).length === 1 && ongletsS2.length === ongletsS.length && !/secret-de-session/.test(recusS) && !/Autre page/.test(recusS.split('\n').filter(l => /"pages"/.test(l)).join('\n')),
+          'le navigateur relié, « ouvre servis 24 » (le nom dicté de travers d\'un site jamais dit à Blue) : il le retrouve dans l\'historique, montre son titre et son adresse sur une carte, l\'ouvre et le retient ; la fois suivante, l\'onglet déjà ouvert revient au lieu d\'un deuxième ; les paramètres de l\'adresse visitée ne viennent pas à Blue',
+          { relieT, carteS: carteS.slice(0, 140), lignesS, destS, ongletsS, encore, ongletsS2, secret: /secret-de-session/.test(recusS) });
+
+        reglage({ ia: null, tickets: TICKETS });
+        r = await dire('J\'ai un souci avec Outlook qui ne s\'ouvre plus depuis ce matin, crée un ticket'); r = await dire('oui');
+        r = await dire('Erreur 0x800 : impossible d\'ouvrir la fenêtre'); r = await dire('rien'); r = await dire('élevé'); r = await choisirO(/^Faible$/);
+        const lignesT2 = await lignesCarte(); let n0 = await nReps();
+        await page.evaluate(() => { const b = [...document.querySelectorAll('#blueIle .blue-carte [data-ok]')].pop(); if (b) b.click(); });
+        await page.waitForFunction(n => [...document.querySelectorAll('#blueIle .blue-rep')].slice(n).some(x => /C'est prêt dans|ne vois pas le formulaire|Ce n'a pas été fait/.test(x.textContent)) && !document.getElementById('blueQ').disabled && !window.blue.ile.engine.parle, n0, { timeout: 45000, polling: 200 }).catch(() => {});
+        const pret = await page.evaluate(() => ([...document.querySelectorAll('#blueIle .blue-rep')].pop() || {}).textContent || '');
+        const portailP = ctxT.pages().filter(x => x.url().split('#')[0] === urlP).pop(), etatP = portailP ? await portailP.evaluate(() => Object.assign({}, window.portail, { sujetVu: (document.getElementById('sujet') || {}).value, urgenceVue: ((document.querySelector('#urgence .k-input') || {}).textContent), catVue: (document.getElementById('cat') || {}).value, util: (document.getElementById('util') || {}).value })) : null;
+        const annuleT = await cliquerAnnuler(); await attendre(600);
+        const apresAnnule = portailP ? await portailP.evaluate(() => ({ sujet: window.portail.sujet, enregistre: window.portail.enregistre })) : null;
+        chk(lignesT2.length === 5 && /Sujet.*J'ai un souci avec Outlook qui ne s'ouvre plus depuis ce matin/.test(lignesT2[0]) && /C'est prêt dans Servix24 : le sujet, la description, l'impact, l'urgence et la catégorie sont remplis\./.test(pret) && /je n'enregistre rien à votre place/.test(pret)
+          && !!etatP && etatP.ouvertPar === 'logiciel' && etatP.sujet === 'J\'ai un souci avec Outlook qui ne s\'ouvre plus depuis ce matin' && etatP.sujetVu === etatP.sujet
+          && /^J'ai un souci avec Outlook qui ne s'ouvre plus depuis ce matin\.\nMessage d'erreur : Erreur 0x800 : impossible d'ouvrir la fenêtre\.\nPoste : /.test(etatP.description) && etatP.impact === 'Élevé' && etatP.urgence === 'Faible' && etatP.urgenceVue === 'Faible'
+          && etatP.categorie === 'Informatique > Logiciel > Messagerie' && etatP.catVue === 'Messagerie' && etatP.util === 'Awa Koffi' && etatP.enregistre === 0 && /Annuler/.test(annuleT || '') && apresAnnule.sujet === '' && apresAnnule.enregistre === 0,
+          'le ticket, le navigateur relié : après la carte, il ouvre le portail, clique la tuile de la catégorie (qui n\'est pas un bouton), attend le formulaire, puis remplit le sujet, la zone de texte enrichi, la liste d\'impact (ouverte par sa flèche), la liste d\'urgence (faite maison) et la recherche de catégorie ; il ne clique jamais « Enregistrer » ; « Annuler » rend au formulaire ce qu\'il avait',
+          { lignesT2, pret: pret.slice(0, 300), etatP, annuleT, apresAnnule });
+
+        /* le formulaire introuvable (une catégorie sans bouton sur l'accueil) : il le dit, propose ce qui se clique, et « remplis le ticket » reprend le même ticket une fois le formulaire ouvert */
+        r = await dire('Crée un ticket : le wifi de la salle de réunion ne marche plus'); r = await dire('oui'); r = await dire('aucun'); r = await dire('rien'); r = await dire('moyen'); r = await dire('moyen');
+        n0 = await nReps();
+        await page.evaluate(() => { const b = [...document.querySelectorAll('#blueIle .blue-carte [data-ok]')].pop(); if (b) b.click(); });
+        await page.waitForFunction(n => [...document.querySelectorAll('#blueIle .blue-rep')].slice(n).some(x => /C'est prêt dans|ne vois pas le formulaire|Ce n'a pas été fait/.test(x.textContent)) && !document.getElementById('blueQ').disabled && !window.blue.ile.engine.parle, n0, { timeout: 45000, polling: 200 }).catch(() => {});
+        const introuvable = await page.evaluate(() => ([...document.querySelectorAll('#blueIle .blue-rep')].pop() || {}).textContent || ''), gestesI = await page.evaluate(() => [...([...document.querySelectorAll('#blueIle .blue-rep')].pop() || document).querySelectorAll('.blue-go')].map(b => b.textContent));
+        r = await dire('Clique sur Ticket Matériel'); r = await confirmer(); await attendre(900);
+        r = await dire('Remplis le ticket'); n0 = await nReps();
+        await page.evaluate(() => { const b = [...document.querySelectorAll('#blueIle .blue-carte [data-ok]')].pop(); if (b) b.click(); });
+        await page.waitForFunction(n => [...document.querySelectorAll('#blueIle .blue-rep')].slice(n).some(x => /C'est prêt dans|ne vois pas le formulaire|Ce n'a pas été fait/.test(x.textContent)) && !document.getElementById('blueQ').disabled && !window.blue.ile.engine.parle, n0, { timeout: 45000, polling: 200 }).catch(() => {});
+        const repris = await page.evaluate(() => ([...document.querySelectorAll('#blueIle .blue-rep')].pop() || {}).textContent || '');
+        const portail2 = ctxT.pages().filter(x => x.url().split('#')[0] === urlP).pop(), etat2 = portail2 ? await portail2.evaluate(() => Object.assign({}, window.portail)) : null;
+        chk(/J'ai ouvert Servix24, mais je ne vois pas le formulaire du ticket/.test(introuvable) && /dites « remplis le ticket »/.test(introuvable) && gestesI.some(g => /Cliquer sur « Ticket Matériel »/.test(g)) && gestesI.some(g => /Remplir le ticket/.test(g))
+          && /C'est prêt dans Servix24/.test(repris) && !!etat2 && etat2.ouvertPar === 'materiel' && etat2.sujet === 'Le wifi de la salle de réunion ne marche plus' && etat2.categorie === 'Informatique > Réseau > Wifi' && etat2.enregistre === 0 && recus.length === avantIA,
+          'quand le formulaire ne s\'ouvre pas de lui-même (aucun bouton réglé pour cette catégorie), il le dit au lieu de rester bloqué, propose ce qui se clique dans la page, et « remplis le ticket » reprend le même ticket dans le formulaire une fois ouvert ; rien n\'est parti vers une IA',
+          { introuvable: introuvable.slice(0, 300), gestesI, repris: repris.slice(0, 200), etat2, envois: recus.length - avantIA });
+      } catch (e) { chk(false, 'il demande au lieu de rester bloqué : ' + String(e && e.stack || e).slice(0, 500)); }
+      if (ctxT) await ctxT.close().catch(() => {});
+      await page.evaluate(() => window.bureau.navigateur.oublier().catch(() => {}));
+      portailS.close(); reglage();
+      /* l'IA de la suite revient : la page se recharge sur les réglages d'avant */
+      await Promise.all([page.waitForEvent('load'), app.evaluate(({ BrowserWindow }) => BrowserWindow.getAllWindows().find(w => /page\.html/.test(w.webContents.getURL())).webContents.reload())]).catch(() => {});
+      await page.waitForFunction(() => window.blue && document.getElementById('blueIle'), null, { timeout: 15000 }).catch(() => {});
+      await page.evaluate(() => { window.blue.nouvelle(); window.blue.etats.pinned = true; window.blue.ouvrir(); }).catch(() => {}); await attendre(500);
+    }
+
     console.log('═══ UN RAPPORT À PARTIR DE PAGES WEB DONNÉES');
     {
       /* suggestion validée le 14/11/2026 (F3 sans service de recherche) : Blue lit les pages que la personne donne, sur le
@@ -3895,6 +4175,12 @@ while True:
       const lancesD = await app.evaluate((e, n) => (global.blueEtat.lances || []).slice(n), l0);
       /* la demande de chaque envoi : celle du dernier message de la personne (la consigne du système nomme aussi <demande>) */
       const demandes = recus.slice(r0).map(b => { try { const m = JSON.parse(b).messages || []; return (/<demande>([\s\S]*?)<\/demande>/.exec((m.filter(x => x.role === 'user').pop() || {}).content || '') || [])[1] || ''; } catch (e) { return '?'; } });
+      /* (02/12/2026, son essai : « J'ouvre YouTube sur « gta - » ») l'IA d'abord rend sa recherche abîmée : quand sa phrase à elle
+         dit déjà le site et ce qu'elle y cherche, ce sont ses mots qui valent, et sans carte (c'est elle qui demande) */
+      const sysG = await app.evaluate(() => global.blueEtat.navigateur.systeme.length);
+      const gta = await dire('cherche GTA6 dans youtube'), carteG = await carteD(), ouvertsG = await app.evaluate((e, n) => global.blueEtat.navigateur.systeme.slice(n), sysG);
+      chk(/^J'ouvre YouTube sur « GTA6 »/.test(gta) && !/gta -/.test(gta) && !carteG && ouvertsG.join() === 'https://www.youtube.com/results?search_query=GTA6',
+        'l\'IA d\'abord, une recherche qu\'elle rend abîmée (« gta - ») : Blue lit les mots de la personne (« GTA6 »), et ouvre YouTube dessus sans carte, puisque c\'est elle qui le demande', { gta: gta.slice(0, 200), carteG: carteG.slice(0, 80), ouvertsG });
       /* Chrome retiré par la personne : les réglages relus (comme au prochain démarrage), il ne revient pas */
       const f = lireCfg(); f.applications = f.applications.filter(a => a.nom !== 'Google Chrome'); fs.writeFileSync(path.join(donnees, 'blue.json'), JSON.stringify(f));
       const relus = await page.evaluate(async () => (await window.bureau.config()).applications.map(a => a.nom)), appsApres = (lireCfg().applications || []).map(a => a.nom);

@@ -10,13 +10,14 @@
      avec l'origine de l'extension (`garder`). Ensuite l'extension se présente par ce jeton, depuis la même origine ;
      une seule extension à la fois.
    - Blue lui demande des commandes d'une liste fermée, chacune validée ici (`valider`) : lire la page de l'onglet
-     actif, remplir des champs, cliquer un bouton, faire défiler, ouvrir une adresse, revenir, avancer, recharger.
-     Une réponse attend 10 s au plus. Ce que l'extension lit vient ici, sur le poste, et nulle part ailleurs. */
+     actif, remplir des champs, cliquer un bouton, faire défiler, ouvrir une adresse, revenir, avancer, recharger,
+     et retrouver un site par son nom parmi les onglets et l'historique (`chercher`).
+     Une réponse attend 10 s au plus (40 s pour un remplissage, qui ouvre les listes d'un portail une à une). Ce que l'extension lit vient ici, sur le poste, et nulle part ailleurs. */
 'use strict';
 const http = require('http');
 const crypto = require('crypto');
 
-const PORT_DEFAUT = 47811, MAX_TRAME = 4 * 1024 * 1024, DUREE_CODE = 5 * 60 * 1000, ESSAIS_CODE = 5, DELAI = 10000;
+const PORT_DEFAUT = 47811, MAX_TRAME = 4 * 1024 * 1024, DUREE_CODE = 5 * 60 * 1000, ESSAIS_CODE = 5, DELAI = 10000, DELAI_LONG = 40000;
 const ORIGINE = /^(?:chrome-extension|extension|moz-extension):\/\/[a-z0-9-]{8,64}\/?$/i;
 const empreinte = j => crypto.createHash('sha256').update(String(j)).digest('hex');
 const egal = (a, b) => { const x = Buffer.from(String(a)), y = Buffer.from(String(b)); return x.length === y.length && crypto.timingSafeEqual(x, y); };
@@ -28,12 +29,14 @@ function valider(quoi, a) {
   const txt = (v, n) => typeof v === 'string' && v.length <= n;
   switch (quoi) {
     case 'onglet': case 'precedent': case 'suivant': case 'recharger': return {};
-    case 'lire': return { max: Number.isInteger(a.max) ? Math.max(500, Math.min(20000, a.max)) : 8000 };
+    case 'lire': return { max: Number.isInteger(a.max) ? Math.max(500, Math.min(20000, a.max)) : 8000, diag: a.diag === true };
+    /* un site cherché par son nom, parmi les onglets et l'historique (l'extension ne rend que ce qui porte ce nom) */
+    case 'chercher': { const q = typeof a.q === 'string' ? a.q.replace(/\s+/g, ' ').trim() : ''; if (q.length < 3 || q.length > 60) throw new Error('un nom de 3 à 60 caractères'); return { q: q }; }
     case 'defiler': if (!SENS.has(a.sens)) throw new Error('un sens : bas, haut, début ou fin'); return { sens: a.sens };
     case 'aller': {
       const u = String(a.url || ''); let x = null; try { x = new URL(u); } catch (e) { }
       if (!x || !/^https?:$/.test(x.protocol) || u.length > 2000 || x.username || x.password) throw new Error('une adresse http:// ou https://, sans identifiant');
-      return { url: x.href, nouvel: a.nouvel === true };
+      return { url: x.href, nouvel: a.nouvel === true, reprendre: a.reprendre === true, memeSite: a.memeSite === true };
     }
     case 'cliquer': if (!Number.isInteger(a.i) || a.i < 0 || a.i > 500 || !txt(a.texte, 80)) throw new Error('quel bouton ?'); return { i: a.i, texte: a.texte };
     case 'remplir': {
@@ -154,7 +157,8 @@ function lien(o) {
       if (!client || !client.ok) return Promise.reject(new Error(garde() ? 'le navigateur n\'est pas relié en ce moment : ouvrez-le (l\'extension « Blue pour le navigateur » se relie seule)' : 'aucun navigateur n\'est relié : installez l\'extension « Blue pour le navigateur », puis dites « relie mon navigateur »'));
       const id = 'c' + (++n), c = client;
       return new Promise((ok, ko) => {
-        const t = setTimeout(() => { attentes.delete(id); ko(new Error('le navigateur n\'a pas répondu à temps')); }, ms || DELAI);
+        /* remplir peut ouvrir des listes une à une, et chercher lit l'historique : plus de temps */
+        const t = setTimeout(() => { attentes.delete(id); ko(new Error('le navigateur n\'a pas répondu à temps')); }, ms || (quoi === 'remplir' ? DELAI_LONG : DELAI));
         attentes.set(id, { ok: ok, ko: ko, t: t });
         envoyer(c, { type: 'commande', id: id, quoi: quoi, args: a });
       });

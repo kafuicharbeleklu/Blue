@@ -43,6 +43,14 @@ on:
       - '.github/workflows/bureau.yml'
   # à la demande (onglet Actions, « bureau », « Run workflow ») : construit aussi les installateurs
   workflow_dispatch:
+    inputs:
+      # (02/12/2026) macOS compte dix fois, et trois constructions s'y sont figées jusqu'à l'annulation : « non » vérifie
+      # et construit pour Linux et Windows seulement (pas d'installateur macOS). Une étiquette bureau-v* garde les trois.
+      macos:
+        description: 'Avec macOS (ses minutes comptent dix fois) ; « non » : Linux et Windows seulement'
+        type: choice
+        options: [oui, non]
+        default: oui
 jobs:
   # le bureau sur les trois systèmes : la corbeille, le démarrage avec la
   # session, les chemins (C:\, \\serveur) et la fenêtre changent avec eux
@@ -78,6 +86,8 @@ jobs:
           # l'étiquette complet tout juste posée : Windows seul, Linux a déjà vérifié ce commit (macOS a la sienne)
           - systeme: ${{ github.event.label.name == 'complet' && 'ubuntu-latest' || 'aucun' }}
           - systeme: ${{ github.event.label.name == 'complet' && 'macos-latest' || 'aucun' }}
+          # à la demande, sans macOS si on l'a choisi (« macos » : non)
+          - systeme: ${{ github.event_name == 'workflow_dispatch' && inputs.macos == 'non' && 'macos-latest' || 'aucun' }}
     steps:
       - uses: actions/checkout@v5
       - uses: actions/setup-node@v5
@@ -128,6 +138,9 @@ jobs:
     strategy:
       matrix:
         systeme: [ubuntu-latest, windows-latest, macos-latest]
+        # à la demande, sans macOS si on l'a choisi ('aucun' n'exclut rien)
+        exclude:
+          - systeme: ${{ github.event_name == 'workflow_dispatch' && inputs.macos == 'non' && 'macos-latest' || 'aucun' }}
     steps:
       - uses: actions/checkout@v5
       - uses: actions/setup-node@v5

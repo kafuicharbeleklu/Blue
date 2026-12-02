@@ -42,6 +42,17 @@
   /* « Quoi de neuf » après une mise à jour (02/12/2026, l'idée 28) : une fois par version, 3 s après le lancement, en
      quelques lignes ; une version sans lignes ne dit rien */
   const NOUVEAUTES = {
+    /* (les premières lignes : cette version ; les suivantes : la 0.1.34, que peu ont eue entre-temps) */
+    '0.1.35': [
+      'Un site que je ne connais pas (« ouvre … ») : je le cherche dans vos onglets et votre historique, ou je vous demande son adresse ; puis je le retiens.',
+      '« Capture la fenêtre de Word » : une seule fenêtre, par son titre. Si plusieurs y répondent, je vous demande laquelle.',
+      '« Crée un ticket : … » : je pose les questions du support, puis je remplis le formulaire de votre portail dans le navigateur, sans l\'enregistrer.',
+      'L\'extension du navigateur passe en 0.3.0 : rechargez-la dans la page des extensions pour que je lise l\'historique et les portails.',
+      '« Ouvre le Bloc-notes et écris … » passe par la prise de main, avec une IA qui voit l\'écran.',
+      'Ouvert par mon raccourci du bureau, je sors de l\'icône comme une fenêtre qui revient du Dock ; posé sur l\'écran, je vole sans à-coup.',
+      'Un fichier déposé : je le suis, je l\'aspire, je roule sur la barre, puis je vous dis ce qu\'il contient.',
+      'Après « ouvre YouTube », « cherche … » y cherche, dans l\'onglet déjà ouvert quand votre navigateur est relié.'
+    ],
     '0.1.34': [
       'Ouvert par mon raccourci du bureau ou de la barre des tâches, je sors de l\'icône comme une fenêtre qui revient du Dock.',
       'Posé sur l\'écran, je vole jusqu\'en haut et retour sans à-coup, et la discussion s\'ouvre en douceur à côté de moi.',
@@ -615,7 +626,9 @@
 
   /* ---- ouvrir une application ou un site de la configuration ---- */
   const DEST = cfg.destinations;
-  const destDans = P => DEST.find(d => P.includes(plat(d.libelle)) || String(d.mots || '').split(/\s+/).filter(Boolean).some(m => P.includes(' ' + plat(m).trim() + ' ')));
+  /* au singulier comme au pluriel : le cœur lit la demande sans ses « s » finaux (« Servis 24 », retenu tel quel, ne se
+     retrouvait pas dans « ouvre servi 24 » ; le 02/12/2026) */
+  const destDans = P => { const Ps = sansS(P); return DEST.find(d => Ps.includes(sansS(d.libelle)) || String(d.mots || '').split(/\s+/).filter(Boolean).some(m => Ps.includes(' ' + sansS(m).trim() + ' '))); };
   async function ouvrirDest(ctx, d) {
     ctx.agir('ouvre ' + d.libelle + '…');
     try { await B.ouvrir(d.cible); ctx.repondre('J\'ouvre ' + d.libelle + '.'); } catch (e) { echec(ctx, e); }
@@ -671,14 +684,17 @@
   /* la dernière application ouverte par lui (quinze minutes) : « écris un truc dedans » la vise */
   let DERNIERE_APP = null;
   const lesApps = () => APPS.map(a => a.nom).join(', ');
-  function carteApp(ctx, i) {
+  /* « ouvre le Bloc-notes et écris bonjour » (le 02/12/2026) : ouvrir, puis y écrire, c'est une tâche à l'écran, l'affaire
+     de la prise de main ; sans IA qui voie l'écran, il ouvre l'application et dit ce qu'il lui manque */
+  const PUIS_ECRIRE = / (?:et|puis|pour)(?: y| ensuite| lui)? (?:ecris|ecrit|ecrire|saisis|saisir|tape|taper|note|noter|redige|rediger|mets|mettre|colle|coller|dessine|dessiner) /;
+  function carteApp(ctx, i, sansIA) {
     const a = APPS[i];
     return ctx.carte({
       texte: 'J\'ouvre cette application ?', ok: 'Ouvrir', enCours: 'Ouverture…', fait: 'Ouvert.', rate: 'Non ouvert.', resume: a.nom + ' ouvert',
       items: [{ id: 'a', titre: a.nom, detail: 'Une application de votre ordinateur, permise dans vos réglages.', coche: true }],
       appliquer: async (ids, c2) => {
         c2.agir('ouvre ' + a.nom + '…');
-        try { await B.applications.lancer(i, a.nom); DERNIERE_APP = { nom: a.nom, t: Date.now() }; c2.repondre('C\'est fait : ' + a.nom + ' s\'ouvre.', { ton: 'fait' }); } catch (e) { echec(c2, e); }
+        try { await B.applications.lancer(i, a.nom); DERNIERE_APP = { nom: a.nom, t: Date.now() }; c2.repondre('C\'est fait : ' + a.nom + ' s\'ouvre.' + (sansIA ? ' Pour y écrire à votre place, il me faut une IA qui voie l\'écran : ' + CLES_IA + '. En attendant, écrivez-y vous-même.' : ''), { ton: 'fait' }); } catch (e) { echec(c2, e); }
         setTimeout(() => c2.agir(''), 1200);
       }
     });
@@ -697,7 +713,10 @@
       /* « ouvre le logiciel des mails » : avec une IA, elle essaie d'abord (Outlook) ; sa réécriture qui revient reçoit la liste */
       if (i == null && / (application|logiciel|programme) /.test(P) && !ctx.reecrite && !ctx.iaVue && (await ctx.ia())) return false;
       if (i == null) return / (application|logiciel|programme) /.test(P) ? ctx.repondre('Je ne peux ouvrir que les applications permises dans vos réglages : ' + (lesApps() || 'aucune pour l\'instant') + '.', { ton: 'neutre' }) : false;
-      return carteApp(ctx, i);
+      /* « … et écris bonjour » : avec une IA qui voit l'écran, c'est une tâche pour la prise de main (plus bas) */
+      const ecrire = PUIS_ECRIRE.test(P);
+      if (ecrire) { let pe = null; try { pe = await B.pilote.etat(); } catch (e) { } if (pe && pe.cle && pe.permise) return false; }
+      return carteApp(ctx, i, ecrire);
     },
     modele: APPS.length ? {
       description: 'ouvrir une application de l\'ordinateur, parmi celles que la personne a permises (toujours après une carte)',
@@ -1870,6 +1889,7 @@
   const NAV_SUIVANT = /^ (?:(?:va a la )?page suivante|avance d une page)\s*$/;
   const NAV_RECHARGER = /^ (?:recharge|actualise|rafraichis)(?: la page| cette page)?\s*$/;
   const NAV_LIRE = /^ (?:que dit|qu y a t il sur|qu est ce qu il y a sur|de quoi parle|lis|lis moi|resume|resume moi|explique moi|quel est le titre de) (?:cette|la) page\b|^ (?:quels|quel|liste les|montre moi les) champs?(?: a| de| du| sur)? (?:ce|le|la) (?:formulaire|page)\b/;
+  const NAV_DIAG = /^ (?:diagnostique|diagnostiquer|diagnostiquez|decris|analyse)(?: moi)? (?:ce|le|la|cette) (?:formulaire|page)(?: pour (?:le |mon )?(?:support|reglage))? $|^ (?:diagnostic|forme) (?:du formulaire|de (?:la|cette) page|de ce formulaire) $/;
   const NAV_REMPLIR = /^ (?:remplis|remplir|complete|completer)(?: moi)? (?:ce|le|la|mon|cette) (?:formulaire|page|fiche)\b|^ (?:remplis|complete) (?:le |la )?(?:formulaire|fiche)\b/;
   const NAV_CHAMP = /^\s*(?:mets|met|mettre|ecris|écris|tape|saisis|inscris|entre)\s+(.+?)\s+(?:dans|sur)\s+(?:le\s+champ\s+|la\s+case\s+|le\s+champs\s+|la\s+zone\s+)?(?:«\s*)?(.+?)(?:\s*»)?\s*[.!]*$/i;
   const NAV_CHAMP2 = /^\s*(?:remplis|complète|complete)\s+(?:le\s+champ\s+|la\s+case\s+|la\s+zone\s+)(?:«\s*)?(.+?)(?:\s*»)?\s+(?:avec|par)\s+(.+?)\s*[.!]*$/i;
@@ -1886,7 +1906,7 @@
   ];
   const SITE_MOTS = SITES.map(x => x.mots).join('|');
   const SITE_ALLER = new RegExp('^\\s*(?:va|vas|aller|allez|ouvre|ouvrir|ouvrez|lance|lancer|affiche)\\s+(?:sur\\s+|vers\\s+|à\\s+|a\\s+)?(?:mon\\s+|ma\\s+|le\\s+site\\s+(?:de\\s+)?|la\\s+page\\s+(?:de\\s+)?)?(' + SITE_MOTS + ')(?:\\s*(?:,|et|puis|pour)?\\s*(?:y\\s+)?(?:cherche|cherches|chercher|recherche|rechercher|trouve|trouver|tape|taper|regarde|regarder|mets|mettre)(?:[\\s-]+moi)?\\s+(.+?))?\\s*[.!?]*$', 'iu');
-  const SITE_CHERCHER = new RegExp('^\\s*(?:cherche|cherches|chercher|recherche|rechercher|trouve|tape|regarde|ouvre|ouvrir|ouvrez|mets|mettez|lance|lancez|montre|montrez|affiche|joue|passe|écoute|ecoute)(?:[\\s-]+moi)?\\s+(.+?)\\s+(?:sur|dans)\\s+(?:mon\\s+|ma\\s+|le\\s+site\\s+(?:de\\s+)?)?(' + SITE_MOTS + ')\\s*[.!?]*$', 'iu');
+  const SITE_CHERCHER = new RegExp('^\\s*(?:cherche|cherches|chercher|recherche|rechercher|trouve|tape|regarde|ouvre|ouvrir|ouvrez|mets|mettez|lance|lancez|montre|montrez|affiche|joue|passe|écoute|ecoute)(?:[\\s-]+moi)?\\s+(.+?)\\s+(?:sur|dans)\\s+(?:mon\\s+|ma\\s+|le\\s+site\\s+(?:de\\s+)?|le\\s+|la\\s+recherche\\s+(?:de\\s+)?)?(' + SITE_MOTS + ')\\s*[.!?]*$', 'iu');
   /* « … sur mon navigateur chrome », « … dans Edge » : le site s'ouvre dans le navigateur (celui qui est relié, sinon celui
      du système) ; la fin qui nomme le navigateur ne cache plus le site (l'essai du propriétaire, 23/11/2026 : « ouvre youtube
      sur mon navigateur chrome » allait aux applications, qui ne le trouvaient pas) */
@@ -1900,8 +1920,11 @@
   /* (02/12/2026, l'essai du propriétaire : « ouve youtube dans mon navigateur ») le verbe du début, à une lettre près */
   const VERBES_SITE = ['ouvre', 'ouvrir', 'ouvrez', 'lance', 'lancer', 'affiche', 'cherche', 'recherche'];
   const verbeSite = t => String(t).replace(/^(\s*)(\S+)/, (m, e, v) => { const p = plat(v).trim(); if (p.length < 4 || VERBES_SITE.includes(p)) return m; const c = VERBES_SITE.find(x => uneLettre(p, x)); return c ? e + c : m; });
+  /* « … dans la fenêtre ouverte », « dans le même onglet », « … sur le YouTube ouvert » (le 02/12/2026) : c'est déjà ce qu'il
+     fait quand le navigateur est relié ; dit à la fin, cela ne cache plus le site */
+  const MEME_ONGLET = /\s+(?:dans|sur)\s+(?:la\s+|le\s+|l['’]\s*|cette\s+|cet\s+)?(?:m[êe]me\s+)?(?:fen[êe]tre|onglet|page)(?:\s+(?:d[ée]j[àa]\s+)?(?:ouverte?|active?|actif|pr[ée]c[ée]dente?|courante?|actuelle?|d['’]avant))?\s*([.!?]*)\s*$/iu;
   function siteDit(t) {
-    t = verbeSite(String(t)).replace(NAV_FIN, '$1');
+    t = verbeSite(String(t)).replace(MEME_ONGLET, '$1').replace(NAV_FIN, '$1').replace(MEME_ONGLET, '$1').replace(new RegExp('((?:sur|dans)\\s+(?:le\\s+|mon\\s+)?(?:' + SITE_MOTS + '))\\s+(?:d[ée]j[àa]\\s+)?(?:ouvert|actif|pr[ée]c[ée]dent)\\s*([.!?]*)\\s*$', 'iu'), '$1$2');
     let m = CHAINE.exec(t), nom, q = '';
     if (m && (m[1] || m[3])) { q = sansGuillemets(m[2]); return q && q.length <= 120 ? { site: SITES[0], q: q, chaine: true } : null; }
     if ((m = SITE_ALLER.exec(t))) { nom = m[1]; q = m[2] || ''; } else if ((m = SITE_CHERCHER.exec(t))) { nom = m[2]; q = m[1]; } else return null;
@@ -1909,6 +1932,22 @@
     /* « ouvre la vidéo recette du flan sur YouTube » : ce qu'on y cherche, sans « la vidéo » */
     q = sansGuillemets(q).replace(/^(?:la|une|les|des|ma|mes)\s+(?:vid[ée]o|vid[ée]os|page|musique|chanson)\s+(?:de\s+|d['’]\s*|du\s+|des\s+|sur\s+)?/iu, '').trim();
     return q.length > 200 ? null : { site: site, q: q };
+  }
+  /* La mémoire du dernier site (l'essai du propriétaire, 02/12/2026 : YouTube ouvert, puis « cherche GTA6 », pris pour un
+     fichier ; « est-ce que Blue a une mémoire de contexte ? ») : le dernier site connu qu'il a ouvert, quinze minutes,
+     comme la dernière application. « cherche … » sans dire où s'y fait alors ; ce qui se cherche sur le poste (un fichier
+     nommé, un dossier, un contact, « dans mes fichiers ») reste au poste, et la réponse offre l'autre lecture. */
+  let DERNIER_SITE = null;
+  /* une autre discussion (rangée, reprise ou supprimée) l'oublie : on ne cherche pas sur un site d'une conversation finie */
+  document.addEventListener('blue:discussion', e => { if (e.detail && /^(?:rangee|rouverte|supprimee)$/.test(e.detail.quoi)) DERNIER_SITE = null; });
+  const CHERCHE_SEUL = /^\s*(?:(?:peux|pouvez)[\s-](?:tu|vous)\s+|tu\s+peux\s+)?(?:cherche[sz]?|chercher|recherche[sz]?|rechercher|tape[sz]?|taper)(?:[\s-]+(?:moi|y|nous))?\s+(.+?)(?:\s+(?:stp|svp|s['’]il\s+(?:te|vous)\s+pla[iî]t))?\s*[.!?]*$/iu;
+  const LA_DESSUS = /\s+(?:dessus|l[àa][\s-]dessus|dedans|l[àa][\s-]dedans|dans\s+(?:la\s+)?(?:barre\s+de\s+)?recherche)\s*$/iu;
+  function chercheLa(t) {
+    if (!DERNIER_SITE || Date.now() - DERNIER_SITE.t > 15 * 60000 || !DERNIER_SITE.site.cherche) return null;
+    const m = CHERCHE_SEUL.exec(String(t).replace(MEME_ONGLET, '$1')); if (!m) return null;
+    const q = sansGuillemets(m[1].replace(LA_DESSUS, '')).replace(/^(?:la|une|les|des)\s+(?:vid[ée]os?|musique|chanson)\s+(?:de\s+|d['’]\s*|du\s+|des\s+|sur\s+)?/iu, '').trim();
+    if (!q || q.length > 200 || nomDans(t) || /(?:^|[^\p{L}])(?:fichiers?|dossiers?|documents?|contacts?|doublons?|cr[ée]neaux?|rappels?|agenda|r[ée]unions?|mails?|courriels?|t[âa]ches?)(?![\p{L}])/iu.test(t) || /\s(?:sur|dans)\s+(?:mon|ma|mes|le|la|les|l['’])\s*(?:bureau|ordinateur|ordi|pc|poste)(?![\p{L}])/iu.test(t)) return null;
+    return { site: DERNIER_SITE.site, q: q, la: true };
   }
   const TLD = /\.(?:fr|com|org|net|io|eu|be|ch|ca|info|co|uk|de|it|es|pt|tg|bj|sn|ci|ma|tn|dz|cm|ga|cd|app|dev|gouv\.fr|ai|tv|me|xyz|biz)(?:$|\/)/i;
   /* une commande au navigateur ; sans navigateur relié, il le dit, et comment le relier */
@@ -1972,14 +2011,22 @@
       /* un site connu, et ce qu'on y cherche : « va sur YouTube », « vas sur mon youtube cherche GTA 6 », « cherche la météo
          sur Google » (l'essai du propriétaire, 19/11/2026) ; la recherche part vers ce site, puisque la personne l'y envoie */
       {
-        const s = siteDit(t);
+        /* ses propres mots d'abord (le 02/12/2026 : avec l'IA d'abord, « cherche GTA6 dans youtube » revenait réécrit, sa
+           recherche abîmée, « gta - ») : quand sa phrase à elle dit déjà le site, c'est elle qu'on lit, et sans carte,
+           puisque c'est elle qui demande d'ouvrir ; puis la demande telle qu'elle arrive ; puis le dernier site ouvert */
+        const sien = ctx.reecrite ? (siteDit(ctx.reecrite) || chercheLa(ctx.reecrite)) : null, s = sien || siteDit(t) || chercheLa(t);
         if (s) {
           ctx.prive(); const url = s.chaine ? s.site.chaines(s.q) : s.q ? s.site.cherche(s.q) : s.site.url;
-          const dit = s.chaine ? 'J\'ouvre YouTube sur les chaînes « ' + s.q + ' »' : 'J\'ouvre ' + s.site.nom + (s.q ? ' sur « ' + s.q + ' »' : '');
-          return apresAccord(ctx, dit + ' ?', s.chaine ? 'YouTube : la chaîne « ' + s.q + ' »' : s.site.nom + (s.q ? ' : « ' + s.q + ' »' : ''), async c => {
-            let r; try { r = await B.navigateur.ouvrir(url, false); } catch (e) { return echec(c, e); }
-            return c.repondre(dit + (r && r.par === 'systeme' ? ' (votre navigateur n\'est pas relié : je l\'ouvre par le système)' : '') + (s.chaine ? '. Je ne connais pas son adresse exacte : choisissez-la dans la liste.' : '.'), { prive: true, ton: 'neutre', attente: 60 });
-          });
+          const dit = s.chaine ? 'J\'ouvre YouTube sur les chaînes « ' + s.q + ' »' : s.la ? 'Je cherche « ' + s.q + ' » sur ' + s.site.nom + ', que je viens d\'ouvrir' : 'J\'ouvre ' + s.site.nom + (s.q ? ' sur « ' + s.q + ' »' : '');
+          const faire = async c => {
+            /* dans l'onglet déjà ouvert sur ce site, s'il y en a un (le navigateur relié) ; sinon un nouvel onglet */
+            let r; try { r = await B.navigateur.ouvrir(url, false, false, true); } catch (e) { return echec(c, e); }
+            DERNIER_SITE = { site: s.site, t: Date.now() };
+            const systeme = r && r.par === 'systeme';
+            return c.repondre(dit + (systeme ? (s.q ? ' (votre navigateur n\'est pas relié : le système ouvre un autre onglet ; relié, je chercherais dans celui qui est ouvert)' : ' (votre navigateur n\'est pas relié : je l\'ouvre par le système)') : '') + (s.chaine ? '. Je ne connais pas son adresse exacte : choisissez-la dans la liste.' : '.'),
+              { prive: true, ton: 'neutre', attente: 60, gestes: (systeme && s.q ? [['Relier mon navigateur', null, null, 'Relie mon navigateur']] : []).concat(s.la ? [['Chercher plutôt dans mes fichiers', null, null, 'Trouve « ' + s.q + ' » dans mes fichiers']] : []) });
+          };
+          return sien ? faire(ctx) : apresAccord(ctx, dit + ' ?', s.chaine ? 'YouTube : la chaîne « ' + s.q + ' »' : s.site.nom + (s.q ? ' : « ' + s.q + ' »' : ''), faire);
         }
       }
       /* ses coordonnées : « mes coordonnées : prénom Awa, nom Koffi », « retiens que mon téléphone est 06… » ; « mes coordonnées » */
@@ -2015,6 +2062,13 @@
           let r; try { r = await B.navigateur.ouvrir(url, / nouvel onglet /.test(P)); } catch (e) { return echec(c, e); }
           return c.repondre('J\'ouvre ' + dit + (r && r.par === 'systeme' ? ' (votre navigateur n\'est pas relié : je l\'ouvre par le système).' : '.'), { prive: true, ton: 'neutre', attente: 60 });
         });
+      }
+      /* la forme d'un formulaire, pour régler Blue sur un portail qu'il remplit mal (le 02/12/2026) : les balises, les rôles et
+         les classes de ses champs et de ce qui s'y clique, avec leurs intitulés ; aucune valeur, ni l'adresse de la page */
+      if (NAV_DIAG.test(P)) {
+        ctx.prive(); const d = await nav(ctx, 'lire', { max: 500, diag: true }); if (!d) return true;
+        if (!d.diag) return ctx.repondre('L\'extension de Blue est trop ancienne pour cela : rechargez-la dans la page des extensions du navigateur, puis redemandez.', { prive: true, ton: 'neutre' });
+        return ctx.repondre('Voici la forme de cette page : ses champs et ce qui s\'y clique, avec leurs intitulés, sans aucune valeur. Relisez-la avant de la transmettre à qui règle Blue.\n\n```\n' + String(d.diag).replace(/```/g, '\'\'\'') + '\n```', { prive: true, ton: 'neutre' });
       }
       /* lire la page : sur le poste ; la résumer : avec l'IA, après une carte qui dit ce qui part */
       if (NAV_LIRE.test(P)) {
@@ -2085,6 +2139,111 @@
         return ctx.carte({ texte: 'Je clique sur « ' + b.texte + ' » ?' + (b.envoie ? ' Ce bouton envoie le formulaire.' : b.lien ? ' C\'est un lien.' : ''), ok: 'Cliquer', enCours: 'Un instant…', fait: 'Cliqué.', rate: 'Non cliqué.', resume: 'clic sur « ' + b.texte + ' »',
           items: [{ id: 'b', titre: b.texte, detail: b.lien ? b.lien.replace(/^https?:\/\//, '').slice(0, 60) : lu.titre || '', coche: true }],
           appliquer: async (ids, c2) => { try { await B.navigateur.commande('cliquer', { i: b.i, texte: b.texte }); c2.repondre('C\'est fait : j\'ai cliqué sur « ' + b.texte + ' ».', { prive: true, ton: 'fait' }); } catch (e) { echec(c2, e, true); } } });
+      }
+      return false;
+    }
+  };
+  /* ---- ce qu'il ne connaît pas encore : il demande, puis il retient (le propriétaire, 02/12/2026) ----
+     « s'il ne comprend pas un truc, au lieu de rester bloqué, qu'il demande à l'utilisateur le lien, ou de confirmer si
+     c'est de ceci ou de cela qu'il parle ». « Ouvre Wonda », que rien ne porte : il cherche ce nom parmi les fichiers
+     permis et, si le navigateur est relié, parmi ses onglets et son historique (l'extension ne rend que les pages qui
+     portent ce nom) ; il propose ce qu'il trouve (« Est-ce l'un de ceux-ci ? »), sinon il demande l'adresse, que la
+     personne colle ; une carte l'ouvre et la retient parmi ses sites (blue.json, `destinations`), et « ouvre Wonda »
+     suffit ensuite. « mes sites », « retiens le site Wonda : https://… », « oublie le site Wonda ». Rien ne part (privé). */
+  const ADRESSE_DITE = /(https?:\/\/[^\s«»"<>]+|(?:[\w-]+\.)+[a-z]{2,}(?::\d{2,5})?(?:\/[^\s«»"<>]*)?)/i;
+  function adresseDans(t) {
+    const m = ADRESSE_DITE.exec(sansCourriel(String(t))); if (!m) return '';
+    let u = m[1].replace(/[.,;:!?)»"]+$/, '');
+    if (!/^https?:\/\//i.test(u)) { if (!TLD.test(u) || /\.(?:md|txt|csv|docx?|xlsx?|pptx?|pdf|png|jpe?g)$/i.test(u)) return ''; u = 'https://' + u; }
+    try { const x = new URL(u); return /^https?:$/.test(x.protocol) && !x.username && !x.password && u.length <= 2000 ? x.href : ''; } catch (e) { return ''; }
+  }
+  const adresseCourte = u => String(u).replace(/^https?:\/\//, '').replace(/\/$/, '');
+  const lesSites = () => DEST.filter(d => /^https?:\/\//i.test(d.cible));
+  /* ce que le navigateur relié porte de ce nom (ses onglets, son historique) ; non relié, ou une extension d'avant : rien, et pourquoi */
+  async function pagesDites(nom) {
+    let e = {}; try { e = await B.navigateur.etat(); } catch (x) { }
+    if (!e.relie) return { relie: false, pages: [] };
+    try { const r = await B.navigateur.commande('chercher', { q: nom }); return { relie: true, pages: (r && r.pages) || [], sansHistorique: !!(r && r.sansHistorique) }; }
+    catch (x) { return { relie: true, pages: [], vieille: /je ne sais pas faire/.test(propre(x)) }; }
+  }
+  /* la carte qui ouvre un site et le retient sous le nom que la personne lui donne */
+  function carteSite(ctx, nom, url, titre) {
+    const dit = adresseCourte(url);
+    return ctx.carte({
+      outil: 'sites', texte: 'J\'ouvre ' + dit + ', et je retiens que c\'est « ' + nom + ' » ? La prochaine fois, « ouvre ' + nom + ' » suffira.', ok: 'Ouvrir', enCours: 'Ouverture…', fait: 'Ouvert.', rate: 'Non ouvert.', resume: 'site « ' + nom + ' » retenu',
+      items: [{ id: 'o', titre: 'Ouvrir ' + (titre || dit), detail: dit, coche: true }, { id: 'r', titre: 'Retenir « ' + nom + ' »', detail: 'parmi vos sites, dans vos réglages', coche: true }],
+      appliquer: async (ids, c2) => {
+        let retenu = false, par = '';
+        if (ids.includes('r')) { try { const r = await B.sites.retenir(nom, url); DEST.splice(0, DEST.length, ...r.destinations); retenu = true; if (!r.deja) c2.annulable({ type: 'site', libelle: r.libelle }, 'site « ' + r.libelle + ' » retenu'); } catch (e) { return echec(c2, e); } }
+        if (ids.includes('o')) { try { par = ((await B.navigateur.ouvrir(url, true, true)) || {}).par || ''; } catch (e) { return echec(c2, e); } }
+        if (!ids.length) return c2.repondre('Je n\'ai rien fait.', { prive: true, ton: 'neutre' });
+        return c2.repondre((ids.includes('o') ? 'J\'ouvre ' + dit + (par === 'systeme' ? ' (votre navigateur n\'est pas relié : je l\'ouvre par le système)' : '') + '.' : 'C\'est noté.') + (retenu ? ' Je retiens « ' + nom + ' » : dites « ouvre ' + nom + ' » la prochaine fois.' : ''), { prive: true, ton: 'fait' });
+      }
+    });
+  }
+  /* « ouvre X », que rien ne porte : ce qu'il trouve à ce nom, à confirmer ; sinon l'adresse, à lui donner */
+  async function inconnu(ctx, nom, estSite) {
+    ctx.agir('cherche « ' + nom + ' »…');
+    const nav = await pagesDites(nom); let fs = [];
+    if (!estSite) { try { await relireRacines(); fs = (await B.fichiers.chercher(nom)).filter(f => !PROGRAMME.test(f.nom)).slice(0, 3); } catch (e) { } }
+    ctx.agir('');
+    const pages = nav.pages.slice(0, estSite ? 4 : 3);
+    const demander = (c, debut) => {
+      c.attendre((r, c3) => { const u = adresseDans(r); if (!u) return false; c3.prive(); return carteSite(c3, nom, u); });
+      return c.repondre(debut + ' Si c\'est un site, collez son adresse ici : je l\'ouvre, et je la retiens.' + (estSite ? '' : ' Si c\'est une application, elle s\'ajoute dans les réglages (la ligne « applications »).')
+        + (!nav.relie ? ' Votre navigateur relié, je la chercherais moi-même dans vos onglets et votre historique.' : nav.vieille || nav.sansHistorique ? ' Pour que je la cherche dans votre historique, rechargez l\'extension de Blue dans la page des extensions du navigateur.' : ''),
+        { prive: true, ton: 'question', gestes: (nav.relie ? [] : [['Relier mon navigateur', null, null, 'Relie mon navigateur']]).concat([['Chercher sur Google', null, null, 'Cherche ' + nom + ' sur Google']]) });
+    };
+    if (!pages.length && !fs.length) return demander(ctx, 'Je ne connais pas encore « ' + nom + ' »' + (nav.relie && !nav.vieille ? ', et je ne le trouve ni dans vos onglets ni dans votre historique.' : '.'));
+    /* une seule page, et rien d'autre : la carte tout de suite (elle montre l'adresse, et « Annuler » reste là) */
+    if (pages.length === 1 && !fs.length) return carteSite(ctx, nom, pages[0].url, pages[0].titre);
+    const options = fs.map(f => 'Le fichier ' + f.nom + ' (' + f.dossier + ')').concat(pages.map(x => (x.titre || adresseCourte(x.url)).slice(0, 40) + ' · ' + adresseCourte(x.url).slice(0, 50)), ['Autre chose']);
+    return ctx.choix({ outil: 'sites', texte: 'Je ne connais pas encore « ' + nom + ' ». ' + (options.length === 2 ? 'Est-ce ceci ?' : 'Est-ce l\'un de ceux-ci ?'), options: options,
+      choisir: async (x, i, c2) => {
+        if (i < fs.length) { try { await B.fichiers.ouvrir(fs[i].id); } catch (e) { return echec(c2, e); } return c2.repondre('J\'ouvre ' + fs[i].nom + '.', { prive: true, ton: 'fait' }); }
+        const pg = pages[i - fs.length]; if (pg) return carteSite(c2, nom, pg.url, pg.titre);
+        return demander(c2, 'D\'accord.');
+      } });
+  }
+  const SITES_DITS = /^ (?:(?:quels sont |liste (?:de )?|montre moi )?(?:mes|les) sites(?: et raccourcis| retenus| web| que tu connais)?|quels sites (?:connais tu|as tu retenus?)) $/;
+  const RETENIR_SITE = /^\s*(?:retiens|retenez|note|notez|ajoute|ajoutez|enregistre|enregistrez|sache|sachez)\s+(?:que\s+)?(le\s+site\s+|la\s+page\s+|l['’]adresse\s+(?:de\s+|d['’]\s*|du\s+)|le\s+portail\s+)?(?:«\s*)?(.+?)(?:\s*»)?\s*(?:[:,=]|\s+est\s+(?:à\s+l['’]adresse\s+)?|\s+c['’]est\s+|\s+à\s+l['’]adresse\s+)\s*(\S+?)\s*[.!]*$/iu;
+  const OUBLIER_SITE = /^ (?:oublie|oubliez|retire|retirez|supprime|supprimez|enleve|enlevez) (?:le |la |mon |ma )?(?:site|raccourci|portail)(?: web)? (?:de |d )?(.+?) $/;
+  const sitesOutil = {
+    nom: 'sites',
+    /* sans exemple : les six de « que sais-tu faire ? » restent ceux des outils de tous les jours */
+    aide: { titre: 'retenir vos sites par leur nom (« retiens le site … : https://… », puis « ouvre … ») ; pour un site que je ne connais pas, je vous demande son adresse' },
+    async defaire(d, ctx) {
+      if (!d || (d.type !== 'site' && d.type !== 'site-oublie')) return false;
+      try {
+        const r = d.type === 'site' ? await B.sites.oublier(d.libelle) : await B.sites.retenir(d.libelle, d.cible);
+        DEST.splice(0, DEST.length, ...r.destinations);
+        ctx.repondre(d.type === 'site' ? 'Annulé : j\'ai oublié « ' + d.libelle + ' ».' : 'Annulé : « ' + d.libelle + ' » est de nouveau parmi vos sites.', { prive: true, ton: 'fait' });
+      } catch (e) { echec(ctx, e); }
+      return true;
+    },
+    async essayer(t, ctx) {
+      const P = plat(t);
+      if (SITES_DITS.test(P)) {
+        ctx.prive(); try { DEST.splice(0, DEST.length, ...(await B.config()).destinations); } catch (e) { }
+        const l = lesSites();
+        if (!l.length) return ctx.repondre('Je n\'ai encore retenu aucun site. Dites « ouvre … » avec son nom : je vous demanderai son adresse ; ou « retiens le site Exemple : https://exemple.fr ».', { prive: true, ton: 'neutre' });
+        return ctx.repondre(enLignes('Vos sites', l.map(d => d.libelle + ' : ' + adresseCourte(d.cible))), { prive: true, ton: 'neutre', gestes: gestesEnLignes(l, d => [['Ouvrir', null, null, 'Ouvre ' + d.libelle], ['Oublier', null, null, 'Oublie le site ' + d.libelle]]) });
+      }
+      const o = OUBLIER_SITE.exec(P);
+      if (o) {
+        ctx.prive(); try { DEST.splice(0, DEST.length, ...(await B.config()).destinations); } catch (e) { }
+        const d = lesSites().find(x => plat(x.libelle) === ' ' + o[1] + ' ') || lesSites().find(x => plat(x.libelle).includes(' ' + o[1] + ' '));
+        if (!d) return ctx.repondre('Je n\'ai pas de site de ce nom.' + (lesSites().length ? ' Vos sites : ' + et(lesSites().map(x => x.libelle)) + '.' : ''), { prive: true, ton: 'neutre' });
+        return ctx.carte({ texte: 'J\'oublie le site « ' + d.libelle + ' » ?', ok: 'Oublier', enCours: 'Un instant…', fait: 'Oublié.', rate: 'Non oublié.', resume: 'site « ' + d.libelle + ' » oublié',
+          items: [{ id: 's', titre: d.libelle, detail: adresseCourte(d.cible), coche: true }],
+          appliquer: async (ids, c2) => { try { const r = await B.sites.oublier(d.libelle); DEST.splice(0, DEST.length, ...r.destinations); c2.annulable({ type: 'site-oublie', libelle: r.libelle, cible: r.cible }, 'site « ' + r.libelle + ' » oublié'); c2.repondre('C\'est fait : j\'ai oublié « ' + r.libelle + ' ».', { prive: true, ton: 'fait' }); } catch (e) { echec(c2, e); } } });
+      }
+      const m = RETENIR_SITE.exec(t), u = m ? adresseDans(m[3]) : '';
+      if (m && u && (m[1] || /^(?:https?:\/\/|www\.)/i.test(m[3])) && !/@/.test(m[3])) {
+        ctx.prive();
+        const nom = m[2].replace(/^(?:le\s+site\s+|mon\s+site\s+)/i, '').trim();
+        if (nom.length < 2 || nom.length > 40) return ctx.repondre('Donnez-lui un nom court : « retiens le site Exemple : https://exemple.fr ».', { prive: true, ton: 'neutre' });
+        return carteSite(ctx, majuscule(nom), u);
       }
       return false;
     }
@@ -2270,25 +2429,274 @@
     }
   };
   const CAPTURE = /^ (?:(?:est ce que )?(?:tu peux|peux tu|pouvez vous|je veux|je voudrais) )?(?:(?:fais|fait|faire|prends|prendre|prenez)(?: moi)? (?:une |la )?(?:capture|photo|copie) (?:d |de l |de mon |de cet )?ecran|capture(?:r|z)?(?: moi)? (?:l |mon |cet |tout l )?ecran|capture d ecran|garde(?:r|z)? une trace de (?:l |mon |cet )ecran|capture(?:r|z)? (?:cette|la|ma) fenetre)(?: [a-z0-9 ]*)? $/;
+  /* La capture d'une seule fenêtre (le propriétaire, 02/12/2026 : « fais une capture d'écran de telle fenêtre
+     d'application ») : « capture la fenêtre de Word », « fais une capture d'écran de la fenêtre Excel », « capture
+     l'application Teams ». La fenêtre se retrouve par son titre (« Document1 - Word ») ; plusieurs, aucune, ou « cette
+     fenêtre » sans la nommer : il demande laquelle, parmi celles qui sont ouvertes. Une carte, puis l'image dans
+     « Captures ». Les titres des fenêtres se lisent sur le poste, rien ne part (privé). */
+  const CAPTURE_FENETRE = /^ (?:(?:est ce que )?(?:tu peux|peux tu|pouvez vous|je veux|je voudrais) )?(?:(?:fais|fait|faire|prends|prendre|prenez)(?: moi)? (?:une |la )?(?:capture|photo|copie)(?: d ecran)? (?:de |d |du |des )|capture(?:r|z)?(?: moi)? )(?:la |l |cette |ma |une )?(?:fenetre|application|appli)(?: (?:de |d |du |des )?(?:l application |la fenetre |mon |ma |le |la |l )?(.+?))? $/;
+  const CAPTURE_NOMMEE = /^ (?:(?:est ce que )?(?:tu peux|peux tu|pouvez vous|je veux|je voudrais) )?(?:(?:fais|fait|faire|prends|prendre|prenez)(?: moi)? (?:une |la )?(?:capture|photo)(?: d ecran)? (?:de |d |du )|capture(?:r|z)?(?: moi)? )(?:l application |mon |ma |le |la |l )?(.+?) $/;
+  /* la fenêtre dite : son nom ; '' quand c'est une fenêtre sans nom (« cette fenêtre ») ; undefined quand ce n'en est pas une */
+  function fenetreDite(P) {
+    let m = CAPTURE_FENETRE.exec(P);
+    if (m) { const x = (m[1] || '').trim(); return /^(?:active|actuelle|courante|ouverte|en cours|devant|au premier plan|du dessus|ci|la)?$/.test(x) ? '' : x; }
+    m = CAPTURE_NOMMEE.exec(P);
+    return m && !/^(?:d )?(?:ecran|tout l ecran|tout|ca|cela|bureau|tout le bureau)\b/.test(m[1]) && !/ ecran $/.test(' ' + m[1] + ' ') ? m[1].trim() : undefined;
+  }
+  const apresCapture = f => [['Ouvrir', lien(f.id)], ['L\'envoyer par courriel', null, null, 'Envoie « ' + f.nom + ' » par courriel : objet Capture d\'écran']];
+  const carteEcran = ctx => ctx.carte({
+    outil: 'capture', texte: 'Je capture votre écran, tout entier, et je range l\'image dans « Captures » (' + dossier + ') ? Je n\'y serai pas, et l\'image reste sur ce poste.', ok: 'Capturer', resume: 'Capture d\'écran',
+    items: [{ id: 'c', titre: 'Une image de l\'écran principal', detail: 'au format PNG, nommée à la date et à l\'heure', coche: true }],
+    appliquer: async (ids, c2) => {
+      c2.agir('capture l\'écran…');
+      try {
+        const f = await B.capture.prendre();
+        c2.annulable({ type: 'creer', id: f.id, dit: '« ' + f.nom + ' » est à la corbeille' }, 'capture « ' + f.nom + ' »');
+        c2.agir(''); c2.repondre('C\'est fait : « ' + f.nom + ' » est dans « Captures » (' + f.largeur + ' × ' + f.hauteur + ' pixels).', { prive: true, ton: 'fait', gestes: apresCapture(f) });
+      } catch (e) { echec(c2, e, true); }
+    }
+  });
+  const carteFenetre = (ctx, w) => ctx.carte({
+    outil: 'capture', texte: 'Je capture la fenêtre « ' + w.nom + ' », elle seule, et je range l\'image dans « Captures » (' + dossier + ') ? L\'image reste sur ce poste.', ok: 'Capturer', resume: 'Capture de la fenêtre « ' + w.nom + ' »',
+    items: [{ id: 'c', titre: w.nom, detail: 'une image de cette fenêtre, au format PNG', coche: true }],
+    appliquer: async (ids, c2) => {
+      c2.agir('capture la fenêtre…');
+      try {
+        const f = await B.capture.fenetre(w.id, w.nom);
+        c2.annulable({ type: 'creer', id: f.id, dit: '« ' + f.nom + ' » est à la corbeille' }, 'capture « ' + f.nom + ' »');
+        c2.agir(''); c2.repondre('C\'est fait : « ' + f.nom + ' » est dans « Captures » (' + f.largeur + ' × ' + f.hauteur + ' pixels).', { prive: true, ton: 'fait', gestes: apresCapture(f) });
+      } catch (e) { echec(c2, e, true); }
+    }
+  });
   const captureOutil = {
     nom: 'capture',
     defaire: defaireFichiers,
     aide: false,
-    essayer(t, ctx) {
-      if (!CAPTURE.test(plat(t))) return false;
+    async essayer(t, ctx) {
+      const P = plat(t), f = fenetreDite(P);
+      if (f === undefined) { if (!CAPTURE.test(P)) return false; ctx.prive(); return carteEcran(ctx); }
       ctx.prive();
-      return ctx.carte({
-        texte: 'Je capture votre écran, tout entier, et je range l\'image dans « Captures » (' + dossier + ') ? Je n\'y serai pas, et l\'image reste sur ce poste.', ok: 'Capturer', resume: 'Capture d\'écran',
-        items: [{ id: 'c', titre: 'Une image de l\'écran principal', detail: 'au format PNG, nommée à la date et à l\'heure', coche: true }],
-        appliquer: async (ids, c2) => {
-          c2.agir('capture l\'écran…');
-          try {
-            const f = await B.capture.prendre();
-            c2.annulable({ type: 'creer', id: f.id, dit: '« ' + f.nom + ' » est à la corbeille' }, 'capture « ' + f.nom + ' »');
-            c2.agir(''); c2.repondre('C\'est fait : « ' + f.nom + ' » est dans « Captures » (' + f.largeur + ' × ' + f.hauteur + ' pixels).', { prive: true, ton: 'fait', gestes: [['Ouvrir', lien(f.id)], ['L\'envoyer par courriel', null, null, 'Envoie « ' + f.nom + ' » par courriel : objet Capture d\'écran']] });
-          } catch (e) { echec(c2, e, true); }
-        }
-      });
+      let l; try { l = await B.capture.fenetres(); } catch (e) { return echec(ctx, e); }
+      if (!l.length) return ctx.repondre('Je ne vois aucune fenêtre ouverte à capturer. Je peux capturer tout l\'écran : dites « capture l\'écran ».', { prive: true, ton: 'neutre', gestes: [['Capturer l\'écran', null, null, 'Capture l\'écran']] });
+      /* par son titre : les mots dits, au singulier comme au pluriel ; une application des réglages, par son nom et ses mots */
+      const cles = [sansS(f).trim()]; { const i = f ? appDans(' ' + f + ' ') : null; if (i != null) [APPS[i].nom].concat(String(APPS[i].mots || '').split(/\s+/)).filter(Boolean).forEach(x => cles.push(sansS(x).trim())); }
+      const porte = (w, k) => k && (sansS(w.nom).includes(' ' + k + ' ') || k.split(' ').every(m => m.length >= 3 && sansS(w.nom).replace(/ /g, '').includes(m)));
+      const trouvees = f ? l.filter(w => cles.some(k => porte(w, k))) : [];
+      if (trouvees.length === 1) return carteFenetre(ctx, trouvees[0]);
+      const parmi = (trouvees.length ? trouvees : l).slice(0, 8);
+      return ctx.choix({ outil: 'capture', texte: trouvees.length ? 'Plusieurs fenêtres répondent à « ' + f + ' ». Laquelle ?' : f ? 'Je ne vois pas de fenêtre « ' + f + ' ». Laquelle voulez-vous ?' : 'Quelle fenêtre ?',
+        options: parmi.map(w => w.nom.slice(0, 70)).concat(['Tout l\'écran']), choisir: (x, i, c2) => i < parmi.length ? carteFenetre(c2, parmi[i]) : carteEcran(c2) });
+    }
+  };
+
+  /* ---- un ticket pour le portail de l'entreprise (le propriétaire, 02/12/2026) ----
+     « crée un ticket : Outlook ne s'ouvre plus depuis ce matin », « signale un problème d'imprimante », « fais une demande
+     d'accès au dossier Compta », « j'ai un souci avec le VPN, crée un ticket ». Rien d'une entreprise n'est écrit ici : le
+     portail, le bouton qui ouvre son formulaire, ses catégories, les intitulés de ses champs et ses niveaux viennent des
+     réglages (blue.json, « tickets », relus à chaque demande). Il qualifie d'abord, comme le ferait le support : la
+     catégorie, qu'il propose d'après les mots de la demande et fait confirmer (ou que l'on choisit, branche par branche),
+     le message d'erreur, ce qui a été essayé, l'impact et l'urgence ; chaque question attend sa réponse (« aucun » et
+     « rien » en sont une, « annule » abandonne). Puis une carte montre le ticket ; à « Préparer », il ouvre le portail
+     dans le navigateur relié, clique le bouton du formulaire, et remplit le sujet, la description, l'impact, l'urgence
+     et la catégorie ; il n'enregistre jamais : la personne relit, puis envoie. Ce qu'il n'a pas pu régler (une liste
+     qui ne se laisse pas choisir), il le dit. Formulaire introuvable : il le dit, et « remplis le ticket » reprend le
+     même ticket dans la page ouverte. Sans navigateur relié : le ticket est copié et le portail ouvert par le système.
+     Tout reste sur le poste (privé) ; il ne cherche pas à résoudre le problème. */
+  const TICKET_VERBE = '(?:cree|creer|creez|ouvre|ouvrir|ouvrez|fais|faire|faites|ecris|ecrire|ecrivez|redige|rediger|redigez|prepare|preparer|preparez|depose|deposer|deposez|envoie|envoyer|envoyez|soumets|soumettre|declare|declarer|declarez|signale|signaler|signalez|lance|ajoute)';
+  const TICKET = new RegExp('^ ' + POLI + TICKET_VERBE + '(?: moi| nous)? (?:un |une |le |la |mon |ma |ce |cet |cette )?(?:nouveau |nouvelle |nouvel )?(?:ticket|incident|demande d acces|demande d intervention|demande d assistance|demande de support|demande au support|demande informatique|probleme|panne|bug|dysfonctionnement)\\b'
+    + '| ' + TICKET_VERBE + '(?: moi| nous)? (?:un |le |mon )?(?:nouveau )?ticket |^ (?:je voudrais|je veux|il me faut|j aimerais|j ai besoin d)(?: avoir)? ?(?:un |l |d un )?acces (?:a|au|aux) ');
+  const REMPLIR_TICKET = /^ (?:remplis|remplir|remplissez|complete|completez|reprends|finis)(?: moi)? (?:le |ce |mon )?(?:formulaire (?:du |de mon )?)?ticket $/;
+  const TICKET_DEMANDE = / (?:acces|droit|droits|autorisation|habilitation|installer|installation|licence|commande|commander|nouveau compte|creation de compte) /;
+  const ABANDON = /^ (?:annule|annuler|annulez|laisse tomber|laissez tomber|stop|arrete|arretez|abandonne|abandonnez)(?: le ticket| ce ticket| ca| tout)? $/;
+  const SANS_REPONSE = /^ (?:non|aucun|aucune|rien|pas de message|pas d erreur|aucun message|aucune erreur|je ne sais pas|ne sais pas|je sais pas|pas encore|rien du tout|non rien|non aucun|rien de special|passe|suivant)(?: merci)? $/;
+  const OUI_DIT = /^ (?:oui|ouais|ok|d accord|c est ca|c est bien ca|exact|exactement|voila|parfait|correct|c est bon)(?: merci)? $/;
+  /* le dernier ticket confirmé, trente minutes : « remplis le ticket » le reprend dans la page ouverte */
+  let BROUILLON = null;
+  const abandonner = c => { c.prive(); c.attendre(null); return c.repondre('D\'accord, j\'abandonne ce ticket.', { prive: true, ton: 'neutre' }); };
+  /* une question à choix : ses boutons, et la même réponse tapée (le mot, son numéro, « oui » pour le premier) */
+  function poserChoix(ctx, texte, options, suite) {
+    ctx.attendre((r, c) => {
+      const p = plat(r); c.prive();
+      if (ABANDON.test(p)) return abandonner(c);
+      const n = /^ (\d) $/.exec(p); let i = n && +n[1] >= 1 && +n[1] <= options.length ? +n[1] - 1 : options.findIndex(o => plat(o) === p);
+      if (i < 0 && OUI_DIT.test(p)) i = 0;
+      if (i < 0) { const l = options.map((o, k) => [k, plat(o)]).filter(x => x[1].includes(p) || p.includes(x[1])); if (l.length === 1) i = l[0][0]; }
+      return i >= 0 ? suite(i, c) : poserChoix(c, 'Je n\'ai pas compris. ' + texte.replace(/^Je n'ai pas compris\. /, ''), options, suite);
+    }, { tout: true });
+    return ctx.choix({ outil: 'tickets', texte: texte, options: options, choisir: (x, i, c) => { c.attendre(null); return suite(i, c); } });
+  }
+  /* une question ouverte : « aucun », « rien », « non » y sont une réponse (vide) */
+  function poserQuestion(ctx, texte, suite) {
+    ctx.attendre((r, c) => { const p = plat(r); c.prive(); if (ABANDON.test(p)) return abandonner(c); return suite(SANS_REPONSE.test(p) ? '' : r.replace(/\s+/g, ' ').trim().slice(0, 600), c); }, { tout: true });
+    return ctx.repondre(texte, { prive: true, ton: 'question' });
+  }
+  /* les catégories que les mots de la demande désignent, la meilleure d'abord : le nom de la catégorie et ses mots
+     (les réglages), puis un peu le nom de ses branches */
+  const VIDES_CAT = new Set('des les une pour avec sans dans sur aux autre autres divers general generale'.split(' '));
+  function categoriesProches(T, texte) {
+    const P = sansS(texte), mots = x => sansS(x).trim().split(' ').filter(m => m.length >= 3 && !VIDES_CAT.has(m));
+    return T.categories.map((c, i) => {
+      let n = 0;
+      mots(c.chemin[c.chemin.length - 1] + ' ' + c.mots).forEach(m => { if (P.includes(' ' + m + ' ')) n += m.length >= 6 ? 2 : 1; });
+      c.chemin.slice(0, -1).forEach(b => mots(b).forEach(m => { if (m.length >= 4 && P.includes(' ' + m + ' ')) n += .5; }));
+      return [c, n, i];
+    }).filter(x => x[1] > 0).sort((a, b) => b[1] - a[1] || b[0].chemin.length - a[0].chemin.length || a[2] - b[2]).map(x => x[0]);
+  }
+  /* une catégorie dite : sans la branche que toutes partagent (« Informatique > ») */
+  const communDe = T => { let n = 0; if (T.categories.length > 1) while (T.categories.every(c => c.chemin.length > n + 1 && c.chemin[n] === T.categories[0].chemin[n])) n++; return n; };
+  const catDite = (T, c) => c.chemin.slice(communDe(T)).join(' > ');
+  const sous = (c, prefixe) => prefixe.every((x, n) => c.chemin[n] === x);
+  function choisirCategorie(ctx, T, k) {
+    const proches = categoriesProches(T, k.objet).slice(0, 3);
+    if (!proches.length) return parcourir(ctx, T, k, []);
+    return poserChoix(ctx, 'Je propose la catégorie « ' + catDite(T, proches[0]) + ' ». C\'est bien cela ?', ['Oui'].concat(proches.slice(1).map(c => catDite(T, c)), ['Une autre']),
+      (i, c) => i < proches.length ? ticket(c, T, Object.assign(k, { categorie: proches[i] })) : parcourir(c, T, k, []));
+  }
+  /* l'arbre des catégories, branche par branche */
+  function parcourir(ctx, T, k, prefixe) {
+    const dessous = T.categories.filter(c => c.chemin.length > prefixe.length && sous(c, prefixe)), noms = [...new Set(dessous.map(c => c.chemin[prefixe.length]))];
+    const ici = T.categories.find(c => c.chemin.length === prefixe.length && sous(c, prefixe)) || (prefixe.length ? { chemin: prefixe, mots: '', bouton: '' } : null);
+    if (!noms.length) return ticket(ctx, T, Object.assign(k, { categorie: ici }));
+    /* une seule branche à ce niveau (celle que toutes partagent) : on la passe */
+    if (noms.length === 1 && !T.categories.some(c => c.chemin.length === prefixe.length + 1 && sous(c, prefixe.concat(noms)))) return parcourir(ctx, T, k, prefixe.concat(noms));
+    const options = noms.slice(0, 10).concat(prefixe.length > communDe(T) ? ['Rester sur « ' + prefixe[prefixe.length - 1] + ' »'] : []);
+    return poserChoix(ctx, prefixe.length > communDe(T) ? 'Dans « ' + prefixe[prefixe.length - 1] + ' », laquelle ?' : 'Quelle catégorie ?', options, (i, c) => {
+      if (i >= Math.min(noms.length, 10)) return ticket(c, T, Object.assign(k, { categorie: ici }));
+      const p2 = prefixe.concat([noms[i]]);
+      return T.categories.some(x => x.chemin.length > p2.length && sous(x, p2)) ? parcourir(c, T, k, p2) : ticket(c, T, Object.assign(k, { categorie: T.categories.find(x => x.chemin.length === p2.length && sous(x, p2)) || { chemin: p2, mots: '', bouton: '' } }));
+    });
+  }
+  /* le bouton de l'accueil qui ouvre le formulaire de cette catégorie : le sien, celui de sa branche (la plus basse d'abord), sinon celui des réglages */
+  function boutonDe(T, cat) {
+    if (cat && cat.bouton) return cat.bouton;
+    if (cat) for (let n = cat.chemin.length - 1; n >= 0; n--) { const b = T.boutons.find(x => plat(x[0]) === plat(cat.chemin[n])); if (b) return b[1]; }
+    return T.bouton || '';
+  }
+  /* ce que la personne signale, sans la demande de ticket autour */
+  function objetTicket(t) {
+    const fin = /^(.*?)[,;.]?\s*(?:et\s+)?(?:(?:peux|pouvez)[\s-](?:tu|vous)\s+|tu\s+peux\s+|merci\s+de\s+)?(?:cr[ée]e[rz]?|ouvre[sz]?|ouvrir|fais|faites|pr[ée]pare[rz]?|r[ée]dige[rz]?|d[ée]pose[rz]?)(?:[\s-]+moi)?\s+(?:un|le)\s+ticket\s*(?:stp|svp|s['’]il\s+(?:te|vous)\s+pla[iî]t)?\s*[.!?]*$/iu.exec(t);
+    if (fin && fin[1].trim().length >= 8) return fin[1].trim();
+    const m = /(?:^|[\s'’])(tickets?|incident|demande\s+d['’]\s*acc[èe]s|demande\s+d['’]\s*(?:intervention|assistance)|demande\s+(?:de|au)\s+support|demande\s+informatique|probl[èe]me|panne|bug|dysfonctionnement|acc[èe]s)(?![\p{L}\p{N}])/iu.exec(t);
+    if (!m) return '';
+    const apres = t.slice(m.index + m[0].length).replace(/^\s*(?:de\s+support|informatique|au\s+support)(?![\p{L}])/iu, '');
+    const net = x => x.replace(/^\s*(?:pour\s+(?:signaler\s+|dire\s+|d[ée]clarer\s+)?(?:que\s+|qu['’]\s*)?|car\s+|parce\s+qu(?:e\s+|['’]\s*)|au\s+sujet\s+(?:de\s+|d['’]\s*|du\s+)|concernant\s+)?/iu, '').replace(/\s*[.!?]+$/, '').trim();
+    const deux = /^\s*[:,-]\s*/.exec(apres);
+    if (deux) return net(apres.slice(deux[0].length));
+    const x = net(apres), nom = m[1].replace(/\s+/g, ' ');
+    /* « un problème d'imprimante », « une demande d'accès à … » : le nom fait partie de ce qui est signalé */
+    return x && !/^(?:tickets?|incident|demande\s+(?:de|au)\s+support|demande\s+informatique)$/i.test(nom) ? majuscule(nom.toLowerCase()) + ' ' + x : x;
+  }
+  const sujetDe = k => { const x = (/^[^.!?\n]+/.exec(k.objet) || [k.objet])[0].replace(/\s+/g, ' ').trim(); return majuscule(x.length > 80 ? x.slice(0, 77).replace(/\s+\S*$/, '') + '…' : x); };
+  const descriptionDe = (T, k) => [majuscule(k.objet) + (/[.!?…]$/.test(k.objet) ? '' : '.'), k.type === 'demande' ? '' : 'Message d\'erreur : ' + (k.erreur || 'aucun') + (k.erreur && /[.!?]$/.test(k.erreur) ? '' : '.'), k.essais ? 'Déjà essayé : ' + k.essais + (/[.!?]$/.test(k.essais) ? '' : '.') : '', k.precisions ? 'Précisions : ' + k.precisions + (/[.!?]$/.test(k.precisions) ? '' : '.') : '', T.poste ? 'Poste : ' + T.poste : ''].filter(Boolean).join('\n');
+  const texteTicket = b => ['Sujet : ' + b.sujet].concat(b.k.categorie ? ['Catégorie : ' + b.k.categorie.chemin.join(' > ')] : [], ['Impact : ' + b.k.impact, 'Urgence : ' + b.k.urgence, '', b.description]).join('\n');
+  /* le dialogue : ce qui manque encore se demande, une chose à la fois ; puis la carte */
+  function ticket(ctx, T, k) {
+    if (!k.objet) return poserQuestion(ctx, k.type === 'demande' ? 'De quel accès ou de quelle demande s\'agit-il ? Dites-le en une phrase.' : 'Quel est le problème ? Décrivez-le en une phrase.', (r, c) => r ? ticket(c, T, Object.assign(k, { objet: r, type: TICKET_DEMANDE.test(plat(r)) ? 'demande' : k.type })) : abandonner(c));
+    if (k.categorie === undefined && T.categories.length) return choisirCategorie(ctx, T, k);
+    if (k.type === 'demande') { if (k.precisions === undefined) return poserQuestion(ctx, 'Pour qui est-ce, et pour quelle raison ? (ou « passe »)', (r, c) => ticket(c, T, Object.assign(k, { precisions: r }))); }
+    else {
+      if (k.erreur === undefined) return poserQuestion(ctx, 'Y a-t-il un message d\'erreur ? Recopiez-le tel qu\'il s\'affiche (ou dites « aucun »).', (r, c) => ticket(c, T, Object.assign(k, { erreur: r })));
+      if (k.essais === undefined) return poserQuestion(ctx, 'Qu\'avez-vous déjà essayé ? (ou « rien »)', (r, c) => ticket(c, T, Object.assign(k, { essais: r })));
+    }
+    if (k.impact === undefined) return poserChoix(ctx, 'Quel est l\'impact (qui est touché) ?', T.niveaux, (i, c) => ticket(c, T, Object.assign(k, { impact: T.niveaux[i] })));
+    if (k.urgence === undefined) return poserChoix(ctx, 'Et l\'urgence (pouvez-vous encore travailler) ?', T.niveaux, (i, c) => ticket(c, T, Object.assign(k, { urgence: T.niveaux[i] })));
+    return carteTicket(ctx, T, k);
+  }
+  function carteTicket(ctx, T, k) {
+    ctx.attendre(null);
+    const sujet = sujetDe(k), description = descriptionDe(T, k), cat = k.categorie ? k.categorie.chemin.join(' > ') : '', critique = k.urgence === T.niveaux[T.niveaux.length - 1];
+    return ctx.carte({
+      outil: 'tickets', titre: 'Ticket pour ' + T.nom, texte: 'Je prépare ce ticket dans ' + T.nom + ' ? J\'ouvre son formulaire dans votre navigateur et je le remplis. Je ne l\'enregistre pas : vous relisez, puis vous l\'envoyez.' + (critique && T.telephone ? ' Pour un incident critique, appelez aussi le support : ' + T.telephone + '.' : ''),
+      ok: 'Préparer', enCours: 'Préparation…', fait: 'Préparé.', rate: 'Non préparé.', resume: 'ticket préparé : ' + sujet,
+      items: [{ id: 'sujet', titre: 'Sujet', detail: sujet, coche: true }].concat(cat ? [{ id: 'categorie', titre: 'Catégorie', detail: cat, coche: true }] : [], [{ id: 'impact', titre: 'Impact', detail: k.impact, coche: true }, { id: 'urgence', titre: 'Urgence', detail: k.urgence, coche: true }, { id: 'description', titre: 'Description', detail: description.replace(/\n/g, ' · ').slice(0, 300), coche: true }]),
+      appliquer: (ids, c2) => { BROUILLON = { T: T, k: k, sujet: sujet, description: description, ids: ids, t: Date.now() }; return preparerTicket(c2, BROUILLON, true); }
+    });
+  }
+  const NOMS_TICKET = { sujet: 'le sujet', description: 'la description', impact: 'l\'impact', urgence: 'l\'urgence', categorie: 'la catégorie' };
+  /* après la carte : le portail ouvert (`ouvrir`), son formulaire trouvé, ses champs remplis ; jamais enregistré */
+  async function preparerTicket(c2, b, ouvrir) {
+    const T = b.T, k = b.k, pause = ms => new Promise(r => setTimeout(r, ms));
+    let e = {}; try { e = await B.navigateur.etat(); } catch (x) { }
+    if (!e.relie) {
+      let copie = false; try { await B.presse.ecrire(texteTicket(b)); copie = true; } catch (x) { }
+      if (ouvrir) { try { await B.navigateur.ouvrir(T.url, true); } catch (x) { return echec(c2, x); } }
+      return c2.repondre((ouvrir ? 'J\'ouvre ' + T.nom + ' par le système (votre navigateur n\'est pas relié)' : 'Votre navigateur n\'est pas relié') + (copie ? ', et le ticket est copié : ouvrez le formulaire, puis collez-le (Ctrl+V).' : '.') + ' Pour que je remplisse le formulaire moi-même, reliez votre navigateur.', { prive: true, ton: ouvrir ? 'fait' : 'neutre', gestes: [['Relier mon navigateur', null, null, 'Relie mon navigateur']] });
+    }
+    const lire = async () => { try { return await B.navigateur.commande('lire', { max: 500 }); } catch (x) { return null; } };
+    const champDe = (lu, id) => champNomme(lu.champs, T.champs[id]);
+    const formulaire = lu => !!lu && !!champDe(lu, 'sujet');
+    const jusqua = async (bon, ms) => { let lu = null; for (const fin = Date.now() + ms; ;) { lu = await lire(); if ((lu && bon(lu)) || Date.now() >= fin) return lu; await pause(500); } };
+    const bouton = boutonDe(T, k.categorie), boutonLu = lu => { if (!bouton || !lu) return null; const d = plat(bouton); return lu.boutons.find(x => plat(x.texte) === d) || lu.boutons.find(x => plat(x.texte).startsWith(d)) || null; };
+    try {
+      let lu;
+      if (ouvrir) {
+        c2.avance(0, 3); c2.agir('ouvre ' + T.nom + '…');
+        await B.navigateur.commande('aller', { url: T.url, nouvel: true });
+        await pause(500);
+        lu = await jusqua(l => formulaire(l) || !!boutonLu(l), 12000);
+        c2.avance(1, 3);
+        const x = lu && !formulaire(lu) ? boutonLu(lu) : null;
+        if (x) { c2.agir('ouvre le formulaire…'); await B.navigateur.commande('cliquer', { i: x.i, texte: x.texte }); await pause(300); lu = await jusqua(formulaire, 12000); }
+      } else lu = await lire();
+      if (!formulaire(lu)) {
+        let copie = false; try { await B.presse.ecrire(texteTicket(b)); copie = true; } catch (x) { }
+        const cands = lu ? lu.boutons.filter(x => / (?:ticket|tickets|incident|demande|signaler|declarer|assistance|support) /.test(plat(x.texte))).slice(0, 4) : [];
+        c2.agir('');
+        return c2.repondre((ouvrir ? 'J\'ai ouvert ' + T.nom + ', mais je' : 'Je') + ' ne vois pas le formulaire du ticket dans la page ouverte (un champ « ' + T.champs.sujet + ' »).' + (bouton && ouvrir && lu && !boutonLu(lu) ? ' Je n\'y trouve pas le bouton « ' + bouton + ' ».' : '') + ' Ouvrez le formulaire, ou dites-moi sur quoi cliquer, puis dites « remplis le ticket ».' + (copie ? ' Le ticket est aussi copié : vous pouvez le coller.' : ''),
+          { prive: true, ton: 'echec', gestes: cands.map(x => ['Cliquer sur « ' + x.texte + ' »', null, null, 'Clique sur ' + x.texte]).concat([['Remplir le ticket', null, null, 'Remplis le ticket']]) });
+      }
+      c2.avance(2, 3); c2.agir('remplit le formulaire…');
+      const catV = !k.categorie || T.categorieDite === 'rien' ? '' : T.categorieDite === 'chemin' ? k.categorie.chemin.join(' > ') : k.categorie.chemin[k.categorie.chemin.length - 1];
+      /* le texte d'abord, les listes ensuite, la catégorie en dernier (la choisir peut changer le formulaire) */
+      const veut = [['sujet', b.sujet], ['description', b.description], ['impact', k.impact], ['urgence', k.urgence], ['categorie', catV]].filter(x => b.ids.includes(x[0]) && x[1]);
+      const aFaire = [], absents = [], bons = [];
+      for (const [id, v] of veut) { const c = champDe(lu, id); if (!c || c.secret) { absents.push(id); continue; } if (plat(c.valeur) === plat(v)) { bons.push(id); continue; } aFaire.push({ id: id, c: c, v: v }); }
+      let r = { faits: [] };
+      if (aFaire.length) r = await B.navigateur.commande('remplir', { champs: aFaire.map(x => ({ i: x.c.i, etiquette: x.c.etiquette, valeur: x.v })) });
+      const faits = aFaire.filter(x => (r.faits || []).includes(x.c.i)), rates = aFaire.filter(x => !(r.faits || []).includes(x.c.i)).map(x => x.id).concat(absents);
+      c2.avance(3, 3); c2.agir('');
+      const remplis = bons.concat(faits.map(x => x.id));
+      if (!remplis.length) { let copie = false; try { await B.presse.ecrire(texteTicket(b)); copie = true; } catch (x) { } return c2.repondre('Ce n\'a pas été fait : je n\'ai pu remplir aucun champ de ce formulaire.' + (copie ? ' Le ticket est copié : collez-le vous-même.' : ''), { prive: true, ton: 'echec' }); }
+      /* « Annuler » rend aux champs ce qu'ils avaient (une liste vide avant ne se vide pas) */
+      const avant = faits.filter(x => x.c.type !== 'choix' || x.c.valeur).map(x => ({ i: x.c.i, etiquette: x.c.etiquette, valeur: x.c.valeur || '' }));
+      if (avant.length) c2.annulable({ type: 'champs', champs: avant }, 'ticket préparé dans ' + T.nom);
+      const valeurDe = id => id === 'categorie' ? k.categorie.chemin.slice(communDe(T)).join(' > ') : id === 'impact' ? k.impact : id === 'urgence' ? k.urgence : '';
+      const ordre = ['sujet', 'description', 'impact', 'urgence', 'categorie'].filter(id => remplis.includes(id));
+      return c2.repondre('C\'est prêt dans ' + T.nom + ' : ' + et(ordre.map(id => NOMS_TICKET[id])) + (ordre.length > 1 ? ' sont remplis' : ' est rempli') + '.'
+        + (rates.length ? ' Je n\'ai pas pu régler ' + et(rates.map(id => NOMS_TICKET[id] + (valeurDe(id) ? ' (« ' + valeurDe(id) + ' »)' : ''))) + ' : faites-le vous-même.' : '')
+        + ' Relisez, joignez une capture au besoin, puis enregistrez vous-même : je n\'enregistre rien à votre place.', { prive: true, ton: 'fait' });
+    } catch (x) { return echec(c2, x, true); }
+  }
+  /* sans portail dans les réglages : il demande son adresse, la retient (une carte), puis fait le ticket */
+  function demanderPortail(ctx, k) {
+    ctx.attendre((r, c) => {
+      const u = adresseDans(r); if (!u) return false; c.prive();
+      const d = lesSites().find(x => { try { return new URL(x.cible).origin === new URL(u).origin; } catch (e) { return false; } }), nom = d ? d.libelle : majuscule(new URL(u).hostname.replace(/^www\./, '').split('.')[0]);
+      return c.carte({ outil: 'tickets', texte: 'Je retiens ce portail pour vos tickets ? Ensuite, je vous pose les questions du ticket.', ok: 'Retenir', enCours: 'Un instant…', fait: 'Retenu.', rate: 'Non retenu.', resume: 'portail de tickets retenu', sansJournal: true,
+        items: [{ id: 'p', titre: nom, detail: adresseCourte(u), coche: true }],
+        appliquer: async (ids, c2) => { let T; try { T = await B.tickets.regler({ url: u, nom: nom }); } catch (e) { return echec(c2, e); } cfg.tickets = { nom: T.nom }; return ticket(c2, T, k); } });
+    });
+    return ctx.repondre('Je ne connais pas encore votre portail de tickets. Collez son adresse ici (par exemple https://support.exemple.fr) : je la retiens, puis nous faisons le ticket.', { prive: true, ton: 'question' });
+  }
+  const ticketsOutil = {
+    nom: 'tickets',
+    aide: cfg.tickets ? { titre: 'préparer un ticket pour votre support (' + cfg.tickets.nom + ') : je vous pose les questions utiles, puis je remplis son formulaire dans votre navigateur, sans l\'enregistrer', exemples: [['Signaler un problème', 'Crée un ticket : ']] } : false,
+    defaire: (d, ctx) => navigateurOutil.defaire(d, ctx),
+    async essayer(t, ctx) {
+      const P = plat(t);
+      if (REMPLIR_TICKET.test(P)) {
+        ctx.prive();
+        if (!BROUILLON || Date.now() - BROUILLON.t > 30 * 60000) return ctx.repondre('Je n\'ai pas de ticket en cours. Dites par exemple « crée un ticket : mon imprimante n\'imprime plus ».', { prive: true, ton: 'neutre' });
+        const b = BROUILLON;
+        return ctx.carte({ texte: 'Je remplis le formulaire ouvert dans votre navigateur avec ce ticket ? Je ne l\'enregistre pas.', ok: 'Remplir', enCours: 'Remplissage…', fait: 'Rempli.', rate: 'Non rempli.', resume: 'ticket préparé : ' + b.sujet,
+          items: [{ id: 't', titre: b.sujet, detail: b.T.nom, coche: true }], appliquer: (ids, c2) => preparerTicket(c2, b, false) });
+      }
+      if (!TICKET.test(P)) return false;
+      ctx.prive();
+      const objet = objetTicket(t), k = { objet: objet.length >= 8 ? objet : '', type: TICKET_DEMANDE.test(P) ? 'demande' : 'incident' };
+      let T = null; try { T = await B.tickets.reglage(); } catch (e) { return echec(ctx, e); }
+      if (!T) return demanderPortail(ctx, k);
+      return ticket(ctx, T, k);
     }
   };
 
@@ -2773,6 +3181,8 @@
       /* « écris un truc dedans » : l'application qu'il vient d'ouvrir */
       if (DEDANS.test(P) && DERNIERE_APP && Date.now() - DERNIERE_APP.t < 15 * 60000) return t.replace(DEDANS_TEXTE, ' dans ' + DERNIERE_APP.nom).replace(/\s+/g, ' ').trim();
     }
+    /* « ouvre le Bloc-notes et écris bonjour » : l'application nommée, puis ce qu'il faut y écrire */
+    if (ouvrirDit(P) && appDans(P) != null && PUIS_ECRIRE.test(P) && !fichiersDits(t).length) return t.trim();
     return '';
   }
   let PILOTE = null;
@@ -2965,14 +3375,18 @@
         return ctx.repondre('Dans quelle application ? Dites-la, par exemple : « écris bonjour dans le Bloc-notes ». J\'y travaille en prenant la main sur votre écran, après votre accord.', { prive: true, ton: 'question' });
       }
       /* « ouvre wonda » : rien de ce qu'il peut ouvrir ne porte ce nom ; il dit ce qu'il peut ouvrir */
-      const o = !f && !a && /^ (?:ouvre|ouvrir|ouvres|lance|lancer|lances|demarre|demarrer)(?: moi)? (?:l application |le logiciel |le programme |le site |la page |mon |ma |le |la |l )?([a-z0-9][a-z0-9 ]{0,40}) $/.exec(q);
+      const o = !f && !a && /^ (?:ouvre|ouvrir|ouvres|ouvrez|lance|lancer|lances|lancez|demarre|demarrer|demarrez|va sur|vas sur|allez sur|aller sur|rends toi sur)(?: moi)? (?:l application |le logiciel |le programme |le site (?:de |d |du )?|la page (?:de |d |du )?|le portail (?:de |d |du )?|mon |ma |le |la |l )?([a-z0-9][a-z0-9 ]{0,40}) $/.exec(q);
       if (o && !nomDans(t) && !/^(?:dossier|fichier|document|repertoire) |^(?:le|la|les|l|moi|ca|tout|ceci|cela|celui ci|celle ci|ce fichier|cette page)$/.test(o[1])) {
         /* avec une IA, elle essaie d'abord : « note pad », « l'éditeur de texte » peuvent être le Bloc-notes ; sa réécriture
            qui revient ici (ctx.reecrite) reçoit la réponse du poste */
         if (!ctx.reecrite && !ctx.iaVue && (await ctx.ia())) return false;
         ctx.prive();
-        const nom = majuscule((/(?:ouvre|ouvrir|ouvres|lance|lancer|lances|démarre|demarre|démarrer|demarrer)(?:[\s-]+moi)?\s+(?:l'application\s+|le logiciel\s+|le programme\s+|le site\s+|la page\s+|mon\s+|ma\s+|le\s+|la\s+|l')?(.+?)\s*[.!?]*$/i.exec(t) || [])[1] || o[1]);
-        return ctx.repondre('Je ne trouve pas « ' + nom + ' » parmi ce que je peux ouvrir.' + (APPS.length ? ' Les applications permises : ' + lesApps() + '.' : '') + (DEST.length ? ' Vos sites et raccourcis : ' + et(DEST.map(d => d.libelle)) + '.' : '') + ' On en ajoute dans les réglages (« applications », « destinations »).', { prive: true, ton: 'neutre' });
+        const nom = majuscule((/(?:ouvre|ouvrir|ouvres|ouvrez|lance|lancer|lances|lancez|démarre|demarre|démarrer|demarrer|démarrez|demarrez|va\s+sur|vas\s+sur|allez\s+sur|aller\s+sur|rends[\s-]toi\s+sur)(?:[\s-]+moi)?\s+(?:l'application\s+|le logiciel\s+|le programme\s+|le site\s+(?:de\s+|d['’]|du\s+)?|la page\s+(?:de\s+|d['’]|du\s+)?|le portail\s+(?:de\s+|d['’]|du\s+)?|mon\s+|ma\s+|le\s+|la\s+|l')?(.+?)\s*[.!?]*$/i.exec(t) || [])[1] || o[1]);
+        /* le portail de tickets des réglages s'ouvre par son nom, sans être une destination */
+        try { const T = await B.tickets.reglage(); if (T && plat(T.nom) === ' ' + o[1] + ' ') { const r = await B.navigateur.ouvrir(T.url, true, true); return ctx.repondre('J\'ouvre ' + T.nom + (r && r.par === 'systeme' ? ' (votre navigateur n\'est pas relié : je l\'ouvre par le système).' : '.'), { prive: true, ton: 'fait' }); } } catch (e) { }
+        /* une application nommée comme telle : celles des réglages ; sinon il cherche, et il demande (le 02/12/2026) */
+        if (/ (?:application|logiciel|programme) /.test(q)) return ctx.repondre('Je ne trouve pas « ' + nom + ' » parmi les applications que je peux ouvrir' + (APPS.length ? ' (' + lesApps() + ')' : '') + '. On en ajoute dans les réglages, à la ligne « applications ».', { prive: true, ton: 'neutre' });
+        return inconnu(ctx, nom, / (?:site|page|portail) /.test(q.slice(0, q.length - o[1].length)) || /^ (?:va|vas|allez|aller|rends toi) sur /.test(q));
       }
       if (!f && !a) return false;
       ctx.prive();
@@ -3244,7 +3658,9 @@
     carnet: ['Je commence le dossier Martin', 'J\'arrête', 'Sur quoi je travaille ?', 'Mon carnet de bord de la semaine', 'Exporte mon carnet de bord du mois'],
     renommer: ['Renomme les fichiers de Scans par date', 'Ajoute Dupont devant les fichiers de Scans'],
     doublons: ['Retrouve les doublons', 'Range les doublons'],
-    capture: ['Capture l\'écran'],
+    capture: ['Capture l\'écran', 'Capture la fenêtre de Word', 'Fais une capture d\'écran de la fenêtre Excel'],
+    /* « Ouvre le site … » : pour un site qu'il ne connaît pas, la réécriture de l'IA mène à sa question (son adresse), pas à une recherche */
+    sites: ['Ouvre le site Intranet', 'Mes sites', 'Retiens le site Intranet : https://intranet.exemple.fr', 'Oublie le site Intranet'],
     'mode-reunion': ['Je suis en réunion', 'Note : penser au devis', 'La réunion est finie'],
     routine: ['Chaque vendredi à 17h : range mon bureau ; fais le point de ma semaine', 'Mes routines'],
     reglages: ['Mes réglages', 'Dis-moi ma journée chaque matin à 8h30', 'Préviens-moi 15 minutes avant mes rendez-vous', 'Ajoute un dossier permis', 'Mes dossiers permis', 'Lance-toi au démarrage'],
@@ -3258,6 +3674,7 @@
     vue: ['Fais une vue de ventes.csv', 'Montre suivi.xlsx en graphique'],
     depot: ['Range le fichier déposé']
   };
+  if (cfg.tickets) Object.assign(PHRASES, { tickets: ['Crée un ticket : Outlook ne s\'ouvre plus depuis ce matin', 'Signale un problème d\'imprimante au deuxième étage', 'Fais une demande d\'accès au dossier Comptabilité', 'Remplis le ticket'] });
   if (cfg.microsoft) Object.assign(PHRASES, {
     microsoft: ['Connecte-moi à Microsoft 365'],
     taches: ['Mes tâches', 'Ajoute à mes tâches : appeler le notaire vendredi', 'Marque la tâche « Relire le contrat » comme faite'],
@@ -3327,13 +3744,16 @@
         { q: 'Vois-tu mon écran ?', r: 'Non, sauf pendant une tâche que vous me confiez (« prends la main et … ») : une carte vous la montre d\'abord, puis les captures d\'écran partent vers ' + IA_PILOTE + ', et seulement elles, le temps de la tâche. Bougez la souris ou appuyez sur Échap pour reprendre la main.' },
         /* l'essai du 01/12/2026 : « tu sais créer les artefacts? » n'avait pas de réponse ; ce sont ses vues */
         { q: 'Sais-tu créer des artefacts ?', r: 'Oui : je les appelle des vues, des pages à regarder, comme les artefacts de Claude. Elles s\'ouvrent dans leur propre fenêtre, qui ne peut rien envoyer. Sans IA, je fais celles de votre agenda (« fais une vue de mon agenda de la semaine »), de votre carnet de bord et de votre semaine (« vue de ma semaine »). Avec une IA, demandez un tableau, un schéma ou un graphique (« fais-moi un schéma des étapes d\'un recrutement »), ou la vue d\'un tableur (« montre ventes.xlsx en graphique » : seuls les noms de ses colonnes partent, jamais ses valeurs). « Enregistre la vue en PDF » la garde dans vos dossiers. Pour un fichier à partager, je fais aussi des documents Word, des présentations PowerPoint et des tableaux Excel.' },
+        { q: 'Comment ouvrir un site que tu ne connais pas ?', r: 'Dites « ouvre … » avec son nom. Si je ne le connais pas, je le cherche dans les onglets et l\'historique de votre navigateur relié (seules les pages qui portent ce nom me sont dites), et je vous montre ce que je trouve ; sinon je vous demande son adresse, que vous collez. Une carte l\'ouvre et le retient : la fois suivante, son nom suffit. « Mes sites » les liste, « oublie le site … » en retire un, « retiens le site … : https://… » en ajoute un.' },
+        { q: 'Comment créer un ticket pour le support ?', r: 'Dites « crée un ticket : » suivi du problème. Je propose une catégorie, je demande le message d\'erreur, ce que vous avez essayé, l\'impact et l\'urgence, puis je vous montre le ticket. À « Préparer », j\'ouvre le portail dans votre navigateur relié et je remplis son formulaire ; je ne l\'enregistre jamais : vous relisez, puis vous l\'envoyez. Le portail, ses catégories et les intitulés de ses champs se règlent dans blue.json, à la ligne « tickets » ; sans navigateur relié, le ticket est copié pour que vous le colliez.' },
+        { q: 'Comment capturer une seule fenêtre ?', r: 'Dites « capture la fenêtre de Word » (ou d\'une autre application) : je la retrouve par son titre, et l\'image va dans « Captures ». Si plusieurs fenêtres y répondent, ou aucune, je vous demande laquelle. « Capture l\'écran » prend tout l\'écran.' },
         { q: 'Où sont les fichiers que tu touches ?', r: 'Seulement dans ' + cfg.racines.map(r => r.chemin).join(', ') + '. Une suppression va à la corbeille ; une modification garde l\'ancienne version.' },
         { q: 'Comment ajouter une application ou un site ?', r: 'Dans les réglages (le menu de mon icône, « Réglages… ») : une destination a un libellé et une cible, une adresse ou le chemin d\'une application.' }
       ],
       vocabulaire: []
     }),
     /* avant le presse-papiers : « fais un Word de ce que j'ai copié », « le compte rendu avec ce que j'ai copié » sont des demandes de document */
-    outils: [enchainerOutil, connecteursOutil, tachesOutil, disposOutil, fouille, reglagesOutil, rapportOutil, vuesLocalesOutil, vueOutil, navigateurOutil, reunionModeOutil, routineOutil, journeeOutil, suiviOutil, reunionOutil, documentsOutil, courrielOutil, depotOutil, microsoftOutil, tableurOutil, carnetOutil, contactsOutil, relanceOutil, renommerOutil, doublonsOutil, captureOutil, pdfOutil, modelesOutil, presse, contenuOutil, fichiers, ranger, rappel, concentration, ouvrir, applications, agenda, piloterOutil, trouverOutil, limitesOutil].map(o => PHRASES[o.nom] ? Object.assign(o, { phrases: PHRASES[o.nom] }) : o).concat(outilsFichiers),
+    outils: [enchainerOutil, connecteursOutil, tachesOutil, disposOutil, fouille, reglagesOutil, rapportOutil, vuesLocalesOutil, vueOutil, ticketsOutil, sitesOutil, navigateurOutil, reunionModeOutil, routineOutil, journeeOutil, suiviOutil, reunionOutil, documentsOutil, courrielOutil, depotOutil, microsoftOutil, tableurOutil, carnetOutil, contactsOutil, relanceOutil, renommerOutil, doublonsOutil, captureOutil, pdfOutil, modelesOutil, presse, contenuOutil, fichiers, ranger, rappel, concentration, ouvrir, applications, agenda, piloterOutil, trouverOutil, limitesOutil].map(o => PHRASES[o.nom] ? Object.assign(o, { phrases: PHRASES[o.nom] }) : o).concat(outilsFichiers),
     /* les noms de fichiers et les dossiers des racines partent masqués : FICHIER_1, DOSSIER_1 (vrai : « racine:chemin ») */
     pseudonymes: async t => {
       const l = []; let m; const re = new RegExp(NOM.source, 'gu'), sc = sansCourriel(t); while ((m = re.exec(sc))) l.push({ valeur: m[1] || m[2] || m[3], type: 'fichier' });
