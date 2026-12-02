@@ -611,7 +611,11 @@ const F_NAVIGATEUR = () => path.join(DONNEES(), 'navigateur.json'), F_PROFIL = (
 const DOSSIER_EXTENSION = () => path.join(RACINE, 'navigateur');
 const portNavigateur = () => { const e = ESSAI && +process.env.BLUE_BUREAU_NAVIGATEUR_PORT; if (e) return e; const p = config().navigateur; return p && Number.isInteger(p.port) ? p.port : Nav.PORT_DEFAUT; };
 let LIEN = null;
-const lienNav = () => LIEN || (LIEN = Nav.lien({ port: portNavigateur(), essai: ESSAI, lire: () => lireJson(F_NAVIGATEUR(), null), garder: o => { if (o) ecrireJson(F_NAVIGATEUR(), o); else { try { fs.unlinkSync(F_NAVIGATEUR()); } catch (e) { } } } }));
+/* l'extension de Blue (son dossier `navigateur`, à côté de lui) : son identifiant vient de la clé de son manifeste ; elle
+   seule se relie sans code, après le « Relier » validé dans Blue */
+const originesExtension = () => { try { return Nav.originesDe(Nav.idDeCle(JSON.parse(fs.readFileSync(path.join(DOSSIER_EXTENSION(), 'manifest.json'), 'utf8')).key)); } catch (e) { return []; } };
+const lienNav = () => LIEN || (LIEN = Nav.lien({ port: portNavigateur(), essai: ESSAI, auto: originesExtension(), relie: () => { if (win && !win.isDestroyed()) win.webContents.send('navigateur', { relie: true }); },
+  lire: () => lireJson(F_NAVIGATEUR(), null), garder: o => { if (o) ecrireJson(F_NAVIGATEUR(), o); else { try { fs.unlinkSync(F_NAVIGATEUR()); } catch (e) { } } } }));
 if (ESSAI) etat.navigateur = { recus: null, systeme: [] };
 /* au démarrage : écouter seulement si un navigateur a déjà été relié */
 app.whenReady().then(() => { if (fs.existsSync(F_NAVIGATEUR())) lienNav().demarrer().catch(e => console.warn('[Blue] navigateur :', e.message)); if (ESSAI) etat.navigateur.recus = lienNav().recus; });

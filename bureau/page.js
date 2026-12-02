@@ -51,7 +51,8 @@
       '« Ouvre le Bloc-notes et écris … » passe par la prise de main, avec une IA qui voit l\'écran.',
       'Ouvert par mon raccourci du bureau, je sors de l\'icône comme une fenêtre qui revient du Dock ; posé sur l\'écran, je vole sans à-coup.',
       'Un fichier déposé : je le suis, je l\'aspire, je roule sur la barre, puis je vous dis ce qu\'il contient.',
-      'Après « ouvre YouTube », « cherche … » y cherche, dans l\'onglet déjà ouvert quand votre navigateur est relié.'
+      'Après « ouvre YouTube », « cherche … » y cherche, dans l\'onglet déjà ouvert quand votre navigateur est relié.',
+      'Relier votre navigateur se valide d\'un clic : plus de code à recopier dans Chrome ou Edge.'
     ],
     '0.1.34': [
       'Ouvert par mon raccourci du bureau ou de la barre des tâches, je sors de l\'icône comme une fenêtre qui revient du Dock.',
@@ -1847,8 +1848,8 @@
   };
   /* ---- le navigateur de la personne (le propriétaire, 14/11/2026 : « si Blue peut aussi remplir de formulaire ce serait
      bien, naviguer sur internet depuis mon navigateur, scroller ») ----
-     Par l'extension « Blue pour le navigateur » (dossier navigateur/), reliée une fois (« relie mon navigateur » : un code
-     à entrer dans sa fenêtre). Puis, dans l'onglet actif : « remplis ce formulaire avec mes coordonnées », « mets Dupont
+     Par l'extension « Blue pour le navigateur » (dossier navigateur/), reliée une fois (« relie mon navigateur », ou
+     « Relier » quand Blue le propose : une carte à valider, et l'extension s'y relie seule ; Firefox, un code). Puis, dans l'onglet actif : « remplis ce formulaire avec mes coordonnées », « mets Dupont
      dans le champ Nom », « remplis le formulaire : nom Dupont, prénom Paul » (une carte, champ par champ ; jamais un mot
      de passe, un code ni une carte bancaire ; Blue n'envoie pas le formulaire, sauf « clique sur Envoyer », avec sa
      carte) ; « clique sur Suivant » (une carte) ; « descends », « remonte », « en haut de la page » ; « va sur
@@ -1950,12 +1951,44 @@
     return { site: DERNIER_SITE.site, q: q, la: true };
   }
   const TLD = /\.(?:fr|com|org|net|io|eu|be|ch|ca|info|co|uk|de|it|es|pt|tg|bj|sn|ci|ma|tn|dz|cm|ga|cd|app|dev|gouv\.fr|ai|tv|me|xyz|biz)(?:$|\/)/i;
-  /* une commande au navigateur ; sans navigateur relié, il le dit, et comment le relier */
+  /* Relier le navigateur : Blue le propose, la personne valide (le propriétaire, 02/12/2026 : « au lieu de laisser l'user
+     saisir relier, pourquoi blue ne propose pas qu'on valide cela pour faire simple ? »). Une carte, « Relier » : l'extension
+     de Blue, si elle est installée, s'y relie seule en quelques secondes (sans code) ; sinon il dit comment l'installer, une
+     fois, et s'y reliera seul dans les 5 minutes (il le dit alors). Firefox, qu'il ne reconnaît pas d'avance, entre le code
+     montré. `avant` : ce qui précède la question ; `refaire` : la demande à refaire une fois relié. */
+  let LIEN_ATTENDU = null;
+  const pause = ms => new Promise(r => setTimeout(r, ms));
+  function carteRelier(ctx, avant, refaire) {
+    const geste = refaire ? [['Refaire « ' + uneLigne(refaire).slice(0, 40) + ' »', null, null, refaire]] : [];
+    return ctx.carte({
+      texte: (avant ? avant + ' ' : '') + 'Je relie votre navigateur à Blue ? Si l\'extension « Blue pour le navigateur » y est installée, il se relie tout seul ; sinon, je vous montre comment l\'installer. Le lien reste sur cet ordinateur.',
+      ok: 'Relier', enCours: 'Un instant…', fait: 'Relié.', rate: 'Non relié.', resume: 'navigateur relié', sansJournal: true,
+      items: [{ id: 'n', titre: 'Votre navigateur', detail: 'Chrome, Edge ou Firefox, avec l\'extension de Blue', coche: true }],
+      appliquer: async (ids, c2) => {
+        let r; try { r = await B.navigateur.appairer(); } catch (e) { return echec(c2, e, true); }
+        c2.agir('relie votre navigateur…');
+        let e = {}; for (let i = 0; i < 16; i++) { try { e = await B.navigateur.etat(); } catch (x) { e = {}; } if (e.relie) break; await pause(500); }
+        c2.agir('');
+        if (e.relie) { LIEN_ATTENDU = null; return c2.repondre('C\'est fait : votre navigateur est relié à Blue.' + (refaire ? '' : ' Je peux lire et remplir ses pages après votre accord, et chercher dans l\'onglet ouvert.'), { prive: true, ton: 'fait', gestes: geste }); }
+        LIEN_ATTENDU = { refaire: refaire };
+        return c2.repondre('Je ne vois pas encore l\'extension « Blue pour le navigateur » dans votre navigateur. Installez-la une fois : dans Chrome ou Edge, ouvrez la page des extensions (chrome://extensions ou edge://extensions), activez le mode développeur, cliquez « Charger l\'extension non empaquetée » et choisissez le dossier que je vous ouvre. Je m\'y relierai tout seul dans les 5 minutes, et je vous le dirai. Dans Firefox, entrez dans l\'extension ce code : ' + r.code.replace(/(\d{3})(\d{3})/, '$1 $2') + '.',
+          { prive: true, ton: 'neutre', gestes: [['Ouvrir le dossier de l\'extension', null, null, 'Ouvre le dossier de l\'extension du navigateur']] });
+      }
+    });
+  }
+  /* relié plus tard (l'extension installée après la carte, ou le code entré dans Firefox) : il le dit */
+  B.sur('navigateur', d => {
+    if (!d || !d.relie || !LIEN_ATTENDU) return;
+    const x = LIEN_ATTENDU; LIEN_ATTENDU = null;
+    blue.signaler({ texte: 'Votre navigateur est relié à Blue.', prive: true, gestes: x.refaire ? [{ libelle: 'Refaire « ' + uneLigne(x.refaire).slice(0, 40) + ' »', demander: x.refaire }] : [] });
+  });
+  /* une commande au navigateur ; sans navigateur relié, il propose de le relier (une carte à valider) ; relié mais fermé, il le dit */
   async function nav(ctx, quoi, args) {
     try { return await B.navigateur.commande(quoi, args || {}); }
     catch (e) {
       const p = propre(e);
-      if (/navigateur n'est (?:pas )?relié|aucun navigateur/.test(p)) { ctx.repondre(majuscule(p) + '.', { prive: true, ton: 'neutre', gestes: [['Relier mon navigateur', null, null, 'Relie mon navigateur']] }); return null; }
+      if (/aucun navigateur/.test(p)) { carteRelier(ctx, 'Votre navigateur n\'est pas encore relié à Blue.', ctx.texte); return null; }
+      if (/navigateur n'est (?:pas )?relié/.test(p)) { ctx.repondre(majuscule(p) + '.', { prive: true, ton: 'neutre', gestes: [['Relier mon navigateur', null, null, 'Relie mon navigateur']] }); return null; }
       echec(ctx, e); return null;
     }
   }
@@ -1989,18 +2022,7 @@
     async essayer(t, ctx) {
       const P = plat(t);
       /* se relier : une carte, puis le code (5 minutes) à entrer dans la fenêtre de l'extension */
-      if (NAV_RELIER.test(P)) {
-        ctx.prive();
-        return ctx.carte({
-          texte: 'Je relie votre navigateur à Blue ? Il faut l\'extension « Blue pour le navigateur » (Chrome ou Edge : page des extensions, mode développeur, « Charger l\'extension non empaquetée », puis son dossier). Je vous donne ensuite un code à y entrer. Le lien reste sur cet ordinateur.',
-          ok: 'Relier', enCours: 'Un instant…', fait: 'Code donné.', rate: 'Pas de code.', resume: 'navigateur : code d\'appairage donné', sansJournal: true,
-          items: [{ id: 'n', titre: 'Votre navigateur', detail: 'Chrome ou Edge, avec l\'extension de Blue', coche: true }],
-          appliquer: async (ids, c2) => {
-            let r; try { r = await B.navigateur.appairer(); } catch (e) { return echec(c2, e, true); }
-            c2.repondre('Le code : ' + r.code.replace(/(\d{3})(\d{3})/, '$1 $2') + ', valable 5 minutes. Ouvrez l\'extension Blue dans la barre du navigateur, entrez-le, puis « Relier ».', { prive: true, ton: 'ok', gestes: [['Ouvrir le dossier de l\'extension', null, null, 'Ouvre le dossier de l\'extension du navigateur']] });
-          }
-        });
-      }
+      if (NAV_RELIER.test(P)) { ctx.prive(); return carteRelier(ctx); }
       if (/^ ouvre le dossier de l extension(?: du navigateur)?\s*$/.test(P)) { ctx.prive(); try { await B.navigateur.dossier(); } catch (e) { return echec(ctx, e); } return ctx.repondre('J\'ouvre le dossier de l\'extension. Dans la page des extensions du navigateur (chrome://extensions ou edge://extensions), activez le mode développeur, puis « Charger l\'extension non empaquetée » et choisissez ce dossier.', { prive: true, ton: 'neutre' }); }
       if (NAV_OUBLIER.test(P)) {
         ctx.prive();

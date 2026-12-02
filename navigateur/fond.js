@@ -14,21 +14,24 @@
    Chrome, Edge et Firefox (128 et plus) : le même code. Chrome et Edge le font tourner comme service worker, Firefox
    comme page d'événements (« scripts » dans le manifeste) ; tous deux la réveillent par l'alarme ci-dessous. */
 const PORT_DEFAUT = 47811, VERSION = chrome.runtime.getManifest().version;
-let ws = null, jetonEnvoye = false;
+let ws = null, jetonEnvoye = false, reessai = 0;
 
 const reglage = async () => { const r = await chrome.storage.local.get(['port', 'jeton']); return { port: +r.port || PORT_DEFAUT, jeton: r.jeton || '' }; };
 const envoyer = o => { if (ws && ws.readyState === 1) ws.send(JSON.stringify(o)); };
 
-/* se relier, une connexion à la fois ; `premier` : le message qui part à l'ouverture (le jeton, ou un code d'appairage) */
+/* se relier, une connexion à la fois ; `premier` : le message qui part à l'ouverture (le jeton, ou un code d'appairage).
+   Pas encore relié (0.3.0, le 02/12/2026 : « pourquoi Blue ne propose pas qu'on valide cela, pour faire simple ? ») :
+   l'extension se présente seule (« decouverte ») ; Blue ne la relie que pendant les minutes qui suivent le « Relier »
+   que la personne a validé dans Blue, et seulement elle (son identifiant, fixé par la clé du manifeste, que le
+   navigateur donne comme origine) ; elle réessaie toutes les 4 s tant qu'elle est éveillée, et l'alarme la réveille */
 async function relier(premier) {
   if (ws && ws.readyState <= 1) { if (premier && ws.readyState === 1) envoyer(premier); return; }
   const { port, jeton } = await reglage();
-  const bonjour = premier || (jeton ? { type: 'bonjour', jeton: jeton, version: VERSION } : null);
-  if (!bonjour) return;
+  const bonjour = premier || (jeton ? { type: 'bonjour', jeton: jeton, version: VERSION } : { type: 'decouverte', version: VERSION });
   try { ws = new WebSocket('ws://127.0.0.1:' + port + '/navigateur'); } catch (e) { ws = null; return; }
   ws.onopen = () => envoyer(bonjour);
   ws.onmessage = e => { let m = null; try { m = JSON.parse(e.data); } catch (x) { return; } recevoir(m).catch(() => {}); };
-  ws.onclose = () => { ws = null; };
+  ws.onclose = () => { ws = null; reglage().then(r => { if (!r.jeton) { clearTimeout(reessai); reessai = setTimeout(() => relier(), 4000); } }); };
   ws.onerror = () => {};
 }
 
@@ -321,7 +324,8 @@ chrome.runtime.onMessage.addListener((m, envoyeur, repondre) => {
     chrome.storage.local.set({ port: +m.port || PORT_DEFAUT }).then(() => { if (ws) { try { ws.close(); } catch (e) { } ws = null; } relier({ type: 'appairer', code: String(m.code), version: VERSION }); });
     repondre({ ok: true }); return false;
   }
-  if (m && m.type === 'etat?') { reglage().then(r => repondre({ relie: !!(ws && ws.readyState === 1 && r.jeton), jeton: !!r.jeton, port: r.port })); return true; }
+  /* la fenêtre ouverte : non relié, il se présente tout de suite à Blue (sans attendre son prochain essai) */
+  if (m && m.type === 'etat?') { reglage().then(r => { if (!ws) relier(); repondre({ relie: !!(ws && ws.readyState === 1 && r.jeton), jeton: !!r.jeton, port: r.port }); }); return true; }
   if (m && m.type === 'oublier') { chrome.storage.local.remove('jeton').then(() => { if (ws) ws.close(); repondre({ ok: true }); }); return true; }
   return false;
 });

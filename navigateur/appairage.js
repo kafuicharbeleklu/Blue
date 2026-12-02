@@ -3,7 +3,7 @@ const $ = id => document.getElementById(id), etat = $('etat');
 const dire = (t, oui) => { etat.textContent = t; etat.className = 'etat ' + (oui ? 'oui' : 'non'); };
 const voir = () => chrome.runtime.sendMessage({ type: 'etat?' }).then(r => {
   $('port').value = r.port;
-  if (r.relie) dire('Relié à Blue.', true); else if (r.jeton) dire('Blue n\'est pas ouvert sur cet ordinateur, ou ne répond pas.', false); else dire('Pas encore relié.', false);
+  if (r.relie) dire('Relié à Blue.', true); else if (r.jeton) dire('Blue n\'est pas ouvert sur cet ordinateur, ou ne répond pas.', false); else dire('Pas encore relié : dans Blue, dites « relie mon navigateur ».', false);
 }).catch(() => {});
 $('relier').addEventListener('click', () => {
   const code = $('code').value.replace(/\D/g, '');

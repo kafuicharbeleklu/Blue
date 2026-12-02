@@ -5,10 +5,13 @@
    - Blue écoute sur 127.0.0.1 seulement (un port, 47811 par défaut), un WebSocket au chemin /navigateur. Seule une
      extension s'y relie : son origine est celle d'une extension (chrome-extension://…, extension://…), qu'une page web
      ne peut pas imiter, et l'hôte demandé est 127.0.0.1 ou localhost.
-   - L'appairage, une fois : Blue montre un code de 6 chiffres (5 minutes, 5 essais), que la personne entre dans la
-     fenêtre de l'extension ; Blue lui rend un jeton (32 octets au hasard) dont il ne garde que l'empreinte (SHA-256),
-     avec l'origine de l'extension (`garder`). Ensuite l'extension se présente par ce jeton, depuis la même origine ;
-     une seule extension à la fois.
+   - L'appairage, une fois, après le « Relier » que la personne valide dans Blue (`appairer`, 5 minutes) : l'extension de
+     Blue s'y présente seule (« decouverte ») et elle seule est reliée, reconnue à son origine (`o.auto` : son
+     identifiant, fixé par la clé publique de son manifeste ; le navigateur donne lui-même l'origine, qu'une page ni une
+     autre extension ne peuvent prendre). Une extension dont l'identifiant n'est pas connu d'avance (Firefox en donne un
+     au hasard à chaque installation) entre le code de 6 chiffres que Blue montre (5 essais). Blue rend un jeton
+     (32 octets au hasard) dont il ne garde que l'empreinte (SHA-256), avec l'origine de l'extension (`garder`).
+     Ensuite l'extension se présente par ce jeton, depuis la même origine ; une seule extension à la fois.
    - Blue lui demande des commandes d'une liste fermée, chacune validée ici (`valider`) : lire la page de l'onglet
      actif, remplir des champs, cliquer un bouton, faire défiler, ouvrir une adresse, revenir, avancer, recharger,
      et retrouver un site par son nom parmi les onglets et l'historique (`chercher`).
@@ -71,25 +74,38 @@ function lireTrame(b) {
 function lien(o) {
   o = o || {};
   const port = Number.isInteger(o.port) && o.port > 1023 && o.port < 65536 ? o.port : PORT_DEFAUT;
-  let serveur = null, ecoute = null, client = null, code = null, n = 0;
+  let serveur = null, ecoute = null, client = null, code = null, auto = 0, n = 0;
+  const AUTO = new Set((Array.isArray(o.auto) ? o.auto : []).map(x => String(x).replace(/\/$/, '')));
   const attentes = new Map(), recus = [];
   const garde = () => { try { const g = o.lire ? o.lire() : null; return g && typeof g.empreinte === 'string' && typeof g.origine === 'string' ? g : null; } catch (e) { return null; } };
   const envoyer = (c, obj) => { try { c.socket.write(trame(1, JSON.stringify(obj))); } catch (e) { } };
   const fermer = (c, raison) => { if (raison) envoyer(c, { type: 'refus', raison: raison }); try { c.socket.write(trame(8, Buffer.alloc(0))); c.socket.end(); } catch (e) { } setTimeout(() => { try { c.socket.destroy(); } catch (e) { } }, 300); };
   const lacher = raison => { for (const [id, a] of attentes) { clearTimeout(a.t); a.ko(new Error(raison)); attentes.delete(id); } };
 
+  /* relié : un jeton neuf, son empreinte gardée avec l'origine ; la connexion d'avant cède sa place */
+  function appaire(c) {
+    code = null; auto = 0;
+    const jeton = crypto.randomBytes(32).toString('hex');
+    if (o.garder) o.garder({ origine: c.origine, empreinte: empreinte(jeton), depuis: Date.now() });
+    c.ok = true; if (client && client !== c) fermer(client); client = c;
+    envoyer(c, { type: 'appaire', jeton: jeton });
+    if (o.relie) { try { o.relie(); } catch (e) { } }
+  }
   function message(c, m) {
     if (o.essai) { recus.push(JSON.stringify(m).slice(0, 40000)); if (recus.length > 80) recus.shift(); }
     if (!m || typeof m !== 'object') return;
     if (m.type === 'appairer') {
       const ok = code && Date.now() < code.fin && typeof m.code === 'string' && egal(m.code, code.valeur);
       if (!ok) { if (code && ++code.essais >= ESSAIS_CODE) code = null; return fermer(c, code ? 'Ce code ne va pas : vérifiez les 6 chiffres que Blue montre.' : 'Demandez un nouveau code à Blue : « relie mon navigateur ».'); }
-      code = null;
-      const jeton = crypto.randomBytes(32).toString('hex');
-      if (o.garder) o.garder({ origine: c.origine, empreinte: empreinte(jeton), depuis: Date.now() });
-      c.ok = true; if (client && client !== c) fermer(client); client = c;
-      envoyer(c, { type: 'appaire', jeton: jeton });
-      return;
+      return appaire(c);
+    }
+    /* l'extension de Blue, pas encore reliée, se présente seule : reliée seulement pendant les minutes qui suivent le
+       « Relier » validé dans Blue, et seulement si son origine est la sienne ; sinon, fermée sans bruit (elle réessaiera),
+       et une autre extension apprend qu'il lui faut le code */
+    if (m.type === 'decouverte') {
+      if (!AUTO.has(c.origine)) return fermer(c, 'Entrez dans cette fenêtre le code que Blue montre (« relie mon navigateur »).');
+      if (!auto || Date.now() > auto) return fermer(c);
+      return appaire(c);
     }
     if (m.type === 'bonjour') {
       const g = garde();
@@ -149,9 +165,10 @@ function lien(o) {
       return ecoute;
     },
     arreter() { lacher('Blue s\'arrête'); if (client) fermer(client); client = null; if (serveur) serveur.close(); serveur = null; ecoute = null; },
-    etat() { return { relie: !!(client && client.ok), appaire: !!garde(), ecoute: !!ecoute, port: port }; },
-    appairer() { code = { valeur: String(crypto.randomInt(0, 1000000)).padStart(6, '0'), fin: Date.now() + DUREE_CODE, essais: 0 }; return { code: code.valeur, fin: code.fin }; },
-    oublier() { if (o.garder) o.garder(null); code = null; if (client) fermer(client, 'Blue a oublié ce navigateur.'); client = null; lacher('le navigateur a été oublié'); },
+    etat() { return { relie: !!(client && client.ok), appaire: !!garde(), ecoute: !!ecoute, port: port, attente: !!(auto && Date.now() < auto) }; },
+    /* le « Relier » validé dans Blue : 5 minutes pendant lesquelles l'extension de Blue se relie seule ; et un code pour une autre */
+    appairer() { const fin = Date.now() + DUREE_CODE; auto = fin; code = { valeur: String(crypto.randomInt(0, 1000000)).padStart(6, '0'), fin: fin, essais: 0 }; return { code: code.valeur, fin: fin }; },
+    oublier() { if (o.garder) o.garder(null); code = null; auto = 0; if (client) fermer(client, 'Blue a oublié ce navigateur.'); client = null; lacher('le navigateur a été oublié'); },
     commande(quoi, args, ms) {
       let a; try { a = valider(quoi, args); } catch (e) { return Promise.reject(e); }
       if (!client || !client.ok) return Promise.reject(new Error(garde() ? 'le navigateur n\'est pas relié en ce moment : ouvrez-le (l\'extension « Blue pour le navigateur » se relie seule)' : 'aucun navigateur n\'est relié : installez l\'extension « Blue pour le navigateur », puis dites « relie mon navigateur »'));
@@ -167,4 +184,8 @@ function lien(o) {
   };
 }
 
-module.exports = { lien: lien, valider: valider, trame: trame, lireTrame: lireTrame, PORT_DEFAUT: PORT_DEFAUT, empreinte: empreinte };
+/* l'identifiant que Chrome et Edge donnent à une extension dont le manifeste porte une clé publique : les 32 premiers
+   chiffres hexadécimaux de son SHA-256, écrits de a à p ; et les origines qu'elle a */
+function idDeCle(cle) { if (typeof cle !== 'string' || !cle) return ''; return [...crypto.createHash('sha256').update(Buffer.from(cle, 'base64')).digest('hex').slice(0, 32)].map(x => String.fromCharCode(97 + parseInt(x, 16))).join(''); }
+const originesDe = id => id ? ['chrome-extension://' + id, 'extension://' + id] : [];
+module.exports = { idDeCle: idDeCle, originesDe: originesDe, lien: lien, valider: valider, trame: trame, lireTrame: lireTrame, PORT_DEFAUT: PORT_DEFAUT, empreinte: empreinte };

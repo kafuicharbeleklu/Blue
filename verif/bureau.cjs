@@ -418,6 +418,26 @@ while True:
         'le lien avec le navigateur : une page web, une connexion sans origine ou vers un autre hôte ne s\'y relient pas ; un jeton inventé, un mauvais code et un code déjà servi sont refusés ; le bon code donne un jeton, dont seule l\'empreinte est gardée, avec l\'origine ; l\'oubli efface ce qui est gardé', { page: page.ouvert, sans: sans.ouvert, hote: hote.ouvert, faux: faux.recus, mauvais: mauvais.recus, reutilise: reutilise.recus, jeton: jeton.length });
       chk(cmd.quoi === 'lire' && cmd.args && cmd.args.max === 1000 && lu && lu.titre === 'Essai' && refusees.every(x => x !== 'acceptée') && (autre.recus[0] || {}).type === 'refus' && (retour.recus[0] || {}).type === 'bienvenue' && bon.ferme() && etatNv.relie && etatNv.appaire,
         'une commande va à l\'extension reliée et sa réponse revient ; une commande hors de la liste, une adresse javascript: ou avec identifiant, trop de champs, un sens inconnu sont refusés ici ; le jeton ne vaut que pour son extension, et la nouvelle connexion remplace l\'ancienne', { cmd, lu, refusees, autre: autre.recus, retour: retour.recus, etatNv });
+      /* (02/12/2026, le propriétaire : « pourquoi blue ne propose pas qu'on valide cela pour faire simple ? ») l'extension de
+         Blue (son identifiant vient de la clé de son manifeste) se présente seule et n'est reliée que pendant les minutes qui
+         suivent le « Relier » validé dans Blue ; une autre extension, ou avant, ou après : rien ; Firefox garde le code */
+      try {
+      let manif = {}; try { manif = JSON.parse(fs.readFileSync(path.join(__dirname, '..', 'navigateur', 'manifest.json'), 'utf8')); } catch (e) { }
+      const idB = Nv.idDeCle(manif.key), ORIB = 'chrome-extension://' + idB; let gardeA = null, relies = 0;
+      const lienA = Nv.lien({ port: portNv, essai: true, auto: Nv.originesDe(idB), relie: () => { relies++; }, lire: () => gardeA, garder: o => { gardeA = o; } });
+      await lienA.demarrer();
+      const tot = await client(ORIB); tot.envoyer({ type: 'decouverte' }); await attendreQue(() => tot.ferme(), 1500);
+      lienA.appairer();
+      const autreExt = await client(ORI); autreExt.envoyer({ type: 'decouverte' }); await attendreQue(() => autreExt.recus.length);
+      const sienne = await client(ORIB); sienne.envoyer({ type: 'decouverte' }); await attendreQue(() => sienne.recus.length);
+      const jetonA = (sienne.recus[0] || {}).jeton || '', etatA = lienA.etat();
+      const encore = await client(ORIB); encore.envoyer({ type: 'decouverte' }); await attendreQue(() => encore.ferme() || encore.recus.length, 1500);
+      [tot, autreExt, sienne, encore].forEach(c => { try { c.fermer(); } catch (e) { } });
+      lienA.arreter();
+      chk(/^[a-p]{32}$/.test(idB) && tot.recus.length === 0 && tot.ferme() && (autreExt.recus[0] || {}).type === 'refus' && /code/.test((autreExt.recus[0] || {}).raison || '') && (sienne.recus[0] || {}).type === 'appaire' && /^[0-9a-f]{64}$/.test(jetonA)
+        && !!gardeA && gardeA.origine === ORIB && gardeA.empreinte === Nv.empreinte(jetonA) && relies === 1 && etatA.relie && !etatA.attente && !encore.recus.some(m => m.type === 'appaire'),
+        'relier sans code : l\'extension de Blue (son identifiant, fixé par la clé de son manifeste) se présente seule et n\'est reliée qu\'après le « Relier » validé dans Blue, une fois ; avant, elle est fermée sans bruit ; une autre extension apprend qu\'il lui faut le code', { idB, tot: tot.recus, autreExt: autreExt.recus, sienne: (sienne.recus[0] || {}).type, gardeA, relies, etatA, encore: encore.recus });
+      } catch (e) { chk(false, 'relier sans code : ' + String(e && e.message || e).slice(0, 200)); }
     }
   }
   console.log('═══ L\'EXTENSION POUR FIREFOX AUSSI (dans Node seul)');
@@ -3604,14 +3624,16 @@ while True:
         ctxNv.setDefaultTimeout(10000);
         let sw = ctxNv.serviceWorkers()[0]; if (!sw) sw = await ctxNv.waitForEvent('serviceworker', { timeout: 15000 });
         const idNv = new URL(sw.url()).host;
-        /* « relie mon navigateur » : une carte, puis le code, entré dans la fenêtre de l'extension */
-        r = await dire('Relie mon navigateur'); const carteRelier = r;
-        r = await confirmer(); const codeNv = ((/Le code : (\d{3}) (\d{3})/.exec(r) || []).slice(1).join(''));
+        /* « relie mon navigateur » : une carte à valider, et l'extension s'y relie seule, sans code (02/12/2026) ; sa fenêtre le dit.
+           (L'extension y essaie son port : le réglage avancé de sa fenêtre, pour l'essai, comme un poste qui l'a changé.) */
         const fenetre = await ctxNv.newPage(); await fenetre.goto('chrome-extension://' + idNv + '/appairage.html');
-        await fenetre.evaluate(() => { const d = document.querySelector('details'); if (d) d.open = true; });
-        await fenetre.fill('#port', String(PORT_NAV)); await fenetre.fill('#code', codeNv); await fenetre.click('#relier');
-        const relie = await page.waitForFunction(() => window.bureau.navigateur.etat().then(e => e.relie), null, { timeout: 10000, polling: 200 }).then(() => true, () => false);
-        const dit = await fenetre.waitForFunction(() => /Relié à Blue/.test(document.getElementById('etat').textContent), null, { timeout: 5000 }).then(() => true, () => false);
+        await fenetre.evaluate(p => chrome.storage.local.set({ port: p }), PORT_NAV);
+        r = await dire('Relie mon navigateur'); const carteRelier = r;
+        r = await confirmer(); await page.waitForFunction(() => window.bureau.navigateur.etat().then(e => e.relie), null, { timeout: 15000, polling: 200 }).catch(() => {});
+        await page.waitForFunction(() => /^C'est fait : votre navigateur est relié/.test(([...document.querySelectorAll('#blueIle .blue-rep')].pop() || {}).textContent || ''), null, { timeout: 12000, polling: 200 }).catch(() => {});
+        const finRelier = await page.evaluate(() => ([...document.querySelectorAll('#blueIle .blue-rep')].pop() || {}).textContent || '');
+        const relie = await page.evaluate(() => window.bureau.navigateur.etat().then(e => e.relie)), codeNv = /code/i.test(finRelier) ? 'code' : 'sans code';
+        await fenetre.reload(); const dit = await fenetre.waitForFunction(() => /Relié à Blue/.test(document.getElementById('etat').textContent), null, { timeout: 5000 }).then(() => true, () => false);
         await fenetre.close();
         const formNv = await ctxNv.newPage(); await formNv.goto(urlNv); await formNv.bringToFront();
         /* ses coordonnées, sur le poste ; puis le formulaire, rempli après une carte */
@@ -3641,8 +3663,9 @@ while True:
         r = await dire('Va sur ' + urlNv + 'deux.html'); await formNv.waitForURL(/deux\.html/, { timeout: 5000 }).catch(() => {}); const ailleurs = formNv.url();
         r = await dire('Page précédente'); await formNv.waitForURL(u => !/deux\.html/.test(String(u)), { timeout: 5000 }).catch(() => {}); const revenu = formNv.url();
         const recusNv = await app.evaluate(() => ((global.blueEtat.navigateur || {}).recus || []).join('\n'));
-        chk(/navigateur n'est relié|aucun navigateur/i.test(sansLien) && parSysteme.includes('https://exemple.fr/') && /Je relie votre navigateur/.test(carteRelier) && /^\d{6}$/.test(codeNv) && relie && dit,
-          'sans navigateur relié, il le dit, et une adresse s\'ouvre par le système ; « relie mon navigateur » : une carte, puis un code de 6 chiffres que la fenêtre de l\'extension accepte, et le navigateur est relié', { sansLien: sansLien.slice(0, 160), parSysteme, carteRelier: carteRelier.slice(0, 120), codeNv, relie, dit });
+        chk(/^Votre navigateur n'est pas encore relié à Blue\. Je relie votre navigateur à Blue \?/.test(sansLien) && parSysteme.includes('https://exemple.fr/') && /Je relie votre navigateur/.test(carteRelier) && /^C'est fait : votre navigateur est relié à Blue\./.test(finRelier) && codeNv === 'sans code' && relie && dit,
+          'sans navigateur relié, « descends » propose de le relier (une carte à valider), et une adresse s\'ouvre par le système ; « relie mon navigateur » : une carte, « Relier », et l\'extension s\'y relie seule, sans code à recopier ; sa fenêtre dit « Relié à Blue »', { sansLien: sansLien.slice(0, 160), parSysteme, carteRelier: carteRelier.slice(0, 120), finRelier: finRelier.slice(0, 120), relie, dit });
+
         chk(profilNv.prenom === 'Awa' && profilNv.ville === 'Lomé' && lignesRemplir.length === 5 && !lignesRemplir.some(l => /Mot de passe|utilisateur/.test(l)) && /Je remplis ces 5 champs/.test(carteRemplir) && /Je n'envoie pas le formulaire/.test(carteRemplir)
           && /^C'est fait : 5 champs remplis/.test(finRemplir) && remplies.join('|') === 'Awa|Koffi|awa@exemple.fr|0612345678|Lomé||Secret-1234|' && /Annuler/.test(annule || '') && defaites.join('|') === '||||||Secret-1234|'
           && !recusNv.includes('Secret-1234'),
@@ -3813,11 +3836,11 @@ document.getElementById('tLog').addEventListener('click', () => nouveau('logicie
         ctxT.setDefaultTimeout(10000);
         let swT = ctxT.serviceWorkers()[0]; if (!swT) swT = await ctxT.waitForEvent('serviceworker', { timeout: 15000 });
         const idT = new URL(swT.url()).host;
-        r = await dire('Relie mon navigateur'); r = await confirmer(); const codeT = ((/Le code : (\d{3}) (\d{3})/.exec(r) || []).slice(1).join(''));
+        /* relié d'un « Relier » validé dans Blue : l'extension s'y présente seule (son port, réglé pour l'essai) */
         const fenT = await ctxT.newPage(); await fenT.goto('chrome-extension://' + idT + '/appairage.html');
-        await fenT.evaluate(() => { const d = document.querySelector('details'); if (d) d.open = true; });
-        await fenT.fill('#port', String(PORT_NAV)); await fenT.fill('#code', codeT); await fenT.click('#relier');
-        const relieT = await page.waitForFunction(() => window.bureau.navigateur.etat().then(e => e.relie), null, { timeout: 10000, polling: 200 }).then(() => true, () => false);
+        await fenT.evaluate(p => chrome.storage.local.set({ port: p }), PORT_NAV);
+        r = await dire('Relie mon navigateur'); r = await confirmer();
+        const relieT = await page.waitForFunction(() => window.bureau.navigateur.etat().then(e => e.relie), null, { timeout: 15000, polling: 200 }).then(() => true, () => false);
         await fenT.close();
         /* le portail, visité puis fermé : il est dans l'historique ; un autre onglet reste ouvert */
         const visite = await ctxT.newPage(); await visite.goto(urlP + '?session=secret-de-session#/accueil'); await attendre(600); await visite.goto(urlP.replace('/wm/', '/autre')); await attendre(300);
