@@ -2153,7 +2153,7 @@
     },
     last: performance.now(),
     /* le génie en cours (pour les vérifications : sa couche, son temps, son pas) */
-    genie: () => GENIE ? { t0: GENIE.t0, t: GENIE.t, bandes: GENIE.bandes, couche: GENIE.couche, pas: GENIE.pas, arreter: () => cancelAnimationFrame(GENIE.raf), duree: GENIE_MS } : null,
+    genie: () => GENIE ? { t0: GENIE.t0, t: GENIE.t, bandes: GENIE.bandes, sens: GENIE.sens, couche: GENIE.couche, pas: GENIE.pas, arreter: () => cancelAnimationFrame(GENIE.raf), duree: GENIE_MS } : null,
     frame(now) {
       if (DETRUIT) return;
       const dt = Math.min(.05, (now - this.last) / 1000); this.last = now;
@@ -6249,16 +6249,24 @@
   if (coucou) setTimeout(() => { if (DETRUIT || FSM.state !== 'hidden') return; try { sessionStorage.setItem(cle('coucou'), '1'); } catch (e) { } if (calme()) FSM.reveal(); else FSM.launch(); }, 900);
 
   /* ---- le génie de macOS (02/12/2026, le propriétaire : « implémente l'animation de macOS quand une fenêtre s'ouvre
-     comme un voile lorsque l'utilisateur clique sur le raccourci du bureau ») ----
-     Ouverte depuis un point (l'icône cliquée : le raccourci du bureau, le bouton de la barre des tâches, son icône près de
-     l'horloge), l'île sort de ce point comme un voile : son haut d'abord, par un entonnoir qui s'élargit à mesure qu'elle
-     remonte, puis l'entonnoir se détend et elle se pose à sa place, comme une fenêtre qui revient du Dock. Fait comme le
-     Dock le fait : l'île est posée d'un coup à sa taille d'arrivée, invisible ; une copie figée d'elle (sans identifiants,
-     ses dessins recopiés, le fil réduit à ce qui s'en voit) est découpée en bandes de 8 px ; chaque bande glisse le long
-     du chemin, prend la largeur de l'entonnoir à sa hauteur, et se taille en trapèze (clip-path) pour que les bords
-     restent des courbes. Le chemin va vers le bas (ou vers le haut, si le point est au-dessus du milieu de l'île). Rien
-     sous « réduire les animations » ; une île déjà ouverte ne rejoue rien ; abandonné si l'île change d'état en chemin. */
-  const GENIE_MS = 560, GENIE_BEC = 24;
+     comme un voile lorsque l'utilisateur clique sur le raccourci du bureau », puis « je veux comme macOS, cherche les
+     ressources en ligne, décide pour moi ») ----
+     Ouverte depuis un point (l'icône cliquée), l'île en sort comme une fenêtre de macOS revient du Dock. Le modèle et ses
+     chiffres viennent de deux recréations libres de l'effet (NOTICE.md) : Genie de Harshil Shah (MIT), qui refait celui de
+     macOS, et BCGenieEffect de Bartosz Ciechanowski (MIT), de même structure. Réduire une fenêtre dure 0,7 s, en deux
+     temps qui se chevauchent : de 0 à 50 %, les deux courbes qui bordent l'entonnoir se forment (leurs bouts glissent des
+     coins de la fenêtre vers ceux de l'icône) ; de 40 à 100 %, la fenêtre descend dans l'entonnoir, sans s'étirer, et se
+     tasse dans l'icône en arrivant. Les courbes vont du bord de la fenêtre le plus loin de l'icône jusqu'au bord de
+     l'icône, en accélération puis décélération quadratiques. Ressortir du Dock est le même film à l'envers : c'est ce
+     que joue l'ouverture. Le Dock pouvant être en bas ou sur un côté, l'entonnoir va vers le bas, le haut, la gauche ou
+     la droite : du côté où l'icône est le plus loin de l'île.
+     macOS déforme l'image de la fenêtre sur une grille (dans son serveur de fenêtres). Ici, l'île est posée d'un coup à
+     sa taille d'arrivée, invisible ; une copie figée d'elle (sans identifiants, ses dessins recopiés, le fil réduit à ce
+     qui s'en voit) est découpée en bandes d'environ 8 px en travers du chemin (la grille de Genie a 50 rangs) ; chaque
+     bande prend la place et la largeur que lui donne le modèle (une matrice : sa largeur moyenne, un cisaillement qui la
+     raccorde à ses voisines, son tassement) et se taille en trapèze (clip-path). Rien sous « réduire les animations » ;
+     une île déjà ouverte ne rejoue rien ; abandonné si l'île change d'état en chemin ; l'icône sous l'île : elle paraît. */
+  const GENIE_MS = 700, GENIE_ICONE = 48, GENIE_COURBES = .5, GENIE_GLISSE = .4;
   let GENIE = null;
   function finirGenie(fini) {
     const g = GENIE; if (!g) return; GENIE = null; cancelAnimationFrame(g.raf);
@@ -6311,59 +6319,74 @@
       poser(); ile.style.width = island.w.value + 'px'; ile.style.height = Math.max(0, island.h.value) + 'px';
       const r = ile.getBoundingClientRect(), W = r.width, H = r.height;
       if (W < 20 || H < 20) return finirGenie(true);
+      /* l'icône : un carré de 48 px autour du point cliqué, ramené dans la page */
+      const icx = clamp(depuis.x, 0, innerWidth), icy = clamp(depuis.y, 0, innerHeight), im = GENIE_ICONE / 2;
+      const ic = { l: icx - im, r: icx + im, t: icy - im, b: icy + im };
+      /* le sens (le Dock de macOS est en bas, ou sur un côté) : là où l'icône est le plus loin au-delà de l'île ; sous
+         l'île, pas de génie : elle paraît */
+      const gv = Math.max(ic.t - r.bottom, r.top - ic.b), gh = Math.max(ic.l - r.right, r.left - ic.r);
+      if (gv <= 0 && gh <= 0) return finirGenie(true);
+      const vertical = gv >= gh, sens = vertical ? (ic.t >= r.bottom ? 1 : -1) : (ic.l >= r.right ? 1 : -1);
+      /* le long du chemin (s : 0 au bord de l'île le plus loin de l'icône, croissant vers elle) et en travers : l'île va
+         de 0 à Lw, de a0 à a1 en travers ; l'icône de D1 à D2, de b0 à b1 en travers */
+      const Lw = vertical ? H : W, Wp = vertical ? W : H;
+      const origine = vertical ? (sens > 0 ? r.top : r.bottom) : (sens > 0 ? r.left : r.right);
+      const a0 = vertical ? r.left : r.top, a1 = vertical ? r.right : r.bottom, b0 = vertical ? ic.l : ic.t, b1 = vertical ? ic.r : ic.b;
+      const D1 = sens > 0 ? (vertical ? ic.t : ic.l) - origine : origine - (vertical ? ic.b : ic.r), D2 = D1 + GENIE_ICONE;
       const { c: modele, vives } = copieGenie(), couche = document.createElement('div');
       couche.className = 'blue-genie'; couche.setAttribute('aria-hidden', 'true'); couche.setAttribute('data-blue', ''); couche.inert = true;
-      const px = clamp(depuis.x, GENIE_BEC / 2, innerWidth - GENIE_BEC / 2), py = clamp(depuis.y, -40, innerHeight + 40);
-      const versBas = py >= r.top + H / 2, D = Math.max(versBas ? py - r.top : r.bottom - py, H + 24);
-      /* 14 à 36 bandes, d'autant plus que le chemin est long (étirées le long du chemin, elles restent fines) ; chacune ne
-         peint que sa hauteur, plus deux pixels de chaque côté pour se raccorder */
-      const bandes = [], nb = clamp(Math.round(D / 18), 14, 36), hb = H / nb;
+      /* 14 à 40 bandes d'environ 8 px en travers du chemin (des rangs vers le bas ou le haut, des colonnes vers un côté),
+         dans l'ordre de l'île ; chacune ne peint que sa part, plus deux pixels de chaque côté pour se raccorder */
+      const bandes = [], nb = clamp(Math.round(Lw / 8), 14, 40), pasB = Lw / nb;
       for (let i = 0; i < nb; i++) {
-        const r0 = i * hb, r1 = i === nb - 1 ? H : (i + 1) * hb, b = r1 - r0, yc = versBas ? r0 : H - r1;
-        const s = document.createElement('div'); s.className = 'blue-genie-b'; s.style.width = W + 'px'; s.style.height = (b + 4) + 'px';
-        const k = modele.cloneNode(true); k.style.top = (2 - yc) + 'px'; k.style.width = W + 'px'; k.style.height = H + 'px';
+        const r0 = i * pasB, r1 = i === nb - 1 ? Lw : (i + 1) * pasB, b = r1 - r0;
+        const s = document.createElement('div'); s.className = 'blue-genie-b'; s.style.width = (vertical ? W : b + 4) + 'px'; s.style.height = (vertical ? b + 4 : H) + 'px';
+        const k = modele.cloneNode(true); k.style.left = (vertical ? 0 : 2 - r0) + 'px'; k.style.top = (vertical ? 2 - r0 : 0) + 'px'; k.style.width = W + 'px'; k.style.height = H + 'px';
         k.querySelectorAll('canvas').forEach(x => { const v = vives[+x.dataset.genie]; if (!v || !v.width || !v.height) return; x.width = v.width; x.height = v.height; try { x.getContext('2d').drawImage(v, 0, 0); } catch (e) { } });
         const t = k.querySelector('textarea'); if (t) t.value = R.input.value;
         s.appendChild(k); couche.appendChild(s); bandes.push({ s: s, r0: r0, r1: r1, b: b, vu: false });
       }
-      document.body.appendChild(couche); g.couche = couche; g.bandes = bandes.length;
+      document.body.appendChild(couche); g.couche = couche; g.bandes = bandes.length; g.sens = (vertical ? (sens > 0 ? 'bas' : 'haut') : (sens > 0 ? 'droite' : 'gauche'));
       bandes.forEach(bd => { const l = bd.s.querySelector('[data-r="log"]'); if (l && R.log) l.scrollTop = R.log.scrollTop; });
-      /* le chemin : u part du bord de l'île le plus loin du point (0) et va jusqu'au point (D). Comme la fenêtre qui revient
-         du Dock, l'île est un voile tendu le long de ce chemin : son bord lointain (uF) monte du point jusqu'à sa place, son
-         bord proche restant accroché au point (uN = D), le contenu étiré entre les deux ; puis le bord proche se détache et
-         remonte (uN va de D à H) pendant que l'entonnoir se détend. À la hauteur u, sa largeur va de celle de l'île à celle
-         du bec (24 px) autour du point, selon une courbe douce qui commence à uS */
-      const doux = (a, b, x) => { const t = clamp((x - a) / Math.max(1e-6, b - a), 0, 1); return t * t * (3 - 2 * t); };
-      g.t0 = performance.now();
-      const pas = g.pas = now => {
+      const pas = now => {
         if (GENIE !== g) return;
         if (DETRUIT || island.mode !== 'expanded') return finirGenie(false);
-        const t = Math.min(1, (now - g.t0) / GENIE_MS), ta = clamp(t / .5, 0, 1), tb = clamp((t - .4) / .6, 0, 1);
-        const ea = 1 - Math.pow(1 - ta, 3), eb = tb < .5 ? 4 * tb * tb * tb : 1 - Math.pow(-2 * tb + 2, 3) / 2;
-        const uF = D * (1 - ea), uN = Math.max(uF + .5, D + (H - D) * eb), uS = H * eb, sv = (uN - uF) / H;
-        const bord = u => { const f = doux(uS, D, u); return [r.left + (px - GENIE_BEC / 2 - r.left) * f, r.right + (px + GENIE_BEC / 2 - r.right) * f]; };
-        const ecran = u => versBas ? r.top + u : r.bottom - u;
+        /* f : où en serait la réduction dans le Dock (1 : dans l'icône, 0 : à sa place) ; l'ouverture la joue à l'envers.
+           Les courbes (sp) puis la glissée (tp), linéaires dans le temps, comme dans Genie */
+        const t = clamp((now - g.t0) / GENIE_MS, 0, 1), f = 1 - t;
+        const sp = clamp(f / GENIE_COURBES, 0, 1), tp = clamp((f - GENIE_GLISSE) / (1 - GENIE_GLISSE), 0, 1);
+        /* les deux courbes, à la distance s : du bord de l'île (s = 0) à celui de l'icône (s = D1), puis droites dans l'icône */
+        const e0 = sp * (b0 - a0), e1 = sp * (b1 - a1);
+        const courbe = s => { const q = clamp((D1 - s) / D1, 0, 1), p = 1 - (q < .5 ? 2 * q * q : -2 * q * q + 4 * q - 1); return [a0 + e0 * p, a1 + e1 * p]; };
+        /* l'île glisse d'un bloc (son bord lointain va de 0 à D1) ; son bord proche s'arrête au fond de l'icône, où elle se tasse */
+        const sF = tp * D1, sN = Math.min(Lw + sF, D2), kx = (sN - sF) / Lw;
         bandes.forEach((bd, i) => {
-          if (sv * H < 1) { if (bd.vu) { bd.s.style.visibility = 'hidden'; bd.vu = false; } return; }
-          /* ses deux bords : en haut (y 2 dans la bande, qui commence deux pixels au-dessus de son contenu) et en bas (2 + b) */
-          const uh = uF + (versBas ? bd.r0 : bd.r1) * sv, ub = uF + (versBas ? bd.r1 : bd.r0) * sv;
-          const [L1, R1] = bord(uh), [L2, R2] = bord(ub), y1 = 2, y2 = 2 + bd.b;
-          /* la largeur moyenne de la bande, un cisaillement qui mène son milieu d'un bord à l'autre (les bandes voisines se
-             raccordent, le contenu glisse en biais au lieu de marcher en escalier) et l'étirement du voile */
-          const w = Math.max(1, (R1 - L1 + R2 - L2) / 2), a = w / W, cs = ((L2 + R2) - (L1 + R1)) / 2 / (y2 - y1), e = (L1 + R1) / 2 - w / 2 - cs * y1, f = ecran(uh) - sv * y1;
-          /* elle déborde d'un pixel et demi sur la suivante (en dessous, ou au-dessus vers le haut), qui se peint par-dessus :
-             le bord adouci de chaque bande, étiré avec elle, tombe sur du plein, sans couture */
-          const joint = i < bandes.length - 1 ? 1.5 : 0, h1 = versBas ? y1 : y1 - joint, h2 = versBas ? y2 + joint : y2;
-          const lx = (x, y) => ((x - cs * y - e) / a).toFixed(1) + 'px ' + y.toFixed(2) + 'px';
-          bd.s.style.transform = 'matrix(' + a.toFixed(5) + ',0,' + cs.toFixed(5) + ',' + sv.toFixed(5) + ',' + e.toFixed(2) + ',' + f.toFixed(2) + ')';
-          bd.s.style.clipPath = 'polygon(' + lx(L1, h1) + ',' + lx(R1, h1) + ',' + lx(R2, h2) + ',' + lx(L2, h2) + ')';
+          /* ses deux bouts le long du chemin (c = 2 et c = 2 + b dans la bande, qui commence deux pixels avant son contenu) */
+          const s1 = sF + kx * (sens > 0 ? bd.r0 : Lw - bd.r0), s2 = sF + kx * (sens > 0 ? bd.r1 : Lw - bd.r1);
+          const [p0, p1] = courbe(s1), [q0, q1] = courbe(s2), c1 = 2, c2 = 2 + bd.b;
+          /* en travers : sa largeur moyenne, et un cisaillement qui mène son milieu d'un bout à l'autre (les voisines se
+             raccordent, le contenu glisse en biais au lieu de marcher en escalier) ; le long du chemin : son tassement */
+          const w = Math.max(1, (p1 - p0 + q1 - q0) / 2), a = w / Wp, cs = ((q0 + q1) - (p0 + p1)) / 2 / (c2 - c1), e = (p0 + p1) / 2 - w / 2 - cs * c1;
+          const fa = (sens > 0 ? origine + s1 : origine - s1) - kx * c1;
+          /* elle déborde d'un pixel et demi sur la suivante, qui se peint par-dessus : sans couture */
+          const h2 = c2 + (i < bandes.length - 1 ? 1.5 : 0);
+          const lp = (P, c) => ((P - cs * c - e) / a).toFixed(1) + 'px', pt = (P, c) => vertical ? lp(P, c) + ' ' + c.toFixed(2) + 'px' : c.toFixed(2) + 'px ' + lp(P, c);
+          bd.s.style.transform = vertical
+            ? 'matrix(' + a.toFixed(5) + ',0,' + cs.toFixed(5) + ',' + kx.toFixed(5) + ',' + e.toFixed(2) + ',' + fa.toFixed(2) + ')'
+            : 'matrix(' + kx.toFixed(5) + ',' + cs.toFixed(5) + ',0,' + a.toFixed(5) + ',' + fa.toFixed(2) + ',' + e.toFixed(2) + ')';
+          bd.s.style.clipPath = 'polygon(' + pt(p0, c1) + ',' + pt(p1, c1) + ',' + pt(q1, h2) + ',' + pt(q0, h2) + ')';
           if (!bd.vu) { bd.s.style.visibility = 'visible'; bd.vu = true; }
         });
+        /* aucune vignette n'attendait dans l'icône (macOS en garde une dans le Dock) : la copie y paraît en 70 ms */
+        couche.style.opacity = t < .1 ? Math.max(.01, t / .1).toFixed(3) : '';
         g.t = t;
         if (t >= 1) return finirGenie(true);
         g.raf = requestAnimationFrame(pas);
       };
-      g.raf = requestAnimationFrame(pas);
+      /* les bandes se peignent une première fois dans l'icône, presque invisibles, avant que le temps du génie ne commence :
+         leur premier dessin (le plus lourd, surtout avec un long fil) ne lui prend aucune image */
+      g.t0 = performance.now(); pas(g.t0); cancelAnimationFrame(g.raf);
+      g.raf = requestAnimationFrame(() => { g.raf = requestAnimationFrame(() => { if (GENIE !== g) return; g.t0 = performance.now(); g.pas = pas; g.raf = requestAnimationFrame(pas); }); });
     };
     g.raf = requestAnimationFrame(() => { g.raf = requestAnimationFrame(lancer); });
     return true;

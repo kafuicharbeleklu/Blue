@@ -1473,37 +1473,61 @@ const chk = (c, lb, d) => { if (c) { ok++; console.log('  ✔ ' + lb); } else { 
     console.log('═══ LE GÉNIE DE MACOS : IL SORT DE L\'ICÔNE CLIQUÉE COMME UN VOILE (02/12/2026)');
     {
       /* le propriétaire, le 02/12/2026 : « implémente l'animation de macOS quand une fenêtre s'ouvre comme un voile lorsque
-         l'utilisateur clique sur le raccourci du bureau ». Ouvert depuis un point, l'île en sort comme une fenêtre qui revient
-         du Dock : posée invisible à sa taille, ses bandes (des copies figées d'elle) forment un voile accroché au point, puis
-         se détachent et se posent. Le temps du génie est posé à la main (son pas), pour ne pas dépendre des images */
+         l'utilisateur clique sur le raccourci du bureau », puis « je veux comme macOS, cherche les ressources en ligne,
+         décide pour moi ». Le modèle est celui de deux recréations libres de l'effet de macOS (Genie de Harshil Shah,
+         BCGenieEffect) : 0,7 s ; réduire, c'est former l'entonnoir (0 à 50 %) puis y glisser sans s'étirer (40 à 100 %)
+         et se tasser dans l'icône ; ressortir du Dock est le même film à l'envers, ce que joue l'ouverture. Le temps du
+         génie est posé à la main (son pas), pour ne pas dépendre des images */
       const gp = await (await browser.newContext({ viewport: { width: 1280, height: 800 } })).newPage(); gp.on('pageerror', e => errs.push(String(e.message).slice(0, 200))); gp.setDefaultTimeout(8000);
       await gp.addInitScript(() => { try { sessionStorage.setItem('atelier.blue.coucou', '1'); } catch (e) { } });
       await gp.goto(BASE + 'demo/', { waitUntil: 'load' }); await gp.waitForFunction(() => window.blue && document.getElementById('blueIle'));
       await gp.evaluate(() => { window.blue.etats.pinned = false; window.blue.etats.forceHidden(); }); await gp.waitForTimeout(500);
-      const P = { x: 120, y: 700 };
-      /* 1 : depuis un point bas à gauche (une icône du bureau) */
-      await gp.evaluate(p => window.blue.ouvrir({ depuis: p }), P);
-      await gp.waitForFunction(() => { const g = window.blue.ile.genie && window.blue.ile.genie(); return !!(g && g.couche && g.pas); }, null, { polling: 10, timeout: 3000 }).catch(() => {});
+      const lancerG = async p => { await gp.evaluate(p => window.blue.ouvrir({ depuis: p }), p); await gp.waitForFunction(() => { const g = window.blue.ile.genie && window.blue.ile.genie(); return !!(g && g.couche && g.pas); }, null, { polling: 10, timeout: 3000 }).catch(() => {}); };
+      /* les bandes visibles à l'instant t (0 à 1) : leur boîte d'ensemble, et la première et la dernière le long du chemin */
       const pose = async t => gp.evaluate(t => {
         const i = window.blue.ile, g = i.genie && i.genie(); if (!g || !g.pas) return null;
         g.arreter(); g.pas(g.t0 + t * g.duree); const g2 = i.genie(); if (g2) g2.arreter();
         const bs = [...document.querySelectorAll('.blue-genie .blue-genie-b')].filter(b => getComputedStyle(b).visibility === 'visible').map(b => b.getBoundingClientRect());
         if (!bs.length) return { vides: true };
-        const haut = Math.min(...bs.map(b => b.top)), bas = Math.max(...bs.map(b => b.bottom)), dernier = bs.reduce((a, b) => b.bottom > a.bottom ? b : a);
-        return { haut: Math.round(haut), bas: Math.round(bas), basL: Math.round(dernier.width), basX: Math.round(dernier.left + dernier.width / 2), n: bs.length };
+        const R = Math.round, haut = Math.min(...bs.map(b => b.top)), bas = Math.max(...bs.map(b => b.bottom)), gauche = Math.min(...bs.map(b => b.left)), droite = Math.max(...bs.map(b => b.right));
+        const pb = bs.reduce((a, b) => b.bottom > a.bottom ? b : a), ph = bs.reduce((a, b) => b.top < a.top ? b : a), pg = bs.reduce((a, b) => b.left < a.left ? b : a), pd = bs.reduce((a, b) => b.right > a.right ? b : a);
+        return { haut: R(haut), bas: R(bas), gauche: R(gauche), droite: R(droite), basL: R(pb.width), basX: R(pb.left + pb.width / 2), hautL: R(ph.width), gaucheH: R(pg.height), gaucheY: R(pg.top + pg.height / 2), droiteH: R(pd.height), n: bs.length };
       }, t);
-      const g0 = await gp.evaluate(() => { const c = document.querySelector('.blue-genie'), i = document.getElementById('blueIle'); return c ? { bandes: c.querySelectorAll('.blue-genie-b').length, ids: c.querySelectorAll('[id]').length, cache: c.getAttribute('aria-hidden'), inerte: !!c.inert, ile: getComputedStyle(i).opacity, enGenie: i.classList.contains('en-genie'), uneIle: document.querySelectorAll('#blueIle').length, rect: (() => { const r = i.getBoundingClientRect(); return [Math.round(r.left), Math.round(r.top), Math.round(r.width), Math.round(r.height)]; })() } : null; });
-      const tDebut = await pose(.02), tVoile = await pose(.3), tFin = await pose(.97);
-      await gp.evaluate(() => { const g = window.blue.ile.genie && window.blue.ile.genie(); if (g) g.pas(g.t0 + g.duree + 10); });
-      await gp.waitForTimeout(200);
+      const finir = async () => { await gp.evaluate(() => { const g = window.blue.ile.genie && window.blue.ile.genie(); if (g && g.pas) g.pas(g.t0 + g.duree + 10); }); await gp.waitForTimeout(200); };
+      /* 1 : depuis une icône en bas à gauche (le raccourci du bureau, la barre des tâches) : l'entonnoir va vers le bas */
+      const P = { x: 120, y: 700 };
+      await lancerG(P);
+      const g0 = await gp.evaluate(() => { const c = document.querySelector('.blue-genie'), i = document.getElementById('blueIle'), g = window.blue.ile.genie && window.blue.ile.genie(); return c ? { bandes: c.querySelectorAll('.blue-genie-b').length, ids: c.querySelectorAll('[id]').length, cache: c.getAttribute('aria-hidden'), inerte: !!c.inert, ile: getComputedStyle(i).opacity, enGenie: i.classList.contains('en-genie'), uneIle: document.querySelectorAll('#blueIle').length, duree: g && g.duree, sens: g && g.sens, rect: (() => { const r = i.getBoundingClientRect(); return [Math.round(r.left), Math.round(r.top), Math.round(r.width), Math.round(r.height)]; })() } : null; });
+      const tDebut = await pose(0), tGlisse = await pose(.3), tCourbes = await pose(.8), tFin = await pose(1 - 1e-6);
+      await finir();
       const fin = await gp.evaluate(() => ({ couche: !!document.querySelector('.blue-genie'), enGenie: document.getElementById('blueIle').classList.contains('en-genie'), mode: window.blue.ile.mode, vue: window.blue.ile.view, focus: document.activeElement && document.activeElement.id, opacite: getComputedStyle(document.getElementById('blueIle')).opacity }));
-      chk(g0 && g0.bandes >= 14 && g0.ids === 0 && g0.cache === 'true' && g0.inerte && g0.ile === '0' && g0.enGenie && g0.uneIle === 1
-        && tDebut && (tDebut.vides || tDebut.bas >= P.y - 30)
-        && tVoile && !tVoile.vides && tVoile.bas >= P.y - 30 && tVoile.bas <= P.y + 30 && tVoile.haut < P.y - 200 && tVoile.basL < 120 && Math.abs(tVoile.basX - P.x) < 60
-        && tFin && !tFin.vides && Math.abs(tFin.haut - g0.rect[1]) < 12 && tFin.bas < g0.rect[1] + g0.rect[3] + 60
+      const Hi = g0 ? g0.rect[3] : 0, Wi = g0 ? g0.rect[2] : 0, D1 = g0 ? P.y - 24 - g0.rect[1] : 0;
+      chk(g0 && g0.bandes >= 14 && g0.ids === 0 && g0.cache === 'true' && g0.inerte && g0.ile === '0' && g0.enGenie && g0.uneIle === 1 && g0.duree === 700 && g0.sens === 'bas'
+        /* au départ : tassée dans l'icône (un carré de 48 px autour du point) */
+        && tDebut && !tDebut.vides && tDebut.haut >= P.y - 30 && tDebut.bas <= P.y + 30 && tDebut.gauche >= P.x - 30 && tDebut.droite <= P.x + 30
+        /* à 30 % (la réduction à 70 %) : l'entonnoir est formé, elle y glisse d'un bloc, à sa hauteur (elle ne s'étire pas), son bord du haut à mi-chemin */
+        && tGlisse && Math.abs(tGlisse.haut - (g0.rect[1] + .5 * D1)) < 14 && Math.abs((tGlisse.bas - tGlisse.haut) - Hi) < 14 && tGlisse.basL < tGlisse.hautL && tGlisse.hautL < Wi
+        /* à 80 % : elle est à sa place, l'entonnoir se détend (le bas encore un peu pincé, du côté de l'icône) */
+        && tCourbes && Math.abs(tCourbes.haut - g0.rect[1]) < 6 && Math.abs(tCourbes.bas - (g0.rect[1] + Hi)) < 8 && tCourbes.basL < Wi - 4 && tCourbes.basL > Wi * .6 && tCourbes.basX < g0.rect[0] + Wi / 2
+        /* à la fin : exactement à sa place */
+        && tFin && Math.abs(tFin.haut - g0.rect[1]) < 4 && Math.abs(tFin.gauche - g0.rect[0]) < 3 && Math.abs(tFin.droite - (g0.rect[0] + Wi)) < 3 && Math.abs(tFin.basL - Wi) < 3
         && !fin.couche && !fin.enGenie && fin.mode === 'expanded' && fin.vue === 'prompt' && fin.focus === 'blueQ' && fin.opacite === '1',
-        'ouvert depuis un point (le raccourci du bureau), il en sort comme un voile : l\'île posée invisible à sa taille, ses bandes (copies figées, sans identifiants, cachées aux lecteurs d\'écran) accrochées au point puis tendues jusqu\'à sa place, étroites près du point ; à la fin elles s\'en vont, l\'île se voit et le champ a le focus',
-        { g0, tDebut, tVoile, tFin, fin });
+        'ouvert depuis une icône, il en sort comme une fenêtre de macOS revient du Dock (0,7 s) : l\'île posée invisible, sa copie en bandes (sans identifiants, cachée aux lecteurs d\'écran) d\'abord tassée dans l\'icône, puis glissant d\'un bloc dans l\'entonnoir, sans s\'étirer, puis l\'entonnoir se détend ; à la fin les bandes s\'en vont, l\'île se voit et le champ a le focus',
+        { g0, tDebut, tGlisse, tCourbes, tFin, fin });
+      /* 1 bis : une icône sur le côté, à la hauteur de l'île (le Dock de macOS à gauche) : l'entonnoir va vers la gauche, en colonnes */
+      await gp.evaluate(() => { window.blue.etats.forceHidden(); }); await gp.waitForTimeout(500);
+      const Pc = { x: 40, y: 60 };
+      await lancerG(Pc);
+      const gc = await gp.evaluate(() => { const g = window.blue.ile.genie && window.blue.ile.genie(), r = document.getElementById('blueIle').getBoundingClientRect(); return g ? { sens: g.sens, bandes: g.bandes, rect: [Math.round(r.left), Math.round(r.top), Math.round(r.width), Math.round(r.height)] } : null; });
+      const cDebut = await pose(0), cGlisse = await pose(.3), cFin = await pose(1 - 1e-6);
+      await finir();
+      const D1c = gc ? gc.rect[0] + gc.rect[2] - (Pc.x + 24) : 0;
+      chk(gc && gc.sens === 'gauche' && gc.bandes >= 14
+        && cDebut && !cDebut.vides && cDebut.gauche >= Pc.x - 30 && cDebut.droite <= Pc.x + 30 && cDebut.haut >= Pc.y - 30 && cDebut.bas <= Pc.y + 30
+        && cGlisse && Math.abs(cGlisse.droite - (gc.rect[0] + gc.rect[2] - .5 * D1c)) < 14 && cGlisse.gauche >= Pc.x - 30 && cGlisse.gaucheH < cGlisse.droiteH && cGlisse.droiteH < gc.rect[3] && Math.abs(cGlisse.gaucheY - Pc.y) < 30
+        && cFin && Math.abs(cFin.gauche - gc.rect[0]) < 3 && Math.abs(cFin.droite - (gc.rect[0] + gc.rect[2])) < 3 && Math.abs(cFin.droiteH - gc.rect[3]) < 6,
+        'une icône sur le côté, à la hauteur de l\'île (comme un Dock à gauche) : l\'entonnoir va vers la gauche, en colonnes ; l\'île sort de l\'icône, glisse vers sa place, plus haute à mesure qu\'elle s\'en éloigne, et arrive exactement à sa place',
+        { gc, cDebut, cGlisse, cFin });
       /* 2 : posé en bulle, seul son panneau sort du point (Blue reste dans sa petite île ronde) ; déjà ouverte, sans point,
          ou sous « réduire les animations », rien de tout cela */
       await gp.evaluate(p => window.blue.ouvrir({ depuis: p }), { x: 1200, y: 6 }); await gp.waitForTimeout(100);
@@ -1522,9 +1546,9 @@ const chk = (c, lb, d) => { if (c) { ok++; console.log('  ✔ ' + lb); } else { 
       await gb.goto(BASE + 'demo/?flottant', { waitUntil: 'load' }); await gb.waitForFunction(() => window.blue && document.getElementById('blueIle'));
       await gb.evaluate(() => window.blue.flotter({ x: 900, y: 560 })); await gb.waitForTimeout(1200);
       await gb.evaluate(() => window.blue.ouvrir({ depuis: { x: 120, y: 760 } }));
-      await gb.waitForFunction(() => { const g = window.blue.ile.genie && window.blue.ile.genie(); return !!(g && g.couche); }, null, { polling: 10, timeout: 3000 }).catch(() => {});
+      await gb.waitForFunction(() => { const g = window.blue.ile.genie && window.blue.ile.genie(); return !!(g && g.couche && g.pas); }, null, { polling: 10, timeout: 3000 }).catch(() => {});
       const bulle = await gb.evaluate(() => { const i = document.getElementById('blueIle'), g = window.blue.ile.genie && window.blue.ile.genie(); if (g) g.arreter(); return { couche: !!(g && g.couche), ile: getComputedStyle(i).opacity, panneau: getComputedStyle(i.querySelector('.blue-clip')).opacity, blue: getComputedStyle(i.querySelector('.blue-bot')).opacity, bot: !!(g && g.couche && g.couche.querySelector('.blue-bot')) }; });
-      await gb.evaluate(() => { const g = window.blue.ile.genie && window.blue.ile.genie(); if (g) g.pas(g.t0 + g.duree + 10); }); await gb.waitForTimeout(200);
+      await gb.evaluate(() => { const g = window.blue.ile.genie && window.blue.ile.genie(); if (g && g.pas) g.pas(g.t0 + g.duree + 10); }); await gb.waitForTimeout(200);
       const bulleFin = await gb.evaluate(() => ({ couche: !!document.querySelector('.blue-genie'), mode: window.blue.ile.mode, panneau: getComputedStyle(document.querySelector('#blueIle .blue-clip')).opacity }));
       chk(bulle.couche && bulle.ile === '1' && bulle.panneau === '0' && bulle.blue === '1' && !bulle.bot && !bulleFin.couche && bulleFin.mode === 'expanded' && bulleFin.panneau === '1'
         && !dejaOuverte && !sansPoint && !calmeG.couche && calmeG.mode === 'expanded',
