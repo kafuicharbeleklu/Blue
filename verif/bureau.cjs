@@ -1283,7 +1283,9 @@ while True:
        plus le temps d'une carte qui attend) et Blue qui dépasse tiennent dans la fenêtre : à 440 px de haut, le bas de la
        discussion et son champ étaient coupés */
     const tient = await page.evaluate(() => { const i = window.blue.ile, b = window.Blue && i; if (!b) return null; const v = i.view; i.view = 'prompt'; const m = i.mode; i.mode = 'expanded'; i.updateTargets(); const r = { w: i.w.target, h: i.h.target, W: innerWidth, H: innerHeight }; i.mode = m; i.view = v; i.updateTargets(); return r; });
-    chk(tient && tient.h <= 340 && tient.w <= tient.W && tient.h + 60 + 60 <= tient.H && tient.W - tient.w <= 140, 'l\'île ouverte pour parler (600 × 340 au plus, 60 de plus pour une carte) et Blue qui dépasse tiennent dans la fenêtre du bureau, sans marge de trop', tient);
+    /* (02/12/2026) la fenêtre couvre l'écran de travail en haut comme posée, pour que Blue vole sans saut d'un mode à
+       l'autre : plus de « sans marge de trop » */
+    chk(tient && tient.h <= 340 && tient.w <= tient.W && tient.h + 60 + 60 <= tient.H, 'l\'île ouverte pour parler (300 de haut au plus depuis le 02/12/2026, 60 de plus pour une carte) et Blue qui dépasse tiennent dans la fenêtre du bureau, qui couvre l\'écran de travail', tient);
     const W = await page.evaluate(() => innerWidth);
     /* le processus principal lit aussi le vrai curseur (toutes les 40 ms) et
        l'envoie s'il bouge : on redonne la position voulue jusqu'à l'état
@@ -3253,6 +3255,15 @@ while True:
         && (images.length === 1 && /^Capture \d{4}-\d\d-\d\d \d\dh\d\dm\d\d\.png$/.test(images[0]) && png && poids > 200 && /« Capture [^»]+\.png » est dans « Captures » \(\d+ × \d+ pixels\)\./.test(prise) || (process.platform === 'darwin' && /n'a pas laissé capturer l'écran/.test(prise))) && recus.length === avantIA,
         '« capture l\'écran » : une carte, rien avant « Capturer » ; puis une image PNG, nommée à la date et à l\'heure, dans « Captures » ; rien ne part',
         { carteK, avantK, prise, images, png, poids });
+      /* (02/12/2026, l'essai du propriétaire : « Envoie « Capture … » à  : objet Capture d'écran » échouait) le geste sous la
+         capture demande l'envoi par courriel ; sans adresse, la carte dit « Destinataire à compléter » */
+      if (images.length === 1) {
+        const gesteK = await page.evaluate(() => { const g = [...document.querySelectorAll('#blueIle .blue-rep .blue-go')].filter(b => /L'envoyer par courriel/.test(b.textContent)).pop(); return g ? (g.dataset.demander || g.getAttribute('data-demander') || '') : null; });
+        const carteSans = await dire('Envoie « ' + images[0] + ' » à  : objet Capture d\'écran');
+        await page.evaluate(() => { const b = [...document.querySelectorAll('#blueIle .blue-carte [data-non]')].pop(); if (b) b.click(); }); await attendre(600);
+        chk(gesteK && /^Envoie « Capture [^»]+\.png » par courriel/.test(gesteK) && /J'ouvre votre messagerie sur ce message/.test(carteSans) && /Destinataire à compléter/.test(carteSans) && /Capture[^»]*\.png/.test(carteSans),
+          'une capture s\'envoie par courriel : le geste sous la capture le demande, et « Envoie « Capture … » à  : objet … », sans adresse, a sa carte (« Destinataire à compléter » : la messagerie s\'ouvre, la personne écrit l\'adresse)', { gesteK, carteSans: carteSans.slice(0, 300) });
+      }
       ['Scans', 'Copies', 'Captures', 'Doublons'].forEach(d => { try { fs.rmSync(f(d), { recursive: true, force: true }); } catch (e) { } }); try { fs.unlinkSync(f('rapport-final.txt')); } catch (e) { }
     }
 
@@ -3939,8 +3950,9 @@ while True:
     {
       /* le propriétaire, 29/11/2026, après l'aperçu : « c'est top, go ». Posé ailleurs qu'en haut, Blue a besoin de tout
          l'écran de travail : sa fenêtre le couvre (transparente, les clics la traversent sauf sur lui), et le mode se garde
-         dans fenetre.json ; un clic sur lui ouvre la discussion à côté ; remis en haut, la fenêtre reprend ses 720 × 490 au
-         milieu du bord */
+         dans fenetre.json ; un clic sur lui ouvre la discussion à côté ; remis en haut, la fenêtre garde la taille de l'écran de
+         travail (02/12/2026 : elle ne change plus de taille d'un mode à l'autre, pour que Blue vole sans saut ; elle faisait
+         720 × 490 en haut avant) */
       const bornesF = () => app.evaluate(({ BrowserWindow, screen }) => { const w = BrowserWindow.getAllWindows().find(x => /page\.html/.test(x.webContents.getURL())); return { b: w.getBounds(), wa: screen.getPrimaryDisplay().workArea }; });
       const lireF = () => { try { return JSON.parse(fs.readFileSync(path.join(donnees, 'fenetre.json'), 'utf8')).mode; } catch (e) { return null; } };
       await page.evaluate(() => { window.blue.etats.pinned = false; window.blue.fermer(); }); await attendre(400);
@@ -3956,8 +3968,8 @@ while True:
       const egal = (b, c) => Math.abs(b.x - c.x) <= 1 && Math.abs(b.y - c.y) <= 1 && Math.abs(b.width - c.width) <= 1 && Math.abs(b.height - c.height) <= 1;
       chk(poseF === true && egal(f1.b, f1.wa) && modeF1 === 'bulle' && pageF1.f && pageF1.f.x === 300 && pageF1.f.y === 300 && Math.abs(pageF1.l - f1.wa.width) <= 1
         && ouvF.mode === 'expanded' && ouvF.vue === 'prompt' && ouvF.ile.slice(0, 3).join() === '344,268,600' && ouvF.ile[3] >= 150 && ouvF.ile[3] <= 390 && Math.abs(ouvF.blue[0] - 300) <= 2 && Math.abs(ouvF.blue[1] - 300) <= 2
-        && f0.b.width === 720 && f0.b.height === 490 && egal(f2.b, f0.b) && modeF2 === 'haut',
-        'posé sur le bureau, sa fenêtre couvre l\'écran de travail et le mode se garde ; un clic sur sa petite île ronde ouvre la discussion à côté d\'elle (depuis le 01/12/2026 ; à la hauteur de son contenu), Blue reste dans sa petite île ; remis en haut, la fenêtre reprend ses 720 × 490 au milieu du bord',
+        && egal(f0.b, f0.wa) && egal(f2.b, f0.b) && egal(f1.b, f0.b) && modeF2 === 'haut',
+        'posé sur le bureau, sa fenêtre couvre l\'écran de travail et le mode se garde ; un clic sur sa petite île ronde ouvre la discussion à côté d\'elle (depuis le 01/12/2026 ; à la hauteur de son contenu), Blue reste dans sa petite île ; remis en haut, la fenêtre garde la taille de l\'écran de travail (elle ne change plus de taille d\'un mode à l\'autre)',
         { f0: f0.b, poseF, f1, modeF1, pageF1, ouvF, f2: f2.b, modeF2 });
     }
     console.log('═══ L\'ÎLE D\'APRÈS LA DYNAMIC ISLAND, SUR LE BUREAU (29/11/2026)');
@@ -4006,8 +4018,10 @@ while True:
       const hE = await hautF(), cfgE = await page.evaluate(async () => (await window.bureau.config()).encoche || null);
       fs.writeFileSync(fichier, avantE);
       const hS = await hautF(), cfgS = await page.evaluate(async () => (await window.bureau.config()).encoche || null);
-      chk(l1.sombre === true && l2.sombre === false && hE === 520 && cfgE && cfgE.largeur === 180 && cfgE.hauteur === 30 && hS === 490 && cfgS === null,
-        'le liseré de l\'île suit le thème sombre du système ; l\'encoche d\'un Mac se règle dans blue.json : la fenêtre monte de sa hauteur et la page reçoit ses mesures ; sans réglage, rien', { l1: l1.sombre, l2: l2.sombre, hE, cfgE, hS, cfgS });
+      /* (02/12/2026) la fenêtre couvre l'écran de travail en haut comme posée ; l'encoche l'agrandit de sa hauteur */
+      const waH = await app.evaluate(({ screen }) => screen.getPrimaryDisplay().workArea.height);
+      chk(l1.sombre === true && l2.sombre === false && hE === waH + 30 && cfgE && cfgE.largeur === 180 && cfgE.hauteur === 30 && hS === waH && cfgS === null,
+        'l\'île reconnaît le thème sombre du système (sans liseré autour d\'elle depuis le 02/12/2026) ; l\'encoche d\'un Mac se règle dans blue.json : la fenêtre monte de sa hauteur et la page reçoit ses mesures ; sans réglage, rien', { l1: l1.sombre, l2: l2.sombre, hE, cfgE, hS, cfgS });
     }
     console.log('═══ SA POLICE, SUR LE BUREAU (29/11/2026)');
     {
@@ -4134,6 +4148,22 @@ while True:
       const b0 = await bornes();
       chk(/Écran 1 \(principal\)/.test(liste) && /Moniteur Essai/.test(liste) && liste.indexOf('Écran 1') < liste.indexOf('Moniteur Essai') && /Moniteur Essai/.test(carteE) && b2.x >= W.x + W.width && bOuverte.x >= W.x + W.width && bFermee.x < W.x + W.width && b0.x < W.x + W.width,
         'l\'écran où il vit (l\'idée 25) : « mes écrans » les dit, de gauche à droite ; « vis sur l\'écran 2 », après sa carte, y met Blue ; « suis ma souris d\'un écran à l\'autre » : il suit le curseur, l\'île fermée seulement', { liste: liste.slice(0, 300), carteE: carteE.slice(0, 200), b2, bOuverte, bFermee, b0 });
+    }
+    console.log('═══ L\'ESSAI DU 02/12/2026 : « OUVE YOUTUBE », L\'ACCUEIL, LA FENÊTRE');
+    {
+      /* le propriétaire : « ouve youtube dans mon navigateur » n'était pris par rien ; « pas besoin de "Blue · bureau" » */
+      const avantS = await app.evaluate(() => global.blueEtat.navigateur.systeme.length);
+      const ry = await dire('ouve youtube dans mon navigateur');
+      const ouvertY = await app.evaluate((x, n) => global.blueEtat.navigateur.systeme.slice(n), avantS);
+      const etiquette = await page.evaluate(() => { const m = document.querySelector('#blueIle [data-r="model"]'); return { texte: document.getElementById('blueIle').textContent.includes('Blue · bureau'), dit: m ? m.textContent.trim() : '', cache: !m || m.classList.contains('vide') || getComputedStyle(m).display === 'none' }; });
+      /* sous le champ, le nom de l'IA quand elle est prête (la suite en a une), sinon rien ; jamais « Blue · bureau » */
+      chk(/J'ouvre YouTube/.test(ry) && ouvertY.some(u => /youtube\.com/.test(u)) && !etiquette.texte && (etiquette.cache || (etiquette.dit && !/blue|bureau/i.test(etiquette.dit))),
+        '« ouve youtube dans mon navigateur » (le verbe à une lettre près, et « dans mon navigateur ») ouvre YouTube ; sous le champ, plus de « Blue · bureau » (le nom de l\'IA seul, quand elle est prête)', { ry: ry.slice(0, 200), ouvertY, etiquette });
+      /* « certaines applications se mettent devant Blue » : il se remet devant, toutes les 2 s, sans prendre le focus */
+      const d0 = await app.evaluate(() => global.blueEtat.devant || 0); await attendre(4300);
+      const devant = await app.evaluate(({ BrowserWindow }, d0) => { const w = BrowserWindow.getAllWindows().find(x => /page\.html/.test(x.webContents.getURL())); return { plus: (global.blueEtat.devant || 0) - d0, dessus: w.isAlwaysOnTop(), focus: w.isFocused() }; }, d0);
+      chk(devant.plus >= 2 && devant.dessus,
+        'devant les autres fenêtres « toujours au-dessus » : Blue se remet devant toutes les 2 s, à son niveau le plus haut, sans prendre le focus', devant);
     }
     console.log('erreurs :', errs);
     chk(!errs.length, 'aucune erreur de script', errs);

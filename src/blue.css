@@ -32,7 +32,7 @@
   --blue-defile:color-mix(in srgb,var(--blue-texte) 22%,transparent);--blue-defile-survol:color-mix(in srgb,var(--blue-ciel) 55%,transparent);
 }
 .blue-ile{font-family:var(--blue-police)}
-@media print{.blue-ile,.blue-wake,.blue-halo,.blue-miette,.blue-volet,.blue-cible,.blue-aimant{display:none!important}}
+@media print{.blue-ile,.blue-wake,.blue-halo,.blue-miette,.blue-volet,.blue-cible,.blue-aimant,.blue-infobulle{display:none!important}}
 /* l'angle qui fait tourner le halo et le point de Blue quand il agit : une
    propriété déclarée s'anime, et elle ne se déclare qu'au premier niveau */
 @property --blue-halo-a{syntax:'<angle>';inherits:false;initial-value:0deg}
@@ -50,7 +50,7 @@
   .blue-ile.en-alerte .blue-clip::before{content:"";position:absolute;left:-48px;top:-38px;width:188px;height:180px;background:radial-gradient(closest-side,var(--blue-lueur),transparent);pointer-events:none}
   .blue-ile.flottant.en-alerte .blue-clip::before{display:none}
   .blue-ile.en-discussion .blue-clip::before{content:"";position:absolute;left:-44px;top:-62px;width:180px;height:160px;background:radial-gradient(closest-side,var(--blue-lueur),transparent);pointer-events:none}
-  .blue-bot{position:absolute;z-index:3;pointer-events:none;opacity:0}
+  .blue-bot{position:absolute;z-index:3;pointer-events:none;opacity:0;transition:opacity .2s}
   /* le fichier déposé, une petite page qui vole jusque dans sa bouche */
   .blue-miette{position:fixed;z-index:72;width:18px;height:22px;border-radius:2px 7px 2px 2px;background:linear-gradient(225deg,color-mix(in srgb,var(--blue-texte-fort) 70%,var(--blue-ciel)) 0 6px,var(--blue-texte-fort) 6px);box-shadow:0 2px 6px rgba(0,0,0,.25);pointer-events:none}
   /* lu par les lecteurs d'écran, invisible à l'œil */
@@ -80,7 +80,10 @@
      l'île est une petite île ronde d'encre, Blue au milieu ; ouverte, le panneau s'étire depuis son coin et Blue prend sa
      place dans l'en-tête, comme en haut (« ce n'est pas parce que Blue est hors de l'île qu'il doit flotter », puis « je
      valide tout ») ; ni lèvre, ni bande ; la cible du haut dit où le relâcher pour le remettre dans l'île */
-  .blue-ile.flottant{transform:none;box-shadow:0 16px 34px -14px rgba(5,10,25,.62)}
+  .blue-ile.flottant{transform:none;background:transparent;box-shadow:none}
+  /* (02/12/2026) posé ailleurs, le panneau est peint par son cadre (.blue-clip), que le zoom d'ouverture agrandit sans toucher
+     à Blue ni à sa petite île ronde (enfants de l'île, hors du cadre) */
+  .blue-ile.flottant .blue-clip{background:var(--blue-fond);box-shadow:0 16px 34px -14px rgba(5,10,25,.62);will-change:transform,opacity}
   .blue-ile.flottant .blue-compact{display:none}
   /* depuis le 01/12/2026 (« Dehors, la discussion à côté ») : la petite île ronde reste à sa place, Blue dedans, et la
      discussion s'ouvre à côté d'elle, en panneau séparé ; le panneau n'a donc pas de place pour lui (en-tête, accueil,
@@ -91,7 +94,8 @@
      ne se dessine. Sur le bureau, la fenêtre est transparente : il n'y a rien à flouter derrière */
   .blue-rond{display:none;position:absolute;z-index:2;width:64px;height:64px;border-radius:50%;background:rgba(255,255,255,.05);-webkit-backdrop-filter:blur(8px);backdrop-filter:blur(8px);box-shadow:none;-webkit-mask:radial-gradient(closest-side,#000 55%,transparent 100%);mask:radial-gradient(closest-side,#000 55%,transparent 100%);pointer-events:none;transition:opacity var(--blue-d200)}
   .blue-ile.flottant .blue-rond{display:block}
-  .blue-ile.flottant .blue-rond.loin{opacity:0}
+  .blue-ile.flottant .blue-rond.loin,.blue-ile.flottant.glisse .blue-rond{opacity:0}
+  .blue-ile.flottant .blue-rond{transition:opacity var(--blue-d200)}
   .blue-ile.flottant.cachee .blue-clip,.blue-ile.flottant.repliee .blue-clip{background:transparent}
   .blue-ile.flottant .blue-salut-place,.blue-ile.flottant.en-discussion .blue-clip::before{display:none}
   .blue-ile.flottant.en-discussion .blue-head{padding-left:18px}
@@ -109,6 +113,9 @@
   /* l'aimant : le contour de la place où il se rangera, près d'un bord ou d'un coin */
   .blue-aimant{position:fixed;z-index:69;width:64px;height:64px;box-sizing:border-box;border-radius:50%;border:1.5px dashed var(--blue-ciel);background:rgba(101,223,255,.08);opacity:0;transform:scale(.86);transition:opacity var(--blue-d150),transform var(--blue-d150),left var(--blue-d150),top var(--blue-d150);pointer-events:none}
   .blue-aimant.on{opacity:1;transform:none}
+  /* les infobulles (02/12/2026) : une étiquette d'encre au trait fin, qui paraît en glissant de 2 px */
+  .blue-infobulle{position:fixed;left:0;top:0;z-index:2147483000;max-width:260px;padding:5px 9px;box-sizing:border-box;border-radius:7px;background:rgba(17,23,39,.97);color:#F3F6FB;font:500 12px/16px var(--blue-police);letter-spacing:.01em;white-space:normal;box-shadow:0 0 0 1px rgba(255,255,255,.09),0 10px 24px -10px rgba(0,0,0,.65);pointer-events:none;opacity:0;transform:translateY(-2px);transition:opacity .12s ease,transform .12s ease;-webkit-font-smoothing:antialiased}
+  .blue-infobulle.on{opacity:1;transform:none}
   .blue-cible.pres{background:color-mix(in srgb,var(--blue-action) 88%,transparent);border-color:var(--blue-ciel)}
   .blue-compact{position:absolute;inset:0;display:flex;align-items:center;gap:4px;padding:0 4px 0 0;opacity:0;transition:opacity var(--blue-d200)}
   .blue-compact-o{flex:1 1 auto;min-width:0;height:100%;display:flex;align-items:center;gap:8px;padding:0 14px 0 50px;border:0;background:none;color:var(--blue-texte);font-family:inherit;font-size:var(--blue-t12);font-weight:500;line-height:1;white-space:nowrap;overflow:hidden;cursor:pointer}
@@ -381,13 +388,17 @@
   /* l'accueil d'une discussion vide, comme dans Claude Desktop (21/11/2026) : au milieu, Blue à gauche de son salut à
      empattements, le champ juste dessous (plus d'amorces en boutons depuis le 22/11/2026, plus de promesse depuis le 29/11) ; au premier
      message, Blue monte dans l'en-tête, le champ descend et l'accueil s'efface */
-  .blue-ile.en-discussion.fil-vide .blue-nom{visibility:hidden}
   /* (01/12/2026) le salut monte dans la bande de l'en-tête, ses boutons restant à droite par-dessus : l'île s'ouvre à
      170 px, sur son salut et son champ, comme sur le dessin validé (l'idée 11) ; 226 avant */
-  .blue-ile.en-discussion.fil-vide .blue-content{top:16px}
+  /* (02/12/2026) la discussion vide, comme celle de Mochi : l'en-tête, puis le champ sur une seule ligne, Blue à sa gauche
+     (le salut en grand n'est plus) ; posé ailleurs, Blue est hors du panneau et le champ prend toute la largeur */
+  .blue-ile.fil-vide:not(.flottant) .blue-bar{margin-left:74px}
+  .blue-ile.en-discussion.fil-vide .blue-head{padding-left:18px}
+  .blue-ile.fil-vide .blue-bar{flex-direction:row;align-items:center;gap:6px;min-height:44px;padding:5px 5px 5px 14px}
+  .blue-ile.fil-vide .blue-bar .blue-input{flex:1}
+  .blue-ile.fil-vide .blue-bar-o{flex:none;margin:0}
   /* sur l'accueil, Blue est au milieu : sa lumière du coin de l'en-tête n'a rien à éclairer */
   .blue-ile.en-discussion.fil-vide .blue-clip::before{display:none}
-  .blue-ile.encoche.en-discussion.fil-vide .blue-content{top:calc(16px + var(--blue-haut,0px))}
   .blue-ile.en-discussion.fil-vide .blue-head{z-index:3;pointer-events:none}
   .blue-ile.en-discussion.fil-vide .blue-head > *{pointer-events:auto}
   .blue-ile.fil-vide .blue-chips{padding-bottom:4px}
@@ -660,6 +671,7 @@
      carré arrondi plein, terne tant que rien n'est écrit */
   .blue-bar{position:relative;flex:none;display:flex;flex-direction:column;gap:4px;margin:4px -6px 0;padding:10px 8px 6px 16px;box-sizing:border-box;border:1px solid var(--blue-filet);border-radius:var(--blue-rayon-coin);background:var(--blue-surface);box-shadow:inset 0 1px 0 rgba(255,255,255,.04);transition:border-color var(--blue-d150)}
   .blue-bar-o{display:flex;align-items:center;gap:6px;min-height:32px}
+  .blue-model-b.vide{display:none}
   /* revenir en bas du fil : un bouton rond au-dessus du champ (23/11/2026) */
   .blue-descendre{position:absolute;top:-46px;left:50%;z-index:5;display:grid;place-items:center;width:34px;height:34px;margin-left:-17px;padding:0;border:0;border-radius:50%;background:var(--blue-surface);box-shadow:0 8px 20px -8px rgba(0,0,0,.7),inset 0 0 0 1px var(--blue-filet);color:var(--blue-texte-fort);cursor:pointer}
   .blue-descendre[hidden]{display:none}
@@ -701,6 +713,14 @@
   /* le dépôt */
   .blue-drop{position:absolute;left:10px;right:10px;top:0;bottom:10px;display:flex;align-items:center;gap:14px;padding:0 18px 0 146px;border-radius:var(--blue-rayon-coin);background:var(--blue-surface);transition:background var(--blue-d200)}
   .blue-drop.over{background:color-mix(in srgb,var(--blue-accent) 24%,var(--blue-survol))}
+  /* (02/12/2026, comme chez Coucou) le fichier sur la carte : le texte s'efface sous Blue qui le suit ; la barre se teinte de
+     menthe à mesure qu'elle avance, et s'éclaire à la fin */
+  .blue-drop > div{transition:opacity var(--blue-d200)}
+  .blue-ile.blue-sous-lui .blue-drop > div{opacity:.25}
+  .blue-up{transition:background .3s ease}
+  .blue-up{background:color-mix(in srgb,var(--blue-menthe) calc(var(--p,0) * 22%),color-mix(in srgb,var(--blue-accent) 14%,var(--blue-fond)))!important}
+  .blue-up.fait{background:color-mix(in srgb,var(--blue-menthe) 30%,var(--blue-fond))!important}
+  .blue-up.fait .blue-fill{background:var(--blue-menthe)}
   .blue-frame{position:absolute;inset:8px;width:calc(100% - 16px);height:calc(100% - 16px);pointer-events:none}
   .blue-frame rect{fill:none;stroke:var(--blue-texte);stroke-width:1.5;stroke-dasharray:6 5}
   .blue-v.on .blue-frame rect{animation:blueIleDash 1.1s linear infinite}
@@ -820,8 +840,10 @@
   /* le liseré : sur un fond sombre, un filet fin à la couleur de Blue (`--blue-lisere`, posé par le script) ; ni sur le bord
      de l'écran, ni sur un fond clair */
   .blue-ile::after{content:"";position:absolute;inset:0;z-index:6;border-radius:inherit;pointer-events:none;opacity:0;transition:opacity var(--blue-d300);box-shadow:inset 0 -1px 0 rgba(var(--blue-lisere,35,139,255),.75),inset 1px 0 0 rgba(var(--blue-lisere,35,139,255),.75),inset -1px 0 0 rgba(var(--blue-lisere,35,139,255),.75),0 0 16px -6px rgb(var(--blue-lisere,35,139,255))}
-  .blue-ile.sombre::after{opacity:1}
-  .blue-ile.flottant::after{box-shadow:inset 0 0 0 1px rgba(var(--blue-lisere,35,139,255),.62)}
+  /* (02/12/2026, le propriétaire : « je préférerais aussi qu'on retire la bordure autour de l'île, il est trop voyant ») le
+     liseré ne se montre plus, même sur un fond sombre ; l'île garde son ombre douce */
+  .blue-ile.sombre::after{opacity:0}
+  .blue-ile.flottant::after{display:none}
   /* la bande a le même filet que l'île ouverte : un pixel, régulier, sur son bord même, et une lueur légère, comme sur le
      dessin (du 29/11 au 01/12/2026, un trait masqué à cheval sur le bord de l'onglet : 2 px sur ses flancs, 1 px en bas, et
      deux « oreilles » le long du bord haut) ; cachée, sans hauteur, elle n'en a pas */
@@ -844,4 +866,4 @@
   .blue-ile.encoche .blue-menu-fil{top:calc(56px + var(--blue-haut,0px))}
   .blue-ile.encoche.en-discussion .blue-clip::before{top:calc(-62px + var(--blue-haut,0px))}
 }
-@media screen and (prefers-reduced-motion:reduce){.blue-ile,.blue-ile *,.blue-cible,.blue-aimant{transition:none!important;animation:none!important}.blue-ile .blue-encours-t{background:none;color:var(--blue-texte)}.blue-ile .blue-trouve{box-shadow:0 0 0 3px rgba(var(--blue-ambiance,101,223,255),.9)!important}}
+@media screen and (prefers-reduced-motion:reduce){.blue-ile,.blue-ile *,.blue-cible,.blue-aimant,.blue-infobulle{transition:none!important;animation:none!important}.blue-ile .blue-encours-t{background:none;color:var(--blue-texte)}.blue-ile .blue-trouve{box-shadow:0 0 0 3px rgba(var(--blue-ambiance,101,223,255),.9)!important}}

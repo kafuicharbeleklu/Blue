@@ -79,7 +79,7 @@
     collee: 'Remonter à la question : {q}', plusTot: 'Plus tôt · {n} échange{s} · {quand}', plusTotNom: 'Afficher {n} échange{s} plus ancien{s}',
     jourAujourdhui: 'Aujourd\'hui', jourHier: 'Hier', histSemaine: 'Cette semaine', histAvant: 'Plus tôt',
     histChercher: 'Rechercher dans les discussions', histAucune: 'Aucune discussion ne contient « {mot} ».',
-    bonjour: 'Bonjour', bonsoir: 'Bonsoir', accueilQ: 'Comment puis-je vous aider aujourd\'hui ?',
+    bonjour: 'Bonjour', bonsoir: 'Bonsoir', accueilQ: 'Demandez-moi ce que vous voulez…',
     joindre: 'Joindre un fichier', reponseCarte: 'Votre réponse',
     travail: 'Ce que je fais', travailLocal: '{n} étape{s}, sur cet ordinateur', travailIA: '{n} étape{s}, avec l\'IA', travailMasque: ' ({m} élément{p} masqué{p})',
     pasIA: 'Demandé à l\'IA', compris: 'Compris : « {q} »', pasIAMasque: '{m} élément{p} masqué{p}', pasAide: 'Lu l\'aide de l\'application',
@@ -461,6 +461,7 @@
   /* ---- core/anim : les ressorts et courbes de Coucou ---- */
   const EASE = {
     out: t => 1 - Math.pow(1 - t, 3),
+    in: t => t * t * t,
     inOut: t => t < .5 ? 4 * t * t * t : 1 - Math.pow(-2 * t + 2, 3) / 2,
     back: t => { const c1 = 1.7, c3 = 2.7; return 1 + c3 * Math.pow(t - 1, 3) + c1 * Math.pow(t - 1, 2); }
   };
@@ -490,7 +491,7 @@
   /* ---- core/layout : les dimensions de l'île ---- */
   const L = { NOTCH_W: 184, NOTCH_H: 32, COMPACT_W: 240, EXPANDED_W: 600, AUX_W: 420, EXPANDED_H: 300, ROUNDED: 14, EXPANDED_CORNER: 16, BOT_OVERHANG: 40, BOT_SIDE: 24, HIT: 14 };
   /* l'accueil sans raccourcis : 172 de haut, que ses boutons respirent dans leur carte (160 les collait à son bord) */
-  const VIEWS = { apercu: { h: 120, cx: 46, cy: 50, d: 46 }, alerte: { h: 136, cx: 46, cy: 52, d: 46 }, nouveau: { h: 180, cx: 46, cy: 52, d: 46 }, overview: { h: 172, cx: 68, cy: 107, d: 58 }, prompt: { h: 160, cx: 42, cy: 31, d: 34 }, upload: { h: 176, cx: 82, cy: 100, d: 84 }, uploading: { h: 176, cx: 46, cy: 103, d: 20 }, choose: { h: 176, cx: 60, cy: 101, d: 52 }, finished: { h: 160, cx: 62, d: 58 }, confused: { h: 160, cx: 76, d: 66 }, note: { h: 160, cx: 60, d: 50 }, greeting: { h: 150, cx: 210, cy: 90, d: 0 }, historique: { h: 176, cx: 210, cy: 30, d: 0 }, reglages: { h: 300, cx: 210, cy: 92, d: 84 } };
+  const VIEWS = { apercu: { h: 120, cx: 46, cy: 50, d: 46 }, alerte: { h: 136, cx: 46, cy: 52, d: 46 }, nouveau: { h: 180, cx: 46, cy: 52, d: 46 }, overview: { h: 172, cx: 68, cy: 107, d: 58 }, prompt: { h: 160, cx: 42, cy: 31, d: 34 }, upload: { h: 176, cx: 82, cy: 96, d: 66 }, uploading: { h: 176, cx: 46, cy: 103, d: 20 }, choose: { h: 176, cx: 60, cy: 101, d: 52 }, finished: { h: 160, cx: 62, d: 58 }, confused: { h: 160, cx: 76, d: 66 }, note: { h: 160, cx: 60, d: 50 }, greeting: { h: 150, cx: 210, cy: 90, d: 0 }, historique: { h: 176, cx: 210, cy: 30, d: 0 }, reglages: { h: 300, cx: 210, cy: 92, d: 84 } };
   /* la discussion, pour la retrouver sur l'écran suivant */
   const JOURNAL = [];
   /* cachée, l'île n'a plus de hauteur : rien ne se voit, comme Mochi dans Coucou sur un PC (le propriétaire, 01/12/2026,
@@ -518,7 +519,7 @@
   /* l'accueil d'une discussion vide (21/11/2026) : Blue, de ce diamètre, à gauche de son salut, au milieu de l'île ;
      SALUT_CX se calcule sur la largeur du salut (placerSalut) ; dessiné, il fait SALUT_W de large (son voile, ses pétales) */
   /* (`TETE_VIDE` : sur une discussion vide, le salut monte dans la bande de l'en-tête, pour que l'île s'ouvre à 170 px) */
-  const SALUT_D = 42, SALUT_W = 64, TETE_VIDE = 16, CARTE_H = 60; let SALUT_CX = L.EXPANDED_W / 2;
+  const SALUT_D = 44, SALUT_W = 64, TETE_VIDE = 60, CARTE_H = 60, ACCUEIL_CX = 46, ACCUEIL_CY = 98; let SALUT_CX = L.EXPANDED_W / 2;
   /* la ligne « en cours » au bas du fil (montrerEnCours) */
   let ENCOURS = null, encoursT = 0;
   /* le titre de la discussion dans l'en-tête (posé plus bas, appelé par render()) */
@@ -576,6 +577,9 @@
     const s = view === 'nouveau' ? { w: L.AUX_W, h: NOUV_H } : view === 'prompt' ? { w: L.EXPANDED_W, h: HAUT_CHAT } : view === 'overview' ? { w: L.AUX_W, h: RACCOURCIS ? 210 : VIEWS.overview.h } : view === 'historique' ? { w: L.AUX_W, h: HIST_H } : { w: L.AUX_W, h: VIEWS[view].h };
     s.h += haut(); return s;
   }
+  /* la barre du dépôt, dans l'île : où il roule */
+  let PISTE = null;
+  const piste = () => { try { const t = R.upFill.parentNode.getBoundingClientRect(), i = ile.getBoundingClientRect(); if (t.width > 0) PISTE = { x0: t.left - i.left, x1: t.right - i.left, y: t.top - i.top + t.height / 2 - haut() - 12 }; } catch (e) { } return PISTE || { x0: 156, x1: 386, y: 104 }; };
   function botPlace(mode, view, progress) { const p = botPlace0(mode, view, progress); if (mode === 'expanded') p.cy += haut(); return p; }
   function botPlace0(mode, view, progress) {
     if (mode === 'hidden') return auRepos() === 'lui' ? { cx: REPOS_L / 2, cy: REPOS_H / 2, d: 14, o: 1 } : auRepos() ? { cx: REPOS_L / 2, cy: REPOS_H / 2, d: 6, o: 0 } : { cx: CACHE_W / 2, cy: 0, d: 6, o: 0 };
@@ -584,9 +588,12 @@
     const v = VIEWS[view], h = islandSize('expanded', view).h;
     /* il garde un fichier : à la place et à la taille où il l'a mangé, à gauche de la barre, pour qu'on le voie mâcher
        sans qu'il glisse ailleurs en pleine bouchée (le propriétaire, 12/11/2026 : « l'animation n'est toujours pas parfaitement réussie ») */
-    if (view === 'uploading') return { cx: VIEWS.upload.cx, cy: VIEWS.upload.cy, d: VIEWS.upload.d, o: 1 };
+    /* (02/12/2026, comme chez Coucou) pendant que la barre avance, il est une petite boule qui roule dessus */
+    if (view === 'uploading') { const p = piste(); return { cx: p.x0 + (p.x1 - p.x0) * clamp(progress || 0, 0, 1), cy: p.y, d: 18, o: 1 }; }
     /* une discussion vide l'accueille en grand, à gauche de son salut ; au premier message, il monte dans l'en-tête */
-    if (view === 'prompt' && FIL_VIDE) return { cx: SALUT_CX, cy: TETE_VIDE + 28, d: SALUT_D, o: 1 };
+    /* une discussion vide, comme celle de Mochi (02/12/2026, le propriétaire : « l'accueil de Blue n'est pas comme celui de
+       Coucou ») : Blue à gauche du champ, à sa hauteur ; au premier message, il monte dans l'en-tête */
+    if (view === 'prompt' && FIL_VIDE) return { cx: ACCUEIL_CX, cy: ACCUEIL_CY, d: SALUT_D, o: 1 };
     return { cx: v.cx, cy: v.cy != null ? v.cy : 42 + (h - 42 - 84) / 2 + 42, d: v.d, o: 1 };
   }
 
@@ -882,7 +889,7 @@
   };
   const MENU_PERSO = Object.keys(CHOIX).filter(k => k !== 'sons').some(libre);
   const D = C.depot || null;
-  ile.innerHTML = '<div class="blue-clip">'
+  ile.innerHTML = '<div class="blue-clip" data-r="clip">'
     + '<canvas class="blue-fx" aria-hidden="true"></canvas>'
     + '<div class="blue-compact" data-r="compact"><button type="button" class="blue-compact-o" data-r="compactO" aria-label="' + E(T.ouvrirNom) + '"><i aria-hidden="true"></i><span data-r="compactTxt">' + E(C.nom) + '</span><span class="blue-direct" data-r="direct" hidden><span class="blue-direct-ic" data-r="directIc" aria-hidden="true"></span><span class="blue-direct-t" data-r="directTxt"></span></span></button></div>'
     + '<div class="blue-repos" data-r="repos" aria-hidden="true"><i></i><span data-r="reposTxt"></span></div>'
@@ -896,7 +903,7 @@
     + '<div class="blue-v" data-v="prompt"><div class="blue-chat"><div class="blue-chips" data-r="chips"></div><button type="button" class="blue-collee" data-r="collee" hidden><span data-r="colleeTxt"></span>' + I_HAUT + '</button><div class="blue-log" data-r="log"></div>'
     + '<form class="blue-bar" data-r="form"><button type="button" class="blue-descendre" data-r="descendre" aria-label="' + E(T.descendre) + '" title="' + E(T.descendre) + '" hidden>' + I_BAS + '</button><textarea class="blue-input" id="blueQ" rows="1" autocomplete="off" spellcheck="false" placeholder="' + E(T.placeholder) + '" aria-label="' + E(T.message) + '"></textarea>'
     + '<div class="blue-bar-o">' + (D ? '<button type="button" class="blue-x blue-joindre" data-r="joindre" aria-label="' + E(T.joindre) + '" title="' + E(T.joindre) + '">' + I_PLUS + '</button><input type="file" data-r="fichier" tabindex="-1" aria-hidden="true" hidden>' : '')
-    + '<span class="blue-model-b" data-r="model" data-ia="0"><span data-r="modelTxt">' + E(T.modele) + '</span></span><button type="button" class="blue-model-b blue-modele" data-r="modeleBtn" data-ia="1" aria-haspopup="menu" aria-expanded="false" hidden><span data-r="modeleBtnTxt"></span>' + I_CHEVRON + '</button><button type="submit" class="blue-send" data-r="send" aria-label="' + E(T.envoyer) + '">' + I_ENVOI + '</button></div>'
+    + '<span class="blue-model-b' + (T.modele ? '' : ' vide') + '" data-r="model" data-ia="0"><span data-r="modelTxt">' + E(T.modele) + '</span></span><button type="button" class="blue-model-b blue-modele" data-r="modeleBtn" data-ia="1" aria-haspopup="menu" aria-expanded="false" hidden><span data-r="modeleBtnTxt"></span>' + I_CHEVRON + '</button><button type="submit" class="blue-send" data-r="send" aria-label="' + E(T.envoyer) + '">' + I_ENVOI + '</button></div>'
     + '<div class="blue-menu-modele" data-r="menuModele" role="menu" aria-label="' + E(T.modeleMenu) + '" hidden></div></form><div class="blue-sous" data-r="sous"></div></div></div>'
     + '<div class="blue-v" data-v="upload"><div class="blue-drop" data-r="drop"><svg class="blue-frame" aria-hidden="true"><rect x="1" y="1" width="calc(100% - 2px)" height="calc(100% - 2px)" rx="6"/></svg><div><div class="blue-title">' + E(T.deposer) + '</div><div class="blue-sub">' + E(T.deposerSous) + '</div></div></div></div>'
     + '<div class="blue-v" data-v="uploading"><div class="blue-up"><div class="blue-up-l"><span data-r="upName"></span><span data-r="upPct"></span></div><div class="blue-track"><div class="blue-fill" data-r="upFill"></div><div class="blue-glow" data-r="upGlow"></div></div></div></div>'
@@ -1100,6 +1107,8 @@
          secoué la tête pour la dernière fois (une étape de plan qui échoue, puis la phrase qui le dit : une seule fois) */
       this.demandeIA = false; this.iaDepuis = 0; this.secoueT = null;
       this.vers = { x: 0, y: 0 }; this.penche = { x: 0, y: 0 };
+      /* (02/12/2026) porté par la souris : sa vitesse (px/s, donnée par l'île), qui le penche et l'étire un peu */
+      this.vGlisse = { x: 0, y: 0 }; this.tiltG = 0; this.etire = 0;
       this.faim = 1; this.bouchee = 0; this.gorgeeT0 = null; this.lecheT0 = null; this.mache = 0; this.machait = false;
       /* les nageoires (d droite, g gauche : angle en radians, positif vers le haut, et leur vitesse), le flottement et la respiration */
       this.nageoires = { d: -.26, g: -.14, vd: 0, vg: 0 }; this.flotte = 0; this.respire = 0; this.entrain = 1; this.phaseV = 0;
@@ -1151,6 +1160,9 @@
         /* le rire : les yeux ouverts, un peu plissés, la bouche grande ouverte, deux petits sauts */
         case 'rire': this.rireUntil = t + 1.4; this.tween('oy', [[-.08, 120, 'out'], [0, 160, 'inOut'], [-.06, 120, 'out'], [0, 220, 'back']]); break;
         /* la bouchée : la page arrive, la bouche claque d'un coup et quelques miettes s'échappent (D1) */
+        /* gobé (02/12/2026, comme chez Coucou) : la bouche claque sur le fichier aspiré, une bouchée courte, les yeux contents ;
+           ni miettes, ni joues pleines, ni gorgée, ni léchage */
+        case 'gobe': this.gobeT = t; son('croc'); delete this.tw.morph; this.morph = 0; this.bouche.o *= .15; this.chewUntil = Math.max(this.chewUntil || 0, t + .55); this.joieUntil = Math.max(this.joieUntil || 0, t + .6); this.machait = false; break;
         case 'croc': son('croc'); delete this.tw.morph; this.morph = 0; this.bouche.o *= .15; this.chewUntil = Math.max(this.chewUntil || 0, t + .9); if (!calme()) this.miettes(4 + Math.round(this.bouchee * 2)); break;
         /* la gorgée, bouche fermée : un petit creux de la tête, et une bosse qui descend sous la bouche */
         case 'gulp': this.chewUntil = Math.max(this.chewUntil || 0, t + .8); this.gorgeeT0 = t; if (!this.tw.oy) this.tween('oy', [[.05, 90, 'out'], [0, 260, 'back']]); if (!this.tw.open) this.blink(); this.nextBlink = Math.max(this.nextBlink, t + 1.6); break;
@@ -1259,6 +1271,11 @@
       }
       /* il se penche vers le fichier qu'on traîne (vers : sa direction, de -1 à 1) */
       { const kp = 1 - Math.pow(.004, dt), m = this.morph; this.penche.x += (this.vers.x * m - this.penche.x) * kp; this.penche.y += (this.vers.y * m - this.penche.y) * kp; }
+      /* porté (02/12/2026, le propriétaire : « il faut maintenir une fluidité et animation quand on déplace Blue ») : il penche
+         du côté où on l'emmène et s'étire un peu avec la vitesse, puis se redresse ; rien sous mouvement réduit */
+      { const v = this.vGlisse, k = 1 - Math.pow(.0005, dt), vit = Math.hypot(v.x, v.y);
+        this.tiltG += ((calme() ? 0 : clamp(v.x * .00055, -.26, .26)) - this.tiltG) * k;
+        this.etire += ((calme() ? 0 : clamp(vit * .00007, 0, .09)) - this.etire) * k; }
       /* la respiration, en dormant seulement */
       if (sleeping && !this.tw.sy) { this.sy = 1 + Math.sin(1.8 * t) * .035; this.sx = 1 - Math.sin(1.8 * t) * .035 * .57; if (t - this.lastZ > 1.3) { this.lastZ = t; this.zz(); } }
       /* le clignement */
@@ -1377,18 +1394,21 @@
       /* plus la bouchée est grosse, plus il mâche longtemps après avoir fini (1,2 à 3,6 s) */
       if (this.mange && !this.mangeait) this.mangeT0 = t; else if (!this.mange && this.mangeait) this.chewUntil = Math.max(this.chewUntil || 0, t + 1.2 + 2.4 * this.bouchee);
       this.mangeait = this.mange;
-      this.savoure = vif && (this.mange || this.chewUntil > t) && this.mangeT0 != null && (t - this.mangeT0) % 3 > .5 && (t - this.mangeT0) % 3 < 1.9;
+      /* la bouchée du dépôt (`gobe`, 02/12/2026, comme chez Coucou) : une mâchée courte, la bouche close, sans joues pleines,
+         ni yeux fermés pour savourer */
+      const courte = !this.mange && this.gobeT != null && t - this.gobeT < .8;
+      this.savoure = vif && !courte && (this.mange || this.chewUntil > t) && this.mangeT0 != null && (t - this.mangeT0) % 3 > .5 && (t - this.mangeT0) % 3 < 1.9;
       if (this.mange || this.chewUntil > t) {
         const ph = t * Math.PI * 2 * 2.2, mach = .5 + .5 * Math.sin(ph), cote = Math.sin(t * Math.PI * 2 * .45);
         const plein = .8 + .35 * this.bouchee;
-        jg = Math.min(1, (.55 + .45 * cote) * (.75 + .25 * mach) * plein); jd = Math.min(1, (.55 - .45 * cote) * (.75 + .25 * mach) * plein); bxT = (jd - jg) * 10;
+        if (!courte) { jg = Math.min(1, (.55 + .45 * cote) * (.75 + .25 * mach) * plein); jd = Math.min(1, (.55 - .45 * cote) * (.75 + .25 * mach) * plein); bxT = (jd - jg) * 10; }
         cb.o = .03 * mach; cb.c = (jd - jg) * .9 + .15 * mach; cb.l = .62 + .1 * mach; cb.e = 1.35; cb.d = 0; cs.y -= 1 + mach * 2; paup = .92;
       }
       if (this.slot > .01) cb.o = Math.max(cb.o, Math.min(1, this.slot * 1.8));
       /* la fin du repas : il se lèche les babines (la bouche entrouverte, la
          langue qui passe d'un coin à l'autre), puis il est content, les yeux ouverts */
       const machant = this.mange || this.chewUntil > t;
-      if (this.machait && !machant && vif) { this.lecheT0 = t; this.happyUntil = Math.max(this.happyUntil || 0, t + 1.9); }
+      if (this.machait && !machant && vif && !(this.gobeT > t - 2)) { this.lecheT0 = t; this.happyUntil = Math.max(this.happyUntil || 0, t + 1.9); }
       this.machait = machant;
       if (this.lecheT0 != null && t - this.lecheT0 < .9) { const q = (t - this.lecheT0) / .9; cb.o = .12; cb.c = .9; cb.l = 1.3; cb.d = 0; cb.lt = Math.sin(q * Math.PI); }
       if (this.refusUntil > t) { cb.o = 0; cb.c = -.35; cb.l = .7; cb.e = 1.3; cb.d = 0; }
@@ -1775,7 +1795,7 @@
       /* le corps flotte (flotte), respire (respire), et se penche vers ce qu'il
          regarde : il tourne un peu avec le regard (yaw) et se déporte du même
          côté ; il s'étire quand il regarde en haut, se tasse quand il regarde en bas */
-      ctx.save(); ctx.translate(cx + (this.ox + (this.physX || 0) + this.yaw * .05 + this.penche.x * .07) * R, cy + (this.oy + (this.physY || 0) + this.flotte + this.mache + this.penche.y * .05) * R); ctx.rotate(this.tilt + (this.tiltW || 0) + this.yaw * .05); ctx.scale(this.sx * (1 - this.respire * .6 - this.pitch * .02), this.sy * (1 + this.respire + this.pitch * .035));
+      ctx.save(); ctx.translate(cx + (this.ox + (this.physX || 0) + this.yaw * .05 + this.penche.x * .07) * R, cy + (this.oy + (this.physY || 0) + this.flotte + this.mache + this.penche.y * .05) * R); ctx.rotate(this.tilt + (this.tiltW || 0) + (this.tiltG || 0) + this.yaw * .05); ctx.scale(this.sx * (1 + (this.etire || 0)) * (1 - this.respire * .6 - this.pitch * .02), this.sy * (1 - (this.etire || 0) * .7) * (1 + this.respire + this.pitch * .035));
       this.corps(ctx, R, t);
       /* le badge d'état : trois points quand il réfléchit, « ! », « ? » */
       if (this.badge) {
@@ -1826,7 +1846,7 @@
   /* ---- island/island.ts : l'île, son personnage, ses vues ---- */
   const bot = R.bot;
   const island = {
-    w: new Tracked(184), h: new Tracked(0), r: new Tracked(14), bx: new Tracked(46), by: new Tracked(16), bs: new Tracked(10), dy: new Tracked(0),
+    w: new Tracked(184), h: new Tracked(0), r: new Tracked(14), bx: new Tracked(46), by: new Tracked(16), bs: new Tracked(10), dy: new Tracked(0), zoom: new Tracked(0),
     mode: 'hidden', view: 'overview', prevView: 'overview', progress: 0, mouse: { x: -1e4, y: -1e4 }, inside: false, engine: new Blue(bot), greeting: null, file: null, fileOver: false, slaps: [],
     rect() { const r = ile.getBoundingClientRect(); return { x: r.left, y: r.top, w: r.width, h: r.height }; },
     applyState() {
@@ -1847,7 +1867,17 @@
       /* un grand changement de taille (l'accueil devient la discussion) : le nouveau contenu attend que la forme soit presque
          arrivée, puis se pose net, en sortant d'un léger flou (29/11/2026, d'après la Dynamic Island) */
       if (this.mode === 'expanded' && Math.abs(s.w - this.w.target) + Math.abs(s.h - this.h.target) > 60 && !calme()) { ile.classList.add('blue-saut'); clearTimeout(this.sautT); this.sautT = setTimeout(() => ile.classList.remove('blue-saut'), 760); }
-      if (grow) { this.w.springTo(s.w); this.h.springTo(s.h); } else { this.w.curveTowards(s.w); this.h.curveTowards(s.h); }
+      if (FLOT && !calme() && this.mode === 'expanded' && (this.zoom.target < 1 || this.w.value < 1)) {
+        /* posé ailleurs, il s'ouvre : le panneau prend sa taille d'un coup, et le zoom le fait paraître (frame) */
+        this.w.set(s.w); this.h.set(s.h); if (this.zoom.target < 1) { if (this.zoom.value > .98) this.zoom.value = 0; this.zoom.springTo(1, .38, .86); }
+        ile.classList.remove('blue-saut');
+      } else if (FLOT && !calme() && this.mode !== 'expanded' && s.w === 0 && this.w.value > 1) {
+        /* il se referme : la taille reste le temps que le zoom le replie */
+        this.zoom.springTo(0, .26, 1);
+      } else {
+        if (FLOT) { const zt = this.mode === 'expanded' ? 1 : 0; if (this.zoom.target !== zt) this.zoom.set(zt); }
+        if (grow) { this.w.springTo(s.w); this.h.springTo(s.h); } else { this.w.curveTowards(s.w); this.h.curveTowards(s.h); }
+      }
       /* détachée du bord (au choix) : repliée ou au repos, la bande est à 6 px du haut, arrondie tout autour ; ouverte, l'île
          reste collée, comme avant. La petite île fermée a ses coins de 10 px (12 détachée) */
       const loin = detachee() && this.mode !== 'expanded' && s.h > 0, repos = this.mode === 'hidden' && !!auRepos();
@@ -1930,6 +1960,8 @@
       /* une cible à fixer (I11 : ses petites saccades) : ce que l'attention lui donne, ou la personne ; pas ses coups d'œil */
       e.vise = !!p || this.face > t;
       if (!p && this.face > t) { e.lookX = 0; e.lookY = 0; return; }
+      /* porté : il regarde où on l'emmène */
+      if (this.glisse && Math.hypot(e.vGlisse.x, e.vGlisse.y) > 60) { e.vise = true; e.lookX = clamp(e.vGlisse.x / 700, -1, 1); e.lookY = clamp(-e.vGlisse.y / 900, -1, 1); return; }
       if (p) { e.lookX = this.lookX(p); e.lookY = this.lookY(p); return; }
       const s = this.saccade;
       if (t >= s.t) { const versCurseur = this.mouse.x > -1000 && Math.random() < .3; s.x = versCurseur ? this.lookX(this.mouse) * .6 : (Math.random() - .5) * .5; s.y = versCurseur ? this.lookY(this.mouse) * .6 : (Math.random() - .35) * .3; s.t = t + 1500 + Math.random() * 2500; }
@@ -1980,27 +2012,55 @@
       if (this.fileOver && this.mouse.x > -1000) { const m = this.bouche(), dx = this.mouse.x - m.x, dy = this.mouse.y - m.y; e.faim = clamp(1.15 - Math.hypot(dx, dy) / 420, .25, 1); e.vers.x = clamp(dx / 300, -1, 1); e.vers.y = clamp(dy / 300, -1, 1); }
       else if (!this.fileOver) { e.vers.x = 0; e.vers.y = 0; }
     },
+    /* Le fichier traîné sur la carte (02/12/2026, comme Mochi) : il le suit le long de la carte, sur un ressort ; tout près
+       et lent, il le « tient » (un petit saut, il suit plus vite) ; il penche avec sa vitesse ; sous lui, le texte s'efface */
+    suivreFichier(dt) {
+      const e = this.engine;
+      if (this.view === 'upload' && this.file) return;
+      if (!(this.view === 'upload' && this.fileOver && this.mode === 'expanded' && this.mouse.x > -1000)) { if (this.tient != null) { this.tient = null; e.vGlisse = { x: 0, y: 0 }; ile.classList.remove('blue-sous-lui'); } return; }
+      const r = ile.getBoundingClientRect(), m = this.mouse, s = this.souris || (this.souris = { x: m.x, y: m.y, v: 0 });
+      s.v = s.v * .7 + Math.hypot(m.x - s.x, m.y - s.y) / Math.max(.001, dt) * .3; s.x = m.x; s.y = m.y;
+      const bx = r.left + this.bx.value, by = r.top + this.by.value, dist = Math.hypot(m.x - bx, m.y + 14 - by);
+      if (!this.tient && dist < 60 && s.v < 180) { this.tient = true; if (!calme() && !e.tw.oy) e.tween('oy', [[-.1, 75, 'out'], [0, 75, 'in']]); }
+      else if (this.tient && dist > 90) this.tient = false;
+      if (this.tient == null) this.tient = false;
+      if (!calme()) {
+        const tx = clamp(m.x - r.left, 60, r.width - 60);
+        this.bx.springTo(tx, this.tient ? .18 : .35, this.tient ? .75 : .7);
+        e.vGlisse = { x: clamp(this.bx.vel * 1.2, -900, 900), y: 0 };
+      }
+      e.faim = Math.max(e.faim, this.tient ? 1 : .55);
+      ile.classList.toggle('blue-sous-lui', this.bx.value > 118);
+    },
     /* la bouche à l'écran (le visage de face, posé au centre de la sphère) */
     bouche() { const b = bot.getBoundingClientRect(), R0 = this.engine.size * .3, k = R0 * 2.28 / 610; return { x: b.left + b.width / 2, y: b.top + b.height / 2 + L.BOT_OVERHANG / 2 + (FACE.cible.y + 87 - ANCRE.y) * k }; },
+    /* Le dépôt, comme chez Coucou (02/12/2026, le propriétaire : « on va aussi remplacer l'animation de Blue qui mange le
+       fichier par un comportement plus proche de Coucou ») : lâché, le fichier est aspiré dans sa bouche en 0,3 s ; il
+       s'écrase un peu, claque la bouche, mâche une fois (0,28 s), les yeux contents ; puis il rapetisse en petite boule au
+       début de la barre et roule dessus pendant que le fichier se garde ; une coche, un petit saut, et il regrandit sur la
+       carte « prêt ». Avant, une page volait en arc, des miettes sautaient, il mâchait 1,2 à 3,6 s, avalait et se léchait. */
     swallow(f, x, y) {
-      /* la bouchée : un gros fichier fait des joues plus pleines et une mastication plus longue (1 Ko : 0,1 ; 1 Mo : 1) */
-      const e = this.engine; e.bouchee = clamp(Math.log10((f && f.size || 0) / 1024 + 1) / 3, 0, 1);
-      /* le fichier, une petite page, vole de là où on l'a lâché jusque dans sa
-         bouche restée grande ouverte ; à son arrivée la bouche claque (miettes),
-         puis il avale (D1) */
-      const vole = x != null && !calme() && typeof document.body.animate === 'function';
-      if (vole) {
-        /* le creux de sa bouche ouverte : un peu sous `bouche()` (la lèvre), et du côté où sa tête est tournée (mesuré : la
-           page finissait sur sa lèvre du haut, ou à côté quand il regardait le fichier venir de biais) */
-        const m0 = this.bouche(), R0 = e.size * .3, m = { x: m0.x + e.yaw * R0 * .85, y: m0.y + R0 * .25 };
+      const e = this.engine; e.bouchee = 0; e.vGlisse = { x: 0, y: 0 };
+      const vif = x != null && !calme() && typeof document.body.animate === 'function';
+      this.fileOver = false; this.file = f; R.upName.textContent = f.name; R.chName.textContent = f.name; e.faim = 1; ile.classList.remove('blue-sous-lui');
+      if (vif) {
+        const m0 = this.bouche(), R0 = e.size * .3, m = { x: m0.x + e.yaw * R0 * .85, y: m0.y + R0 * .2 };
         const d = document.createElement('div'); d.className = 'blue-miette'; d.setAttribute('aria-hidden', 'true'); d.setAttribute('data-blue', ''); d.style.left = (x - 9) + 'px'; d.style.top = (y - 11) + 'px'; document.body.appendChild(d);
-        d.animate([{ transform: 'translate(0,0) scale(1) rotate(0)', opacity: 1 }, { transform: 'translate(' + (m.x - x) * .5 + 'px,' + ((m.y - y) * .5 - Math.min(18, Math.hypot(m.x - x, m.y - y) * .15)) + 'px) scale(.8) rotate(-12deg)', opacity: 1, offset: .55 }, { transform: 'translate(' + (m.x - x) + 'px,' + (m.y - y) + 'px) scale(.15) rotate(-20deg)', opacity: .2 }], { duration: 480, easing: 'cubic-bezier(.5,0,.6,1)' }).onfinish = () => d.remove();
+        /* aspiré : il accélère vers la bouche (ease-in), rétrécit et s'efface en entrant */
+        const a = d.animate([{ transform: 'translate(0,0) scale(1)', opacity: 1, offset: 0 }, { transform: 'translate(0,0) scale(1.04)', opacity: 1, offset: .2 }, { transform: 'translate(' + (m.x - x) + 'px,' + (m.y - y) + 'px) scale(.16)', opacity: .35, offset: 1 }], { duration: 380, easing: 'cubic-bezier(.55,0,.9,.4)', fill: 'forwards' });
+        a.onfinish = () => d.remove(); setTimeout(() => d.remove(), 800);
+        delete e.tw.morph; e.morph = Math.max(e.morph, .9);
+        e.tween('sy', [[.92, 80, 'out'], [1.06, 300, 'inOut'], [.82, 70, 'out'], [1.1, 130, 'out'], [1, 70, 'inOut'], [.95, 70, 'inOut'], [1, 70, 'inOut'], [.95, 70, 'inOut'], [1, 70, 'inOut']]);
+        e.tween('sx', [[1.06, 80, 'out'], [.97, 300, 'inOut'], [1.14, 70, 'out'], [.95, 130, 'out'], [1, 70, 'inOut'], [1.03, 70, 'inOut'], [1, 70, 'inOut'], [1.03, 70, 'inOut'], [1, 70, 'inOut']]);
       }
-      this.fileOver = false; this.file = f; R.upName.textContent = f.name; R.chName.textContent = f.name; e.faim = 1;
-      if (vole) { delete e.tw.morph; e.morph = Math.max(e.morph, .8); }
-      setTimeout(() => { if (this.file === f) e.emote('croc'); }, vole ? 460 : 0);
-      setTimeout(() => { if (this.file === f) e.emote('gulp'); }, vole ? 720 : 200);
-      setTimeout(() => { if (this.file !== f) return; this.engine.setMorph(0); this.engine.emote('happy'); this.progress = 0; this.view = 'uploading'; this.updateTargets(); this.render(); this.garder(f); }, 900);
+      setTimeout(() => { if (this.file === f) e.emote('gobe'); }, vif ? 380 : 0);
+      /* il rapetisse vers le début de la barre (0,35 s), puis la barre avance */
+      setTimeout(() => {
+        if (this.file !== f) return; e.setMorph(0); this.progress = 0; this.view = 'uploading'; this.render();
+        const p = botPlace(this.mode, 'uploading', 0);
+        if (calme()) { this.bx.set(p.cx); this.by.set(p.cy); this.bs.set(p.d / .6); } else { this.bx.curveTowards(p.cx, 350); this.by.curveTowards(p.cy, 350); this.bs.curveTowards(p.d / .6, 350); }
+        setTimeout(() => this.garder(f), calme() ? 0 : 370);
+      }, vif ? 930 : 200);
     },
     /* un fichier refusé : la page vole vers lui, rebondit sur sa bouche fermée
        et retombe, et il secoue la tête (D1) */
@@ -2013,20 +2073,39 @@
     },
     /* il le garde sur le poste pendant que la barre avance ; l'import le lit */
     garder(f) {
-      const t0 = performance.now(), dur = calme() ? 200 : 1100; let fini = false, ok = true;
+      const t0 = performance.now(), dur = calme() ? 200 : 1600; let fini = false, ok = true;
       /* recevoir(f) peut rendre une phrase qui décrit le fichier, calculée chez
          l'hôte : elle remplace le sous-titre de la carte « prêt » (C3) ; elle
          reste sur le poste, comme tout ce qu'un outil lit */
       Promise.resolve(D && D.recevoir ? D.recevoir(f) : null).then(v => { fini = true; if (this.file === f) R.chSous.textContent = typeof v === 'string' && v.trim() ? v.trim().slice(0, 240) : ((D && D.sous) || ''); }, () => { fini = true; ok = false; });
       /* un fichier écarté pendant qu'il le garde (discardDrop, un autre dépôt) : la suite ne le ramène pas */
       const garde = () => this.file === f && this.view === 'uploading';
+      const carte = R.upFill.closest('.blue-up'); carte.classList.remove('fait');
+      /* la courbe de la barre de Coucou : vite jusqu'à 60 %, un milieu sans hâte, un dernier élan */
+      const courbe = u => u < .4 ? .6 * (1 - Math.pow(1 - u / .4, 3)) : u < .85 ? .6 + .32 * (((v) => v < .5 ? 4 * v * v * v : 1 - Math.pow(-2 * v + 2, 3) / 2)((u - .4) / .45)) : .92 + .08 * Math.pow((u - .85) / .15, 3);
+      let avant = 0, tAvant = t0;
       const tick = () => {
-        if (!garde()) return;
-        const p = Math.min(clamp((performance.now() - t0) / dur, 0, 1), fini ? 1 : .92); this.progress = p;
+        if (!garde()) { this.engine.vGlisse = { x: 0, y: 0 }; return; }
+        const now = performance.now(), p = Math.min(courbe(clamp((now - t0) / dur, 0, 1)), fini ? 1 : .92); this.progress = p;
         R.upFill.style.width = (p * 100) + '%'; R.upGlow.style.left = 'max(0px, calc(' + (p * 100) + '% - 14px))'; R.upGlow.style.opacity = p > .01 && p < .999 ? '1' : '0'; R.upPct.textContent = p >= .999 ? '' : Math.round(p * 100) + ' %';
-        if (p >= .999) R.upName.textContent = '✓ ' + f.name; this.updateTargets();
+        carte.style.setProperty('--p', p.toFixed(3));
+        /* il roule sur la barre, penché et étiré par sa vitesse */
+        const b = botPlace(this.mode, 'uploading', p), v = (p - avant) * (piste().x1 - piste().x0) / Math.max(.001, (now - tAvant) / 1000); avant = p; tAvant = now;
+        this.bx.set(b.cx); this.by.set(b.cy); this.engine.vGlisse = { x: calme() ? 0 : clamp(v, -900, 900), y: 0 };
+        if (p >= .999) {
+          R.upName.textContent = '✓ ' + f.name; carte.classList.add('fait'); this.engine.vGlisse = { x: 0, y: 0 };
+          if (!calme()) { this.engine.tween('oy', [[-.18, 100, 'out'], [0, 160, 'in']]); this.engine.joieUntil = this.engine.now() + .7; }
+        }
         if (p < 1) requestAnimationFrame(tick);
-        else setTimeout(() => { if (!garde()) return; if (ok) { this.view = 'choose'; this.updateTargets(); this.render(); } else { this.file = null; note(T.depotEchec); } }, 600);
+        else setTimeout(() => {
+          if (!garde()) return;
+          if (ok) {
+            /* il regrandit sur la carte « prêt », avec un léger dépassement (le ressort d'eBack) */
+            this.view = 'choose'; this.updateTargets(); const c = botPlace(this.mode, 'choose');
+            if (!calme()) { this.bx.springTo(c.cx, .45, .75); this.by.springTo(c.cy, .45, .75); this.bs.springTo(c.d / .6, .45, .55); }
+            this.render();
+          } else { this.file = null; note(T.depotEchec); }
+        }, calme() ? 0 : 250);
       };
       tick();
     },
@@ -2074,19 +2153,29 @@
     frame(now) {
       if (DETRUIT) return;
       const dt = Math.min(.05, (now - this.last) / 1000); this.last = now;
-      [this.w, this.h, this.r, this.bx, this.by, this.bs, this.dy].forEach(s => s.step(dt));
+      [this.w, this.h, this.r, this.bx, this.by, this.bs, this.dy, this.zoom].forEach(s => s.step(dt));
       /* les coins du haut s'arrondissent à mesure que la bande se détache du bord */
       const ecart = FLOT ? 0 : Math.max(0, this.dy.value), rh = Math.round(this.r.value * Math.min(1, ecart / BANDE_ECART) * 100) / 100;
       ile.style.width = this.w.value + 'px'; ile.style.height = Math.max(0, this.h.value) + 'px'; ile.style.borderRadius = FLOT ? this.r.value + 'px' : rh + 'px ' + rh + 'px ' + this.r.value + 'px ' + this.r.value + 'px';
       if (FLOT) placerFlot(this); else if (ecart > .01 || ile.style.top) ile.style.top = ecart > .01 ? Math.round(ecart * 100) / 100 + 'px' : '';
+      /* posé ailleurs, le panneau s'ouvre comme une fenêtre de macOS : à sa taille d'arrivée, il grandit depuis le côté de
+         Blue (de 92 à 100 %) en apparaissant, sur un ressort ; refermé, il se replie de même, puis n'a plus de taille. Le
+         transform et l'opacité ne recalculent pas la mise en page : rien ne saccade (02/12/2026, le propriétaire : « quand il
+         est en bas et qu'on clique pour ouvrir le chat il bug un peu ») */
+      if (FLOT) {
+        const z = clamp(this.zoom.value, 0, 1.05), cs = R.clip.style, o = (FLOT_COTE.d ? 'left' : 'right') + ' ' + (FLOT_COTE.b ? 'top' : 'bottom');
+        if (cs.transformOrigin !== o) cs.transformOrigin = o;
+        cs.transform = z >= .999 && z <= 1.001 ? '' : 'scale(' + (.92 + .08 * z).toFixed(4) + ')'; cs.opacity = z >= .999 ? '' : String(Math.max(0, Math.min(1, z)).toFixed(3));
+        if (this.mode !== 'expanded' && this.zoom.target === 0 && this.zoom.settled() && (this.w.target || this.h.target)) { this.w.set(0); this.h.set(0); }
+      } else if (R.clip.style.transform || R.clip.style.opacity) { R.clip.style.transform = R.clip.style.opacity = R.clip.style.transformOrigin = ''; }
       const e = this.engine; this.regarder();
-      e.mange = this.view === 'uploading' && this.progress < .999;
-      this.affame(); e.update(dt);
+      e.mange = false;
+      this.affame(); this.suivreFichier(dt); e.update(dt);
       const size = Math.max(1, Math.round(this.bs.value)), hCss = size + L.BOT_OVERHANG, wCss = size + L.BOT_SIDE * 2;
-      bot.style.width = wCss + 'px'; bot.style.height = hCss + 'px'; bot.style.left = (this.bx.value - wCss / 2) + 'px'; bot.style.top = (this.by.value - L.BOT_OVERHANG / 2 - hCss / 2) + 'px'; bot.style.opacity = this.mode === 'hidden' && (!FLOT || DISCRET) && auRepos() !== 'lui' ? '0' : '1'; e.size = size;
+      bot.style.width = wCss + 'px'; bot.style.height = hCss + 'px'; bot.style.left = (this.bx.value - wCss / 2) + 'px'; bot.style.top = (this.by.value - L.BOT_OVERHANG / 2 - hCss / 2) + 'px'; bot.style.opacity = this.mode === 'hidden' && (!FLOT || DISCRET) && auRepos() !== 'lui' && !(this.volJusqua > now) ? '0' : '1'; e.size = size;
       /* caché et immobile, il ne se dessine pas */
       /* (au repos, « lui seul » : il se voit, tout petit, donc il se dessine ; l'heure ou le texte de l'hôte n'ont pas besoin de la boucle) */
-      const immobile = this.mode === 'hidden' && (!FLOT || DISCRET) && auRepos() !== 'lui' && [this.w, this.h, this.r, this.bx, this.by, this.bs, this.dy].every(s => s.settled());
+      const immobile = this.mode === 'hidden' && (!FLOT || DISCRET) && auRepos() !== 'lui' && !(this.volJusqua > now) && [this.w, this.h, this.r, this.bx, this.by, this.bs, this.dy, this.zoom].every(s => s.settled());
       if (!immobile) { e.draw(); this.drawFx(); }
       this.updateCountdown();
       /* caché, ressorts posés : la boucle s'endort, rien ne tourne plus à chaque
@@ -2475,7 +2564,7 @@
     const bx = FLOT_COTE.d ? -a : w + a, by = FLOT_COTE.b ? BULLE_R : h - BULLE_R;
     if (i.enBulle) {
       /* un grand écart (il revient de Personnaliser) se fait en vol ; sinon il suit sa petite île exactement */
-      if (Math.abs(i.bx.value - bx) > 30 || Math.abs(i.by.value - by) > 30) { if (i.bx.target !== bx || i.by.target !== by) { i.bx.springTo(bx, .35); i.by.springTo(by, .35); } }
+      if (Math.abs(i.bx.value - bx) > 30 || Math.abs(i.by.value - by) > 30) { if (i.bx.target !== bx || i.by.target !== by) { i.bx.springTo(bx, .42, .86); i.by.springTo(by, .42, .86); } }
       else { i.bx.value = i.bx.target = bx; i.by.value = i.by.target = by; i.bx.vel = i.by.vel = 0; }
     }
     /* la petite île ronde : cachée s'il se fait discret (replié), ou pendant que Personnaliser le prend */
@@ -2491,6 +2580,10 @@
   /* le poser (pos : son centre dans la page ; relatif : la page était encore l'île du haut, l'hôte dit de combien elle a
      bougé en s'agrandissant), ou le remettre en haut (false) */
   let FLOT_ATTENTE = false;
+  /* où Blue est dessiné, dans la page : d'où il part quand il change de place (02/12/2026, le propriétaire : « les animations
+     remettre Blue en haut et inverse ne sont pas fluides ») */
+  const ouEstBlue = () => { const r = ile.getBoundingClientRect(); return { x: r.left + island.bx.value, y: r.top + island.by.value }; };
+  const partirDe = p => { if (calme() || !p) return; const r = ile.getBoundingClientRect(); island.bx.value = p.x - r.left; island.by.value = p.y - r.top; island.bx.vel = island.by.vel = 0; island.volJusqua = performance.now() + 700; Tracked.bouge(); };
   async function flotter(pos, relatif) {
     if (!FLOTTANT || DETRUIT || FLOT_ATTENTE) return !!FLOT;
     if (pos) {
@@ -2501,22 +2594,25 @@
         await attendreTaille(d.largeur, d.hauteur); FLOT_ATTENTE = false;
       }
       const x = typeof pos.x === 'number' ? pos.x + (relatif ? d.dx : 0) : innerWidth - BULLE_R - 40, y = typeof pos.y === 'number' ? pos.y + (relatif ? d.dy : 0) : innerHeight - BULLE_R - 56;
-      const ouvert = island.mode === 'expanded';
+      const ouvert = island.mode === 'expanded', de = ouEstBlue();
       FLOT = borner(x, y); ile.classList.add('flottant'); ile.style.transform = 'none'; garderFlot();
       if (R.pose) R.pose.hidden = false;
-      /* replié, Blue se pose net dans sa petite île ; ouvert, il y vole */
-      if (!ouvert) { island.bx.set(FLOT_COTE.d ? -(BULLE_R + BULLE_ECART) : BULLE_R + BULLE_ECART); island.by.set(FLOT_COTE.b ? BULLE_R : -BULLE_R); }
       if (ouvert && island.view === 'overview') island.view = 'prompt';
       island.updateTargets(); island.render(); placerFlot(island);
+      /* il vole de là où il était jusqu'à sa petite île (un ressort, comme sous macOS) ; tiré vers le bas, il est déjà sous le curseur */
+      if (!relatif) { partirDe(de); placerFlot(island); }
       emettre('bulle', { mode: 'bulle' });
       return true;
     }
     if (!FLOT) return false;
+    const de = ouEstBlue();
     FLOT = null; garderFlot(); ile.classList.remove('flottant'); ['left', 'right', 'top', 'bottom', 'transform'].forEach(k => { ile.style[k] = ''; });
     if (R.pose) R.pose.hidden = true;
     if (R.rond) R.rond.classList.add('loin');
     if (FLOTTANT.changer) { FLOT_ATTENTE = true; try { await FLOTTANT.changer('haut'); } catch (e) { } FLOT_ATTENTE = false; }
     island.updateTargets(); island.render();
+    /* il remonte en volant jusqu'à sa place en haut, puis s'y efface s'il est caché */
+    partirDe(de); island.bx.springTo(island.bx.target, .42, .86); island.by.springTo(island.by.target, .42, .86);
     emettre('bulle', { mode: 'haut' });
     return false;
   }
@@ -2528,28 +2624,33 @@
      pointillés dit où il se rangera (contre ce bord, à AIMANT_BORD ; dans le coin près de deux bords) ; lâché, il y glisse.
      Ailleurs il reste où on le lâche, et la cible du haut (le remettre dans l'île) passe devant */
   const AIMANT = 96, AIMANT_BORD = BULLE_R + 16;
-  const aimant = document.createElement('div'); aimant.className = 'blue-aimant'; aimant.setAttribute('aria-hidden', 'true');
-  if (FLOTTANT) document.body.appendChild(aimant);
+  /* (02/12/2026, le propriétaire : « retire le conteneur circulaire qui vient quand on déplace Blue ») le contour en pointillés
+     n'est plus montré : lâché près d'un bord, il glisse toujours à sa place, et c'est lui qui le montre */
+  const aimant = document.createElement('div');
   const aimante = (x, y) => {
     const b = borner(x, y), ax = b.x < AIMANT ? AIMANT_BORD : b.x > innerWidth - AIMANT ? innerWidth - AIMANT_BORD : null, ay = b.y < AIMANT ? AIMANT_BORD : b.y > innerHeight - AIMANT ? innerHeight - AIMANT_BORD : null;
     return ax == null && ay == null ? null : borner(ax == null ? b.x : ax, ay == null ? b.y : ay);
   };
-  const montrerAimant = a => { aimant.classList.toggle('on', !!a); if (a) { aimant.style.left = (a.x - BULLE_R) + 'px'; aimant.style.top = (a.y - BULLE_R) + 'px'; } };
-  /* il glisse jusqu'à sa place (220 ms ; d'un coup sous mouvement réduit), puis elle est gardée */
+  const montrerAimant = () => {};
+  /* il glisse jusqu'à sa place sur un ressort (comme sous macOS : réponse 0,38 s, amortissement 0,8 ; d'un coup sous
+     mouvement réduit), en gardant l'élan qu'on lui a donné, puis elle est gardée */
   let rangeT = 0;
-  function ranger(a) {
+  function ranger(a, v) {
     cancelAnimationFrame(rangeT); if (!FLOT) return;
-    const de = { x: FLOT.x, y: FLOT.y }, t0 = performance.now();
-    const poser = k => { FLOT = { x: Math.round(de.x + (a.x - de.x) * k), y: Math.round(de.y + (a.y - de.y) * k) }; if (island.mode === 'expanded') FLOT_COTE = coteFlot(islandSize('expanded', island.view)); placerFlot(island); Tracked.bouge(); };
-    if (calme()) { poser(1); garderFlot(); return; }
-    const pas = () => { if (!FLOT || GL || DETRUIT) return; const k = Math.min(1, (performance.now() - t0) / 220); poser(1 - Math.pow(1 - k, 3)); if (k < 1) rangeT = requestAnimationFrame(pas); else garderFlot(); };
+    const poser = (x, y) => { FLOT = { x: Math.round(x), y: Math.round(y) }; if (island.mode === 'expanded') FLOT_COTE = coteFlot(islandSize('expanded', island.view)); placerFlot(island); Tracked.bouge(); };
+    if (calme()) { poser(a.x, a.y); garderFlot(); return; }
+    const fx = new Tracked(FLOT.x), fy = new Tracked(FLOT.y); fx.vel = v ? v.x : 0; fy.vel = v ? v.y : 0; fx.springTo(a.x, .38, .8); fy.springTo(a.y, .38, .8);
+    let t = performance.now();
+    const pas = now => { if (!FLOT || GL || DETRUIT) return; const dt = Math.min(.05, (now - t) / 1000); t = now; fx.step(dt); fy.step(dt); poser(fx.value, fy.value); if (!fx.settled() || !fy.settled()) rangeT = requestAnimationFrame(pas); else garderFlot(); };
     /* sa place d'arrivée est gardée dès le lâcher (une page quittée pendant le trajet le retrouve rangé) */
     try { localStorage.setItem(cle('flottant'), JSON.stringify(a)); } catch (e) { } rangeT = requestAnimationFrame(pas);
   }
+  /* sa vitesse pendant qu'on le porte (lissée), pour le pencher, l'étirer et lui faire regarder où il va */
+  const vitesseGlisse = (g, x, y) => { const t = performance.now(), dt = Math.max(1, t - (g.t || t - 16)) / 1000; const vx = (x - (g.px == null ? x : g.px)) / dt, vy = (y - (g.py == null ? y : g.py)) / dt; g.vx = (g.vx || 0) * .6 + vx * .4; g.vy = (g.vy || 0) * .6 + vy * .4; g.px = x; g.py = y; g.t = t; island.engine.vGlisse = { x: g.vx, y: g.vy }; };
   function debutGlisse(e, dejaParti) {
     GL = { id: e.pointerId, x0: e.clientX, y0: e.clientY, dx: e.clientX - FLOT.x, dy: e.clientY - FLOT.y, parti: !!dejaParti };
     try { R.pose.setPointerCapture(e.pointerId); } catch (x) { }
-    if (dejaParti) { island.glisse = true; ile.classList.add('glisse'); cible.classList.add('on'); }
+    if (dejaParti) { island.glisse = true; ile.classList.add('glisse'); cible.classList.add('on'); prisEnMain(); }
     /* tenu sans bouger, avec une chose qui dure : son aperçu (comme sur la bande du haut) */
     else { const g = GL; g.long = setTimeout(() => { const v = directVisibles(); if (GL === g && !g.parti && v.length && island.mode !== 'expanded') { g.apercu = true; montrerApercu(v[0]); } }, 450); }
   }
@@ -2557,18 +2658,22 @@
     R.pose.addEventListener('pointerdown', e => { if (!FLOT || e.button !== 0) return; e.preventDefault(); FSM.userInteracted(); debutGlisse(e, false); });
     R.pose.addEventListener('pointermove', e => {
       if (!GL || e.pointerId !== GL.id || !FLOT) return;
-      if (!GL.parti) { if (Math.hypot(e.clientX - GL.x0, e.clientY - GL.y0) < 5) return; clearTimeout(GL.long); GL.parti = true; island.glisse = true; ile.classList.add('glisse'); cible.classList.add('on'); }
-      cancelAnimationFrame(rangeT); FLOT = borner(e.clientX - GL.dx, e.clientY - GL.dy); const haut = pres(e.clientX, e.clientY); cible.classList.toggle('pres', haut); montrerAimant(haut ? null : aimante(FLOT.x, FLOT.y));
+      if (!GL.parti) { if (Math.hypot(e.clientX - GL.x0, e.clientY - GL.y0) < 5) return; clearTimeout(GL.long); GL.parti = true; island.glisse = true; ile.classList.add('glisse'); cible.classList.add('on'); prisEnMain(); }
+      cancelAnimationFrame(rangeT); FLOT = borner(e.clientX - GL.dx, e.clientY - GL.dy); vitesseGlisse(GL, FLOT.x, FLOT.y); const haut = pres(e.clientX, e.clientY); cible.classList.toggle('pres', haut); montrerAimant(haut ? null : aimante(FLOT.x, FLOT.y));
       if (island.mode === 'expanded') FLOT_COTE = coteFlot(islandSize('expanded', island.view));
       placerFlot(island); Tracked.bouge();
     });
     const finGlisse = e => {
       if (!GL || (e && e.pointerId !== GL.id)) return;
       const g = GL; GL = null; clearTimeout(g.long); island.glisse = false; ile.classList.remove('glisse'); cible.classList.remove('on', 'pres'); montrerAimant(null);
+      island.engine.vGlisse = { x: 0, y: 0 };
       if (!g.parti) { if (e && e.type === 'pointerup' && !g.apercu) basculerBulle(); return; }
+      if (!calme()) island.engine.tween('oy', [[0, 160, 'out']]);
       if (e && e.type === 'pointerup' && pres(e.clientX, e.clientY)) { flotter(false); return; }
-      /* lâché près d'un bord : il se range où le contour le disait */
-      const a = FLOT && aimante(FLOT.x, FLOT.y); if (a && (a.x !== FLOT.x || a.y !== FLOT.y)) { ranger(a); return; }
+      /* posé : un petit tassement, comme un objet qu'on repose */
+      if (!calme()) { const en = island.engine; en.tween('sy', [[.9, 70, 'out'], [1.04, 140, 'out'], [1, 160, 'inOut']]); en.tween('sx', [[1.08, 70, 'out'], [.98, 140, 'out'], [1, 160, 'inOut']]); }
+      /* lâché près d'un bord : il s'y range, avec l'élan qu'on lui a donné */
+      const a = FLOT && aimante(FLOT.x, FLOT.y); if (a && (a.x !== FLOT.x || a.y !== FLOT.y)) { ranger(a, { x: clamp(g.vx || 0, -2500, 2500), y: clamp(g.vy || 0, -2500, 2500) }); return; }
       garderFlot();
     };
     R.pose.addEventListener('pointerup', finGlisse); R.pose.addEventListener('pointercancel', finGlisse); R.pose.addEventListener('lostpointercapture', finGlisse);
@@ -2580,6 +2685,8 @@
       FLOT = borner(FLOT.x + d[0], FLOT.y + d[1]); if (island.mode === 'expanded') FLOT_COTE = coteFlot(islandSize('expanded', island.view)); placerFlot(island); Tracked.bouge(); garderFlot();
     });
   }
+  /* pris en main : il se soulève un peu, surpris et content */
+  function prisEnMain() { if (calme()) return; const e = island.engine; e.tween('oy', [[-.08, 120, 'out'], [-.04, 220, 'inOut']]); e.happyUntil = e.now() + .6; }
   function basculerBulle() {
     if (island.mode === 'expanded') { island.collapse(); return; }
     island.expand('prompt'); setTimeout(() => { if (island.mode === 'expanded' && island.view === 'prompt' && !R.input.disabled) R.input.focus(); }, 300);
@@ -3292,8 +3399,8 @@
   function majNeuf() {
     const vide = !JOURNAL.length && !R.log.children.length;
     R.neuf.hidden = vide;
-    const h = new Date().getHours();
-    R.chips.innerHTML = vide ? '<div class="blue-salut"><i class="blue-salut-place" aria-hidden="true"></i><b>' + E(h >= 18 || h < 5 ? T.bonsoir : T.bonjour) + '</b></div>' : '';
+    /* (02/12/2026) plus de « Bonjour » en grand : le champ seul, Blue à sa gauche, comme chez Mochi */
+    R.chips.innerHTML = '';
     /* plus de promesse sous le champ (le propriétaire, 29/11/2026 : « pas besoin de ce texte ce que je lis reste sur cet
        ordinateur ») : le salut et le champ, rien d'autre */
     R.sous.innerHTML = '';
@@ -3702,7 +3809,7 @@
     const h = (FIL_VIDE ? TETE_VIDE : 60) + parseFloat(st.paddingTop) + R.chips.offsetHeight + fil + parseFloat(getComputedStyle(R.form).marginTop) + R.form.offsetHeight + R.sous.offsetHeight + (parseFloat(st.bottom) || 0);
     /* une carte qui attend « Confirmer » se voit entière : la discussion peut alors monter jusqu'à CARTE_H de plus
        (01/12/2026 : à 340 au plus, son en-tête passait sous la question collée) */
-    return Math.round(Math.max(FIL_VIDE ? 150 : 220, Math.min(L.EXPANDED_H + (carteEnAttente() || R.log.querySelector('.blue-carte-m[data-etat="cours"]') ? CARTE_H : 0), h + (MENU_MODELE ? PLACE_MODELE : 0))));
+    return Math.round(Math.max(FIL_VIDE ? 132 : 220, Math.min(L.EXPANDED_H + (carteEnAttente() || R.log.querySelector('.blue-carte-m[data-etat="cours"]') ? CARTE_H : 0), h + (MENU_MODELE ? PLACE_MODELE : 0))));
   }
   let hautT = 0;
   function majHautChat() {
@@ -4355,7 +4462,7 @@
   /* l'IA est-elle là ? Demandé une fois (`dispo`), puis gardé */
   async function iaPrete() {
     if (iaOk === null) {
-      if (!iaSonde) iaSonde = (async () => { let ok; try { ok = !!(C.ia && (C.ia.dispo ? await borne(C.ia.dispo(), C.delaiOutil) : C.ia.appeler)); } catch (err) { ok = false; } iaOk = ok; iaSonde = null; R.modelTxt.textContent = iaOk ? T.modele + (C.ia.nom ? ' · ' + C.ia.nom : '') : T.modele; R.model.dataset.ia = iaOk ? '1' : '0'; majModele(); })();
+      if (!iaSonde) iaSonde = (async () => { let ok; try { ok = !!(C.ia && (C.ia.dispo ? await borne(C.ia.dispo(), C.delaiOutil) : C.ia.appeler)); } catch (err) { ok = false; } iaOk = ok; iaSonde = null; { const t = iaOk ? [T.modele, C.ia.nom].filter(Boolean).join(' · ') : T.modele; R.modelTxt.textContent = t; R.model.classList.toggle('vide', !t); } R.model.dataset.ia = iaOk ? '1' : '0'; majModele(); })();
       await iaSonde;
     }
     return iaOk;
@@ -5985,6 +6092,37 @@
     return '<!doctype html><html lang="fr"><head><meta charset="utf-8"><meta http-equiv="Content-Security-Policy" content="' + VUE_CSP + '"><style>' + VUE_BASE + '</style>'
       + p.styles.map(x => '<style>' + garde(x) + '</style>').join('') + '</head><body>' + p.corps + '</body></html>';
   }
+  /* ---- les infobulles (02/12/2026, le propriétaire : « il faut aussi beautify infobulle ») ----
+     À la place de la bulle grise du système, une étiquette d'encre, au trait fin : sous le bouton (au-dessus s'il n'y a pas
+     la place), après 450 ms au survol, aussitôt d'un bouton à l'autre, ou au clavier (focus visible). Le `title` d'un bouton
+     devient son étiquette (et son nom accessible s'il n'en avait pas) ; la bulle elle-même est cachée aux lecteurs d'écran. */
+  const infobulle = document.createElement('div'); infobulle.className = 'blue-infobulle'; infobulle.setAttribute('aria-hidden', 'true'); infobulle.setAttribute('data-blue', '');
+  document.body.appendChild(infobulle);
+  let bulleDe = null, bulleT = 0, bulleVue = 0;
+  const etiquetteDe = el => { const t = el.getAttribute('title'); if (t != null) { el.removeAttribute('title'); if (t) { el.dataset.bulle = t; if (!el.hasAttribute('aria-label')) el.setAttribute('aria-label', t); } } return el.dataset.bulle || ''; };
+  function montrerBulle(el) {
+    const t = etiquetteDe(el); if (!t || !el.isConnected || DETRUIT) return;
+    bulleDe = el; infobulle.textContent = t; infobulle.classList.add('on');
+    const r = el.getBoundingClientRect(), b = infobulle.getBoundingClientRect(), m = 8;
+    let x = r.left + r.width / 2 - b.width / 2, y = r.bottom + 6;
+    if (y + b.height > innerHeight - m) y = r.top - 6 - b.height;
+    x = Math.max(m, Math.min(innerWidth - m - b.width, x));
+    infobulle.style.left = Math.round(x) + 'px'; infobulle.style.top = Math.round(Math.max(m, y)) + 'px';
+  }
+  function cacherBulle() { clearTimeout(bulleT); if (bulleDe) bulleVue = performance.now(); bulleDe = null; infobulle.classList.remove('on'); }
+  const porteur = e => { const el = e.target && e.target.closest ? e.target.closest('[title],[data-bulle]') : null; return el && (ile.contains(el) || (typeof volet !== 'undefined' && volet.contains(el))) ? el : null; };
+  ecoute(document, 'pointerover', e => {
+    if (e.pointerType === 'touch') return; const el = porteur(e); if (!el || el === bulleDe) return;
+    etiquetteDe(el); clearTimeout(bulleT);
+    /* d'une étiquette à l'autre, sans attendre */
+    bulleT = setTimeout(() => montrerBulle(el), bulleDe || performance.now() - bulleVue < 400 ? 0 : 450);
+  });
+  ecoute(document, 'pointerout', e => { const el = porteur(e); if (!el || (e.relatedTarget && el.contains(e.relatedTarget))) return; cacherBulle(); });
+  ecoute(document, 'focusin', e => { const el = porteur(e); if (!el) return; let vu = false; try { vu = el.matches(':focus-visible'); } catch (x) { } if (vu) { clearTimeout(bulleT); montrerBulle(el); } });
+  ecoute(document, 'focusout', () => cacherBulle());
+  ecoute(document, 'pointerdown', () => cacherBulle(), true);
+  ecoute(document, 'keydown', e => { if (e.key === 'Escape' && bulleDe) cacherBulle(); }, true);
+  ecoute(window, 'scroll', () => cacherBulle(), true);
   const volet = document.createElement('div');
   volet.className = 'blue-volet'; volet.setAttribute('data-blue', ''); volet.setAttribute('role', 'dialog'); volet.setAttribute('aria-modal', 'false'); volet.hidden = true;
   volet.innerHTML = '<div class="blue-volet-tete"><h2 class="blue-volet-titre"></h2><button type="button" class="blue-volet-b" data-volet="pdf"></button><button type="button" class="blue-volet-b" data-volet="copier"></button><button type="button" class="blue-volet-b blue-volet-x" data-volet="fermer">×</button></div><p class="blue-volet-bandeau" hidden></p><p class="blue-volet-pied"></p>';
@@ -6164,7 +6302,7 @@
       if (DETRUIT) return; DETRUIT = true;
       couper(); FSM.cancel(); island.minuteries.forEach(clearTimeout); clearTimeout(agitT); clearTimeout(vigT); clearTimeout(nouvT);
       NETTOYER.splice(0).forEach(f => f());
-      ile.remove(); wake.remove(); halo.remove(); volet.remove(); cible.remove(); aimant.remove(); cancelAnimationFrame(rangeT); DIRECT = [];
+      ile.remove(); wake.remove(); halo.remove(); volet.remove(); infobulle.remove(); cible.remove(); aimant.remove(); cancelAnimationFrame(rangeT); DIRECT = [];
       POLICES.splice(0).forEach(f => { try { document.fonts.delete(f); } catch (e) { } }); if (agitTxt) haloHote(false);
       INSTANCE = null;
     },

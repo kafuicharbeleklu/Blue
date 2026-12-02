@@ -703,7 +703,7 @@ const chk = (c, lb, d) => { if (c) { ok++; console.log('  ✔ ' + lb); } else { 
       /* depuis le 01/12/2026 (« Dehors, la discussion à côté ») : Blue reste dans sa petite île ronde de 64 px, à sa place ; la
          discussion s'ouvre à côté d'elle, en panneau séparé, à 12 px (du 29/11 au 01/12 la petite île s'étirait en panneau) */
       chk(pose0 === true && b1.flottant && pres(b1.pose, [300, 400]) && pres(b1.blue, [300, 400]) && JSON.stringify(b1.rond) === '[268,368,64,64]' && b1.garde === '{"x":300,"y":400}'
-        && b2.mode === 'expanded' && b2.vue === 'prompt' && b2.ile.slice(0, 3).join() === '344,368,600' && b2.ile[3] >= 150 && b2.ile[3] <= 260 && JSON.stringify(b2.rond) === '[268,368,64,64]' && pres(b2.blue, [300, 400]) && pres(b2.pose, [300, 400])
+        && b2.mode === 'expanded' && b2.vue === 'prompt' && b2.ile.slice(0, 3).join() === '344,368,600' && b2.ile[3] >= 120 && b2.ile[3] <= 260 && JSON.stringify(b2.rond) === '[268,368,64,64]' && pres(b2.blue, [300, 400]) && pres(b2.pose, [300, 400])
         && b3.mode !== 'expanded' && b3.flottant && pres(b3.blue, [300, 400]) && JSON.stringify(b3.rond) === '[268,368,64,64]',
         'posé sur la page, Blue est dans une petite île ronde, à sa place ; un clic ouvre la discussion à côté d\'elle (à droite, vers le bas), Blue reste dehors, dans sa petite île ; Échap la referme', { pose0, b1, b2, b3 });
       chk(pres(b4.pose, [1250, 650]) && b4.garde === '{"x":1250,"y":650}' && b5.mode === 'expanded' && b5.ile[0] + b5.ile[2] === 1250 - 44 && b5.ile[1] + b5.ile[3] === 650 + 32 && pres(b5.blue, [1250, 650])
@@ -778,8 +778,10 @@ const chk = (c, lb, d) => { if (c) { ok++; console.log('  ✔ ' + lb); } else { 
       await di.evaluate(() => window.blue.regler({ couleur: 'rouge' })); await di.waitForTimeout(200);
       const rouge = await di.evaluate(() => document.getElementById('blueIle').style.getPropertyValue('--blue-lisere'));
       await di.evaluate(() => window.blue.regler({ couleur: 'bleu' }));
-      chk(!clair && sombre.sombre && sombre.op === '1' && /rgba\(35, 139, 255/.test(sombre.ombre) && sombre.lisere === '35,139,255' && rouge === '240,69,58',
-        'sur un fond sombre, un liseré fin à la couleur de Blue détache l\'île (il suit la couleur choisie) ; sur un fond clair, rien', { clair, sombre, rouge });
+      /* (02/12/2026, le propriétaire : « je préférerais aussi qu'on retire la bordure autour de l'île, il est trop voyant ») le
+         fond sombre est toujours reconnu, la couleur de Blue toujours suivie, mais le liseré ne se montre plus */
+      chk(!clair && sombre.sombre && sombre.op === '0' && sombre.lisere === '35,139,255' && rouge === '240,69,58',
+        'sur un fond sombre, l\'île le reconnaît (et suit la couleur de Blue), sans liseré autour d\'elle depuis le 02/12/2026 (« trop voyant »)', { clair, sombre, rouge });
       /* 7 : un grand changement de taille : le nouveau contenu attend la forme et sort d'un léger flou */
       await di.goto(BASE + 'demo/', { waitUntil: 'load' }); await di.waitForTimeout(500);
       await di.evaluate(() => window.blue.ile.expand('overview')); await di.waitForTimeout(900);
@@ -920,7 +922,7 @@ const chk = (c, lb, d) => { if (c) { ok++; console.log('  ✔ ' + lb); } else { 
       await dh.evaluate(() => { document.documentElement.style.background = document.body.style.background = '#111418'; document.querySelectorAll('body *:not(#blueIle):not(#blueIle *)').forEach(e => { if (getComputedStyle(e).backgroundColor !== 'rgba(0, 0, 0, 0)') e.style.background = '#111418'; }); window.blue.etats.forceHidden(); });
       await dh.clock.runFor(400); await dh.evaluate(() => window.blue.etats.forcePetit()); await dh.clock.runFor(900);
       /* le filet paraît en trois dixièmes de seconde (une transition, au temps réel) : on l'attend, 4 s au plus */
-      await dh.waitForFunction(() => parseFloat(getComputedStyle(document.getElementById('blueIle'), '::after').opacity) > .98, null, { polling: 100, timeout: 4000 }).catch(() => {});
+      await dh.waitForFunction(() => parseFloat(getComputedStyle(document.getElementById('blueIle'), '::after').opacity) < .02, null, { polling: 100, timeout: 4000 }).catch(() => {});
       const bd = await dh.evaluate(() => { const i = document.getElementById('blueIle'), c = getComputedStyle(i.querySelector('.blue-clip')), s = getComputedStyle(i), a = getComputedStyle(i, '::after'), b = window.blue.ile;
         return { mode: b.mode, sombre: i.classList.contains('sombre'), masque: c.maskImage || c.webkitMaskImage, masqueA: a.maskImage || a.webkitMaskImage, rayon: [s.borderTopLeftRadius, s.borderBottomLeftRadius, s.borderBottomRightRadius].join(), fond: s.backgroundColor, op: Math.round(parseFloat(a.opacity) * 10) / 10, filet: a.boxShadow, bot: [Math.round(b.bx.target), Math.round(b.by.target), Math.round(b.bs.target)].join() }; });
       /* (`bs` est le côté de son canevas : son corps de 20 px en occupe les six dixièmes) */
@@ -929,9 +931,9 @@ const chk = (c, lb, d) => { if (c) { ok++; console.log('  ✔ ' + lb); } else { 
       /* le filet s'efface en trois dixièmes de seconde (une transition, au temps réel) : on l'attend, 4 s au plus */
       await dh.waitForFunction(() => parseFloat(getComputedStyle(document.getElementById('blueIle'), '::after').opacity) < .02, null, { polling: 100, timeout: 4000 }).catch(() => {});
       const bc = await dh.evaluate(() => { const i = document.getElementById('blueIle'); return { op: Math.round(parseFloat(getComputedStyle(i, '::after').opacity) * 10) / 10, haut: Math.round(window.blue.ile.h.target) }; });
-      chk(bd.mode === 'compact' && bd.sombre && bd.masque === 'none' && bd.masqueA === 'none' && bd.rayon === '0px,14px,14px' && bd.fond === 'rgb(10, 14, 24)' && bd.op === 1
+      chk(bd.mode === 'compact' && bd.sombre && bd.masque === 'none' && bd.masqueA === 'none' && bd.rayon === '0px,14px,14px' && bd.fond === 'rgb(10, 14, 24)' && bd.op === 0
         && /inset/.test(bd.filet) && /16px -6px/.test(bd.filet) && bd.bot === '30,15,33' && bc.op === 0 && bc.haut === 0,
-        'la bande a la bordure des dessins : des côtés droits, les coins du bas arrondis, un filet d\'un pixel sur son bord même et une lueur légère à la couleur de Blue (plus de flancs en biais ni de trait épais qui déborde) ; Blue, à 20 px, tient dedans ; cachée, plus rien au bord', { bd, bc });
+        'la bande a la forme des dessins : des côtés droits, les coins du bas arrondis (plus de flancs en biais ni de trait épais qui déborde), sans filet autour depuis le 02/12/2026 (« trop voyant ») ; Blue, à 20 px, tient dedans ; cachée, plus rien au bord', { bd, bc });
       await dh.close();
     }
 
@@ -1062,9 +1064,11 @@ const chk = (c, lb, d) => { if (c) { ok++; console.log('  ✔ ' + lb); } else { 
       const a7 = await aim();
       await am.mouse.up(); await am.clock.runFor(900);
       const a8 = await aim();
-      chk(!a1.contour && a1.flot === '900,500' && a2.contour && a2.ou === '1392,500' && a2.flot === '1380,500' && a3.flot === '1392,500' && a3.garde === '1392,500' && !a3.contour
-        && a4.flot === '700,450' && a4.garde === '700,450' && a5.contour && a5.ou === '48,852' && a6.flot === '48,852' && a6.garde === '48,852' && a7.cible && !a7.contour && a8.flot === null,
-        'un aimant quand on pose Blue : tiré près d\'un bord, un contour dit où il se rangera et il s\'y range, dans le coin près de deux bords ; lâché au milieu, il reste où on le lâche ; vers le haut au milieu, c\'est le retour dans l\'île qui s\'offre', { a1, a2, a3, a4, a5, a6, a7, a8 });
+      /* (02/12/2026, le propriétaire : « retire le conteneur circulaire qui vient quand on déplace Blue ») plus de contour : il se
+         range toujours, sur un ressort */
+      chk([a1, a2, a3, a4, a5, a6, a7, a8].every(x => !x.contour) && a1.flot === '900,500' && a2.flot === '1380,500' && a3.flot === '1392,500' && a3.garde === '1392,500'
+        && a4.flot === '700,450' && a4.garde === '700,450' && a6.flot === '48,852' && a6.garde === '48,852' && a7.cible && a8.flot === null,
+        'un aimant quand on pose Blue : tiré près d\'un bord, il s\'y range (sans contour depuis le 02/12/2026), dans le coin près de deux bords ; lâché au milieu, il reste où on le lâche ; vers le haut au milieu, c\'est le retour dans l\'île qui s\'offre', { a1, a2, a3, a4, a5, a6, a7, a8 });
       await am.close();
     }
 
@@ -1097,8 +1101,8 @@ const chk = (c, lb, d) => { if (c) { ok++; console.log('  ✔ ' + lb); } else { 
         return { pos: a ? getComputedStyle(a).position : '', ecart: b && s ? Math.round(s.getBoundingClientRect().top - b.getBoundingClientRect().bottom) : -1 }; });
       await direM(ch, 'Que sais-tu faire ?'); await ch.waitForTimeout(500);
       const h2 = await hautM();
-      chk(h0 >= 150 && h0 <= 180 && h1 > h0 + 40 && h1 <= 300 && h2 === 300 && sousQ.pos === 'absolute' && sousQ.ecart >= 0 && sousQ.ecart <= 16,
-        'la discussion est plus courte (« trop long ») : vide, 164 px (226 avant) ; un échange d\'une ligne, 290 (336 avant), les boutons d\'une question ne réservant plus de hauteur sous elle ; jamais plus de 300, comme Mochi (340 le 01/12/2026, 390 avant)', { h0, h1, h2, sousQ });
+      chk(h0 >= 125 && h0 <= 140 && h1 > h0 + 40 && h1 <= 300 && h2 === 300 && sousQ.pos === 'absolute' && sousQ.ecart >= 0 && sousQ.ecart <= 16,
+        'la discussion est plus courte (« trop long ») : vide, 132 px depuis le 02/12/2026 (164 le 01/12, 226 avant) ; un échange d\'une ligne, 290 (336 avant), les boutons d\'une question ne réservant plus de hauteur sous elle ; jamais plus de 300, comme Mochi (340 le 01/12/2026, 390 avant)', { h0, h1, h2, sousQ });
       /* 2 : Personnaliser, à 300 lui aussi (340 le 01/12/2026) : le rang du choix (« 1 / 8 ») sous son nom, une flèche de chaque côté, et rien ne
          se chevauche (le choisi, son nom, son rang, les onglets) */
       await ch.evaluate(() => { const b = document.querySelector('#blueIle [data-r="reglages"]'); if (b) b.click(); }); await ch.waitForTimeout(900); await poser(ch); await ch.waitForTimeout(400);
@@ -1387,6 +1391,85 @@ const chk = (c, lb, d) => { if (c) { ok++; console.log('  ✔ ' + lb); } else { 
       chk(q0[0] === 24 && q0[1] === 'function' && q1 === 0 && q2 === 'hidden' && q3 === 'hidden' && q4 !== 'hidden' && q5 === 'compact',
         'sous une fenêtre (l\'idée 31, le mode « Smart ») : la petite île au repos disparaît, ce qui dure ne fait plus sortir la bande de lui-même, le curseur doit se tenir 0,7 s au bord ; découvert, la bande ressort pour ce qui dure', { q0, q1, q2, q3, q4, q5 });
     }
+    console.log('═══ LA FLUIDITÉ, LE DÉPÔT COMME CHEZ COUCOU, L\'ACCUEIL ET LES INFOBULLES (02/12/2026)');
+    {
+      /* le propriétaire, le 02/12/2026 : « les animations remettre Blue en haut et inverse ne sont pas fluides … même quand il
+         est en bas et qu'on clique pour ouvrir le chat il bug un peu … retire le conteneur circulaire qui vient quand on
+         déplace Blue … il faut maintenir une fluidité et animation quand on déplace Blue », « l'accueil … n'est pas comme
+         celui de Coucou », « il faut aussi beautify infobulle », puis « remplacer l'animation de Blue qui mange le fichier par
+         un comportement plus proche de Coucou » */
+      const neuve = async (url, init) => { const p = await (await browser.newContext({ viewport: { width: 1280, height: 800 } })).newPage(); p.on('pageerror', e => errs.push(String(e.message).slice(0, 200))); p.setDefaultTimeout(8000);
+        await p.addInitScript(() => { try { sessionStorage.setItem('atelier.blue.coucou', '1'); } catch (e) { } });
+        if (init) await init(p);
+        await p.goto(BASE + url, { waitUntil: 'load' }); await p.waitForFunction(() => window.blue && document.getElementById('blueIle')); return p; };
+      /* Blue image par image (le centre de son dessin), pendant ms */
+      const suivre = (p, ms) => p.evaluate(ms => new Promise(ok => { const l = [], t0 = performance.now(), b = document.querySelector('canvas.blue-bot'); const f = () => { const r = b.getBoundingClientRect(); l.push([performance.now() - t0, r.left + r.width / 2, r.top + r.height / 2]); if (performance.now() - t0 < ms) requestAnimationFrame(f); else ok(l); }; f(); }), ms);
+      /* 1 : remis en haut, il part de là où il était et y vole (avant, il sautait d'un coup en haut) ; posé, il vole jusqu'à sa bulle */
+      const fl = await neuve('demo/?flottant');
+      await fl.evaluate(() => window.blue.flotter({ x: 900, y: 600 })); await fl.waitForTimeout(1200);
+      const avant = await fl.evaluate(() => { const r = document.querySelector('canvas.blue-bot').getBoundingClientRect(); return [r.left + r.width / 2, r.top + r.height / 2]; });
+      const sv = suivre(fl, 900); await fl.evaluate(() => window.blue.flotter(false)); const l1 = await sv;
+      const prem = l1.find(x => x[0] > 0) || l1[0], fin = l1[l1.length - 1];
+      const ecart0 = Math.hypot(prem[1] - avant[0], prem[2] - avant[1]), parcours = Math.hypot(fin[1] - avant[0], fin[2] - avant[1]);
+      const moitie = l1.find(x => x[0] > 150) || fin, enRoute = Math.hypot(moitie[1] - avant[0], moitie[2] - avant[1]);
+      chk(ecart0 < 80 && parcours > 400 && enRoute > 30 && enRoute < parcours - 30,
+        'remis en haut, Blue part de sa bulle et vole jusqu\'à sa place sur un ressort (avant, il sautait d\'un coup en haut) : à la première image il est encore près de la bulle, à 150 ms en chemin', { avant, prem, moitie, fin: fin.slice(0, 3), ecart0, parcours, enRoute });
+      /* 2 : le panneau s'ouvre comme une fenêtre de macOS : à sa taille d'un coup, il grandit de 92 à 100 % et apparaît (son
+         cadre), sans recalcul de mise en page à chaque image ; Blue et sa petite île ronde ne sont pas agrandis avec lui */
+      await fl.evaluate(() => window.blue.flotter({ x: 900, y: 600 })); await fl.waitForTimeout(1000);
+      const zoom = await fl.evaluate(() => new Promise(ok => { const l = [], c = document.querySelector('#blueIle .blue-clip'), i = document.getElementById('blueIle'), t0 = performance.now(); window.blue.ouvrir(); const f = () => { l.push([performance.now() - t0, c.style.transform || '', c.style.opacity || '', Math.round(i.getBoundingClientRect().width), document.querySelector('canvas.blue-bot').getBoundingClientRect().width]); if (performance.now() - t0 < 600) requestAnimationFrame(f); else ok(l); }; requestAnimationFrame(f); }));
+      const z1 = zoom.find(x => x[0] > 20 && x[0] < 140) || [], zf = zoom[zoom.length - 1];
+      chk(/scale\(0\.9/.test(z1[1] || '') && +z1[2] < .95 && z1[3] === 600 && zf[1] === '' && zf[2] === '' && zf[3] === 600 && Math.abs(z1[4] - zf[4]) < 2,
+        'posé, la discussion s\'ouvre comme une fenêtre de macOS : à sa taille d\'arrivée tout de suite, son cadre grandit de 92 à 100 % en apparaissant (un ressort), Blue gardant sa taille', { z1, zf });
+      await fl.evaluate(() => window.blue.fermer()); await fl.waitForTimeout(600);
+      /* 3 : porté, il penche et regarde où on l'emmène ; ni contour d'aimant, ni disque flou sous lui pendant ce temps ; lâché
+         près d'un bord, il y glisse */
+      const c0 = await fl.evaluate(() => window.blue.flottant());
+      await fl.mouse.move(c0.x, c0.y); await fl.mouse.down();
+      for (let i = 1; i <= 14; i++) { await fl.mouse.move(c0.x + i * 18, c0.y - i * 3); await fl.waitForTimeout(16); }
+      const porte = await fl.evaluate(() => { const e = window.blue.ile.engine, r = document.querySelector('#blueIle .blue-rond'); return { tilt: +(e.tiltG || 0).toFixed(3), regard: +e.lookX.toFixed(2), rond: r ? getComputedStyle(r).opacity : null, aimant: !!document.querySelector('.blue-aimant') }; });
+      await fl.mouse.move(1265, 400); await fl.waitForTimeout(16); await fl.mouse.up(); await fl.waitForTimeout(900);
+      const range = await fl.evaluate(() => window.blue.flottant());
+      chk(porte.tilt > .05 && porte.regard > .2 && porte.rond === '0' && !porte.aimant && range && range.x > 1200 && !range.glisse,
+        'porté, il penche du côté où on l\'emmène et le regarde ; plus de contour circulaire (l\'aimant) ni de disque flou sous lui ; lâché près d\'un bord, il y glisse sur un ressort', { porte, range });
+      await fl.close();
+      /* 4 : l'accueil, comme celui de Mochi : plus de « Bonjour » en grand ; Blue à gauche du champ, sur une ligne ; « Demandez-moi
+         ce que vous voulez… » */
+      const ac = await neuve('demo/');
+      await ac.evaluate(() => { window.blue.etats.pinned = true; window.blue.ouvrir(); const i = window.blue.ile; i.view = 'prompt'; i.updateTargets(); i.render(); }); await ac.waitForTimeout(1200);
+      const acc = await ac.evaluate(() => { const I = document.getElementById('blueIle').getBoundingClientRect(), f = document.querySelector('#blueIle [data-r="form"]').getBoundingClientRect(), b = document.querySelector('canvas.blue-bot').getBoundingClientRect(); return { salut: !!document.querySelector('#blueIle .blue-salut'), ph: document.getElementById('blueQ').placeholder, champ: Math.round(f.height), gauche: b.left + b.width / 2 < f.left, hauteur: Math.abs((b.top + b.height / 2) - (f.top + f.height / 2)) < 30, ile: Math.round(I.height) }; });
+      chk(!acc.salut && acc.ph === 'Demandez-moi ce que vous voulez…' && acc.champ <= 50 && acc.gauche && acc.hauteur && acc.ile <= 140,
+        'l\'accueil, comme celui de Mochi : plus de « Bonjour » en grand ; le champ sur une ligne, Blue à sa gauche, à sa hauteur ; « Demandez-moi ce que vous voulez… »', acc);
+      /* 5 : les infobulles : une étiquette d'encre dessinée par Blue, après 450 ms (et aussitôt d'un bouton à l'autre) ; le
+         `title` natif retiré, le nom accessible gardé */
+      await ac.hover('#blueIle [data-r="discussions"]'); await ac.waitForTimeout(200);
+      const ib0 = await ac.evaluate(() => { const x = document.querySelector('.blue-infobulle'); return x ? getComputedStyle(x).opacity : null; });
+      await ac.waitForTimeout(450);
+      const ib1 = await ac.evaluate(() => { const x = document.querySelector('.blue-infobulle'), b = document.querySelector('#blueIle [data-r="discussions"]'); return x ? { o: getComputedStyle(x).opacity, t: x.textContent, title: b.getAttribute('title'), nom: b.getAttribute('aria-label'), sous: x.getBoundingClientRect().top >= b.getBoundingClientRect().bottom } : null; });
+      await ac.hover('#blueIle [data-r="reglages"]'); await ac.waitForTimeout(60);
+      const ib2 = await ac.evaluate(() => { const x = document.querySelector('.blue-infobulle'); return x ? [getComputedStyle(x).opacity, x.textContent] : null; });
+      chk(ib0 === '0' && ib1 && ib1.o === '1' && ib1.t === 'Discussions' && ib1.title === null && ib1.nom === 'Discussions' && ib1.sous && ib2 && ib2[0] === '1' && ib2[1] === 'Personnaliser Blue',
+        'les infobulles : une étiquette d\'encre sous le bouton, après 450 ms au survol, aussitôt d\'un bouton à l\'autre ; la bulle grise du système retirée, le nom accessible gardé', { ib0, ib1, ib2 });
+      await ac.close();
+      /* 6 : le dépôt, comme chez Coucou : il suit le fichier le long de la carte (le texte s'efface sous lui) ; lâché, ni miettes ;
+         il roule, petit, sur la barre ; puis il regrandit sur « prêt » */
+      const dp = await neuve('demo/');
+      const dt = await dp.evaluateHandle(() => { const d = new DataTransfer(); d.items.add(new File(['a;b\n1;2'], 'ventes.csv', { type: 'text/csv' })); return d; });
+      await dp.dispatchEvent('body', 'dragenter', { dataTransfer: dt, clientX: 640, clientY: 200 }); await dp.waitForTimeout(700);
+      const I = await dp.evaluate(() => { const r = document.getElementById('blueIle').getBoundingClientRect(); return { x: r.left, y: r.top }; });
+      const suit = [];
+      for (const x of [80, 200, 330]) { for (let k = 0; k < 6; k++) { await dp.dispatchEvent('#blueIle', 'dragover', { dataTransfer: dt, clientX: I.x + x, clientY: I.y + 110 }); await dp.waitForTimeout(40); } await dp.waitForTimeout(250); suit.push(await dp.evaluate(() => [Math.round(window.blue.ile.bx.value), document.getElementById('blueIle').classList.contains('blue-sous-lui')])); }
+      await dp.dispatchEvent('#blueIle', 'drop', { dataTransfer: dt, clientX: I.x + 330, clientY: I.y + 110 });
+      await dp.waitForTimeout(500);
+      const miettes = await dp.evaluate(() => (window.blue.ile.engine.particles || []).filter(x => x.k === 'miette').length);
+      await dp.waitForFunction(() => window.blue.ile.view === 'uploading' && window.blue.ile.progress > .3 && window.blue.ile.progress < .9, null, { polling: 30, timeout: 5000 }).catch(() => {});
+      const roule = await dp.evaluate(() => ({ vue: window.blue.ile.view, p: +window.blue.ile.progress.toFixed(2), bx: Math.round(window.blue.ile.bx.value), d: Math.round(window.blue.ile.bs.value * .6) }));
+      await dp.waitForFunction(() => window.blue.ile.view === 'choose', null, { polling: 50, timeout: 6000 }).catch(() => {}); await dp.waitForTimeout(900);
+      const pret = await dp.evaluate(() => ({ vue: window.blue.ile.view, d: Math.round(window.blue.ile.bs.value * .6), coche: /^✓/.test(document.querySelector('#blueIle [data-r="upName"]').textContent) }));
+      chk(suit[0][0] < suit[1][0] && suit[1][0] < suit[2][0] && suit[2][1] && miettes === 0 && roule.vue === 'uploading' && roule.d <= 20 && roule.bx > 160 && pret.vue === 'choose' && pret.d >= 45 && pret.coche,
+        'le dépôt, comme chez Coucou : Blue suit le fichier le long de la carte (le texte s\'efface sous lui) ; lâché, il l\'aspire, sans miettes ; petit, il roule sur la barre ; une coche, puis il regrandit sur « prêt »', { suit, miettes, roule, pret });
+      await dp.close();
+    }
     console.log('═══ LE CHAT ET LES DISCUSSIONS, LA SUITE (30/11/2026)');
     {
       /* le propriétaire, après les idées 11 à 18 illustrées (« Idées pour le chat de Blue ») : « apply all fixing ». Un
@@ -1440,8 +1523,8 @@ const chk = (c, lb, d) => { if (c) { ok++; console.log('  ✔ ' + lb); } else { 
         const hMenu = await su.evaluate(() => Math.round(window.blue.ile.h.target)); await su.keyboard.press('Escape'); await su.waitForTimeout(250);
         await direS(su, 'que sais-tu faire ?'); await su.waitForTimeout(300);
         const h2 = await su.evaluate(() => Math.round(window.blue.ile.h.target));
-        chk(h0 >= 150 && h0 <= 180 && h1 > h0 + 40 && h1 <= 300 && bas1 && hMenu === 300 && h2 === 300,
-          'la discussion à la hauteur de son contenu : vide, son salut et son champ (164 px depuis le 01/12/2026, 226 avant) ; elle grandit avec le fil jusqu\'à 300 comme Mochi (340 le 01/12/2026, 390 avant : « trop long »), jamais plus ; le menu du titre ouvert lui donne toute sa hauteur ; tout tient, « Revenir en bas » ne reste pas', { h0, h1, bas1, hMenu, h2 });
+        chk(h0 >= 125 && h0 <= 140 && h1 > h0 + 40 && h1 <= 300 && bas1 && hMenu === 300 && h2 === 300,
+          'la discussion à la hauteur de son contenu : vide, son champ et Blue à sa gauche (132 px depuis le 02/12/2026, 164 le 01/12, 226 avant) ; elle grandit avec le fil jusqu\'à 300 comme Mochi (340 le 01/12/2026, 390 avant : « trop long »), jamais plus ; le menu du titre ouvert lui donne toute sa hauteur ; tout tient, « Revenir en bas » ne reste pas', { h0, h1, bas1, hMenu, h2 });
         /* 17 : la flèche du haut rappelle la dernière question, puis celle d'avant ; celle du bas revient, puis le champ vide */
         await su.focus('#blueQ'); const fl = [];
         for (const k of ['ArrowUp', 'ArrowUp', 'ArrowDown', 'ArrowDown']) { await su.keyboard.press(k); fl.push(await su.inputValue('#blueQ')); }
@@ -2437,27 +2520,22 @@ const chk = (c, lb, d) => { if (c) { ok++; console.log('  ✔ ' + lb); } else { 
     const clic = await vif.evaluate(async () => { const e = window.blue.ile.engine, i = window.blue.ile; let d = 0, t = 0; const b0 = i.bs.target; for (let n = 0; n < 4; n++) { i.slap(); for (let k = 0; k < 6; k++) { await new Promise(r => setTimeout(r, 40)); d = Math.max(d, Math.abs(e.sx - 1), Math.abs(e.sy - 1)); t = Math.max(t, Math.abs(i.bs.value - b0)); } } return { deforme: +d.toFixed(3), taille: +t.toFixed(2), sourit: e.grinUntil > e.now() }; });
     chk(clic.deforme < .02 && clic.taille < .5, 'une tape, puis quatre : il sourit, sans grandir ni se déformer', clic);
     await vif.waitForTimeout(3600);
-    /* un fichier déposé : il le mange, et mâche pendant qu'il le garde */
-    /* « il mange » est relevé dans la page, par l'image qui le pose : sous WebKit, en CI, les images sont rares, et l'attente
-       qui le guettait à chaque image l'a manqué ; celle-ci compte en millisecondes */
-    await vif.evaluate(() => {
-      const e = window.blue.ile.engine; let v = !!e.mange; window.__aMange = false;
-      Object.defineProperty(e, 'mange', { configurable: true, enumerable: true, get: () => v, set: x => { v = x; if (x) window.__aMange = true; } });
-    });
+    /* un fichier déposé, comme chez Coucou (02/12/2026) : aspiré jusque dans sa bouche, qui claque ; une bouchée courte, sans
+       joues pleines ; puis il rapetisse en petite boule sur la barre (avant : il mâchait la bouche pleine, les joues gonflées,
+       à sa taille, tout le temps que le fichier se gardait) */
     await vif.evaluate(() => window.blue.ile.swallow(new File(['a;b'], 'essai.csv'), 700, 500)); await vif.waitForTimeout(150);
     const miette = await vif.evaluate(() => document.querySelectorAll('.blue-miette').length);
-    const aMange = await vif.waitForFunction(() => window.__aMange, null, { polling: 50, timeout: 15000 }).then(() => true, () => false);
-    /* puis on fait avancer son moteur image par image (1,5 s à 60 images par seconde), et son horloge avec : la mesure ne dépend
-       plus de la vitesse du navigateur, ni de l'instant (sans l'horloge, les 90 pas tombaient au même moment de la bouchée, qui
-       va d'une joue à l'autre ; au milieu, les deux joues à demi pleines restaient sous le seuil, une fois sur douze) */
-    const mange = await vif.evaluate(m => {
-      const e = window.blue.ile.engine, i = window.blue.ile, t0 = e.t0; let o = 0, j = 0;
-      Object.defineProperty(e, 'mange', { configurable: true, enumerable: true, writable: true, value: e.mange });
-      for (let n = 0; n < 90; n++) { e.mange = true; e.t0 -= 1 / 60; e.update(1 / 60); if (n >= 60) o = Math.max(o, e.bouche.o); if (e.joues) j = Math.max(j, e.joues.g, e.joues.d); }
+    await vif.waitForTimeout(400);
+    const mange = await vif.evaluate(() => {
+      const e = window.blue.ile.engine, t0 = e.t0, mache = e.chewUntil > e.now(); let o = 0, j = 0;
+      for (let n = 0; n < 20; n++) { e.t0 -= 1 / 60; e.update(1 / 60); o = Math.max(o, e.bouche.o); if (e.joues) j = Math.max(j, e.joues.g, e.joues.d); }
       e.t0 = t0;
-      return { mange: m, bouche: +o.toFixed(2), joues: +j.toFixed(2), taille: Math.round(i.bs.target) };
-    }, aMange);
-    chk(miette === 1 && mange.mange && mange.bouche < .15 && mange.joues > .4 && mange.taille >= 80, 'un fichier déposé vole jusque dans sa bouche, puis il mâche la bouche pleine, les joues gonflées, à sa taille', { miette, mange });
+      return { mache: mache, bouche: +o.toFixed(2), joues: +j.toFixed(2), long: !!e.mange };
+    });
+    await vif.waitForFunction(() => window.blue.ile.view === 'uploading', null, { polling: 50, timeout: 4000 }).catch(() => {}); await vif.waitForTimeout(450);
+    const boule = await vif.evaluate(() => ({ vue: window.blue.ile.view, d: Math.round(window.blue.ile.bs.value * .6) }));
+    chk(miette === 1 && mange.mache && mange.bouche < .2 && mange.joues < .15 && !mange.long && boule.vue === 'uploading' && boule.d <= 22,
+      'un fichier déposé est aspiré jusque dans sa bouche, qui claque ; une bouchée courte, sans joues pleines (comme chez Coucou, depuis le 02/12/2026) ; puis, petite boule, il roule sur la barre', { miette, mange, boule });
     /* écarté pendant qu'il le garde encore, le fichier ne revient pas : la fin du traitement ne ramène pas « choisir » */
     await vif.evaluate(() => { window.blue.ile.discardDrop(); window.blue.ouvrir(); }); await vif.waitForTimeout(2500);
     const ecarte = await vif.evaluate(() => ({ vue: window.blue.ile.view, fichier: !!window.blue.ile.file }));
@@ -2561,44 +2639,35 @@ const chk = (c, lb, d) => { if (c) { ok++; console.log('  ✔ ' + lb); } else { 
     { const h = humeursEmoji;
       chk(h.fache.o < .1 && h.fache.c < -1.5 && h.curieux.c < -.6 && h.curieux.a > 25 && h.pensif.pt > .8 && h.pensif.a < -18 && h.endormi.r > .25 && h.endormi.yeux === 'closed' && h.baille.o > 1.4 && h.baille.yeux === 'rit' && h.etourdi.ond > .8 && h.etourdi.yeux === 'spiral' && h.fier.yeux === 'closed' && h.savoure.yeux === 'rit' && h.babines.lt > .5 && h.babines.yeux === 'rit',
         'ses humeurs d\'après les émojis : fâché la bouche fermée qui tombe (😠), curieux un sourcil très haut et un trait plat (🤨), il réfléchit le sourcil gauche levé et un trait de travers (🤔), endormi un petit « o » (😴), il bâille grand ouvert les yeux en arcs (🥱), étourdi un trait ondulé (😵‍💫), fier les yeux fermés (😌), il savoure les yeux en arcs et sort la langue au coin (😋)', h); }
-    /* la bouchée et la gorgée : des miettes s'échappent, puis une bosse descend ; un gros fichier, une plus grosse bouchée */
+    /* (02/12/2026, comme chez Coucou) la bouche claque sur le fichier aspiré : ni miettes, ni gorgée, et un gros fichier est la
+       même bouchée courte ; puis il rapetisse au début de la barre, et ne se lèche plus les babines */
     const bouchee = await repas.evaluate(async () => {
       const i = window.blue.ile, e = i.engine, pause = ms => new Promise(r => setTimeout(r, ms)); i.garder = () => {};
-      /* vus au moment même où il croque et où il avale : un navigateur lent (WebKit en CI) n'y change rien */
-      let miettes = 0, gorgee = false; const em = e.emote;
-      e.emote = function (k) { const r = em.apply(this, arguments); if (k === 'croc') miettes = Math.max(miettes, (this.particles || []).filter(p => p.k === 'miette').length); if (k === 'gulp') gorgee = gorgee || this.gorgeeT0 != null; return r; };
+      let miettes = 0, gorgee = false, gobe = false; const em = e.emote;
+      e.emote = function (k) { const r = em.apply(this, arguments); if (k === 'gobe' || k === 'croc') { gobe = true; miettes = Math.max(miettes, (this.particles || []).filter(p => p.k === 'miette').length); } if (k === 'gulp') gorgee = true; return r; };
       try {
         i.fileDragEnter(); i.swallow(new File(['a;b'], 'petit.csv'), 700, 500); const petite = e.bouchee;
-        const t0 = performance.now(); while (performance.now() - t0 < 6000 && !gorgee) await pause(30);
+        const t0 = performance.now(); while (performance.now() - t0 < 1500 && i.view !== 'uploading') await pause(30);
         i.discardDrop(); if (e.particles) e.particles.length = 0; i.swallow(new File([new Uint8Array(600000)], 'gros.csv'), 700, 500); const grosse = e.bouchee; i.discardDrop();
-        return { miettes, gorgee, petite: +(petite || 0).toFixed(2), grosse: +(grosse || 0).toFixed(2) };
+        return { gobe, miettes, gorgee, petite: +(petite || 0).toFixed(2), grosse: +(grosse || 0).toFixed(2) };
       } finally { delete e.emote; }
     });
-    chk(bouchee.miettes >= 4 && bouchee.gorgee && bouchee.grosse > bouchee.petite + .3, 'la bouche claque sur la page (miettes), une bosse descend quand il avale, et un gros fichier est une plus grosse bouchée', bouchee);
-    /* le propriétaire, 12/11/2026 : « l'animation n'est toujours pas parfaitement réussie ». Image par image : les miettes
-       partaient vers le haut et passaient sur ses yeux comme des taches, et il glissait de 72 px vers la gauche en pleine
-       bouchée, quand la barre remplaçait « Déposez-le ici ». Les miettes partent des coins de sa bouche, sur les côtés, et
-       retombent ; il mâche à la place et à la taille où il a vu venir le fichier */
+    chk(bouchee.gobe && bouchee.miettes === 0 && !bouchee.gorgee && bouchee.grosse === bouchee.petite, 'la bouche claque sur le fichier aspiré, sans miettes ni gorgée, et un gros fichier est la même bouchée courte (comme chez Coucou)', bouchee);
     const repasVu = await repas.evaluate(() => {
-      const i = window.blue.ile, e = i.engine, avant = e.particles; e.particles = []; e.miettes(8);
-      const ps = e.particles.filter(p => p.k === 'miette').map(p => Object.assign({}, p)); e.particles = avant;
-      let haut = 0, cote = 9;
-      for (const p of ps) { const y0 = p.y; cote = Math.min(cote, Math.abs(p.x)); for (let a = p.age; a < p.life;) { const dt = 1 / 60; a += dt; if (a < 0) continue; p.vy += (p.g || 0) * dt; p.x += p.vx * dt; p.y += p.vy * dt; p.vx *= Math.pow(.3, dt); haut = Math.max(haut, y0 - p.y); } }
-      const vue = (v, place) => { i.view = v; i.updateTargets(); place[v] = [i.bx.target, i.by.target, i.bs.target].map(Math.round).join(','); };
-      const place = {}, v0 = i.view; i.expand('upload'); vue('upload', place); vue('uploading', place); i.view = v0; i.updateTargets(); i.render();
-      return { n: ps.length, haut: +haut.toFixed(3), cote: +cote.toFixed(2), place };
+      const i = window.blue.ile, place = {}, v0 = i.view;
+      const vue = (v, p) => { i.view = v; i.progress = p || 0; i.updateTargets(); place[v + (p ? p : '')] = [i.bx.target, i.by.target, i.bs.target * .6].map(Math.round); };
+      i.expand('upload'); vue('upload'); vue('uploading'); vue('uploading', .5); i.view = v0; i.updateTargets(); i.render();
+      return place;
     });
-    chk(repasVu.n === 8 && repasVu.haut < .06 && repasVu.cote >= .15 && repasVu.place.upload === repasVu.place.uploading,
-      'les miettes partent des coins de sa bouche, sur les côtés, et retombent sans passer sur ses yeux ; il mâche là où il a vu venir le fichier, à la même taille', repasVu);
-    /* la fin du repas : il se lèche les babines (le moteur avance image par image) */
+    chk(repasVu.upload[2] >= 60 && repasVu.uploading[2] <= 20 && repasVu.uploading[0] > repasVu.upload[0] + 40 && repasVu['uploading0.5'][0] > repasVu.uploading[0] + 60 && Math.abs(repasVu['uploading0.5'][1] - repasVu.uploading[1]) <= 1,
+      'pendant que le fichier se garde, il est une petite boule au début de la barre, et roule dessus avec elle (à mi-chemin, plus loin, à la même hauteur)', repasVu);
     const babines = await repas.evaluate(() => {
-      /* une horloge simulée (performance.now) : le moteur avance de 1/60 s à chaque image, quelle que soit la vitesse du navigateur */
       const e = window.blue.ile.engine, vrai = performance.now; let h = vrai.call(performance); performance.now = () => h;
-      e.lecheT0 = null; e.mangeait = false; e.mange = false; e.machait = true; e.chewUntil = 0;
-      let lt = 0, rit = false; try { for (let n = 0; n < 50; n++) { h += 1000 / 60; e.mange = false; e.update(1 / 60); lt = Math.max(lt, e.bouche.lt || 0); rit = rit || e.eyesKind(e.now()) === 'rit'; } } finally { performance.now = vrai; }
-      return { leche: e.lecheT0 != null, langue: +lt.toFixed(2), rit: rit };
+      e.lecheT0 = null; e.mangeait = false; e.mange = false; e.machait = false; e.chewUntil = 0;
+      let rit = false; try { e.emote('gobe'); for (let n = 0; n < 90; n++) { h += 1000 / 60; e.update(1 / 60); rit = rit || e.eyesKind(e.now()) === 'rit'; } } finally { performance.now = vrai; }
+      return { leche: e.lecheT0 != null, rit: rit };
     });
-    chk(babines.leche && babines.langue > .5 && babines.rit, 'la mastication finie, il se lèche les babines : la langue sort au coin du sourire, les yeux en arcs (😋)', babines);
+    chk(!babines.leche && babines.rit, 'la bouchée finie, il ne se lèche plus les babines ; ses yeux se plissent de contentement (^^), comme Mochi', babines);
     /* un fichier refusé rebondit sur sa bouche fermée, et il secoue la tête */
     /* le dépôt se traite d'un coup ; puis le moteur avance de 0,5 s sur une horloge simulée (WebKit en CI mettait
        plus de 1,6 s à rendre la main après une attente de 120 ms, et le refus était déjà passé) */
@@ -2940,7 +3009,7 @@ const chk = (c, lb, d) => { if (c) { ok++; console.log('  ✔ ' + lb); } else { 
       tailles.discussions = await taille('expanded', 'historique');
       await pr.evaluate(() => { window.blue.etats.pinned = false; window.blue.ile.view = 'prompt'; window.blue.fermer(); });
       tailles.entrouverte = await taille('compact');
-      chk(tailles.fermee === '176×0' && tailles.entrouverte === '240×32' && /^600×(1[5-9]\d|2[0-5]\d)$/.test(tailles.discussion) && /^600×1[5-7]\d$/.test(tailles.discussion) && tailles.reglages === '420×300' && tailles.accueil === '420×172' && tailles.note === '420×160' && tailles.discussions === '420×176',
+      chk(tailles.fermee === '176×0' && tailles.entrouverte === '240×32' && /^600×1[23]\d$/.test(tailles.discussion) && tailles.reglages === '420×300' && tailles.accueil === '420×172' && tailles.note === '420×160' && tailles.discussions === '420×176',
         'l\'île : fermée, elle n\'a plus de hauteur (une lèvre de 176 × 26 jusqu\'au 01/12/2026) ; entrouverte, 240 × 32 (328 × 46 avant) ; ouverte, les proportions de Valkyie, 600 de large pour parler, à la hauteur de son contenu jusqu\'à 300 comme Mochi (340 le 01/12/2026 ; vide, son salut et son champ : 164 px depuis le 01/12/2026, le propriétaire trouvant le chat trop long ; jusqu\'à 390 avant, 640 × 480 jusqu\'au 18/11/2026) ; ses autres vues font 420 de large, à la hauteur de leur contenu (Personnaliser 420 × 300 depuis le 02/12/2026 (340 le 01/12), comme la discussion ; 420 × 390 avant, l\'accueil 420 × 172 (sans les pastilles de raccourcis depuis le 27/11/2026, 420 × 210 avec), une note 420 × 160, les discussions)', tailles);
       await pr.close();
     }
@@ -3114,16 +3183,17 @@ const chk = (c, lb, d) => { if (c) { ok++; console.log('  ✔ ' + lb); } else { 
            dans sa barre ; un « / » tapé reste dans le champ comme une lettre, rien ne part */
         await rf.waitForFunction(() => window.blue.ile.view === 'prompt' && window.blue.ile.mode === 'expanded', null, { polling: 50, timeout: 4000 }).catch(() => {});
         await rf.waitForTimeout(500);
-        const accueil = await rf.evaluate(() => { const q = s => document.querySelector('#blueIle ' + s), r = s => q(s) ? q(s).getBoundingClientRect() : null, ile = q('.blue-clip').getBoundingClientRect(), sal = r('.blue-salut b'), bar = r('.blue-bar'), am = r('.blue-amorces'), pr = r('.blue-promesse');
-          return { salut: (q('.blue-salut b') || {}).textContent, police: getComputedStyle(q('.blue-salut b')).fontFamily, amorces: document.querySelectorAll('#blueIle .blue-sous button, #blueIle .blue-chips button').length, promesse: (q('.blue-promesse') || {}).textContent, x: window.blue.ile.bx.target, neuf: q('[data-r="neuf"]').offsetParent === null,
-            invite: document.getElementById('blueQ').placeholder, ordre: !!(sal && bar) && !am && !pr && sal.bottom <= bar.top, milieu: !!(sal && bar) && bar.top - ile.top < 220 && Math.abs((sal.left + sal.right) / 2 - (ile.left + ile.right) / 2) < 60,
-            blueAGauche: !!sal && window.blue.ile.bx.target + (ile.left) < sal.left }; });
+        /* (02/12/2026, le propriétaire : « l'accueil de Blue n'est pas comme celui de Coucou ») plus de salut en grand : le champ
+           sur une ligne, Blue à sa gauche, « Demandez-moi ce que vous voulez… » */
+        const accueil = await rf.evaluate(() => { const q = s => document.querySelector('#blueIle ' + s), ile = q('.blue-clip').getBoundingClientRect(), bar = q('.blue-bar').getBoundingClientRect(), b = document.querySelector('canvas.blue-bot').getBoundingClientRect();
+          return { salut: !!q('.blue-salut'), police: getComputedStyle(document.getElementById('blueQ')).fontFamily, amorces: document.querySelectorAll('#blueIle .blue-sous button, #blueIle .blue-chips button').length, promesse: (q('.blue-promesse') || {}).textContent, neuf: q('[data-r="neuf"]').offsetParent === null,
+            invite: document.getElementById('blueQ').placeholder, ligne: bar.height <= 50, blueAGauche: b.left + b.width / 2 < bar.left && Math.abs((b.top + b.height / 2) - (bar.top + bar.height / 2)) < 30, haut: bar.top - ile.top < 110 }; });
         await rf.click('#blueQ'); await rf.keyboard.type('/dép'); await rf.keyboard.press('ArrowDown');
         const sansCmd = await rf.evaluate(() => ({ champ: document.getElementById('blueQ').value, listes: document.querySelectorAll('#blueIle .blue-cmd, #blueIle [role="listbox"]').length, touche: [...document.querySelectorAll('#blueIle .blue-bar *')].filter(e => !e.children.length && e.textContent.trim() === '/').length, reps: document.querySelectorAll('#blueIle .blue-rep').length }));
-        chk(/^Bon(jour|soir)$/.test(accueil.salut || '') && /^"?Geist/.test(accueil.police) && accueil.amorces === 0 && !accueil.promesse && accueil.x > 60 && accueil.neuf
-          && accueil.invite === 'Comment puis-je vous aider aujourd\'hui ?' && accueil.ordre && accueil.milieu && accueil.blueAGauche
+        chk(!accueil.salut && /^"?Geist/.test(accueil.police) && accueil.amorces === 0 && !accueil.promesse && accueil.neuf
+          && accueil.invite === 'Demandez-moi ce que vous voulez…' && accueil.ligne && accueil.blueAGauche && accueil.haut
           && sansCmd.champ === '/dép' && sansCmd.listes === 0 && sansCmd.touche === 0 && sansCmd.reps === 0 && partisRf.length === 0,
-          'un fil vide accueille comme dans Claude Desktop (au milieu, Blue à gauche de son salut, en Geist depuis le 29/11/2026, le champ dessous qui demande comment aider ; ni promesse dessous, retirée le 29/11/2026, ni bouton d\'amorce) ; pas de commandes « / » : ni liste, ni touche « / », le « / » tapé reste dans le champ, rien ne part', { accueil, sansCmd });
+          'un fil vide accueille comme celui de Mochi (depuis le 02/12/2026 : le champ sur une ligne, Blue à sa gauche, « Demandez-moi ce que vous voulez… », en Geist ; ni salut en grand, ni promesse, ni bouton d\'amorce) ; pas de commandes « / » : ni liste, ni touche « / », le « / » tapé reste dans le champ, rien ne part', { accueil, sansCmd });
         await rf.fill('#blueQ', '');
         await rf.click('#blueQ'); const h0 = await rf.evaluate(() => document.getElementById('blueQ').offsetHeight);
         await rf.keyboard.type('Combien de matériels'); await rf.keyboard.press('Shift+Enter'); await rf.keyboard.type('à l\'atelier ?');

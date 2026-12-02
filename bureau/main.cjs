@@ -189,9 +189,7 @@ function config() {
 }
 
 /* ---- la fenêtre ---- */
-/* l'île ouverte fait 600 × 390 (les proportions de Valkyie, réduites le 18, le 19 puis le 21/11/2026, la hauteur seule
-   la dernière fois) ; la fenêtre garde autour la même marge pour son ombre et pour Blue qui dépasse */
-const LARGEUR = 720, HAUTEUR = 490;
+/* la fenêtre couvre l'écran de travail (bornesFenetre, plus bas) ; l'île ouverte y fait 600 × 300 au plus */
 let win = null, tray = null;
 /* Blue n'a pas de bouton dans la barre des tâches (le propriétaire, 01/12/2026, devant sa zone de notification : « je préfère
    que blue soit uniquement [là] plutôt que dans la barre de tâche quand il tourne ») : son icône près de l'horloge suffit.
@@ -234,9 +232,14 @@ function ecranVise() {
   if (d) return d;
   const x = screen.getPrimaryDisplay(); return { id: x.id, nom: 'Écran 1', rang: 1, principal: true, bounds: x.bounds, workArea: x.workArea, scaleFactor: x.scaleFactor };
 }
+/* La fenêtre couvre l'écran de travail, que Blue soit en haut ou posé (02/12/2026, le propriétaire : « les animations remettre
+   Blue en haut et inverse ne sont pas fluides ») : elle ne change plus de taille d'un mode à l'autre, et la page fait voler
+   Blue de sa place en haut à sa bulle, et retour, sans saut. Transparente, elle laisse passer les clics sauf sur lui, comme
+   avant ; sous l'encoche d'un Mac, elle monte de la hauteur de la barre des menus. (Du 29/11 au 02/12/2026, en haut, elle
+   faisait 720 × 490 au milieu du bord.) */
 function bornesFenetre(mode) {
   const d = ecranVise(), wa = d.workArea, enc = mode === 'bulle' ? null : encocheDe(config());
-  return mode === 'bulle' ? { x: wa.x, y: wa.y, width: wa.width, height: wa.height } : { x: Math.round(wa.x + (wa.width - LARGEUR) / 2), y: enc ? d.bounds.y : wa.y, width: LARGEUR, height: HAUTEUR + (enc ? enc.hauteur : 0) };
+  return { x: wa.x, y: enc ? d.bounds.y : wa.y, width: wa.width, height: wa.height + (enc ? enc.hauteur : 0) };
 }
 function creer() {
   const b0 = bornesFenetre(modeFenetre()); ECRAN_ID = ecranVise().id;
@@ -249,7 +252,7 @@ function creer() {
     webPreferences: { preload: path.join(__dirname, 'preload.cjs'), contextIsolation: true, sandbox: true, nodeIntegration: false, spellcheck: false, autoplayPolicy: 'no-user-gesture-required' }
   });
   /* sous l'encoche, au-dessus de la barre des menus (son niveau) ; sinon, au-dessus des fenêtres */
-  win.setAlwaysOnTop(true, process.platform === 'darwin' && modeFenetre() === 'haut' && encocheDe(config()) ? 'status' : 'floating');
+  win.setAlwaysOnTop(true, niveauFenetre(), 1);
   win.setVisibleOnAllWorkspaces(true, { visibleOnFullScreen: true });
   win.setIgnoreMouseEvents(true);
   /* rien d'autre que la page de Blue ne s'ouvre dans cette fenêtre */
@@ -294,6 +297,16 @@ setInterval(() => {
   if (cle === dernier) return; dernier = cle;
   win.webContents.send('curseur', pres ? { x: x, y: y } : { x: -1e4, y: -1e4 });
 }, 40);
+/* Devant les autres fenêtres « toujours au-dessus » (02/12/2026, le propriétaire : « certaines applications se mettent devant
+   Blue et il ne se voit pas ») : son niveau est le plus haut qu'Electron donne (« screen-saver » : au-dessus de la barre des
+   tâches sous Windows ; sous macOS « pop-up-menu », au-dessus du Dock, ou « status » sous l'encoche), et il se remet devant
+   toutes les 2 s, sans prendre le focus (moveTop). Jamais pendant un plein écran (il s'y cache) ni pendant une tâche (son
+   halo et ses cartes d'accord ont leur place). */
+function niveauFenetre() { return process.platform === 'darwin' ? (modeFenetre() === 'haut' && encocheDe(config()) ? 'status' : 'pop-up-menu') : 'screen-saver'; }
+setInterval(() => {
+  if (!win || win.isDestroyed() || !win.isVisible() || tache || VEILLE.plein) return;
+  try { win.setAlwaysOnTop(true, niveauFenetre(), 1); win.moveTop(); if (ESSAI) etat.devant = (etat.devant || 0) + 1; } catch (e) { }
+}, 2000);
 /* l'écran où il vit : relu toutes les demi-secondes ; la fenêtre le suit quand l'île est fermée (la page dit si elle est
    ouverte, `ile`) ; un écran branché, débranché ou changé la replace aussi */
 function placerEcran(force) {

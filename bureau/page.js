@@ -43,12 +43,12 @@
      quelques lignes ; une version sans lignes ne dit rien */
   const NOUVEAUTES = {
     '0.1.34': [
-      'La discussion tient en 300 pixels de haut, comme celle de Mochi.',
-      'Dans Personnaliser, survolez un choix : il se montre sur moi avant que vous le gardiez. Une loupe y cherche un réglage.',
-      'La bande repliée peut dire l\'heure à la place de mon nom (Personnaliser, « Dans la bande »).',
+      'Posé sur l\'écran, je vole jusqu\'en haut et retour sans à-coup, et la discussion s\'ouvre en douceur à côté de moi.',
+      'Un fichier déposé : je le suis, je l\'aspire, je roule sur la barre, puis je vous dis ce qu\'il contient (comme Mochi).',
+      'L\'accueil est plus simple : moi à gauche, le champ à côté. Les infobulles sont plus lisibles.',
+      'Dans Personnaliser, survolez un choix pour l\'essayer ; une loupe y cherche un réglage ; la bande peut dire l\'heure.',
       'Une carte qui vient d\'apparaître ne se confirme pas d\'un clic donné par accident.',
-      'Devant une vidéo ou un jeu en plein écran, je me cache et me tais, puis je reviens.',
-      'Sous la barre d\'une application, je ne sors plus de moi-même ; et je peux vivre sur l\'écran de votre choix (« mes écrans »).'
+      'Devant un plein écran, je me cache ; sous la barre d\'une application, je ne sors plus de moi-même ; « mes écrans » pour choisir où je vis.'
     ]
   };
   /* qui pilote et sert les connecteurs : Claude, ou une IA au format OpenAI, celle d'NVIDIA ou Gemini de Google (les
@@ -1168,7 +1168,10 @@
       /* « à Paul » : le nom d'un contact laisse la place à son adresse */
       t = avecContacts(t);
       const P = plat(t);
-      if (!MEL_ECRIRE.test(P) && !(MEL_ENVOYER.test(P) && (PAR_MEL.test(P) || ((String(t).match(COURRIEL) || []).length && fichiersDits(t).length)))) return false;
+      /* (02/12/2026, l'essai du propriétaire : « Envoie « Capture 2026-12-01 11h11m32.png » à  : objet Capture d'écran » ne
+         partait pas, faute d'adresse) un fichier nommé avec un objet est un courriel : sans adresse, la carte dit
+         « Destinataire à compléter » et la messagerie s'ouvre, où la personne l'écrit */
+      if (!MEL_ECRIRE.test(P) && !(MEL_ENVOYER.test(P) && (PAR_MEL.test(P) || ((String(t).match(COURRIEL) || []).length && fichiersDits(t).length) || (/ objet /.test(P) && fichiersDits(t).length)))) return false;
       const c = lireCourriel(t), joints = [];
       /* « écris un mail de relance poli pour une facture impayée » : ni adresse, ni fichier, ni message dicté ; avec une IA,
          elle le rédige (la demande part masquée, comme toute question) ; sans IA, il demande à qui et quoi */
@@ -1893,8 +1896,11 @@
      écrit ; YouTube cherche parmi ses chaînes. YouTube doit être nommé : « la chaîne de France 2 » n'en est pas une */
   const CHAINE = new RegExp('^\\s*(?:ouvre|ouvrir|ouvrez|va|vas|allez|aller|affiche|affichez|montre|montrez|trouve|trouvez|cherche|cherchez|recherche|mets|mettez|lance|lancez|regarde)(?:[\\s-]+moi)?\\s+(?:sur\\s+|vers\\s+|à\\s+|a\\s+)?(?:la|ma)\\s+cha[iî]ne\\s+(?:(you\\s?tube)\\s+)?(?:de\\s+|d[\'’]\\s*|du\\s+|des\\s+)?(.+?)(?:\\s+(?:sur|dans)\\s+(?:mon\\s+|le\\s+site\\s+(?:de\\s+)?)?(you\\s?tube))?\\s*[.!?]*$', 'iu');
   const sansGuillemets = q => String(q).replace(/^[«"“]\s*|\s*[»"”]$/g, '').trim();
+  /* (02/12/2026, l'essai du propriétaire : « ouve youtube dans mon navigateur ») le verbe du début, à une lettre près */
+  const VERBES_SITE = ['ouvre', 'ouvrir', 'ouvrez', 'lance', 'lancer', 'affiche', 'cherche', 'recherche'];
+  const verbeSite = t => String(t).replace(/^(\s*)(\S+)/, (m, e, v) => { const p = plat(v).trim(); if (p.length < 4 || VERBES_SITE.includes(p)) return m; const c = VERBES_SITE.find(x => uneLettre(p, x)); return c ? e + c : m; });
   function siteDit(t) {
-    t = String(t).replace(NAV_FIN, '$1');
+    t = verbeSite(String(t)).replace(NAV_FIN, '$1');
     let m = CHAINE.exec(t), nom, q = '';
     if (m && (m[1] || m[3])) { q = sansGuillemets(m[2]); return q && q.length <= 120 ? { site: SITES[0], q: q, chaine: true } : null; }
     if ((m = SITE_ALLER.exec(t))) { nom = m[1]; q = m[2] || ''; } else if ((m = SITE_CHERCHER.exec(t))) { nom = m[2]; q = m[1]; } else return null;
@@ -2278,7 +2284,7 @@
           try {
             const f = await B.capture.prendre();
             c2.annulable({ type: 'creer', id: f.id, dit: '« ' + f.nom + ' » est à la corbeille' }, 'capture « ' + f.nom + ' »');
-            c2.agir(''); c2.repondre('C\'est fait : « ' + f.nom + ' » est dans « Captures » (' + f.largeur + ' × ' + f.hauteur + ' pixels).', { prive: true, ton: 'fait', gestes: [['Ouvrir', lien(f.id)], ['L\'envoyer par courriel', null, null, null, 'Envoie « ' + f.nom + ' » à  : objet Capture d\'écran']] });
+            c2.agir(''); c2.repondre('C\'est fait : « ' + f.nom + ' » est dans « Captures » (' + f.largeur + ' × ' + f.hauteur + ' pixels).', { prive: true, ton: 'fait', gestes: [['Ouvrir', lien(f.id)], ['L\'envoyer par courriel', null, null, 'Envoie « ' + f.nom + ' » par courriel : objet Capture d\'écran']] });
           } catch (e) { echec(c2, e, true); }
         }
       });
@@ -3294,7 +3300,8 @@
     destinations: DEST.map(d => ({ libelle: d.libelle, url: d.cible, description: d.description || 'J\'ouvre ' + d.libelle + '.', mots: d.mots || plat(d.libelle).trim() })),
     /* pas de pastilles de raccourcis sous l'accueil (le propriétaire, 27/11/2026 : « les boutons Inventaire et Aide sont inutiles pour moi ») */
     textes: {
-      modele: 'Blue · bureau',
+      /* sous le champ, rien quand il n'y a pas d'IA (le propriétaire, 02/12/2026 : « pas besoin de "Blue · bureau" ») ; avec une IA, son nom */
+      modele: '',
       /* court (l'essai du propriétaire, 19/11/2026 : deux « bonjour » récitaient deux fois tout ce qu'il sait faire) */
       salut: 'Bonjour ! Que puis-je faire pour vous ? Par exemple : « qu\'est-ce que j\'ai demain ? », « range mon bureau » ou « rappelle-moi à 15h d\'appeler Paul ». « Que sais-tu faire ? » vous dit le reste.',
       deposerSous: 'Je vous dis ce qu\'il contient, puis je l\'ouvre si vous voulez.',
