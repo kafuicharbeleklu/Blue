@@ -6,6 +6,9 @@
    un bouton, faire défiler, ouvrir une adresse, revenir en arrière. Chaque écriture passe d'abord par une carte, dans
    Blue ; ce qu'elle lit va à Blue, sur l'ordinateur, et nulle part ailleurs.
 
+   Depuis la 0.4.0 : l'agent (`pourAgent`) : la page vue pour l'IA, ses éléments numérotés, à travers les composants
+   (shadow DOM) et les cadres de la même origine, puis un geste sur l'un d'eux ; un bouton qui engage attend l'accord.
+
    Depuis la 0.3.0 : retrouver un site par son nom parmi les onglets ouverts et l'historique (« ouvre … » d'un site que
    Blue ne connaît pas encore : seules les pages qui portent ce nom lui sont dites, leur titre et leur adresse sans ses
    paramètres) ; les champs d'un portail (un intitulé posé à côté du champ, une liste déroulante faite maison, une zone
@@ -50,11 +53,11 @@ async function onglet() {
   if (!t) throw new Error('aucun onglet n\'est ouvert');
   return t;
 }
-async function dansLOnglet(t, quoi, args) {
+async function dansLOnglet(t, quoi, args, fn) {
   if (!/^(https?|file):/.test(t.url || '')) throw new Error('cette page ne se lit pas (une page du navigateur lui-même)');
   /* Firefox peut avoir installé l'extension sans l'accès aux pages : la personne l'accorde dans sa fenêtre */
   if (chrome.permissions && chrome.permissions.contains && !(await chrome.permissions.contains({ origins: ['<all_urls>'] }).catch(() => true))) throw new Error('ce navigateur n\'a pas encore permis à l\'extension de lire les pages : ouvrez sa fenêtre (l\'icône de Blue) et cliquez « Permettre l\'accès aux pages »');
-  let r; try { r = await chrome.scripting.executeScript({ target: { tabId: t.id }, func: dansLaPage, args: [quoi, args] }); }
+  let r; try { r = await chrome.scripting.executeScript({ target: { tabId: t.id }, func: fn || dansLaPage, args: [quoi, args] }); }
   catch (e) { throw new Error('cette page ne se lit pas (' + String(e && e.message || e).slice(0, 80) + ')'); }
   const x = r && r[0] ? r[0].result : null;
   if (x && x.erreur) throw new Error(x.erreur);
@@ -122,6 +125,8 @@ async function faire(quoi, a) {
   if (quoi === 'suivant') { await chrome.tabs.goForward(t.id); return { fait: true }; }
   if (quoi === 'recharger') { await chrome.tabs.reload(t.id); return { fait: true }; }
   if (['lire', 'remplir', 'cliquer', 'defiler'].includes(quoi)) return dansLOnglet(t, quoi, a);
+  /* l'agent (0.4.0) : la page vue pour l'IA, puis un geste sur un de ses éléments, par son numéro */
+  if (quoi === 'voir' || quoi === 'agir') return Object.assign(await dansLOnglet(t, quoi, a, pourAgent) || {}, { onglet: t.id });
   throw new Error('je ne sais pas faire « ' + String(quoi).slice(0, 30) + ' » dans le navigateur');
 }
 
@@ -316,6 +321,233 @@ async function dansLaPage(quoi, a) {
     return { haut: Math.round(Math.max(0, Math.min(max, vise))), fin: vise >= max - 2, debut: vise <= 2 };
   }
   return { erreur: 'inconnu' };
+}
+
+/* L'agent du navigateur (0.4.0, le 03/12/2026 ; le propriétaire : « je n'ai pas encore le fonctionnement agentique que je
+   veux … il n'arrive pas à remplir le formulaire de ticket ») : l'IA lit la page et décide elle-même quoi remplir et quoi
+   cliquer, au lieu des règles de Blue. Une seule fonction, entière (le navigateur l'y copie) :
+   - `voir` : la page telle que l'IA la lira, un texte court : son titre, son adresse sans paramètres, ses titres, ses
+     messages d'erreur, et ses éléments utiles numérotés (champs, listes, cases, boutons, liens, ce qui se clique), avec
+     leur intitulé et leur valeur, jamais celle d'un mot de passe, d'un code ni d'une carte ; une fenêtre ouverte par-dessus
+     la page (un dialogue) d'abord, seule. Elle traverse les composants (les ombres ouvertes, « shadow DOM », où un portail
+     range souvent ses champs) et les cadres de la même origine (un éditeur de texte enrichi). Les éléments vus restent
+     ici, dans le monde de l'extension, pas dans la page : rien n'est écrit dans le document.
+   - `agir` : un geste sur l'élément n (cliquer, remplir, choisir dans une liste, cocher, une touche, survoler) ; un
+     élément qui n'est plus là, et c'est dit (l'IA relit la page). */
+async function pourAgent(quoi, a) {
+  const net = s => String(s == null ? '' : s).replace(/\s+/g, ' ').trim();
+  const norme = s => net(s).normalize('NFD').replace(/[̀-ͯ]/g, '').toLowerCase();
+  const pause = ms => new Promise(ok => setTimeout(ok, ms));
+  /* les numéros restent ceux d'avant tant que l'élément est là (plusieurs gestes d'un même tour visent juste) ; au-delà
+     de 380, tout est renuméroté */
+  const G = globalThis.__blueAgent || (globalThis.__blueAgent = { num: new WeakMap(), par: new Map(), prochain: 0 });
+  const visible = el => {
+    if (!el || !el.isConnected) return false;
+    const r = el.getBoundingClientRect(); if (r.width <= 0 || r.height <= 0) return false;
+    if (el.checkVisibility) return el.checkVisibility({ checkOpacity: true, checkVisibilityCSS: true });
+    const s = getComputedStyle(el); return s.visibility !== 'hidden' && s.display !== 'none' && +s.opacity !== 0;
+  };
+  /* les racines : le document, chaque ombre ouverte et chaque cadre de la même origine, parcourus dans l'ordre où ils
+     s'affichent (une ombre à la place de son hôte) ; l'ordre de chaque élément, et le texte visible (1 500 caractères) */
+  const R = [], ordre = new Map(), vusTexte = new Map(); let k = 0, texteVu = '';
+  const marcher = r => {
+    if (R.includes(r)) return; R.push(r);
+    const d = r.nodeType === 9 ? r : r.ownerDocument, w = d.createTreeWalker(r, 5);
+    for (let e = w.nextNode(); e && k < 80000; e = w.nextNode()) {
+      if (e.nodeType === 3) {
+        if (texteVu.length >= 1500 || !e.nodeValue.trim()) continue;
+        const p = e.parentElement; if (!p || /^(?:SCRIPT|STYLE|NOSCRIPT|TEMPLATE)$/.test(p.tagName)) continue;
+        if (!vusTexte.has(p)) vusTexte.set(p, visible(p)); if (vusTexte.get(p)) texteVu += ' ' + e.nodeValue;
+        continue;
+      }
+      ordre.set(e, k++);
+      if (e.shadowRoot) marcher(e.shadowRoot);
+      if (e.tagName === 'IFRAME' || e.tagName === 'FRAME') { try { const x = e.contentDocument; if (x && x.documentElement) marcher(x); } catch (z) { } }
+    }
+  };
+  marcher(document);
+  const tous = sel => R.flatMap(r => { try { return [...r.querySelectorAll(sel)]; } catch (e) { return []; } });
+  /* le parent, à travers une ombre (son hôte) */
+  const parent = el => el.parentElement || (el.parentNode && el.parentNode.host) || null;
+  const contient = (x, y) => { for (let p = y; p; p = parent(p)) if (p === x) return true; return false; };
+  const secret = el => el.type === 'password' || /(?:^|\s)(?:current-password|new-password|one-time-code|cc-[a-z-]+)(?:\s|$)/.test(el.autocomplete || '') || /mot.?de.?passe|passw|pwd|\bpin\b|cvv|cvc|crypto|code.?secret|num[ée]ro.?de.?carte|card.?number/i.test([el.name, el.id, el.getAttribute && el.getAttribute('aria-label'), el.placeholder].join(' '));
+  const champ = el => /^(?:INPUT|TEXTAREA|SELECT)$/.test(el.tagName) || el.isContentEditable || /^(?:textbox|searchbox|combobox|listbox|spinbutton)$/.test(el.getAttribute('role') || '');
+  const riche = el => el.isContentEditable && !/^(?:INPUT|TEXTAREA|SELECT)$/.test(el.tagName);
+  const liste = el => !/^(?:SELECT|TEXTAREA)$/.test(el.tagName) && !riche(el) && (/^(?:combobox|listbox)$/.test(el.getAttribute('role') || '') || el.getAttribute('aria-haspopup') === 'listbox' || !!el.getAttribute('aria-autocomplete'));
+  /* l'intitulé : ce qui le nomme (aria, un label, l'hôte d'une ombre), sinon le texte court posé juste avant lui */
+  const parId = (r, id) => { try { return (r.getElementById ? r.getElementById(id) : r.querySelector('#' + CSS.escape(id))) || document.getElementById(id); } catch (e) { return null; } };
+  const voisin = el => {
+    for (let p = parent(el), enfant = el, n = 0; p && n < 5 && p !== document.body; n++, enfant = p, p = parent(p)) {
+      for (let f = enfant.previousSibling; f; f = f.previousSibling) {
+        if (f.nodeType === 3) { const t = net(f.nodeValue); if (t) return t.length <= 60 ? t : ''; continue; }
+        if (f.nodeType !== 1 || /^(?:SCRIPT|STYLE|BR|HR)$/.test(f.tagName)) continue;
+        if (champ(f) || (f.querySelector && f.querySelector('input, select, textarea, button, [contenteditable], [role=combobox], [role=textbox]'))) return '';
+        if (!visible(f)) continue;
+        const t = net(f.innerText || f.textContent); if (t) return t.length <= 60 ? t : '';
+      }
+    }
+    return '';
+  };
+  const intitule = el => {
+    const r = el.getRootNode(); let t = '';
+    if (el.getAttribute('aria-labelledby')) t = el.getAttribute('aria-labelledby').split(/\s+/).map(i => { const x = parId(r, i); return x ? x.innerText || x.textContent : ''; }).join(' ');
+    if (!net(t)) t = el.getAttribute('aria-label') || '';
+    if (!net(t) && el.id) { try { const l = r.querySelector('label[for="' + CSS.escape(el.id) + '"]'); if (l) t = l.innerText || l.textContent; } catch (e) { } }
+    if (!net(t) && el.closest && el.closest('label')) t = el.closest('label').innerText;
+    /* le texte posé juste avant (il traverse les ombres) ; puis ce que porte l'hôte d'une ombre (un composant de champ) */
+    if (!net(t) && champ(el)) t = voisin(el);
+    if (!net(t) && r.host) { const h = r.host; t = h.getAttribute('aria-label') || h.getAttribute('label') || h.getAttribute('placeholder') || ''; if (!net(t) && h.id) { try { const l = h.getRootNode().querySelector('label[for="' + CSS.escape(h.id) + '"]'); if (l) t = l.innerText; } catch (e) { } } }
+    return net(t || el.placeholder || el.title || el.getAttribute('name') || '').replace(/\s*[*:]+$/, '').slice(0, 80);
+  };
+  const texteDe = el => net(el.innerText || el.value || el.getAttribute('aria-label') || el.title || (el.querySelector && el.querySelector('img[alt]') ? el.querySelector('img[alt]').alt : '')).slice(0, 80);
+  const valeur = el => {
+    if (secret(el)) return '';
+    if (el.tagName === 'SELECT') return net(el.selectedOptions && el.selectedOptions[0] ? el.selectedOptions[0].text : '');
+    if (el.type === 'checkbox' || el.type === 'radio') return el.checked ? 'oui' : 'non';
+    if (el.getAttribute('role') === 'checkbox' || el.getAttribute('role') === 'switch' || el.getAttribute('role') === 'radio') return el.getAttribute('aria-checked') === 'true' ? 'oui' : 'non';
+    if (/^(?:INPUT|TEXTAREA)$/.test(el.tagName)) return String(el.value || '');
+    if (riche(el)) return net(el.innerText);
+    return net((el.querySelector && el.querySelector('[class*="value" i], [class*="selected" i], input') || el).innerText || '');
+  };
+  /* un bouton qui engage (l'IA ne le clique pas sans l'accord de la personne) : envoyer, enregistrer, valider, supprimer,
+     payer… toujours ; « Créer », « Ajouter », « Terminer », « OK » seulement au pied d'un formulaire déjà rempli (sur
+     l'accueil d'un portail, « Créer un incident » ouvre seulement le formulaire) ; un bouton d'envoi d'un formulaire,
+     sauf une recherche */
+  const FORT = /^(?:enregistr|sauvegard|envoy|soumet|soumission|valid|confirm|publi|supprim|effac|pay|achet|command|save|submit|send|delete|remove|buy|order|publish)/;
+  const SI_REMPLI = /^(?:cr[ée]er|ajout|termin|accept|fini|ok$|create|add|finish|apply|post|sign|done)/;
+  const region = x => { const f = x.closest && x.closest('form, [role=dialog], dialog'); if (f) return f; for (let p = parent(x), n = 0; p && n < 6; n++, p = parent(p)) if (p.querySelectorAll && p.querySelectorAll('input, textarea, select, [contenteditable]').length >= 2) return p; return null; };
+  const rempli = r => !!r && [...r.querySelectorAll('input:not([type=hidden]):not([type=checkbox]):not([type=radio]):not([type=submit]):not([type=button]), textarea, [contenteditable]')].some(f => net(/^(?:INPUT|TEXTAREA)$/.test(f.tagName) ? f.value : f.innerText));
+  const engage = el => { const t = norme(texteDe(el)); return (el.type === 'submit' && !/^(?:recherch|cherch|search|filtr|filter|trouv|find|go$)/.test(t)) || FORT.test(t) || (SI_REMPLI.test(t) && rempli(region(el))); };
+  const sorte = el => {
+    const t = el.tagName, ro = el.getAttribute('role') || '', ty = (el.type || '').toLowerCase();
+    if (t === 'INPUT') return ty === 'checkbox' ? 'case' : ty === 'radio' ? 'bouton radio' : ty === 'file' ? 'fichier' : /^(?:submit|button|reset|image)$/.test(ty) ? 'bouton' : liste(el) ? 'liste' : 'champ' + (ty && ty !== 'text' ? ' ' + ty : '');
+    if (t === 'TEXTAREA' || riche(el) || ro === 'textbox' || ro === 'searchbox') return 'zone de texte';
+    if (t === 'SELECT' || liste(el)) return 'liste';
+    if (ro === 'checkbox' || ro === 'switch') return 'case'; if (ro === 'radio') return 'bouton radio';
+    if (t === 'A' || ro === 'link') return 'lien'; if (t === 'BUTTON' || ro === 'button') return 'bouton';
+    if (ro === 'tab') return 'onglet'; if (/^(?:option|menuitem|menuitemcheckbox|menuitemradio|treeitem)$/.test(ro)) return 'option';
+    return 'cliquable';
+  };
+  const SEL = 'input, textarea, select, button, a[href], summary, [role=button], [role=link], [role=menuitem], [role=menuitemcheckbox], [role=menuitemradio], [role=tab], [role=option], [role=checkbox], [role=radio], [role=switch], [role=combobox], [role=listbox], [role=textbox], [role=searchbox], [role=spinbutton], [role=treeitem], [contenteditable], [onclick], [ng-click], [data-ng-click], [tabindex]';
+  const elements = () => {
+    let l = tous(SEL).filter(el => {
+      if (el.tagName === 'INPUT' && el.type === 'hidden') return false;
+      if (el.hasAttribute('contenteditable') && (!el.isContentEditable || (parent(el) && parent(el).isContentEditable))) return false;
+      if (el.hasAttribute('tabindex') && el.tabIndex < 0 && !el.matches('input, textarea, select, button, a[href], [role]')) return false;
+      if (el.matches('[tabindex]') && !el.matches('input, textarea, select, button, a[href], [role], [contenteditable], [onclick], [ng-click], [data-ng-click]') && !net(el.innerText)) return false;
+      return visible(el);
+    });
+    /* ce qui se clique sans le dire : un texte court sous un curseur en forme de main */
+    const pris = new Set(l); let n = 0;
+    for (const el of tous('div, span, li, td, p, h2, h3, h4, label')) {
+      if (++n > 5000) break;
+      if (pris.has(el) || ![...el.childNodes].some(x => x.nodeType === 3 && x.nodeValue.trim())) continue;
+      const t = net(el.innerText); if (!t || t.length > 60 || !visible(el) || getComputedStyle(el).cursor !== 'pointer') continue;
+      let dedans = false; for (let p = parent(el), k = 0; p && k < 8; p = parent(p), k++) if (pris.has(p)) { dedans = true; break; }
+      if (!dedans) { l.push(el); pris.add(el); }
+    }
+    /* d'un cadre et de son champ, le champ seul ; d'un bouton et de ce qu'il contient, le bouton */
+    l = l.filter(x => !(!champ(x) && l.some(y => y !== x && champ(y) && contient(x, y))));
+    l = l.filter(y => !(!champ(y) && l.some(x => x !== y && !champ(x) && contient(x, y) && (texteDe(x) === texteDe(y) || !texteDe(y)))));
+    return l.sort((x, y) => (ordre.get(x) || 0) - (ordre.get(y) || 0));
+  };
+  /* une fenêtre ouverte par-dessus la page : seuls ses éléments */
+  const fenetre = () => { const d = tous('[role=dialog], [role=alertdialog], [aria-modal=true], dialog[open]').filter(visible); return d.length ? d[d.length - 1] : null; };
+  if (quoi === 'voir') {
+    const f = fenetre(); let l = elements(); if (f) l = l.filter(el => contient(f, el));
+    const total = l.length; l = l.slice(0, 220);
+    if (G.prochain + l.filter(el => !G.num.has(el)).length > 380) { G.num = new WeakMap(); G.prochain = 0; }
+    G.par = new Map();
+    for (const el of l) { if (!G.num.has(el)) G.num.set(el, ++G.prochain); G.par.set(G.num.get(el), el); }
+    const lignes = l.map(el => {
+      const s = sorte(el), lab = champ(el) || /^(?:case|bouton radio|fichier)$/.test(s) ? intitule(el) : '', txt = champ(el) ? '' : texteDe(el), sec = (el.tagName === 'INPUT' || el.tagName === 'TEXTAREA') && secret(el);
+      let x = '[' + G.num.get(el) + '] ' + s + ' « ' + (lab || txt || '(sans nom)') + ' »';
+      if (lab && txt && txt !== lab && s !== 'zone de texte') x += ' ' + JSON.stringify(txt.slice(0, 40));
+      if (sec) x += ' (secret : ne le remplis jamais)';
+      else if (champ(el) || /^(?:case|bouton radio)$/.test(s)) { const v = valeur(el); x += ' = ' + JSON.stringify(v.slice(0, 120)); }
+      if (el.tagName === 'SELECT') x += ' options : ' + [...el.options].slice(0, 30).map(o => JSON.stringify(net(o.text))).join(', ');
+      if (el.required || el.getAttribute('aria-required') === 'true') x += ' (obligatoire)';
+      if (el.disabled || el.getAttribute('aria-disabled') === 'true') x += ' (désactivé)';
+      if (el.getAttribute('aria-invalid') === 'true') x += ' (invalide)';
+      if (el.getAttribute('aria-expanded') === 'true') x += ' (ouvert)';
+      if (/^(?:bouton|cliquable|lien)$/.test(s) && engage(el)) x += ' (engage)';
+      return x;
+    });
+    const titres = tous('h1, h2, h3, [role=heading]').filter(visible).map(h => net(h.innerText)).filter(Boolean).slice(0, 12);
+    const erreurs = tous('[role=alert], [aria-live=assertive], .error, .invalid-feedback, [class*="error-message" i], mat-error').filter(visible).map(e => net(e.innerText)).filter(t => t && t.length <= 200).slice(0, 8);
+    let u = ''; try { const x = new URL(location.href); u = x.origin + x.pathname + (x.hash && x.hash.length < 80 ? x.hash.replace(/[?&].*$/, '') : ''); } catch (e) { }
+    const texte = net(texteVu).slice(0, 1500);
+    return { pret: document.readyState, n: total, texte: ['Page : ' + net(document.title).slice(0, 120) + ' · ' + u]
+      .concat(f ? ['Une fenêtre est ouverte par-dessus la page' + (intitule(f) || texteDe(f) ? ' : « ' + (intitule(f) || net(f.innerText).slice(0, 60)) + ' »' : '') + ' ; seuls ses éléments sont listés.'] : [])
+      .concat(titres.length ? ['Titres : ' + titres.join(' | ')] : [], erreurs.length ? ['Messages : ' + erreurs.join(' | ')] : [])
+      .concat(['Éléments (' + l.length + (total > l.length ? ' sur ' + total : '') + ') :'], lignes.length ? lignes : ['(aucun)'], ['Texte visible (début) : ' + texte]).join('\n').slice(0, 16000) };
+  }
+  if (quoi !== 'agir') return { erreur: 'inconnu' };
+  const el = G.par.get(a.ref | 0);
+  if (!el || !el.isConnected) return { erreur: 'l\'élément [' + a.ref + '] n\'est plus sur la page : relis-la (lire), puis reprends avec ses nouveaux numéros' };
+  if (el.disabled || el.getAttribute('aria-disabled') === 'true') return { erreur: 'l\'élément [' + a.ref + '] est désactivé' };
+  const clic = x => { x.scrollIntoView({ block: 'center' }); const v = x.ownerDocument.defaultView || window; for (const t of ['pointerover', 'mouseover', 'pointerdown', 'mousedown']) x.dispatchEvent(new (t.startsWith('pointer') && v.PointerEvent ? v.PointerEvent : v.MouseEvent)(t, { bubbles: true, cancelable: true, composed: true, view: v })); if (x.focus) x.focus(); for (const t of ['pointerup', 'mouseup']) x.dispatchEvent(new (t.startsWith('pointer') && v.PointerEvent ? v.PointerEvent : v.MouseEvent)(t, { bubbles: true, cancelable: true, composed: true, view: v })); x.click(); };
+  const evenements = (x, l) => { for (const t of l) x.dispatchEvent(new Event(t, { bubbles: true, composed: true })); };
+  const taper = (x, v) => {
+    const w = x.ownerDocument.defaultView || window, proto = x.tagName === 'TEXTAREA' ? w.HTMLTextAreaElement.prototype : w.HTMLInputElement.prototype, d = Object.getOwnPropertyDescriptor(proto, 'value');
+    x.focus(); if (d && d.set) d.set.call(x, v); else x.value = v;
+    evenements(x, ['input']);
+  };
+  /* une option d'une liste ouverte : visible, qui porte ce texte (exactement d'abord, sinon le plus court qui le contient) */
+  const OPTIONS = '[role=option], [role=menuitem], [role=treeitem], [role=gridcell], mat-option, li, [class*="option" i], [class*="item" i], td';
+  const option = (v, avant) => {
+    const c = norme(v), l = tous(OPTIONS).filter(o => o !== el && !contient(o, el) && !(avant && avant.has(o)) && visible(o));
+    const ex = l.filter(o => norme(o.innerText) === c), pr = ex.length ? ex : l.filter(o => norme(o.innerText).includes(c) && norme(o.innerText).length <= c.length + 60);
+    return pr.sort((x, y) => norme(x.innerText).length - norme(y.innerText).length).find(o => !pr.some(x => x !== o && contient(o, x))) || null;
+  };
+  const choisirDans = async v => {
+    if (el.tagName === 'SELECT') {
+      const o = [...el.options].find(o => norme(o.text) === norme(v)) || [...el.options].find(o => norme(o.text).startsWith(norme(v))) || [...el.options].find(o => norme(o.text).includes(norme(v)));
+      if (!o) return { erreur: 'pas d\'option « ' + v + ' » dans cette liste ; ses options : ' + [...el.options].slice(0, 30).map(o => net(o.text)).join(', ') };
+      el.value = o.value; evenements(el, ['input', 'change']); return { fait: true, valeur: net(o.text) };
+    }
+    const avant = new Set(tous(OPTIONS).filter(visible));
+    clic(el); await pause(300);
+    let o = null;
+    for (const fin = Date.now() + 1200; !o && Date.now() < fin; await pause(100)) o = option(v, avant) || option(v, null);
+    if (!o && (el.tagName === 'INPUT' || el.tagName === 'TEXTAREA') && !el.readOnly) {
+      taper(el, v);
+      for (const fin = Date.now() + 2500; !o && Date.now() < fin; await pause(120)) o = option(v, null);
+    }
+    if (!o) { const ouvertes = tous(OPTIONS).filter(x => visible(x) && !avant.has(x)).map(x => net(x.innerText)).filter(t => t && t.length <= 80).slice(0, 25); return { erreur: 'je ne trouve pas l\'option « ' + v + ' »' + (ouvertes.length ? ' ; la liste ouverte propose : ' + ouvertes.join(' | ') : ' ; la liste ne s\'est pas ouverte (essaie de la cliquer, puis lis la page)') }; }
+    clic(o); await pause(200);
+    return { fait: true, valeur: net(o.innerText).slice(0, 80) };
+  };
+  const v = a.valeur == null ? '' : String(a.valeur);
+  /* un bouton qui engage : rien n'est cliqué ; Blue demande d'abord l'accord de la personne, puis redonne le geste */
+  if (a.faire === 'cliquer') { if (!a.accorde && /^(?:bouton|cliquable|lien)$/.test(sorte(el)) && engage(el)) return { engage: true, texte: texteDe(el) }; clic(el); return { fait: true }; }
+  if (a.faire === 'survoler') { const w = el.ownerDocument.defaultView || window; for (const t of ['pointerover', 'mouseover', 'mouseenter']) el.dispatchEvent(new w.MouseEvent(t, { bubbles: t !== 'mouseenter', composed: true, view: w })); return { fait: true }; }
+  if (a.faire === 'cocher') {
+    const coche = el.type === 'checkbox' || el.type === 'radio' ? el.checked : el.getAttribute('aria-checked') === 'true';
+    if (coche !== !!a.coche) clic(el);
+    return { fait: true };
+  }
+  if (a.faire === 'touche') {
+    const k = String(a.touche || ''), w = el.ownerDocument.defaultView || window, code = { Enter: 13, Tab: 9, Escape: 27, ArrowDown: 40, ArrowUp: 38, Backspace: 8, ' ': 32 }[k] || 0;
+    if (el.focus) el.focus();
+    for (const t of ['keydown', 'keypress', 'keyup']) el.dispatchEvent(new w.KeyboardEvent(t, { key: k, code: k === ' ' ? 'Space' : k, keyCode: code, which: code, bubbles: true, cancelable: true, composed: true }));
+    return { fait: true };
+  }
+  if (a.faire === 'remplir' || a.faire === 'choisir') {
+    if ((el.tagName === 'INPUT' || el.tagName === 'TEXTAREA') && secret(el)) return { erreur: 'c\'est un champ secret (mot de passe, code, carte) : la personne le remplit elle-même' };
+    if (el.tagName === 'SELECT' || liste(el) || a.faire === 'choisir') return choisirDans(v);
+    if (el.type === 'checkbox' || el.type === 'radio') { if (el.checked !== !/^(non|faux|0|false|)$/i.test(v)) clic(el); return { fait: true }; }
+    if (riche(el)) {
+      el.focus(); const d = el.ownerDocument, s = d.getSelection(), rg = d.createRange(); rg.selectNodeContents(el); s.removeAllRanges(); s.addRange(rg);
+      let ok = false; try { ok = d.execCommand('insertText', false, v); } catch (e) { }
+      if (!ok || norme(el.innerText) !== norme(v)) { el.innerText = v; evenements(el, ['input']); }
+      evenements(el, ['change', 'blur']);
+      return { fait: true };
+    }
+    if (el.tagName === 'INPUT' || el.tagName === 'TEXTAREA') { taper(el, v); evenements(el, ['change']); el.dispatchEvent(new FocusEvent('blur', { composed: true })); evenements(el, ['focusout']); return { fait: true, valeur: String(el.value).slice(0, 120) }; }
+    return { erreur: 'l\'élément [' + a.ref + '] ne se remplit pas : clique-le, ou choisis une option' };
+  }
+  return { erreur: 'un geste : cliquer, remplir, choisir, cocher, touche ou survoler' };
 }
 
 /* la fenêtre de l'extension (appairage.html) : relier avec le code que Blue montre, ou dire l'état */

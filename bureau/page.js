@@ -2090,9 +2090,10 @@
       }
     });
   }
+  const AGENT_NAV = /^\s*(?:(?:prends|prenez)\s+la\s+main\s+)?(?:dans|sur|avec)\s+(?:mon|le|ton|votre|cette|la)\s+(?:navigateur|page(?:\s+web)?|onglet)(?:\s+(?:chrome|edge|firefox))?\s*(?:[,:]\s*|\s+et\s+|\s+)(.+)$/iu;
   const navigateurOutil = {
     nom: 'navigateur',
-    aide: { titre: 'dans votre navigateur (Chrome, Edge), une fois relié : lire la page, remplir un formulaire après votre accord, faire défiler, ouvrir une adresse', exemples: [['Remplir un formulaire', 'Remplis ce formulaire avec mes coordonnées'], ['Descendre dans la page', 'Descends']],
+    aide: { titre: 'dans votre navigateur (Chrome, Edge), une fois relié : lire la page, remplir un formulaire après votre accord, faire défiler, ouvrir une adresse ; et, avec une IA, faire une tâche entière dans vos sites (« dans mon navigateur, … »)', exemples: [['Remplir un formulaire', 'Remplis ce formulaire avec mes coordonnées'], ['Une tâche dans le navigateur', 'Dans mon navigateur, '], ['Descendre dans la page', 'Descends']],
       dispo: async () => { try { const e = await B.navigateur.etat(); return e.relie || 'installez l\'extension « Blue pour le navigateur », puis dites « relie mon navigateur »'; } catch (e) { return false; } } },
     async defaire(d, ctx) {
       if (!d || d.type !== 'champs') return false;
@@ -2113,6 +2114,9 @@
         return ctx.carte({ texte: 'J\'oublie votre navigateur ? Il faudra un nouveau code pour le relier.', ok: 'Oublier', enCours: 'Un instant…', fait: 'Oublié.', rate: 'Non oublié.', items: [{ id: 'n', titre: 'Votre navigateur', detail: 'le lien avec Blue', coche: true }],
           appliquer: async (ids, c2) => { try { await B.navigateur.oublier(); c2.repondre('C\'est fait : votre navigateur n\'est plus relié.', { prive: true, ton: 'fait' }); } catch (e) { echec(c2, e); } } });
       }
+      /* « dans mon navigateur, … », « sur cette page, … », « prends la main dans le navigateur et … » : l'agent du navigateur
+         (03/12/2026), après sa carte */
+      { const m = AGENT_NAV.exec(t); if (m && m[1].replace(/[\s.!?]+$/, '').length >= 6) return siteDit(m[1]) || musiqueDite(m[1]) || siteDabord(m[1]) || chercheLa(m[1]) ? navigateurOutil.essayer(m[1], ctx) : proposerAgent(ctx, t.trim()); }
       if (NAV_ETAT.test(P)) { ctx.prive(); let e = {}; try { e = await B.navigateur.etat(); } catch (x) { } return ctx.repondre(e.relie ? 'Oui : votre navigateur est relié.' : e.appaire ? 'Il a été relié, mais il ne répond pas en ce moment : ouvrez-le, l\'extension se relie seule.' : 'Non. Installez l\'extension « Blue pour le navigateur », puis dites « relie mon navigateur ».', { prive: true, ton: 'neutre' }); }
       /* un site connu, et ce qu'on y cherche : « va sur YouTube », « vas sur mon youtube cherche GTA 6 », « cherche la météo
          sur Google » (l'essai du propriétaire, 19/11/2026) ; la recherche part vers ce site, puisque la personne l'y envoie */
@@ -2710,16 +2714,45 @@
     if (k.urgence === undefined) return poserChoix(ctx, 'Et l\'urgence (pouvez-vous encore travailler) ?', T.niveaux, (i, c) => ticket(c, T, Object.assign(k, { urgence: T.niveaux[i] })));
     return carteTicket(ctx, T, k);
   }
+  /* la carte du ticket : l'agent du navigateur le prépare quand une IA peut agir et que le navigateur est relié (le
+     propriétaire, 03/12/2026 : « il n'arrive pas à remplir le formulaire de ticket ») ; sinon les règles de Blue */
   function carteTicket(ctx, T, k) {
     ctx.attendre(null);
+    return agentPret().then(a => carteTicketAvec(ctx, T, k, a.ok && a.relie ? a.e : null), () => carteTicketAvec(ctx, T, k, null));
+  }
+  function carteTicketAvec(ctx, T, k, agent) {
     const sujet = sujetDe(k), description = descriptionDe(T, k), cat = k.categorie ? k.categorie.chemin.join(' > ') : '', critique = k.urgence === T.niveaux[T.niveaux.length - 1];
     return ctx.carte({
-      outil: 'tickets', titre: 'Ticket pour ' + T.nom, texte: 'Je prépare ce ticket dans ' + T.nom + ' ? J\'ouvre son formulaire dans votre navigateur et je le remplis. Je ne l\'enregistre pas : vous relisez, puis vous l\'envoyez.' + (critique && T.telephone ? ' Pour un incident critique, appelez aussi le support : ' + T.telephone + '.' : ''),
-      ok: 'Préparer', enCours: 'Préparation…', fait: 'Préparé.', rate: 'Non préparé.', resume: 'ticket préparé : ' + sujet,
+      outil: 'tickets', titre: 'Ticket pour ' + T.nom, texte: 'Je prépare ce ticket dans ' + T.nom + ' ? ' + (agent ? majuscule(versQui(agent)) + ' (' + agent.service + ') ouvre le portail dans votre navigateur, trouve son formulaire et le remplit : ce ticket et ce qu\'elle lit des pages (leurs champs, leurs boutons, leur texte ; jamais un mot de passe) partent vers elle. ' : 'J\'ouvre son formulaire dans votre navigateur et je le remplis. ') + 'Je ne l\'enregistre pas : vous relisez, puis vous l\'envoyez.' + (critique && T.telephone ? ' Pour un incident critique, appelez aussi le support : ' + T.telephone + '.' : ''),
+      ok: 'Préparer', enCours: agent ? 'Lancement…' : 'Préparation…', fait: agent ? 'Commencé.' : 'Préparé.', rate: 'Non préparé.', resume: 'ticket préparé : ' + sujet,
       items: [{ id: 'sujet', titre: 'Sujet', detail: sujet, coche: true }].concat(cat ? [{ id: 'categorie', titre: 'Catégorie', detail: cat, coche: true }] : [], [{ id: 'impact', titre: 'Impact', detail: k.impact, coche: true }, { id: 'urgence', titre: 'Urgence', detail: k.urgence, coche: true }, { id: 'description', titre: 'Description', detail: description.replace(/\n/g, ' · ').slice(0, 300), coche: true }]),
-      appliquer: (ids, c2) => { BROUILLON = { T: T, k: k, sujet: sujet, description: description, ids: ids, t: Date.now() }; return preparerTicket(c2, BROUILLON, true); }
+      appliquer: (ids, c2) => {
+        BROUILLON = { T: T, k: k, sujet: sujet, description: description, ids: ids, t: Date.now() };
+        if (agent) { agentTicket(c2, BROUILLON, true); return; }
+        return preparerTicket(c2, BROUILLON, true);
+      }
     });
   }
+  /* le ticket confié à l'agent : la tâche qu'il reçoit (le portail, le formulaire à trouver, ce qu'il faut y mettre), sans
+     jamais l'enregistrer (l'agent n'a pas le droit de cliquer ce qui engage) */
+  function tacheTicket(b, ouvrir) {
+    const T = b.T, k = b.k, l = [], ids = b.ids || ['sujet', 'categorie', 'impact', 'urgence', 'description'], n = x => ouvrir ? x + '. ' : '';
+    const champ = (id, def) => T.champs && T.champs[id] && plat(T.champs[id]) !== plat(def) ? ' (sur ce portail, le champ « ' + T.champs[id] + ' »)' : '';
+    l.push(ouvrir ? 'Prépare un ticket dans le portail « ' + T.nom + ' » (' + T.url + '), sans l\'enregistrer.' : 'Remplis le formulaire de ticket ouvert dans l\'onglet actif du navigateur (portail « ' + T.nom + ' »), sans l\'enregistrer.');
+    if (ouvrir) l.push('1. Ouvre le portail (page__aller vers ' + T.url + '). Si une page de connexion s\'affiche, arrête-toi : dis à la personne de se connecter, puis de me redemander.');
+    const bouton = boutonDe(T, k.categorie);
+    l.push(n(ouvrir ? '2' : '') + 'Trouve le formulaire pour ' + (k.type === 'demande' ? 'une demande' : 'un incident') + (bouton ? ' : sur ce portail, le bouton « ' + bouton + ' » l\'ouvre.' : ' : une tuile, un menu ou un bouton de l\'accueil (« Signaler un incident », « Nouvelle demande », « Créer un ticket »…).') + (ouvrir ? '' : ' S\'il est déjà ouvert, remplis-le.'));
+    l.push(n(ouvrir ? '3' : '') + 'Remplis-le avec ces informations :');
+    if (ids.includes('sujet')) l.push('- Sujet' + champ('sujet', 'Sujet') + ' : ' + b.sujet);
+    if (k.categorie && ids.includes('categorie')) l.push('- Catégorie' + champ('categorie', 'Catégorie') + ' : ' + k.categorie.chemin.join(' > ') + ' (dans la liste du portail, la plus proche)');
+    if (ids.includes('impact')) l.push('- Impact' + champ('impact', 'Impact') + ' : ' + k.impact);
+    if (ids.includes('urgence')) l.push('- Urgence' + champ('urgence', 'Urgence') + ' : ' + k.urgence);
+    if (ids.includes('description')) l.push('- Description' + champ('description', 'Description') + ' :\n' + b.description);
+    l.push(n(ouvrir ? '4' : '') + 'Ne clique pas le bouton qui enregistre, envoie ou soumet le ticket : la personne relit, puis l\'envoie elle-même. À la fin, dis ce qui est rempli, et ce qui n\'a pas pu l\'être.');
+    return l.join('\n');
+  }
+  const agentTicket = (c2, b, ouvrir) => agentAvec(c2, tacheTicket(b, ouvrir), { sansEngager: true, apres: 'Relisez le formulaire dans votre navigateur, puis enregistrez-le vous-même : je n\'enregistre rien à votre place.' })
+    .catch(x => { PILOTE = null; ACCORDS.clear(); blue.agir(''); c2.repondre('Je n\'ai pas pu préparer le ticket : ' + propre(x) + '.', { prive: true, ton: 'echec' }); });
   const NOMS_TICKET = { sujet: 'le sujet', description: 'la description', impact: 'l\'impact', urgence: 'l\'urgence', categorie: 'la catégorie' };
   /* après la carte : le portail ouvert (`ouvrir`), son formulaire trouvé, ses champs remplis ; jamais enregistré */
   async function preparerTicket(c2, b, ouvrir) {
@@ -2809,9 +2842,9 @@
       if (REMPLIR_TICKET.test(P)) {
         ctx.prive();
         if (!BROUILLON || Date.now() - BROUILLON.t > 30 * 60000) return ctx.repondre('Je n\'ai pas de ticket en cours. Dites par exemple « crée un ticket : mon imprimante n\'imprime plus ».', { prive: true, ton: 'neutre' });
-        const b = BROUILLON;
-        return ctx.carte({ texte: 'Je remplis le formulaire ouvert dans votre navigateur avec ce ticket ? Je ne l\'enregistre pas.', ok: 'Remplir', enCours: 'Remplissage…', fait: 'Rempli.', rate: 'Non rempli.', resume: 'ticket préparé : ' + b.sujet,
-          items: [{ id: 't', titre: b.sujet, detail: b.T.nom, coche: true }], appliquer: (ids, c2) => preparerTicket(c2, b, false) });
+        const b = BROUILLON, a = await agentPret().catch(() => ({})), agent = a.ok && a.relie ? a.e : null;
+        return ctx.carte({ texte: 'Je remplis le formulaire ouvert dans votre navigateur avec ce ticket ? ' + (agent ? majuscule(versQui(agent)) + ' (' + agent.service + ') lit la page et la remplit : ce ticket et ce qu\'elle lit de la page partent vers elle. ' : '') + 'Je ne l\'enregistre pas.', ok: 'Remplir', enCours: agent ? 'Lancement…' : 'Remplissage…', fait: agent ? 'Commencé.' : 'Rempli.', rate: 'Non rempli.', resume: 'ticket préparé : ' + b.sujet,
+          items: [{ id: 't', titre: b.sujet, detail: b.T.nom, coche: true }], appliquer: (ids, c2) => { if (agent) { agentTicket(c2, b, false); return; } return preparerTicket(c2, b, false); } });
       }
       if (!TICKET.test(P)) return false;
       ctx.prive();
@@ -3331,8 +3364,13 @@
   /* sans aucune clé : celle d'NVIDIA ou de Google d'abord (elle sert aussi à la discussion ; le propriétaire, 23/11/2026, n'a pas Claude), celle de Claude ensuite */
   const SANS_CLE = 'Posez ' + CLES_IA + ' : elle sert aussi à la discussion. Ou celle de Claude dans .blue/pilote.cle';
   const avecMcp = e => e && Array.isArray(e.mcp) && e.mcp.length ? ', avec ce que lisent mes outils MCP (' + et(e.mcp) + ') : le texte et la structure des fenêtres et des pages ; rien d\'autre' : ', et seulement elles';
+  /* une tâche dans un site ou un portail (le propriétaire, 03/12/2026) : le navigateur relié, l'agent du navigateur la fait
+     en lisant les pages, plus sûrement qu'en visant à l'écran */
+  const TACHE_WEB = / (?:site|portail|navigateur|onglet|internet|en ligne|ticket|youtube|google|wikipedia|http|https|www) /;
+  const tacheWeb = t => { const P = ' ' + sansS(t).trim() + ' '; return TACHE_WEB.test(plat(t)) || lesSites().some(d => { const n = sansS(d.libelle).trim(); return n.length >= 3 && P.includes(' ' + n + ' '); }); };
   async function proposerPilotage(ctx, tache) {
     ctx.prive();
+    if (tacheWeb(tache)) { let n = {}; try { n = await B.navigateur.etat(); } catch (x) { } if (n.relie) return proposerAgent(ctx, tache); }
     let e; try { e = await B.pilote.etat(); } catch (x) { return echec(ctx, x); }
     if (!e.cle && e.bedrock) return ctx.repondre('Pour piloter vos applications par Amazon Bedrock, il me faut ' + (e.region ? '' : 'la région d\'AWS (« region », à la ligne « pilote » ou « bedrock » des réglages) et ') + 'une identité AWS : un jeton de Bedrock dans le fichier .blue/bedrock.cle de votre dossier personnel (ou dans la variable AWS_BEARER_TOKEN_BEDROCK), ou un profil AWS (« profil », dans les réglages).', { prive: true, ton: 'neutre' });
     if (!e.cle && IA_NOM[e.ia]) return ctx.repondre('Pour piloter vos applications avec ' + IA_NOM[e.ia] + ', il me faut ' + IA_CLE[e.ia] + ' : posez-la dans le fichier .blue/ia.cle de votre dossier personnel.', { prive: true, ton: 'neutre' });
@@ -3612,6 +3650,61 @@
     ctx.repondre(dit + (faits.length ? '\n\n' + enLignes('Ce que j\'ai modifié', faits) : '') + (rates.length ? '\n\n' + enLignes('Sans ces connecteurs', rates) : ''), { prive: true, ton: r.fin === 'fait' ? (faits.length ? 'fait' : 'ok') : r.fin === 'arrete' ? 'neutre' : 'echec' });
     relacher();
   }
+  /* ---- L'agent du navigateur (03/12/2026 ; le propriétaire : « je n'ai pas encore le fonctionnement agentique que je
+     veux … il n'arrive pas à remplir le formulaire de ticket ») ----
+     L'IA travaille dans le navigateur relié : elle lit la page par l'extension (ses éléments numérotés, à travers les
+     composants d'un portail), décide elle-même quoi ouvrir, remplir et cliquer, et relit la page après chaque geste. Une
+     carte d'abord, qui dit ce qui part (la tâche, et ce qu'elle lit des pages ; jamais un mot de passe) ; ensuite, un
+     bouton qui enregistre, envoie, valide ou supprime attend l'accord de la personne (une carte ; jamais pour un ticket,
+     qu'elle enregistre elle-même). La tâche court d'elle-même (40 tours au plus ; « arrête » l'arrête), et sa fin se dit
+     par le contexte de la carte, ou par celui du dernier accord. */
+  async function agentPret() {
+    let e = null, n = {};
+    try { e = await B.pilote.etat(); } catch (x) { return { ok: false, e: null }; }
+    try { n = await B.navigateur.etat(); } catch (x) { }
+    return { ok: !!(e.cle && e.permise && !e.occupe), e: e, relie: !!n.relie, occupe: !!e.occupe };
+  }
+  /* ce qui manque pour qu'une IA agisse : sa clé, ou une adresse permise ; rien ne manque : null */
+  function manqueIA(ctx, e, pour) {
+    if (!e.cle && e.bedrock) return ctx.repondre('Pour ' + pour + ' par Amazon Bedrock, il me faut ' + (e.region ? '' : 'la région d\'AWS (« region », à la ligne « pilote » ou « bedrock » des réglages) et ') + 'une identité AWS : un jeton de Bedrock dans le fichier .blue/bedrock.cle de votre dossier personnel, ou un profil AWS.', { prive: true, ton: 'neutre' });
+    if (!e.cle && IA_NOM[e.ia]) return ctx.repondre('Pour ' + pour + ' avec ' + IA_NOM[e.ia] + ', il me faut ' + IA_CLE[e.ia] + ' : posez-la dans le fichier .blue/ia.cle de votre dossier personnel.', { prive: true, ton: 'neutre' });
+    if (!e.cle) return ctx.repondre('Pour ' + pour + ', il me faut une IA. ' + SANS_CLE + '.', { prive: true, ton: 'neutre' });
+    if (!e.permise) return ctx.repondre('L\'adresse du service de l\'IA, dans les réglages (« pilote »), est refusée : il faut https, ou http seulement sur cet ordinateur.', { prive: true, ton: 'echec' });
+    if (e.occupe) return ctx.repondre('Je suis déjà sur une tâche. Dites « arrête » pour l\'arrêter.', { prive: true, ton: 'neutre' });
+    return null;
+  }
+  async function proposerAgent(ctx, tache) {
+    ctx.prive();
+    const a = await agentPret();
+    if (!a.e) return echec(ctx, new Error('je ne sais pas encore quelle IA agit'));
+    const non = manqueIA(ctx, a.e, 'agir dans votre navigateur'); if (non) return non;
+    if (!a.relie) return carteRelier(ctx, 'Pour agir dans votre navigateur, il doit être relié à Blue. ', tache);
+    const e = a.e;
+    return ctx.carte({
+      texte: 'Je fais cette tâche dans votre navigateur avec ' + versQui(e) + ' (' + e.service + ') ? Elle lit les pages (leurs champs, leurs boutons, leur texte ; jamais un mot de passe) et y agit à votre place : votre demande et ce qu\'elle lit partent vers elle. Avant d\'enregistrer, d\'envoyer, de valider ou de supprimer quoi que ce soit, je vous demande votre accord. Dites « arrête » pour l\'arrêter.',
+      items: [{ id: 't', titre: tache, detail: 'dans votre navigateur', coche: true }],
+      ok: 'Commencer', enCours: 'Lancement…', fait: 'Commencé.', rate: 'Non commencé.', resume: 'une tâche dans le navigateur : ' + tache,
+      appliquer: (ids, c2) => { agentAvec(c2, tache, {}).catch(x => { PILOTE = null; ACCORDS.clear(); blue.agir(''); c2.repondre('Je n\'ai pas pu le faire dans votre navigateur : ' + propre(x) + '.', { prive: true, ton: 'echec' }); }); }
+    });
+  }
+  async function agentAvec(c2, tache, o) {
+    PILOTE = { ctx: c2, sansEcran: true };
+    blue.agir('lit la page');
+    let r;
+    try { r = await B.agent.lancer(tache, { sansEngager: o.sansEngager === true }); } catch (x) { r = { fin: 'erreur', texte: propre(x) }; }
+    const ctx = PILOTE.ctx; PILOTE = null; ACCORDS.clear(); blue.agir('');
+    blue.ouvrir();
+    const compte = bilanPilotage(r);
+    const avec = s => compte ? s + (/[.!?…]$/.test(s) ? '' : '.') + '\n\nPour cette tâche : ' + compte + '.' : s;
+    const dit = r.fin === 'fait' ? (r.texte || 'C\'est fait.') + (o.apres ? (/[.!?…]$/.test(r.texte || '') ? ' ' : '. ') + o.apres : '')
+      : r.fin === 'arrete' ? 'D\'accord, j\'arrête.'
+      : r.fin === 'refus' ? 'Le service a refusé cette tâche' + (r.texte ? ' : ' + r.texte : '.')
+      : r.fin === 'limite' ? 'J\'arrête : la tâche demandait plus d\'étapes que je n\'en fais d\'une traite. Redonnez-la-moi, plus précise, ou finissez-la vous-même.'
+      : 'Je n\'ai pas pu le faire dans votre navigateur : ' + (r.texte || 'une erreur') + '.';
+    const faits = gestesFaits(r.fait).slice(-12);
+    ctx.repondre(avec(dit) + (faits.length ? '\n\n' + enLignes('Ce que j\'ai fait', faits) : ''), { prive: true, ton: r.fin === 'fait' ? (faits.length ? 'fait' : 'ok') : r.fin === 'arrete' ? 'neutre' : 'echec' });
+    relacher();
+  }
   const EXEMPLES_CONNECTEURS = { jira: ['Mes tickets Jira', 'Dans Jira, quels sont mes tickets ouverts ?'], salesforce: ['Mes opportunités Salesforce', 'Dans Salesforce, quelles opportunités se ferment ce mois-ci ?'], m365: ['Chercher dans SharePoint', 'Cherche dans SharePoint le dernier compte rendu de projet'] };
   const connecteursOutil = {
     nom: 'connecteurs',
@@ -3826,7 +3919,7 @@
     reglages: ['Mes réglages', 'Dis-moi ma journée chaque matin à 8h30', 'Préviens-moi 15 minutes avant mes rendez-vous', 'Ajoute un dossier permis', 'Mes dossiers permis', 'Lance-toi au démarrage'],
     'presse-papiers': ['Qu\'est-ce que j\'ai copié ?', 'Explique ce que j\'ai copié', 'Résume ce que j\'ai copié'],
     applications: ['Ouvre la calculatrice', 'Lance Word', 'Quelles applications peux-tu ouvrir ?'],
-    navigateur: ['Relie mon navigateur', 'Remplis ce formulaire avec mes coordonnées', 'Mets Dupont dans le champ Nom', 'Descends', 'Va sur YouTube', 'Cherche la météo de Lomé sur Google'],
+    navigateur: ['Relie mon navigateur', 'Dans mon navigateur, crée un compte sur le site de la bibliothèque avec mon nom', 'Remplis ce formulaire avec mes coordonnées', 'Mets Dupont dans le champ Nom', 'Descends', 'Va sur YouTube', 'Cherche la météo de Lomé sur Google'],
     piloter: ['Prends la main et remplis le formulaire de congés', 'Dans Excel, fais la somme de la colonne B', 'Écris bonjour dans Word'],
     enchainer: ['Range mon bureau puis fais le point de ma semaine'],
     rapport: ['Fais un rapport à partir de ces pages : https://exemple.fr/guide https://exemple.org/tarifs', 'Résume ces pages : https://exemple.fr/a'],

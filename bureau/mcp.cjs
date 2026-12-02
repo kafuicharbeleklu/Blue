@@ -313,6 +313,8 @@ function engage(sorte, outil, a) {
     else if (outil === 'browser_select_option') { for (const v of liste(a.values)) if (typeof v === 'string') r.textes.push(v); }
     else if (outil === 'browser_handle_dialog') { if (typeof a.promptText === 'string') r.textes.push(a.promptText); }
     else if (typeof a.text === 'string') r.textes.push(a.text);
+    /* l'agent du navigateur : « valeur » */
+    else if (typeof a.valeur === 'string') r.textes.push(a.valeur);
   }
   if (sorte === 'touche') { const k = typeof a.shortcut === 'string' ? a.shortcut : typeof a.key === 'string' ? a.key : ''; if (k) r.touches.push(k); if (outil === 'Shortcut') r.clavier = true; }
   if (sorte === 'adresse' && typeof a.url === 'string') r.adresses.push(a.url);

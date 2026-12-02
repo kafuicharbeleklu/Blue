@@ -123,6 +123,8 @@ function dire(nom, e) {
 /* un appel d'outil MCP, dit en français (le halo, et « ce que j'ai fait ») */
 function direMcp(m, e) {
   e = e || {};
+  /* un serveur qui dit lui-même ses gestes (l'agent du navigateur) */
+  if (m.serveur && typeof m.serveur.dire === 'function') { try { const d = m.serveur.dire(m.outil, e); if (d) return String(d).slice(0, 80); } catch (x) { } }
   /* un connecteur : il consulte, ou il modifie, par l'outil que le serveur nomme (son titre s'il en donne un) */
   if (m.distant) return m.sorte === 'voir' ? 'consulte ' + m.libelle : '« ' + (m.titre || m.outil) + ' » (' + m.libelle + ')';
   const g = Mcp.engage(m.sorte, m.outil, e), ou = ' (' + m.libelle + ')', court = t => { t = String(t || '').replace(/\s+/g, ' ').trim(); return t.length > 40 ? t.slice(0, 39) + '…' : t; };
@@ -288,6 +290,22 @@ function joueur(op, garde, compte) {
   return { verdict, outilMcp, action };
 }
 
+/* Les lectures anciennes, allégées (l'agent du navigateur : chaque geste rend la page lue de nouveau, jusqu'à 16 000
+   caractères) : seuls les quatre derniers résultats d'outil restent entiers, les plus anciens gardent leur début. La
+   conversation reste ainsi courte, sur les 40 tours, pour un service sans cache. Les deux formats : un message « tool »
+   (OpenAI), un bloc « tool_result » (Claude). */
+function allegerTextes(messages) {
+  const l = [];
+  for (const m of messages) {
+    if (m.role === 'tool' && typeof m.content === 'string') l.push({ lire: () => m.content, poser: t => { m.content = t; } });
+    else if (m.role === 'user' && Array.isArray(m.content)) for (const b of m.content) if (b && b.type === 'tool_result') {
+      if (typeof b.content === 'string') l.push({ lire: () => b.content, poser: t => { b.content = t; } });
+      else if (Array.isArray(b.content)) for (const c of b.content) if (c && c.type === 'text' && typeof c.text === 'string') l.push({ lire: () => c.text, poser: t => { c.text = t; } });
+    }
+  }
+  for (const x of l.slice(0, -4)) { const t = x.lire(); if (t.length > 1200 && !/\[page lue plus tôt/.test(t)) x.poser(t.slice(0, 400) + '\n[page lue plus tôt : la suite est retirée ; relis la page si besoin]'); }
+}
+
 async function piloter(op) {
   if (op.ouvert) return piloterOuvert(op);
   const bedrock = op.bedrock || null;
@@ -333,7 +351,7 @@ async function piloter(op) {
     else messages.push({ role: 'user', content: ajout });
   }
   const { MCP, defsMcp } = outilsMcp(op);
-  const systeme = sansEcran ? SYSTEME_CONNECTEURS : MCP.size ? SYSTEME + '\n' + SYSTEME_MCP : SYSTEME;
+  const systeme = sansEcran ? (typeof op.systeme === 'string' && op.systeme ? op.systeme : SYSTEME_CONNECTEURS) : MCP.size ? SYSTEME + '\n' + SYSTEME_MCP : SYSTEME;
   const corps = () => Object.assign({
     model: modele, max_tokens: 16000,
     /* le point de cache de la requête : sur le dernier bloc, il avance avec la conversation */
@@ -349,6 +367,7 @@ async function piloter(op) {
     for (let tour = 0; tour < MAX_TOURS; tour++) {
       progres(tour || sansEcran ? 'réfléchit' : 'regarde l\'écran');
       captures += compte.enAttente; compte.enAttente = 0;
+      if (op.alleger) allegerTextes(messages);
       const r = directe ? await client.beta.messages.create(corps(), { signal: op.signal })
         : repli ? await client.beta.messages.create(corps(), { signal: op.signal, fallbackState: repli })
           : await client.messages.create(corps(), { signal: op.signal });
@@ -485,7 +504,7 @@ async function piloterOuvert(op) {
   const { MCP, defsMcp } = outilsMcp(op);
   const J = joueur(op, garde, compte);
   const outils = (sansEcran ? [] : FONCTIONS_ECRAN.concat([FONCTION_ACCORD])).concat(defsMcp.map(versFonction), [FONCTION_FIN]);
-  const systeme = sansEcran ? SYSTEME_CONNECTEURS + '\nQuand la demande est faite, ou impossible, appelle terminer avec ta réponse.' : MCP.size ? SYSTEME_OUVERT + '\n' + SYSTEME_OUVERT_MCP : SYSTEME_OUVERT;
+  const systeme = sansEcran ? (typeof op.systeme === 'string' && op.systeme ? op.systeme : SYSTEME_CONNECTEURS) + '\nQuand la demande est faite, ou impossible, appelle terminer avec ta réponse.' : MCP.size ? SYSTEME_OUVERT + '\n' + SYSTEME_OUVERT_MCP : SYSTEME_OUVERT;
   /* une capture neuve : elle part avec le message qui suit ; la grille se lit sur sa taille */
   const capturer = async () => { const c = await ecran.capturer(); vue = { w: c.w, h: c.h }; compte.enAttente++; return { media: c.media, data: c.data }; };
   const versCapture = (x, y) => { if (!vue) throw new Error('aucune capture'); const n = v => Math.max(0, Math.min(GRILLE, Number(v))); if (!isFinite(Number(x)) || !isFinite(Number(y))) throw new Error('coordonnées invalides'); return [Math.round(n(x) * (vue.w - 1) / GRILLE), Math.round(n(y) * (vue.h - 1) / GRILLE)]; };
@@ -512,7 +531,7 @@ async function piloterOuvert(op) {
     for (let tour = 0; tour < MAX_TOURS; tour++) {
       progres(tour || sansEcran ? 'réfléchit' : 'regarde l\'écran');
       captures += compte.enAttente; compte.enAttente = 0;
-      allegee();
+      allegee(); if (op.alleger) allegerTextes(messages);
       const r = await posterOuvert(o, { model: o.modele, temperature: 0.1, max_tokens: 4096, tools: outils, tool_choice: 'auto', messages: messages }, op.signal);
       const u = r.usage || {}, n = v => typeof v === 'number' && isFinite(v) && v > 0 ? v : 0;
       jetons.entree += n(u.prompt_tokens); jetons.sortie += n(u.completion_tokens);
@@ -613,4 +632,4 @@ function erreurLisible(e, bedrock) {
   return String(e && e.message || e);
 }
 
-module.exports = { piloter, piloterOuvert, FONCTIONS_ECRAN, GRILLE, cleDu, dire, direMcp, prixDe, cout, argumentsLisibles, SYSTEME, SYSTEME_MCP, SYSTEME_CONNECTEURS, OUTIL_ACCORD, MAX_TOURS, BUDGET_MIN };
+module.exports = { piloter, piloterOuvert, allegerTextes, FONCTIONS_ECRAN, GRILLE, cleDu, dire, direMcp, prixDe, cout, argumentsLisibles, SYSTEME, SYSTEME_MCP, SYSTEME_CONNECTEURS, OUTIL_ACCORD, MAX_TOURS, BUDGET_MIN };

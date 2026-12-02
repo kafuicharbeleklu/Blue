@@ -2,7 +2,7 @@
   "manifest_version": 3,
   "name": "Blue pour le navigateur",
   "key": "MIIBIjANBgkqhkiG9w0BAQEFAAOCAQ8AMIIBCgKCAQEAwjOosGoFfrNNF4ntvlq7BTsbksbU124OzZ+7Cu4DE5xg2U3M37n2XHsktFZzz1jOlZnyYCd48FnU2LmyfTOVSHHhLzGJFMFEfAtX1UvMWZAg8GPi0kZhp2ovA72ZY0D6QAjvm7fscZT/nUBqo2Il6txEUDvUwfo87rCo0qcbdx0GvfFbL+x/X7ifeyBdnA7sCnXo0XtbUaOwkNFQ26Hnra32eRAm7fv4rrAWI9+I89lcU2bmeCntt/0h1LzOHCVhttBtL+YfmAyrjLySGJ0HdzC/z/QQkXpga33unYSxKETRfdvmHkqQRiF4h3UX46v/bpW/KZMmUArGI9DSARqEhQIDAQAB",
-  "version": "0.3.0",
+  "version": "0.4.0",
   "description": "Relie ce navigateur à Blue, sur cet ordinateur : il lit la page, remplit un formulaire après votre accord, fait défiler, ouvre une adresse et retrouve un site par son nom dans vos onglets et votre historique. Rien ne part ailleurs.",
   "permissions": [
     "scripting",

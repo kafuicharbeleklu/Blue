@@ -1192,6 +1192,21 @@
       "outil:navigateur"
     ],
     [
+      "navigateur",
+      "Dans mon navigateur, abonne-moi à la lettre du site de la bibliothèque",
+      "outil:navigateur"
+    ],
+    [
+      "navigateur",
+      "Sur cette page, coche les cases des conditions et clique sur Suivant",
+      "outil:navigateur"
+    ],
+    [
+      "navigateur",
+      "dans le navigateur remplis le formulaire de contact avec mon nom",
+      "outil:navigateur"
+    ],
+    [
       "fichiers",
       "quels sont les dossiers que j'au sur mon bureau?",
       "outil:contenu"

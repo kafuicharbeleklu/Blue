@@ -82,6 +82,8 @@ contextBridge.exposeInMainWorld('bureau', {
   pilote: { etat: () => appel('pilote:etat'), lancer: (tache, reprendre) => appel('pilote:lancer', tache, reprendre === true), reprise: () => appel('pilote:reprise'), arreter: () => appel('pilote:arreter'), accorder: (id, oui) => appel('pilote:accorder', id, !!oui) },
   /* les connecteurs (des serveurs MCP distants : Jira, Salesforce, Microsoft 365) : une demande sans écran ; la connexion
      se fait dans le navigateur, et ses jetons restent dans le processus principal */
+  /* l'agent du navigateur : une tâche que l'IA fait dans le navigateur relié, en lisant ses pages (après une carte) */
+  agent: { lancer: (texte, o) => appel('agent:lancer', texte, o) },
   connecteurs: { etat: () => appel('connecteurs:etat'), lancer: (texte, noms) => appel('connecteurs:lancer', texte, noms), connecter: nom => appel('connecteurs:connecter', nom), oublier: nom => appel('connecteurs:oublier', nom) },
   fichiers: {
     lister: () => appel('fichiers:lister'),

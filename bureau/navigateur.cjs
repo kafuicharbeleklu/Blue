@@ -27,6 +27,7 @@ const egal = (a, b) => { const x = Buffer.from(String(a)), y = Buffer.from(Strin
 
 /* les commandes permises, et la forme de leurs arguments */
 const SENS = new Set(['bas', 'haut', 'debut', 'fin']);
+const GESTES = new Set(['cliquer', 'remplir', 'choisir', 'cocher', 'touche', 'survoler']), TOUCHES = new Set(['Enter', 'Tab', 'Escape', 'ArrowDown', 'ArrowUp', 'Backspace', ' ']);
 function valider(quoi, a) {
   a = a && typeof a === 'object' ? a : {};
   const txt = (v, n) => typeof v === 'string' && v.length <= n;
@@ -40,6 +41,14 @@ function valider(quoi, a) {
       const u = String(a.url || ''); let x = null; try { x = new URL(u); } catch (e) { }
       if (!x || !/^https?:$/.test(x.protocol) || u.length > 2000 || x.username || x.password) throw new Error('une adresse http:// ou https://, sans identifiant');
       return { url: x.href, nouvel: a.nouvel === true, reprendre: a.reprendre === true, memeSite: a.memeSite === true };
+    }
+    /* l'agent (extension 0.4.0) : la page vue pour l'IA, puis un geste sur l'élément n */
+    case 'voir': return {};
+    case 'agir': {
+      if (!Number.isInteger(a.ref) || a.ref < 1 || a.ref > 400 || !GESTES.has(a.faire)) throw new Error('quel geste, sur quel élément ?');
+      if (a.valeur != null && (typeof a.valeur !== 'string' || a.valeur.length > 4000)) throw new Error('une valeur de 4 000 caractères au plus');
+      if (a.faire === 'touche' && !TOUCHES.has(a.touche)) throw new Error('une touche : Enter, Tab, Escape, ArrowDown, ArrowUp, Backspace ou espace');
+      return { ref: a.ref, faire: a.faire, valeur: typeof a.valeur === 'string' ? a.valeur : '', coche: a.coche === true, touche: a.faire === 'touche' ? a.touche : '', accorde: a.accorde === true };
     }
     case 'cliquer': if (!Number.isInteger(a.i) || a.i < 0 || a.i > 500 || !txt(a.texte, 80)) throw new Error('quel bouton ?'); return { i: a.i, texte: a.texte };
     case 'remplir': {
