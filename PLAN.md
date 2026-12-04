@@ -6,7 +6,7 @@ Chaque étape suit les mêmes règles :
 - **un commit par étape**, avec une vérification qui échoue sur le code d'avant et passe après (`verif/verif.cjs` ou `verif/bureau.cjs`) ;
 - **ce qui se voit passe d'abord par le propriétaire** : une planche d'images ou l'aperçu en direct, puis le commit seulement s'il valide ;
 - **une branche et une pull request par phase**, CI verte avant la fusion ;
-- `CLAUDE.md` et `README.md` sont tenus à jour au fil des étapes, et la case de l'étape est cochée ici.
+- `DECISIONS.md` (le récit complet de chaque règle), `README.md` et, en une ligne s'il le faut, `CLAUDE.md` (gardé sous 40 000 caractères) sont tenus à jour au fil des étapes, et la case de l'étape est cochée ici.
 
 ## Phase A · La qualité et la sécurité
 
@@ -378,7 +378,7 @@ Une proposition en dix écrans sur un canevas de design (« Blue, la refonte pre
 - [x] Étape 2 (23/11/2026, « oui aux deux » ; bureau 0.1.19) : le titre de la discussion dans l'en-tête et son menu (Renommer, Épingler, Supprimer confirmé dans le menu) ; le bouton rond pour revenir en bas du fil ; sous chaque question, la copier ou la modifier (la suite s'efface et la question modifiée repart seule). Trouvé en route : Échap dans une carte repliait aussi l'île quand elle n'était pas épinglée ; corrigé.
 - [x] Personnaliser à 420 × 390 (23/11/2026), sous la hauteur de la discussion : l'orbite resserrée, rien ne se chevauche.
 - [ ] À confirmer par le propriétaire sur une capture de Claude Desktop (je ne peux pas l'ouvrir depuis la session) : la question à droite ou à gauche, la place exacte des boutons de la carte, ce qui s'affiche sous le champ.
-- [ ] Gardé de Blue, en plus de Claude : d'où vient la réponse (« Sur cet ordinateur », « Avec l'IA · N éléments masqués ») et les étapes de son travail repliées.
+- [ ] Gardé de Blue, en plus de Claude : d'où vient la réponse (« Sur cet ordinateur », ou « N éléments masqués » après l'IA : « Avec l'IA » est parti le 03/12/2026) et les étapes de son travail repliées.
 
 ### L'IA d'abord (23/11/2026, l'essai du bureau, puis « fais simple, tout doit passer par l'IA pour éviter ces erreurs stupides » ; bureau 0.1.20)
 
@@ -403,7 +403,7 @@ Une proposition en dix écrans sur un canevas de design (« Blue, la refonte pre
 - [x] Un clic sur la languette ou la bande ouvre la discussion elle-même, le champ prêt (l'accueil ne s'ouvre plus par un clic).
 - [x] Le même jour, après l'aperçu (« comme avant ») : un clic sur la bande rouvre l'interface intermédiaire (l'accueil), puis « Demander » ou une lettre tapée ouvre la discussion ; des bordures moins arrondies (l'île 16 px au lieu de 28, les cartes 10, le champ et la bulle 12) ; plus de pastilles de raccourcis sous l'accueil (« les boutons Inventaire et Aide sont inutiles pour moi ») ; bureau 0.1.23.
 - [x] Le même jour (« il faut implémenter un bouton comme dans claude web pour changer le modèle ia ») : sous le champ, le nom du service devient un bouton (le modèle, ou « Automatique ») qui ouvre un menu : « Automatique » (la liste dans son ordre, le suivant prend le relais), puis chaque modèle du relais avec un nom lisible (Nemotron 3.5 Super, Mistral Large 4, Gemma 4 pour NVIDIA). Le choix se garde dans le navigateur et part avec chaque appel ; le relais n'essaie alors que lui (sans relève, pour que la réponse vienne bien du modèle choisi), et n'accepte qu'un modèle de sa liste ; un modèle choisi qui ne répond pas fait proposer un autre modèle. La prise de main garde son propre modèle (Nemotron VL, qui voit l'écran). Bureau 0.1.24. À essayer : le bouton sur le poste, avec la clé d'NVIDIA.
-- [x] 29/11/2026, après l'aperçu interactif « Bulle flottante de Blue » (« c'est top, go ») : la bulle flottante. Blue se pose où l'on veut (tiré vers le bas depuis l'île, ou le bouton de l'en-tête, ou le menu de l'icône) ; il garde sa place, même au redémarrage ; un clic ouvre la discussion à côté de lui ; glissé en haut au milieu, il revient dans l'île ; sur le bureau, sa fenêtre couvre alors l'écran de travail (transparente, les clics la traversent sauf sur lui). Bureau 0.1.25.
+- [x] 29/11/2026, après l'aperçu interactif « Bulle flottante de Blue » (« c'est top, go ») : la bulle flottante. Blue se pose où l'on veut (tiré vers le bas depuis l'île, ou le bouton de l'en-tête, ou le menu de l'icône) ; il garde sa place, même au redémarrage ; un clic ouvre la discussion à côté de lui ; glissé en haut au milieu, il revient dans l'île ; sur le bureau, sa fenêtre couvre alors l'écran de travail (transparente, les clics la traversent sauf sur lui). Bureau 0.1.25. (Retirée le 04/12/2026 : voir la fin de ce plan.)
 - [x] 29/11/2026, après les dix idées tirées de la Dynamic Island d'Apple, illustrées (« je valide tout ») : (1) ce qui dure se voit dans la bande (son travail, un plan, et ce que l'hôte pose avec `enDirect` : sur le bureau, un rappel cinq minutes avant, la concentration, le mode réunion) ; (2) deux choses à la fois, la seconde en pastille détachée ; (3) un appui long donne l'aperçu ; (4) la bulle flottante est une petite île ronde qui s'étire en panneau, Blue dans l'en-tête ; (5) un liseré à sa couleur sur fond sombre ; (6) un signal, l'île repliée, s'ouvre en alerte et revient seul à la bande au bout de 8 s (une tâche finie aussi) ; (7) le contenu attend la forme et sort d'un léger flou ; (8) la bande dit un résumé neutre ; (9) des marges de 10 et un coin de 6 dans les coins de l'île ; (10) l'encoche d'un Mac (`encoche`). Bureau 0.1.26.
 - [ ] À dire par le propriétaire après essai : la concentration visible dans la bande pendant que Blue se fait discret (le temps qui reste) lui convient-elle, ou préfère-t-il rien du tout ? Le rappel annoncé cinq minutes avant ; l'alerte qui se replie au bout de huit secondes. À essayer sur un vrai Mac à encoche (jamais fait : la fenêtre au niveau de la barre des menus).
 - [x] Le même jour (« pas besoin de ce texte ce que je lis reste sur cette ordinateur ») : la phrase sous le champ de l'accueil est retirée.
@@ -446,8 +446,118 @@ Une proposition en dix écrans sur un canevas de design (« Blue, la refonte pre
 - [ ] À dire par le propriétaire après essai : « sous les fenêtres » actif sans réglage lui convient-il (une application agrandie empêche alors la bande de sortir d'elle-même, et la souris doit rester 0,7 s au bord) ? Qu'il rouvre la discussion après un plein écran ? À essayer sur son poste Windows : le plein écran d'une vidéo, d'un jeu, d'une présentation ; un second écran.
 - [ ] À dire par le propriétaire après essai : le cinquième de seconde avant qu'il sorte lui convient-il ? La bande en rectangle aux coins arrondis, comme sur les dessins, ou ses flancs en biais du 15/10 avec un filet fin ? Au repos, « rien » reste-t-il le défaut, ou « lui seul » ? Le titre du rendez-vous dans la petite île (il se voit sur un écran partagé ; discret ou pendant une prise de main, rien ne reste) : le titre, ou seulement l'heure ? L'aimant à 96 px des bords, et seulement à la souris (les flèches le posent au pixel) ; ouverte, l'île reste collée même avec la bande détachée.
 - [ ] À dire par le propriétaire après essai : la hauteur de la discussion qui suit son contenu lui convient-elle (elle bouge à chaque réponse) ? Trente jours pour garder les discussions du bureau, ou un réglage ? L'alerte « Réponse prête » quand l'île est repliée, et « À confirmer » qui garde la bande tant qu'une carte attend.
-- [ ] À confirmer par le propriétaire (choisi sans sa réponse aux trois questions de l'aperçu ; la première a changé le même jour : Blue est maintenant dans une petite île ronde d'encre) : Blue seul (pas dans une bulle d'encre) ; il reste exactement où on le lâche (pas collé au bord) ; il démarre où on l'a laissé (en haut la première fois). À essayer sur un vrai Windows : la fenêtre transparente qui couvre l'écran, et sa protection pendant la prise de main.
+- [x] Sans objet depuis le 04/12/2026 (la bulle flottante est partie) : les trois questions de son aperçu (Blue seul ou dans une bulle d'encre, collé au bord ou non, où il démarre). La fenêtre transparente qui couvre l'écran reste à essayer sur un vrai Windows (« la fluidité sur son Windows », plus haut).
 - [x] 29/11/2026 (« add this API key », une clé de Google) : Gemini pour la discussion, la prise de main et les connecteurs ; une clé de Google posée seule dans `.blue/ia.cle` suffit. La clé n'est écrite nulle part (la session n'a pas pu la garder comme secret : le propriétaire l'ajoute dans les réglages de l'environnement s'il veut qu'on l'essaie ici).
 - [ ] À essayer par le propriétaire : sa clé de Google sur son poste (le point d'accès compatible OpenAI de Gemini avec une clé « AQ. », et les modèles « -latest ») ; puis en créer une nouvelle, celle-ci étant passée par la conversation.
 - [x] L'île ouverte ne se replie plus d'elle-même : « × », Échap, ou, sur le bureau, un clic dans une autre application (sauf épinglée, ni pendant une tâche) ; un fichier traîné qui repart sans être déposé la rend comme elle était.
 - [ ] À essayer par le propriétaire sur son poste : la taille du texte, le clic qui ouvre, le repli quand il clique dans une autre application.
+
+## La revue sur le poste, le 02/12/2026
+
+La revue est dans `REVUE_BLUE_2026-12-02.md` ; son récit et ses corrections, dans `DECISIONS.md` (« The review on the owner's workstation »).
+
+- [x] Les clés : plusieurs dans `.blue/ia.cle`, qui se relaient (refusée, à bout de quota) ; une clé collée dans Blue est rangée par une carte, sans jamais partir vers l'IA ; le modèle retiré par NVIDIA (Gemma 4, 410) remplacé.
+- [x] L'accord pour l'IA par une carte de Blue, avec les mots du bureau, au lieu de la boîte grise du système.
+- [x] Windows lui-même, en une commande après une carte : le mode sombre ou clair, le son, la luminosité, la corbeille, l'espace des disques, verrouiller, éteindre, redémarrer, les fenêtres, fermer une application, les pages des Paramètres, n'importe quelle application du menu Démarrer, installer par winget.
+- [x] La consigne de l'IA pour le bureau : ce qui se fait à l'écran se réécrit en « Prends la main et … » ; plus d'« écrans » pour les sites.
+- [x] « Un mail de relance poli » n'est plus une relance ; « que sais-tu faire ? » dit l'essentiel, puis « Tout voir » ; « Annuler · N s » reste sous son action ; Personnaliser et la police des cartes.
+- [x] La prise de main : relance après une réponse sans action, vérification avant de dire « fait », AZERTY, retour à la ligne, écran posé, garde de la recherche Démarrer et du Gestionnaire des tâches, touches du son, fenêtres en administrateur.
+- [x] Les suites ne lisent plus les clés du poste ; la suite du bureau garde ses fenêtres d'essai devant.
+- [ ] À confirmer par le propriétaire : les demandes évidentes (Windows, une clé collée) servies avant l'IA (`avantIA`), une exception à « tout doit passer par l'IA » du 23/11/2026.
+- [x] L'IA du pilotage (03/12/2026, le propriétaire : « utilise toutes les ressources API ») : la réserve, Gemini 3 Flash d'abord puis Gemini Flash, NVIDIA et Mistral en relève ; sa clé de Claude est refusée (« invalid x-api-key ») : une clé valide dans `.blue/pilote.cle` la ferait passer devant.
+- [ ] À essayer par le propriétaire sur son poste : winget qui installe (l'autorisation d'administrateur de Windows), la luminosité (un portable seulement), « ferme Teams » (Teams demande-t-il quelque chose ?), un réglage fait pendant qu'une fenêtre administrateur est au premier plan.
+- [ ] La facturation de GitHub Actions (la CI ne tourne plus depuis `c2f33fe`), puis la fusion de la PR n° 2.
+
+Les îles de 2026, sur le bureau (03/12/2026 ; le propriétaire : « je valide toutes tes suggestions » ; `DECISIONS.md`, « The islands of 2026, on the desktop ») :
+
+- [x] (1) Répondre à une carte de partout : Ctrl+Alt+O (oui) et Ctrl+Alt+N (non), pris seulement tant qu'une carte attend (ou un accord pendant le pilotage), rendus aussitôt après ; cinq minutes au plus pour une carte oubliée.
+- [x] (2) La tâche en direct : « Étape n · ce qu'il fait » et les secondes dans la pastille du halo ; « Fait · n étapes » huit secondes dans la bande.
+- [x] (3) Le lanceur (`suggerer`) : applications du menu Démarrer et des réglages, fichiers et dossiers permis par leur nom, pages des Paramètres, actions de Windows, puis « Le faire à ma place » ; chaque proposition est une demande, avec sa carte.
+- [x] (4) Ce qui joue (la session média de Windows), pause, lecture, suivant, précédent (les touches multimédia, sans carte) ; le son d'une seule application (« baisse le son de Teams », « coupe le navigateur », après une carte, relu).
+- [x] (5) L'étagère : les huit derniers fichiers déposés (leur chemin seulement), avec Ouvrir, Ranger, En PDF, Envoyer ; « vide l'étagère ».
+- [x] (6) Les dix derniers textes copiés, en mémoire seulement, sans clé, carte, IBAN ni mot de passe ; « Recopier ».
+- [x] (7) Le texte d'une fenêtre ou de l'écran, par l'OCR de Windows, sur le poste.
+- [x] (8) La dictée de Windows (Windows + H) depuis le micro ; la voix part chez Microsoft, dit la première fois et dans l'infobulle.
+- [x] (10) « Rejoindre » dans la bande d'un rendez-vous en ligne qui approche.
+- [ ] À décider par le propriétaire : les touches multimédia sans carte (comme « remets les fenêtres ») ; ces quatre outils servis avant l'IA (`avantIA`), comme Windows.
+- [ ] Pas fait : glisser un fichier de l'étagère hors de Blue (`startDrag` demande un geste que le cœur ne donne pas aux boutons du fil) ; une zone de l'écran dessinée à la souris pour l'OCR ; ce qui joue dans la petite île au repos (le cœur n'y prend qu'un texte d'hôte, déjà le prochain rendez-vous).
+- [ ] À essayer par le propriétaire sur son poste : le son d'une application réglé pour de vrai (lu ici, jamais changé pendant les essais), les touches multimédia, Windows + H depuis le micro, Ctrl+Alt+O et Ctrl+Alt+N pris au système (simulés en essai).
+
+## Toutes les clés au travail, et l'arrière-plan au choix (03/12/2026)
+
+- [x] La réserve des services d'IA (`relais.cjs`) : Groq, DeepSeek, Gemini, Mistral, NVIDIA, OpenRouter, SambaNova, chacun ses clés, le suivant sur un refus, un quota, un crédit épuisé ou une panne.
+- [x] La relève du pilotage (`posterReserve`) : Gemini 3 Flash, Gemini Flash, Nemotron VL, Mistral Medium.
+- [x] « En arrière-plan, sans prendre votre souris » : une case de la carte du pilotage, décochée par défaut.
+- [ ] À lancer avec le propriétaire (elle bouge la vraie souris, une demi-heure sans toucher au poste) : la suite complète du bureau après ces changements.
+- [ ] À essayer par le propriétaire sur son poste : une vraie tâche en arrière-plan dans une application métier (une fiche à remplir), puis dire si la case doit être cochée par défaut (`"pilote": { "mode": "arriere-plan" }`).
+- [ ] À faire par le propriétaire : renouveler ses clés d'OpenAI (expirée) et d'Anthropic (refusée), sortir `ckay.txt` du dossier du projet et changer les clés qu'il contient ; en production, remplacer `~/.blue/ia.cle` par les clés achetées.
+- [ ] À regarder par le propriétaire (l'agent du cœur) : la force des lueurs et le balancement de Blue dans la bande repliée ; « Rendez-vous · 9:42 » coupé devant « Rejoindre ».
+
+## Les agents qui manient le bureau : les idées 2 à 5 (03/12/2026 ; « je valide tout … go »)
+
+- [x] (2) Son propre curseur : une flèche bleue avec son nom et ce qu'il fait (« Blue · coche « Reçu joint » »), une onde au clic, dans la fenêtre du halo ; en arrière-plan, une fenêtre à lui qui laisse passer les clics, sans fil ni bandeau, ni focus ni Échap ; elle glisse vers le milieu de l'élément (son rectangle d'accessibilité) ; à l'écran, le vrai curseur glisse aussi (neuf pas en S, 180 ms) au lieu de sauter.
+- [x] (3) La pause au lieu de l'arrêt : en arrière-plan, mettre devant la fenêtre où il travaille (« En pause · vous êtes dans Notes de frais ») ; à l'écran, la souris qui bouge ; « Reprendre » relance là où il en était (un geste décidé avant la pause n'est pas joué, le modèle regarde de nouveau) ; Échap, le raccourci et « Arrêter » arrêtent toujours.
+- [x] (4) Le chef de tâche, première version : une tâche « … puis … » dont les morceaux vont à des canaux différents se montre sur une carte (un outil de cet ordinateur, l'agent du navigateur, l'accessibilité, l'écran), chacun fait par le sien, dans l'ordre ; plusieurs gestes sûrs par tour, joués dans l'ordre, la garde sur chacun, la fenêtre relue après le dernier.
+- [x] (5) Regarder en direct : l'aperçu de la bande montre la vignette de ce qu'il regarde (la fenêtre visée, capturée sans la mettre devant ; à l'écran, la dernière capture), l'étape, « Pause », « Reprendre la main » (la fenêtre rendue, la tâche en pause), « Arrêter » ; « Continuer » rend la suite.
+- [ ] À essayer par le propriétaire sur son poste : une vraie tâche en arrière-plan (le curseur de Blue sur sa fenêtre, la pause en cliquant dedans, la vignette d'une fenêtre cachée derrière une autre, « Reprendre la main » qui la met devant) ; à l'écran, le vrai curseur qui glisse et la pause à la souris.
+- [ ] À regarder par le propriétaire (captures dans `scratchpad/captures-0312/pilotage`) : la flèche et son étiquette, l'aperçu à vignette (le titre sur deux lignes), la bande en pause (« En pause · » se coupe devant « Reprendre » : 240 px).
+- [ ] À décider par le propriétaire : « Reprendre » après une pause et « Continuer » après « Reprendre la main » (les deux maquettes) ou un seul mot ; le chef de tâche sans la case « En arrière-plan » (une application va à l'accessibilité sous Windows, à l'écran ailleurs ou si la tâche dit « à l'écran ») ; un découpage par une IA (aujourd'hui par les mots, rien ne part avant « Commencer »).
+- [x] La frappe d'une personne (le propriétaire, 03/12/2026 : « du streaming quand Blue remplit un formulaire ») : dans le navigateur (extension 0.4.1), en arrière-plan (par préfixes) et à l'écran ; 25 ms par caractère, 1,5 s au plus par champ, la valeur finale exacte ; l'arrêt coupe la frappe ; le curseur dit « tape… ».
+- [ ] À faire par le propriétaire : recharger l'extension « Blue pour le navigateur » (0.4.1) dans la page des extensions de son navigateur ; puis regarder la frappe sur son portail (un champ qui se reformate à chaque caractère, une liste qui cherche en tapant).
+- [ ] Pas fait (limites de la première version) : un morceau ne sait pas ce qu'a trouvé le précédent ; la fenêtre où il travaille, à l'écran, ne met pas en pause (la souris le fait) ; le curseur dessiné sur l'écran principal seulement.
+
+## Une conversation à la voix (03/12/2026, l'idée 7 des agents du bureau ; « je valide tout … go »)
+
+- [x] Le moteur sur le poste, choisi parce que rien ne part : la reconnaissance de Windows hors ligne (System.Speech, `bureau/voix.cjs`, son processus d'aide à lui) ; la phrase part comme une question tapée, la réponse est dite par la voix du poste, sa bouche avec, puis il réécoute.
+- [x] L'appui long sur le micro ; le raccourci `touches.voix` (Ctrl+Alt+Espace) et son réglage `touche` (`REGLAGE_VOIX`, pour la section Raccourcis du panneau).
+- [x] Une carte ne se confirme à la voix que par « oui, confirme » ; « merci, c'est tout », Échap, le micro, le raccourci ou 20 s de silence l'arrêtent ; sans français, une phrase et la dictée de Windows proposée.
+- [ ] À faire par le propriétaire : ajouter le français avec sa reconnaissance vocale (Paramètres, Heure et langue ; sur son poste, seul l'anglais l'a), puis essayer une vraie conversation et dire si la reconnaissance libre de Windows suffit.
+- [ ] À choisir par le propriétaire, plus tard : un service de voix (plus naturel, mais la voix part du poste), en option à côté du moteur du poste.
+- [ ] À confirmer par le propriétaire : Ctrl+Alt+Espace comme raccourci par défaut ; « Avec plaisir. » dit à « merci, c'est tout ».
+- [x] Pour l'agent du bureau : poser `REGLAGE_VOIX` dans la section Raccourcis du panneau, et faire refuser par `touches:changer` le raccourci de la voix (`toucheVoixVoulue()` dans main). *Fait le 03/12/2026.*
+
+## Les réglages de Blue (03/12/2026, les idées 1 à 7 ; « je valide tout … go »)
+
+- [x] (1) Le panneau des réglages au milieu de la page, sur un voile, tout inerte derrière ; une barre latérale (la recherche, faite, a été retirée le jour même : « retire la barre de recherche ») ; Ctrl+, et Ctrl+H depuis l'île ; les sections du cœur (`general`, `ile`, `apparence`, `sons`, `discussions`, `apropos`), celles de l'hôte et leurs lignes R (`bascule`, `choix`, `curseur`, `touche`, `bouton`, `texte`, `cle`, `liste`, `ecrans`, `element`), bornées par `delaiOutil`.
+- [x] (2) L'éditeur de Blue, comme celui de Snapchat : Blue en grand et vivant, sept boutons (Compagnons, Couleur, Sur sa tête, Effet, Saisons, Voix, Thème), les choix en vignettes appliqués au toucher, l'aperçu au survol, revenir et refaire, « Avant, après », Annuler et Garder ; l'orbite est partie.
+- [x] (3) L'historique en panneau : une simple liste de discussions (« liste juste les discussions » ; les deux colonnes du matin sont parties), un clic la rouvre dans l'île, « … » : Épingler, Renommer, Exporter (avec `exporterDiscussion`), Supprimer ; « Ce qu'il a fait », avec « Annuler » tant que c'est possible.
+- [x] (4) Les réglages rapides dans l'île : six tuiles et un seul « Réglages » (« Personnaliser » à côté est parti : « font la même chose ») ; l'hôte en remplace par `panneau.rapides`.
+- [x] (6) La ligne `touche` (capter une combinaison, dire un conflit). Le délai de la bande en dix crans, fait, a été retiré le jour même (« retire La bande sort quand le curseur reste en haut ») : 200 ms, 700 sous une fenêtre, fixés.
+- [x] Les remarques du même après-midi : les nouveautés dans À propos, sans bouton « Quoi de neuf » ; des libellés d'un ou deux mots ; un choix actif se voit à son fond, sans cadre ; les coins à 6 (boutons), 8 (vignettes, groupes), 12 (le panneau).
+- [x] (7) La ligne `ecrans` (les écrans à leur place relative, un clic choisit).
+- [x] (5) Le premier lancement en pas à pas dans le panneau : fait, vu et refusé par le propriétaire (« pourquoi il se fait sur une UI différente ») ; ôté. La bienvenue se fait dans l'île (l'agent du bureau).
+- [x] Pour l'agent du bureau : remplir ses sections (IA et confidentialité, dossiers, applications et sites, raccourcis avec `touche`, l'écran avec `ecrans`), poser sa concentration à la place de celle du cœur (`panneau.rapides`, `id: 'concentration'`), donner `exporterDiscussion`, ouvrir le panneau depuis l'icône de la zone de notification. *Fait le 03/12/2026 (DECISIONS.md, « The desktop in the settings panel ») ; l'étagère en pièces jointes sobres ; la bienvenue dans l'île (trois questions : l'IA, les dossiers, le démarrage).*
+- [ ] Pas fait : « Ce qu'il a fait » ne garde pas de quoi annuler plus de 30 s (le contrat n'a pas de crochet pour l'hôte ; le bureau garde l'ancienne version d'un fichier modifié dans `versions/`, et la corbeille du système). Les gestes de la capture, de « trouve … », de « ma journée » et du compte rendu restent des boutons.
+- [x] Fait dans le cœur (03/12/2026) : la bulle de la personne montre voilée une clé collée (« AIza•••• », et la discussion gardée sans elle) ; `blue.indice` (« Collez une clé… », l'icône `cle`) ; une icône au trait dans chaque geste (selon ce qu'il fait : une flèche, un écran, une recherche, réessayer, une vue).
+- [ ] À essayer par le propriétaire : la bienvenue au premier lancement (effacer le fichier `accueilli` des données de Blue), une vraie clé collée (NVIDIA, Gemini, Claude), la carte des dossiers usuels, le lancement au démarrage ; un raccourci pris par une vraie application ; « Réglages » dans le menu de l'icône.
+- [ ] À regarder par le propriétaire : les sept boutons de l'éditeur sur deux rangées à 860 px de large (« Thème » passe à la ligne) ; le bleu d'une tuile allumée ; la concentration du cœur (25 minutes) pour les applications web.
+- [ ] À essayer par le propriétaire sur son poste : le panneau sur le vrai bureau (les clics gardés tant qu'il est ouvert), Ctrl+, et Ctrl+H, une combinaison captée et un conflit avec une autre application.
+
+## La sobriété, le chat sobre, le dépôt sans repas, une présence choisie (03/12/2026, « je valide tout … go »)
+
+- [x] Plus aucun point ni pastille de couleur (la bande, le repos, la bulle posée, l'en-tête, les alertes) : une icône grise au trait et un mot ; seul l'échec garde un rouge doux ; les lueurs de la bande, neutres.
+- [x] Ni étincelle ni étoile pour l'IA (une roue grise), ni bouclier (le bouton et le menu du modèle : le nom et une coche), ni « Avec l'IA » (« N éléments masqués » en gris s'il y en a).
+- [x] Le chat sobre (l'idée 8) : des gris, le seul bleu de Blue pour « Confirmer », l'envoi, le focus et les liens ; puis aligné sur « La bienvenue dans l'île » (Geist 13 px, la bulle #3A3A37, la carte et le champ #30302E sans bordure, l'en-tête de 36 px).
+- [x] Les coins plus fins (6, 8, 10, 3 ; l'île garde 16), aucun anneau sur un bouton actif (le focus au clavier, 1,5 px), le choix du modèle au-dessus du champ, des libellés d'un ou deux mots.
+- [x] Le dépôt sans repas (l'idée 9) : la zone « Déposez ici », la pastille et sa fine barre, « … est prêt. » et un signe de tête ; le refus dit par la zone.
+- [x] La pièce jointe sobre (le contrat, §2) : `ctx.repondre(texte, { fichiers })`, pour l'étagère du bureau.
+- [x] Une présence choisie (l'idée 6) : `presence` (toujours, travail, jamais) et `sobreTravail` ; le panneau les montre dans `general` (CŒUR-B).
+- [ ] À regarder par le propriétaire (captures dans `scratchpad/captures-0312/coeur-a`) : le fil, la bande, le menu du modèle, le dépôt, la pièce jointe ; l'envoi qui devient bleu quand un texte attend (la maquette le montre gris) ; les lignes de la réponse à 52 caractères dans une île de 600 px.
+- [ ] À décider par le propriétaire : les icônes de la bande pour `icone: 'point'` (une horloge s'il y a une fin, un trait d'activité sinon) ; « La suite » au lieu de « Lire la suite » ; le nom du service (« Aide de l'Atelier ») au-dessus du champ dans une discussion.
+- [ ] Pas fait : l'orbite de Personnaliser et l'éditeur gardent leurs couleurs et leurs coins (l'éditeur est celui de CŒUR-B) ; le moteur du repas (mâcher, gober) reste dans le personnage, endormi.
+
+## Le soir du 03/12/2026
+
+- [x] Le génie de macOS depuis la bande du haut (ouvrir, replier), et sans voler le focus d'un autre champ.
+- [x] Les secrets voilés dans le fil ne partent plus voilés : masqués en entier (`IBAN_1`, `CLE_1`), « [secret] » sans original.
+- [x] « Accès » : « + » liste le menu Démarrer, un interrupteur chacune ; une application coupée n'est plus ouverte, même après une carte.
+- [x] Le curseur de Blue : à l'écran, son nom seul à côté du vrai curseur ; en arrière-plan, sa flèche de 30 px.
+- [ ] À décider par le propriétaire : une application jamais touchée dans « Accès » s'ouvre-t-elle encore après une carte (aujourd'hui oui), ou seulement celles dont l'interrupteur est mis ?
+- [x] La bande de Blue (validée) : la date courte et l'heure, puis la météo de sa ville et son astre animé, la batterie, le prochain rendez-vous, la musique ; 4 s par diapo et la molette ; « ma ville est … » par une carte.
+- [ ] À essayer par le propriétaire : « ma ville est … » (la météo d'Open-Meteo pour de vrai), la batterie d'un portable, les diapos sur son écran.
+- [ ] À essayer par le propriétaire : les interrupteurs contre son vrai menu Démarrer ; le curseur pendant une vraie tâche, à l'écran et en arrière-plan.
+
+## Le 04/12/2026
+
+- [x] La bulle flottante retirée (le propriétaire : « retire la fonctionalité "poser blue sur l'ecran" ») : Blue vit en haut, dans son île, seulement. Plus d'option `flottant`, ni `flotter()` ni `flottant()`, ni petite île ronde, ni bouton « Poser » ou « Remettre Blue en haut », ni aimant, ni ligne « Posé sur l'écran » dans les réglages, ni génie vers la bulle ; sur le bureau, plus d'article « Poser Blue sur l'écran » dans le menu de l'icône, plus de `fenetre:mode` ni de `"bulle"` dans `blue.json`, et `fenetre.json` n'est plus lu. Gardés : la bande « Détachée », son balancement, le génie depuis l'icône et depuis la bande.
+- [ ] À essayer par le propriétaire sur son poste : Blue démarre en haut même s'il était posé avant la mise à jour ; le menu de l'icône n'a plus l'article ; rien d'autre ne bouge (la bande, le génie, les clics qui traversent la fenêtre). Le `fenetre.json` d'avant et la place gardée par la page (`blue.bureau.flottant`) restent dans ses données, sans servir : à effacer à la main s'il le souhaite.

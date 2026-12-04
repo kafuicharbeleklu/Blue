@@ -64,28 +64,31 @@
     /* le choix du modèle, comme sur claude.ai (27/11/2026) */
     modeleAuto: 'Automatique', modeleAutoD: 'Le premier qui répond, dans l\'ordre', modeleMenu: 'Modèle', modeleBouton: 'Modèle de l\'IA : {modele}',
     modeleChoisi: 'Modèle choisi : {modele}.',
-    /* la bulle flottante (29/11/2026) */
-    bulle: 'Blue. Cliquez pour lui parler ; glissez-le, ou utilisez les flèches, pour le déplacer', bulleCible: 'Relâchez pour le remettre en haut',
-    bulleEnHaut: 'Remettre Blue en haut', bulleDetacher: 'Poser Blue sur l\'écran', iaAutreModele: 'Choisissez un autre modèle sous le champ, ou « Automatique ». ',
+    iaAutreModele: 'Choisissez un autre modèle sous le champ, ou « Automatique ». ',
     /* l'île, d'après la Dynamic Island d'Apple (29/11/2026 ; le propriétaire : « je valide tout ») : ce qui dure, dans la
        bande ; l'aperçu, d'un appui long ; l'alerte, à la bonne taille */
     directTravail: 'Au travail', directIA: 'Demande à l\'IA', directEcrit: 'Enregistrement', directAvance: '{t} {n}/{m}', directEtape: 'Étape {n} / {m}',
     directOuvrir: 'Ouvrir {nom} : {texte}', directAussi: 'Aussi : {texte}', apercuOuvrir: 'Ouvrir', alerteOuvrir: 'Ouvrir la discussion', alerteRang: '{n} sur {total}', alerteSuite: 'Alerte suivante',
     /* la suite du chat et des discussions (30/11/2026 ; le propriétaire : « apply all fixing », les idées 11 à 18) */
     agrandir: 'Agrandir', agrandirNom: 'Agrandir la réponse', agrandirTableau: 'Agrandir le tableau', tableauResume: 'Tableau : {l} ligne{pl}, {c} colonnes', reponseDe: 'Réponse de {nom}',
-    filRecentes: 'Récentes', filToutes: 'Toutes les discussions…', filEnCours: 'en cours',
+    filRecentes: 'Récentes', filToutes: 'Tout voir…', filEnCours: 'en cours',
     reponsePrete: 'Réponse prête', alerteLire: 'Lire', alerteTard: 'Plus tard',
     directCarte: 'À confirmer', directAnnuler: 'Annuler · {s} s',
+    /* les îles de 2026 (03/12/2026 ; le propriétaire : « je valide toutes tes suggestions ») : la carte qui attend se répond
+       depuis l'alerte (« Voir » la rouvre dans la discussion) ; le lanceur sous le champ ; la dictée */
+    plusActions: 'Plus d\'actions', alerteVoir: 'Voir', lanceur: 'Suggestions', dicter: 'Dicter', ecoute: 'Je vous écoute…', converser: 'Appui long : parler avec Blue', converserFin: 'Arrêter la conversation',
     plusTot: 'Plus tôt · {n} échange{s} · {quand}', plusTotNom: 'Afficher {n} échange{s} plus ancien{s}',
     jourAujourdhui: 'Aujourd\'hui', jourHier: 'Hier', histSemaine: 'Cette semaine', histAvant: 'Plus tôt',
     histChercher: 'Rechercher dans les discussions', histAucune: 'Aucune discussion ne contient « {mot} ».',
     bonjour: 'Bonjour', bonsoir: 'Bonsoir', accueilQ: 'Demandez-moi ce que vous voulez…',
     reponseCarte: 'Votre réponse',
-    travail: 'Ce que je fais', travailLocal: '{n} étape{s}, sur cet ordinateur', travailIA: '{n} étape{s}, avec l\'IA', travailMasque: ' ({m} élément{p} masqué{p})',
+    /* (03/12/2026, le propriétaire : « retire le bouclier et la mention Avec l'IA ») ce qui est parti vers l'IA ne se dit plus
+       que par ce qui a été masqué ; l'étape « Demandé à l'IA » le détaille toujours */
+    travail: 'Ce que je fais', travailLocal: '{n} étape{s}, sur cet ordinateur', travailIA: '{n} étape{s}', travailMasque: ' · {m} élément{p} masqué{p}',
     pasIA: 'Demandé à l\'IA', compris: 'Compris : « {q} »', pasIAMasque: '{m} élément{p} masqué{p}', pasAide: 'Lu l\'aide de l\'application',
     provParti: 'Parti : {quoi}, avec la liste des écrans et mes consignes ({n} caractères en tout).', provPartiTexte: 'Parti : le texte confié et mes consignes ({n} caractères en tout).', provDemande: 'votre demande', provAide: '{n} extrait{p} de l\'aide', provEchanges: '{n} échange{p} d\'avant', provMasque: 'Parti sous étiquette : {l}.', provReste: 'Resté sur cet ordinateur : {l}.', provRien: 'Rien n\'était à masquer dans cette demande.',
     travaille: 'Je travaille…',
-    provLocal: 'Sur cet ordinateur', provIA: 'Avec l\'IA', provIAMasque: 'Avec l\'IA · {n} élément{s} masqué{s}',
+    provLocal: 'Sur cet ordinateur', provIA: '', provIAMasque: '{n} élément{s} masqué{s}',
     salut: 'Bonjour ! Je suis {nom}. Demandez-moi ce que veut dire un terme, comment faire un geste ou où trouver une chose : je vous y emmène.',
     merci: 'Avec plaisir. Autre chose ?',
     pasTrouve: 'Je n\'ai pas trouvé cela. Voulez-vous que je cherche partout ?',
@@ -93,7 +96,8 @@
     heure: 'Il est {heure}, nous sommes le {jour}.',
     chercherPartout: 'Chercher partout',
     /* la documentation de l'hôte (I19) : le lien d'un passage vers sa page, et la source que le modèle cite */
-    lireSuite: 'Lire la suite',
+    /* (03/12/2026, le propriétaire : « les libellés des boutons ne doivent pas être longs ») un ou deux mots par bouton */
+    lireSuite: 'La suite',
     source: 'Source : {titre}',
     documentation: 'la documentation',
     renonce: 'D\'accord, je n\'y touche pas.',
@@ -117,7 +121,11 @@
     patienter: 'Un instant…',
     carteLongue: 'Cela prend trop de temps : je vous rends la main. Ce que j\'ai commencé peut encore aboutir ; vérifiez avant de le redemander.',
     arreteCarte: 'D\'accord, je vous rends la main. Ce que j\'ai commencé peut encore aboutir ; vérifiez avant de le redemander.',
-    deposer: 'Déposez-le ici.',
+    /* le dépôt sans repas (03/12/2026, l'idée 9 des réglages) : la zone, puis la pastille du fichier ; la pièce jointe sobre
+       (le contrat du 03/12/2026, §2) : son nom accessible, et celui de son menu « … » */
+    deposer: 'Déposez ici',
+    depotGarde: 'Je garde {nom}…',
+    fichierOuvrir: 'Ouvrir {nom}', fichierActions: 'Actions sur {nom}',
     deposerSous: 'Je le lis sur le poste ; rien ne part.',
     pret: 'est prêt.',
     depotEchec: 'Le fichier n\'a pas pu être gardé.',
@@ -157,6 +165,8 @@
     accordCorps: 'Votre question, les derniers échanges de la discussion et la description des écrans partent chez un service d\'IA, hors du poste. Aucune donnée lue par {nom} ne part. Le modèle répond et propose où vous emmener ; c\'est l\'application qui ouvre l\'écran.',
     accordOk: 'Accepter',
     accordNon: 'Chercher sans IA',
+    accordDonne: 'Accordé.',
+    accordRefuse: 'Sans IA, cette fois.',
     /* Personnaliser (D3) */
     personnaliser: 'Personnaliser {nom}',
     nouveautes: 'Quoi de neuf', nouveautesV: 'Version {v}', nouveautesOk: 'Compris', nouveautesDit: 'Quoi de neuf dans la version {v} :',
@@ -186,6 +196,8 @@
     savoirAide: 'répondre à vos questions sur un terme ou un geste',
     savoirRegler: 'À régler sur ce poste : {liste}.',
     savoirFaireLignes: 'Voici ce que je sais faire ici :\n{liste}', savoirReglerLignes: 'À régler sur ce poste :\n{liste}',
+    savoirEssentiel: 'Voici l\'essentiel de ce que je fais ici :\n{liste}', savoirReste: 'Et {n} autres choses : demandez-moi « tout ce que tu sais faire ».',
+    savoirToutVoir: 'Tout voir', savoirToutQ: 'Tout ce que tu sais faire',
     savoirExemples: 'Choisissez un exemple : il se pose dans le champ.',
     /* les tâches en plusieurs étapes (D6) */
     planTexte: 'Je fais ces {n} étapes, dans l\'ordre ? Rien ne change avant « Confirmer ».',
@@ -196,21 +208,35 @@
     planRefuse: 'Je ne peux pas faire toutes ces étapes avec ce que je sais faire ici, alors je n\'en propose aucune.',
     planAnnule: 'Annulé : les {n} étapes sont défaites.',
     planLibelle: 'un plan de {n} étapes',
-    planDefera: 'Annuler défera ce qui peut l\'être, dans l\'ordre inverse.', planReste: 'Les étapes déjà faites le restent.', planArreter: 'Arrêter après cette étape',
+    planDefera: 'Annuler défera ce qui peut l\'être, dans l\'ordre inverse.', planReste: 'Les étapes déjà faites le restent.', planArreter: 'Arrêter',
     sonLourd: 'Ce fichier est trop lourd (400 Ko au plus).',
     sonInvalide: 'Ce fichier n\'est pas un son.',
+    /* (03/12/2026, « Les réglages de Blue », les idées 1 à 7) le panneau des réglages, l'éditeur de Blue, l'historique en
+       panneau, les réglages rapides */
+    pnTitre: 'Réglages', pnFermer: 'Fermer les réglages', pnSections: 'Sections des réglages', pnNouv: 'Nouveautés de la version {v}',
+    pnGeneral: 'Général', pnIle: 'L\'île', pnApparence: 'Apparence', pnSons: 'Sons', pnDiscussions: 'Discussions', pnApropos: 'À propos',
+    pnErreur: 'Ce réglage n\'a pas pu s\'enregistrer.', pnDelai: 'Pas de réponse à temps.', pnIndispo: 'Indisponible pour le moment.',
+    pnTouche: 'Appuyez sur une combinaison…', pnToucheNon: 'Ce raccourci n\'a pas pu se poser.', pnToucheMod: 'Ajoutez Ctrl, Alt ou Maj.', pnConflit: 'Déjà pris par une autre application.',
+    pnColler: 'Coller une clé', pnRetirer: 'Retirer {titre}', pnAjouter: 'Ajouter', pnVide: 'Rien pour le moment.', pnPrincipal: 'principal',
+    edCompagnons: 'Compagnons', edCouleur: 'Couleur', edTete: 'Sur sa tête', edEffet: 'Effet', edSaisons: 'Saisons', edVoix: 'Voix', edTheme: 'Thème',
+    edForme: 'Sa forme', edTeinte: 'Sa couleur', edAnnonce: 'Son annonce', edSaVoix: 'Sa voix', edBande: 'Sa bande', edBandeDit: 'Dans la bande', edRepos: 'Au repos',
+    edSaison: 'Rien de saison en ce moment.', edAvant: 'Avant', edApres: 'Après', edAnnuler: 'Annuler', edGarder: 'Garder', edFichier: 'Choisir un son', edChoisir: 'Choisir',
+    rgIaDabord: 'L\'IA d\'abord', rgDiscret: 'Discret', rgGarder: 'Garder les discussions', rgJours: '{n} jours', rgAn: '1 an',
+    rgSons: 'Sons', rgAnnonce: 'Son des annonces', rgVoix: 'Lire ses réponses à voix haute', rgVersion: 'Version', rgMeca: 'Ses mouvements', rgMecaT: 'Ceux de Mochi (Coucou, licence MIT)',
+    hpOnglets: 'L\'historique', hpFait: 'Ce qu\'il a fait', hpExporter: 'Exporter', hpExportee: 'Exportée.', hpRienFait: 'Rien pour le moment.',
+    rrTitre: 'Réglages rapides', rrTous: 'Réglages', rrTousNom: 'Tous les réglages · Ctrl+,', rrConc: 'Concentration', rrFixee: 'Bande fixée', rrSansIA: 'Aucune IA n\'est branchée', rrConcFin: 'Votre concentration est finie.',
     reglage: {
       compagnon: 'Compagnons', couleur: 'Couleur', tete: 'Sur sa tête', petales: 'Couleur de ce qui pousse sur sa tête', effet: 'Sur sa peau', sons: 'Sons', annonce: 'Annonce', accessoire: 'Accessoire',
       bleu: 'Bleu', jaune: 'Jaune', rouge: 'Rouge', vert: 'Vert', noir: 'Noir', orange: 'Orange', violet: 'Violet', rose: 'Rose', glace: 'Glace', nuit: 'Nuit', ciel: 'Ciel',
-      sesPetales: 'Ses pétales', bouton: 'Bouton de fleur', feuilles: 'Feuilles', fleur: 'Feuilles et fleur', etoile: 'Étoile', soleil: 'Rayons de soleil', crete: 'Crête', flocon: 'Flocon', couronne: 'Couronne',
+      sesPetales: 'Ses pétales', bouton: 'Bouton', feuilles: 'Feuilles', fleur: 'Fleur', etoile: 'Étoile', soleil: 'Soleil', crete: 'Crête', flocon: 'Flocon', couronne: 'Couronne',
       aucun: 'Rien', etoiles: 'Paillettes', pixels: 'Pixels',
       aqua: 'Aqua', nova: 'Nova', flora: 'Flora', sol: 'Sol', frost: 'Frost', shadow: 'Shadow', bloom: 'Bloom', pixel: 'Pixel',
-      coupes: 'Coupés', actives: 'Activés', carillon: 'Carillon', fichier: 'Mon fichier…', porte: 'Porté', enleve: 'Enlevé',
-      voix: 'Voix', muette: 'Muette', haute: 'À voix haute',
-      repos: 'Au repos', rien: 'Rien', lui: 'Lui seul', heure: 'L\'heure', hote: 'Mon application', fixee: 'Sa bande, toujours',
-      bande: 'Sa bande', collee: 'Collée en haut', flottante: 'Détachée du bord',
+      coupes: 'Coupés', actives: 'Activés', carillon: 'Carillon', fichier: 'Mon son', porte: 'Porté', enleve: 'Enlevé',
+      voix: 'Voix', muette: 'Muette', haute: 'Voix haute',
+      repos: 'Au repos', rien: 'Rien', lui: 'Lui seul', heure: 'L\'heure', hote: 'Mon application', fixee: 'Bande fixée',
+      bande: 'Sa bande', collee: 'Collée', flottante: 'Détachée',
       bandeDit: 'Dans la bande', nom: 'Son nom',
-      theme: 'Thème', sombre: 'Sombre', clair: 'Clair', systeme: 'Comme le système'
+      theme: 'Thème', sombre: 'Sombre', clair: 'Clair', systeme: 'Système'
     }
   };
   const DEFAUTS = {
@@ -227,6 +253,8 @@
     delaiIA: 25000,
     /* l'IA d'abord : avec une IA prête, chaque question part d'abord vers elle (masquée), puis passe par les outils */
     iaDabord: false,
+    /* l'accord pour l'IA demandé dans l'île, par une carte de Blue, au lieu de la boîte du navigateur (le bureau, 02/12/2026) */
+    accordIle: false,
     destinations: [],
     raccourcis: [],
     outils: []
@@ -494,7 +522,7 @@
   /* ---- core/layout : les dimensions de l'île ---- */
   const L = { NOTCH_W: 184, NOTCH_H: 32, COMPACT_W: 240, EXPANDED_W: 600, AUX_W: 420, EXPANDED_H: 300, ROUNDED: 14, EXPANDED_CORNER: 16, BOT_OVERHANG: 40, BOT_SIDE: 24, HIT: 14 };
   /* l'accueil sans raccourcis : 172 de haut, que ses boutons respirent dans leur carte (160 les collait à son bord) */
-  const VIEWS = { apercu: { h: 120, cx: 46, cy: 50, d: 46 }, alerte: { h: 136, cx: 46, cy: 52, d: 46 }, nouveau: { h: 180, cx: 46, cy: 52, d: 46 }, overview: { h: 172, cx: 68, cy: 107, d: 58 }, prompt: { h: 160, cx: 42, cy: 31, d: 34 }, upload: { h: 176, cx: 82, cy: 96, d: 66 }, uploading: { h: 176, cx: 46, cy: 103, d: 20 }, choose: { h: 176, cx: 60, cy: 101, d: 52 }, finished: { h: 160, cx: 62, d: 58 }, confused: { h: 160, cx: 76, d: 66 }, note: { h: 160, cx: 60, d: 50 }, greeting: { h: 150, cx: 210, cy: 90, d: 0 }, historique: { h: 176, cx: 210, cy: 30, d: 0 }, reglages: { h: 300, cx: 210, cy: 106, d: 66 } };
+  const VIEWS = { apercu: { h: 120, cx: 46, cy: 50, d: 46 }, alerte: { h: 136, cx: 46, cy: 52, d: 46 }, nouveau: { h: 180, cx: 46, cy: 52, d: 46 }, overview: { h: 172, cx: 68, cy: 107, d: 58 }, prompt: { h: 160, cx: 24, cy: 21, d: 22 }, upload: { h: 176, cx: 82, cy: 96, d: 66 }, uploading: { h: 176, cx: 82, cy: 96, d: 66 }, choose: { h: 176, cx: 82, cy: 96, d: 66 }, finished: { h: 160, cx: 62, d: 58 }, confused: { h: 160, cx: 76, d: 66 }, note: { h: 160, cx: 60, d: 50 }, greeting: { h: 150, cx: 210, cy: 90, d: 0 }, historique: { h: 176, cx: 210, cy: 30, d: 0 }, reglages: { h: 196, cx: 210, cy: 30, d: 0 } };
   /* la discussion, pour la retrouver sur l'écran suivant */
   const JOURNAL = [];
   /* cachée, l'île n'a plus de hauteur : rien ne se voit, comme Mochi dans Coucou sur un PC (le propriétaire, 01/12/2026,
@@ -521,8 +549,10 @@
   let HAUT_CHAT = L.EXPANDED_H, NOUV_H = 180;
   /* l'accueil d'une discussion vide (21/11/2026) : Blue, de ce diamètre, à gauche de son salut, au milieu de l'île ;
      SALUT_CX se calcule sur la largeur du salut (placerSalut) ; dessiné, il fait SALUT_W de large (son voile, ses pétales) */
-  /* (`TETE_VIDE` : sur une discussion vide, le salut monte dans la bande de l'en-tête, pour que l'île s'ouvre à 170 px) */
-  const SALUT_D = 44, SALUT_W = 64, TETE_VIDE = 60, CARTE_H = 60, ACCUEIL_CX = 46, ACCUEIL_CY = 98; let SALUT_CX = L.EXPANDED_W / 2;
+  /* (`TETE_VIDE` : sur une discussion vide, le salut monte dans la bande de l'en-tête, pour que l'île s'ouvre à 170 px ;
+     `TETE_FIL` : l'en-tête d'une discussion en cours, 36 px, Blue en 22 px, d'après « La bienvenue dans l'île »,
+     03/12/2026 ; 60 px avant, Blue en 34 px) */
+  const SALUT_D = 44, SALUT_W = 64, TETE_VIDE = 60, TETE_FIL = 36, CARTE_H = 60, ACCUEIL_CX = 46, ACCUEIL_CY = 98; let SALUT_CX = L.EXPANDED_W / 2;
   /* la ligne « en cours » au bas du fil (montrerEnCours) */
   let ENCOURS = null, encoursT = 0;
   /* le titre de la discussion dans l'en-tête (posé plus bas, appelé par render()) */
@@ -538,18 +568,19 @@
   const directVisibles = () => DIRECT.filter(a => !DISCRET || (a.discret && !DISCRET_TOTAL));
   /* le menu du choix du modèle, et ce choix (lu une fois du navigateur) : déclarés tôt, l'IA pouvant se dire prête pendant le montage */
   let MENU_MODELE = false, MODELE = null, PLACE_MODELE = 0;
-  /* La bulle flottante (le propriétaire, 29/11/2026, après l'aperçu : « c'est top, go ») : Blue posé où l'on veut sur la
-     page (sur le bureau, l'écran) au lieu de l'île du haut. FLOT est le centre de la bulle, en pixels de la page ; null, il
-     est en haut. La bulle fait 2 × BULLE_R de côté, Blue y a BULLE_D de diamètre ; l'île n'est plus que le panneau qui
-     s'ouvre depuis elle, du côté où il tient (FLOT_COTE : d, le panneau va vers la droite ; b, il descend depuis son
-     haut). Déclarés tôt : le montage les lit. */
-  let FLOT = null, FLOT_COTE = { d: true, b: true };
-  /* Blue posé est dans une petite île ronde d'encre de 2 × BULLE_R de côté, où il a BULLE_D de diamètre ; ouverte, la
-     discussion est un panneau séparé, à BULLE_ECART de sa petite île, et Blue reste dedans, à sa place (le propriétaire,
-     01/12/2026 : « je n'aime pas le format du chat quand Blue est posé hors de l'île », puis, entre trois dessins :
-     « Dehors, la discussion à côté » ; du 29/11 au 01/12, la petite île s'étirait en panneau et Blue passait dans
-     l'en-tête). Personnaliser seul le prend au milieu de ses lunes. */
-  const BULLE_R = 32, BULLE_D = 40, BULLE_ECART = 12;
+  /* (03/12/2026, les îles de 2026) le lanceur instantané sous le champ (l'idée 3) et la place qu'il prend ; la dictée en cours
+     (l'idée 8), que le texte d'invite dit ; la lueur menthe d'une tâche finie (l'idée 9), jusqu'à FINI_JUSQUA (ms) ; la carte
+     dont l'alerte montre les boutons (l'idée 1). Déclarés tôt : render() et majNature les lisent dès le montage. */
+  let LANCEUR = false, PLACE_LANCEUR = 0, DICTEE = false, FINI_JUSQUA = 0, ALERTE_CARTE = null;
+  /* (03/12/2026, une île qui s'adapte) « … » de l'en-tête étroit ouvert ; le centre de l'île en haut (son `left` calculé) et
+     le décalage qui la garde dans la fenêtre (`--blue-recentre`) */
+  let MENU_TETE = false, CENTRE_X = null, RECENTRE = 0;
+  /* la largeur que l'île ne dépasse jamais : la fenêtre moins 12 px de chaque côté */
+  const largeurMax = () => { const v = racine.innerWidth || 0; return v > 0 ? Math.max(160, v - 24) : Infinity; };
+  /* le génie de macOS en cours (GENIE), et GENIE_PRET une fois ses chiffres posés (plus bas) : la fermeture de l'île les
+     lit, parfois dès le montage (03/12/2026). (La bulle flottante, Blue posé n'importe où sur la page, est partie le
+     04/12/2026, le propriétaire : « retire la fonctionalité "poser blue sur l'ecran" ».) */
+  let GENIE = null, GENIE_PRET = false;
   /* Ce qui dure se voit dans la bande (29/11/2026, d'après la Dynamic Island d'Apple) : DIRECT, ce qui est en cours (son
      travail à lui, et ce que l'hôte pose avec `enDirect`), le plus récent dans la bande, le suivant dans une pastille
      détachée ; PLAN_DIRECT, l'étape du plan qui s'exécute ; DISCRET (D8) et DISCRET_TOTAL (le pilotage : même ce qui dure
@@ -561,16 +592,17 @@
      application est sous la zone où sort la bande, il ne sort pas de lui-même par-dessus */
   let DISCRET_H = false, TOTAL_H = false, PLEIN = false, COUVERT = false;
   const ENCOCHE = (e => e && typeof e === 'object' && e.largeur > 0 && e.hauteur > 0 ? { largeur: Math.round(Math.min(400, e.largeur)), hauteur: Math.round(Math.min(60, e.hauteur)) } : null)(C.encoche), ENCOCHE_COTE = 120;
-  const haut = () => ENCOCHE && !FLOT ? ENCOCHE.hauteur : 0;
+  const haut = () => ENCOCHE ? ENCOCHE.hauteur : 0;
   /* au repos (01/12/2026) : caché, il peut laisser en haut une toute petite île fermée, de 80 × 24 (lui seul, l'heure,
-     ou ce que donne l'hôte, jusqu'à 280 de large), si la personne l'a choisi dans Personnaliser ; jamais posé ailleurs,
-     sous une encoche ou discret. `REPOS_L` : sa largeur, mesurée sur son texte */
+     ou ce que donne l'hôte, jusqu'à 280 de large), si la personne l'a choisi dans Personnaliser ; jamais sous une encoche
+     ou discret. `REPOS_L` : sa largeur, mesurée sur son texte */
   const REPOS_H = 24, REPOS_MIN = 80, REPOS_MAX = 280; let REPOS_L = REPOS_MIN, REPOS_TXT = '';
-  const auRepos = () => !FLOT && !ENCOCHE && !DISCRET && !COUVERT && REG.repos !== 'rien' && REG.repos !== 'fixee' ? REG.repos : null;
+  /* (03/12/2026) « lui seul » au repos ne se montre pas quand la personne a choisi qu'il se fasse rare (`presence`) */
+  const auRepos = () => !ENCOCHE && !DISCRET && !COUVERT && REG.repos !== 'rien' && REG.repos !== 'fixee' && !(REG.repos === 'lui' && REG.presence && REG.presence !== 'toujours') ? REG.repos : null;
   /* la bande fixée (02/12/2026, le propriétaire : « ajouter une option dans les préférences pour permettre à qui le veut de
      fixer la bande ») : au repos, la bande repliée reste toujours là, son nom ou l'heure, au lieu de se cacher ; seule la
-     discrétion (une concentration, une prise de main, un plein écran) la cache encore. Posé en bulle, rien ne change. */
-  const fixee = () => REG.repos === 'fixee' && !FLOT && !DISCRET;
+     discrétion (une concentration, une prise de main, un plein écran) la cache encore. */
+  const fixee = () => REG.repos === 'fixee' && !DISCRET;
   /* le thème qui vaut : le choix de la personne, ou, « comme le système », le poste (`prefers-color-scheme`) ; sous l'encoche
      d'un Mac, l'île reste noire, donc sombre */
   const MQ_CLAIR = (() => { try { return window.matchMedia ? window.matchMedia('(prefers-color-scheme: light)') : null; } catch (e) { return null; } })();
@@ -578,31 +610,26 @@
   const themeClair = () => !ENCOCHE && (REG.theme === 'clair' || (REG.theme === 'systeme' && !!(MQ_CLAIR && MQ_CLAIR.matches)));
   function poserTheme() { const c = themeClair(); THEMES_EL.forEach(el => el.classList.toggle('blue-clair', c)); }
   /* la bande détachée du bord (au choix, d'après le style flottant d'Oleo) : repliée ou au repos, à 6 px du haut */
-  const detachee = () => !FLOT && !ENCOCHE && REG.bande === 'flottante';
+  const detachee = () => !ENCOCHE && REG.bande === 'flottante';
   function islandSize(mode, view) {
-    /* posé ailleurs et replié : pas de panneau (la petite île ronde est à part, `.blue-rond`) */
-    if (FLOT && (mode === 'hidden' || mode === 'compact')) return { w: 0, h: 0 };
     /* sous l'encoche d'un Mac : cachée, l'île est l'encoche ; repliée, elle la déborde de chaque côté (Blue à gauche, ce
        qui dure à droite, rien au milieu) ; ouverte, son contenu commence sous elle */
-    if (ENCOCHE && !FLOT && mode === 'hidden') return { w: ENCOCHE.largeur, h: ENCOCHE.hauteur };
-    if (ENCOCHE && !FLOT && mode === 'compact') return { w: ENCOCHE.largeur + ENCOCHE_COTE * 2, h: Math.max(40, ENCOCHE.hauteur + 8) };
-    if (mode === 'hidden') return auRepos() ? { w: REPOS_L, h: REPOS_H } : { w: CACHE_W, h: 0 }; if (mode === 'compact') return { w: L.COMPACT_W, h: L.NOTCH_H };
+    if (ENCOCHE && mode === 'hidden') return { w: ENCOCHE.largeur, h: ENCOCHE.hauteur };
+    if (ENCOCHE && mode === 'compact') return { w: ENCOCHE.largeur + ENCOCHE_COTE * 2, h: Math.max(40, ENCOCHE.hauteur + 8) };
+    if (mode === 'hidden') return auRepos() ? { w: REPOS_L, h: REPOS_H } : { w: CACHE_W, h: 0 }; if (mode === 'compact') return { w: Math.min(L.COMPACT_W, largeurMax()), h: L.NOTCH_H };
     const s = view === 'nouveau' ? { w: L.AUX_W, h: NOUV_H } : view === 'prompt' ? { w: L.EXPANDED_W, h: HAUT_CHAT } : view === 'overview' ? { w: L.AUX_W, h: RACCOURCIS ? 210 : VIEWS.overview.h } : view === 'historique' ? { w: L.AUX_W, h: HIST_H } : { w: L.AUX_W, h: VIEWS[view].h };
+    /* (03/12/2026) jamais plus large que la fenêtre moins 12 px de chaque côté (la discussion 600, les autres vues 420) */
+    s.w = Math.min(s.w, largeurMax());
     s.h += haut(); return s;
   }
-  /* la barre du dépôt, dans l'île : où il roule */
-  let PISTE = null;
-  const piste = () => { try { const t = R.upFill.parentNode.getBoundingClientRect(), i = ile.getBoundingClientRect(); if (t.width > 0) PISTE = { x0: t.left - i.left, x1: t.right - i.left, y: t.top - i.top + t.height / 2 - haut() - 12 }; } catch (e) { } return PISTE || { x0: 156, x1: 386, y: 104 }; };
   function botPlace(mode, view, progress) { const p = botPlace0(mode, view, progress); if (mode === 'expanded') p.cy += haut(); return p; }
   function botPlace0(mode, view, progress) {
     if (mode === 'hidden') return auRepos() === 'lui' ? { cx: REPOS_L / 2, cy: REPOS_H / 2, d: 14, o: 1 } : auRepos() ? { cx: REPOS_L / 2, cy: REPOS_H / 2, d: 6, o: 0 } : { cx: CACHE_W / 2, cy: 0, d: 6, o: 0 };
     /* sous l'encoche d'un Mac la bande garde sa hauteur et Blue ses 30 px ; ailleurs, 240 × 32 et Blue à 20 px, tout entier dans la forme */
-    if (mode === 'compact') return ENCOCHE && !FLOT ? { cx: 46, cy: Math.max(40, ENCOCHE.hauteur + 8) / 2 + 1, d: 30, o: 1 } : { cx: 30, cy: L.NOTCH_H / 2 - 1, d: 20, o: 1 };
+    if (mode === 'compact') return ENCOCHE ? { cx: 46, cy: Math.max(40, ENCOCHE.hauteur + 8) / 2 + 1, d: 30, o: 1 } : { cx: 30, cy: L.NOTCH_H / 2 - 1, d: 20, o: 1 };
     const v = VIEWS[view], h = islandSize('expanded', view).h;
-    /* il garde un fichier : à la place et à la taille où il l'a mangé, à gauche de la barre, pour qu'on le voie mâcher
-       sans qu'il glisse ailleurs en pleine bouchée (le propriétaire, 12/11/2026 : « l'animation n'est toujours pas parfaitement réussie ») */
-    /* (02/12/2026, comme chez Coucou) pendant que la barre avance, il est une petite boule qui roule dessus */
-    if (view === 'uploading') { const p = piste(); return { cx: p.x0 + (p.x1 - p.x0) * clamp(progress || 0, 0, 1), cy: p.y, d: 18, o: 1 }; }
+    /* (03/12/2026, le dépôt sans repas) pendant que le fichier se garde, puis sur « prêt », il reste à sa place de la zone,
+       à sa taille (VIEWS : upload, uploading et choose ont la même) ; du 02 au 03/12/2026, une petite boule roulait sur la barre */
     /* une discussion vide l'accueille en grand, à gauche de son salut ; au premier message, il monte dans l'en-tête */
     /* une discussion vide, comme celle de Mochi (02/12/2026, le propriétaire : « l'accueil de Blue n'est pas comme celui de
        Coucou ») : Blue à gauche du champ, à sa hauteur ; au premier message, il monte dans l'en-tête */
@@ -687,11 +714,39 @@
   const REG_DEFAUT = { couleur: 'bleu', tete: 'petales', petales: 'jaune', effet: 'aucun', sons: 'coupes', annonce: 'carillon', voix: 'muette', accessoire: 'porte', repos: 'rien', bande: 'collee', bandeDit: 'nom', theme: 'sombre' }, REG = Object.assign({}, REG_DEFAUT);
   if (PERSO) { let m = null; try { m = JSON.parse(localStorage.getItem(cle('reglages')) || 'null'); } catch (e) { } if (m) for (const k in REG) if (choixPermis(k, m[k])) REG[k] = m[k]; }
   for (const k in REG) if (choixPermis(k, FIXE[k])) REG[k] = FIXE[k];
+  /* (03/12/2026, l'idée 6 des agents qui manient le bureau, validée : « une présence choisie, jamais envahissante »)
+     `presence` : « toujours » (comme avant), « travail » (Blue ne se montre que quand il parle, qu'il travaille ou qu'on
+     l'ouvre ; sinon la bande seule, sans lui), « jamais » (la bande seule, Blue jamais dessiné). `sobreTravail` : pas d'expressions ni de sons pendant les heures de
+     bureau (du lundi au vendredi, de 9 h à 18 h, sur l'horloge du poste). Ses annonces attendent déjà que la personne ait
+     fini de taper (`aLaParole`, `occupe`) : cela ne change pas. Gardés avec les autres réglages ; l'hôte peut les fixer
+     (`personnaliser: { presence: 'travail', sobreTravail: true }`). */
+  CHOIX.presence = { toujours: 0, travail: 1, jamais: 1 };
+  {
+    let m = null; if (PERSO) { try { m = JSON.parse(localStorage.getItem(cle('reglages')) || 'null'); } catch (e) { } }
+    REG.presence = choixPermis('presence', FIXE.presence) ? FIXE.presence : m && choixPermis('presence', m.presence) ? m.presence : 'toujours';
+    REG.sobreTravail = typeof FIXE.sobreTravail === 'boolean' ? FIXE.sobreTravail : !!(m && m.sobreTravail === true);
+  }
+  const heuresDeBureau = () => { const d = new Date(), j = d.getDay(), h = d.getHours(); return j >= 1 && j <= 5 && h >= 9 && h < 18; };
+  const sobre = () => REG.sobreTravail === true && heuresDeBureau();
+  /* ce que l'île laisse encore faire pendant les heures sobres : écouter (un signe de tête aux espaces tapés), rouvrir les
+     yeux après un champ secret, se réveiller ; ses humeurs et ses gestes attendent le soir */
+  const GESTES_SOBRES = { hoche: 1, rouvre: 1, reveil: 1 };
+  /* Blue n'est pas dessiné : « jamais » ; « travail », quand il ne parle, ne travaille ni n'est ouvert (déclaré tôt, la
+     boucle d'animation le lit) */
+  const sansLui = () => {
+    if (!REG.presence || REG.presence === 'toujours') return false;
+    if (REG.presence === 'jamais') return true;
+    const e = island.engine;
+    return !(island.mode === 'expanded' || e.parle || e.state === 'thinking' || ile.classList.contains('travaille') || FSM.state === 'coucou');
+  };
+  /* ce que la page sait de la présence : `presence-jamais` rend sa place au contenu (la bande, l'en-tête, les cartes) */
+  function majPresence() { ile.classList.toggle('presence-jamais', REG.presence === 'jamais'); ile.dataset.presence = REG.presence; }
   /* ce que la personne peut encore choisir : ni menu fermé, ni valeur fixée par l'hôte */
   const libre = k => PERSO && !choixPermis(k, FIXE[k]);
   /* `APERCU` : le choix d'une vignette de Personnaliser, posé le temps de la dessiner */
   /* `SURVOL` : la lune que la personne survole dans Personnaliser, montrée sur lui sans être gardée (idée 29) */
-  let APERCU = null, SURVOL = null, RECH_REGL = false;
+  /* (03/12/2026) `PANNEAU` : le panneau des réglages est ouvert ; `EDITEUR` : il montre l'éditeur de Blue (Apparence) */
+  let APERCU = null, SURVOL = null, PANNEAU = false, EDITEUR = false;
   const teinteCorps = () => APERCU ? APERCU.couleur : SURVOL ? SURVOL.couleur : CHOIX.couleur[REG.couleur] || 0, teintePetales = () => APERCU ? APERCU.petales : SURVOL ? SURVOL.petales : CHOIX.petales[REG.petales] || 0, surSaTete = () => APERCU ? APERCU.tete : SURVOL ? SURVOL.tete : REG.tete, sonEffet = () => APERCU ? APERCU.effet : SURVOL ? SURVOL.effet : REG.effet;
   /* ses compagnons : les huit apparences du catalogue du propriétaire (13/11/2026), chacune un jeu de réglages */
   const COMPAGNONS = {
@@ -766,7 +821,8 @@
   };
   /* un son, si la personne les a activés (`force` : « Écouter » dans le menu) */
   function son(nom, force) {
-    if (!force && REG.sons !== 'actives') return false;
+    /* (03/12/2026) au travail, sobre : pas de son pendant les heures de bureau (« Écouter », au menu, se fait entendre) */
+    if (!force && (REG.sons !== 'actives' || sobre())) return false;
     const a = contexteSon(); if (!a || !SONS[nom]) return false;
     try { SONS[nom](a); return true; } catch (e) { return false; }
   }
@@ -774,7 +830,7 @@
   const cleSon = () => cle('son');
   function fichierSon() { try { const m = JSON.parse(localStorage.getItem(cleSon()) || 'null'); return m && m.data ? m : null; } catch (e) { return null; } }
   function sonner(force) {
-    if (!force && REG.sons !== 'actives') return false;
+    if (!force && (REG.sons !== 'actives' || sobre())) return false;
     const a = contexteSon(); if (!a) return false;
     const f = REG.annonce === 'fichier' ? fichierSon() : null;
     if (!f) return son('carillon', true);
@@ -806,8 +862,11 @@
     return fr.find(v => /^fr[-_]fr$/i.test(v.lang)) || fr[0] || null;
   }
   function taire() { island.engine.voixHaute = false; if (SYNTHESE) try { SYNTHESE.cancel(); } catch (e) { } }
+  /* (03/12/2026, l'idée 7 des agents du bureau) pendant une conversation à la voix que l'hôte mène (`conversation(true)`),
+     chaque réponse est dite, même si la voix est « muette » dans Personnaliser ; toujours par une voix du poste */
+  let CONVERSATION = false;
   function lire(texte) {
-    const v = REG.voix === 'haute' && texte ? voixLocale() : null; if (!v) return false;
+    const v = (REG.voix === 'haute' || CONVERSATION) && texte ? voixLocale() : null; if (!v) return false;
     taire();
     const u = new SpeechSynthesisUtterance(texte), e = island.engine; u.voice = v; u.lang = v.lang || 'fr-FR'; u.rate = 1.05; u.pitch = 1.15;
     u.onboundary = () => { e.syllabe = e.now(); island.reveiller(); };
@@ -816,8 +875,10 @@
     try { SYNTHESE.speak(u); } catch (x) { e.voixHaute = false; return false; }
     return true;
   }
-  /* les voix du poste arrivent après le chargement : la ligne « Voix » paraît (ou part) avec elles */
-  if (SYNTHESE && SYNTHESE.addEventListener) ecoute(SYNTHESE, 'voiceschanged', () => construireReglages());
+  /* les voix du poste arrivent après le chargement : la ligne « Voix » paraît (ou part) avec elles ; (03/12/2026) l'éditeur ne
+     se refait que si une voix du poste paraît ou part (refait pour rien, il perdait le choix entouré par la recherche) */
+  let VOIX_LOCALE = null;
+  if (SYNTHESE && SYNTHESE.addEventListener) ecoute(SYNTHESE, 'voiceschanged', () => { const v = !!voixLocale(); if (v === VOIX_LOCALE) return; VOIX_LOCALE = v; construireReglages(); });
   NETTOYER.push(() => { if (SYNTHESE) try { SYNTHESE.cancel(); } catch (e) { } });
 
   /* ---- l'accessoire de la saison (D4) ----
@@ -843,7 +904,7 @@
   /* ---- l'île ---- */
   const ile = document.createElement('div');
   ile.id = 'blueIle'; ile.className = 'blue-ile fil-vide'; ile.setAttribute('data-blue', ''); ile.setAttribute('role', 'complementary'); ile.setAttribute('aria-label', T.compagnon);
-  THEMES_EL.push(ile); poserTheme();
+  THEMES_EL.push(ile); poserTheme(); majPresence();
   /* « comme le système » : le poste passe en clair ou en sombre, l'île suit aussitôt */
   if (MQ_CLAIR && MQ_CLAIR.addEventListener) ecoute(MQ_CLAIR, 'change', () => { if (REG.theme === 'systeme') poserTheme(); });
   /* replier ou cacher (×), revenir à l'accueil (‹) : Mochi ne se ferme qu'au
@@ -861,8 +922,9 @@
   const I_SON_COUPE = IC('<path d="M11 5 6 9H3v6h3l5 4z"/><path d="m22 9-6 6M16 9l6 6"/>'), I_SON_ACTIF = IC('<path d="M11 5 6 9H3v6h3l5 4z"/><path d="M15.5 8.5a5 5 0 0 1 0 7M18.5 5.5a9 9 0 0 1 0 13"/>');
   const I_ENVOI = '<svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M12 19V5M5 12l7-7 7 7"/></svg>';
   const I_ARRET = '<svg width="11" height="11" viewBox="0 0 24 24" aria-hidden="true"><rect x="5" y="5" width="14" height="14" rx="2.5" fill="currentColor"/></svg>';
-  /* la bulle flottante : remettre Blue en haut (une flèche vers le bord), ou le poser sur l'écran (vers le bas) */
-  const I_ANCRE = IC('<path d="M5 4h14"/><path d="M12 20V9"/><path d="m7 13 5-5 5 5"/>'), I_DETACHER = IC('<path d="M5 4h14"/><path d="M12 8v12"/><path d="m7 15 5 5 5-5"/>');
+  /* (03/12/2026) le micro de la dictée (l'idée 8), et les icônes du lanceur (l'idée 3) : une application, un fichier, un
+     réglage, une action, « le faire à ma place » */
+  const I_MICRO = IC('<rect x="9" y="3" width="6" height="11" rx="3"/><path d="M5.5 11a6.5 6.5 0 0 0 13 0M12 17.5V21"/>');
   /* sous une réponse, comme dans Claude Desktop (21/11/2026) : copier, bonne réponse, mauvaise réponse, réessayer ; des
      icônes au trait de 16 px, nues */
   const IC16 = d => '<svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">' + d + '</svg>';
@@ -872,6 +934,30 @@
   const I_REFAIRE = IC16('<path d="M3 12a9 9 0 1 0 2.6-6.4L3 8"/><path d="M3 3v5h5"/>');
   /* agrandir une réponse (l'idée 13) ; « Nouvelle discussion » dans le menu du titre (l'idée 16) */
   const I_AGRANDIR = IC16('<path d="M15 3h6v6M9 21H3v-6M21 3l-7 7M3 21l7-7"/>'), I_PLUS16 = IC16('<path d="M12 5v14M5 12h14"/>');
+  /* (03/12/2026, le propriétaire : « pour un simple bouton, l'icône et le libellé ça va ») les boutons qu'ajoutent les îles de
+     2026 : une icône au trait et un libellé court. L'action de ce qui dure (`action.icone` : 'video', sinon une flèche),
+     les deux boutons de la carte dans l'alerte et « Voir » */
+  const I_ACT = { ouvrir: IC16('<path d="M7 17 17 7M9 7h8v8"/>'), video: IC16('<rect x="3" y="6" width="12" height="12" rx="2"/><path d="m15 10 6-3.5v11L15 14"/>'),
+    /* (03/12/2026, le pilotage en direct) mettre en pause, reprendre, reprendre la main, arrêter */
+    pause: IC16('<path d="M9 5v14M15 5v14"/>'), lecture: IC16('<path d="M8 5.5v13l10-6.5z"/>'), stop: IC16('<rect x="6" y="6" width="12" height="12" rx="2"/>'),
+    main: IC16('<path d="M8 13V5.5a1.5 1.5 0 0 1 3 0V12M11 11V4.5a1.5 1.5 0 0 1 3 0V12M14 11.5V6a1.5 1.5 0 0 1 3 0v8a7 7 0 0 1-7 7h-.5a6 6 0 0 1-4.6-2.2L3.5 16.6a1.6 1.6 0 0 1 2.4-2.1L8 16.5"/>') };
+  const I_OUI = IC16('<path d="m5 12 5 5 9-10"/>'), I_NON = IC16('<path d="M18 6 6 18M6 6l12 12"/>'), I_VOIR = IC16('<path d="M2.5 12S6 5.5 12 5.5 21.5 12 21.5 12 18 18.5 12 18.5 2.5 12 2.5 12z"/><circle cx="12" cy="12" r="2.8"/>');
+  /* (03/12/2026, « Les menus de Blue, plus petits ») une icône avant chaque libellé de ses menus : épingler, supprimer, une
+     discussion, toutes les discussions, le bouclier d'un modèle de l'IA ; « … » de l'en-tête étroit */
+  const I_EPINGLE = IC16('<path d="M9 3h6l-1 6.5 3.5 3.5h-11L10 9.5z"/><path d="M12 16v5"/>'), I_CORBEILLE = IC16('<path d="M4 7h16M10 3.5h4M6 7l1 13h10l1-13M10 11v5M14 11v5"/>');
+  const I_BULLE = IC16('<path d="M4 5h16v11H10l-5 4v-4H4z"/>'), I_LISTE = IC16('<path d="M9 6h11M9 12h11M9 18h11M4.5 6h.01M4.5 12h.01M4.5 18h.01"/>'), I_BOUCLIER = IC16('<path d="M12 3 4 6v6c0 5 3.5 8 8 9 4.5-1 8-4 8-9V6z"/>');
+  /* (03/12/2026) les icônes des gestes en pilule : une demande à lui faire, une recherche (un écran : I_ACT.ouvrir) */
+  const I_GESTE_SUITE = IC16('<path d="M5 12h14M13 6l6 6-6 6"/>'), I_GESTE_CHERCHE = IC16('<circle cx="11" cy="11" r="6.5"/><path d="m16 16 4.5 4.5"/>');
+  /* (03/12/2026, le dépôt sans repas) la zone : déposer, et un refus */
+  const I_DEPOT = IC16('<path d="M12 4v10M7.5 9.5 12 14l4.5-4.5"/><path d="M4 15v3a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2v-3"/>'), I_REFUS_DEPOT = IC16('<circle cx="12" cy="12" r="9"/><path d="M12 7.5v5.5M12 16.5h.01"/>');
+  const I_PLUS_TETE = '<svg width="18" height="18" viewBox="0 0 24 24" fill="currentColor" aria-hidden="true"><circle cx="5" cy="12" r="1.7"/><circle cx="12" cy="12" r="1.7"/><circle cx="19" cy="12" r="1.7"/></svg>';
+  const I_LANCE = {
+    app: IC16('<rect x="3.5" y="3.5" width="7" height="7" rx="1.5"/><rect x="13.5" y="3.5" width="7" height="7" rx="1.5"/><rect x="3.5" y="13.5" width="7" height="7" rx="1.5"/><rect x="13.5" y="13.5" width="7" height="7" rx="1.5"/>'),
+    fichier: IC16('<path d="M14 3H7a2 2 0 0 0-2 2v14a2 2 0 0 0 2 2h10a2 2 0 0 0 2-2V8z"/><path d="M14 3v5h5"/>'),
+    reglage: IC16('<path d="M4 7h10M18 7h2M4 17h4M12 17h8"/><circle cx="16" cy="7" r="2"/><circle cx="10" cy="17" r="2"/>'),
+    action: IC16('<path d="M13 3 5 13.5h6L10 21l8-10.5h-6z"/>'),
+    main: IC16('<path d="M8 13V5.5a1.5 1.5 0 0 1 3 0V12M11 11V4.5a1.5 1.5 0 0 1 3 0V12M14 11.5V6a1.5 1.5 0 0 1 3 0v8a7 7 0 0 1-7 7h-.5a6 6 0 0 1-4.6-2.2L3.5 16.6a1.6 1.6 0 0 1 2.4-2.1L8 16.5"/>')
+  };
   const I_MODIFIER = IC16('<path d="M12 20h9"/><path d="M16.5 3.5a2.1 2.1 0 0 1 3 3L7 19l-4 1 1-4z"/>'), I_CHEVRON = IC16('<path d="m6 9 6 6 6-6"/>'), I_BAS = IC16('<path d="M12 5v14M5 12l7 7 7-7"/>');
   /* les icônes de Personnaliser : ses onglets, ses vignettes sans image, revenir et refaire */
   const SVG = (d, plein) => '<svg viewBox="0 0 24 24" fill="' + (plein ? 'currentColor' : 'none') + '" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">' + d + '</svg>';
@@ -909,57 +995,64 @@
     prec: SVG('<path d="M9 7.5 5 11.5l4 4"/><path d="M5.5 11.5h8.2a4.8 4.8 0 0 1 0 9.6H11"/>'),
     suiv: SVG('<path d="M15 7.5l4 4-4 4"/><path d="M18.5 11.5h-8.2a4.8 4.8 0 0 0 0 9.6H13"/>')
   };
-  const MENU_PERSO = Object.keys(CHOIX).filter(k => k !== 'sons').some(libre);
   const D = C.depot || null;
   ile.innerHTML = '<div class="blue-clip" data-r="clip">'
     + '<canvas class="blue-fx" aria-hidden="true"></canvas>'
-    + '<div class="blue-compact" data-r="compact"><button type="button" class="blue-compact-o" data-r="compactO" aria-label="' + E(T.ouvrirNom) + '"><i aria-hidden="true"></i><span data-r="compactTxt">' + E(C.nom) + '</span><span class="blue-direct" data-r="direct" hidden><span class="blue-direct-ic" data-r="directIc" aria-hidden="true"></span><span class="blue-direct-t" data-r="directTxt"></span></span></button></div>'
-    + '<div class="blue-repos" data-r="repos" aria-hidden="true"><i></i><span data-r="reposTxt"></span></div>'
+    + '<div class="blue-compact" data-r="compact"><button type="button" class="blue-compact-o" data-r="compactO" aria-label="' + E(T.ouvrirNom) + '"><i aria-hidden="true"></i><span data-r="compactTxt">' + E(C.nom) + '</span><span class="blue-direct" data-r="direct" hidden><span class="blue-direct-ic" data-r="directIc" aria-hidden="true"></span><span class="blue-direct-t" data-r="directTxt"></span></span></button>'
+    /* (l'idée 10, 03/12/2026) l'action de ce qui dure (« Rejoindre ») : un petit bouton à droite de la bande, hors du bouton qui l'ouvre */
+    + '<button type="button" class="blue-direct-act" data-r="directAct" hidden></button></div>'
+    + '<div class="blue-repos" data-r="repos" aria-hidden="true"><span data-r="reposTxt"></span></div>'
     + '<div class="blue-head" data-r="head"><button type="button" class="blue-x" data-r="retour" aria-label="' + E(T.revenir) + '" hidden>' + I_RETOUR + '</button><span class="blue-nom"><b data-r="titreIle">' + E(C.nom) + '</b>' + (C.historique !== false ? '<button type="button" class="blue-titre-fil" data-r="titreFil" aria-haspopup="menu" aria-expanded="false" hidden><span data-r="titreFilTxt"></span>' + I_CHEVRON + '</button><form class="blue-titre-form" data-r="titreForm" hidden><input data-r="titreInput" maxlength="100" autocomplete="off" spellcheck="false" aria-label="' + E(T.histTitre) + '"></form>' : '') + '<span class="blue-etat-l"><i class="blue-point" aria-hidden="true"></i><span class="blue-etat" data-r="etat"></span></span></span>'
-    + '<button type="button" class="blue-x" data-r="neuf" aria-label="' + E(T.nouvelle) + '" title="' + E(T.nouvelle) + '" hidden>' + I_NEUF + '</button>' + (C.historique !== false ? '<button type="button" class="blue-x" data-r="discussions" aria-label="' + E(T.discussions) + '" title="' + E(T.discussions) + '" aria-pressed="false">' + I_HISTO + '</button>' : '') + (MENU_PERSO ? '<button type="button" class="blue-x" data-r="reglages" aria-label="' + E(T.personnaliser) + '" title="' + E(T.personnaliser) + '" aria-pressed="false">' + I_REGL + '</button>' : '') + (libre('sons') ? '<button type="button" class="blue-x" data-r="son" aria-pressed="false">' + I_SON_COUPE + '</button>' : '') + (C.flottant ? '<button type="button" class="blue-x" data-r="ancre" hidden>' + I_ANCRE + '</button>' : '') + '<i class="blue-sep" aria-hidden="true"></i><button type="button" class="blue-x" data-r="fermer" aria-label="' + E(T.replier) + '" title="' + E(T.replier) + '">' + I_FERMER + '</button></div>'
+    + '<button type="button" class="blue-x" data-r="neuf" aria-label="' + E(T.nouvelle) + '" title="' + E(T.nouvelle) + '" hidden>' + I_NEUF + '</button>' + (C.historique !== false ? '<button type="button" class="blue-x" data-r="discussions" aria-label="' + E(T.discussions) + '" title="' + E(T.discussions) + '" aria-pressed="false">' + I_HISTO + '</button>' : '') + '<button type="button" class="blue-x" data-r="reglages" aria-label="' + E(T.rrTitre) + '" title="' + E(T.rrTitre) + '" aria-pressed="false">' + I_REGL + '</button>' + (libre('sons') ? '<button type="button" class="blue-x" data-r="son" aria-pressed="false">' + I_SON_COUPE + '</button>' : '') + '<button type="button" class="blue-x" data-r="plusTete" aria-haspopup="menu" aria-expanded="false" aria-label="' + E(T.plusActions) + '" title="' + E(T.plusActions) + '">' + I_PLUS_TETE + '</button><i class="blue-sep" aria-hidden="true"></i><button type="button" class="blue-x" data-r="fermer" aria-label="' + E(T.replier) + '" title="' + E(T.replier) + '">' + I_FERMER + '</button></div>'
     /* le menu du titre de la discussion (23/11/2026), comme dans Claude Desktop : Renommer, Épingler, Supprimer (confirmé) */
-    + (C.historique !== false ? '<div class="blue-menu-fil" data-r="menuFil" role="menu" aria-label="' + E(T.histGestion) + '" hidden><div class="blue-menu-recents" data-r="menuRecents" role="group" aria-label="' + E(T.filRecentes) + '"></div><button type="button" role="menuitem" data-fil="renommer">' + E(T.histRenommer) + '</button><button type="button" role="menuitem" data-fil="epingler">' + E(T.histEpingler) + '</button><button type="button" role="menuitem" class="blue-rouge" data-fil="supprimer">' + E(T.histSupprimer) + '</button>'
+    + (C.historique !== false ? '<div class="blue-menu-fil" data-r="menuFil" role="menu" aria-label="' + E(T.histGestion) + '" hidden><div class="blue-menu-recents" data-r="menuRecents" role="group" aria-label="' + E(T.filRecentes) + '"></div><button type="button" role="menuitem" data-fil="renommer">' + I_MODIFIER + '<span>' + E(T.histRenommer) + '</span></button><button type="button" role="menuitem" data-fil="epingler">' + I_EPINGLE + '<span>' + E(T.histEpingler) + '</span></button><i class="blue-menu-sep" aria-hidden="true"></i><button type="button" role="menuitem" class="blue-rouge" data-fil="supprimer">' + I_CORBEILLE + '<span>' + E(T.histSupprimer) + '</span></button>'
       + '<div class="blue-menu-sup" data-r="menuSup" role="group" aria-labelledby="blueMenuSupQ" hidden><b id="blueMenuSupQ">' + E(T.histSupprimerQ) + '</b><p data-r="menuSupTexte"></p><div><button type="button" class="blue-hist-non" data-fil="non" data-r="menuNon">' + E(T.annuler) + '</button><button type="button" class="blue-hist-oui" data-fil="oui">' + E(T.histSupprimer) + '</button></div></div></div>' : '')
+    /* (03/12/2026, une île qui s'adapte) sous 520 px de large, les boutons de l'en-tête se rangent dans ce menu */
+    + '<div class="blue-menu-tete" data-r="menuTete" role="menu" aria-label="' + E(T.plusActions) + '" hidden></div>'
     + '<div class="blue-content" data-r="content">'
     + '<div class="blue-v" data-v="overview"><div class="blue-card blue-card-ov"><div class="blue-hd" data-r="ovHd"></div><div class="blue-title" data-r="ovTitle"></div><div class="blue-sub" data-r="ovSub"></div><div class="blue-row" data-r="ovRow"><button type="button" class="blue-btn blue-pri" data-go="prompt">' + E(T.demander) + '</button></div></div><div class="blue-pills" data-r="pills"></div></div>'
     + '<div class="blue-v" data-v="prompt"><div class="blue-chat"><div class="blue-chips" data-r="chips"></div><div class="blue-log" data-r="log"></div>'
-    + '<form class="blue-bar" data-r="form"><button type="button" class="blue-descendre" data-r="descendre" aria-label="' + E(T.descendre) + '" title="' + E(T.descendre) + '" hidden>' + I_BAS + '</button><textarea class="blue-input" id="blueQ" rows="1" autocomplete="off" spellcheck="false" placeholder="' + E(T.placeholder) + '" aria-label="' + E(T.message) + '"></textarea>'
+    + '<form class="blue-bar" data-r="form"><button type="button" class="blue-descendre" data-r="descendre" aria-label="' + E(T.descendre) + '" title="' + E(T.descendre) + '" hidden>' + I_BAS + '</button><span class="blue-indice-ic" data-r="indiceIc" aria-hidden="true" hidden></span><textarea class="blue-input" id="blueQ" rows="1" autocomplete="off" spellcheck="false" placeholder="' + E(T.placeholder) + '" aria-label="' + E(T.message) + '"></textarea>'
     + '<div class="blue-bar-o">'
+    /* (l'idée 8, 03/12/2026) le micro, seulement quand l'hôte sait dicter (`dicter`) : à gauche du service */
+    /* (l'idée 7 des agents du bureau) ou parler avec lui (`converser`) : un appui long sur le micro */
+    + (typeof C.dicter === 'function' || typeof C.converser === 'function' ? '<button type="button" class="blue-dicter" data-r="dicter" aria-label="' + E(typeof C.dicter === 'function' ? T.dicter : T.converser) + '" title="' + E(typeof C.dicter === 'function' ? T.dicter + (typeof C.converser === 'function' ? ' · ' + T.converser : '') : T.converser) + '" aria-pressed="false">' + I_MICRO + '</button>' : '')
     + '<span class="blue-model-b' + (T.modele ? '' : ' vide') + '" data-r="model" data-ia="0"><span data-r="modelTxt">' + E(T.modele) + '</span></span><button type="button" class="blue-model-b blue-modele" data-r="modeleBtn" data-ia="1" aria-haspopup="menu" aria-expanded="false" hidden><span data-r="modeleBtnTxt"></span>' + I_CHEVRON + '</button><button type="submit" class="blue-send" data-r="send" aria-label="' + E(T.envoyer) + '">' + I_ENVOI + '</button></div>'
-    + '<div class="blue-menu-modele" data-r="menuModele" role="menu" aria-label="' + E(T.modeleMenu) + '" hidden></div></form><div class="blue-sous" data-r="sous"></div></div></div>'
-    + '<div class="blue-v" data-v="upload"><div class="blue-drop" data-r="drop"><svg class="blue-frame" aria-hidden="true"><rect x="1" y="1" width="calc(100% - 2px)" height="calc(100% - 2px)" rx="6"/></svg><div><div class="blue-title">' + E(T.deposer) + '</div><div class="blue-sub">' + E(T.deposerSous) + '</div></div></div></div>'
-    + '<div class="blue-v" data-v="uploading"><div class="blue-up"><div class="blue-up-l"><span data-r="upName"></span><span data-r="upPct"></span></div><div class="blue-track"><div class="blue-fill" data-r="upFill"></div><div class="blue-glow" data-r="upGlow"></div></div></div></div>'
-    + '<div class="blue-v" data-v="choose"><div class="blue-card blue-vert"><div class="blue-title"><b data-r="chName"></b> ' + E(T.pret) + '</div><div class="blue-sub" data-r="chSous">' + E((D && D.sous) || '') + '</div><div class="blue-row"><button type="button" class="blue-btn blue-pri" data-act="importer" data-r="chOk">' + E((D && D.libelle) || T.confirmer) + '</button><button type="button" class="blue-btn blue-sec" data-act="annulerDepot">' + E(T.annuler) + '</button></div></div></div>'
+    + '<div class="blue-menu-modele" data-r="menuModele" role="menu" aria-label="' + E(T.modeleMenu) + '" hidden></div>'
+    /* (l'idée 3, 03/12/2026) le lanceur instantané : ce que l'hôte propose pour ce qui est tapé (`suggerer`), attaché au champ */
+    + (typeof C.suggerer === 'function' ? '<div class="blue-lanceur" data-r="lanceur" id="blueLanceur" role="listbox" aria-label="' + E(T.lanceur) + '" hidden></div>' : '') + '</form><div class="blue-sous" data-r="sous"></div></div></div>'
+    /* (03/12/2026, le dépôt sans repas) la zone : une icône et « Déposez ici » ; refusé, elle le dit, en rouge doux ;
+       déposé, la pastille du fichier avec sa fine barre ; prêt, à la même place */
+    + '<div class="blue-v" data-v="upload"><div class="blue-drop" data-r="drop"><svg class="blue-frame" aria-hidden="true"><rect x="1" y="1" width="calc(100% - 2px)" height="calc(100% - 2px)" rx="6"/></svg><div class="blue-drop-c"><span class="blue-drop-ic" data-r="dropIc" aria-hidden="true">' + I_DEPOT + '</span><div class="blue-title" data-r="dropT">' + E(T.deposer) + '</div><div class="blue-sub" data-r="dropS">' + E(T.deposerSous) + '</div></div></div></div>'
+    + '<div class="blue-v" data-v="uploading"><div class="blue-up"><div class="blue-up-p" data-r="upPastille"></div><span class="blue-sr" data-r="upName" role="status"></span></div></div>'
+    + '<div class="blue-v" data-v="choose"><div class="blue-card blue-vert blue-pret"><div class="blue-title"><b data-r="chName"></b> ' + E(T.pret) + '</div><div class="blue-sub" data-r="chSous">' + E((D && D.sous) || '') + '</div><div class="blue-row"><button type="button" class="blue-btn blue-pri" data-act="importer" data-r="chOk">' + E((D && D.libelle) || T.confirmer) + '</button><button type="button" class="blue-btn blue-sec" data-act="annulerDepot">' + E(T.annuler) + '</button></div></div></div>'
     + '<div class="blue-v" data-v="finished"><div class="blue-card blue-vert"><div class="blue-hd">' + E(T.termine) + '</div><div class="blue-title" data-r="finTitle"></div><div class="blue-row"><button type="button" class="blue-btn blue-sec" data-act="ok">' + E(T.ok) + '</button></div></div></div>'
     + '<div class="blue-v" data-v="confused"><div class="blue-card blue-rose"><div class="blue-title">' + E(T.tropDeCoups) + '</div><div class="blue-sub">' + E(T.reviens) + '</div></div></div>'
     + '<div class="blue-v" data-v="note"><div class="blue-card blue-note"><div class="blue-title" data-r="noteTxt"></div></div></div>'
     /* l'aperçu de ce qui dure (un appui long sur la bande), et l'alerte d'un signal quand l'île était repliée (29/11/2026) */
-    + '<div class="blue-v" data-v="apercu"><div class="blue-bref"><div class="blue-bref-t"><b data-r="apT"></b><span data-r="apD"></span></div><div class="blue-bref-barre" data-r="apBarre" hidden><i data-r="apFill"></i></div><div class="blue-bref-act"><button type="button" class="blue-btn blue-sec" data-r="apArret" hidden>' + E(T.arreter) + '</button><button type="button" class="blue-btn blue-pri" data-r="apOuvrir">' + E(T.apercuOuvrir) + '</button></div></div></div>'
+    + '<div class="blue-v" data-v="apercu"><div class="blue-bref" data-r="apBref"><img class="blue-bref-vign" data-r="apVign" alt="" hidden><div class="blue-bref-t"><b data-r="apT"></b><span data-r="apD"></span></div><div class="blue-bref-barre" data-r="apBarre" hidden><i data-r="apFill"></i></div><div class="blue-bref-act" data-r="apActB"><span class="blue-bref-acts" data-r="apActs"></span><button type="button" class="blue-btn blue-sec" data-r="apArret" hidden>' + E(T.arreter) + '</button><button type="button" class="blue-btn blue-pri" data-r="apOuvrir">' + E(T.apercuOuvrir) + '</button><button type="button" class="blue-btn blue-pri" data-r="apAct" hidden></button></div></div></div>'
     + '<div class="blue-v" data-v="alerte"><div class="blue-bref blue-alerte" data-r="alerte"><button type="button" class="blue-bref-t blue-al-ouvrir" data-r="alOuvrir" aria-label="' + E(T.alerteOuvrir) + '"><b data-r="alT"></b><span data-r="alD"></span></button><div class="blue-bref-act" data-r="alAct"></div><div class="blue-al-lot" data-r="alLot" hidden><span class="blue-al-rang" data-r="alRang"></span><button type="button" class="blue-al-suite" data-r="alSuite" data-alerte="suite" aria-label="' + E(T.alerteSuite) + '" title="' + E(T.alerteSuite) + '">' + I_SUITE + '</button><span class="blue-al-points" data-r="alPoints" aria-hidden="true"></span></div><svg class="blue-al-compte" viewBox="0 0 20 20" aria-hidden="true"><circle cx="10" cy="10" r="7"/><circle class="v" cx="10" cy="10" r="7" pathLength="100"/></svg></div></div>'
     /* « Quoi de neuf » après une mise à jour (l'idée 28) : sans en-tête, Blue à gauche, la version et ses nouveautés */
     + '<div class="blue-v" data-v="nouveau"><div class="blue-nouveau" data-r="nouv" role="group" aria-labelledby="blue-nouv-t"><b class="blue-nouv-t" id="blue-nouv-t">' + E(T.nouveautes) + '</b><span class="blue-nouv-v" data-r="nouvV"></span><button type="button" class="blue-x blue-nouv-x" data-r="nouvX" aria-label="' + E(T.replier) + '" title="' + E(T.replier) + '">' + I_FERMER + '</button><ul class="blue-nouv-l" data-r="nouvL"></ul><div class="blue-nouv-act"><button type="button" class="blue-neuf blue-nouv-ok" data-r="nouvOk">' + E(T.nouveautesOk) + '</button></div></div></div>'
-    /* Personnaliser (D3), « l'orbite » (le propriétaire, 13/11/2026 : une présentation plus originale que la grille à la
-       Bitmoji ; 14/11/2026 : « j'avais demandé une ui originale pour personnaliser le personnage ») : Blue au milieu, qui
-       change sous les yeux de la personne ; ses choix tournent autour de lui comme des lunes sur son anneau, le choisi
-       devant, son nom dessous ; les onglets en bas, « revenir » et « refaire » en haut à gauche, « Par défaut » à droite */
     + '<div class="blue-v" data-v="historique"><div class="blue-hist" data-r="hist"><div class="blue-hist-tete"><span>' + E(C.historique && C.historique.jours > 0 ? T.histGardees : T.histSession) + '</span><button type="button" class="blue-neuf" data-act="histNeuf" data-r="histNeuf">' + E(T.nouvelle) + '</button></div>' + (C.historique && C.historique.jours > 0 ? '<input type="search" class="blue-hist-chercher" data-r="histChercher" maxlength="80" autocomplete="off" spellcheck="false" placeholder="' + E(T.histChercher) + '" aria-label="' + E(T.histChercher) + '">' : '') + '<div class="blue-hist-liste" data-r="histListe"></div><p class="blue-hist-vide" data-r="histVide">' + E(T.histVide) + '</p>'
     + '<div class="blue-hist-sup" data-r="histSup" role="group" aria-labelledby="blueHistSupQ" hidden><b id="blueHistSupQ">' + E(T.histSupprimerQ) + '</b><p data-r="histSupTexte"></p><div class="blue-hist-sup-b"><button type="button" class="blue-hist-non" data-act="histNon" data-r="histNon">' + E(T.annuler) + '</button><button type="button" class="blue-hist-oui" data-act="histOui">' + E(T.histSupprimer) + '</button></div></div></div></div>'
-    + '<div class="blue-v" data-v="reglages"><div class="blue-anneau" aria-hidden="true"></div><div class="blue-orbite-nom" data-r="orbiteNom" aria-hidden="true"></div><div class="blue-orbite-rang" data-r="orbiteRang" aria-hidden="true"></div><button type="button" class="blue-orbite-f" data-tourne="-1" data-r="orbiteAvant" aria-label="' + E(T.orbiteAvant) + '" title="' + E(T.orbiteAvant) + '">' + I_RETOUR + '</button><button type="button" class="blue-orbite-f blue-orbite-fs" data-tourne="1" data-r="orbiteApres" aria-label="' + E(T.orbiteApres) + '" title="' + E(T.orbiteApres) + '">' + I_SUITE + '</button><div class="blue-histo" data-r="histo"><button type="button" data-act="reglPrec" aria-label="' + E(T.reglPrec) + '" title="' + E(T.reglPrec) + '">' + ICONES.prec + '</button><button type="button" data-act="reglSuiv" aria-label="' + E(T.reglSuiv) + '" title="' + E(T.reglSuiv) + '">' + ICONES.suiv + '</button></div><div class="blue-regl" data-r="regl" role="group" aria-label="' + E(T.personnaliser) + '"></div></div>'
+    /* (03/12/2026, l'idée 4 des réglages) les réglages rapides : six tuiles (une icône et un libellé), et « Réglages » (le panneau,
+       Ctrl+, ; « Personnaliser » à côté est parti le jour même : il faisait la même chose) ; l'orbite de Personnaliser (D3) est partie, son éditeur est dans le panneau des réglages */
+    + '<div class="blue-v" data-v="reglages"><div class="blue-rapides" data-r="rapides"><div class="blue-rr-grille" data-r="rrGrille" role="group" aria-label="' + E(T.rrTitre) + '"></div><div class="blue-rr-pied"><button type="button" class="blue-rr-lien blue-rr-tous" data-rr="tous" aria-label="' + E(T.rrTousNom) + '" title="' + E(T.rrTousNom) + '">' + I_REGL + '<span>' + E(T.rrTous) + '</span></button></div></div></div>'
     + '</div><div class="blue-count" data-r="count"></div></div>'
-    /* posé ailleurs (la bulle flottante), sa petite île ronde d'encre, sous lui, hors du panneau */
-    + (C.flottant ? '<div class="blue-rond loin" data-r="rond" aria-hidden="true"></div>' : '')
     + '<canvas class="blue-bot" data-r="bot" aria-hidden="true"></canvas>'
     /* la pastille de la deuxième chose qui dure : elle se détache de la bande comme une goutte (un filtre, le temps du geste) */
     + '<div class="blue-goutte" aria-hidden="true"><i class="blue-goutte-pont"></i><i class="blue-goutte-corps"></i></div><button type="button" class="blue-pastille" data-r="pastille" tabindex="-1"><span data-r="pastilleIc" aria-hidden="true"></span></button>'
     + '<svg class="blue-filtres" width="0" height="0" aria-hidden="true" focusable="false"><filter id="blueGoutte"><feGaussianBlur in="SourceGraphic" stdDeviation="5" result="f"/><feColorMatrix in="f" mode="matrix" values="1 0 0 0 0  0 1 0 0 0  0 0 1 0 0  0 0 0 20 -9" result="g"/><feComposite in="SourceGraphic" in2="g" operator="atop"/></filter></svg>'
-    /* la bulle flottante : ce qu'on attrape, clique ou déplace au clavier (Blue, dessiné dessous, ne prend pas les clics) */
-    + (C.flottant ? '<button type="button" class="blue-pose" data-r="pose" aria-label="' + E(T.bulle) + '" hidden></button>' : '')
     /* ce que Blue dit, annoncé une fois, entier, aux lecteurs d'écran : le fil, lui, s'écrit mot à mot */
     + '<div class="blue-sr" data-r="dire" aria-live="polite"></div>';
   const wake = document.createElement('div');
   wake.className = 'blue-wake'; wake.setAttribute('data-blue', ''); wake.setAttribute('aria-hidden', 'true');
   document.body.appendChild(wake); document.body.appendChild(ile);
   const R = {}; ile.querySelectorAll('[data-r]').forEach(el => { R[el.dataset.r] = el; });
+  /* (03/12/2026) l'éditeur de Blue vit dans le panneau des réglages (plus bas) : ses choix et « revenir, refaire », créés ici */
+  R.regl = document.createElement('div'); R.regl.className = 'blue-regl'; R.regl.setAttribute('role', 'group'); R.regl.setAttribute('aria-label', T.personnaliser);
+  R.histo = document.createElement('div'); R.histo.className = 'blue-histo'; R.histo.innerHTML = '<button type="button" data-act="reglPrec" aria-label="' + E(T.reglPrec) + '" title="' + E(T.reglPrec) + '">' + ICONES.prec + '</button><button type="button" data-act="reglSuiv" aria-label="' + E(T.reglSuiv) + '" title="' + E(T.reglSuiv) + '">' + ICONES.suiv + '</button>';
   /* l'île ne défile jamais : une deuxième ligne tapée pendant que le champ dépasse un instant (l'île grandit après lui)
      faisait défiler son cadre, et tout restait décalé vers le haut (01/12/2026) ; `overflow: clip` l'interdit, ceci pour
      les navigateurs qui ne l'ont pas */
@@ -1129,8 +1222,6 @@
          secoué la tête pour la dernière fois (une étape de plan qui échoue, puis la phrase qui le dit : une seule fois) */
       this.demandeIA = false; this.iaDepuis = 0; this.secoueT = null;
       this.vers = { x: 0, y: 0 }; this.penche = { x: 0, y: 0 };
-      /* (02/12/2026) porté par la souris : sa vitesse (px/s, donnée par l'île), qui le penche et l'étire un peu */
-      this.vGlisse = { x: 0, y: 0 }; this.tiltG = 0; this.etire = 0;
       this.faim = 1; this.bouchee = 0; this.gorgeeT0 = null; this.lecheT0 = null; this.mache = 0; this.machait = false;
       /* les nageoires (d droite, g gauche : angle en radians, positif vers le haut, et leur vitesse), le flottement et la respiration */
       this.nageoires = { d: -.26, g: -.14, vd: 0, vg: 0 }; this.flotte = 0; this.respire = 0; this.entrain = 1; this.phaseV = 0;
@@ -1147,6 +1238,8 @@
     now() { return performance.now() / 1000 - this.t0; }
     tween(prop, chain, done) { this.tw[prop] = { chain: chain.map(k => ({ to: k[0], dur: k[1], ease: EASE[k[2] || 'out'] })), i: 0, from: this[prop], t0: performance.now(), done: done }; }
     emote(name) {
+      /* (03/12/2026, « au travail : sobre ») pendant les heures de bureau, ni humeur ni geste, sauf écouter et se réveiller */
+      if (sobre() && !GESTES_SOBRES[name]) return;
       const t = this.now();
       switch (name) {
         /* la tape : un petit sursaut et un grand sourire, sans écrasement ni
@@ -1168,6 +1261,9 @@
         case 'proud': this.tween('tilt', [[-.14, 200, 'out'], [-.14, 900, 'out'], [0, 300, 'inOut']]); this.happyUntil = t + 1.6; this.fierUntil = t + 1.4; break;
         case 'yawn': son('baille'); this.bailleUntil = t + 1.5; this.tween('sy', [[1.12, 500, 'inOut'], [1, 500, 'inOut']]); this.tween('sx', [[.94, 500, 'inOut'], [1, 500, 'inOut']]); setTimeout(() => { this.closedUntil = this.now() + 1.2; this.zz(); this.zz(); }, 700); break;
         case 'approval': this.tween('oy', [[-.2, 150, 'out'], [0, 300, 'back']]); break;
+        /* (03/12/2026, le dépôt sans repas) un petit signe de tête : elle descend un peu et remonte, sans sauter ; rien sous
+           « réduire les animations » */
+        case 'signe': if (calme()) break; this.signeT = t; this.tween('oy', [[.07, 150, 'out'], [-.015, 180, 'inOut'], [0, 170, 'out']]); break;
         /* les expressions des planches du propriétaire (17/10/2026), faites avec
            ses propres yeux, sourcils et bouche, sans rien redessiner ; pas
            d'yeux en cœur (retirés à sa demande) */
@@ -1293,11 +1389,6 @@
       }
       /* il se penche vers le fichier qu'on traîne (vers : sa direction, de -1 à 1) */
       { const kp = 1 - Math.pow(.004, dt), m = this.morph; this.penche.x += (this.vers.x * m - this.penche.x) * kp; this.penche.y += (this.vers.y * m - this.penche.y) * kp; }
-      /* porté (02/12/2026, le propriétaire : « il faut maintenir une fluidité et animation quand on déplace Blue ») : il penche
-         du côté où on l'emmène et s'étire un peu avec la vitesse, puis se redresse ; rien sous mouvement réduit */
-      { const v = this.vGlisse, k = 1 - Math.pow(.0005, dt), vit = Math.hypot(v.x, v.y);
-        this.tiltG += ((calme() ? 0 : clamp(v.x * .00055, -.26, .26)) - this.tiltG) * k;
-        this.etire += ((calme() ? 0 : clamp(vit * .00007, 0, .09)) - this.etire) * k; }
       /* la respiration, en dormant seulement */
       if (sleeping && !this.tw.sy) { this.sy = 1 + Math.sin(1.8 * t) * .035; this.sx = 1 - Math.sin(1.8 * t) * .035 * .57; if (t - this.lastZ > 1.3) { this.lastZ = t; this.zz(); } }
       /* le clignement */
@@ -1817,7 +1908,7 @@
       /* le corps flotte (flotte), respire (respire), et se penche vers ce qu'il
          regarde : il tourne un peu avec le regard (yaw) et se déporte du même
          côté ; il s'étire quand il regarde en haut, se tasse quand il regarde en bas */
-      ctx.save(); ctx.translate(cx + (this.ox + (this.physX || 0) + this.yaw * .05 + this.penche.x * .07) * R, cy + (this.oy + (this.physY || 0) + this.flotte + this.mache + this.penche.y * .05) * R); ctx.rotate(this.tilt + (this.tiltW || 0) + (this.tiltG || 0) + this.yaw * .05); ctx.scale(this.sx * (1 + (this.etire || 0)) * (1 - this.respire * .6 - this.pitch * .02), this.sy * (1 - (this.etire || 0) * .7) * (1 + this.respire + this.pitch * .035));
+      ctx.save(); ctx.translate(cx + (this.ox + (this.physX || 0) + this.yaw * .05 + this.penche.x * .07) * R, cy + (this.oy + (this.physY || 0) + this.flotte + this.mache + this.penche.y * .05) * R); ctx.rotate(this.tilt + (this.tiltW || 0) + this.yaw * .05); ctx.scale(this.sx * (1 - this.respire * .6 - this.pitch * .02), this.sy * (1 + this.respire + this.pitch * .035));
       this.corps(ctx, R, t);
       /* le badge d'état : trois points quand il réfléchit, « ! », « ? » */
       if (this.badge) {
@@ -1849,7 +1940,9 @@
     /* l'île ouverte ne se replie jamais d'elle-même (le propriétaire, 27/11/2026, « l'auto rétraction » ; comme Claude
        Desktop) : seulement par « × », Échap, ou, sur le bureau, quand la personne clique dans une autre application. Aucune
        minuterie ne la ramène à la miniature ; le coucou et la miniature, eux, se retirent toujours seuls */
-    after(sec, s) { if (this.state === 'home' && s === 'petit' && !enBref()) { this.cancel(); return; } if (this.state === 'petit' && s === 'hidden' && fixee()) { this.cancel(); return; } if (this.state === 'petit' && s === 'hidden' && directVisibles().length && !FLOT && !COUVERT) { this.cancel(); return; } clearTimeout(this.timer); this.due = performance.now() + sec * 1000; this.timer = setTimeout(() => { if (!this.pinned) this.set(s); }, sec * 1000); },
+    after(sec, s) { if (this.state === 'home' && s === 'petit' && !enBref()) { this.cancel(); return; }
+      /* (l'idée 9) une tâche vient de finir : la bande sortie reste le temps de sa lueur menthe */
+      if (this.state === 'petit' && s === 'hidden' && FINI_JUSQUA > Date.now()) sec = Math.max(sec, (FINI_JUSQUA - Date.now()) / 1000 + .2); if (this.state === 'petit' && s === 'hidden' && fixee()) { this.cancel(); return; } if (this.state === 'petit' && s === 'hidden' && directVisibles().length && !COUVERT) { this.cancel(); return; } clearTimeout(this.timer); this.due = performance.now() + sec * 1000; this.timer = setTimeout(() => { if (!this.pinned) this.set(s); }, sec * 1000); },
     cancel() { clearTimeout(this.timer); this.due = 0; },
     launch() { this.cancel(); this.set('coucou'); },
     mouseEntered() { if (this.state === 'hidden') this.set('petit'); else if (this.state === 'petit' || this.state === 'home') this.cancel(); else if (this.state === 'coucou') this.after(this.greetHover, 'petit'); if (this.state === 'home' && island.view === 'alerte') minuterieAlerte(false); survolDirect(true); },
@@ -1868,7 +1961,7 @@
   /* ---- island/island.ts : l'île, son personnage, ses vues ---- */
   const bot = R.bot;
   const island = {
-    w: new Tracked(184), h: new Tracked(0), r: new Tracked(14), bx: new Tracked(46), by: new Tracked(16), bs: new Tracked(10), dy: new Tracked(0), zoom: new Tracked(0),
+    w: new Tracked(184), h: new Tracked(0), r: new Tracked(14), bx: new Tracked(46), by: new Tracked(16), bs: new Tracked(10), dy: new Tracked(0),
     mode: 'hidden', view: 'overview', prevView: 'overview', progress: 0, mouse: { x: -1e4, y: -1e4 }, inside: false, engine: new Blue(bot), greeting: null, file: null, fileOver: false, slaps: [],
     rect() { const r = ile.getBoundingClientRect(); return { x: r.left, y: r.top, w: r.width, h: r.height }; },
     applyState() {
@@ -1876,42 +1969,27 @@
       if ((st === 'hidden' || st === 'petit') && (this.view === 'apercu' || this.view === 'alerte' || (this.view === 'finished' && this.finiBref))) { this.view = this.avantBref || 'overview'; this.finiBref = false; finAlerte(); }
       if (st === 'hidden') this.mode = 'hidden';
       else if (st === 'petit') { this.mode = 'compact'; this.engine.setMorph(0); }
-      else if (st === 'home') { this.mode = 'expanded'; if (this.view === 'greeting') this.view = 'overview'; if (FLOT && this.view === 'overview') this.view = 'prompt'; }
+      else if (st === 'home') { this.mode = 'expanded'; if (this.view === 'greeting') this.view = 'overview'; }
       else if (st === 'coucou') { this.mode = 'expanded'; this.view = 'greeting'; this.startGreeting(); }
       if (st !== 'coucou' && this.greeting) this.finCoucou();
       this.updateTargets(); this.render(); majLisere();
     },
-    /* posé ailleurs qu'en haut, un clic ouvre la discussion à côté de lui : l'accueil (Blue à gauche, ses mots à droite) n'y a pas de sens */
-    expand(v) { this.view = FLOT && v === 'overview' ? 'prompt' : v; FSM.forceHome(); this.updateTargets(); this.render(); },
-    collapse() { taire(); FSM.forcePetit(); },
+    expand(v) { this.view = v; FSM.forceHome(); this.updateTargets(); this.render(); },
+    /* (03/12/2026) la discussion qui se referme remonte dans la bande (le génie de macOS, à l'endroit) */
+    collapse() { taire(); if (!(this.mode === 'expanded' && genieRentreHaut(() => FSM.forcePetit()))) FSM.forcePetit(); },
     updateTargets() {
       const s = islandSize(this.mode, this.view), grow = s.w > this.w.target || s.h > this.h.target;
       /* un grand changement de taille (l'accueil devient la discussion) : le nouveau contenu attend que la forme soit presque
          arrivée, puis se pose net, en sortant d'un léger flou (29/11/2026, d'après la Dynamic Island) */
       if (this.mode === 'expanded' && Math.abs(s.w - this.w.target) + Math.abs(s.h - this.h.target) > 60 && !calme()) { ile.classList.add('blue-saut'); clearTimeout(this.sautT); this.sautT = setTimeout(() => ile.classList.remove('blue-saut'), 760); }
-      if (FLOT && !calme() && this.mode === 'expanded' && (this.zoom.target < 1 || this.w.value < 1)) {
-        /* posé ailleurs, il s'ouvre : le panneau prend sa taille d'un coup, et le zoom le fait paraître (frame) */
-        this.w.set(s.w); this.h.set(s.h); if (this.zoom.target < 1) { if (this.zoom.value > .98) this.zoom.value = 0; this.zoom.springTo(1, .38, .86); }
-        ile.classList.remove('blue-saut');
-      } else if (FLOT && !calme() && this.mode !== 'expanded' && s.w === 0 && this.w.value > 1) {
-        /* il se referme : la taille reste le temps que le zoom le replie */
-        this.zoom.springTo(0, .26, 1);
-      } else {
-        if (FLOT) { const zt = this.mode === 'expanded' ? 1 : 0; if (this.zoom.target !== zt) this.zoom.set(zt); }
-        if (grow) { this.w.springTo(s.w); this.h.springTo(s.h); } else { this.w.curveTowards(s.w); this.h.curveTowards(s.h); }
-      }
+      if (grow) { this.w.springTo(s.w); this.h.springTo(s.h); } else { this.w.curveTowards(s.w); this.h.curveTowards(s.h); }
       /* détachée du bord (au choix) : repliée ou au repos, la bande est à 6 px du haut, arrondie tout autour ; ouverte, l'île
          reste collée, comme avant. La petite île fermée a ses coins de 10 px (12 détachée) */
       const loin = detachee() && this.mode !== 'expanded' && s.h > 0, repos = this.mode === 'hidden' && !!auRepos();
       this.dy.springTo(loin ? BANDE_ECART : 0);
-      this.r.springTo(FLOT && this.mode !== 'expanded' ? L.EXPANDED_CORNER : this.mode === 'expanded' && this.view !== 'historique' ? L.EXPANDED_CORNER : repos ? (loin ? 12 : 10) : loin ? 16 : L.ROUNDED);
+      this.r.springTo(this.mode === 'expanded' && this.view !== 'historique' ? L.EXPANDED_CORNER : repos ? (loin ? 12 : 10) : loin ? 16 : L.ROUNDED);
       const p = this.view === 'confused' ? { cx: this.bx.target, cy: this.by.target, d: this.bs.target * .6 } : botPlace(this.mode, this.view, this.progress);
-      /* posé ailleurs : Blue reste au milieu de sa petite île ronde (placé à chaque image, placerFlot), la discussion ouverte
-         ou non ; Personnaliser seul le prend au milieu de ses lunes. Le côté du panneau se choisit à son ouverture, et se
-         garde pendant qu'il se referme */
-      this.enBulle = !!FLOT && !(this.mode === 'expanded' && this.view === 'reglages');
-      if (FLOT && s.w > 0) FLOT_COTE = coteFlot(s);
-      if (this.enBulle) this.bs.springTo(BULLE_D / .6); else { this.bx.springTo(p.cx); this.by.springTo(p.cy); this.bs.springTo(p.d / .6); }
+      this.bx.springTo(p.cx); this.by.springTo(p.cy); this.bs.springTo(p.d / .6);
     },
     render() {
       const ouvert = this.mode === 'expanded' && this.view !== 'greeting';
@@ -1919,21 +1997,18 @@
       /* au clavier, ce qui ne se voit pas est inerte : caché ou replié, Blue est
          un seul arrêt de tabulation, le bouton qui l'ouvre */
       const entree = this.mode !== 'expanded';
-      R.compactO.tabIndex = entree && !FLOT ? 0 : -1; R.compact.setAttribute('aria-hidden', entree && !FLOT ? 'false' : 'true'); R.compact.inert = !entree || !!FLOT;
-      /* posé ailleurs, la bulle est l'arrêt de tabulation ; l'en-tête ouvert offre de le remettre en haut, ou de le poser */
-      if (R.pose) R.pose.tabIndex = FLOT ? 0 : -1;
-      if (R.ancre) { R.ancre.hidden = !ouvert; R.ancre.tabIndex = ouvert ? 0 : -1; const l = FLOT ? T.bulleEnHaut : T.bulleDetacher; if (R.ancre.getAttribute('aria-label') !== l) { R.ancre.setAttribute('aria-label', l); R.ancre.title = l; R.ancre.innerHTML = FLOT ? I_ANCRE : I_DETACHER; } }
+      R.compactO.tabIndex = entree ? 0 : -1; R.compact.setAttribute('aria-hidden', entree ? 'false' : 'true'); R.compact.inert = !entree;
       R.head.inert = R.content.inert = !ouvert;
       R.retour.hidden = !(ouvert && this.view !== 'overview'); R.retour.tabIndex = R.fermer.tabIndex = ouvert ? 0 : -1;
       if (R.reglages) { R.reglages.tabIndex = ouvert ? 0 : -1; R.reglages.setAttribute('aria-pressed', this.view === 'reglages' ? 'true' : 'false'); }
       if (R.discussions) { R.discussions.tabIndex = ouvert ? 0 : -1; R.discussions.setAttribute('aria-pressed', this.view === 'historique' ? 'true' : 'false'); }
       /* la page des discussions a la forme sobre de Valkyie : son titre dans l'en-tête, des coins plus fins */
-      R.titreIle.textContent = this.view === 'historique' ? T.discussions : C.nom; ile.classList.toggle('en-historique', this.view === 'historique'); ile.classList.toggle('en-discussion', ouvert && this.view === 'prompt'); majTitre();
+      R.titreIle.textContent = this.view === 'historique' ? T.discussions : this.view === 'reglages' ? T.rrTitre : C.nom; ile.classList.toggle('en-historique', this.view === 'historique' || this.view === 'reglages'); ile.classList.toggle('en-discussion', ouvert && this.view === 'prompt'); majTitre();
       ile.classList.toggle('ouverte', ouvert); ile.classList.toggle('repliee', this.mode === 'compact'); ile.classList.toggle('cachee', this.mode === 'hidden'); ile.classList.toggle('detachee', detachee() && this.mode !== 'expanded');
       majRepos(); majBandeDit(); majNature();
-      if (this.view !== 'reglages' && (SURVOL || RECH_REGL)) { SURVOL = null; if (RECH_REGL) ouvrirRechRegl(false); }
+      if (SURVOL && !EDITEUR) SURVOL = null;
       ile.classList.toggle('en-alerte', ouvert && this.view === 'alerte'); ile.classList.toggle('en-nouveau', ouvert && this.view === 'nouveau');
-      ile.classList.toggle('en-bref', ouvert && (this.view === 'apercu' || this.view === 'alerte')); ile.classList.toggle('encoche', !!ENCOCHE && !FLOT); ile.style.setProperty('--blue-haut', haut() + 'px');
+      ile.classList.toggle('en-bref', ouvert && (this.view === 'apercu' || this.view === 'alerte')); ile.classList.toggle('encoche', !!ENCOCHE); ile.style.setProperty('--blue-haut', haut() + 'px');
       majDirect();
       R.content.querySelectorAll('.blue-v').forEach(v => { const on = ouvert && v.dataset.v === this.view; v.classList.toggle('on', on); v.inert = !on; });
       /* la question chez le modèle passe avant tout le reste : on voit quand elle quitte le poste (I16) */
@@ -1982,8 +2057,6 @@
       /* une cible à fixer (I11 : ses petites saccades) : ce que l'attention lui donne, ou la personne ; pas ses coups d'œil */
       e.vise = !!p || this.face > t;
       if (!p && this.face > t) { e.lookX = 0; e.lookY = 0; return; }
-      /* porté : il regarde où on l'emmène */
-      if (this.glisse && Math.hypot(e.vGlisse.x, e.vGlisse.y) > 60) { e.vise = true; e.lookX = clamp(e.vGlisse.x / 700, -1, 1); e.lookY = clamp(-e.vGlisse.y / 900, -1, 1); return; }
       if (p) { e.lookX = this.lookX(p); e.lookY = this.lookY(p); return; }
       const s = this.saccade;
       if (t >= s.t) { const versCurseur = this.mouse.x > -1000 && Math.random() < .3; s.x = versCurseur ? this.lookX(this.mouse) * .6 : (Math.random() - .5) * .5; s.y = versCurseur ? this.lookY(this.mouse) * .6 : (Math.random() - .35) * .3; s.t = t + 1500 + Math.random() * 2500; }
@@ -1992,12 +2065,12 @@
     onCursor(x, y) {
       if (x !== this.mouse.x || y !== this.mouse.y) this.bougeT = performance.now();
       this.mouse = { x: x, y: y }; const r = this.rect();
-      /* posé ailleurs, l'île est la petite île ronde ou le panneau ; la pastille de ce qui dure compte aussi */
+      /* la boîte de l'île ; la pastille de ce qui dure compte aussi (plus bas) */
       const boite = r.w > 0 && x >= r.x - L.HIT && x <= r.x + r.w + L.HIT && y >= r.y - L.HIT && y <= r.y + r.h + L.HIT;
       let inside = boite;
       /* cachée, l'île n'a pas de hauteur : seule sa zone de réveil compte, tout en haut, et le curseur doit s'y tenir
          REVEIL_MS (le rappel ci-dessous la relit : sur une page, rien ne vient d'un curseur immobile) */
-      if (this.mode === 'hidden' && !FLOT && !ENCOCHE) {
+      if (this.mode === 'hidden' && !ENCOCHE) {
         /* au repos, sa petite île fermée compte comme la zone : on s'y tient pour que la bande sorte, on y clique pour l'ouvrir
            (`surRepos` : le bureau y prend les clics) */
         this.surRepos = !!auRepos() && r.h > 0 && x >= r.x - 2 && x <= r.x + r.w + 2 && y >= r.y - 2 - this.dy.value && y <= r.y + r.h + 2;
@@ -2005,9 +2078,9 @@
         if (!zone) { clearTimeout(this.reveilT); this.reveilDepuis = 0; inside = false; }
         else { if (!this.reveilDepuis) { this.reveilDepuis = performance.now(); clearTimeout(this.reveilT); this.reveilT = setTimeout(() => this.onCursor(this.mouse.x, this.mouse.y), (COUVERT ? REVEIL_COUVERT_MS : REVEIL_MS) + 20); } inside = performance.now() - this.reveilDepuis >= (COUVERT ? REVEIL_COUVERT_MS : REVEIL_MS); }
       } else { this.reveilDepuis = 0; this.surRepos = false; }
-      /* posée ailleurs, la petite île ronde compte, à côté du panneau */
-      if (!inside && FLOT && R.rond && !R.rond.classList.contains('loin')) inside = Math.hypot(x - FLOT.x, y - FLOT.y) <= BULLE_R + 6;
       if (!inside && R.pastille && ile.classList.contains('a-pastille')) { const p = R.pastille.getBoundingClientRect(); inside = x >= p.left - 6 && x <= p.right + 6 && y >= p.top - 6 && y <= p.bottom + 6; }
+      /* (03/12/2026) le panneau des réglages ouvert prend toute la page (son voile) : sur le bureau, la fenêtre en garde les clics */
+      if (PANNEAU) inside = true;
       if (inside && !this.inside) { this.inside = true; FSM.mouseEntered(); } else if (!inside && this.inside) { this.inside = false; FSM.mouseLeft(); }
       ile.classList.toggle('sur-bot', this.mode === 'expanded' && this.isBotHit(x, y));
     },
@@ -2020,114 +2093,63 @@
       if (this.slaps.length >= 3) { this.slaps = []; this.engine.emote('dizzy'); if (this.view !== 'overview') return; const prev = this.view; this.view = 'confused'; this.updateTargets(); this.render(); setTimeout(() => { if (this.view === 'confused') { this.view = prev; this.updateTargets(); this.render(); } }, 3300); }
     },
     /* le dépôt d'un fichier */
-    /* un fichier traîné ouvre l'île pour le recevoir ; reparti sans être déposé, l'île redevient ce qu'elle était : repliée
-       si elle l'était (elle ne se replie plus d'elle-même, 27/11/2026), sinon sa vue d'avant */
-    fileDragEnter() { this.fileOver = true; this.engine.setMorph(1); if (this.mode !== 'expanded' || this.view !== 'upload') { this.avantDepot = { ouverte: this.mode === 'expanded', vue: /^(greeting|upload|uploading)$/.test(this.view) ? 'overview' : this.view }; this.expand('upload'); } this.render(); },
+    /* Le dépôt sans repas (03/12/2026 ; le propriétaire : « retire l'animation où il mange », puis l'idée 9 des réglages
+       validée, « Déposer un fichier : une zone, plus de repas », d'après Dropover et NotchDrop). Un fichier traîné ouvre l'île
+       en zone pointillée, une icône et « Déposez ici » ; Blue le regarde seulement, à sa place, la bouche fermée. Déposé, la
+       pastille du fichier (la pièce jointe sobre) glisse dans la zone avec une fine barre pendant qu'il le garde ; puis
+       « … est prêt. », et Blue fait un petit signe de tête, toujours à sa place. Refusé, la zone le dit en une phrase, en
+       rouge doux, et tremble une fois. Reparti sans être déposé, l'île redevient ce qu'elle était : repliée si elle l'était
+       (elle ne se replie plus d'elle-même, 27/11/2026), sinon sa vue d'avant. (Du 02 au 03/12/2026, comme chez Coucou : il
+       suivait le fichier le long de la carte, l'aspirait dans sa bouche, une bouchée, puis roulait en petite boule sur la
+       barre et regrandissait sur « prêt » ; avant, un repas : la bouche qui s'ouvre, des miettes, la bouche pleine.) */
+    fileDragEnter() { this.fileOver = true; finRefusDepot(); if (this.mode !== 'expanded' || this.view !== 'upload') { this.avantDepot = { ouverte: this.mode === 'expanded', vue: /^(greeting|upload|uploading)$/.test(this.view) ? 'overview' : this.view }; this.expand('upload'); } this.render(); },
     fileDragLeave() {
-      this.fileOver = false; this.engine.setMorph(0);
-      if (this.view === 'upload') { const a = this.avantDepot || { ouverte: true, vue: 'overview' }; this.view = a.vue; if (a.ouverte) this.updateTargets(); else { FSM.set('petit'); FSM.after(FSM.petitToHidden, 'hidden'); } }
+      this.fileOver = false;
+      if (this.view === 'upload') this.retourDepot();
       this.render();
     },
-    /* la faim : plus le fichier traîné approche de sa bouche, plus il l'ouvre, et il se penche vers lui (D1) */
-    affame() {
-      const e = this.engine;
-      if (this.fileOver && this.mouse.x > -1000) { const m = this.bouche(), dx = this.mouse.x - m.x, dy = this.mouse.y - m.y; e.faim = clamp(1.15 - Math.hypot(dx, dy) / 420, .25, 1); e.vers.x = clamp(dx / 300, -1, 1); e.vers.y = clamp(dy / 300, -1, 1); }
-      else if (!this.fileOver) { e.vers.x = 0; e.vers.y = 0; }
-    },
-    /* Le fichier traîné sur la carte (02/12/2026, comme Mochi) : il le suit le long de la carte, sur un ressort ; tout près
-       et lent, il le « tient » (un petit saut, il suit plus vite) ; il penche avec sa vitesse ; sous lui, le texte s'efface */
-    suivreFichier(dt) {
-      const e = this.engine;
-      if (this.view === 'upload' && this.file) return;
-      if (!(this.view === 'upload' && this.fileOver && this.mode === 'expanded' && this.mouse.x > -1000)) { if (this.tient != null) { this.tient = null; e.vGlisse = { x: 0, y: 0 }; ile.classList.remove('blue-sous-lui'); } return; }
-      const r = ile.getBoundingClientRect(), m = this.mouse, s = this.souris || (this.souris = { x: m.x, y: m.y, v: 0 });
-      s.v = s.v * .7 + Math.hypot(m.x - s.x, m.y - s.y) / Math.max(.001, dt) * .3; s.x = m.x; s.y = m.y;
-      const bx = r.left + this.bx.value, by = r.top + this.by.value, dist = Math.hypot(m.x - bx, m.y + 14 - by);
-      if (!this.tient && dist < 60 && s.v < 180) { this.tient = true; if (!calme() && !e.tw.oy) e.tween('oy', [[-.1, 75, 'out'], [0, 75, 'in']]); }
-      else if (this.tient && dist > 90) this.tient = false;
-      if (this.tient == null) this.tient = false;
-      if (!calme()) {
-        const tx = clamp(m.x - r.left, 60, r.width - 60);
-        this.bx.springTo(tx, this.tient ? .18 : .35, this.tient ? .75 : .7);
-        e.vGlisse = { x: clamp(this.bx.vel * 1.2, -900, 900), y: 0 };
-      }
-      e.faim = Math.max(e.faim, this.tient ? 1 : .55);
-      ile.classList.toggle('blue-sous-lui', this.bx.value > 118);
-    },
+    retourDepot() { const a = this.avantDepot || { ouverte: true, vue: 'overview' }; this.view = a.vue; if (a.ouverte) this.updateTargets(); else { FSM.set('petit'); FSM.after(FSM.petitToHidden, 'hidden'); } },
     /* la bouche à l'écran (le visage de face, posé au centre de la sphère) */
     bouche() { const b = bot.getBoundingClientRect(), R0 = this.engine.size * .3, k = R0 * 2.28 / 610; return { x: b.left + b.width / 2, y: b.top + b.height / 2 + L.BOT_OVERHANG / 2 + (FACE.cible.y + 87 - ANCRE.y) * k }; },
-    /* Le dépôt, comme chez Coucou (02/12/2026, le propriétaire : « on va aussi remplacer l'animation de Blue qui mange le
-       fichier par un comportement plus proche de Coucou ») : lâché, le fichier est aspiré dans sa bouche en 0,3 s ; il
-       s'écrase un peu, claque la bouche, mâche une fois (0,28 s), les yeux contents ; puis il rapetisse en petite boule au
-       début de la barre et roule dessus pendant que le fichier se garde ; une coche, un petit saut, et il regrandit sur la
-       carte « prêt ». Avant, une page volait en arc, des miettes sautaient, il mâchait 1,2 à 3,6 s, avalait et se léchait. */
-    swallow(f, x, y) {
-      const e = this.engine; e.bouchee = 0; e.vGlisse = { x: 0, y: 0 };
-      const vif = x != null && !calme() && typeof document.body.animate === 'function';
-      this.fileOver = false; this.file = f; R.upName.textContent = f.name; R.chName.textContent = f.name; e.faim = 1; ile.classList.remove('blue-sous-lui');
-      if (vif) {
-        const m0 = this.bouche(), R0 = e.size * .3, m = { x: m0.x + e.yaw * R0 * .85, y: m0.y + R0 * .2 };
-        const d = document.createElement('div'); d.className = 'blue-miette'; d.setAttribute('aria-hidden', 'true'); d.setAttribute('data-blue', ''); d.style.left = (x - 9) + 'px'; d.style.top = (y - 11) + 'px'; document.body.appendChild(d);
-        /* aspiré : il accélère vers la bouche (ease-in), rétrécit et s'efface en entrant */
-        const a = d.animate([{ transform: 'translate(0,0) scale(1)', opacity: 1, offset: 0 }, { transform: 'translate(0,0) scale(1.04)', opacity: 1, offset: .2 }, { transform: 'translate(' + (m.x - x) + 'px,' + (m.y - y) + 'px) scale(.16)', opacity: .35, offset: 1 }], { duration: 380, easing: 'cubic-bezier(.55,0,.9,.4)', fill: 'forwards' });
-        a.onfinish = () => d.remove(); setTimeout(() => d.remove(), 800);
-        delete e.tw.morph; e.morph = Math.max(e.morph, .9);
-        e.tween('sy', [[.92, 80, 'out'], [1.06, 300, 'inOut'], [.82, 70, 'out'], [1.1, 130, 'out'], [1, 70, 'inOut'], [.95, 70, 'inOut'], [1, 70, 'inOut'], [.95, 70, 'inOut'], [1, 70, 'inOut']]);
-        e.tween('sx', [[1.06, 80, 'out'], [.97, 300, 'inOut'], [1.14, 70, 'out'], [.95, 130, 'out'], [1, 70, 'inOut'], [1.03, 70, 'inOut'], [1, 70, 'inOut'], [1.03, 70, 'inOut'], [1, 70, 'inOut']]);
-      }
-      setTimeout(() => { if (this.file === f) e.emote('gobe'); }, vif ? 380 : 0);
-      /* il rapetisse vers le début de la barre (0,35 s), puis la barre avance */
-      setTimeout(() => {
-        if (this.file !== f) return; e.setMorph(0); this.progress = 0; this.view = 'uploading'; this.render();
-        const p = botPlace(this.mode, 'uploading', 0);
-        if (calme()) { this.bx.set(p.cx); this.by.set(p.cy); this.bs.set(p.d / .6); } else { this.bx.curveTowards(p.cx, 350); this.by.curveTowards(p.cy, 350); this.bs.curveTowards(p.d / .6, 350); }
-        setTimeout(() => this.garder(f), calme() ? 0 : 370);
-      }, vif ? 930 : 200);
+    /* déposé : la pastille glisse dans la zone, et il le garde (son nom d'avant, `swallow`, reste : le bureau l'appelle) */
+    swallow(f) {
+      finRefusDepot();
+      this.fileOver = false; this.file = f; R.chName.textContent = f.name;
+      poserPastilleDepot(f);
+      this.progress = 0; this.view = 'uploading'; this.updateTargets(); this.render();
+      this.garder(f);
     },
-    /* un fichier refusé : la page vole vers lui, rebondit sur sa bouche fermée
-       et retombe, et il secoue la tête (D1) */
-    recrache(x, y) {
-      const e = this.engine; e.emote('refus');
-      if (x == null || calme() || typeof document.body.animate !== 'function') return;
-      const m = this.bouche(), d = document.createElement('div'); d.className = 'blue-miette recrache'; d.setAttribute('aria-hidden', 'true'); d.setAttribute('data-blue', ''); d.style.left = (x - 9) + 'px'; d.style.top = (y - 11) + 'px'; document.body.appendChild(d);
-      const ax = (m.x - x) * .82, ay = (m.y - y) * .82, sens = m.x > x ? -1 : 1;
-      d.animate([{ transform: 'translate(0,0) rotate(0)', opacity: 1 }, { transform: 'translate(' + ax + 'px,' + ay + 'px) scale(.85) rotate(-10deg)', opacity: 1, offset: .42 }, { transform: 'translate(' + (ax + sens * 70) + 'px,' + (ay + 40) + 'px) scale(.8) rotate(' + (sens * 140) + 'deg)', opacity: .9, offset: .7 }, { transform: 'translate(' + (ax + sens * 110) + 'px,' + (ay + 190) + 'px) scale(.7) rotate(' + (sens * 260) + 'deg)', opacity: 0 }], { duration: 900, easing: 'cubic-bezier(.3,0,.5,1)' }).onfinish = () => d.remove();
+    /* refusé : la zone le dit en une phrase, en rouge doux, et tremble une fois ; 3,2 s plus tard, l'île redevient ce
+       qu'elle était. Ni page qui rebondit sur sa bouche, ni tête qui se secoue */
+    refuser(texte) {
+      this.fileOver = false;
+      if (this.mode !== 'expanded' || this.view !== 'upload') { this.avantDepot = { ouverte: this.mode === 'expanded', vue: /^(greeting|upload|uploading)$/.test(this.view) ? 'overview' : this.view }; this.expand('upload'); }
+      montrerRefusDepot(texte); FSM.cancel(); this.render();
+      const jeton = ++REFUS_DEPOT.n;
+      setTimeout(() => { if (jeton !== REFUS_DEPOT.n) return; finRefusDepot(); if (this.view === 'upload' && !this.fileOver && !this.file) { this.retourDepot(); this.render(); } }, 3200);
     },
     /* il le garde sur le poste pendant que la barre avance ; l'import le lit */
     garder(f) {
-      const t0 = performance.now(), dur = calme() ? 200 : 1600; let fini = false, ok = true;
+      const t0 = performance.now(), dur = calme() ? 200 : 1200; let fini = false, ok = true;
       /* recevoir(f) peut rendre une phrase qui décrit le fichier, calculée chez
          l'hôte : elle remplace le sous-titre de la carte « prêt » (C3) ; elle
          reste sur le poste, comme tout ce qu'un outil lit */
       Promise.resolve(D && D.recevoir ? D.recevoir(f) : null).then(v => { fini = true; if (this.file === f) R.chSous.textContent = typeof v === 'string' && v.trim() ? v.trim().slice(0, 240) : ((D && D.sous) || ''); }, () => { fini = true; ok = false; });
       /* un fichier écarté pendant qu'il le garde (discardDrop, un autre dépôt) : la suite ne le ramène pas */
       const garde = () => this.file === f && this.view === 'uploading';
-      const carte = R.upFill.closest('.blue-up'); carte.classList.remove('fait');
       /* la courbe de la barre de Coucou : vite jusqu'à 60 %, un milieu sans hâte, un dernier élan */
       const courbe = u => u < .4 ? .6 * (1 - Math.pow(1 - u / .4, 3)) : u < .85 ? .6 + .32 * (((v) => v < .5 ? 4 * v * v * v : 1 - Math.pow(-2 * v + 2, 3) / 2)((u - .4) / .45)) : .92 + .08 * Math.pow((u - .85) / .15, 3);
-      let avant = 0, tAvant = t0;
       const tick = () => {
-        if (!garde()) { this.engine.vGlisse = { x: 0, y: 0 }; return; }
-        const now = performance.now(), p = Math.min(courbe(clamp((now - t0) / dur, 0, 1)), fini ? 1 : .92); this.progress = p;
-        R.upFill.style.width = (p * 100) + '%'; R.upGlow.style.left = 'max(0px, calc(' + (p * 100) + '% - 14px))'; R.upGlow.style.opacity = p > .01 && p < .999 ? '1' : '0'; R.upPct.textContent = p >= .999 ? '' : Math.round(p * 100) + ' %';
-        carte.style.setProperty('--p', p.toFixed(3));
-        /* il roule sur la barre, penché et étiré par sa vitesse */
-        const b = botPlace(this.mode, 'uploading', p), v = (p - avant) * (piste().x1 - piste().x0) / Math.max(.001, (now - tAvant) / 1000); avant = p; tAvant = now;
-        this.bx.set(b.cx); this.by.set(b.cy); this.engine.vGlisse = { x: calme() ? 0 : clamp(v, -900, 900), y: 0 };
-        if (p >= .999) {
-          R.upName.textContent = '✓ ' + f.name; carte.classList.add('fait'); this.engine.vGlisse = { x: 0, y: 0 };
-          if (!calme()) { this.engine.tween('oy', [[-.18, 100, 'out'], [0, 160, 'in']]); this.engine.joieUntil = this.engine.now() + .7; }
-        }
-        if (p < 1) requestAnimationFrame(tick);
-        else setTimeout(() => {
+        if (!garde()) return;
+        const p = Math.min(courbe(clamp((performance.now() - t0) / dur, 0, 1)), fini ? 1 : .92); this.progress = p;
+        const b = R.upPastille.querySelector('.blue-fichier-barre > i'); if (b) b.style.width = (p * 100).toFixed(1) + '%';
+        if (p < 1) { requestAnimationFrame(tick); return; }
+        setTimeout(() => {
           if (!garde()) return;
-          if (ok) {
-            /* il regrandit sur la carte « prêt », avec un léger dépassement (le ressort d'eBack) */
-            this.view = 'choose'; this.updateTargets(); const c = botPlace(this.mode, 'choose');
-            if (!calme()) { this.bx.springTo(c.cx, .45, .75); this.by.springTo(c.cy, .45, .75); this.bs.springTo(c.d / .6, .45, .55); }
-            this.render();
-          } else { this.file = null; note(T.depotEchec); }
-        }, calme() ? 0 : 250);
+          /* « … est prêt. » à la même place, et un petit signe de tête */
+          if (ok) { this.view = 'choose'; this.updateTargets(); this.render(); this.engine.emote('signe'); R.dire.textContent = f.name + ' ' + T.pret; }
+          else { this.file = null; note(T.depotEchec); }
+        }, calme() ? 0 : 300);
       };
       tick();
     },
@@ -2173,34 +2195,29 @@
     },
     last: performance.now(),
     /* le génie en cours (pour les vérifications : sa couche, son temps, son pas) */
-    genie: () => GENIE ? { t0: GENIE.t0, t: GENIE.t, bandes: GENIE.bandes, sens: GENIE.sens, couche: GENIE.couche, pas: GENIE.pas, arreter: () => cancelAnimationFrame(GENIE.raf), duree: GENIE_MS } : null,
+    /* film : sortir ou reduire (03/12/2026) ; point : le centre de l'icône */
+    diapo: () => { const d = diapoCourante(); return { i: DP.i, n: DP.n, id: d ? d.id : null, vues: diaposVues() }; },
+    genie: () => { const g = GENIE; return g ? { t0: g.t0, t: g.t, bandes: g.bandes, sens: g.sens, film: g.film, point: g.point, couche: g.couche, pas: g.pas, forme: g.forme ? (t => g.forme(t)) : null, image: !!IMAGE_ILE.img, arreter: () => cancelAnimationFrame(g.raf), duree: GENIE_MS } : null; },
     frame(now) {
       if (DETRUIT) return;
       const dt = Math.min(.05, (now - this.last) / 1000); this.last = now;
-      [this.w, this.h, this.r, this.bx, this.by, this.bs, this.dy, this.zoom].forEach(s => s.step(dt));
+      [this.w, this.h, this.r, this.bx, this.by, this.bs, this.dy].forEach(s => s.step(dt));
       /* les coins du haut s'arrondissent à mesure que la bande se détache du bord */
-      const ecart = FLOT ? 0 : Math.max(0, this.dy.value), rh = Math.round(this.r.value * Math.min(1, ecart / BANDE_ECART) * 100) / 100;
-      ile.style.width = this.w.value + 'px'; ile.style.height = Math.max(0, this.h.value) + 'px'; ile.style.borderRadius = FLOT ? this.r.value + 'px' : rh + 'px ' + rh + 'px ' + this.r.value + 'px ' + this.r.value + 'px';
-      if (FLOT) placerFlot(this); else if (ecart > .01 || ile.style.top) ile.style.top = ecart > .01 ? Math.round(ecart * 100) / 100 + 'px' : '';
-      /* posé ailleurs, le panneau s'ouvre comme une fenêtre de macOS : à sa taille d'arrivée, il grandit depuis le côté de
-         Blue (de 92 à 100 %) en apparaissant, sur un ressort ; refermé, il se replie de même, puis n'a plus de taille. Le
-         transform et l'opacité ne recalculent pas la mise en page : rien ne saccade (02/12/2026, le propriétaire : « quand il
-         est en bas et qu'on clique pour ouvrir le chat il bug un peu ») */
-      if (FLOT) {
-        const z = clamp(this.zoom.value, 0, 1.05), cs = R.clip.style, o = (FLOT_COTE.d ? 'left' : 'right') + ' ' + (FLOT_COTE.b ? 'top' : 'bottom');
-        if (cs.transformOrigin !== o) cs.transformOrigin = o;
-        cs.transform = z >= .999 && z <= 1.001 ? '' : 'scale(' + (.92 + .08 * z).toFixed(4) + ')'; cs.opacity = z >= .999 ? '' : String(Math.max(0, Math.min(1, z)).toFixed(3));
-        if (this.mode !== 'expanded' && this.zoom.target === 0 && this.zoom.settled() && (this.w.target || this.h.target)) { this.w.set(0); this.h.set(0); }
-      } else if (R.clip.style.transform || R.clip.style.opacity) { R.clip.style.transform = R.clip.style.opacity = R.clip.style.transformOrigin = ''; }
+      const ecart = Math.max(0, this.dy.value), rh = Math.round(this.r.value * Math.min(1, ecart / BANDE_ECART) * 100) / 100;
+      ile.style.width = this.w.value + 'px'; ile.style.height = Math.max(0, this.h.value) + 'px'; ile.style.borderRadius = rh + 'px ' + rh + 'px ' + this.r.value + 'px ' + this.r.value + 'px';
+      if (ecart > .01 || ile.style.top) ile.style.top = ecart > .01 ? Math.round(ecart * 100) / 100 + 'px' : '';
+      /* (03/12/2026) en haut, l'île reste dans la fenêtre : décalée s'il le faut pour garder 12 px de chaque côté */
+      if (!ENCOCHE) recentrer(this.w.value);
       const e = this.engine; this.regarder();
       e.mange = false;
-      this.affame(); this.suivreFichier(dt); e.update(dt);
+      e.update(dt);
       const size = Math.max(1, Math.round(this.bs.value)), hCss = size + L.BOT_OVERHANG, wCss = size + L.BOT_SIDE * 2;
-      bot.style.width = wCss + 'px'; bot.style.height = hCss + 'px'; bot.style.left = (this.bx.value - wCss / 2) + 'px'; bot.style.top = (this.by.value - L.BOT_OVERHANG / 2 - hCss / 2) + 'px'; bot.style.opacity = this.mode === 'hidden' && (!FLOT || DISCRET) && auRepos() !== 'lui' && !(this.volJusqua > now) ? '0' : '1'; e.size = size;
+      bot.style.width = wCss + 'px'; bot.style.height = hCss + 'px'; bot.style.left = (this.bx.value - wCss / 2) + 'px'; bot.style.top = (this.by.value - L.BOT_OVERHANG / 2 - hCss / 2) + 'px'; const absent = sansLui(); bot.style.opacity = absent || (this.mode === 'hidden' && auRepos() !== 'lui') ? '0' : '1'; e.size = size;
       /* caché et immobile, il ne se dessine pas */
       /* (au repos, « lui seul » : il se voit, tout petit, donc il se dessine ; l'heure ou le texte de l'hôte n'ont pas besoin de la boucle) */
-      const immobile = this.mode === 'hidden' && (!FLOT || DISCRET) && auRepos() !== 'lui' && !(this.volJusqua > now) && [this.w, this.h, this.r, this.bx, this.by, this.bs, this.dy, this.zoom].every(s => s.settled());
-      if (!immobile) { e.draw(); this.drawFx(); }
+      const immobile = this.mode === 'hidden' && auRepos() !== 'lui' && [this.w, this.h, this.r, this.bx, this.by, this.bs, this.dy].every(s => s.settled());
+      /* (03/12/2026, une présence choisie) absent, il ne se dessine pas */
+      if (!immobile) { if (!absent) e.draw(); this.drawFx(); }
       this.updateCountdown();
       /* caché, ressorts posés : la boucle s'endort, rien ne tourne plus à chaque
          image ; un ressort relancé (le curseur qui approche, la bande qui sort,
@@ -2213,28 +2230,132 @@
   };
   Tracked.bouge = () => island.reveiller();
   requestAnimationFrame(n => island.frame(n));
+  /* (03/12/2026, une île qui s'adapte) son centre en haut est celui de l'espace de travail (`--blue-decalage`) ; trop près
+     d'un bord, elle se décale pour garder 12 px entre elle et le bord de la fenêtre ; plus large que la fenêtre (jamais :
+     largeurMax), au milieu */
+  function recentrer(W) {
+    if (CENTRE_X == null) { const l = parseFloat(getComputedStyle(ile).left); if (!isFinite(l)) return; CENTRE_X = l; }
+    const v = racine.innerWidth || 0; if (!(v > 0)) return;
+    const g = CENTRE_X - W / 2, dr = CENTRE_X + W / 2; let d = 0;
+    if (W > v - 24) d = v / 2 - CENTRE_X; else if (g < 12) d = 12 - g; else if (dr > v - 12) d = v - 12 - dr;
+    d = Math.round(d * 2) / 2;
+    if (d !== RECENTRE) { RECENTRE = d; if (d) ile.style.setProperty('--blue-recentre', d + 'px'); else ile.style.removeProperty('--blue-recentre'); }
+  }
+  /* la fenêtre change de taille : l'île se remesure (sa largeur, son centre, l'en-tête étroit) */
+  ecoute(window, 'resize', () => { CENTRE_X = null; majEtroit(); island.updateTargets(); Tracked.bouge(); });
   /* ce que dit la petite île fermée, au repos : l'heure, ou ce que donne l'hôte (`repos.texte()`, une ligne de 40
      caractères ; rien à dire : l'heure) ; sa largeur suit son texte, de 80 à 280. Relue à chaque changement d'état, et
      toutes les cinq secondes tant qu'elle se voit. Rien ne part : elle s'écrit sur le poste */
   function majRepos() {
-    if (DETRUIT || !R.repos) return; const m = auRepos(); let t = '', pt = false;
-    if (m === 'hote') { try { t = REPOS_HOTE.texte(); } catch (e) { t = ''; } t = typeof t === 'string' ? t.replace(/\s+/g, ' ').trim().slice(0, 40) : ''; pt = !!t; }
+    if (DETRUIT || !R.repos) return; const m = auRepos(); let t = '';
+    if (m === 'hote') { try { t = REPOS_HOTE.texte(); } catch (e) { t = ''; } t = typeof t === 'string' ? t.replace(/\s+/g, ' ').trim().slice(0, 40) : ''; }
     if (m === 'heure' || (m === 'hote' && !t)) { const d = new Date(); t = String(d.getHours()).padStart(2, '0') + ':' + String(d.getMinutes()).padStart(2, '0'); }
     let l = REPOS_MIN;
-    if (R.reposTxt.textContent !== t) R.reposTxt.textContent = t; R.repos.classList.toggle('point', pt);
-    if (t) l = Math.min(REPOS_MAX, Math.max(REPOS_MIN, Math.ceil(R.reposTxt.getBoundingClientRect().width) + (pt ? 40 : 28)));
+    /* (03/12/2026) le texte de l'hôte n'a plus de point d'or devant lui (« je déteste les points jaune vert ») */
+    if (R.reposTxt.textContent !== t) R.reposTxt.textContent = t;
+    if (t) l = Math.min(REPOS_MAX, Math.max(REPOS_MIN, Math.ceil(R.reposTxt.getBoundingClientRect().width) + 28));
     const change = l !== REPOS_L || t !== REPOS_TXT || ile.classList.contains('au-repos') !== !!m; REPOS_L = l; REPOS_TXT = t;
     ile.classList.toggle('au-repos', !!m); ile.classList.toggle('repos-texte', !!t);
     if (change && island.mode === 'hidden') { island.updateTargets(); island.reveiller(); }
   }
   chaque(() => { if (auRepos() && auRepos() !== 'lui' && island.mode === 'hidden') majRepos(); }, 5000);
-  /* la bande repliée, quand rien ne dure : son nom, ou l'heure (l'idée 30), relue toutes les cinq secondes */
+  /* ---- la bande repliée, quand rien ne dure (03/12/2026, le propriétaire : « ce n'est pas un peu du gâchis de montrer que
+     Blue et l'heure ? la date en format court, une diapo verticale vers la météo avec une icône de l'astre animée selon le
+     temps réel, vers la batterie, des petits trucs utiles à regarder rapidement », puis la maquette « La bande de Blue »
+     validée) ----
+     Son nom (« nom »), ou, avec « heure » : la date courte et l'heure (« jeu. 3 déc. · 18:42 »), puis les diapos que l'hôte
+     donne (diapos(liste) : la météo, la batterie, le prochain rendez-vous, la musique…), une à la fois, en fondu flouté
+     (12 s la date, 7 s les autres ; plus bas) ; au survol elles s'arrêtent, la molette passe à la suivante ; un clic sur une diapo qui sait
+     s'ouvrir (son ouvrir) l'ouvre, sinon l'île s'ouvre comme avant. Ce qui dure (enDirect) passe devant, comme avant. Ni
+     points ni repère de position (« je déteste les points jaune vert ») ; les icônes au trait, blanches, animées doucement,
+     immobiles sous « réduire les animations ». Rien ne part : l'hôte lit et donne, le cœur montre. */
+  const SVG_DP = c => '<svg class="blue-dp-svg" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">' + c + '</svg>';
+  const NUAGE_DP = '<path d="M7 14.5h10a3.6 3.6 0 0 0 .4-7.2 5 5 0 0 0-9.6 1.4A2.9 2.9 0 0 0 7 14.5z"/>';
+  const ICONES_DP = {
+    soleil: SVG_DP('<circle cx="12" cy="12" r="4.2"/><g class="dp-rayons"><path d="M12 2.5v2.2M12 19.3v2.2M2.5 12h2.2M19.3 12h2.2M5.3 5.3l1.6 1.6M17.1 17.1l1.6 1.6M5.3 18.7l1.6-1.6M17.1 6.9l1.6-1.6"/></g>'),
+    nuit: SVG_DP('<path d="M15.5 4.5a7.5 7.5 0 1 0 4 13.6A8 8 0 0 1 15.5 4.5z"/><path class="dp-etoile" d="M19 4v2.4M17.8 5.2h2.4"/>'),
+    nuages: SVG_DP('<path class="dp-nuage" d="M7 18h10a4 4 0 0 0 .4-8 5.5 5.5 0 0 0-10.6 1.6A3.3 3.3 0 0 0 7 18z"/>'),
+    pluie: SVG_DP(NUAGE_DP + '<path class="dp-goutte" d="M9 17.5l-.6 1.8"/><path class="dp-goutte" d="M12.5 17.5l-.6 1.8"/><path class="dp-goutte" d="M16 17.5l-.6 1.8"/>'),
+    neige: SVG_DP(NUAGE_DP + '<path class="dp-flocon" d="M9 18h.01"/><path class="dp-flocon" d="M12.5 19h.01"/><path class="dp-flocon" d="M16 18h.01"/>'),
+    orage: SVG_DP(NUAGE_DP + '<path class="dp-eclair" d="M12.8 15.5l-2 3h2.6l-1.6 3"/>'),
+    brume: SVG_DP('<path class="dp-brume" d="M4 9h16"/><path class="dp-brume" d="M6 13h12"/><path d="M4 17h16"/>'),
+    agenda: SVG_DP('<rect x="4" y="5.5" width="16" height="14" rx="2"/><path d="M4 10h16M9 3.5v4M15 3.5v4"/>'),
+    note: SVG_DP('<path d="M9 18V6l10-2v12"/><circle cx="6.5" cy="18" r="2.5"/><circle cx="16.5" cy="16" r="2.5"/>'),
+    rappel: SVG_DP('<path d="M6 16V11a6 6 0 0 1 12 0v5l1.5 2h-15z"/><path d="M10 20.5h4"/>'),
+    disque: SVG_DP('<rect x="3.5" y="6" width="17" height="12" rx="2"/><path d="M7 14h.01M10 14h7"/>')
+  };
+  /* la batterie : sa jauge à son niveau, l'éclair quand elle se charge */
+  const batterieDP = (n, charge) => SVG_DP('<rect x="3" y="7.5" width="16" height="9" rx="2"/><path d="M21 10.5v3"/><rect x="5" y="9.5" width="' + (Math.max(.08, Math.min(1, n)) * 12).toFixed(1) + '" height="5" rx="1" fill="currentColor" stroke="none"/>'
+    + (charge ? '<path d="M11.6 8.6l-1.9 3.4h2.6l-1.9 3.4" stroke="var(--blue-fond, #262624)" stroke-width="1.3"/>' : ''));
+  let DIAPOS = [];
+  const DP = { i: 0, n: 0, sig: '', survol: false, molette: 0, depuis: 0 };
+  const dateCourte = d => { try { return new Intl.DateTimeFormat('fr-FR', { weekday: 'short', day: 'numeric', month: 'short' }).format(d); } catch (e) { return d.toLocaleDateString(); } };
+  const heureCourte = d => String(d.getHours()).padStart(2, '0') + ':' + String(d.getMinutes()).padStart(2, '0');
+  function normDiapos(l) {
+    return (Array.isArray(l) ? l : []).filter(x => x && typeof x === 'object' && typeof x.id === 'string' && x.id && x.id !== 'date' && typeof x.texte === 'string' && x.texte.trim()).slice(0, 6).map(x => ({
+      id: x.id.slice(0, 40), texte: x.texte.replace(/\s+/g, ' ').trim().slice(0, 40), detail: typeof x.detail === 'string' ? x.detail.replace(/\s+/g, ' ').trim().slice(0, 40) : '',
+      icone: x.icone === 'batterie' || Object.prototype.hasOwnProperty.call(ICONES_DP, x.icone) ? x.icone : '', niveau: Math.max(0, Math.min(1, +x.niveau || 0)), charge: x.charge === true,
+      ouvrir: typeof x.ouvrir === 'function' ? x.ouvrir : null }));
+  }
+  /* les diapos du moment : la date et l'heure d'abord */
+  const lesDiapos = () => [{ id: 'date', texte: dateCourte(new Date()), detail: heureCourte(new Date()), icone: '' }].concat(DIAPOS);
+  const diapoCourante = () => { if (REG.bandeDit !== 'heure') return null; const l = lesDiapos(); return l[DP.i % Math.max(1, l.length)] || null; };
+  function remplirDiapo(el, d) {
+    el.textContent = ''; el.dataset.id = d.id;
+    if (d.icone) { const ic = document.createElement('span'); ic.className = 'blue-dp-ic'; ic.innerHTML = d.icone === 'batterie' ? batterieDP(d.niveau, d.charge) : ICONES_DP[d.icone]; el.appendChild(ic); }
+    const b = document.createElement('b'); b.textContent = d.texte; el.appendChild(b);
+    if (d.detail) { const m = document.createElement('small'); m.textContent = ' · ' + d.detail; el.appendChild(m); }
+  }
+  /* (03/12/2026, « Les transitions de la bande », le propriétaire : « le diapo passe trop rapidement ; l'animation de
+     transition n'est pas élégante », puis « décide pour moi ») : le fondu flouté, sur place, sans glisser : la diapo qui
+     part se dissout dans un léger flou pendant que la suivante en sort (0,8 s, comme le contenu de l'île dynamique
+     d'Apple) ; la date et l'heure restent 12 s, les autres 7 s */
+  const DUREE_DATE = 12000, DUREE_DIAPO = 7000;
+  function marquerDiapo(i) {
+    const l = R.compactTxt ? R.compactTxt.querySelectorAll('.blue-dp') : [];
+    l.forEach((x, k) => { const on = k === i; x.classList.toggle('on', on); x.setAttribute('aria-hidden', on ? 'false' : 'true'); });
+  }
   function majBandeDit() {
     if (DETRUIT || !R.compactTxt) return;
-    const d = new Date(), t = REG.bandeDit === 'heure' ? String(d.getHours()).padStart(2, '0') + ':' + String(d.getMinutes()).padStart(2, '0') : C.nom;
-    if (R.compactTxt.textContent !== t) R.compactTxt.textContent = t; R.compactTxt.classList.toggle('blue-heure-b', REG.bandeDit === 'heure');
+    const t = R.compactTxt;
+    if (REG.bandeDit !== 'heure') {
+      if (t.classList.contains('blue-dp-fen')) { t.classList.remove('blue-dp-fen'); t.textContent = ''; DP.sig = ''; }
+      if (t.textContent !== C.nom) t.textContent = C.nom; t.classList.remove('blue-heure-b'); return;
+    }
+    const l = lesDiapos(), sig = JSON.stringify(l.slice(1).map(d => [d.id, d.texte, d.detail, d.icone, Math.round(d.niveau * 20), d.charge]));
+    t.classList.add('blue-heure-b', 'blue-dp-fen');
+    if (sig !== DP.sig || !t.querySelector('.blue-dp')) {
+      /* les diapos changent : refaites, la même diapo gardée si elle est encore là, sans transition */
+      const avant = (diapoCourante() || {}).id; DP.sig = sig;
+      t.textContent = '';
+      l.forEach(d => { const el = document.createElement('span'); el.className = 'blue-dp sans-fondu'; remplirDiapo(el, d); t.appendChild(el); });
+      DP.n = l.length;
+      const j = l.findIndex(d => d.id === avant); if (j < 0) { DP.i = 0; DP.depuis = Date.now(); } else DP.i = j;
+      marquerDiapo(DP.i);
+      requestAnimationFrame(() => requestAnimationFrame(() => t.querySelectorAll('.blue-dp.sans-fondu').forEach(x => x.classList.remove('sans-fondu'))));
+    } else {
+      /* l'heure seule a changé */
+      t.querySelectorAll('.blue-dp[data-id="date"]').forEach(el => { const b = el.querySelector('b'), m = el.querySelector('small'); if (b && b.textContent !== l[0].texte) b.textContent = l[0].texte; if (m && m.textContent !== ' · ' + l[0].detail) m.textContent = ' · ' + l[0].detail; });
+    }
   }
+  /* la suivante (pas : 1) ou la précédente (-1), en boucle */
+  function avancerDiapo(pas) {
+    if (REG.bandeDit !== 'heure' || DP.n < 2) return;
+    DP.i = ((DP.i + pas) % DP.n + DP.n) % DP.n; DP.depuis = Date.now(); marquerDiapo(DP.i);
+  }
+  const diaposVues = () => REG.bandeDit === 'heure' && island.mode === 'compact' && !R.compact.classList.contains('vivant') && !ENCOCHE;
   chaque(() => { if (REG.bandeDit === 'heure') majBandeDit(); }, 5000);
+  /* chaque seconde : la diapo montrée depuis assez longtemps (12 s la date, 7 s les autres) laisse sa place ; rien au survol */
+  chaque(() => {
+    /* le temps ne compte que bande visible et sans survol : la bande qui paraît montre sa diapo en entier */
+    if (!diaposVues() || DP.survol || document.visibilityState === 'hidden' || DP.n < 2) { DP.depuis = Date.now(); return; }
+    const d = diapoCourante(); if (Date.now() - (DP.depuis || 0) >= (d && d.id === 'date' ? DUREE_DATE : DUREE_DIAPO)) avancerDiapo(1);
+  }, 1000);
+  if (R.compact) {
+    ecoute(R.compact, 'mouseenter', () => { DP.survol = true; });
+    ecoute(R.compact, 'mouseleave', () => { DP.survol = false; DP.depuis = Date.now(); });
+    ecoute(R.compact, 'wheel', e => { if (!diaposVues() || DP.n < 2) return; e.preventDefault(); const t = performance.now(); if (t - DP.molette < 350) return; DP.molette = t; avancerDiapo(e.deltaY > 0 ? 1 : -1); }, { passive: false });
+  }
 
   /* ---- ce que l'île montre ----
      Les destinations : les écrans de l'hôte, chacune avec le droit qu'il faut
@@ -2258,7 +2379,8 @@
     R.ovHd.hidden = !a.surtitre; R.ovHd.textContent = a.surtitre || '';
     R.ovTitle.textContent = a.titre || T.accueilTitre;
     R.ovSub.textContent = a.sousTitre || T.accueilSous;
-    R.compactTxt.textContent = a.compact || C.nom;
+    /* avec « heure » (la date et les diapos), la bande garde sa piste : elle est refaite par majBandeDit */
+    if (REG.bandeDit === 'heure') majBandeDit(); else R.compactTxt.textContent = a.compact || C.nom;
     R.ovRow.querySelectorAll('[data-href]').forEach(x => x.remove());
     (a.actions || []).filter(x => x && x.url && peut(x.droit)).slice(0, 2).forEach(x => R.ovRow.insertAdjacentHTML('beforeend', '<button type="button" class="blue-btn blue-sec" data-href="' + E(x.url) + '">' + E(x.libelle) + '</button>'));
     if (rempli) return; rempli = true;
@@ -2269,7 +2391,7 @@
      À la manière de l'éditeur de Bitmoji : un onglet à icône par choix que la
      personne peut faire, et pour chacun une grille de vignettes ; la couleur et
      les pétales se voient sur Blue lui-même, dessiné petit dans chaque choix. */
-  let SON_ENTREE = null, SON_MOT = null, ONGLET = null, TROUVABLES = [];
+  let SON_ENTREE = null, SON_MOT = null, ONGLET = null;
   /* revenir et refaire : les choix faits dans le menu depuis son ouverture */
   const HISTO = { pile: [], i: -1 };
   /* (les sons n'y sont pas : ils se règlent par l'icône de l'en-tête) */
@@ -2284,35 +2406,52 @@
   }
   /* le menu s'ouvre : on ne revient pas sur les choix d'une autre fois, et les vignettes se dessinent */
   function ouvrirReglages() { HISTO.pile = []; HISTO.i = -1; marquerReglages(); }
+  /* (03/12/2026, l'idée 2 des réglages ; le propriétaire : « je préfère une expérience user plus proche de Snapchat pour
+     éditer Blue dans le paramètre. remplace par des boutons : Compagnons, Couleur, Sur sa tête, Effet, Saisons, Voix,
+     Thème ») l'éditeur de Blue, dans le panneau des réglages (section `apparence`), comme celui de Bitmoji : Blue en grand,
+     vivant ; sept boutons en pilule (une icône au trait et un libellé) ; sous eux, les choix de la catégorie en vignettes,
+     appliqués à Blue dès qu'on les touche. Chaque choix d'avant a sa catégorie : la couleur de ce qui pousse sur sa tête va
+     avec sa forme (« Sur sa tête », comme la couleur des cheveux chez Bitmoji) ; l'annonce, un son à lui, avec sa voix
+     (« Voix ») ; sa bande, ce qu'elle dit et ce qui reste au repos avec le thème (« Thème », l'allure de son île) ;
+     l'accessoire de la saison dans « Saisons » (hors saison, la catégorie le dit). Les sons se règlent toujours par l'icône
+     de l'en-tête, et dans « Sons et notifications ». */
+  const CATEGORIES = [
+    { id: 'compagnon', nom: 'edCompagnons', icone: 'compagnon', cles: ['compagnon'] },
+    { id: 'couleur', nom: 'edCouleur', icone: 'couleur', cles: ['couleur'] },
+    { id: 'tete', nom: 'edTete', icone: 'tete', cles: ['tete', 'petales'] },
+    { id: 'effet', nom: 'edEffet', icone: 'effet', cles: ['effet'] },
+    { id: 'saisons', nom: 'edSaisons', icone: 'accessoire', cles: ['accessoire'] },
+    { id: 'voix', nom: 'edVoix', icone: 'voix', cles: ['voix', 'annonce'] },
+    { id: 'theme', nom: 'edTheme', icone: 'theme', cles: ['theme', 'bande', 'bandeDit', 'repos'] }
+  ];
+  const SOUS_TITRES = { tete: 'edForme', petales: 'edTeinte', voix: 'edSaVoix', annonce: 'edAnnonce', theme: 'edTheme', bande: 'edBande', bandeDit: 'edBandeDit', repos: 'edRepos' };
   function construireReglages() {
-    /* l'accessoire n'a son onglet que pendant sa saison */
-    const cles = Object.keys(CHOIX).filter(libre).filter(k => k !== 'accessoire' || accessoireDuJour()).filter(k => k !== 'sons' && (k !== 'voix' || voixLocale()));
-    /* les compagnons d'abord, si la personne peut régler tout ce qu'ils règlent */
-    const avecCompagnons = CLES_COMPAGNON.every(k => cles.indexOf(k) >= 0); if (avecCompagnons) cles.unshift('compagnon');
-    if (cles.indexOf(ONGLET) < 0) ONGLET = cles[0] || null;
+    const avecCompagnons = CLES_COMPAGNON.every(libre); VOIX_LOCALE = !!voixLocale();
+    /* ce que chaque catégorie offre ici : rien de ce que l'hôte a fixé ; la voix seulement si le poste en a une ;
+       l'accessoire pendant sa saison */
+    const offert = k => k === 'compagnon' ? avecCompagnons : libre(k) && (k !== 'voix' || !!voixLocale()) && (k !== 'accessoire' || !!accessoireDuJour());
+    const cats = CATEGORIES.filter(c => c.id === 'saisons' ? libre('accessoire') : c.cles.some(offert));
+    if (!cats.some(c => c.id === ONGLET)) ONGLET = cats.length ? cats[0].id : null;
     const nom = v => E(v === 'hote' && REPOS_HOTE && typeof REPOS_HOTE.nom === 'string' && REPOS_HOTE.nom ? REPOS_HOTE.nom.slice(0, 40) : T.reglage[v] || v);
-    const onglets = cles.map(k => '<button type="button" role="tab" class="blue-onglet" data-onglet="' + k + '" aria-selected="' + (k === ONGLET) + '" tabindex="' + (k === ONGLET ? 0 : -1) + '" aria-label="' + nom(k) + '" title="' + nom(k) + '">' + (ICONES[k] || nom(k)) + '</button>').join('');
-    const planches = cles.map(k => {
+    const pilules = cats.map(c => '<button type="button" role="tab" class="blue-onglet" data-onglet="' + c.id + '" aria-selected="' + (c.id === ONGLET) + '" tabindex="' + (c.id === ONGLET ? 0 : -1) + '">' + (ICONES[c.icone] || '') + '<span>' + E(T[c.nom]) + '</span></button>').join('');
+    const tuiles = k => {
       /* un compagnon : sa vignette et son nom ; un clic règle sa couleur, ce qui pousse sur sa tête et ce qui scintille */
-      if (k === 'compagnon') return '<div class="blue-planche" role="tabpanel" data-planche="compagnon" aria-label="' + nom(k) + '"' + (k === ONGLET ? '' : ' hidden') + '>' + Object.keys(COMPAGNONS).map(v => '<button type="button" class="blue-tuile blue-compagnon" data-compagnon="' + v + '" aria-label="' + nom(v) + '"><canvas aria-hidden="true"></canvas><span>' + nom(v) + '</span></button>').join('') + '</div>';
-      /* (la forme « pétales » se dit « Ses pétales » : `petales` nomme déjà l'onglet de la couleur) */
+      if (k === 'compagnon') return Object.keys(COMPAGNONS).map(v => '<button type="button" class="blue-tuile blue-compagnon" data-compagnon="' + v + '" aria-label="' + nom(v) + '"><canvas aria-hidden="true"></canvas><span>' + nom(v) + '</span></button>').join('');
+      /* (la forme « pétales » se dit « Ses pétales » : `petales` nomme déjà la couleur de ce qui pousse) */
       const dit = v => nom(k === 'tete' && v === 'petales' ? 'sesPetales' : v);
-      let tuiles = Object.keys(CHOIX[k]).map(v => PASTILLES[k]
-        ? '<button type="button" class="blue-tuile" data-regle="' + k + '" data-val="' + v + '" aria-label="' + dit(v) + '" title="' + dit(v) + '"><canvas aria-hidden="true"></canvas></button>'
-        : '<button type="button" class="blue-tuile blue-mot" data-regle="' + k + '" data-val="' + v + '" aria-label="' + nom(v) + '" title="' + nom(v) + '">' + (ICONES[v] || '') + '<span>' + nom(v) + '</span></button>').join('');
+      let h = Object.keys(CHOIX[k]).map(v => PASTILLES[k]
+        ? '<button type="button" class="blue-tuile" data-regle="' + k + '" data-val="' + v + '" aria-label="' + dit(v) + '"><canvas aria-hidden="true"></canvas><span>' + dit(v) + '</span></button>'
+        : '<button type="button" class="blue-tuile blue-mot" data-regle="' + k + '" data-val="' + v + '" aria-label="' + nom(v) + '">' + (ICONES[v] || '') + '<span>' + nom(v) + '</span></button>').join('');
       /* l'annonce : « Écouter », et le fichier de la personne (lu sur le poste, jamais envoyé) */
-      if (k === 'annonce') tuiles += '<button type="button" class="blue-tuile blue-mot blue-ecoute" data-act="ecouter" aria-label="' + E(T.ecouter) + '" title="' + E(T.ecouter) + '">' + ICONES.ecouter + '<span>' + E(T.ecouter) + '</span></button><input type="file" accept="audio/*" hidden data-son="entree"><span class="blue-regl-m" data-son="mot" aria-live="polite"></span>';
-      return '<div class="blue-planche" role="tabpanel" data-planche="' + k + '" aria-label="' + nom(k) + '"' + (k === ONGLET ? '' : ' hidden') + '>' + tuiles + '</div>';
+      if (k === 'annonce') h += '<button type="button" class="blue-tuile blue-mot blue-ecoute" data-act="ecouter" aria-label="' + E(T.ecouter) + '">' + ICONES.ecouter + '<span>' + E(T.ecouter) + '</span></button><input type="file" accept="audio/*" hidden data-son="entree"><span class="blue-regl-m" data-son="mot" aria-live="polite"></span>';
+      return h;
+    };
+    const planches = cats.map(c => {
+      const ks = c.cles.filter(offert);
+      const corps = !ks.length ? '<p class="blue-ed-vide">' + E(T.edSaison) + '</p>' : ks.map(k => (ks.length > 1 ? '<h3 class="blue-ed-sous">' + E(T[SOUS_TITRES[k]] || T.reglage[k] || k) + '</h3>' : '') + '<div class="blue-ed-grille' + (PASTILLES[k] || k === 'compagnon' ? ' a-images' : '') + '" data-grille="' + k + '">' + tuiles(k) + '</div>').join('');
+      return '<div class="blue-planche" role="tabpanel" data-planche="' + c.id + '" aria-label="' + E(T[c.nom]) + '"' + (c.id === ONGLET ? '' : ' hidden') + '>' + corps + '</div>';
     });
-    R.regl.innerHTML = cles.length ? '<div class="blue-onglets" role="tablist">' + onglets + '</div>' + planches.join('') + '<div class="blue-regl-p"><button type="button" class="blue-x blue-loupe" data-act="chercherRegl" aria-label="' + E(T.chercherRegl) + '" title="' + E(T.chercherRegl) + '" aria-expanded="false">' + I_LOUPE + '</button><button type="button" class="blue-neuf" data-act="parDefaut">' + E(T.parDefaut) + '</button></div>'
-      + '<div class="blue-regl-q" hidden><span aria-hidden="true">' + I_LOUPE + '</span><input type="search" maxlength="40" autocomplete="off" spellcheck="false" placeholder="' + E(T.chercherRegl) + '" aria-label="' + E(T.chercherRegl) + '"><button type="button" class="blue-x" data-act="fermerRecherche" aria-label="' + E(T.fermerRecherche) + '" title="' + E(T.fermerRecherche) + '">' + I_FERMER + '</button><div class="blue-regl-res" role="list"></div></div>' : '';
-    /* ce que la recherche trouve (idée 32) : les onglets, chaque choix sous son onglet, les compagnons, et les sons */
-    TROUVABLES = [];
-    cles.forEach(k => {
-      TROUVABLES.push({ texte: T.reglage[k] ? nom(k) : k, k: k, v: null, sous: '' });
-      R.regl.querySelectorAll('[data-planche="' + k + '"] .blue-tuile[data-regle],[data-planche="' + k + '"] .blue-tuile[data-compagnon]').forEach(b => TROUVABLES.push({ texte: b.getAttribute('aria-label') || '', k: k, v: b.dataset.compagnon || b.dataset.val, sous: nom(k) }));
-    });
-    if (R.son && !R.son.hidden) TROUVABLES.push({ texte: T.reglSons, son: true, sous: '' });
+    R.regl.innerHTML = cats.length ? '<div class="blue-onglets" role="tablist" aria-label="' + E(T.personnaliser) + '">' + pilules + '</div><div class="blue-planches">' + planches.join('') + '</div>' : '';
     SON_ENTREE = R.regl.querySelector('[data-son="entree"]'); SON_MOT = R.regl.querySelector('[data-son="mot"]');
     /* le fichier choisi : un son de 400 Ko au plus, gardé dans le navigateur du poste */
     if (SON_ENTREE) SON_ENTREE.addEventListener('change', () => {
@@ -2333,7 +2472,7 @@
     if (!R.regl.querySelector('[data-onglet="' + k + '"]')) return; ONGLET = k;
     R.regl.querySelectorAll('[data-onglet]').forEach(b => { const oui = b.dataset.onglet === k; b.setAttribute('aria-selected', oui ? 'true' : 'false'); b.tabIndex = oui ? 0 : -1; if (oui && focus) b.focus(); });
     R.regl.querySelectorAll('[data-planche]').forEach(p => { p.hidden = p.dataset.planche !== k; });
-    orbite(); vignettes();
+    majScene(); vignettes();
   }
   /* les vignettes : Blue dessiné petit dans chaque couleur (et, pour les pétales, dans sa couleur du moment), par un
      second moteur hors de la page, une à la fois pour ne pas figer l'île ; gardées tant que la page vit */
@@ -2352,7 +2491,7 @@
     return c;
   }
   function vignettes() {
-    clearTimeout(vigT); if (DETRUIT || !R.regl || island.view !== 'reglages') return;
+    clearTimeout(vigT); if (DETRUIT || !R.regl || !EDITEUR) return;
     if (!prete(IMG)) { vigT = setTimeout(vignettes, 400); return; }
     const quoiDe = b => b.dataset.compagnon ? ['compagnon', b.dataset.compagnon] : [b.dataset.regle, b.dataset.val], cleDe = b => quoiDe(b).join(':') + '|' + CLES_COMPAGNON.map(c => REG[c]).join('|');
     const reste = [...R.regl.querySelectorAll('.blue-planche:not([hidden]) .blue-tuile canvas'), ...R.regl.querySelectorAll('.blue-planche[hidden] .blue-tuile canvas')].filter(c => c.dataset.cle !== cleDe(c.parentNode));
@@ -2378,50 +2517,24 @@
     const b = R.regl.querySelector('[data-regle="annonce"][data-val="fichier"] span'), f = fichierSon();
     if (b) { b.textContent = f ? (f.nom.length > 18 ? f.nom.slice(0, 17) + '…' : f.nom) : T.reglage.fichier; b.parentNode.title = f ? f.nom : ''; }
     const h = R.histo; if (h) { h.children[0].disabled = HISTO.i <= 0; h.children[1].disabled = HISTO.i >= HISTO.pile.length - 1; }
-    orbite(); vignettes();
+    majScene(); vignettes();
   }
-  /* l'orbite : les choix de l'onglet tournent autour de lui, comme des lunes sur son anneau ; le choisi vient devant, en
-     bas, le plus grand ; les autres s'éloignent de part et d'autre, plus petits et plus pâles, et ceux du fond passent
-     derrière lui. Sans choix (un Blue fait à la main, sans compagnon), le premier se tient devant, non coché, et le nom
-     dit « Sur mesure ». L'île prend la lueur de sa couleur (`--blue-ambiance`). */
+  /* la lueur de sa couleur, derrière lui dans l'éditeur (`--blue-ambiance`) */
   const AMBIANCE = { bleu: '35,139,255', jaune: '255,200,31', rouge: '240,69,58', vert: '61,181,74', orange: '255,140,40', violet: '160,110,255', rose: '255,110,170', glace: '150,215,255', nuit: '128,108,214' };
-  /* Personnaliser sous la hauteur de la discussion (le propriétaire, 23/11/2026 : « oui aux deux », après « tu as ajusté la
-     hauteur des pages préférences et autres également ? ») : 420 × 300 depuis le 02/12/2026, la discussion à 300 comme Mochi
-     (« 300 comme Mochi ») ; l'anneau plus plat, les lunes de devant 56 px */
-  /* (02/12/2026, le propriétaire : « la page de personnalisation fait chevaucher l'aperçu et les boutons des options ») :
-     plus rien ne se chevauche. Blue (66 px) se tient en haut, entre « revenir » et « Par défaut » ; ses choix tournent sur
-     la moitié de devant de l'anneau, en U sous lui (le choisi en bas, au milieu, les autres remontant de part et d'autre
-     jusqu'à sa hauteur), chacun à sa place (`ANGLES`, en degrés, et `TAILLES` par rang), sans passer derrière lui ni
-     toucher son voisin. En coordonnées de la planche (l'île moins son en-tête de 42 px). */
-  const ORBITE = { cx: 210, cy: 54, rx: 185, ry: 84 }, ANGLES = [0, 22, 44, 66, 88], TAILLES = [52, 40, 34, 30, 26];
-  function orbite() {
-    if (!R.regl) return;
-    R.regl.parentNode.style.setProperty('--blue-ambiance', AMBIANCE[SURVOL ? SURVOL.nom : REG.couleur] || AMBIANCE.bleu);
-    R.regl.parentNode.classList.toggle('en-survol', !!SURVOL);
-    R.regl.querySelectorAll('.blue-planche').forEach(p => {
-      const t = [...p.querySelectorAll('.blue-tuile')], n = t.length, ic = t.findIndex(b => b.getAttribute('aria-pressed') === 'true'), i0 = Math.max(0, ic);
-      t.forEach((b, j) => {
-        let off = (j - i0) % n; if (off > n / 2) off -= n; if (off <= -n / 2) off += n;
-        /* au-delà de quatre de part et d'autre (aucun onglet n'en a tant), la lune se range au bout, invisible */
-        const r = Math.min(Math.abs(off), 4), loin = Math.abs(off) > 4, a = Math.sign(off) * ANGLES[r] * Math.PI / 180, taille = TAILLES[r], x = ORBITE.cx + ORBITE.rx * Math.sin(a), y = ORBITE.cy + ORBITE.ry * Math.cos(a);
-        b.style.left = Math.round(x - taille / 2) + 'px'; b.style.top = Math.round(y - taille / 2) + 'px'; b.style.width = b.style.height = taille + 'px';
-        b.style.zIndex = String(10 - r); b.style.opacity = loin ? '0' : String(Math.round((1 - .12 * r) * 100) / 100); b.style.visibility = loin ? 'hidden' : ''; b.dataset.orbite = String(off);
-      });
-      if (!p.hidden && R.orbiteNom) { const is = SURVOL ? t.indexOf(SURVOL.b) : -1, ia = is >= 0 ? is : ic, d = t[ia]; R.orbiteNom.textContent = d ? (d.getAttribute('aria-label') || d.textContent.trim()) : T.surMesure;
-        /* son rang parmi les choix de l'onglet (« 3 / 8 »), et les flèches qui font tourner l'anneau (la maquette validée) */
-        if (R.orbiteRang) R.orbiteRang.textContent = n > 1 ? (ia >= 0 ? ia + 1 : '·') + ' / ' + n : ''; if (R.orbiteAvant) R.orbiteAvant.hidden = R.orbiteApres.hidden = n < 2; }
-    });
-  }
+  /* la scène de l'éditeur (le panneau des réglages, plus bas) suit ce qu'il porte et ce qu'on survole */
+  function majScene() { if (PANNEAU && EDITEUR) pnScene(); }
   /* régler : depuis le menu, ou par l'hôte (`blue.regler({ couleur: 'vert' })`) ; une valeur fixée par l'hôte ne bouge pas.
      Le choix reste sur le poste ; Blue, content, se montre aussitôt. Un choix de son fait au menu s'entend (`entendre`). */
   function regler(o, entendre) {
     /* un compagnon vaut ses quatre réglages (ceux donnés avec lui passent devant) */
     if (o && typeof o.compagnon === 'string' && Object.prototype.hasOwnProperty.call(COMPAGNONS, o.compagnon)) o = Object.assign({}, COMPAGNONS[o.compagnon], o);
     let change = false;
+    /* (03/12/2026, une présence choisie) « au travail : sobre », un oui ou un non (sauf fixé par l'hôte) */
+    if (o && typeof o.sobreTravail === 'boolean' && PERSO && typeof FIXE.sobreTravail !== 'boolean' && REG.sobreTravail !== o.sobreTravail) { REG.sobreTravail = o.sobreTravail; change = true; }
     Object.keys(o || {}).forEach(k => { if (libre(k) && choixPermis(k, o[k]) && REG[k] !== o[k]) { REG[k] = o[k]; change = true; } });
     if (change) {
       try { localStorage.setItem(cle('reglages'), JSON.stringify(REG)); } catch (e) { }
-      ile.classList.toggle('detachee', detachee() && island.mode !== 'expanded'); majRepos(); majBandeDit(); poserTheme(); SURVOL = null;
+      ile.classList.toggle('detachee', detachee() && island.mode !== 'expanded'); majRepos(); majBandeDit(); poserTheme(); majPresence(); SURVOL = null;
       if (fixee() && FSM.state === 'hidden') FSM.set('petit'); else if (!fixee() && FSM.state === 'petit' && !island.inside && document.activeElement !== R.compactO) FSM.after(FSM.petitToHidden, 'hidden');
       marquerReglages(); island.updateTargets(); island.reveiller(); majLisere();
       if (island.mode !== 'hidden') island.engine.emote('happy');
@@ -2451,65 +2564,18 @@
     clearTimeout(reglSurvolT);
     let s = null;
     const k = b && (b.dataset.compagnon ? 'compagnon' : b.dataset.regle), v = b && (b.dataset.compagnon || b.dataset.val);
-    if (b && island.view === 'reglages' && (k === 'compagnon' ? COMPAGNONS[v] : CLES_COMPAGNON.indexOf(k) >= 0)) {
+    if (b && EDITEUR && (k === 'compagnon' ? COMPAGNONS[v] : CLES_COMPAGNON.indexOf(k) >= 0)) {
       const a = {}; CLES_COMPAGNON.forEach(c => { a[c] = REG[c]; }); if (k === 'compagnon') Object.assign(a, COMPAGNONS[v]); else a[k] = v;
       if (CLES_COMPAGNON.some(c => a[c] !== REG[c])) s = { couleur: CHOIX.couleur[a.couleur] || 0, petales: CHOIX.petales[a.petales] || 0, tete: a.tete, effet: a.effet, nom: a.couleur, b: b };
     }
     if ((SURVOL ? SURVOL.b : null) === (s ? s.b : null)) return;
-    SURVOL = s; orbite(); island.reveiller();
+    SURVOL = s; majScene(); island.reveiller();
   }
   const tuileDe = e => e.target && e.target.closest ? e.target.closest('.blue-planche:not([hidden]) .blue-tuile') : null;
   R.regl.addEventListener('pointerover', e => { if (e.pointerType === 'touch') return; const b = tuileDe(e); if (b) survoler(b); });
   R.regl.addEventListener('pointerout', e => { const b = tuileDe(e); if (!b || (e.relatedTarget && b.contains(e.relatedTarget))) return; clearTimeout(reglSurvolT); reglSurvolT = setTimeout(() => survoler(null), 120); });
   R.regl.addEventListener('focusin', e => { const b = tuileDe(e); if (b) survoler(b); });
   R.regl.addEventListener('focusout', e => { if (tuileDe(e)) { clearTimeout(reglSurvolT); reglSurvolT = setTimeout(() => { const f = document.activeElement; survoler(f && R.regl.contains(f) && f.matches('.blue-planche:not([hidden]) .blue-tuile') ? f : null); }, 120); } });
-  /* Une recherche dans les réglages (idée 32, comme les réglages de Coucou) : la loupe ouvre un champ ; ce qu'on tape
-     cherche dans les onglets et les choix (sans accents ni majuscules) ; un résultat cliqué ouvre son onglet, et la lune
-     (ou l'onglet, ou l'icône des sons) s'entoure d'un halo 2 s, le focus sur elle. Échap ferme le champ seul. */
-  const rechRegl = () => R.regl.querySelector('.blue-regl-q');
-  function ouvrirRechRegl(oui) {
-    const q = rechRegl(), l = R.regl.querySelector('.blue-loupe'); if (!q) return;
-    RECH_REGL = !!oui; q.hidden = !oui; if (l) l.setAttribute('aria-expanded', oui ? 'true' : 'false');
-    R.regl.parentNode.classList.toggle('en-recherche', !!oui);
-    const i = q.querySelector('input');
-    if (oui) { i.value = ''; resultatsRegl(); i.focus(); } else if (l && q.contains(document.activeElement)) l.focus();
-  }
-  function resultatsRegl() {
-    const q = rechRegl(); if (!q) return; const i = q.querySelector('input'), res = q.querySelector('.blue-regl-res');
-    const m = sansAccents(i.value.trim().toLowerCase()); res.innerHTML = ''; if (!m) return;
-    const trouves = TROUVABLES.map(t => { const a = sansAccents((t.texte || '').toLowerCase()), b = sansAccents((t.sous || '').toLowerCase()), p = a.indexOf(m);
-      return { t: t, r: p === 0 ? 0 : p > 0 ? 1 : b.indexOf(m) >= 0 ? 2 : 9 }; }).filter(x => x.r < 9).sort((x, y) => x.r - y.r).slice(0, 6);
-    if (!trouves.length) { const p = document.createElement('p'); p.className = 'blue-regl-aucun'; p.textContent = T.reglAucun.replace('{mot}', i.value.trim()); res.appendChild(p); return; }
-    trouves.forEach(({ t }, n) => {
-      const b = document.createElement('button'); b.type = 'button'; b.className = 'blue-regl-r'; b.setAttribute('role', 'listitem'); b.dataset.n = String(n);
-      const a = document.createElement('span'); a.textContent = t.texte; b.appendChild(a);
-      if (t.sous) { const s = document.createElement('small'); s.textContent = t.sous; b.appendChild(s); }
-      b._t = t; res.appendChild(b);
-    });
-  }
-  function allerRegl(t) {
-    ouvrirRechRegl(false);
-    let cible = null;
-    if (t.son) cible = R.son;
-    else { choisirOnglet(t.k); cible = t.v == null ? R.regl.querySelector('[data-onglet="' + t.k + '"]') : R.regl.querySelector('[data-planche="' + t.k + '"] [' + (t.k === 'compagnon' ? 'data-compagnon' : 'data-val') + '="' + t.v + '"]'); }
-    if (!cible) return;
-    cible.classList.remove('blue-trouve'); void cible.offsetWidth; cible.classList.add('blue-trouve');
-    setTimeout(() => cible.classList.remove('blue-trouve'), 2000);
-    try { cible.focus({ preventScroll: true }); } catch (e) { }
-  }
-  R.regl.addEventListener('click', e => {
-    const b = e.target.closest('[data-act="chercherRegl"],[data-act="fermerRecherche"],.blue-regl-r'); if (!b) return;
-    e.stopPropagation(); FSM.userInteracted();
-    if (b._t) allerRegl(b._t); else ouvrirRechRegl(b.dataset.act === 'chercherRegl' ? !RECH_REGL : false);
-  });
-  R.regl.addEventListener('input', e => { if (e.target.closest('.blue-regl-q')) resultatsRegl(); });
-  R.regl.addEventListener('keydown', e => {
-    const q = e.target.closest('.blue-regl-q'); if (!q) return;
-    const rs = [...q.querySelectorAll('.blue-regl-r')], i = rs.indexOf(e.target);
-    if (e.key === 'Escape') { e.preventDefault(); e.stopPropagation(); ouvrirRechRegl(false); return; }
-    if (e.key === 'Enter' && e.target.tagName === 'INPUT') { e.preventDefault(); if (rs[0]) allerRegl(rs[0]._t); return; }
-    if (e.key === 'ArrowDown' || e.key === 'ArrowUp') { if (!rs.length) return; e.preventDefault(); const n = e.key === 'ArrowDown' ? (i < 0 ? 0 : Math.min(rs.length - 1, i + 1)) : i - 1; if (n < 0) q.querySelector('input').focus(); else rs[n].focus(); }
-  });
 
   function note(t) { island.prevView = island.view === 'note' ? island.prevView : island.view; R.noteTxt.textContent = t; island.view = 'note'; FSM.forceHome(); island.updateTargets(); island.render(); setTimeout(() => { if (island.view === 'note') { island.view = island.prevView; island.updateTargets(); island.render(); } }, 3200); }
 
@@ -2523,12 +2589,12 @@
   /* replié au clavier, le focus revient au bouton d'ouverture */
   R.fermer.addEventListener('click', e => { island.collapse(); if (e.detail === 0) R.compactO.focus(); });
   R.retour.addEventListener('click', () => { if (island.view === 'historique') { island.expand(avantHisto); return; } if (island.view === 'uploading') return; if (island.view === 'choose') island.file = null; island.expand('overview'); });
-  /* Personnaliser (D3) : le bouton ouvre le menu, et le referme ; au clavier, le focus va au choix en cours */
+  /* (03/12/2026, l'idée 4 des réglages) le bouton des réglages de l'en-tête ouvre les réglages rapides, et les referme ; au
+     clavier, le focus va à la première tuile */
   if (R.reglages) R.reglages.addEventListener('click', e => {
     if (island.view === 'uploading') return; if (island.view === 'choose') island.file = null;
-    island.expand(island.view === 'reglages' ? 'overview' : 'reglages');
-    if (island.view === 'reglages') ouvrirReglages();
-    if (e.detail === 0 && island.view === 'reglages') setTimeout(() => { const b = R.regl.querySelector('[aria-pressed="true"]'); if (b) b.focus(); }, 300);
+    if (island.view === 'reglages') island.expand('overview'); else reglagesRapides();
+    if (e.detail === 0 && island.view === 'reglages') setTimeout(() => { const b = R.rrGrille.querySelector('button:not([disabled])'); if (b) b.focus(); }, 300);
   });
   /* l'historique des discussions : le bouton de l'en-tête l'ouvre, et le referme (on revient là d'où l'on venait) */
   if (R.discussions) R.discussions.addEventListener('click', e => {
@@ -2548,6 +2614,8 @@
       else if (op === 'supprimer') { HIST_MENU = null; HIST_SUP = id; }
       renderHisto();
       if (op === 'supprimer' && R.histNon) R.histNon.focus();
+      /* (03/12/2026) son menu ouvert se voit entier : la liste défile jusqu'à lui, une fois l'île à sa hauteur */
+      else if (op === 'menu' && HIST_MENU) setTimeout(() => { const m = R.histListe.querySelector('.blue-hist-menu'); if (!m) return; const a = R.histListe.getBoundingClientRect(), r = m.getBoundingClientRect(); if (r.bottom > a.bottom) R.histListe.scrollTop += r.bottom - a.bottom + 4; }, 320);
       else if (op === 'epingler' || op === 'annulerNom') { const m = R.histListe.querySelector('[data-hist="' + id + '"] [data-hist-op="menu"]'); if (m) m.focus(); }
     });
     R.histListe.addEventListener('submit', e => {
@@ -2561,194 +2629,13 @@
   }
   /* la miniature n'a pas de « × » : elle redevient l'onglet seule, 1,5 s après le départ du curseur */
   ile.addEventListener('mousedown', e => {
-    if (e.target.closest('.blue-pose, .blue-pastille')) return;
+    if (e.target.closest('.blue-pastille, .blue-direct-act')) return;
     FSM.userInteracted();
     if (e.target.closest('.blue-x')) return;
     if (island.mode === 'compact' && directVisibles().length) { appuiDirect(e, directVisibles()[0]); return; }
-    if (island.mode === 'hidden' || island.mode === 'compact') { if (island.mode === 'hidden') FSM.set('petit'); FSM.click(); if (island.view === 'prompt') setTimeout(() => { if (island.view === 'prompt' && island.mode === 'expanded') R.input.focus(); }, 300); return; }
+    if (island.mode === 'hidden' || island.mode === 'compact') { ouvrirDuHaut(); if (island.view === 'prompt') setTimeout(() => { if (island.view === 'prompt' && island.mode === 'expanded') R.input.focus(); }, 300); return; }
     if (island.mode === 'expanded' && island.isBotHit(e.clientX, e.clientY) && island.view !== 'greeting' && island.view !== 'uploading') island.slap();
   });
-  /* ---- la bulle flottante (29/11/2026) ----
-     Avec `flottant` (true, ou { changer(mode) } : l'hôte qui doit d'abord agrandir sa fenêtre, le bureau), Blue se pose où
-     l'on veut : tiré vers le bas depuis l'île du haut (plus de 14 px avant de relâcher ; un clic, lui, l'ouvre comme avant,
-     au relâcher), ou par le bouton de l'en-tête. Posé, il garde sa place dans ce navigateur (`<cle>.flottant`) ; on le glisse
-     (au-delà de 5 px), un clic ouvre la discussion à côté de lui ou la referme, les flèches le déplacent (16 px, 64 avec
-     Maj) ; glissé tout en haut au milieu (la cible le dit), il revient dans l'île. Rien ne part : sa place reste ici. */
-  const FLOTTANT = C.flottant ? (typeof C.flottant === 'object' ? C.flottant : {}) : null;
-  const cible = document.createElement('div'); cible.className = 'blue-cible'; cible.setAttribute('aria-hidden', 'true'); cible.textContent = T.bulleCible;
-  if (FLOTTANT) document.body.appendChild(cible);
-  const borner = (x, y) => ({ x: Math.round(Math.min(Math.max(x, BULLE_R + 8), Math.max(BULLE_R + 8, innerWidth - BULLE_R - 8))), y: Math.round(Math.min(Math.max(y, BULLE_R + 8), Math.max(BULLE_R + 8, innerHeight - BULLE_R - 8))) });
-  /* le côté du panneau : à droite de la petite île s'il y tient (sinon à gauche) ; vers le bas depuis son haut s'il y tient
-     (sinon il monte depuis son bas) */
-  function coteFlot(s) {
-    /* la discussion grandit avec son fil (l'idée 11, 30/11/2026) : le côté se choisit pour sa plus grande hauteur, qu'elle
-       ait toujours la place de grandir sans sortir de l'écran */
-    const m = 8, a = BULLE_R + BULLE_ECART, h = s.w === L.EXPANDED_W ? Math.max(s.h, L.EXPANDED_H + CARTE_H) : s.h;
-    return { d: FLOT.x + a + s.w + m <= innerWidth || FLOT.x - a - s.w < m, b: FLOT.y - BULLE_R + h + m <= innerHeight || FLOT.y + BULLE_R - h < m };
-  }
-  /* à chaque image : le panneau à côté de la petite île ronde, du côté choisi, à BULLE_ECART d'elle (replié, il n'a pas de
-     taille) ; la petite île à sa place, Blue au milieu ; ce qu'on attrape est la petite île */
-  function placerFlot(i) {
-    const st = ile.style, w = i.w.value, h = Math.max(0, i.h.value), a = BULLE_R + BULLE_ECART;
-    if (FLOT_COTE.d) { st.left = (FLOT.x + a) + 'px'; st.right = 'auto'; } else { st.left = 'auto'; st.right = (innerWidth - FLOT.x + a) + 'px'; }
-    if (FLOT_COTE.b) { st.top = (FLOT.y - BULLE_R) + 'px'; st.bottom = 'auto'; } else { st.top = 'auto'; st.bottom = (innerHeight - FLOT.y - BULLE_R) + 'px'; }
-    const bx = FLOT_COTE.d ? -a : w + a, by = FLOT_COTE.b ? BULLE_R : h - BULLE_R;
-    if (i.enBulle) {
-      /* un grand écart (il revient de Personnaliser) se fait en vol ; sinon il suit sa petite île exactement */
-      if (Math.abs(i.bx.value - bx) > 30 || Math.abs(i.by.value - by) > 30) { if (i.bx.target !== bx || i.by.target !== by) { i.bx.springTo(bx, .42, .86); i.by.springTo(by, .42, .86); } }
-      else { i.bx.value = i.bx.target = bx; i.by.value = i.by.target = by; i.bx.vel = i.by.vel = 0; }
-    }
-    /* la petite île ronde : cachée s'il se fait discret (replié), ou pendant que Personnaliser le prend */
-    const cache = (DISCRET && i.mode !== 'expanded') || !i.enBulle, c = BULLE_R * 2;
-    if (R.rond) { R.rond.classList.toggle('loin', cache); const q = R.rond.style; q.left = (bx - BULLE_R) + 'px'; q.top = (by - BULLE_R) + 'px'; }
-    if (R.pose) {
-      if (R.pose.hidden !== cache) R.pose.hidden = cache;
-      const p = R.pose.style; p.width = p.height = c + 'px'; p.left = (bx - c / 2) + 'px'; p.top = (by - c / 2) + 'px';
-    }
-  }
-  const attendreTaille = (l, h) => new Promise(ok => { if (!l || !h) return ok(); const t0 = performance.now(); const voir = () => (innerWidth === l && innerHeight === h) || performance.now() - t0 > 600 ? ok() : requestAnimationFrame(voir); voir(); });
-  const garderFlot = () => { try { if (FLOT) localStorage.setItem(cle('flottant'), JSON.stringify(FLOT)); else localStorage.removeItem(cle('flottant')); } catch (e) { } };
-  /* le poser (pos : son centre dans la page ; relatif : la page était encore l'île du haut, l'hôte dit de combien elle a
-     bougé en s'agrandissant), ou le remettre en haut (false) */
-  let FLOT_ATTENTE = false;
-  /* où Blue est dessiné, dans la page : d'où il part quand il change de place (02/12/2026, le propriétaire : « les animations
-     remettre Blue en haut et inverse ne sont pas fluides ») */
-  const ouEstBlue = () => { const r = ile.getBoundingClientRect(); return { x: r.left + island.bx.value, y: r.top + island.by.value }; };
-  const partirDe = p => { if (calme() || !p) return; const r = ile.getBoundingClientRect(); island.bx.value = p.x - r.left; island.by.value = p.y - r.top; island.bx.vel = island.by.vel = 0; island.volJusqua = performance.now() + 700; Tracked.bouge(); };
-  async function flotter(pos, relatif) {
-    if (!FLOTTANT || DETRUIT || FLOT_ATTENTE) return !!FLOT;
-    if (pos) {
-      let d = { dx: 0, dy: 0 };
-      if (FLOTTANT.changer) {
-        FLOT_ATTENTE = true; try { d = Object.assign(d, (await FLOTTANT.changer('bulle')) || {}); } catch (e) { FLOT_ATTENTE = false; return !!FLOT; }
-        /* la page prend sa nouvelle taille un peu après la fenêtre : on l'attend (600 ms au plus) avant de borner la bulle */
-        await attendreTaille(d.largeur, d.hauteur); FLOT_ATTENTE = false;
-      }
-      const x = typeof pos.x === 'number' ? pos.x + (relatif ? d.dx : 0) : innerWidth - BULLE_R - 40, y = typeof pos.y === 'number' ? pos.y + (relatif ? d.dy : 0) : innerHeight - BULLE_R - 56;
-      const ouvert = island.mode === 'expanded', de = ouEstBlue();
-      FLOT = borner(x, y); ile.classList.add('flottant'); ile.style.transform = 'none'; garderFlot();
-      if (R.pose) R.pose.hidden = false;
-      if (ouvert && island.view === 'overview') island.view = 'prompt';
-      island.updateTargets(); island.render(); placerFlot(island);
-      /* il vole de là où il était jusqu'à sa petite île (un ressort, comme sous macOS) ; tiré vers le bas, il est déjà sous le curseur */
-      if (!relatif) { partirDe(de); placerFlot(island); }
-      emettre('bulle', { mode: 'bulle' });
-      return true;
-    }
-    if (!FLOT) return false;
-    const de = ouEstBlue();
-    FLOT = null; garderFlot(); ile.classList.remove('flottant'); ['left', 'right', 'top', 'bottom', 'transform'].forEach(k => { ile.style[k] = ''; });
-    if (R.pose) R.pose.hidden = true;
-    if (R.rond) R.rond.classList.add('loin');
-    if (FLOTTANT.changer) { FLOT_ATTENTE = true; try { await FLOTTANT.changer('haut'); } catch (e) { } FLOT_ATTENTE = false; }
-    island.updateTargets(); island.render();
-    /* il remonte en volant jusqu'à sa place en haut, puis s'y efface s'il est caché */
-    partirDe(de); island.bx.springTo(island.bx.target, .42, .86); island.by.springTo(island.by.target, .42, .86);
-    emettre('bulle', { mode: 'haut' });
-    return false;
-  }
-  /* près de la place de l'île en haut (au milieu de la zone de travail : la bande d'éveil y est, `--blue-decalage` compris) */
-  const pres = (x, y) => { const w = wake.getBoundingClientRect(); return y < 70 && Math.abs(x - (w.left + w.width / 2)) < 220; };
-  /* glisser la bulle : au-delà de 5 px ; un clic (sans glisser) ouvre la discussion à côté de lui, ou la referme */
-  let GL = null;
-  /* l'aimant (01/12/2026, d'après la tuile de coin de Coucou) : tiré à moins de AIMANT px d'un bord, un contour en
-     pointillés dit où il se rangera (contre ce bord, à AIMANT_BORD ; dans le coin près de deux bords) ; lâché, il y glisse.
-     Ailleurs il reste où on le lâche, et la cible du haut (le remettre dans l'île) passe devant */
-  const AIMANT = 96, AIMANT_BORD = BULLE_R + 16;
-  /* (02/12/2026, le propriétaire : « retire le conteneur circulaire qui vient quand on déplace Blue ») le contour en pointillés
-     n'est plus montré : lâché près d'un bord, il glisse toujours à sa place, et c'est lui qui le montre */
-  const aimant = document.createElement('div');
-  const aimante = (x, y) => {
-    const b = borner(x, y), ax = b.x < AIMANT ? AIMANT_BORD : b.x > innerWidth - AIMANT ? innerWidth - AIMANT_BORD : null, ay = b.y < AIMANT ? AIMANT_BORD : b.y > innerHeight - AIMANT ? innerHeight - AIMANT_BORD : null;
-    return ax == null && ay == null ? null : borner(ax == null ? b.x : ax, ay == null ? b.y : ay);
-  };
-  const montrerAimant = () => {};
-  /* il glisse jusqu'à sa place sur un ressort (comme sous macOS : réponse 0,38 s, amortissement 0,8 ; d'un coup sous
-     mouvement réduit), en gardant l'élan qu'on lui a donné, puis elle est gardée */
-  let rangeT = 0;
-  function ranger(a, v) {
-    cancelAnimationFrame(rangeT); if (!FLOT) return;
-    const poser = (x, y) => { FLOT = { x: Math.round(x), y: Math.round(y) }; if (island.mode === 'expanded') FLOT_COTE = coteFlot(islandSize('expanded', island.view)); placerFlot(island); Tracked.bouge(); };
-    if (calme()) { poser(a.x, a.y); garderFlot(); return; }
-    const fx = new Tracked(FLOT.x), fy = new Tracked(FLOT.y); fx.vel = v ? v.x : 0; fy.vel = v ? v.y : 0; fx.springTo(a.x, .38, .8); fy.springTo(a.y, .38, .8);
-    let t = performance.now();
-    const pas = now => { if (!FLOT || GL || DETRUIT) return; const dt = Math.min(.05, (now - t) / 1000); t = now; fx.step(dt); fy.step(dt); poser(fx.value, fy.value); if (!fx.settled() || !fy.settled()) rangeT = requestAnimationFrame(pas); else garderFlot(); };
-    /* sa place d'arrivée est gardée dès le lâcher (une page quittée pendant le trajet le retrouve rangé) */
-    try { localStorage.setItem(cle('flottant'), JSON.stringify(a)); } catch (e) { } rangeT = requestAnimationFrame(pas);
-  }
-  /* sa vitesse pendant qu'on le porte (lissée), pour le pencher, l'étirer et lui faire regarder où il va */
-  const vitesseGlisse = (g, x, y) => { const t = performance.now(), dt = Math.max(1, t - (g.t || t - 16)) / 1000; const vx = (x - (g.px == null ? x : g.px)) / dt, vy = (y - (g.py == null ? y : g.py)) / dt; g.vx = (g.vx || 0) * .6 + vx * .4; g.vy = (g.vy || 0) * .6 + vy * .4; g.px = x; g.py = y; g.t = t; island.engine.vGlisse = { x: g.vx, y: g.vy }; };
-  function debutGlisse(e, dejaParti) {
-    GL = { id: e.pointerId, x0: e.clientX, y0: e.clientY, dx: e.clientX - FLOT.x, dy: e.clientY - FLOT.y, parti: !!dejaParti };
-    try { R.pose.setPointerCapture(e.pointerId); } catch (x) { }
-    if (dejaParti) { island.glisse = true; ile.classList.add('glisse'); cible.classList.add('on'); prisEnMain(); }
-    /* tenu sans bouger, avec une chose qui dure : son aperçu (comme sur la bande du haut) */
-    else { const g = GL; g.long = setTimeout(() => { const v = directVisibles(); if (GL === g && !g.parti && v.length && island.mode !== 'expanded') { g.apercu = true; montrerApercu(v[0]); } }, 450); }
-  }
-  if (R.pose) {
-    R.pose.addEventListener('pointerdown', e => { if (!FLOT || e.button !== 0) return; e.preventDefault(); FSM.userInteracted(); debutGlisse(e, false); });
-    R.pose.addEventListener('pointermove', e => {
-      if (!GL || e.pointerId !== GL.id || !FLOT) return;
-      if (!GL.parti) { if (Math.hypot(e.clientX - GL.x0, e.clientY - GL.y0) < 5) return; clearTimeout(GL.long); GL.parti = true; island.glisse = true; ile.classList.add('glisse'); cible.classList.add('on'); prisEnMain(); }
-      cancelAnimationFrame(rangeT); FLOT = borner(e.clientX - GL.dx, e.clientY - GL.dy); vitesseGlisse(GL, FLOT.x, FLOT.y); const haut = pres(e.clientX, e.clientY); cible.classList.toggle('pres', haut); montrerAimant(haut ? null : aimante(FLOT.x, FLOT.y));
-      if (island.mode === 'expanded') FLOT_COTE = coteFlot(islandSize('expanded', island.view));
-      placerFlot(island); Tracked.bouge();
-    });
-    const finGlisse = e => {
-      if (!GL || (e && e.pointerId !== GL.id)) return;
-      const g = GL; GL = null; clearTimeout(g.long); island.glisse = false; ile.classList.remove('glisse'); cible.classList.remove('on', 'pres'); montrerAimant(null);
-      island.engine.vGlisse = { x: 0, y: 0 };
-      if (!g.parti) { if (e && e.type === 'pointerup' && !g.apercu) basculerBulle(); return; }
-      if (!calme()) island.engine.tween('oy', [[0, 160, 'out']]);
-      if (e && e.type === 'pointerup' && pres(e.clientX, e.clientY)) { flotter(false); return; }
-      /* posé : un petit tassement, comme un objet qu'on repose */
-      if (!calme()) { const en = island.engine; en.tween('sy', [[.9, 70, 'out'], [1.04, 140, 'out'], [1, 160, 'inOut']]); en.tween('sx', [[1.08, 70, 'out'], [.98, 140, 'out'], [1, 160, 'inOut']]); }
-      /* lâché près d'un bord : il s'y range, avec l'élan qu'on lui a donné */
-      const a = FLOT && aimante(FLOT.x, FLOT.y); if (a && (a.x !== FLOT.x || a.y !== FLOT.y)) { ranger(a, { x: clamp(g.vx || 0, -2500, 2500), y: clamp(g.vy || 0, -2500, 2500) }); return; }
-      garderFlot();
-    };
-    R.pose.addEventListener('pointerup', finGlisse); R.pose.addEventListener('pointercancel', finGlisse); R.pose.addEventListener('lostpointercapture', finGlisse);
-    /* au clavier : Entrée ou Espace (un « click » sans pointeur) ouvre ou referme ; les flèches le déplacent */
-    R.pose.addEventListener('click', e => { if (e.detail === 0) basculerBulle(); });
-    R.pose.addEventListener('keydown', e => {
-      const p = e.shiftKey ? 64 : 16, d = { ArrowLeft: [-p, 0], ArrowRight: [p, 0], ArrowUp: [0, -p], ArrowDown: [0, p] }[e.key];
-      if (!d || !FLOT) return; e.preventDefault(); FSM.userInteracted();
-      FLOT = borner(FLOT.x + d[0], FLOT.y + d[1]); if (island.mode === 'expanded') FLOT_COTE = coteFlot(islandSize('expanded', island.view)); placerFlot(island); Tracked.bouge(); garderFlot();
-    });
-  }
-  /* pris en main : il se soulève un peu, surpris et content */
-  function prisEnMain() { if (calme()) return; const e = island.engine; e.tween('oy', [[-.08, 120, 'out'], [-.04, 220, 'inOut']]); e.happyUntil = e.now() + .6; }
-  function basculerBulle() {
-    if (island.mode === 'expanded') { island.collapse(); return; }
-    island.expand('prompt'); setTimeout(() => { if (island.mode === 'expanded' && island.view === 'prompt' && !R.input.disabled) R.input.focus(); }, 300);
-  }
-  /* tiré vers le bas depuis l'île du haut (repliée, ou la lèvre) : il se pose sous le curseur et la glissée continue ; un
-     simple clic l'ouvre, au relâcher */
-  if (FLOTTANT) {
-    ile.addEventListener('pointerdown', e => {
-      if (FLOT || e.button !== 0 || !(island.mode === 'hidden' || island.mode === 'compact') || e.target.closest('.blue-x, .blue-pose, .blue-pastille')) return;
-      e.preventDefault(); FSM.userInteracted();
-      const id = e.pointerId, x0 = e.clientX, y0 = e.clientY; let fini = false;
-      try { ile.setPointerCapture(id); } catch (x) { }
-      const fin = () => { fini = true; clearTimeout(long); ile.removeEventListener('pointermove', bouge); ile.removeEventListener('pointerup', leve); ile.removeEventListener('pointercancel', fin); };
-      const long = setTimeout(() => { const v = directVisibles(); if (!fini && island.mode === 'compact' && v.length) { fin(); montrerApercu(v[0]); } }, 450);
-      const bouge = async ev => {
-        if (fini || ev.pointerId !== id || ev.clientY - y0 < 14) return;
-        fin(); const ok = await flotter({ x: ev.clientX, y: ev.clientY }, true);
-        if (ok && R.pose) { const c = { pointerId: id, clientX: FLOT.x, clientY: FLOT.y }; debutGlisse(c, true); }
-      };
-      const leve = ev => {
-        if (fini || ev.pointerId !== id) return; fin();
-        if (Math.hypot(ev.clientX - x0, ev.clientY - y0) > 14) return;
-        if (island.mode === 'compact' && directVisibles().length) { ouvrirDirect(directVisibles()[0]); return; }
-        if (island.mode === 'hidden') FSM.set('petit'); FSM.click(); if (island.view === 'prompt') setTimeout(() => { if (island.view === 'prompt' && island.mode === 'expanded') R.input.focus(); }, 300);
-      };
-      ile.addEventListener('pointermove', bouge); ile.addEventListener('pointerup', leve); ile.addEventListener('pointercancel', fin);
-    });
-    if (R.ancre) R.ancre.addEventListener('click', () => { FSM.userInteracted(); if (FLOT) flotter(false); else flotter({}); });
-    /* la page change de taille : la bulle reste dedans */
-    ecoute(window, 'resize', () => { if (!FLOT) return; FLOT = borner(FLOT.x, FLOT.y); island.updateTargets(); Tracked.bouge(); });
-  }
   NETTOYER.push(() => clearTimeout(island.reveilT));
   /* au clavier : atteint par la tabulation, le bouton d'ouverture fait sortir
      la miniature tant qu'il a le focus ; Entrée ouvre l'île sur son premier geste */
@@ -2766,7 +2653,7 @@
     /* ce qui dure : Entrée l'ouvre à son endroit, la flèche du bas donne son aperçu */
     if (island.mode === 'compact' && directVisibles().length && /^(Enter| |ArrowDown)$/.test(e.key)) { e.preventDefault(); if (e.key === 'ArrowDown') { montrerApercu(directVisibles()[0]); setTimeout(() => { if (island.view === 'apercu') R.apOuvrir.focus(); }, 80); } else ouvrirDirect(directVisibles()[0]); return; }
     if ((e.key !== 'Enter' && e.key !== ' ') || island.mode !== 'compact') return;
-    e.preventDefault(); FSM.click();
+    e.preventDefault(); ouvrirDuHaut();
     setTimeout(() => { const x = island.view === 'prompt' && !R.input.disabled ? R.input : R.content.querySelector('.blue-v.on :is(button, input, textarea):not([disabled])'); if (x) x.focus(); }, 300);
   });
   /* Échap replie l'île ouverte et cache la repliée ; une fenêtre de l'hôte
@@ -2779,7 +2666,7 @@
     /* dans une carte, Échap l'annule (son propre écouteur, plus bas) sans replier l'île ; avant, ce document le repliait
        aussi, quand l'île n'était pas épinglée (trouvé le 23/11/2026) */
     if (island.mode === 'expanded' && e.target && e.target.closest && e.target.closest('#blueIle .blue-carte')) return;
-    if (enBref()) { e.preventDefault(); e.stopPropagation(); const dedans = ile.contains(document.activeElement); FSM.set('petit'); if (dedans && !FLOT) R.compactO.focus(); return; }
+    if (enBref()) { e.preventDefault(); e.stopPropagation(); const dedans = ile.contains(document.activeElement); FSM.set('petit'); if (dedans) R.compactO.focus(); return; }
     if (island.mode === 'expanded' && island.view === 'historique' && (HIST_NOM || HIST_SUP)) { e.preventDefault(); e.stopPropagation(); const id = HIST_NOM || HIST_SUP; HIST_NOM = HIST_SUP = null; renderHisto(); const b = R.histListe.querySelector('[data-hist="' + id + '"] [data-hist-op="menu"]'); if (b) b.focus(); return; }
     if (island.mode === 'expanded' && R.send.classList.contains('arret')) { e.preventDefault(); FSM.userInteracted(); arreter(); return; }
     if (island.mode === 'expanded' && island.view === 'nouveau') { e.preventDefault(); e.stopPropagation(); fermerNouv(ile.contains(document.activeElement)); return; }
@@ -2828,9 +2715,6 @@
     if (d.indexOf('?') >= 0) e.emote('sourcil');
   });
   R.content.addEventListener('click', e => {
-    /* les flèches de l'orbite : le choix d'avant ou d'après dans l'onglet ouvert (l'anneau tourne d'un cran) */
-    const fl = e.target.closest('[data-tourne]');
-    if (fl) { FSM.userInteracted(); const pl = R.regl.querySelector('.blue-planche:not([hidden])'), ts = pl ? [...pl.querySelectorAll('.blue-tuile[data-regle],.blue-tuile[data-compagnon]')] : [], ic = ts.findIndex(x => x.getAttribute('aria-pressed') === 'true'); if (ts.length > 1) ts[((ic < 0 ? (+fl.dataset.tourne > 0 ? -1 : 0) : ic) + (+fl.dataset.tourne) + ts.length) % ts.length].click(); return; }
     const b = e.target.closest('[data-go],[data-act],[data-href],[data-regle],[data-compagnon]'); if (!b) return; FSM.userInteracted();
     /* un geste sous une réponse a son propre écouteur, sur le fil (plus bas) : pris ici aussi, son lien s'ouvrait deux
        fois (`aller` appelé deux fois : sur le bureau, deux fenêtres pour une réunion à rejoindre) */
@@ -2943,7 +2827,7 @@
     }
   }
   /* « Compris », la croix en haut à droite ou Échap (même épinglée) la referment : retour à la vue qu'elle couvrait, ou repliée */
-  function fermerNouv(clavier) { FSM.userInteracted(); const a = avantNouv; avantNouv = null; if (a) island.expand(a); else { island.collapse(); if (clavier && !FLOT) R.compactO.focus(); } }
+  function fermerNouv(clavier) { FSM.userInteracted(); const a = avantNouv; avantNouv = null; if (a) island.expand(a); else { island.collapse(); if (clavier) R.compactO.focus(); } }
   R.nouvOk.addEventListener('click', e => fermerNouv(e.detail === 0));
   R.nouvX.addEventListener('click', e => fermerNouv(e.detail === 0));
   function signaler(o) {
@@ -3021,15 +2905,15 @@
   /* Sous une fenêtre (l'idée 31, le mode « Smart » de Nectar) : la barre d'une application est sous la zone du haut. Ce qui
      sortait de lui-même ne sort plus par-dessus (la bande de ce qui dure, la petite île au repos) et la bande déjà sortie
      pour cela se retire ; le curseur doit se tenir au bord plus longtemps (REVEIL_COUVERT_MS) ; ce que la personne demande
-     (le raccourci, l'icône, le clavier, `sortir`) et les alertes passent. Posé ailleurs ou sous une encoche, rien ne change. */
+     (le raccourci, l'icône, le clavier, `sortir`) et les alertes passent. Sous une encoche, rien ne change. */
   function couvert(oui) {
     if (oui === undefined) return COUVERT;
     oui = !!oui; if (DETRUIT || oui === COUVERT) return COUVERT;
     COUVERT = oui;
     majRepos(); island.updateTargets(); island.reveiller();
-    if (oui && FSM.state === 'petit' && !island.inside && !FLOT && document.activeElement !== R.compactO && !GL) FSM.set('hidden');
+    if (oui && FSM.state === 'petit' && !island.inside && document.activeElement !== R.compactO) FSM.set('hidden');
     /* découvert : la bande sortie pour ce qui dure ne se retire plus (son repli avait pu être programmé pendant qu'il était couvert) */
-    if (!oui && FSM.state === 'petit' && directVisibles().length && !FLOT) FSM.cancel();
+    if (!oui && FSM.state === 'petit' && directVisibles().length) FSM.cancel();
     majDirect(!oui);
     emettre('couvert', { oui: oui });
     return COUVERT;
@@ -3047,6 +2931,7 @@
     R.finTitle.textContent = msg || ''; island.view = 'finished'; FSM.forceHome(); island.engine.emote('finished'); sonner(); FSM.after(FSM.homeDelay, 'petit');
     clearTimeout(finiT); island.finiBref = repliee;
     if (repliee) finiT = setTimeout(function voir() { if (!(island.finiBref && island.view === 'finished' && island.mode === 'expanded')) return; if (island.inside) { finiT = setTimeout(voir, 2000); return; } FSM.set('petit'); if (!island.inside) FSM.after(FSM.petitToHidden, 'hidden'); }, 8000);
+    marquerFini();
   }
   let finiT = 0; NETTOYER.push(() => clearTimeout(finiT));
   /* ---- ce qui dure, dans la bande ; l'aperçu ; l'alerte ; le liseré (29/11/2026) ----
@@ -3057,11 +2942,18 @@
      plan) en est une ; l'hôte pose les siennes (`enDirect` : sur le bureau, une concentration, le mode réunion, un rappel
      qui approche). La bande dit un résumé neutre (« Rappel · 4:59 », jamais le texte du rappel) : elle se voit de loin,
      d'un collègue, d'un écran partagé ; le détail ne vient qu'à l'aperçu, que la personne demande. Rien ne part. */
-  let DIRECT_N = 0, directT = 0, survolT = 0, goutteT = 0, alerteT = 0, alerteFin = 0, alerteReste = 0, APERCU_D = null, nDirect = 0;
+  let DIRECT_N = 0, directT = 0, survolT = 0, goutteT = 0, alerteT = 0, alerteFin = 0, alerteReste = 0, APERCU_D = null, nDirect = 0, gardeAlerteT = 0;
   const ALERTE_MS = 8000;
   const ICONE_CLOCHE = '<svg viewBox="0 0 20 20" width="15" height="15" aria-hidden="true"><path d="M10 3a5 5 0 0 0-5 5v3l-1.5 2.5h13L15 11V8a5 5 0 0 0-5-5Zm-2 12a2 2 0 0 0 4 0" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linejoin="round"/></svg>';
   const rondDirect = (p, cl) => '<svg viewBox="0 0 20 20" width="17" height="17" class="blue-rond-d' + (p == null ? ' tourne' : '') + (cl ? ' ' + cl : '') + '" aria-hidden="true"><circle cx="10" cy="10" r="7" pathLength="100" class="f"/><circle cx="10" cy="10" r="7" pathLength="100" class="v" stroke-dashoffset="' + (p == null ? 72 : Math.round(100 - 100 * Math.min(1, Math.max(0, p)))) + '"/></svg>';
-  const pointsDirect = (n, m) => '<span class="blue-direct-etapes" aria-hidden="true">' + Array.from({ length: Math.max(1, Math.min(8, m)) }, (_, i) => '<i' + (i < n ? ' class="f"' : '') + '></i>').join('') + '</span>';
+  /* (03/12/2026, le propriétaire : « je déteste les points jaune vert ») ce qui dure se dit par une icône grise au trait et
+     un mot : une carte qui attend (une carte cochée), ce qui peut encore s'annuler (la flèche qui revient), une réunion ou
+     un rendez-vous de l'hôte (`icone: 'point'` : l'horloge quand il a une fin, sinon un trait d'activité) ; les étapes d'un
+     plan, un anneau gris qui se remplit. Plus de point de menthe ni d'or, plus de rangée de points. */
+  const IC_DIRECT = d => '<svg viewBox="0 0 24 24" width="15" height="15" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">' + d + '</svg>';
+  const ICONE_CARTE = IC_DIRECT('<rect x="3.5" y="5" width="17" height="14" rx="2.5"/><path d="m8.5 12 2.5 2.5 4.5-5"/>'), ICONE_ANNULER = IC_DIRECT('<path d="M9 14 4 9l5-5"/><path d="M4 9h10.5a5.5 5.5 0 0 1 0 11H11"/>');
+  const ICONE_HORLOGE = IC_DIRECT('<circle cx="12" cy="12" r="8.5"/><path d="M12 7.5V12l3 1.8"/>'), ICONE_ACTIVITE = IC_DIRECT('<path d="M3 12h4l2.5-6 5 12 2.5-6h4"/>');
+  const pointsDirect = (n, m) => rondDirect(m > 0 ? Math.max(0, Math.min(1, n / m)) : 0);
   const deuxChiffres = n => String(n).padStart(2, '0');
   function compteDirect(a) {
     if (!a.fin) return '';
@@ -3071,12 +2963,13 @@
   const progressionDirect = a => a.interne === 'carte' ? null : a.interne === 'annuler' ? Math.max(0, Math.min(1, (a.fin - Date.now()) / Math.max(1, a.fin - a.debut))) : a.coeur ? (PLAN_DIRECT ? (PLAN_DIRECT[0] - 1) / PLAN_DIRECT[1] : null) : typeof a.progression === 'number' ? a.progression : a.debut && a.fin && a.fin > a.debut ? Math.min(1, Math.max(0, (Date.now() - a.debut) / (a.fin - a.debut))) : null;
   /* ce que la bande montre d'une chose : son icône et son texte court */
   function vueDirect(a) {
-    /* l'idée 14 (30/11/2026) : une carte qui attend « Confirmer », et ce qui peut encore s'annuler (l'anneau d'or se vide) */
-    if (a.interne === 'carte') return { ic: '<i class="blue-direct-point or"></i>', t: T.directCarte };
-    if (a.interne === 'annuler') { const r = Math.max(0, a.fin - Date.now()); return { ic: rondDirect(r / Math.max(1, a.fin - a.debut), 'or'), t: T.directAnnuler.replace('{s}', Math.ceil(r / 1000)) }; }
+    /* l'idée 14 (30/11/2026) : une carte qui attend « Confirmer », et ce qui peut encore s'annuler ; en gris depuis le
+       03/12/2026 (un point d'or, et un anneau d'or qui se vidait, avant) */
+    if (a.interne === 'carte') return { ic: ICONE_CARTE, t: T.directCarte };
+    if (a.interne === 'annuler') { const r = Math.max(0, a.fin - Date.now()); return { ic: ICONE_ANNULER, t: T.directAnnuler.replace('{s}', Math.ceil(r / 1000)) }; }
     if (a.coeur) return PLAN_DIRECT ? { ic: pointsDirect(PLAN_DIRECT[0] - 1, PLAN_DIRECT[1]), t: T.directEtape.replace('{n}', PLAN_DIRECT[0]).replace('{m}', PLAN_DIRECT[1]) } : AVANCE_DIRECT ? { ic: rondDirect(AVANCE_DIRECT[1] ? AVANCE_DIRECT[0] / AVANCE_DIRECT[1] : null), t: T.directAvance.replace('{t}', AVANCE_DIRECT[2] || T.directEcrit).replace('{n}', AVANCE_DIRECT[0]).replace('{m}', AVANCE_DIRECT[1]) } : { ic: rondDirect(null), t: island.engine.demandeIA ? T.directIA : PATIENTE ? T.directEcrit : T.directTravail };
     if (a.etapes) return { ic: pointsDirect(a.etapes[0], a.etapes[1]), t: T.directEtape.replace('{n}', a.etapes[0]).replace('{m}', a.etapes[1]) };
-    const ic = a.icone === 'cloche' ? ICONE_CLOCHE : a.icone === 'point' ? '<i class="blue-direct-point"></i>' : rondDirect(progressionDirect(a));
+    const ic = a.icone === 'cloche' ? ICONE_CLOCHE : a.icone === 'point' ? (a.fin ? ICONE_HORLOGE : ICONE_ACTIVITE) : rondDirect(progressionDirect(a));
     return { ic: ic, t: [a.texte, compteDirect(a)].filter(Boolean).join(' · ') };
   }
   const poserHtml = (el, html) => { if (el._k !== html) { el._k = html; el.innerHTML = html; } };
@@ -3087,8 +2980,12 @@
     const lab = a ? T.directOuvrir.replace('{texte}', vueDirect(a).t) : T.ouvrirNom;
     if (a) { const x = vueDirect(a); poserHtml(R.directIc, x.ic); if (R.directTxt.textContent !== x.t) R.directTxt.textContent = x.t; }
     if (R.compactO.getAttribute('aria-label') !== lab) R.compactO.setAttribute('aria-label', lab);
+    /* (l'idée 10) son action, à droite de la bande : le texte se resserre (coupé d'une ellipse) pour lui faire place */
+    const act = a && a.action ? a.action : null;
+    if (R.directAct.hidden !== !act) R.directAct.hidden = !act; R.compact.classList.toggle('avec-action', !!act);
+    if (act) { poserHtml(R.directAct, I_ACT[act.icone] + '<span>' + E(act.libelle) + '</span>'); const al = act.libelle + ' : ' + (a.texte || vueDirect(a).t); if (R.directAct.getAttribute('aria-label') !== al) R.directAct.setAttribute('aria-label', al); }
     /* la deuxième se détache en pastille, à droite de la bande (repliée seulement) */
-    const pas = !!b && island.mode === 'compact' && !FLOT;
+    const pas = !!b && island.mode === 'compact';
     if (ile.classList.contains('a-pastille') !== pas) {
       ile.classList.toggle('a-pastille', pas);
       if (!calme()) { ile.classList.add('goutte-vive'); clearTimeout(goutteT); goutteT = setTimeout(() => ile.classList.remove('goutte-vive'), 800); }
@@ -3099,16 +2996,18 @@
     /* la bande sort quand une chose commence (pas à chaque dessin : Échap la cache jusqu'à la suivante) ; la dernière
        finie, elle se retire comme d'habitude */
     const avant = DIRECT_N; DIRECT_N = v.length;
-    if ((v.length > avant || (relance && v.length)) && FSM.state === 'hidden' && !GL && !FLOT && !COUVERT) FSM.set('petit');
+    if ((v.length > avant || (relance && v.length)) && FSM.state === 'hidden' && !COUVERT) FSM.set('petit');
     else if (!v.length && avant && FSM.state === 'petit' && !island.inside && document.activeElement !== R.compactO) FSM.after(FSM.petitToHidden, 'hidden');
     /* un compte à rebours se lit à la seconde */
     const cpt = v.some(x => x.fin);
     if (cpt && !directT) directT = setInterval(() => majDirect(), 1000); else if (!cpt && directT) { clearInterval(directT); directT = 0; }
   };
-  NETTOYER.push(() => { clearInterval(directT); clearTimeout(survolT); clearTimeout(goutteT); clearTimeout(alerteT); });
+  NETTOYER.push(() => { clearInterval(directT); clearTimeout(survolT); clearTimeout(goutteT); clearTimeout(alerteT); clearTimeout(gardeAlerteT); });
   /* son travail à lui : de l'envoi (« Arrêter ») à la réponse */
   function travailDirect(oui) {
     const i = DIRECT.findIndex(a => a.coeur);
+    /* (l'idée 9) pendant qu'il travaille, il se balance doucement dans la bande (pas sous « réduire les animations ») */
+    ile.classList.toggle('travaille', !!oui);
     if (oui && i < 0) DIRECT.unshift({ id: '__blue', coeur: true });
     else if (!oui && i >= 0) DIRECT.splice(i, 1);
     if (!oui) AVANCE_DIRECT = null;
@@ -3123,7 +3022,13 @@
     let a = DIRECT.find(x => x.id === id && !x.coeur);
     if (!a) { a = { id: id }; DIRECT.splice(DIRECT.length && DIRECT[0].coeur ? 1 : 0, 0, a); }
     const fn = f => typeof f === 'function' ? f : null, nb = x => typeof x === 'number' && isFinite(x) ? x : null, mot = (x, n) => String(x == null ? '' : x).replace(/\s+/g, ' ').trim().slice(0, n);
-    Object.assign(a, { texte: mot(o.texte, 40), detail: mot(o.detail, 240), icone: /^(cloche|point|anneau)$/.test(o.icone) ? o.icone : null, progression: nb(o.progression), debut: nb(o.debut), fin: nb(o.fin), etapes: Array.isArray(o.etapes) && o.etapes.length === 2 ? [Math.max(0, o.etapes[0] | 0), Math.max(1, o.etapes[1] | 0)] : null, discret: !!o.discret, ouvrir: fn(o.ouvrir), arreter: fn(o.arreter) });
+    /* (l'idée 10, 03/12/2026) une action, une seule (« Rejoindre » une réunion qui approche) : { libelle, faire() } ; null l'ôte */
+    const act = o.action && typeof o.action.faire === 'function' && mot(o.action.libelle, 24) ? { libelle: mot(o.action.libelle, 24), icone: I_ACT[o.action.icone] ? o.action.icone : 'ouvrir', faire: o.action.faire } : null;
+    /* (03/12/2026, le pilotage en direct) pour l'aperçu seulement : une vignette (une image en data:, 240 px de large au plus)
+       et jusqu'à trois actions ({ libelle, icone, faire, principal }), avant « Arrêter » ; « Ouvrir » s'efface devant elles */
+    const vign = typeof o.vignette === 'string' && o.vignette.length <= 400000 && /^data:image\/(?:jpeg|png|webp);base64,[A-Za-z0-9+/=]+$/.test(o.vignette) ? o.vignette : null;
+    const acts = Array.isArray(o.actions) ? o.actions.filter(x => x && typeof x.faire === 'function' && mot(x.libelle, 24)).slice(0, 3).map(x => ({ libelle: mot(x.libelle, 24), icone: I_ACT[x.icone] ? x.icone : 'ouvrir', faire: x.faire, principal: !!x.principal })) : [];
+    Object.assign(a, { texte: mot(o.texte, 40), detail: mot(o.detail, 240), icone: /^(cloche|point|anneau)$/.test(o.icone) ? o.icone : null, progression: nb(o.progression), debut: nb(o.debut), fin: nb(o.fin), etapes: Array.isArray(o.etapes) && o.etapes.length === 2 ? [Math.max(0, o.etapes[0] | 0), Math.max(1, o.etapes[1] | 0)] : null, discret: !!o.discret, ouvrir: fn(o.ouvrir), arreter: fn(o.arreter), action: act, vignette: vign, actions: acts.length ? acts : null });
     majDirect();
     return { id: id, maj: p => enDirect(Object.assign({}, a, p || {}, { id: id })), finir: () => finirDirect(id) };
   }
@@ -3148,7 +3053,7 @@
   }
   survolDirect = function (dedans) {
     clearTimeout(survolT); survolT = 0;
-    if (dedans) survolT = setTimeout(() => { const v = directVisibles(); if (island.inside && island.mode === 'compact' && v.length && !GL) montrerApercu(v[0]); }, 900);
+    if (dedans) survolT = setTimeout(() => { const v = directVisibles(); if (island.inside && island.mode === 'compact' && v.length) montrerApercu(v[0]); }, 900);
   };
   R.pastille.addEventListener('mousedown', e => { if (e.button !== 0) return; e.stopPropagation(); FSM.userInteracted(); const b = directVisibles()[1]; if (b) appuiDirect(e, b); });
   R.pastille.addEventListener('click', e => { if (e.detail !== 0) return; const b = directVisibles()[1]; if (b) ouvrirDirect(b); });
@@ -3167,8 +3072,27 @@
     if (R.apD.textContent !== dd) R.apD.textContent = dd;
     R.apBarre.hidden = p == null; if (p != null) R.apFill.style.width = Math.round(p * 100) + '%';
     R.apArret.hidden = !(a.coeur || a.arreter || a.interne === 'annuler');
-    const lab = a.interne === 'annuler' ? T.annuler : T.arreter; if (R.apArret.textContent !== lab) R.apArret.textContent = lab;
+    const lab = a.interne === 'annuler' ? T.annuler : T.arreter;
+    /* (03/12/2026, le pilotage en direct) la vignette à gauche du texte, ses actions avant « Arrêter » (icône et libellé) */
+    const acts = a.actions || null;
+    if (acts) poserHtml(R.apArret, I_ACT.stop + '<span>' + E(lab) + '</span>'); else if (R.apArret.textContent !== lab || R.apArret.children.length) { R.apArret._k = null; R.apArret.textContent = lab; }
+    poserHtml(R.apActs, acts ? acts.map((x, i) => '<button type="button" class="blue-btn ' + (x.principal ? 'blue-pri' : 'blue-sec') + '" data-i="' + i + '">' + I_ACT[x.icone] + '<span>' + E(x.libelle) + '</span></button>').join('') : '');
+    R.apActB.classList.toggle('avec-acts', !!acts); R.apBref.classList.toggle('avec-vign', !!a.vignette);
+    if (a.vignette) { if (R.apVign.getAttribute('src') !== a.vignette) R.apVign.src = a.vignette; R.apVign.hidden = false; } else if (!R.apVign.hidden) { R.apVign.hidden = true; R.apVign.removeAttribute('src'); }
+    const hv = a.vignette ? 152 : acts ? 136 : 120;
+    if (VIEWS.apercu.h !== hv) { VIEWS.apercu.h = hv; if (island.mode === 'expanded' && island.view === 'apercu') island.updateTargets(); }
+    /* (l'idée 10) son action est le bouton principal de l'aperçu ; « Ouvrir » passe en second */
+    R.apAct.hidden = !a.action || !!acts; if (a.action) poserHtml(R.apAct, I_ACT[a.action.icone] + '<span>' + E(a.action.libelle) + '</span>');
+    R.apOuvrir.hidden = !!acts; R.apOuvrir.classList.toggle('blue-pri', !a.action); R.apOuvrir.classList.toggle('blue-sec', !!a.action);
   }
+  R.apActs.addEventListener('click', e => { const b = e.target.closest('[data-i]'), a = DIRECT.find(x => x.id === APERCU_D); if (!b || !a || !a.actions) return; FSM.userInteracted(); FSM.set('petit'); faireAction(a.actions[+b.dataset.i]); });
+  /* l'action d'une chose qui dure, appelée chez l'hôte : bornée comme un outil (delaiOutil) ; une erreur va à la console */
+  function faireAction(act) {
+    if (!act || typeof act.faire !== 'function') return;
+    borne(Promise.resolve().then(() => act.faire()), C.delaiOutil).catch(e => { if (racine.console) console.warn('[Blue] l\'action « ' + act.libelle + ' » a échoué :', e); });
+  }
+  R.directAct.addEventListener('click', e => { e.stopPropagation(); FSM.userInteracted(); const a = directVisibles()[0]; if (a && a.action) faireAction(a.action); });
+  R.apAct.addEventListener('click', () => { const a = DIRECT.find(x => x.id === APERCU_D); FSM.userInteracted(); FSM.set('petit'); if (a && a.action) faireAction(a.action); });
   /* ce que le cœur pose lui-même dans la bande (l'idée 14) : il le retire quand ce n'est plus vrai */
   function directInterne(id, o) {
     const i = DIRECT.findIndex(x => x.id === id);
@@ -3187,11 +3111,27 @@
     if (DETRUIT) return;
     majNature();
     const c = carteEnAttente();
+    /* (l'idée 1) l'alerte montrait les boutons d'une carte qui n'attend plus (répondue dans le fil, ou par `repondreCarte`) :
+       elle se replie */
+    if (ALERTE_CARTE && ALERTE_CARTE !== c) { ALERTE_CARTE = null; if (island.mode === 'expanded' && island.view === 'alerte') { finAlerte(); FSM.set('petit'); if (!island.inside) FSM.after(FSM.petitToHidden, 'hidden'); } }
     if (!c) { directInterne('__carte', null); return; }
     const t = ((c.closest('.blue-rep') || {}).querySelector ? (c.closest('.blue-rep').querySelector('.blue-txt') || {}).textContent || '' : '').replace(/\s+/g, ' ').trim();
-    const ouvrir = () => { island.expand('prompt'); setTimeout(() => { const o = c.isConnected && c.querySelector('[data-ok]:not(:disabled)'); if (o) { o.scrollIntoView({ block: 'nearest' }); o.focus({ preventScroll: true }); } }, 320); };
-    directInterne('__carte', { interne: 'carte', detail: t.length > 70 ? t.slice(0, 69).replace(/\s+\S*$/, '') + '…' : t, ouvrir: ouvrir });
+    directInterne('__carte', { interne: 'carte', detail: t.length > 70 ? t.slice(0, 69).replace(/\s+\S*$/, '') + '…' : t, ouvrir: () => ouvrirSurCarte(c) });
   };
+  /* la discussion rouverte sur une carte qui attend, « Confirmer » au focus */
+  function ouvrirSurCarte(c) {
+    island.expand('prompt');
+    setTimeout(() => { const o = c && c.isConnected && c.querySelector('[data-ok]:not(:disabled)'); if (o) { o.scrollIntoView({ block: 'nearest' }); o.focus({ preventScroll: true }); } else if (island.view === 'prompt' && !R.input.disabled) R.input.focus(); }, 320);
+  }
+  /* (l'idée 1) répondre à la dernière carte qui attend, sans l'ouvrir (le bureau y lie deux raccourcis globaux) : true pour
+     son « Confirmer », false pour son « Annuler ». Rend false quand aucune n'attend, ou que « Confirmer » est encore dans sa
+     garde de 0,6 s (rien n'est fait) */
+  function repondreCarte(oui) {
+    const c = carteEnAttente(); if (!c) return false;
+    const b = c.querySelector(oui ? '[data-ok]:not(:disabled)' : '[data-non]:not(:disabled)'); if (!b) return false;
+    if (oui && (c.classList.contains('garde') || (ALERTE_CARTE === c && R.alerte.classList.contains('garde') && island.view === 'alerte' && island.mode === 'expanded'))) return false;
+    FSM.userInteracted(); b.click(); return true;
+  }
   R.apOuvrir.addEventListener('click', () => { const a = DIRECT.find(x => x.id === APERCU_D); FSM.set('petit'); ouvrirDirect(a); });
   R.apArret.addEventListener('click', () => {
     const a = DIRECT.find(x => x.id === APERCU_D); FSM.userInteracted();
@@ -3203,15 +3143,25 @@
      texte, ses deux premiers gestes ; Blue à gauche), sonne si les sons sont actifs, et redevient la bande au bout de huit
      secondes si on n'y touche pas ; le curseur posé dessus, ou le focus dedans, arrête le compte (son anneau se vide). Un
      clic sur son texte ouvre la discussion, où le message est entré. Elle ne prend jamais le focus. */
-  function montrerAlerte(texte, gestes, titre, signal, nature) {
+  function montrerAlerte(texte, gestes, titre, signal, nature, carte) {
     if (!signal) LOT.montre = false;
     NATURE_ALERTE = nature || ''; R.alerte.dataset.nature = NATURE_ALERTE;
     const lignes = texteLu(texte).split('\n').map(x => x.replace(/\s+/g, ' ').trim()).filter(Boolean);
     /* `titre` : une réponse arrivée l'île repliée (l'idée 14) : « Réponse prête », sa première ligne dessous, « Plus tard »
        et « Lire » ; sinon le signal, son texte en grand */
     R.alT.textContent = (titre || lignes[0] || '').slice(0, 160); R.alD.textContent = (titre ? lignes : lignes.slice(1)).join(' ').slice(0, 260);
-    R.alAct.textContent = '';
-    if (titre) R.alAct.innerHTML = '<button type="button" class="blue-btn blue-sec" data-alerte="tard">' + E(T.alerteTard) + '</button><button type="button" class="blue-btn blue-pri" data-alerte="lire">' + E(T.alerteLire) + '</button>';
+    R.alAct.textContent = ''; R.alAct.classList.remove('carte'); R.alerte.classList.remove('garde'); clearTimeout(gardeAlerteT);
+    /* (l'idée 1, 03/12/2026, « valider depuis la bande ») la carte qui attend se répond d'ici, sans ouvrir la discussion : ses
+       deux boutons (son libellé, « Ouvrir », « Changer »… ; et « Annuler ») qui cliquent ceux de la carte du fil, « Voir »
+       qui la rouvre dans la discussion, « Plus tard » ; la garde de 0,6 s (l'idée 26) compte depuis leur apparition ici */
+    ALERTE_CARTE = carte && carte === carteEnAttente() ? carte : null;
+    if (titre && ALERTE_CARTE) {
+      const ok = ALERTE_CARTE.querySelector('[data-ok]'), non = ALERTE_CARTE.querySelector('[data-non]');
+      R.alAct.classList.add('carte'); R.alerte.classList.add('garde');
+      R.alAct.innerHTML = '<button type="button" class="blue-al-tard" data-alerte="tard">' + E(T.alerteTard) + '</button><button type="button" class="blue-btn blue-sec" data-alerte="voir">' + I_VOIR + '<span>' + E(T.alerteVoir) + '</span></button><button type="button" class="blue-btn blue-sec" data-alerte="non">' + I_NON + '<span>' + E(non ? non.textContent : T.annuler) + '</span></button><button type="button" class="blue-btn blue-pri" data-alerte="oui" aria-disabled="true">' + I_OUI + '<span>' + E(ok ? ok.textContent : T.confirmer) + '</span></button>';
+      gardeAlerteT = setTimeout(() => { R.alerte.classList.remove('garde'); const o = R.alAct.querySelector('[data-alerte="oui"]'); if (o) o.removeAttribute('aria-disabled'); }, GARDE_CARTE);
+    }
+    else if (titre) R.alAct.innerHTML = '<button type="button" class="blue-btn blue-sec" data-alerte="tard">' + E(T.alerteTard) + '</button><button type="button" class="blue-btn blue-pri" data-alerte="lire">' + E(T.alerteLire) + '</button>';
     else { poserGestes(R.alAct, (gestes || []).slice(0, 2).map(g => { const c = g.slice(); c[9] = null; return c; }));
       /* (l'idée 6 telle que dessinée, rattrapée le 01/12/2026) avec ses gestes, « Plus tard » : la replier tout de suite */
       if (R.alAct.children.length) { const t = document.createElement('button'); t.type = 'button'; t.className = 'blue-al-tard'; t.dataset.alerte = 'tard'; t.textContent = T.alerteTard; R.alAct.insertBefore(t, R.alAct.firstChild); } }
@@ -3250,6 +3200,17 @@
   R.alSuite.addEventListener('click', () => { FSM.userInteracted(); if (!SIGNAUX.length) return; LOT.passe = true; livrer(); });
   R.alAct.addEventListener('click', e => {
     const a = e.target.closest('[data-alerte]');
+    /* (l'idée 1) les boutons de la carte : un vrai clic sur le sien dans les 0,6 s de la garde ne fait rien ; sinon ce sont
+       ceux de la carte du fil qui répondent (sa suite, ses événements, son écriture), et l'alerte se replie (majAttente) */
+    if (a && /^(oui|non|voir)$/.test(a.dataset.alerte)) {
+      const c = ALERTE_CARTE && ALERTE_CARTE.isConnected ? ALERTE_CARTE : null;
+      if (a.dataset.alerte === 'oui' && e.isTrusted && R.alerte.classList.contains('garde')) return;
+      FSM.userInteracted(); finAlerte();
+      if (a.dataset.alerte === 'voir' || !c) { ouvrirSurCarte(c); return; }
+      const b = c.querySelector(a.dataset.alerte === 'oui' ? '[data-ok]:not(:disabled)' : '[data-non]:not(:disabled)'); if (b) b.click();
+      if (island.mode === 'expanded' && island.view === 'alerte') { ALERTE_CARTE = null; FSM.set('petit'); if (!island.inside) FSM.after(FSM.petitToHidden, 'hidden'); }
+      return;
+    }
     if (a) { FSM.userInteracted(); finAlerte(); if (a.dataset.alerte === 'lire') island.expand('prompt');
       /* « Plus tard » sur un signal quand d'autres attendent : le suivant prend sa place */
       else if (alerteSignal() && SIGNAUX.length) { const avant = nSignaux; LOT.passe = true; livrer(); if (nSignaux === avant) { FSM.set('petit'); if (!island.inside) FSM.after(FSM.petitToHidden, 'hidden'); } }
@@ -3269,13 +3230,12 @@
   function fondSombre() {
     if (C.fond === 'sombre' || C.fond === 'clair') return C.fond === 'sombre';
     if (typeof C.fond === 'function') { try { return !!C.fond(); } catch (e) { return false; } }
-    /* posé ailleurs et replié, le fond se lit autour de sa petite île ronde */
-    const r = (FLOT && island.mode !== 'expanded' && R.rond ? R.rond : ile).getBoundingClientRect(), mi = r.top + r.height / 2;
-    const pts = FLOT ? [[r.left - 10, mi], [r.right + 10, mi], [r.left + r.width / 2, r.bottom + 10]] : [[r.left - 12, 4], [r.right + 12, 4], [r.left + r.width / 2, r.bottom + 8]];
+    const r = ile.getBoundingClientRect();
+    const pts = [[r.left - 12, 4], [r.right + 12, 4], [r.left + r.width / 2, r.bottom + 8]];
     for (const [x, y] of pts) {
       if (x < 0 || y < 0 || x >= innerWidth || y >= innerHeight) continue;
       for (const el of document.elementsFromPoint(x, y)) {
-        if (ile.contains(el) || (el.closest && el.closest('[data-blue], .blue-volet, .blue-cible, .blue-aimant, .blue-halo'))) continue;
+        if (ile.contains(el) || (el.closest && el.closest('[data-blue], .blue-volet, .blue-halo'))) continue;
         const l = luminance(getComputedStyle(el).backgroundColor); if (l != null) return l < .18;
       }
     }
@@ -3287,7 +3247,7 @@
     const s = fondSombre(); if (ile.classList.contains('sombre') !== s) ile.classList.toggle('sombre', s);
   };
   ecoute(THEME_SOMBRE, 'change', () => majLisere());
-  { const t = setInterval(() => { if (island.mode !== 'hidden' || FLOT || auRepos()) majLisere(); }, 3000); NETTOYER.push(() => clearInterval(t)); }
+  { const t = setInterval(() => { if (island.mode !== 'hidden' || auRepos()) majLisere(); }, 3000); NETTOYER.push(() => clearInterval(t)); }
   majLisere(); majDirect();
   if (C.evenementFini) ecoute(document, C.evenementFini, e => { const d = e.detail || {}; if (C.filtreFini && !C.filtreFini(d)) return; terminer(d.msg || d.message || ''); });
 
@@ -3315,8 +3275,35 @@
   function prendreFichier(f, x, y) {
     let refus = ''; try { refus = D.accepte ? (D.accepte(f) || '') : ''; } catch (err) { refus = String(err.message || err); }
     if (!refus && D.droit && !peut(D.droit)) refus = D.refusDroit || 'Votre rôle ne permet pas d\'importer ce fichier.';
-    if (refus) { island.fileOver = false; island.recrache(x, y); note(refus); return; }
+    if (refus) { island.refuser(String(refus).slice(0, 200)); return; }
     island.swallow(f, x, y);
+  }
+  /* (03/12/2026, le dépôt sans repas) la pastille du fichier déposé : son type et son détail (« CSV · 64 Ko ») se lisent
+     sur le poste, de son nom et de sa taille ; rien ne part */
+  const TYPES_DEPOT = [[/^pdf$/, 'pdf'], [/^(docx?|odt|rtf)$/, 'word'], [/^(xlsx?|xlsm|csv|ods)$/, 'excel'], [/^(pptx?|odp)$/, 'powerpoint'], [/^(png|jpe?g|gif|webp|bmp|svg|heic|tiff?)$/, 'image'], [/^(txt|md|json|xml|log|ini)$/, 'texte'], [/^(zip|7z|rar|tar|gz|tgz)$/, 'archive']];
+  function tailleLue(o) {
+    if (!(o >= 0)) return '';
+    if (o < 1024) return o + ' o';
+    if (o < 1024 * 1024) return Math.max(1, Math.round(o / 1024)) + ' Ko';
+    return (o / 1024 / 1024).toFixed(o < 10 * 1024 * 1024 ? 1 : 0).replace('.', ',') + ' Mo';
+  }
+  function pastilleDepot(f) {
+    const n = String(f.name || ''), ext = (n.match(/\.([A-Za-z0-9]{1,8})$/) || [])[1] || '', e = ext.toLowerCase(), t = TYPES_DEPOT.find(x => x[0].test(e));
+    return { nom: n, detail: [ext ? ext.toUpperCase() : '', tailleLue(f.size)].filter(Boolean).join(' · '), type: t ? t[1] : 'fichier', ouvrir: null, actions: [] };
+  }
+  function poserPastilleDepot(f) {
+    R.upPastille.textContent = ''; R.upPastille.appendChild(pastilleFichier(normFichiers([pastilleDepot(f)])[0], true));
+    R.upName.textContent = T.depotGarde.replace('{nom}', f.name);
+  }
+  /* le refus, dit par la zone ; `n` : le dernier refus (le retour de l'île n'est fait que par lui) */
+  const REFUS_DEPOT = { n: 0 };
+  function montrerRefusDepot(texte) {
+    R.drop.classList.remove('refus'); void R.drop.offsetWidth; R.drop.classList.add('refus');
+    R.dropIc.innerHTML = I_REFUS_DEPOT; R.dropT.textContent = texte; R.dropS.textContent = ''; R.dire.textContent = texte;
+  }
+  function finRefusDepot() {
+    REFUS_DEPOT.n++; if (!R.drop.classList.contains('refus')) return;
+    R.drop.classList.remove('refus'); R.dropIc.innerHTML = I_DEPOT; R.dropT.textContent = T.deposer; R.dropS.textContent = T.deposerSous;
   }
 
   /* ---- la discussion (views/chat.ts) ---- */
@@ -3381,6 +3368,9 @@
   /* une question dans le fil ; rend son entrée du fil (`p` : privée dès son entrée, une question restée sur le poste
      que « Réessayer » repose, I56) */
   function bulle(t, muet, p) {
+    /* (03/12/2026, la bienvenue dans l'île) un secret tapé ou collé (une clé, une carte, un IBAN) ne s'écrit jamais en clair
+       dans le fil ni dans ce qui se garde (« AIza•••• ») ; la question entière va aux outils du poste (`traiter`) */
+    t = voiler(t);
     const row = document.createElement('div'); row.className = 'blue-u'; const b = document.createElement('div'); b.className = 'blue-bulle'; b.textContent = t; row.appendChild(b);
     /* sous la question, au survol : la copier, la modifier (23/11/2026, comme dans Claude Desktop) ; des icônes, hors de son texte */
     const a = document.createElement('div'); a.className = 'blue-u-actions'; a.setAttribute('role', 'group'); a.setAttribute('aria-label', T.actionsQuestion);
@@ -3426,7 +3416,21 @@
      champ juste dessous, qui demande comment aider (sans promesse dessous depuis le 29/11/2026) ; au premier message, Blue monte dans l'en-tête et le
      champ descend au bas de l'île (sa place suit FIL_VIDE). Plus d'amorces en boutons sous le champ (le propriétaire,
      22/11/2026 : « retire les boutons quelle est la valeur totale etc ») : `suggestions` n'est plus lu. */
-  const invite = () => FIL_VIDE ? T.accueilQ : T.placeholder;
+  /* (l'idée 8) pendant une dictée de l'hôte, le champ dit qu'il écoute */
+  /* (03/12/2026, la bienvenue dans l'île que code le bureau) une indication du champ posée par l'hôte le temps d'une étape
+     (`inst.indice('Collez une clé…', 'cle')`), avec sa petite icône au trait à gauche du champ ; `inst.indice(null)` rend
+     l'indication habituelle */
+  let INDICE = null;
+  const invite = () => DICTEE ? T.ecoute : INDICE ? INDICE.texte : FIL_VIDE ? T.accueilQ : T.placeholder;
+  function indice(texte, icone) {
+    const IC = { cle: IC16('<circle cx="7.5" cy="15.5" r="4"/><path d="m10.4 12.6 9.1-9.1M16.5 6.5l2.5 2.5M14 9l2 2"/>'), dossier: I_FICHIER.dossier, lien: IC16('<path d="M10 14a4.5 4.5 0 0 0 6.4 0l3-3a4.5 4.5 0 0 0-6.4-6.4l-1 1"/><path d="M14 10a4.5 4.5 0 0 0-6.4 0l-3 3a4.5 4.5 0 0 0 6.4 6.4l1-1"/>'), recherche: IC16('<circle cx="11" cy="11" r="6.5"/><path d="m16 16 4.5 4.5"/>'), fichier: I_FICHIER.fichier };
+    const t = typeof texte === 'string' ? texte.replace(/\s+/g, ' ').trim().slice(0, 80) : '';
+    const dessin = typeof icone === 'string' && icone ? (IC[icone] || IP(icone)) : '';
+    INDICE = t ? { texte: t, icone: dessin ? icone : null, dessin: dessin } : null;
+    R.indiceIc.innerHTML = INDICE && INDICE.icone ? INDICE.dessin : ''; R.indiceIc.hidden = !(INDICE && INDICE.icone); R.form.classList.toggle('avec-indice', !!(INDICE && INDICE.icone));
+    if (!R.input.disabled) R.input.placeholder = invite();
+    return !!INDICE;
+  }
   function placerSalut() {
     const b = R.chips.querySelector('.blue-salut b'); if (!b) return;
     let w = 0;
@@ -3475,7 +3479,7 @@
       const autre = [...txt.childNodes].some(n => n !== t && !(n.nodeType === 1 && n.classList.contains('blue-tableau')) && (n.textContent || '').trim().length > 20);
       if (!autre || !(cols > 4 || t.scrollWidth > t.clientWidth + 2)) return;
       const z = document.createElement('div'); z.className = 'blue-tableau-r'; z.dataset.l = T.tableauResume.replace('{l}', lignes).replace('{pl}', lignes > 1 ? 's' : '').replace('{c}', cols);
-      const b = document.createElement('button'); b.type = 'button'; b.className = 'blue-go blue-agrandir-t'; b.dataset.l = T.agrandirTableau; b.setAttribute('aria-label', T.agrandirTableau); z.appendChild(b);
+      const b = document.createElement('button'); b.type = 'button'; b.className = 'blue-go blue-agrandir-t'; b.dataset.l = T.agrandir; b.setAttribute('aria-label', T.agrandirTableau); b.title = T.agrandirTableau; z.appendChild(b);
       t.classList.add('a-cote'); t.after(z);
     });
   }
@@ -3617,7 +3621,7 @@
         + (nom ? '<form class="blue-hist-nom" data-hist-form><input name="titre" maxlength="100" autocomplete="off" aria-label="' + E(T.histTitre) + '" value="' + E(titre === T.sansTitre ? '' : titre) + '"><button type="submit" class="blue-x" aria-label="' + E(T.histEnregistrer) + '" title="' + E(T.histEnregistrer) + '">' + COCHE + '</button><button type="button" class="blue-x" data-hist-op="annulerNom" aria-label="' + E(T.histAnnulerNom) + '" title="' + E(T.histAnnulerNom) + '">' + CROIX + '</button></form>'
           : '<button type="button" class="blue-hist-item' + (ex ? ' avec-extrait' : '') + '" data-hist-op="ouvrir" aria-current="' + (d.courante ? 'true' : 'false') + '" aria-label="' + E(titre + ' · ' + etat) + '" title="' + E(titre) + '"><strong>' + E(titre) + '</strong><small>' + E(etat) + '</small>' + (ex ? '<span class="blue-hist-extrait">' + ex + '</span>' : '') + '</button>'
             + '<button type="button" class="blue-x" data-hist-op="menu" aria-expanded="' + menu + '" aria-label="' + E(T.histGerer.replace('{titre}', titre)) + '" title="' + E(T.histGerer.replace('{titre}', titre)) + '">' + POINTS + '</button>')
-        + (menu && !nom ? '<div class="blue-hist-actions" role="group" aria-label="' + E(T.histGestion) + '"><button type="button" class="blue-neuf" data-hist-op="renommer">' + E(T.histRenommer) + '</button><button type="button" class="blue-neuf" data-hist-op="epingler">' + E(d.epingle ? T.histDesepingler : T.histEpingler) + '</button><button type="button" class="blue-neuf blue-hist-rouge" data-hist-op="supprimer">' + E(T.histSupprimer) + '</button></div>' : '')
+        + (menu && !nom ? '<div class="blue-hist-actions"><div class="blue-hist-menu" role="menu" aria-label="' + E(T.histGestion) + '"><button type="button" role="menuitem" data-hist-op="renommer">' + I_MODIFIER + '<span>' + E(T.histRenommer) + '</span></button><button type="button" role="menuitem" data-hist-op="epingler">' + I_EPINGLE + '<span>' + E(d.epingle ? T.histDesepingler : T.histEpingler) + '</span></button><i class="blue-menu-sep" aria-hidden="true"></i><button type="button" role="menuitem" class="blue-hist-rouge" data-hist-op="supprimer">' + I_CORBEILLE + '<span>' + E(T.histSupprimer) + '</span></button></div></div>' : '')
         + '</div>';
     }).join('')).join('');
     R.histVide.hidden = items.length > 0; R.histVide.textContent = q ? T.histAucune.replace('{mot}', HIST_Q.trim()) : T.histVide;
@@ -3626,7 +3630,7 @@
     /* sa hauteur suit son contenu, comme chez Valkyie (au plus 330, la liste défile au-delà) ; gardées, la recherche et
        l'extrait sous chaque titre l'allongent (au plus 390) */
     const lignes = items.length + (HIST_MENU ? 1 : 0), titres = groupes.filter(g => g[0].length && g[1]).length;
-    HIST_H = Math.max(176, Math.min(L.EXPANDED_H, 76 + (GARDER ? 40 : 0) + Math.max(1, lignes) * (GARDER ? 52 : 36) + (HIST_MENU ? 4 : 0) + titres * 28 + 18 + (s ? (R.histSup.offsetHeight || 143) + 8 : 0)));
+    HIST_H = Math.max(176, Math.min(L.EXPANDED_H, 76 + (GARDER ? 40 : 0) + Math.max(1, lignes) * (GARDER ? 52 : 36) + (HIST_MENU ? 126 : 0) + titres * 28 + 18 + (s ? (R.histSup.offsetHeight || 143) + 8 : 0)));
     if (island.view === 'historique') island.updateTargets();
     if (idFocus && idFocus.hist) { const r = R.histListe.querySelector('[data-hist="' + idFocus.hist + '"]'); const b = r && (r.querySelector('input') || r.querySelector('[data-hist-op="' + (focus.dataset.histOp === 'ouvrir' ? 'ouvrir' : 'menu') + '"]')); if (b) b.focus({ preventScroll: true }); }
     if (HIST_NOM) { const i = R.histListe.querySelector('[data-hist-form] input'); if (i && document.activeElement !== i) { i.focus(); i.select(); } }
@@ -3680,14 +3684,28 @@
     if (island.mode === 'expanded' && island.view === 'alerte') n = NATURE_ALERTE;
     else if (island.engine && island.engine.demandeIA) n = 'ia';
     else if (carteEnAttente()) n = 'accord';
+    /* (l'idée 9, 03/12/2026) une tâche vient de finir : le menthe, quatre secondes (marquerFini) */
+    else if (FINI_JUSQUA > Date.now()) n = 'fini';
     else if ((() => { try { return !!ATTENTE; } catch (e) { return false; } })()) n = 'question';
     else { let r = R.log.lastElementChild; while (r && !r.classList.contains('blue-rep') && !r.classList.contains('blue-u')) r = r.previousElementSibling;
       if (r && r.classList.contains('blue-rep') && !r.querySelector('.blue-carte')) { if (r.querySelector('.blue-choix .blue-go:not(:disabled)') || r.dataset.ton === 'question') n = 'question'; else if (r.dataset.ton === 'echec') n = 'echec'; } }
     if ((ile.dataset.nature || '') !== n) { if (n) ile.dataset.nature = n; else delete ile.dataset.nature; }
   };
+  /* (l'idée 9, 03/12/2026) fini : une tâche que l'hôte dit finie (`terminer`), une carte dont l'écriture a réussi ; sa lueur
+     menthe dure quatre secondes, dans la bande repliée comme sous Blue dans l'île ouverte */
+  const FINI_MS = 4000; let finiLueurT = 0;
+  function marquerFini() {
+    if (DETRUIT) return;
+    FINI_JUSQUA = Date.now() + FINI_MS; clearTimeout(finiLueurT); majNature();
+    if (FSM.state === 'petit' && !island.inside && FSM.due > performance.now()) FSM.after(FSM.petitToHidden, 'hidden');
+    finiLueurT = setTimeout(() => { finiLueurT = 0; majNature(); }, FINI_MS + 20);
+  }
+  NETTOYER.push(() => clearTimeout(finiLueurT));
   majTitre = function () {
     /* l'île repliée, ou une autre vue : le menu du choix du modèle se referme (il ne revient pas ouvert avec elle) */
     if (MENU_MODELE && !(island.mode === 'expanded' && island.view === 'prompt')) fermerMenuModele(false);
+    if (LANCEUR && !(island.mode === 'expanded' && island.view === 'prompt')) fermerLanceur();
+    if (MENU_TETE && island.mode !== 'expanded') fermerMenuTete(false);
     if (!R.titreFil) return;
     const montre = parle() && island.mode === 'expanded' && island.view === 'prompt';
     ile.classList.toggle('avec-titre', montre);
@@ -3699,13 +3717,13 @@
      change sans quitter le fil. Les trois plus récentes, celle en cours d'abord ; « Toutes les discussions… » ouvre la
      liste entière. */
   function recentesMenu() {
-    const autres = DISCUSSIONS.slice().sort((a, b) => (b.t || 0) - (a.t || 0)).slice(0, 3), ligneD = (op, d, quand, courante) => '<button type="button" role="menuitem" data-fil="' + op + '"' + (d ? ' data-id="' + E(d.id) + '"' : '') + (courante ? ' aria-current="true"' : '') + '><span>' + E(d ? titreDe(d) : titreCourant()) + '</span><small>' + E(quand) + '</small></button>';
+    const autres = DISCUSSIONS.slice().sort((a, b) => (b.t || 0) - (a.t || 0)).slice(0, 3), ligneD = (op, d, quand, courante) => '<button type="button" role="menuitem" data-fil="' + op + '"' + (d ? ' data-id="' + E(d.id) + '"' : '') + (courante ? ' aria-current="true"' : '') + '>' + I_BULLE + '<span>' + E(d ? titreDe(d) : titreCourant()) + '</span><small>' + E(quand) + '</small></button>';
     R.menuRecents.innerHTML = '<button type="button" role="menuitem" data-fil="neuf">' + I_PLUS16 + '<span>' + E(T.nouvelle) + '</span></button>'
-      + (autres.length ? '<b class="blue-menu-g" aria-hidden="true">' + E(T.filRecentes) + '</b>' + ligneD('courante', null, T.filEnCours, true) + autres.map(d => ligneD('ouvrir', d, quandDe(d.t))).join('') + '<button type="button" role="menuitem" data-fil="toutes"><span>' + E(T.filToutes) + '</span></button>' : '');
+      + (autres.length ? '<b class="blue-menu-g" aria-hidden="true">' + E(T.filRecentes) + '</b>' + ligneD('courante', null, T.filEnCours, true) + autres.map(d => ligneD('ouvrir', d, quandDe(d.t))).join('') + '<button type="button" role="menuitem" data-fil="toutes">' + I_LISTE + '<span>' + E(T.filToutes) + '</span></button>' : '');
   }
   function ouvrirMenuFil() {
-    MENU_FIL = true; R.menuSup.hidden = true; R.menuRecents.hidden = false; recentesMenu(); R.menuFil.querySelectorAll(':scope > button').forEach(b => { b.hidden = false; });
-    R.menuFil.querySelector('[data-fil="epingler"]').textContent = FIL.epingle ? T.histDesepingler : T.histEpingler;
+    MENU_FIL = true; R.menuSup.hidden = true; R.menuRecents.hidden = false; recentesMenu(); R.menuFil.querySelectorAll(':scope > button, :scope > .blue-menu-sep').forEach(b => { b.hidden = false; });
+    R.menuFil.querySelector('[data-fil="epingler"] span').textContent = FIL.epingle ? T.histDesepingler : T.histEpingler;
     R.menuFil.hidden = false; R.titreFil.setAttribute('aria-expanded', 'true'); R.menuFil.querySelector('[data-fil]').focus(); majHautChat();
   }
   function fermerMenuFil(rendre) {
@@ -3730,7 +3748,7 @@
       const op = b.dataset.fil;
       if (op === 'renommer') renommerFil();
       else if (op === 'epingler') { FIL.epingle = !FIL.epingle; emettre('discussion', { quoi: FIL.epingle ? 'epinglee' : 'desepinglee', discussions: DISCUSSIONS.length }); garderHisto(); R.dire.textContent = FIL.epingle ? T.filEpinglee : T.filDesepinglee; fermerMenuFil(true); }
-      else if (op === 'supprimer') { R.menuSupTexte.textContent = T.histSupprimerTexte.replace('{titre}', titreCourant()); R.menuFil.querySelectorAll(':scope > button').forEach(x => { x.hidden = true; }); R.menuRecents.hidden = true; R.menuSup.hidden = false; R.menuNon.focus(); }
+      else if (op === 'supprimer') { R.menuSupTexte.textContent = T.histSupprimerTexte.replace('{titre}', titreCourant()); R.menuFil.querySelectorAll(':scope > button, :scope > .blue-menu-sep').forEach(x => { x.hidden = true; }); R.menuRecents.hidden = true; R.menuSup.hidden = false; R.menuNon.focus(); }
       else if (op === 'neuf') { fermerMenuFil(false); nouvelle(); }
       else if (op === 'courante') fermerMenuFil(true);
       else if (op === 'ouvrir') { fermerMenuFil(false); rouvrir(b.dataset.id); }
@@ -3777,20 +3795,27 @@
     const m = R.menuModele; m.textContent = ''; m.setAttribute('aria-label', T.modeleMenu + (s ? ' · ' + s : ''));
     [{ id: '', nom: T.modeleAuto, description: T.modeleAutoD }].concat(l).forEach(x => {
       const b = document.createElement('button'); b.type = 'button'; b.setAttribute('role', 'menuitemradio'); b.dataset.modele = x.id; b.setAttribute('aria-checked', x.id === c ? 'true' : 'false');
+      /* (03/12/2026, « Les menus de Blue, plus petits ») une ligne par modèle : son nom, une coche au choisi ; sa description
+         passe à l'infobulle. Sans icône depuis le soir du même jour (le propriétaire : « pas besoin d'icône pour les modèles
+         du menu du choix du modèle », « retire le bouclier ») */
       const n = document.createElement('span'); n.className = 'blue-mm-n'; n.textContent = x.nom; b.appendChild(n);
-      if (x.description) { const d = document.createElement('span'); d.className = 'blue-mm-d'; d.textContent = x.description; b.appendChild(d); }
+      if (x.description) b.dataset.bulle = x.description;
       m.appendChild(b);
     });
     MENU_MODELE = true; m.hidden = false; R.modeleBtn.setAttribute('aria-expanded', 'true');
-    /* au-dessus du champ ; dessous quand la place manque au-dessus (l'accueil d'une discussion vide), et borné à l'île */
-    m.classList.remove('en-bas'); m.style.maxHeight = '';
-    const i = ile.getBoundingClientRect(), f = R.form.getBoundingClientRect(), h = m.scrollHeight; let haut = f.top - i.top - 8, bas = i.bottom - f.bottom - 8;
+    /* il s'ouvre depuis son bouton : juste au-dessus de lui, aligné sur son bord droit ; dessous seulement quand la place
+       manque au-dessus (l'accueil d'une discussion vide) ; jamais hors de l'île (il défile s'il est trop haut) */
+    m.classList.remove('en-bas'); m.style.maxHeight = ''; m.style.left = m.style.right = m.style.top = m.style.bottom = '';
+    const i = ile.getBoundingClientRect(), f = R.form.getBoundingClientRect(), bt = R.modeleBtn.getBoundingClientRect(), h = m.scrollHeight, w = m.offsetWidth, iBas = i.top + island.h.target;
+    let haut = bt.top - i.top - (FIL_VIDE ? 8 : TETE_FIL) - 6, bas = iBas - bt.bottom - 8 - 6;
+    const droite = Math.max(Math.min(bt.right, i.right - 8), i.left + 8 + w); m.style.right = Math.round(f.right - droite) + 'px';
     /* une île courte (l'accueil vide, un seul échange) grandit pour lui faire place, jusqu'à sa hauteur de discussion :
        sous le champ sur l'accueil (le champ y est en haut), au-dessus sinon (le champ suit le bas de l'île) */
     PLACE_MODELE = 0;
     if (h > Math.max(haut, bas)) { const marge = Math.max(0, L.EXPANDED_H - island.h.target); PLACE_MODELE = Math.round(Math.min(marge, Math.max(0, h + 4 - (FIL_VIDE ? bas : haut)))); if (FIL_VIDE) bas += PLACE_MODELE; else haut += PLACE_MODELE; demanderHaut(); }
     const enBas = h > haut && bas > haut; m.classList.toggle('en-bas', enBas);
-    if (h > (enBas ? bas : haut)) m.style.maxHeight = Math.max(80, Math.floor(enBas ? bas : haut)) + 'px';
+    if (enBas) m.style.top = Math.round(bt.bottom - f.top + 6) + 'px'; else m.style.bottom = Math.round(f.bottom - bt.top + 6) + 'px';
+    if (h > (enBas ? bas : haut)) m.style.maxHeight = Math.max(72, Math.floor(enBas ? bas : haut)) + 'px';
     (m.querySelector('[aria-checked="true"]') || m.querySelector('button')).focus();
   }
   function fermerMenuModele(rendre) {
@@ -3814,6 +3839,34 @@
     if (j >= 0) { e.preventDefault(); os[j].focus(); }
   });
   ecoute(document, 'pointerdown', e => { if (MENU_MODELE && !R.menuModele.contains(e.target) && !R.modeleBtn.contains(e.target)) fermerMenuModele(false); }, true);
+  /* (03/12/2026, une île qui s'adapte) sous 520 px de large, les boutons de l'en-tête (nouvelle discussion, discussions,
+     Personnaliser, le son, l'ancre) se rangent dans « … » : un menu au gabarit des autres, qui reprend leur icône et leur
+     nom du moment, et clique le bouton rangé */
+  const ETROIT = matchMedia('(max-width: 519px)'), ACTIONS_TETE = ['neuf', 'discussions', 'reglages', 'son', 'ancre'];
+  function majEtroit() { const e = ETROIT.matches; if (ile.classList.contains('etroite') !== e) ile.classList.toggle('etroite', e); if (!e && MENU_TETE) fermerMenuTete(false); }
+  function ouvrirMenuTete() {
+    const m = R.menuTete; m.textContent = '';
+    ACTIONS_TETE.forEach(k => {
+      const b = R[k]; if (!b || b.hidden || (k === 'neuf' && island.view !== 'prompt')) return;
+      const x = document.createElement('button'); x.type = 'button'; x.setAttribute('role', 'menuitem'); x.dataset.tete = k;
+      const svg = b.querySelector('svg'); if (svg) x.appendChild(svg.cloneNode(true));
+      const s = document.createElement('span'); s.textContent = b.getAttribute('aria-label') || b.dataset.bulle || b.title || ''; x.appendChild(s);
+      m.appendChild(x);
+    });
+    if (!m.children.length) return;
+    MENU_TETE = true; m.hidden = false; R.plusTete.setAttribute('aria-expanded', 'true'); m.querySelector('button').focus();
+  }
+  function fermerMenuTete(rendre) { if (!MENU_TETE) return; MENU_TETE = false; R.menuTete.hidden = true; R.plusTete.setAttribute('aria-expanded', 'false'); if (rendre) R.plusTete.focus(); }
+  R.plusTete.addEventListener('click', () => { FSM.userInteracted(); if (MENU_TETE) fermerMenuTete(true); else ouvrirMenuTete(); });
+  R.menuTete.addEventListener('click', e => { const x = e.target.closest('[data-tete]'); if (!x) return; FSM.userInteracted(); fermerMenuTete(false); const b = R[x.dataset.tete]; if (b) b.click(); });
+  R.menuTete.addEventListener('keydown', e => {
+    if (e.key === 'Tab') { fermerMenuTete(false); return; }
+    const os = [...R.menuTete.querySelectorAll('button')], i = os.indexOf(document.activeElement);
+    const j = e.key === 'ArrowDown' ? (i + 1) % os.length : e.key === 'ArrowUp' ? (i + os.length - 1) % os.length : e.key === 'Home' ? 0 : e.key === 'End' ? os.length - 1 : -1;
+    if (j >= 0) { e.preventDefault(); os[j].focus(); }
+  });
+  ecoute(document, 'pointerdown', e => { if (MENU_TETE && !R.menuTete.contains(e.target) && !R.plusTete.contains(e.target)) fermerMenuTete(false); }, true);
+  ecoute(ETROIT, 'change', majEtroit); majEtroit();
   /* (L'idée 12, la question collée en haut du fil pendant qu'on lit sa réponse, du 30/11 au 02/12/2026 : retirée à la
      demande du propriétaire, « on peut retirer "question se colle en haut du fil" ».) */
   /* L'idée 11 (30/11/2026) : la discussion à la hauteur de son contenu, comme la Dynamic Island. Vide, l'île n'a que son
@@ -3830,10 +3883,10 @@
       let l = R.log.lastElementChild; while (l && l.offsetParent === null) l = l.previousElementSibling;
       if (f && l) { const ls = getComputedStyle(R.log); fil = l.getBoundingClientRect().bottom - f.getBoundingClientRect().top + parseFloat(ls.paddingTop) + parseFloat(ls.paddingBottom); }
     }
-    const h = (FIL_VIDE ? TETE_VIDE : 60) + parseFloat(st.paddingTop) + R.chips.offsetHeight + fil + parseFloat(getComputedStyle(R.form).marginTop) + R.form.offsetHeight + R.sous.offsetHeight + (parseFloat(st.bottom) || 0);
+    const h = (FIL_VIDE ? TETE_VIDE : TETE_FIL) + parseFloat(st.paddingTop) + R.chips.offsetHeight + fil + parseFloat(getComputedStyle(R.form).marginTop) + R.form.offsetHeight + R.sous.offsetHeight + (parseFloat(st.bottom) || 0);
     /* une carte qui attend « Confirmer » se voit entière : la discussion peut alors monter jusqu'à CARTE_H de plus
        (01/12/2026 : à 340 au plus, son en-tête passait sous la question collée) */
-    return Math.round(Math.max(FIL_VIDE ? 132 : 220, Math.min(L.EXPANDED_H + (carteEnAttente() || R.log.querySelector('.blue-carte-m[data-etat="cours"]') ? CARTE_H : 0), h + (MENU_MODELE ? PLACE_MODELE : 0))));
+    return Math.round(Math.max(FIL_VIDE ? 132 : 220, Math.min(L.EXPANDED_H + (carteEnAttente() || R.log.querySelector('.blue-carte-m[data-etat="cours"]') ? CARTE_H : 0), h + (MENU_MODELE ? PLACE_MODELE : 0) + (LANCEUR ? PLACE_LANCEUR : 0))));
   }
   let hautT = 0;
   function majHautChat() {
@@ -3877,10 +3930,93 @@
     });
   }
   function annulerEdition(row) { const f = row.querySelector('.blue-u-edit'); if (f) f.remove(); row.classList.remove('en-edition'); const b = row.querySelector('.blue-modifier'); if (b) b.focus(); }
+  /* ---- la pièce jointe sobre (le contrat du 03/12/2026, §2 ; le propriétaire : « trouve une mise en forme plus sobre pour
+     la pièce jointe ») ----
+     Comme les pièces jointes de Claude et de ChatGPT : sous le texte d'une réponse (hors de `.blue-txt`), une liste
+     `.blue-fichiers` de pastilles ; chacune un rectangle arrondi gris, la petite icône au trait de son type, son nom sur une
+     ligne (coupé d'une ellipse) et son détail en gris (« PDF · 240 Ko ») ; aucune couleur. Un clic l'ouvre (`ouvrir`) ; ses
+     autres gestes sont dans le petit menu « … » à son bout, au gabarit des menus, jamais en rangée de boutons. Chaque geste
+     est appelé chez l'hôte, borné par delaiOutil ; une erreur va à la console. Le dépôt pose la même pastille dans sa zone.
+     Gardée avec la discussion, une pastille revient sans ses gestes (ce sont des fonctions de l'hôte) : son nom et son
+     détail seulement. Rien ne part : ni le nom ni le détail n'entrent dans ce qui est envoyé à l'IA. */
+  const PAGE_F = '<path d="M14 3H7a2 2 0 0 0-2 2v14a2 2 0 0 0 2 2h10a2 2 0 0 0 2-2V8z"/><path d="M14 3v5h5"/>';
+  const I_FICHIER = {
+    fichier: IC16(PAGE_F), texte: IC16(PAGE_F + '<path d="M8.5 13h7M8.5 16.5h5"/>'),
+    pdf: IC16(PAGE_F + '<path d="M8.6 17.6c2-1.2 4.3-5.4 2.9-6.2-1.5-.8-.4 4.4 4 5.5"/>'),
+    word: IC16(PAGE_F + '<path d="m8.4 12 1.3 5.2 1.6-3.7 1.6 3.7 1.3-5.2"/>'),
+    excel: IC16(PAGE_F + '<path d="M8.5 12h7v5.5h-7zM8.5 14.75h7M12 12v5.5"/>'),
+    powerpoint: IC16(PAGE_F + '<rect x="8.5" y="12" width="7" height="5" rx=".8"/>'),
+    image: IC16('<rect x="3.5" y="4.5" width="17" height="15" rx="2.2"/><circle cx="9" cy="9.8" r="1.6"/><path d="m20.5 16.2-4.6-4.6L6.4 19.5"/>'),
+    archive: IC16(PAGE_F + '<path d="M10.5 4v1.6M12 5.6v1.6M10.5 7.2v1.6M12 8.8v1.6"/><rect x="9.6" y="11.6" width="3.3" height="3.8" rx=".7"/>'),
+    dossier: IC16('<path d="M3.5 7.2c0-1 .8-1.7 1.7-1.7h4.1l1.9 2.2h7.6c1 0 1.7.8 1.7 1.7v8.4c0 1-.8 1.7-1.7 1.7H5.2c-1 0-1.7-.8-1.7-1.7z"/>')
+  };
+  /* les icônes des gestes d'une pastille (`actions[].icone`) */
+  const I_GESTE = { ouvrir: I_ACT.ouvrir, dossier: I_FICHIER.dossier, copier: I_COPIER, envoyer: IC16('<path d="M21 3 10 14"/><path d="m21 3-7 18-4-7-7-4z"/>'), ranger: IC16('<rect x="3.5" y="4" width="17" height="5" rx="1.2"/><path d="M5 9v9.5c0 .8.7 1.5 1.5 1.5h11c.8 0 1.5-.7 1.5-1.5V9M10 13h4"/>'), telecharger: IC16('<path d="M12 4v11M7 10l5 5 5-5M5 20h14"/>'), renommer: I_MODIFIER, epingler: I_EPINGLE, supprimer: I_CORBEILLE };
+  const FICHIER_DE = new WeakMap(); let MENU_FICHIER = null;
+  const motF = (x, n) => String(x == null ? '' : x).replace(/\s+/g, ' ').trim().slice(0, n);
+  function normFichiers(l) {
+    return (Array.isArray(l) ? l : []).filter(f => f && motF(f.nom, 200)).slice(0, 12).map(f => ({
+      nom: motF(f.nom, 200), detail: motF(f.detail, 80), type: Object.prototype.hasOwnProperty.call(I_FICHIER, f.type) ? f.type : 'fichier',
+      ouvrir: typeof f.ouvrir === 'function' ? f.ouvrir : null,
+      actions: (Array.isArray(f.actions) ? f.actions : []).filter(a => a && typeof a.faire === 'function' && motF(a.libelle, 40)).slice(0, 6).map(a => ({ libelle: motF(a.libelle, 40), icone: typeof a.icone === 'string' ? a.icone : '', faire: a.faire }))
+    }));
+  }
+  /* une pastille ; `barre` : une fine barre de progression sous son nom (le dépôt) */
+  function pastilleFichier(f, barre) {
+    const p = document.createElement('div'); p.className = 'blue-fichier'; p.dataset.nom = f.nom; p.dataset.type = f.type;
+    const o = document.createElement(f.ouvrir ? 'button' : 'div'); o.className = 'blue-fichier-o';
+    if (f.ouvrir) { o.type = 'button'; o.setAttribute('aria-label', T.fichierOuvrir.replace('{nom}', f.nom) + (f.detail ? ', ' + f.detail : '')); o.title = f.nom; }
+    o.innerHTML = '<span class="blue-fichier-ic" aria-hidden="true">' + I_FICHIER[f.type] + '</span><span class="blue-fichier-t"><b></b>' + (f.detail ? '<small></small>' : '') + (barre ? '<i class="blue-fichier-barre" aria-hidden="true"><i></i></i>' : '') + '</span>';
+    o.querySelector('b').textContent = f.nom; if (f.detail) o.querySelector('small').textContent = f.detail;
+    p.appendChild(o);
+    if (f.actions.length) {
+      const b = document.createElement('button'); b.type = 'button'; b.className = 'blue-fichier-plus'; b.setAttribute('aria-haspopup', 'menu'); b.setAttribute('aria-expanded', 'false');
+      const l = T.fichierActions.replace('{nom}', f.nom); b.setAttribute('aria-label', l); b.title = l; b.innerHTML = I_PLUS_TETE; p.appendChild(b);
+    }
+    FICHIER_DE.set(p, f); return p;
+  }
+  function fichiersDom(l) { const d = document.createElement('div'); d.className = 'blue-fichiers'; l.forEach(f => d.appendChild(pastilleFichier(f))); return d; }
+  /* ce qu'une pastille garde avec la discussion : son nom, son détail, son type */
+  const fichiersGardes = l => l.map(f => ({ nom: f.nom, detail: f.detail, type: f.type }));
+  function fermerMenuFichier(focus) {
+    const m = MENU_FICHIER; if (!m) return; MENU_FICHIER = null;
+    const p = m.parentNode, b = p && p.querySelector('.blue-fichier-plus'); m.remove();
+    if (b) { b.setAttribute('aria-expanded', 'false'); if (focus) b.focus(); }
+  }
+  function ouvrirMenuFichier(b) {
+    const p = b.closest('.blue-fichier'), f = p && FICHIER_DE.get(p); if (!f) return;
+    const deja = !!MENU_FICHIER && MENU_FICHIER.parentNode === p; fermerMenuFichier(false); if (deja) { b.focus(); return; }
+    const m = document.createElement('div'); m.className = 'blue-fichier-menu'; m.setAttribute('role', 'menu'); m.setAttribute('aria-label', T.fichierActions.replace('{nom}', f.nom));
+    f.actions.forEach((a, i) => { const x = document.createElement('button'); x.type = 'button'; x.setAttribute('role', 'menuitem'); x.dataset.geste = i; x.innerHTML = (I_GESTE[a.icone] || (a.icone ? IP(a.icone) : '')) + '<span></span>'; x.lastChild.textContent = a.libelle; m.appendChild(x); });
+    p.appendChild(m); MENU_FICHIER = m; b.setAttribute('aria-expanded', 'true');
+    /* sous la pastille ; au-dessus quand la place manque (le bas du fil, ou de l'île) */
+    const c = (p.closest('.blue-log') || ile).getBoundingClientRect(), r = m.getBoundingClientRect(); if (r.bottom > c.bottom - 4) m.classList.add('en-haut');
+    const x0 = m.querySelector('button'); if (x0) x0.focus();
+  }
+  function gesteFichier(f, a) {
+    if (!a) return;
+    borne(Promise.resolve().then(() => a.faire()), C.delaiOutil).catch(e => { if (racine.console) console.warn('[Blue] « ' + a.libelle + ' » a échoué :', e); });
+  }
+  /* un clic sur une pastille (dans le fil, ou ailleurs dans l'île) : l'ouvrir, son menu, un de ses gestes */
+  function clicFichier(e) {
+    const g = e.target.closest('.blue-fichier-menu > button'); if (g) { const f = FICHIER_DE.get(g.closest('.blue-fichier')); FSM.userInteracted(); fermerMenuFichier(true); if (f) gesteFichier(f, f.actions[+g.dataset.geste]); return true; }
+    const plus = e.target.closest('.blue-fichier-plus'); if (plus) { FSM.userInteracted(); ouvrirMenuFichier(plus); return true; }
+    const o = e.target.closest('button.blue-fichier-o'); if (o) { const f = FICHIER_DE.get(o.closest('.blue-fichier')); FSM.userInteracted(); fermerMenuFichier(false); if (f && f.ouvrir) gesteFichier(f, { libelle: f.nom, faire: f.ouvrir }); return true; }
+    return false;
+  }
+  /* au clavier, les flèches passent d'un geste à l'autre ; Tab hors du menu le referme */
+  ecoute(ile, 'keydown', e => {
+    if (!MENU_FICHIER || !MENU_FICHIER.contains(e.target)) return;
+    if (/^(ArrowDown|ArrowUp|Home|End)$/.test(e.key)) { const t = [...MENU_FICHIER.querySelectorAll('button')], i = t.indexOf(document.activeElement), n = e.key === 'Home' ? 0 : e.key === 'End' ? t.length - 1 : (i + (e.key === 'ArrowDown' ? 1 : -1) + t.length) % t.length; e.preventDefault(); if (t[n]) t[n].focus(); }
+    else if (e.key === 'Tab') fermerMenuFichier(false);
+  });
+  ecoute(document, 'pointerdown', e => { if (MENU_FICHIER && !MENU_FICHIER.contains(e.target) && !(e.target.closest && e.target.closest('.blue-fichier-plus'))) fermerMenuFichier(false); }, true);
   /* Échap dans ce que l'étape 2 a ouvert (le menu du titre, son renommage, une question en modification) le referme
      seulement : ni arrêt, ni île repliée */
   function fermerOuvert(cible) {
-    if (RECH_REGL) { ouvrirRechRegl(false); return true; }
+    if (LANCEUR) { fermerLanceur(); return true; }
+    if (MENU_FICHIER) { fermerMenuFichier(true); return true; }
+    if (MENU_TETE) { fermerMenuTete(true); return true; }
     if (MENU_MODELE) { fermerMenuModele(true); return true; }
     if (MENU_FIL) { fermerMenuFil(true); return true; }
     if (TITRE_EDITION) { finirRenommage(false); return true; }
@@ -3917,7 +4053,11 @@
         if (!exemples) { exemples = document.createElement('div'); exemples.className = 'blue-exemples'; r.appendChild(exemples); }
         exemples.appendChild(b); return;
       }
-      b.textContent = g[0] + ' ›'; if (g[1]) b.dataset.href = g[1]; if (g[2]) b.dataset.q = g[2]; if (g[3]) b.dataset.demander = g[3];
+      /* (03/12/2026, d'après « La bienvenue dans l'île ») une pilule : une icône au trait selon ce qu'il fait, puis le libellé ;
+         le « › » d'avant reste dans son texte (ce qui se lit, se copie et se vérifie), sans se voir */
+      b.textContent = ''; b.insertAdjacentHTML('beforeend', '<span class="blue-go-ic" aria-hidden="true">' + (g[5] ? I_REFAIRE : g[10] && typeof g[10] === 'object' ? I_AGRANDIR : g[2] ? I_GESTE_CHERCHE : g[1] ? I_ACT.ouvrir : I_GESTE_SUITE) + '</span>');
+      b.appendChild(document.createTextNode(g[0])); { const s = document.createElement('span'); s.className = 'blue-go-fl'; s.setAttribute('aria-hidden', 'true'); s.textContent = ' ›'; b.appendChild(s); }
+      if (g[1]) b.dataset.href = g[1]; if (g[2]) b.dataset.q = g[2]; if (g[3]) b.dataset.demander = g[3];
       if (g[5]) { b.dataset.reessayer = g[5]; if (g[6]) b.dataset.prive = '1'; if (g[8]) b.disabled = true; GESTE_DE.set(b, g); }
       /* « Ouvrir la vue » : la vue elle-même est son onzième élément (gardée avec le fil) */
       if (g[10] && typeof g[10] === 'object') { b.dataset.vue = '1'; GESTE_DE.set(b, g); }
@@ -3930,7 +4070,7 @@
      partie vers le modèle }), reposée par le même chemin. Restée sur le poste (privée sans être partie), elle repart
      privée et ne peut pas atteindre le modèle ; partie vers le modèle (masquée, avec l'accord), elle peut y repartir,
      telle qu'elle était partie : rien ne part qui n'était déjà parti. Rend une liste de gestes, vide sans question. */
-  const reessai = q => q && q.t ? [[T.reessayer, null, null, null, null, q.t, q.e && q.e.p && !q.parti ? 1 : 0]] : [];
+  const reessai = q => q && q.t ? [[T.reessayer, null, null, null, null, voiler(q.t), q.e && q.e.p && !q.parti ? 1 : 0]] : [];
   /* La mise en forme d'une réponse (le propriétaire, 14/11/2026 : « améliore la mise en forme des réponses de Blue ») :
      des lignes, des paragraphes (une ligne vide), des listes à puces (« - », « • », « * ») ou numérotées (« 1. »,
      « 2) »), du gras (**…**) ; rien d'autre, et jamais de HTML : chaque morceau est un nœud de texte. Les retours à la
@@ -4020,7 +4160,7 @@
   }
   /* le texte d'une réponse tel qu'il se lit (sans ses astérisques) : pour la voix et les lecteurs d'écran */
   const texteLu = t => miseEnForme(t, true).boite.textContent;
-  function reponseDom(text, gestes, e) { const r = document.createElement('div'); r.className = 'blue-rep'; if (e && e.rq) r.dataset.rq = '1'; r.appendChild(miseEnForme(text, true).boite); poserGestes(r, gestes); poserActions(r, e); R.log.appendChild(r); majNeuf(); return r; }
+  function reponseDom(text, gestes, e) { const r = document.createElement('div'); r.className = 'blue-rep'; if (e && e.rq) r.dataset.rq = '1'; r.appendChild(miseEnForme(text, true).boite); if (e && Array.isArray(e.f) && e.f.length) r.appendChild(fichiersDom(normFichiers(e.f))); poserGestes(r, gestes); poserActions(r, e); R.log.appendChild(r); majNeuf(); return r; }
   async function copierReponse(b) {
     /* « Copier » d'un bloc de code donne son code ; celui d'une réponse, son texte tel qu'il se lit */
     const bloc = b.classList.contains('blue-bloc-copier') && b.closest('.blue-bloc');
@@ -4066,6 +4206,8 @@
      d'envoi devient « Arrêter » ; dès qu'il écrit, il redevient l'envoi */
   function arretable(oui) {
     if (oui) montrerEnCours(); else cacherEnCours();
+    /* (l'idée 3) le lanceur ne se montre pas pendant qu'il travaille */
+    if (oui && LANCEUR) fermerLanceur();
     travailDirect(oui);
     R.send.disabled = R.input.disabled && !oui;
     if (R.send.classList.contains('arret') === oui) return;
@@ -4151,6 +4293,8 @@
      secoue la tête, triste, le « ! »), `rire` (un merci), `salut` (content),
      `neutre` (rien). */
   function exprimer(ton) {
+    /* au travail, sobre : ni humeur ni bulle (« ! », « ? ») pendant les heures de bureau */
+    if (sobre()) return;
     const e = island.engine, badge = b => { e.badge = b; setTimeout(() => { if (e.badge === b) e.badge = null; }, 1800); };
     /* l'échec : il secoue la tête, sauf s'il vient de le faire (à l'étape d'un plan qui a échoué, I16) : il reste triste */
     if (ton === 'echec') { if (e.secoueT != null && e.now() - e.secoueT < 2) e.tristeUntil = Math.max(e.tristeUntil || 0, e.now() + 2.2); else e.emote('error'); badge('bang'); }
@@ -4160,7 +4304,7 @@
     else if (ton === 'salut') e.emote('joie');
     else if (ton !== 'neutre') e.emote('happy');
   }
-  function repondre(text, gestes, apres, attente, prive, ton) {
+  function repondre(text, gestes, apres, attente, prive, ton, fichiers) {
     ton = ton || (/\?\s*$/.test(text) ? 'question' : 'ok');
     /* `alerte` : une réponse à la question de la personne, posée hors d'un signal (le signal a sa propre alerte) */
     const tour = TOUR, vivant = () => tour === TOUR, alerte = !SIGNAL_DIT && QTOUR > 0 && tour === QTOUR;
@@ -4184,15 +4328,19 @@
         island.engine.parle = false;
         /* ses gestes se posent sous le texte, et restent en vue */
         const e = prive ? { k: 'a', t: text, g: gestes || [], p: 1 } : { k: 'a', t: text, g: gestes || [] }; if (rq) e.rq = 1;
+        /* (03/12/2026) ses fichiers, en pastilles sobres sous le texte (la pièce jointe du contrat, §2) */
+        if (fichiers && fichiers.length) { f.boite.after(fichiersDom(fichiers)); e.f = fichiersGardes(fichiers); }
         /* la barre sous la réponse (copier, l'avis, réessayer) ; pas sous une carte ou un choix, qui se posent ensuite */
         poserGestes(r, gestes); if (apres) LIGNE_DE.set(r, e); else poserActions(r, e); R.log.scrollTop = R.log.scrollHeight;
         JOURNAL.push(e); penser(false); island.updateTargets(); exprimer(ton); const lu = f.boite.textContent; R.dire.textContent = lu; lire(lu); majNeuf();
         /* l'île repliée pendant qu'il travaillait (l'idée 14, 30/11/2026) : la réponse à la question s'annonce en alerte, à
            sa taille, puis redevient la bande si l'on n'y touche pas ; une carte, comme « À confirmer ». Pas s'il se fait
            discret (une concentration, le pilotage). */
-        if (alerte && !DISCRET && (island.mode !== 'expanded' || enBref())) montrerAlerte(text, null, apres ? T.directCarte : T.reponsePrete, false, apres ? 'accord' : ton === 'echec' ? 'echec' : r.dataset.prov === 'ia' ? 'ia' : ton === 'question' ? 'question' : '');
+        /* (l'idée 1, 03/12/2026) une carte s'annonce une fois posée : l'alerte porte alors ses propres boutons */
+        const alerter = () => { if (alerte && !DISCRET && (island.mode !== 'expanded' || enBref())) montrerAlerte(text, null, apres ? T.directCarte : T.reponsePrete, false, apres ? 'accord' : ton === 'echec' ? 'echec' : r.dataset.prov === 'ia' ? 'ia' : ton === 'question' ? 'question' : '', apres ? r.querySelector('.blue-carte') : null); };
+        if (!apres) alerter();
         majNature();
-        if (apres) setTimeout(() => { if (vivant()) apres(r); }, calme() ? 0 : 500);
+        if (apres) setTimeout(() => { if (vivant()) { apres(r); alerter(); } }, calme() ? 0 : 500);
       };
       suite();
     }, start);
@@ -4201,6 +4349,7 @@
      cartes), un exemple à poser dans le champ (la personne l'envoie, ou le complète), ou une question à reposer */
   R.log.addEventListener('click', e => {
     const pt = e.target.closest('.blue-plus-tot'); if (pt) { FSM.userInteracted(); deplierFil(); return; }
+    if (clicFichier(e)) return;
     const cp = e.target.closest('.blue-copier,.blue-bloc-copier'); if (cp) { FSM.userInteracted(); copierReponse(cp); return; }
     const av = e.target.closest('.blue-avis'); if (av) { FSM.userInteracted(); donnerAvis(av); return; }
     const mq = e.target.closest('.blue-modifier'); if (mq) { FSM.userInteracted(); modifierQuestion(mq.closest('.blue-u')); return; }
@@ -4219,7 +4368,7 @@
     /* « Réessayer » (I56) sert une fois, même d'un écran à l'autre (le fil garde qu'il a servi) : la question reprend la
        parole (une attente en cours s'arrête, une question qu'un outil attendait est abandonnée : ce n'est pas sa
        réponse), puis repasse par le même chemin */
-    else if (b.dataset.reessayer) { FSM.userInteracted(); island.expand('prompt'); b.disabled = true; const g = GESTE_DE.get(b); if (g) { g[8] = 1; sauver(); } couper(); ATTENTE = null; traiter(b.dataset.reessayer, { prive: b.dataset.prive === '1' }); }
+    else if (b.dataset.reessayer) { FSM.userInteracted(); island.expand('prompt'); b.disabled = true; const g = GESTE_DE.get(b); if (g) { g[8] = 1; sauver(); } couper(); ATTENTE = null; traiter(devoiler(b.dataset.reessayer), { prive: b.dataset.prive === '1' }); }
   }
   R.neuf.addEventListener('click', () => { FSM.userInteracted(); nouvelle(); });
   /* Échap dans le champ : replier et rendre le focus à la page */
@@ -4247,6 +4396,152 @@
     let i = (RAPPEL && R.input.value === RAPPEL.t ? RAPPEL.i : qs.length) + sens; if (i < 0) i = 0;
     if (i >= qs.length) { RAPPEL = null; R.input.value = ''; } else { RAPPEL = { i: i, t: qs[i] }; R.input.value = qs[i]; }
     ajusterChamp(); const n = R.input.value.length; R.input.setSelectionRange(n, n); return true;
+  }
+  /* Le lanceur instantané (l'idée 3, 03/12/2026, d'après les îles de 2026 : on tape trois lettres, une application, un
+     fichier, un réglage arrivent). Pendant qu'on tape (deux caractères au moins, 120 ms après la dernière touche), l'hôte
+     propose ce qu'il trouve sur le poste (`suggerer(texte)` → [{ libelle, detail, icone, demander, faire }]), six au plus,
+     dans une liste attachée au champ : au-dessus dans la discussion, dessous sur l'accueil vide, jamais sur lui. Les flèches
+     choisissent, Entrée lance le choisi (rien de choisi : Entrée envoie le texte, comme avant), Échap ferme la liste seule,
+     un clic en lance un. `demander` passe par le chemin d'une question tapée (sa bulle, les outils, leurs cartes) ;
+     `faire()` est appelé chez l'hôte, borné. L'appel aussi est borné (delaiOutil), et une réponse pour un texte d'avant est
+     laissée. Rien ne part vers l'IA à cause de lui : la liste est locale. Ni sur un champ vide, ni pendant qu'il travaille. */
+  const SUGGERER = typeof C.suggerer === 'function' && R.lanceur ? C.suggerer : null;
+  const ICONES_LANCE = ['app', 'fichier', 'reglage', 'action', 'main'];
+  let lanceT = 0, lanceN = 0, LANCES = [], LANCE_I = -1;
+  function fermerLanceur() {
+    clearTimeout(lanceT); lanceT = 0; lanceN++;
+    if (!LANCEUR) return;
+    LANCEUR = false; LANCES = []; LANCE_I = -1; R.lanceur.hidden = true; R.lanceur.textContent = '';
+    R.input.removeAttribute('aria-activedescendant'); R.input.setAttribute('aria-expanded', 'false');
+    if (PLACE_LANCEUR) { PLACE_LANCEUR = 0; demanderHaut(); }
+  }
+  const lanceurPossible = () => island.mode === 'expanded' && island.view === 'prompt' && !R.input.disabled && !R.send.classList.contains('arret') && R.input.value.trim().length >= 2;
+  function demanderLanceur() {
+    clearTimeout(lanceT); const n = ++lanceN;
+    if (!lanceurPossible()) { if (LANCEUR) fermerLanceur(); return; }
+    const t = R.input.value.trim();
+    lanceT = setTimeout(async () => {
+      lanceT = 0; let l = null;
+      try { l = await borne(Promise.resolve().then(() => SUGGERER(t)), C.delaiOutil); } catch (e) { if (racine.console && !(e && e.delai)) console.warn('[Blue] suggerer a échoué :', e); }
+      if (n !== lanceN || DETRUIT || R.input.value.trim() !== t || !lanceurPossible()) return;
+      montrerLanceur(Array.isArray(l) ? l : []);
+    }, 120);
+  }
+  function montrerLanceur(l) {
+    const texte = x => String(x == null ? '' : x).replace(/\s+/g, ' ').trim();
+    LANCES = l.filter(x => x && typeof x === 'object' && texte(x.libelle) && ((typeof x.demander === 'string' && texte(x.demander)) || typeof x.faire === 'function')).slice(0, 6)
+      .map(x => ({ libelle: texte(x.libelle).slice(0, 80), detail: texte(x.detail).slice(0, 40), icone: ICONES_LANCE.includes(x.icone) ? x.icone : 'action', demander: typeof x.demander === 'string' && texte(x.demander) ? texte(x.demander).slice(0, 2000) : null, faire: typeof x.faire === 'function' ? x.faire : null }));
+    if (!LANCES.length) { if (LANCEUR) fermerLanceur(); return; }
+    /* (le propriétaire, 03/12/2026 : « l'icône et le libellé ça va, pas besoin de surcharger avec les détails ») un détail court,
+       en gris discret, seulement là où il distingue deux résultats : le dossier d'un fichier, ou deux libellés pareils */
+    const memes = l => LANCES.filter(y => y.libelle.toLowerCase() === l.toLowerCase()).length > 1;
+    LANCES.forEach(x => { if (!(x.icone === 'fichier' || memes(x.libelle))) x.detail = ''; });
+    const m = R.lanceur; m.textContent = ''; LANCE_I = -1;
+    LANCES.forEach((x, i) => {
+      const o = document.createElement('div'); o.className = 'blue-lance'; o.id = 'blueLance' + i; o.setAttribute('role', 'option'); o.setAttribute('aria-selected', 'false'); o.dataset.i = i;
+      o.innerHTML = '<span class="blue-lance-ic" aria-hidden="true">' + I_LANCE[x.icone] + '</span>';
+      const lb = document.createElement('span'); lb.className = 'blue-lance-l'; lb.textContent = x.libelle; o.appendChild(lb);
+      if (x.detail) { const d = document.createElement('span'); d.className = 'blue-lance-d'; d.textContent = x.detail; o.appendChild(d); }
+      m.appendChild(o);
+    });
+    LANCEUR = true; m.hidden = false;
+    R.input.setAttribute('aria-controls', 'blueLanceur'); R.input.setAttribute('aria-expanded', 'true'); R.input.removeAttribute('aria-activedescendant');
+    placerLanceur();
+  }
+  /* sa place : au-dessus du champ (sous l'en-tête) dans la discussion, dessous sur l'accueil vide (le champ y est en haut) ;
+     l'île grandit pour lui, jusqu'à sa hauteur de discussion, puis la liste défile */
+  function placerLanceur() {
+    const m = R.lanceur; m.classList.toggle('en-bas', FIL_VIDE); m.style.maxHeight = '';
+    const i = ile.getBoundingClientRect(), f = R.form.getBoundingClientRect(), h = m.scrollHeight;
+    const place = FIL_VIDE ? i.top + island.h.target - f.bottom - 12 : f.top - i.top - TETE_FIL - 8;
+    PLACE_LANCEUR = 0;
+    if (h > place) { PLACE_LANCEUR = Math.round(Math.min(Math.max(0, L.EXPANDED_H - island.h.target), h + 4 - place)); demanderHaut(); }
+    const dispo = place + PLACE_LANCEUR;
+    if (h > dispo) m.style.maxHeight = Math.max(72, Math.floor(dispo)) + 'px';
+  }
+  function choisirLance(i) {
+    LANCE_I = i; const m = R.lanceur;
+    m.querySelectorAll('[role="option"]').forEach((o, k) => o.setAttribute('aria-selected', k === i ? 'true' : 'false'));
+    const o = i >= 0 ? m.querySelector('#blueLance' + i) : null;
+    if (!o) { R.input.removeAttribute('aria-activedescendant'); return; }
+    R.input.setAttribute('aria-activedescendant', o.id);
+    if (o.offsetTop < m.scrollTop) m.scrollTop = o.offsetTop; else if (o.offsetTop + o.offsetHeight > m.scrollTop + m.clientHeight) m.scrollTop = o.offsetTop + o.offsetHeight - m.clientHeight;
+  }
+  function lancer(i) {
+    const x = LANCES[i]; if (!x) return false;
+    fermerLanceur(); FSM.userInteracted();
+    if (x.demander) { R.input.value = x.demander; R.form.requestSubmit(); return true; }
+    R.input.value = ''; RAPPEL = null; garderBrouillon(); ajusterChamp(); demanderHaut();
+    borne(Promise.resolve().then(() => x.faire()), C.delaiOutil).catch(e => { if (racine.console) console.warn('[Blue] « ' + x.libelle + ' » a échoué :', e); });
+    return true;
+  }
+  if (SUGGERER) {
+    R.input.addEventListener('input', demanderLanceur);
+    /* avant le rappel de la dernière question et l'envoi : la liste ouverte prend les flèches, et Entrée quand un choix est fait */
+    R.input.addEventListener('keydown', e => {
+      if (!LANCEUR || e.isComposing || e.altKey || e.ctrlKey || e.metaKey) return;
+      if (e.key === 'ArrowDown' || e.key === 'ArrowUp') {
+        e.preventDefault(); e.stopImmediatePropagation(); FSM.userInteracted(); island.frappe = performance.now();
+        const n = LANCES.length, j = LANCE_I + (e.key === 'ArrowDown' ? 1 : -1); choisirLance(j >= n ? -1 : j < -1 ? n - 1 : j);
+      }
+      else if (e.key === 'Enter' && !e.shiftKey && LANCE_I >= 0) { e.preventDefault(); e.stopImmediatePropagation(); lancer(LANCE_I); }
+    });
+    R.lanceur.addEventListener('mousedown', e => e.preventDefault());
+    R.lanceur.addEventListener('click', e => { const o = e.target.closest('[role="option"]'); if (o) lancer(+o.dataset.i); });
+    R.input.addEventListener('blur', () => setTimeout(() => { if (LANCEUR && document.activeElement !== R.input) fermerLanceur(); }, 0));
+    R.form.addEventListener('submit', () => { if (LANCEUR || lanceT) fermerLanceur(); });
+    ecoute(document, 'pointerdown', e => { if (LANCEUR && !R.lanceur.contains(e.target) && e.target !== R.input) fermerLanceur(); }, true);
+    NETTOYER.push(() => clearTimeout(lanceT));
+  }
+  /* (03/12/2026, l'idée 7 des agents du bureau) parler avec lui : un appui long sur le micro (LONG_MICRO) appelle l'hôte,
+     `converser(true)` ; pendant la conversation, un clic sur le micro l'arrête, `converser(false)`. L'hôte écoute, pose
+     la phrase entendue comme une question tapée, et dit où il en est par `conversation(true|false)` : chaque réponse est
+     alors dite par la voix du poste (sa bouche avec), et le micro reste pressé. Le clic qui suit un appui long ne dicte
+     pas ; sans `dicter`, un clic ouvre la conversation. */
+  const LONG_MICRO = 550;
+  let microT = 0, microLong = false;
+  const appelerConverser = oui => { try { Promise.resolve(C.converser(oui)).catch(e => { if (racine.console) console.warn('[Blue] converser a échoué :', e); }); } catch (e) { if (racine.console) console.warn('[Blue] converser a échoué :', e); } };
+  if (R.dicter && typeof C.converser === 'function') {
+    R.dicter.addEventListener('pointerdown', e => {
+      if (e.button !== 0 || CONVERSATION) return;
+      microLong = false; clearTimeout(microT);
+      microT = setTimeout(() => { microLong = true; FSM.userInteracted(); appelerConverser(true); }, LONG_MICRO);
+    });
+    ['pointerup', 'pointerleave', 'pointercancel'].forEach(t => R.dicter.addEventListener(t, () => clearTimeout(microT)));
+    R.dicter.addEventListener('contextmenu', e => e.preventDefault());
+    /* avant la dictée : la fin d'un appui long, ou le clic qui arrête la conversation */
+    R.dicter.addEventListener('click', e => {
+      if (microLong) { microLong = false; e.stopImmediatePropagation(); return; }
+      if (CONVERSATION || typeof C.dicter !== 'function') { e.stopImmediatePropagation(); FSM.userInteracted(); appelerConverser(!CONVERSATION); }
+    });
+    NETTOYER.push(() => clearTimeout(microT));
+  }
+  /* La dictée (l'idée 8, 03/12/2026) : le micro du champ, seulement quand l'hôte sait dicter (`dicter`). Un clic met le
+     focus dans le champ, puis appelle l'hôte, qui fait le reste (la dictée de Windows, un modèle sur le poste) ; il dit
+     quand elle court (`blue.dictee(true|false)`) : le micro est pressé et le champ dit « Je vous écoute… ». */
+  if (R.dicter) R.dicter.addEventListener('click', () => {
+    FSM.userInteracted(); if (!R.input.disabled) R.input.focus();
+    try { Promise.resolve(C.dicter()).catch(e => { if (racine.console) console.warn('[Blue] dicter a échoué :', e); }); } catch (e) { if (racine.console) console.warn('[Blue] dicter a échoué :', e); }
+  });
+  function dictee(oui) {
+    if (oui === undefined) return DICTEE;
+    DICTEE = !!oui; if (R.dicter) R.dicter.setAttribute('aria-pressed', DICTEE || CONVERSATION ? 'true' : 'false'); ile.classList.toggle('en-dictee', DICTEE);
+    if (!R.input.disabled) R.input.placeholder = invite();
+    return DICTEE;
+  }
+  /* la conversation à la voix de l'hôte court ou non (l'idée 7 des agents du bureau) : conversation(true|false) ;
+     conversation() dit où elle en est ; finie, il se tait. Le micro reste pressé tout du long (il respire seulement
+     quand l'hôte écoute, `dictee(true)`), son infobulle dit qu'un clic l'arrête */
+  const TITRE_MICRO = R.dicter ? R.dicter.getAttribute('title') : '', NOM_MICRO = R.dicter ? R.dicter.getAttribute('aria-label') : '';
+  function conversation(oui) {
+    if (oui === undefined) return CONVERSATION;
+    CONVERSATION = !!oui; if (!CONVERSATION) taire();
+    ile.classList.toggle('en-conversation', CONVERSATION);
+    if (R.dicter) {
+      R.dicter.setAttribute('aria-pressed', DICTEE || CONVERSATION ? 'true' : 'false');
+      R.dicter.setAttribute('title', CONVERSATION ? T.converserFin : TITRE_MICRO); R.dicter.setAttribute('aria-label', CONVERSATION ? T.converserFin : NOM_MICRO);
+    }
+    return CONVERSATION;
   }
   R.input.addEventListener('keydown', e => {
     if ((e.key === 'ArrowUp' || e.key === 'ArrowDown') && !e.shiftKey && !e.altKey && !e.ctrlKey && !e.metaKey && !e.isComposing) {
@@ -4314,7 +4609,7 @@
       /* « annule » et « qu'as-tu fait aujourd'hui ? » (D5), « que sais-tu faire ? » (I52) : sur le poste, avant les outils */
       if (ANNULER.test(plat(t))) { prive(); route('local'); proposerAnnuler(ctx); return; }
       if (JOURNAL_Q.test(plat(t))) { prive(); route('local'); direJournal(t); return; }
-      if (SAVOIR_Q.test(plat(t))) { prive(); route('local'); const s = await savoirFaire(); if (vivant()) repondre(s.texte, s.gestes, null, 160, true, 'ok'); return; }
+      if (SAVOIR_Q.test(plat(t))) { prive(); route('local'); const s = await savoirFaire(/^ (?:\w+ )*tout /.test(plat(t))); if (vivant()) repondre(s.texte, s.gestes, null, 160, true, 'ok'); return; }
       if (HEURE_Q.test(plat(t))) { prive(); route('local'); repondre(direHeure(), null, null, 160, true, 'ok'); return; }
       if (NOUV && QUOI_NEUF.test(plat(t))) { prive(); route('local'); repondre(direNouveautes(), null, null, 160, true, 'ok'); return; }
       /* L'IA d'abord (`iaDabord`, le propriétaire, 23/11/2026 : « tout doit passer par l'IA pour éviter ces erreurs
@@ -4323,6 +4618,14 @@
          leurs cartes ; un outil qu'elle propose montre la sienne. Une IA qui ne répond pas, ou qui ne demande rien, laisse
          la question aux règles du poste, puis rend sa réponse (`finIA`) si aucun outil ne la prend. Ce que les outils
          lisent ne part toujours pas ; une question gardée sur le poste (« Réessayer » d'une question privée) n'y part pas */
+      /* ce qui est évident se fait tout de suite (02/12/2026, la revue sur le poste : avec l'IA d'abord, « ouvre la
+         calculatrice » attendait 12 s l'IA) : les outils que l'hôte marque `avantIA` essaient la question avant elle ; un
+         outil qui ne la prend pas la laisse partir comme avant */
+      if (C.iaDabord && !(q.e && q.e.p) && !q.outilsFaits) {
+        const tV = versTu(t), cV = tV === t ? ctx : contexte(tV, tour, suivi, q);
+        for (const outil of C.outils || []) { if (!vivant()) return; if (!outil || !outil.avantIA || !outil.essayer || !peut(outil.droit)) continue; cV.outil = outil.nom || null; if (await borne(outil.essayer(tV, cV), C.delaiOutil)) { route('outil', outil.nom); return libere(); } }
+        cV.outil = null;
+      }
       if (C.iaDabord && !(q.e && q.e.p)) {
         if (iaOk === null) { await iaPrete(); if (!vivant()) return; }
         if (iaOk && !privee()) {
@@ -4484,7 +4787,33 @@
      le tenir lui-même (`ia.accord()`, avec son journal) */
   function confirmer(o) {
     if (C.confirmer) return Promise.resolve(C.confirmer(o));
+    if (C.accordIle) return confirmerIle(o);
     return Promise.resolve(racine.confirm(o.titre + '\n\n' + String(o.corps || '').replace(/<[^>]+>/g, '')));
+  }
+  /* l'accord dans l'île (02/12/2026, la revue sur le poste : sur le bureau, la boîte grise du système surgissait au milieu
+     de l'île) : une carte de Blue, ses deux boutons, la garde de 0,6 s sur « Accepter » comme toute carte ; elle ne prend
+     pas la parole (la question attend sa réponse) ; Échap refuse. Rien ne part avant « Accepter » */
+  function confirmerIle(o) {
+    return new Promise(rendre => {
+      let fini = false;
+      repondre(String(o.titre || ''), null, r => {
+        const d = document.createElement('div'); d.className = 'blue-carte blue-accord garde';
+        d.innerHTML = '<div class="blue-carte-l"><p class="blue-accord-c">' + E(String(o.corps || '').replace(/<[^>]+>/g, '')) + '</p></div><div class="blue-row blue-options" role="group" aria-label="' + E(String(o.titre || '')) + '"><button type="button" class="blue-btn blue-sec blue-opt" data-accord="non">' + E(o.annuler || T.annuler) + '</button><button type="button" class="blue-btn blue-pri blue-opt" data-accord="oui" aria-disabled="true">' + E(o.ok || T.confirmer) + '</button></div>';
+        r.appendChild(d); R.log.scrollTop = R.log.scrollHeight;
+        const oui = d.querySelector('[data-accord="oui"]'), non = d.querySelector('[data-accord="non"]');
+        setTimeout(() => { d.classList.remove('garde'); if (!oui.disabled) oui.removeAttribute('aria-disabled'); }, GARDE_CARTE);
+        const repondu = v => {
+          if (fini) return; fini = true; d.classList.remove('garde');
+          d.querySelectorAll('button').forEach(x => { x.disabled = true; });
+          const m = document.createElement('div'); m.className = 'blue-carte-m'; m.dataset.etat = v ? 'fait' : 'annule'; m.textContent = v ? T.accordDonne : T.accordRefuse;
+          d.querySelector('.blue-row').replaceWith(m); rendre(v);
+        };
+        d.addEventListener('click', e => { const b = e.target.closest('[data-accord]'); if (!b || b.disabled) return; if (b === oui && e.isTrusted && d.classList.contains('garde')) return; repondu(b === oui); });
+        d.addEventListener('keydown', e => { if (e.key === 'Escape') { e.preventDefault(); e.stopPropagation(); repondu(false); } });
+        const a = document.activeElement;
+        if ((!a || a === document.body || a === R.input) && !R.input.value.trim() && island.mode === 'expanded') oui.focus({ preventScroll: true });
+      }, 0, true, 'question');
+    });
   }
   /* l'IA est-elle là ? Demandé une fois (`dispo`), puis gardé */
   async function iaPrete() {
@@ -4729,7 +5058,10 @@
      seule passe : FICHIER_10 est FICHIER_10 (pas FICHIER_1 suivi de « 0 »), une
      étiquette que la table ne connaît pas reste telle quelle, et une valeur
      rendue n'est pas relue. */
-  const demasquer = (s, table) => String(s).replace(/\b[A-Z]+_\d+\b/g, m => table.has(m) ? table.get(m).texte : m);
+  /* (03/12/2026, l'essai du propriétaire : « je cherche Prenom_Nom_Famille », un dossier permis du même nom au milieu, revenait
+     réécrit « Prenom_DOSSIER_1_Famille », jamais rendu) une étiquette collée à un souligné, une lettre ou un chiffre se rend
+     aussi ; seules les étiquettes de la table changent */
+  const demasquer = (s, table) => String(s).replace(/[A-Z]+_\d+/g, m => table.has(m) ? table.get(m).texte : m);
 
   /* ---- le masquage de base (I39) ----
      Après les pseudonymes de l'hôte (les siens d'abord), Blue masque de lui-même
@@ -4841,6 +5173,33 @@
     { famille: 'ip', etiquette: 'IP', re: new RegExp('(^|[^\\p{L}\\p{N}_.])((?:' + OCTET + '\\.){3}' + OCTET + '(?:\\/(?:3[0-2]|[12]?\\d))?)(?![\\p{L}\\p{N}_]|\\.\\d)' + MONTANT, 'gu'), prendre: v => ['', v, v] }
   ];
   const FAMILLES_MASQUE = [...new Set(DETECTEURS.map(D => D.famille))];
+  /* (03/12/2026, la bienvenue dans l'île) le voile d'un secret dans le fil : une clé, une carte, un IBAN (ce que les
+     détecteurs de base reconnaissent, quel que soit `masquage`) gardent leurs quatre premiers caractères, puis des points
+     (« AIza•••• ») ; le reste du texte ne change pas. Sur le poste seulement : c'est ce que montrent la bulle de la
+     personne, l'historique et « Réessayer » ; la question entière va aux outils du poste */
+  /* le texte d'origine d'une question voilée, en mémoire seulement (jamais gardé : ni l'historique ni la session ne le
+     voient), pour ce qui doit la relire en entier : les échanges qui partent (masqués par le masqueur, qui reconnaît le
+     secret et lui donne son étiquette : IBAN_1, CLE_1…) et « Réessayer ». Sans lui (une discussion rechargée), un voile
+     part sans ses quatre premiers caractères : « [secret] » (correction du 03/12/2026 : les échanges partaient voilés,
+     « FR76•••• », et non masqués) */
+  const VOILES = new Map();
+  function voiler(t) { const o = String(t == null ? '' : t), v = voileSecrets(o); if (v !== o) { VOILES.set(v, o); if (VOILES.size > 60) VOILES.delete(VOILES.keys().next().value); } return v; }
+  const devoiler = t => VOILES.get(t) || t;
+  const sansVoile = t => String(t == null ? '' : t).replace(/\S{0,4}•{4,}/g, '[secret]');
+  function voileSecrets(t) {
+    let s = String(t == null ? '' : t);
+    for (const d of DETECTEURS) {
+      if (!/^(cle|iban|carte)$/.test(d.famille)) continue;
+      d.re.lastIndex = 0; let m, out = '', i = 0;
+      while ((m = d.re.exec(s))) {
+        const p = d.prendre(m[2]);
+        if (p) { const debut = m.index + m[1].length + p[0].length, v = p[1]; if (debut >= i) { out += s.slice(i, debut) + v.slice(0, 4) + '•'.repeat(Math.min(16, Math.max(4, v.length - 4))); i = debut + v.length; } }
+        if (!m[0].length) d.re.lastIndex++;
+      }
+      d.re.lastIndex = 0; s = out + s.slice(i);
+    }
+    return s;
+  }
   /* `masquage` : false le coupe (une liste vide aussi), une liste (ou un nom) ne garde que ces familles, sans accent ni
      casse ; une famille inconnue est dite en console ; toute autre valeur garde tout */
   const MASQUAGE = (() => {
@@ -5123,7 +5482,7 @@
          poste, jamais gardé avec le fil ni envoyé */
       if (appel.pas) { const pl = n => n > 1 ? 's' : '', e = plus || {}, quoi = [T.provDemande].concat(e.passages ? [T.provAide.replace('{n}', e.passages).replace('{p}', pl(e.passages))] : [], e.echanges ? [T.provEchanges.replace('{n}', e.echanges).replace('{p}', pl(e.echanges))] : []);
         const lignes = [(porte === 'explication' ? T.provPartiTexte : T.provParti).replace('{n}', ((tailles.utilisateur || 0) + (tailles.systeme || 0)).toLocaleString('fr-FR')).replace('{quoi}', quoi.join(', '))], cles = [...table.keys()];
-        if (cles.length) { lignes.push(T.provMasque.replace('{l}', cles.slice(0, 8).join(', ') + (cles.length > 8 ? '…' : ''))); lignes.push(T.provReste.replace('{l}', cles.slice(0, 8).map(k => String((table.get(k) || {}).texte || '').slice(0, 40)).filter(Boolean).join(', ') + (cles.length > 8 ? '…' : ''))); } else lignes.push(T.provRien);
+        if (cles.length) { lignes.push(T.provMasque.replace('{l}', cles.slice(0, 8).join(', ') + (cles.length > 8 ? '…' : ''))); lignes.push(T.provReste.replace('{l}', cles.slice(0, 8).map(k => voileSecrets(String((table.get(k) || {}).texte || '')).slice(0, 40)).filter(Boolean).join(', ') + (cles.length > 8 ? '…' : ''))); } else lignes.push(T.provRien);
         const d = document.createElement('div'); d.className = 'blue-pas-plus'; lignes.forEach(t => { const x = document.createElement('span'); x.textContent = t; d.appendChild(x); }); appel.pas.li.appendChild(d); } }
     emettre('ia', Object.assign({ etape: 'parti', appel: appel.n, porte: porte, service: (C.ia && C.ia.nom) || null, modele: modeleChoisi() || null, tailles: tailles, etiquettes: etiquettes }, plus || {}));
     return appel;
@@ -5187,7 +5546,7 @@
        question en cours, qui part une seule fois, dans <demande> ; ni sa
        tentative d'avant, quand « Réessayer » la repose (ce qu'il a dit de la
        panne reste sur le poste) : elle repart telle qu'elle était partie */
-    const hist = JOURNAL.filter(e => !e.p); while (hist.length && hist[hist.length - 1].k === 'u' && hist[hist.length - 1].t === t) hist.pop();
+    const hist = JOURNAL.filter(e => !e.p); while (hist.length && hist[hist.length - 1].k === 'u' && (hist[hist.length - 1].t === t || hist[hist.length - 1].t === voileSecrets(t))) hist.pop();
     /* la demande et les échanges partent masqués ; les éléments que la personne a sélectionnés (I1) entrent dans la table
        avant la demande (MATERIEL_1… d'abord), 50 au plus. Ceux dont une question de la discussion a écrit la valeur
        (son `n`, privée ou non : « Réessayer » la repose) restent masqués, même quand la sélection a changé : sinon la
@@ -5200,7 +5559,7 @@
     let demande, avant;
     try {
       demande = await masque(t.slice(0, 400), vus);
-      avant = (await Promise.all(joints.map(async e => (e.k === 'u' ? INVITE.utilisateur : C.nom + ' : ') + await masque(e.t)))).join('\n');
+      avant = (await Promise.all(joints.map(async e => (e.k === 'u' ? INVITE.utilisateur : C.nom + ' : ') + await masque(sansVoile(devoiler(e.t)))))).join('\n');
     } catch (err) {
       if (racine.console) console.warn('[Blue] les pseudonymes de l\'hôte ont échoué : rien ne part vers le modèle', err);
       if (vivant()) repondre(err && err.delai ? T.tropLong : T.outilEchec, reessai(q), null, 200, true, 'echec');
@@ -5214,7 +5573,7 @@
        les autres sur la demande masquée, sans ses étiquettes : un extrait ou un passage qui nomme ce que la personne a
        nommé (un code qui part en MATERIEL_1, comme l'exemple « déplace PC-02 » de la FAQ de la démo) n'est pas choisi
        pour cela, il le dirait en clair ; `passages` est la liste dans laquelle se lira la source que le modèle citera */
-    const sansEtiquettes = demande.replace(/\b[A-Z]+_\d+\b/g, ' ');
+    const sansEtiquettes = demande.replace(/[A-Z]+_\d+/g, ' ');
     const extraits = await extraitsPour(sansEtiquettes);
     const passages = (await documentation(sansEtiquettes)).meilleurs, aide = extraits.concat(passages.map(extraitDoc));
     /* le droit de l'outil ferme aussi sa porte du modèle ; `modele.droit` en demande un de plus pour elle */
@@ -5307,7 +5666,7 @@
     /* une réponse qui nomme un élément sélectionné (I1), ou nommé plus tôt dans la discussion, se rend en clair à la
        personne, et reste sur le poste : rien ne saurait la masquer de nouveau à la question suivante, quand la sélection
        aura changé */
-    const nommeSelection = !!texte && (String(r.reponse).match(/\b[A-Z]+_\d+\b/g) || []).some(m => masque.selection.includes(m) || !!(masque.table.get(m) || {}).nomme);
+    const nommeSelection = !!texte && (String(r.reponse).match(/[A-Z]+_\d+/g) || []).some(m => masque.selection.includes(m) || !!(masque.table.get(m) || {}).nomme);
     /* une vue qu'il dessine : ses étiquettes rendues ici, puis nettoyée et isolée à l'ouverture (ouvrirVue) ; elle s'ouvre
        une fois la réponse écrite, et son geste la garde */
     const vueIA = !erreur && r && r.vue && typeof r.vue === 'object' ? vueDe({ titre: r.vue.titre, html: typeof r.vue.html === 'string' ? masque.demasquer(r.vue.html.slice(0, 100000)) : '', ia: true }) : null;
@@ -5520,7 +5879,7 @@
       /* ce que la suite d'une carte sait de plus (l'avancée, une ligne, le bilan, les sous-lignes cochées) : sans carte
          (une étape de plan, un outil appelé hors d'une carte), rien à écrire, et « tout est coché » (null) */
       avance: (n, m, quoi) => { if (!vivant()) return; n = Math.max(0, Math.round(+n) || 0); m = Math.max(n, Math.round(+m) || 0); AVANCE_DIRECT = [n, m, String(quoi || T.directTravail).slice(0, 24)]; majDirect(); }, ligne: () => {}, bilan: () => {}, choisis: () => null,
-      repondre: (texte, op) => { op = op || {}; if (suivi && op.ton === 'echec') suivi.echec = true; if (!parle()) return true; repondre(texte, op.reessayer ? reessai(q).concat(op.gestes || []) : op.gestes, op.apres, op.attente == null ? 300 : op.attente, !!op.prive, op.ton); return true; },
+      repondre: (texte, op) => { op = op || {}; if (suivi && op.ton === 'echec') suivi.echec = true; if (!parle()) return true; repondre(texte, op.reessayer ? reessai(q).concat(op.gestes || []) : op.gestes, op.apres, op.attente == null ? 300 : op.attente, !!op.prive, op.ton, normFichiers(op.fichiers)); return true; },
       prive: prive,
       peut: peut,
       /* `op.tout` : la réponse attendue peut être « non », « rien », « aucun » (un outil qui pose une question ouverte) ;
@@ -5603,7 +5962,7 @@
       const tete = op.titre ? '<div class="blue-carte-t"><b>' + E(String(op.titre).slice(0, 120)) + '</b><span>' + (typeof op.sous === 'string' ? E(op.sous.slice(0, 160)) : '') + '</span></div>' : '';
       const ligne = (x, i) => {
         const groupe = Array.isArray(x.sous) && x.sous.length, compte = groupe || x.compte > 0 ? '<i class="blue-compte" data-compte="' + i + '">' + (groupe ? x.sous.length : +x.compte) + '</i>' : '';
-        const l = '<label class="blue-coche' + (x.desactive ? ' desactive' : '') + (groupe ? ' blue-groupe' : '') + '"><input type="checkbox" data-i="' + i + '"' + (x.desactive ? ' disabled' : x.coche === false ? '' : ' checked') + '><span><b>' + E(x.titre) + '</b> ' + E(x.detail || '') + (x.note ? '<em>' + E(x.note) + '</em>' : '') + '</span>' + compte + (groupe ? '<button type="button" class="blue-deplier" data-deplier="' + i + '" aria-expanded="false" aria-label="' + E(T.carteDeplier) + '" title="' + E(T.carteDeplier) + '">' + I_CHEVRON + '</button>' : '') + '</label>';
+        const l = '<label class="blue-coche' + (x.desactive ? ' desactive' : '') + (groupe ? ' blue-groupe' : '') + '"><input type="checkbox" data-i="' + i + '"' + (x.desactive ? ' disabled' : x.coche === false ? '' : ' checked') + '><span><b' + (/[./\\][\w-]/.test(String(x.titre)) ? ' class="blue-mono"' : '') + '>' + E(x.titre) + '</b> ' + E(x.detail || '') + (x.note ? '<em>' + E(x.note) + '</em>' : '') + '</span>' + compte + (groupe ? '<button type="button" class="blue-deplier" data-deplier="' + i + '" aria-expanded="false" aria-label="' + E(T.carteDeplier) + '" title="' + E(T.carteDeplier) + '">' + I_CHEVRON + '</button>' : '') + '</label>';
         return l + (groupe ? '<div class="blue-sous-l" data-sous="' + i + '" hidden>' + x.sous.map((y, j) => '<label class="blue-coche blue-sous-c"><input type="checkbox" data-s="' + i + ':' + j + '"' + (x.coche === false || y.coche === false ? '' : ' checked') + '><span>' + E(y.titre) + (y.detail ? ' ' + E(y.detail) : '') + (y.note ? '<em>' + E(y.note) + '</em>' : '') + '</span></label>').join('') + '</div>' : '');
       };
       d.innerHTML = tete + '<div class="blue-carte-l">' + (op.items || []).map(ligne).join('') + '</div>'
@@ -5728,6 +6087,8 @@
     }
     /* l'issue de l'écriture, pour l'hôte : jamais le message d'une erreur (I8) */
     emettre('applique', Object.assign({ issue: issue }, carteDe(k, op), { duree: Math.round(performance.now() - t0) }));
+    /* (l'idée 9) écrite pour de bon : la lueur menthe de ce qui est fini */
+    if (issue === 'reussi') marquerFini();
   });
   /* la borne d'une écriture qui a la parole, que son contexte retrouve : suspendue le temps d'un appel au modèle
      (expliquer), ou d'un plan qui se défait (chacune de ses étapes a la sienne) */
@@ -5775,25 +6136,32 @@
     const o = (C.outils || []).find(x => x && x.nom === outil);
     if (!o || typeof o.defaire !== 'function') return false;
     try { sessionStorage.setItem(cle('annuler'), JSON.stringify({ outil: outil, donnees: donnees == null ? null : donnees, libelle: String(libelle || ''), fin: Date.now() + DUREE_ANNULER })); } catch (e) { return false; }
-    ANNULER_CARTE = boite || null; montrerAnnuler(); return true;
+    ANNULER_CARTE = boite || null; ANCRE_ANNULER = null; ANNULER_TOUR = TOUR; montrerAnnuler(); return true;
   }
-  /* le bouton suit la dernière réponse et compte les secondes ; il part à la fin */
-  let annulerT = 0;
+  /* le bouton se pose sous la réponse de son action et y reste en comptant les secondes ; il part à la fin. Il ne suit
+     plus la dernière réponse (02/12/2026, la revue sur le poste : « Annuler · 8 s » venait sous « Je ne sais pas encore
+     faire cela », comme s'il l'annulait) ; après un rechargement, il se pose sous la dernière réponse, puis y reste */
+  let annulerT = 0, ANCRE_ANNULER = null, ANNULER_TOUR = -1;
   function montrerAnnuler() {
     clearInterval(annulerT); annulerT = 0;
     const maj = () => {
       const a = lireAnnulable(); let b = R.log.querySelector('[data-annuler]');
-      if (!a) { clearInterval(annulerT); annulerT = 0; if (b) b.remove(); directInterne('__annuler', null); return; }
-      /* dans la bande aussi (l'idée 14) : « Annuler · 24 s », l'anneau d'or qui se vide ; l'aperçu offre « Annuler » */
-      if (!DIRECT.some(x => x.id === '__annuler' && x.fin === a.fin)) directInterne('__annuler', { interne: 'annuler', debut: a.fin - DUREE_ANNULER, fin: a.fin, detail: String(a.libelle || '').slice(0, 240) });
-      /* la dernière réponse du fil (la ligne « en cours » ne compte pas : elle part dès qu'il rend la parole) */
-      let der = R.log.lastElementChild; if (der && der === ENCOURS) der = der.previousElementSibling; if (der && !der.classList.contains('blue-rep')) der = null;
+      if (!a) { clearInterval(annulerT); annulerT = 0; ANCRE_ANNULER = null; if (b) b.remove(); directInterne('__annuler', null); return; }
       /* (01/12/2026) jamais sous une autre carte que la sienne (il y passerait pour son bouton, et la séparerait de l'échec
          posé sous elle), ni dans cet échec : il reste sous la dernière réponse d'avant ; sans elle, la bande et « annule »
          le gardent. Sous la carte dont l'écriture vient de l'offrir (ANNULER_CARTE), il est à sa place. */
       const aCarte = x => x.classList.contains('blue-suite-carte') || [...x.querySelectorAll('.blue-carte')].some(c => c !== ANNULER_CARTE);
+      /* (03/12/2026) son ancre ne le garde plus quand une autre carte s'y est posée après lui (le texte d'une carte s'écrit
+         avant que la carte ne s'y ajoute : il s'y était ancré entre les deux) */
+      if (ANCRE_ANNULER && ANCRE_ANNULER.isConnected && b && b.parentElement === ANCRE_ANNULER && TOUR !== ANNULER_TOUR && !aCarte(ANCRE_ANNULER)) { b.textContent = T.annulerReste.replace('{s}', Math.ceil((a.fin - Date.now()) / 1000)); b.style.setProperty('--reste', Math.max(0, Math.min(1, (a.fin - Date.now()) / DUREE_ANNULER)).toFixed(3)); return; }
+      /* dans la bande aussi (l'idée 14) : « Annuler · 24 s », l'anneau d'or qui se vide ; l'aperçu offre « Annuler » */
+      if (!DIRECT.some(x => x.id === '__annuler' && x.fin === a.fin)) directInterne('__annuler', { interne: 'annuler', debut: a.fin - DUREE_ANNULER, fin: a.fin, detail: String(a.libelle || '').slice(0, 240) });
+      /* la dernière réponse du fil (la ligne « en cours » ne compte pas : elle part dès qu'il rend la parole) */
+      let der = R.log.lastElementChild; if (der && der === ENCOURS) der = der.previousElementSibling; if (der && !der.classList.contains('blue-rep')) der = null;
       if (der && aCarte(der)) { let p = der.previousElementSibling; while (p && !(p.classList.contains('blue-rep') && !aCarte(p))) p = p.previousElementSibling; if (p) der = p; else { if (b) b.remove(); b = null; der = null; } }
       if (der && (!b || b.parentElement !== der)) { if (b) b.remove(); b = document.createElement('button'); b.type = 'button'; b.className = 'blue-go blue-annuler'; b.dataset.annuler = '1'; der.appendChild(b); }
+      /* posé sous une réponse sans carte d'une autre action : il y reste (le sauter sous une carte, plus haut, reste vrai) */
+      if (b && der && der.classList.contains('blue-rep')) ANCRE_ANNULER = der;
       if (b) { b.textContent = T.annulerReste.replace('{s}', Math.ceil((a.fin - Date.now()) / 1000)); b.style.setProperty('--reste', Math.max(0, Math.min(1, (a.fin - Date.now()) / DUREE_ANNULER)).toFixed(3)); }
     };
     maj(); if (lireAnnulable()) annulerT = setInterval(maj, 1000);
@@ -6027,8 +6395,8 @@
       '(?:comment|en quoi) (?:' + inv + '|' + tu + ') m aider', tu + ' m aider (?:comment|en quoi|a quoi)',
       '(?:quel(?:le)? sont |c est quoi )?(?:tes|vos) (?:capacite|fonctionnalite|competence|possibilite|fonction|outil|talent|pouvoir)'
     ].concat(nom ? ['que sait faire ' + nom, 'qu est ce que ' + nom + ' sait faire', nom + ' sait faire quoi'] : []);
-    const avant = '(?:(?:alor|et|toi|bon|du coup|en fait|au fait|en gro|bonjour|salut|coucou|bonsoir|dis moi|dite moi|explique moi|expliquez moi|montre moi|montrez moi|rappelle moi|rappelez moi|' + inv + ' me dire|' + tu + ' me dire|je voudrai savoir|j aimerai savoir|je veux savoir|je me demande' + N + ') )*';
-    const apres = '(?: (?:ici|exactement|au juste|en vrai|concretement|vraiment|d autre|encore|aussi|en general|en gro|comme (?:truc|chose|service|fonction|outil|action)|de beau|d utile|pour (?:moi|nou|vou|m aider)|avec (?:toi|vou|moi|nou)|s il te plait|s il vou plait|stp|svp|(?:sur|dan|chez) (?:(?:ce|cet|cette|l|le|la|les|mon|ma|mes|notre|nos|votre|vos) )?[a-z]+' + N + '))*';
+    const avant = '(?:(?:alor|et|toi|tout|bon|du coup|en fait|au fait|en gro|bonjour|salut|coucou|bonsoir|dis moi|dite moi|explique moi|expliquez moi|montre moi|montrez moi|rappelle moi|rappelez moi|' + inv + ' me dire|' + tu + ' me dire|je voudrai savoir|j aimerai savoir|je veux savoir|je me demande' + N + ') )*';
+    const apres = '(?: (?:ici|en tout|exactement|au juste|en vrai|concretement|vraiment|d autre|encore|aussi|en general|en gro|comme (?:truc|chose|service|fonction|outil|action)|de beau|d utile|pour (?:moi|nou|vou|m aider)|avec (?:toi|vou|moi|nou)|s il te plait|s il vou plait|stp|svp|(?:sur|dan|chez) (?:(?:ce|cet|cette|l|le|la|les|mon|ma|mes|notre|nos|votre|vos) )?[a-z]+' + N + '))*';
     return new RegExp('^ ' + avant + '(?:' + coeur.join('|') + ')' + apres + ' $');
   })();
   /* « A », « A et B », « A, B et C » ; au-delà de six, les cinq premiers et le compte des autres */
@@ -6044,9 +6412,12 @@
     const exemples = [].concat(f.exemples == null ? [] : f.exemples).map(x => Array.isArray(x) ? [x[0], x.length > 1 ? x[1] : x[0]] : [x, x])
       .map(x => [String(x[0] == null ? '' : x[0]).trim(), String(x[1] == null ? '' : x[1])]).filter(x => x[0] && x[1].trim());
     const titre = String(f.titre || defaut || '').trim().replace(/[\s.;:!?]+$/, '');
-    return titre || exemples.length ? { titre: titre, exemples: exemples, dispo: typeof f.dispo === 'function' ? c => f.dispo(c) : null } : null;
+    return titre || exemples.length ? { titre: titre, exemples: exemples, dispo: typeof f.dispo === 'function' ? c => f.dispo(c) : null, vedette: !!f.vedette } : null;
   }
-  async function savoirFaire() {
+  /* `tout` : « tout ce que tu sais faire » ; sinon, quand l'hôte marque l'essentiel (`aide.vedette`) et qu'il y a plus de
+     six choses, l'essentiel d'abord, et « Tout voir » pour le reste (02/12/2026, la revue sur le poste : sur le bureau,
+     39 lignes dans une île de 300 px, et le pilotage en 31e position) */
+  async function savoirFaire(tout) {
     const sonde = { ia: () => iaPrete() };
     /* un outil sans aide se dit par sa description au modèle ; s'il n'a pas non plus de règles sur le poste (`essayer`),
        il ne sert que par le modèle, et ne se cite que si l'IA est là (`parModele`) ; avec elles, il sert sans l'IA */
@@ -6066,6 +6437,15 @@
       else if (f.titre) aRegler.push(f.titre + (typeof r === 'string' && r.trim() ? ' (' + r.trim().replace(/[\s.;:!?]+$/, '') + ')' : ''));
     });
     const ecrans = DEST.filter(d => d && d.libelle && permis(d)).map(d => String(d.libelle));
+    /* l'essentiel d'abord, puis le reste dans l'ordre de l'hôte */
+    prets.sort((a, b) => (b.vedette ? 1 : 0) - (a.vedette ? 1 : 0));
+    const vedettes = prets.filter(f => f.vedette && f.titre).slice(0, 6);
+    if (!tout && vedettes.length && prets.filter(f => f.titre).length + (ecrans.length ? 1 : 0) > 6) {
+      const reste = prets.filter(f => f.titre).length - vedettes.length + (ecrans.length ? 1 : 0) + aRegler.length;
+      const ex = []; for (let k = 0; ex.length < 4 && vedettes.some(f => f.exemples.length > k); k++) vedettes.forEach(f => { if (ex.length < 4 && f.exemples[k]) ex.push(f.exemples[k]); });
+      return { texte: T.savoirEssentiel.replace('{liste}', () => vedettes.map(f => '• ' + f.titre).join('\n')) + '\n' + T.savoirReste.replace('{n}', () => reste) + (ex.length ? '\n' + T.savoirExemples : ''),
+        gestes: ex.map(x => [x[0], null, null, null, x[1]]).concat([[T.savoirToutVoir, null, null, T.savoirToutQ]]) };
+    }
     const items = prets.map(f => f.titre).filter(Boolean);
     if (ecrans.length) items.push(T.savoirEcrans.replace('{ecrans}', () => enListe(ecrans)));
     if (aideHote || ia) items.push(T.savoirAide);
@@ -6263,13 +6643,6 @@
     garderHisto();
   }
   if (!retrouve) island.applyState();
-  /* posé ailleurs la dernière fois : il y revient (l'hôte agrandit d'abord sa fenêtre) */
-  if (FLOTTANT) {
-    let f = null; try { f = JSON.parse(localStorage.getItem(cle('flottant')) || 'null'); } catch (e) { }
-    if (f && typeof f.x === 'number' && typeof f.y === 'number') flotter({ x: f.x, y: f.y }, false);
-    /* en haut : la fenêtre de l'hôte reprend sa place (elle couvrait peut-être encore l'écran) */
-    else if (FLOTTANT.changer) Promise.resolve().then(() => FLOTTANT.changer('haut')).catch(() => {});
-  }
   majNeuf();
   /* le brouillon d'avant (l'idée 17) revient dans le champ, tel quel */
   if (BROUILLON && !R.input.value) { let b = ''; try { b = localStorage.getItem(cle('brouillon')) || ''; } catch (e) { } if (b) { R.input.value = b.slice(0, 4000); ajusterChamp(); } }
@@ -6279,7 +6652,8 @@
   reprendreAgit();
   montrerAnnuler();
   let coucou = false;
-  try { coucou = C.coucou !== false && !retrouve && !sessionStorage.getItem(cle('coucou')); } catch (e) { }
+  /* (03/12/2026) « jamais » dessiné : pas de coucou d'arrivée (une île vide 4,6 s) */
+  try { coucou = C.coucou !== false && REG.presence !== 'jamais' && !retrouve && !sessionStorage.getItem(cle('coucou')); } catch (e) { }
   /* une île déjà ouverte (par la personne ou par l'hôte) n'est pas reprise par le salut */
   if (coucou) setTimeout(() => { if (DETRUIT || FSM.state !== 'hidden') return; try { sessionStorage.setItem(cle('coucou'), '1'); } catch (e) { } if (calme()) FSM.reveal(); else FSM.launch(); }, 900);
   /* la bande fixée est là dès le chargement (le salut, s'il vient, la laisse en place) */
@@ -6302,149 +6676,816 @@
      qui s'en voit) est découpée en bandes d'environ 8 px en travers du chemin (la grille de Genie a 50 rangs) ; chaque
      bande prend la place et la largeur que lui donne le modèle (une matrice : sa largeur moyenne, un cisaillement qui la
      raccorde à ses voisines, son tassement) et se taille en trapèze (clip-path). Rien sous « réduire les animations » ;
-     une île déjà ouverte ne rejoue rien ; abandonné si l'île change d'état en chemin ; l'icône sous l'île : elle paraît. */
-  const GENIE_MS = 700, GENIE_ICONE = 48, GENIE_COURBES = .5, GENIE_GLISSE = .4;
-  let GENIE = null;
+     une île déjà ouverte ne rejoue rien ; abandonné si l'île change d'état en chemin ; l'icône sous l'île : elle paraît.
+     (03/12/2026, le propriétaire : « on avait convenu l'animation de fenêtre Apple macOS pour ouvrir le chat ou poser Blue
+     hors de l'île, chose que je ne vois pas ») Le génie joue aussi dans l'autre sens : réduire, le même film joué à
+     l'endroit (f = t) : la fenêtre entre dans l'entonnoir et se tasse dans le point, sa copie s'effaçant sur les 70
+     dernières ms (rien n'attend dans l'icône). (Jusqu'au 04/12/2026, Blue posé hors de l'île, la discussion sortait aussi
+     de sa petite île ronde et y rentrait : la bulle flottante est partie.) Un génie à la fois : un autre changement pendant
+     qu'il joue l'abandonne, et se fait sans génie. Depuis la bande du haut, la bande est dans l'île : le fondu de la
+     Dynamic Island reste. */
+  /* (03/12/2026, « L'île qui s'ouvre », le propriétaire : « l'animation de macOS pour développer ou rétracter l'île n'est pas
+     réussie », puis « 1. Le génie, lisse ») le génie dessiné ligne par ligne, sur une vraie image de l'île, dans une toile
+     posée par-dessus la page : plus de bandes de copies (leurs bords marchaient en escalier, leur image sautait). L'image
+     vient de l'hôte (imageIle(rect) : une image data:, sur le bureau prise sur la fenêtre de Blue elle-même) ; elle est
+     prise avant chaque repli (l'île encore ouverte) et, île ouverte et tranquille, toutes les 5 s au plus : la prochaine
+     ouverture la montre. Sans image (un hôte qui n'en donne pas, la première ouverture), pas de génie : l'île paraît comme
+     l'île dynamique. Le modèle et ses chiffres sont ceux d'avant (Genie, BCGenieEffect), en 0,6 s. */
+  const GENIE_MS = 600, GENIE_ICONE = 48, GENIE_COURBES = .5, GENIE_GLISSE = .4;
+  GENIE_PRET = true;
+  let CAPTEUR = typeof C.imageIle === 'function' ? C.imageIle : null;
+  const IMAGE_ILE = { img: null, w: 0, h: 0, t: 0 };
+  function capturerIle() {
+    if (!CAPTEUR || DETRUIT) return Promise.resolve(null);
+    const b = ile.getBoundingClientRect(); if (b.width < 20 || b.height < 20) return Promise.resolve(null);
+    const rect = { x: Math.round(b.left), y: Math.round(b.top), largeur: Math.round(b.width), hauteur: Math.round(b.height) };
+    return borne(Promise.resolve().then(() => CAPTEUR(rect)), 300).then(src => new Promise(ok => {
+      if (typeof src !== 'string' || !/^data:image\/(?:png|jpeg|webp);base64,/.test(src)) return ok(null);
+      const im = new Image(); im.onload = () => { Object.assign(IMAGE_ILE, { img: im, w: rect.largeur, h: rect.hauteur, t: Date.now() }); ok(im); }; im.onerror = () => ok(null); im.src = src;
+    }), () => null);
+  }
+  chaque(() => { if (CAPTEUR && !GENIE && island.mode === 'expanded' && island.view !== 'greeting' && Date.now() - IMAGE_ILE.t > 4000) capturerIle(); }, 5000);
   function finirGenie(fini) {
-    const g = GENIE; if (!g) return; GENIE = null; cancelAnimationFrame(g.raf);
+    const g = GENIE; if (!g) return; GENIE = null; cancelAnimationFrame(g.raf); clearTimeout(g.secours);
     if (g.couche) g.couche.remove(); ile.classList.remove('en-genie');
-    if (fini && island.mode === 'expanded') { try { R.input.focus({ preventScroll: true }); } catch (e) { } }
+    /* sorti (d'une icône, de la bande) : le champ a le focus à la fin, sauf si la personne l'a mis
+       ailleurs pendant le film (un autre champ de la page, un champ secret) ; réduit, il reste où il est */
+    const a = document.activeElement, libre = !a || a === document.body || a === document.documentElement || a === g.avant || ile.contains(a);
+    if (fini && g.focus && island.mode === 'expanded' && libre) { try { R.input.focus({ preventScroll: true }); } catch (e) { } }
   }
-  /* la copie figée de l'île, telle qu'elle est posée : sans identifiants ni état du génie ; ses toiles marquées pour être
-     recopiées ; du fil, seul ce qui se voit garde ses nœuds (le reste devient des cales de même hauteur, pour que son
-     défilement tombe juste) */
-  function copieGenie() {
-    const c = ile.cloneNode(true), vives = [...ile.querySelectorAll('canvas')];
-    c.removeAttribute('id'); c.querySelectorAll('[id]').forEach(x => x.removeAttribute('id'));
-    c.classList.remove('en-genie', 'blue-saut');
-    c.querySelectorAll('canvas').forEach((x, i) => { x.dataset.genie = i; });
-    if (FLOT) c.querySelectorAll('.blue-bot,.blue-rond,.blue-pose').forEach(x => x.remove());
-    /* ce qui ne se voit pas, ouverte, ne coûte rien à copier : les autres vues, la bande, les menus fermés */
-    c.querySelectorAll('.blue-v:not(.on),.blue-compact,.blue-repos,.blue-goutte,.blue-pastille,.blue-filtres,[hidden]').forEach(x => x.remove());
-    const lc = c.querySelector('[data-r="log"]'), lv = R.log;
-    if (lc && lv && lv.children.length > 8) {
-      const haut = lv.scrollTop, bas = haut + lv.clientHeight, base = lv.getBoundingClientRect().top - haut, cales = [];
-      [...lv.children].forEach((x, i) => {
-        if (!x.getClientRects().length) return;
-        const b = x.getBoundingClientRect(), y0 = b.top - base;
-        if (y0 + b.height >= haut - 40 && y0 <= bas + 40) return;
-        const s = document.createElement('div'), cs = getComputedStyle(x);
-        s.style.cssText = 'flex:none;height:' + b.height + 'px;margin:' + cs.marginTop + ' 0 ' + cs.marginBottom;
-        cales.push([lc.children[i], s]);
-      });
-      cales.forEach(([a, s]) => { if (a) a.replaceWith(s); });
-    }
-    Object.assign(c.style, { position: 'absolute', left: '0', right: 'auto', bottom: 'auto', margin: '0', transform: 'none', opacity: '1', pointerEvents: 'none' });
-    return { c: c, vives: vives };
+  /* un génie en cours : il est abandonné, et le changement qui arrive se fait sans génie (jamais deux à la fois) */
+  const genieLibre = () => { if (!GENIE) return true; finirGenie(false); return false; };
+  const geniePossible = () => GENIE_PRET && !DETRUIT && !calme() && !!document.body && !DISCRET && genieLibre();
+  const rectDe = b => ({ left: b.left, top: b.top, right: b.right, bottom: b.bottom, width: b.width, height: b.height });
+  /* le film, entre la place de l'île (pr.r) et l'icône (un carré de 48 px autour du point, ou g.icone : la bande du haut),
+     avec l'image de l'île (pr.img) : sortir (l'ouverture, la réduction jouée à l'envers) ou réduire ; faux, et rien posé,
+     quand l'icône est sous l'île ou sans image */
+  function filmGenie(g, depuis, pr) {
+    const sortir = g.film === 'sortir', r = pr.r, W = r.width, H = r.height, img = pr.img;
+    if (!img || !img.naturalWidth || !img.naturalHeight || W < 20 || H < 20) return false;
+    const icx = clamp(depuis.x, 0, innerWidth), icy = clamp(depuis.y, 0, innerHeight), im = GENIE_ICONE / 2;
+    const ic = g.icone ? g.icone(r) : { l: icx - im, r: icx + im, t: icy - im, b: icy + im };
+    /* le sens (le Dock en bas, en haut ou sur un côté) : là où l'icône est le plus loin au-delà de l'île */
+    const gv = Math.max(ic.t - r.bottom, r.top - ic.b), gh = Math.max(ic.l - r.right, r.left - ic.r);
+    if (gv <= 0 && gh <= 0) return false;
+    const vertical = gv >= gh, sens = vertical ? (ic.t >= r.bottom ? 1 : -1) : (ic.l >= r.right ? 1 : -1);
+    /* le long du chemin (s : 0 au bord de l'île le plus loin de l'icône) et en travers : l'île de 0 à Lw, de a0 à a1 ;
+       l'icône de D1 à D2, de b0 à b1 */
+    const Lw = vertical ? H : W, Wp = vertical ? W : H;
+    const origine = vertical ? (sens > 0 ? r.top : r.bottom) : (sens > 0 ? r.left : r.right);
+    const a0 = vertical ? r.left : r.top, a1 = vertical ? r.right : r.bottom, b0 = vertical ? ic.l : ic.t, b1 = vertical ? ic.r : ic.b;
+    const D1 = sens > 0 ? (vertical ? ic.t : ic.l) - origine : origine - (vertical ? ic.b : ic.r), D2 = D1 + (vertical ? ic.b - ic.t : ic.r - ic.l);
+    /* f : 1 dans l'icône, 0 à sa place ; les courbes (sp) puis la glissée (tp), linéaires dans le temps, comme dans Genie */
+    const geo = f => {
+      const sp = clamp(f / GENIE_COURBES, 0, 1), tp = clamp((f - GENIE_GLISSE) / (1 - GENIE_GLISSE), 0, 1), e0 = sp * (b0 - a0), e1 = sp * (b1 - a1);
+      const sF = tp * D1, sN = Math.min(Lw + sF, D2);
+      return { sF: sF, kx: (sN - sF) / Lw, courbe: s => { const q = clamp((D1 - s) / D1, 0, 1), p = 1 - (q < .5 ? 2 * q * q : -2 * q * q + 4 * q - 1); return [a0 + e0 * p, a1 + e1 * p]; } };
+    };
+    /* une ligne d'un pixel de l'île (en travers du chemin) : où elle se pose, sa longueur et son étendue */
+    const N = Math.max(14, Math.round(Lw)), pasR = Lw / N, kL = (vertical ? img.naturalHeight : img.naturalWidth) / Lw;
+    const rang = (G, i) => {
+      const r0 = i * pasR, r1 = r0 + pasR, s1 = G.sF + G.kx * (sens > 0 ? r0 : Lw - r0), s2 = G.sF + G.kx * (sens > 0 ? r1 : Lw - r1);
+      const [p0, p1] = G.courbe(s1), [q0, q1] = G.courbe(s2), m1 = sens > 0 ? origine + s1 : origine - s1, m2 = sens > 0 ? origine + s2 : origine - s2;
+      return { r0: r0, m: Math.min(m1, m2), l: Math.abs(m2 - m1), x0: (p0 + q0) / 2, x1: (p1 + q1) / 2 };
+    };
+    const boite = R2 => vertical ? { left: R2.x0, right: R2.x1, top: R2.m, bottom: R2.m + R2.l } : { left: R2.m, right: R2.m + R2.l, top: R2.x0, bottom: R2.x1 };
+    const dpr = Math.min(2, racine.devicePixelRatio || 1), cv = document.createElement('canvas');
+    cv.className = 'blue-genie'; cv.setAttribute('aria-hidden', 'true'); cv.setAttribute('data-blue', ''); cv.inert = true;
+    cv.width = Math.max(1, Math.round(innerWidth * dpr)); cv.height = Math.max(1, Math.round(innerHeight * dpr)); cv.style.width = innerWidth + 'px'; cv.style.height = innerHeight + 'px';
+    const c = cv.getContext('2d'); if (!c) return false;
+    /* (03/12/2026, le propriétaire : « l'île se retrouve parfois figée ») un film qui ne finit pas (une fenêtre cachée n'a plus
+       d'images) finit de lui-même : l'île redevient visible et se clique */
+    clearTimeout(g.secours); g.secours = setTimeout(() => { if (GENIE === g) finirGenie(true); }, GENIE_MS + 2000);
+    document.body.appendChild(cv); g.couche = cv; g.bandes = N; g.sens = (vertical ? (sens > 0 ? 'bas' : 'haut') : (sens > 0 ? 'droite' : 'gauche')); g.point = { x: icx, y: icy };
+    /* la forme à l'instant t (0 à 1), pour les vérifications : la boîte des lignes, la première et la dernière */
+    g.forme = t => {
+      const G = geo(sortir ? 1 - t : t), bs = []; for (let i = 0; i < N; i++) bs.push(boite(rang(G, i)));
+      const haut = Math.min(...bs.map(b => b.top)), bas = Math.max(...bs.map(b => b.bottom)), gauche = Math.min(...bs.map(b => b.left)), droite = Math.max(...bs.map(b => b.right));
+      const pb = bs.reduce((a, b) => b.bottom > a.bottom ? b : a), ph = bs.reduce((a, b) => b.top < a.top ? b : a), pg = bs.reduce((a, b) => b.left < a.left ? b : a), pd = bs.reduce((a, b) => b.right > a.right ? b : a);
+      return { haut: haut, bas: bas, gauche: gauche, droite: droite, basL: pb.right - pb.left, basX: (pb.left + pb.right) / 2, hautL: ph.right - ph.left, gaucheH: pg.bottom - pg.top, gaucheY: (pg.top + pg.bottom) / 2, droiteH: pd.bottom - pd.top, n: bs.length };
+    };
+    const pas = now => {
+      if (GENIE !== g) return;
+      if (DETRUIT || !g.garde()) return finirGenie(false);
+      const t = clamp((now - g.t0) / GENIE_MS, 0, 1), G = geo(sortir ? 1 - t : t);
+      c.setTransform(dpr, 0, 0, dpr, 0, 0); c.clearRect(0, 0, innerWidth, innerHeight);
+      /* aucune vignette n'attend dans l'icône : sortie, l'image y paraît en 60 ms ; réduite, elle s'y efface de même */
+      c.globalAlpha = sortir ? (t < .1 ? Math.max(.01, t / .1) : 1) : (t > .9 ? Math.max(0, (1 - t) / .1) : 1);
+      for (let i = 0; i < N; i++) {
+        const R2 = rang(G, i), w = R2.x1 - R2.x0, l = Math.max(R2.l, .5) + .6;
+        if (w <= 0) continue;
+        if (vertical) c.drawImage(img, 0, R2.r0 * kL, img.naturalWidth, pasR * kL, R2.x0, R2.m - .3, w, l);
+        else c.drawImage(img, R2.r0 * kL, 0, pasR * kL, img.naturalHeight, R2.m - .3, R2.x0, l, w);
+      }
+      g.t = t;
+      if (t >= 1) return finirGenie(true);
+      g.raf = requestAnimationFrame(pas);
+    };
+    /* une première image avant que le temps ne commence : son premier dessin ne lui prend aucune image du film */
+    g.t0 = performance.now(); pas(g.t0); cancelAnimationFrame(g.raf);
+    g.raf = requestAnimationFrame(() => { if (GENIE !== g) return; g.t0 = performance.now(); g.pas = pas; g.raf = requestAnimationFrame(pas); });
+    return true;
   }
-  /* ouvrir la discussion depuis un point de la page ; faux (et rien fait) quand le génie n'a pas lieu */
-  function genie(depuis) {
-    if (DETRUIT || calme() || !depuis || !isFinite(depuis.x) || !isFinite(depuis.y) || !document.body || island.mode === 'expanded' || DISCRET) return false;
-    finirGenie(false);
-    island.expand('prompt');
-    if (island.mode !== 'expanded') return true;
-    const g = GENIE = { raf: 0, couche: null, essais: 0 };
-    /* tout à son arrivée, d'un coup : la taille, les coins, la place de Blue ; le saut de la Dynamic Island n'a pas lieu */
-    const poser = () => { ile.classList.remove('blue-saut'); clearTimeout(island.sautT); [island.w, island.h, island.r, island.bx, island.by, island.bs, island.dy].forEach(s => { if (Math.abs(s.value - s.target) > .01) s.set(s.target); }); if (FLOT) island.zoom.set(1); };
+  /* ouvrir la discussion depuis un point de la page ; faux (et rien fait) quand le génie n'a pas lieu (pas d'image de
+     l'île, réduire les animations, discret, déjà ouverte) ; o.ouvrir : ce qui l'ouvre, o.icone : l'icône (la bande du haut) */
+  function genie(depuis, o) {
+    o = o || {};
+    if (!depuis || !isFinite(depuis.x) || !isFinite(depuis.y) || island.mode === 'expanded' || !IMAGE_ILE.img || !geniePossible()) return false;
+    const point = { x: depuis.x, y: depuis.y }, image = IMAGE_ILE.img;
+    (o.ouvrir || (() => island.expand('prompt')))(); if (island.mode !== 'expanded') return true;
+    const g = GENIE = { raf: 0, couche: null, essais: 0, film: 'sortir', focus: island.view === 'prompt', avant: document.activeElement, icone: o.icone || null, garde: () => island.mode === 'expanded' };
+    /* tout à son arrivée, d'un coup : la taille, les coins, la place de Blue ; le saut de l'île dynamique n'a pas lieu */
+    const ressorts = [island.w, island.h, island.r, island.bx, island.by, island.bs, island.dy];
+    const poser = () => { ile.classList.remove('blue-saut'); clearTimeout(island.sautT); ressorts.forEach(x => { if (Math.abs(x.value - x.target) > .01) x.set(x.target); }); ile.style.width = island.w.value + 'px'; ile.style.height = Math.max(0, island.h.value) + 'px'; };
     poser(); ile.classList.add('en-genie'); island.reveiller();
+    /* si le film ne commence jamais (pas d'images), l'île n'en reste pas invisible */
+    g.secours = setTimeout(() => { if (GENIE === g && !g.couche) finirGenie(true); }, 2600);
     const lancer = () => {
       if (GENIE !== g) return;
-      if (DETRUIT || island.mode !== 'expanded') return finirGenie(false);
+      if (DETRUIT || !g.garde()) return finirGenie(false);
       /* la hauteur de la discussion se mesure une image après (son contenu posé) : on attend qu'elle ne bouge plus */
       island.updateTargets();
       if ((Math.abs(island.h.value - island.h.target) > .5 || Math.abs(island.w.value - island.w.target) > .5) && g.essais++ < 4) { poser(); g.raf = requestAnimationFrame(() => { g.raf = requestAnimationFrame(lancer); }); return; }
-      poser(); ile.style.width = island.w.value + 'px'; ile.style.height = Math.max(0, island.h.value) + 'px';
-      const r = ile.getBoundingClientRect(), W = r.width, H = r.height;
-      if (W < 20 || H < 20) return finirGenie(true);
-      /* l'icône : un carré de 48 px autour du point cliqué, ramené dans la page */
-      const icx = clamp(depuis.x, 0, innerWidth), icy = clamp(depuis.y, 0, innerHeight), im = GENIE_ICONE / 2;
-      const ic = { l: icx - im, r: icx + im, t: icy - im, b: icy + im };
-      /* le sens (le Dock de macOS est en bas, ou sur un côté) : là où l'icône est le plus loin au-delà de l'île ; sous
-         l'île, pas de génie : elle paraît */
-      const gv = Math.max(ic.t - r.bottom, r.top - ic.b), gh = Math.max(ic.l - r.right, r.left - ic.r);
-      if (gv <= 0 && gh <= 0) return finirGenie(true);
-      const vertical = gv >= gh, sens = vertical ? (ic.t >= r.bottom ? 1 : -1) : (ic.l >= r.right ? 1 : -1);
-      /* le long du chemin (s : 0 au bord de l'île le plus loin de l'icône, croissant vers elle) et en travers : l'île va
-         de 0 à Lw, de a0 à a1 en travers ; l'icône de D1 à D2, de b0 à b1 en travers */
-      const Lw = vertical ? H : W, Wp = vertical ? W : H;
-      const origine = vertical ? (sens > 0 ? r.top : r.bottom) : (sens > 0 ? r.left : r.right);
-      const a0 = vertical ? r.left : r.top, a1 = vertical ? r.right : r.bottom, b0 = vertical ? ic.l : ic.t, b1 = vertical ? ic.r : ic.b;
-      const D1 = sens > 0 ? (vertical ? ic.t : ic.l) - origine : origine - (vertical ? ic.b : ic.r), D2 = D1 + GENIE_ICONE;
-      const { c: modele, vives } = copieGenie(), couche = document.createElement('div');
-      couche.className = 'blue-genie'; couche.setAttribute('aria-hidden', 'true'); couche.setAttribute('data-blue', ''); couche.inert = true;
-      /* 14 à 40 bandes d'environ 8 px en travers du chemin (des rangs vers le bas ou le haut, des colonnes vers un côté),
-         dans l'ordre de l'île ; chacune ne peint que sa part, plus deux pixels de chaque côté pour se raccorder */
-      const bandes = [], nb = clamp(Math.round(Lw / 8), 14, 40), pasB = Lw / nb;
-      for (let i = 0; i < nb; i++) {
-        const r0 = i * pasB, r1 = i === nb - 1 ? Lw : (i + 1) * pasB, b = r1 - r0;
-        const s = document.createElement('div'); s.className = 'blue-genie-b'; s.style.width = (vertical ? W : b + 4) + 'px'; s.style.height = (vertical ? b + 4 : H) + 'px';
-        const k = modele.cloneNode(true); k.style.left = (vertical ? 0 : 2 - r0) + 'px'; k.style.top = (vertical ? 2 - r0 : 0) + 'px'; k.style.width = W + 'px'; k.style.height = H + 'px';
-        k.querySelectorAll('canvas').forEach(x => { const v = vives[+x.dataset.genie]; if (!v || !v.width || !v.height) return; x.width = v.width; x.height = v.height; try { x.getContext('2d').drawImage(v, 0, 0); } catch (e) { } });
-        const t = k.querySelector('textarea'); if (t) t.value = R.input.value;
-        s.appendChild(k); couche.appendChild(s); bandes.push({ s: s, r0: r0, r1: r1, b: b, vu: false });
-      }
-      document.body.appendChild(couche); g.couche = couche; g.bandes = bandes.length; g.sens = (vertical ? (sens > 0 ? 'bas' : 'haut') : (sens > 0 ? 'droite' : 'gauche'));
-      bandes.forEach(bd => { const l = bd.s.querySelector('[data-r="log"]'); if (l && R.log) l.scrollTop = R.log.scrollTop; });
-      const pas = now => {
-        if (GENIE !== g) return;
-        if (DETRUIT || island.mode !== 'expanded') return finirGenie(false);
-        /* f : où en serait la réduction dans le Dock (1 : dans l'icône, 0 : à sa place) ; l'ouverture la joue à l'envers.
-           Les courbes (sp) puis la glissée (tp), linéaires dans le temps, comme dans Genie */
-        const t = clamp((now - g.t0) / GENIE_MS, 0, 1), f = 1 - t;
-        const sp = clamp(f / GENIE_COURBES, 0, 1), tp = clamp((f - GENIE_GLISSE) / (1 - GENIE_GLISSE), 0, 1);
-        /* les deux courbes, à la distance s : du bord de l'île (s = 0) à celui de l'icône (s = D1), puis droites dans l'icône */
-        const e0 = sp * (b0 - a0), e1 = sp * (b1 - a1);
-        const courbe = s => { const q = clamp((D1 - s) / D1, 0, 1), p = 1 - (q < .5 ? 2 * q * q : -2 * q * q + 4 * q - 1); return [a0 + e0 * p, a1 + e1 * p]; };
-        /* l'île glisse d'un bloc (son bord lointain va de 0 à D1) ; son bord proche s'arrête au fond de l'icône, où elle se tasse */
-        const sF = tp * D1, sN = Math.min(Lw + sF, D2), kx = (sN - sF) / Lw;
-        bandes.forEach((bd, i) => {
-          /* ses deux bouts le long du chemin (c = 2 et c = 2 + b dans la bande, qui commence deux pixels avant son contenu) */
-          const s1 = sF + kx * (sens > 0 ? bd.r0 : Lw - bd.r0), s2 = sF + kx * (sens > 0 ? bd.r1 : Lw - bd.r1);
-          const [p0, p1] = courbe(s1), [q0, q1] = courbe(s2), c1 = 2, c2 = 2 + bd.b;
-          /* en travers : sa largeur moyenne, et un cisaillement qui mène son milieu d'un bout à l'autre (les voisines se
-             raccordent, le contenu glisse en biais au lieu de marcher en escalier) ; le long du chemin : son tassement */
-          const w = Math.max(1, (p1 - p0 + q1 - q0) / 2), a = w / Wp, cs = ((q0 + q1) - (p0 + p1)) / 2 / (c2 - c1), e = (p0 + p1) / 2 - w / 2 - cs * c1;
-          const fa = (sens > 0 ? origine + s1 : origine - s1) - kx * c1;
-          /* elle déborde d'un pixel et demi sur la suivante, qui se peint par-dessus : sans couture */
-          const h2 = c2 + (i < bandes.length - 1 ? 1.5 : 0);
-          const lp = (P, c) => ((P - cs * c - e) / a).toFixed(1) + 'px', pt = (P, c) => vertical ? lp(P, c) + ' ' + c.toFixed(2) + 'px' : c.toFixed(2) + 'px ' + lp(P, c);
-          bd.s.style.transform = vertical
-            ? 'matrix(' + a.toFixed(5) + ',0,' + cs.toFixed(5) + ',' + kx.toFixed(5) + ',' + e.toFixed(2) + ',' + fa.toFixed(2) + ')'
-            : 'matrix(' + kx.toFixed(5) + ',' + cs.toFixed(5) + ',0,' + a.toFixed(5) + ',' + fa.toFixed(2) + ',' + e.toFixed(2) + ')';
-          bd.s.style.clipPath = 'polygon(' + pt(p0, c1) + ',' + pt(p1, c1) + ',' + pt(q1, h2) + ',' + pt(q0, h2) + ')';
-          if (!bd.vu) { bd.s.style.visibility = 'visible'; bd.vu = true; }
-        });
-        /* aucune vignette n'attendait dans l'icône (macOS en garde une dans le Dock) : la copie y paraît en 70 ms */
-        couche.style.opacity = t < .1 ? Math.max(.01, t / .1).toFixed(3) : '';
-        g.t = t;
-        if (t >= 1) return finirGenie(true);
-        g.raf = requestAnimationFrame(pas);
-      };
-      /* les bandes se peignent une première fois dans l'icône, presque invisibles, avant que le temps du génie ne commence :
-         leur premier dessin (le plus lourd, surtout avec un long fil) ne lui prend aucune image */
-      g.t0 = performance.now(); pas(g.t0); cancelAnimationFrame(g.raf);
-      g.raf = requestAnimationFrame(() => { g.raf = requestAnimationFrame(() => { if (GENIE !== g) return; g.t0 = performance.now(); g.pas = pas; g.raf = requestAnimationFrame(pas); }); });
+      poser();
+      const b = ile.getBoundingClientRect();
+      if (!filmGenie(g, point, { r: rectDe(b), img: image })) return finirGenie(true);
     };
     g.raf = requestAnimationFrame(() => { g.raf = requestAnimationFrame(lancer); });
     return true;
   }
+  /* en haut : la bande repliée est l'icône d'un Dock posé en haut de l'écran, juste au-dessus de l'île ; la discussion en
+     descend (étroite, de la largeur de la bande, puis s'élargissant), et y remonte quand elle se replie */
+  const iconeHaut = r => { const sb = islandSize('compact', 'overview'), w = sb.w || 240, h = sb.h || 32, cx = r.left + r.width / 2; return { l: cx - w / 2, r: cx + w / 2, t: r.top - h - 1, b: r.top - 1 }; };
+  function genieHaut(ouvrir) { if (island.mode === 'expanded') return false; return genie({ x: innerWidth / 2, y: 0 }, { ouvrir: ouvrir, icone: iconeHaut }); }
+  /* replier par le génie : l'image prise d'abord, l'île encore ouverte (bornée à 300 ms), puis changer() la replie et le film
+     joue vers l'icône ; vrai quand le repli est pris en charge (il se fait alors un instant après), faux sinon */
+  function genieReplier(changer, versIcone, apres) {
+    if (island.mode !== 'expanded' || island.view === 'greeting' || !CAPTEUR || !geniePossible()) return false;
+    const b = ile.getBoundingClientRect(); if (b.width < 20 || b.height < 20) return false;
+    const r = rectDe(b); let fait = false;
+    const ensuite = img => {
+      if (fait) return; fait = true;
+      if (DETRUIT || island.mode !== 'expanded') return;
+      changer();
+      if (!img || island.mode === 'expanded' || !geniePossible()) return;
+      apres();
+      const ic = versIcone(r), g = GENIE = { raf: 0, couche: null, film: 'reduire', focus: false, icone: ic.icone || null, garde: () => island.mode !== 'expanded' };
+      island.reveiller();
+      if (!filmGenie(g, ic.point, { r: r, img: img })) finirGenie(true);
+    };
+    capturerIle().then(ensuite, () => ensuite(null));
+    return true;
+  }
+  function genieRentreHaut(changer) {
+    return genieReplier(changer, r => { const ic = iconeHaut(r); return { icone: () => ic, point: { x: (ic.l + ic.r) / 2, y: (ic.t + ic.b) / 2 } }; }, () => {
+      /* la bande est là tout de suite, à sa taille ; la discussion remonte en elle par-dessus */
+      [island.w, island.h, island.r, island.bx, island.by, island.bs, island.dy].forEach(x => { if (Math.abs(x.value - x.target) > .01) x.set(x.target); });
+      ile.style.width = island.w.value + 'px'; ile.style.height = Math.max(0, island.h.value) + 'px';
+    });
+  }
+  /* un clic (ou Entrée) sur l'île du haut repliée ou cachée : elle s'ouvre par le génie si elle le peut */
+  function ouvrirDuHaut() {
+    /* (03/12/2026, la bande de Blue) une diapo de l'hôte qui sait s'ouvrir (la météo du jour, l'agenda, la musique) */
+    const d = island.mode === 'compact' && !R.compact.classList.contains('vivant') ? diapoCourante() : null;
+    if (d && typeof d.ouvrir === 'function') { borne(Promise.resolve().then(() => d.ouvrir()), C.delaiOutil).catch(e => { if (racine.console) console.warn('[Blue] la diapo « ' + d.id + ' » ne s\'ouvre pas :', e); }); return; }
+    if (island.mode === 'hidden') FSM.set('petit'); if (genieHaut(() => FSM.click())) return; FSM.click();
+  }
+
+  /* ---- Le panneau des réglages (03/12/2026 ; le propriétaire : « je valide tout … go », les idées 1 à 7 de « Les
+     réglages de Blue ») ----
+     Un panneau posé au milieu de la page (sur le bureau, la page couvre l'écran : au milieu de l'écran), sur un voile
+     sombre : pas une fenêtre de plus. Une barre latérale de sections (une icône au trait et un libellé), la page de la
+     section à droite (la recherche est partie le jour même : « retire la barre de recherche »). Derrière lui, tout est inerte ; Échap, un clic
+     sur le voile ou ✕ le ferment. Les sections du cœur : `general`, `ile` (L'île et la bande), `apparence` (l'éditeur de
+     Blue), `sons` (Sons et notifications), `discussions` (l'historique, et « Ce qu'il a fait »), `apropos`. L'hôte ajoute
+     ses sections et ses lignes (`panneau: { sections, ajouts, rapides }`, README.md). Une ligne R : { id, titre, aide (une
+     infobulle, jamais une ligne sous le titre), type, … } ; ses `lire()` et `ecrire()` peuvent rendre une promesse, bornée
+     par delaiOutil, et une erreur se dit sur la ligne. Rien n'y part : tout se lit et s'écrit sur le poste. Dans l'île,
+     Ctrl+, l'ouvre, Ctrl+H sur les discussions ; `inst.panneau(section)`, `inst.panneau(false)`. */
+  const PN_IC = {
+    reglages: SVG('<path d="M4 7h10M18 7h2M4 17h4M12 17h8"/><circle cx="16" cy="7" r="2"/><circle cx="10" cy="17" r="2"/>'),
+    ile: SVG('<rect x="3" y="4" width="18" height="16" rx="2.5"/><path d="M9 7.5h6"/>'),
+    apparence: SVG('<path d="M12 3.2a8.8 8.8 0 1 0 0 17.6c1.1 0 1.7-.8 1.7-1.6 0-.5-.2-.9-.5-1.2-.3-.3-.5-.7-.5-1.2 0-.9.7-1.6 1.6-1.6h2a5 5 0 0 0 5-5c0-3.9-4-7-9.3-7z"/><circle cx="7.6" cy="11.2" r=".9"/><circle cx="10.2" cy="7.6" r=".9"/><circle cx="14.6" cy="7.6" r=".9"/>'),
+    sons: SVG('<path d="M11 5 6 9H3v6h3l5 4z"/><path d="M15.5 8.5a5 5 0 0 1 0 7M18.5 5.5a9 9 0 0 1 0 13"/>'),
+    discussions: SVG('<path d="M4 5h16v11H10l-5 4v-4H4z"/>'),
+    actions: SVG('<path d="M3 12a9 9 0 1 0 3-6.7"/><path d="M3 4v4h4"/><path d="M12 7v5l3 2"/>'),
+    apropos: SVG('<circle cx="12" cy="12" r="9"/><path d="M12 11v6M12 7.5h.01"/>'),
+    chercher: SVG('<circle cx="11" cy="11" r="6.5"/><path d="m20 20-4.2-4.2"/>'),
+    fermer: SVG('<path d="M18 6 6 18M6 6l12 12"/>'),
+    modifier: SVG('<path d="M12 20h9"/><path d="M16.5 3.5a2.1 2.1 0 0 1 3 3L7 19l-4 1 1-4z"/>'),
+    ia: SVG('<rect x="6.5" y="6.5" width="11" height="11" rx="2"/><path d="M9.5 2.8v3.7M14.5 2.8v3.7M9.5 17.5v3.7M14.5 17.5v3.7M2.8 9.5h3.7M2.8 14.5h3.7M17.5 9.5h3.7M17.5 14.5h3.7"/>'),
+    discret: SVG('<path d="M19.2 14.6A7.8 7.8 0 0 1 9.4 4.8a7.8 7.8 0 1 0 9.8 9.8z"/>'),
+    concentration: SVG('<circle cx="12" cy="12" r="8.5"/><circle cx="12" cy="12" r="4.5"/><circle cx="12" cy="12" r=".6"/>'),
+    clavier: SVG('<rect x="2.5" y="6" width="19" height="12" rx="2"/><path d="M6.5 10h.01M10 10h.01M13.5 10h.01M17 10h.01M7.5 14h9"/>'),
+    ecran: SVG('<rect x="3" y="4.5" width="18" height="12" rx="2"/><path d="M9 20h6M12 16.5V20"/>'),
+    dossier: SVG('<path d="M3.5 6.5a2 2 0 0 1 2-2h4l2 2.5h7a2 2 0 0 1 2 2v8.5a2 2 0 0 1-2 2h-13a2 2 0 0 1-2-2z"/>'),
+    application: SVG('<rect x="3.5" y="3.5" width="7" height="7" rx="1.5"/><rect x="13.5" y="3.5" width="7" height="7" rx="1.5"/><rect x="3.5" y="13.5" width="7" height="7" rx="1.5"/><rect x="13.5" y="13.5" width="7" height="7" rx="1.5"/>'),
+    site: SVG('<circle cx="12" cy="12" r="9"/><path d="M3 12h18M12 3c2.5 2.6 3.8 5.6 3.8 9s-1.3 6.4-3.8 9c-2.5-2.6-3.8-5.6-3.8-9S9.5 5.6 12 3z"/>'),
+    cle: SVG('<circle cx="8" cy="15" r="4"/><path d="m11 12 9-9M16.5 6.5 19 9M14 9l2 2"/>'),
+    cadenas: SVG('<rect x="5" y="11" width="14" height="9.5" rx="2"/><path d="M8 11V8a4 4 0 0 1 8 0v3"/>'),
+    notification: SVG('<path d="M6.2 16.4V11a5.8 5.8 0 0 1 11.6 0v5.4l1.6 2H4.6z"/><path d="M10 20.6a2.1 2.1 0 0 0 4 0"/>'),
+    document: SVG('<path d="M14 3H7a2 2 0 0 0-2 2v14a2 2 0 0 0 2 2h10a2 2 0 0 0 2-2V8z"/><path d="M14 3v5h5M9 13h6M9 17h4"/>'),
+    reprendre: SVG('<path d="M4 5h16v11H10l-5 4v-4H4z"/><path d="M14.5 10.5H9M11.5 8 9 10.5l2.5 2.5"/>'),
+    epingle: SVG('<path d="M9 3h6l-1 6.5 3.5 3.5h-11L10 9.5z"/><path d="M12 16v5"/>'),
+    corbeille: SVG('<path d="M4 7h16M10 3.5h4M6 7l1 13h10l1-13M10 11v5M14 11v5"/>'),
+    ajouter: SVG('<path d="M12 5v14M5 12h14"/>'),
+    retirer: SVG('<path d="M18 6 6 18M6 6l12 12"/>'),
+    annuler: SVG('<path d="M9 7.5 5 11.5l4 4"/><path d="M5.5 11.5h8.2a4.8 4.8 0 0 1 0 9.6H11"/>'),
+    refaire: SVG('<path d="M15 7.5l4 4-4 4"/><path d="M18.5 11.5h-8.2a4.8 4.8 0 0 0 0 9.6H13"/>'),
+    defaut: SVG('<path d="M4 12a8 8 0 1 0 2.4-5.7"/><path d="M4 4.5V9h4.5"/>'),
+    garder: SVG('<path d="m5 12 5 5 9-10"/>'),
+    suivant: SVG('<path d="m9 18 6-6-6-6"/>'),
+    passer: SVG('<path d="m6 17 5-5-5-5M13 17l5-5-5-5"/>'),
+    retour: SVG('<path d="m15 18-6-6 6-6"/>'),
+    lien: SVG('<path d="M7 17 17 7M9 7h8v8"/>'),
+    relier: SVG('<path d="M10 14a4 4 0 0 0 5.7 0l3-3a4 4 0 0 0-5.7-5.7l-1 1"/><path d="M14 10a4 4 0 0 0-5.7 0l-3 3a4 4 0 0 0 5.7 5.7l1-1"/>'),
+    micro: SVG('<rect x="9" y="3" width="6" height="11" rx="3"/><path d="M5.5 11a6.5 6.5 0 0 0 13 0M12 17.5V21"/>'),
+    calendrier: SVG('<rect x="4.5" y="6" width="15" height="13.5" rx="2.5"/><path d="M4.5 10.5h15M8.5 4v3.5M15.5 4v3.5"/>'),
+    courriel: SVG('<rect x="3" y="5.5" width="18" height="13" rx="2"/><path d="m3.5 7 8.5 6 8.5-6"/>'),
+    horloge: SVG('<circle cx="12" cy="12" r="7.5"/><path d="M12 7.8V12l2.8 1.8"/>'),
+    utilisateur: SVG('<circle cx="12" cy="8" r="4"/><path d="M4.5 20a7.5 7.5 0 0 1 15 0"/>'),
+    demarrage: SVG('<path d="M12 3v8"/><path d="M6.6 6.6a8 8 0 1 0 10.8 0"/>'),
+    main: SVG('<path d="M8 13V5.5a1.5 1.5 0 0 1 3 0V12M11 11V4.5a1.5 1.5 0 0 1 3 0V12M14 11.5V6a1.5 1.5 0 0 1 3 0v8a7 7 0 0 1-7 7h-.5a6 6 0 0 1-4.6-2.2L3.5 16.6a1.6 1.6 0 0 1 2.4-2.1L8 16.5"/>'),
+    ecouter: SVG('<path d="M8 5.5v13l10-6.5z"/>'),
+    fichier: SVG('<path d="M14 3H7a2 2 0 0 0-2 2v14a2 2 0 0 0 2 2h10a2 2 0 0 0 2-2V8z"/><path d="M14 3v5h5"/>')
+  };
+  /* une icône par son nom : celles du panneau, puis celles de Personnaliser (README.md, « Les icônes ») */
+  const IP = n => PN_IC[n] || ICONES[n] || '';
+  const PNC = C.panneau && typeof C.panneau === 'object' ? C.panneau : {};
+  const PN = { section: 'general', inertes: [], focus: null, capture: null, onglet: 'liste', menu: null, nom: null, sup: false, avant: null, souris: null, msgs: new Map(), ed: null };
+  const pnEl = (tag, cls, txt) => { const x = document.createElement(tag); if (cls) x.className = cls; if (txt != null) x.textContent = txt; return x; };
+  const pnBouton = (cls, icone, libelle) => { const b = pnEl('button', cls); b.type = 'button'; b.innerHTML = (icone ? IP(icone) : '') + '<span></span>'; b.lastChild.textContent = libelle || ''; return b; };
+  const voileP = pnEl('div', 'blue-voile-p'); voileP.hidden = true; voileP.setAttribute('data-blue', '');
+  voileP.innerHTML = '<div class="blue-panneau" role="dialog" aria-modal="true" aria-labelledby="bluePnTitre" tabindex="-1">'
+    + '<div class="blue-pn-tete"><span class="blue-pn-ic" aria-hidden="true"></span><b id="bluePnTitre"></b><button type="button" class="blue-pn-x" data-pn="fermer" aria-label="' + E(T.pnFermer) + '" title="' + E(T.pnFermer) + '">' + IP('fermer') + '</button></div>'
+    + '<div class="blue-pn-corps"><div class="blue-pn-cote" role="navigation" aria-label="' + E(T.pnSections) + '">'
+    + '<div class="blue-pn-sections" role="tablist" aria-orientation="vertical" aria-label="' + E(T.pnSections) + '"></div></div><div class="blue-pn-page"></div></div></div>';
+  document.body.appendChild(voileP); THEMES_EL.push(voileP); poserTheme();
+  const PNR = { panneau: voileP.firstChild, titre: voileP.querySelector('#bluePnTitre'), ic: voileP.querySelector('.blue-pn-ic'), sections: voileP.querySelector('.blue-pn-sections'), page: voileP.querySelector('.blue-pn-page') };
+  NETTOYER.push(() => { pnFermer(true); voileP.remove(); });
+
+  /* ---- les appels de l'hôte, bornés (delaiOutil), et ce qu'une ligne dit ---- */
+  const pnAppel = (f, args) => typeof f !== 'function' ? Promise.reject(new Error('rien à appeler')) : borne(Promise.resolve().then(() => f.apply(null, args || [])), C.delaiOutil);
+  const pnDire = (m, texte, echec) => { if (!m) return; m.textContent = texte || ''; m.classList.toggle('echec', !!(texte && echec)); };
+  function pnErr(m, e) {
+    if (e && e.conflit) { pnDire(m, typeof e.conflit === 'string' ? e.conflit : T.pnConflit, true); return; }
+    pnDire(m, e && e.delai ? T.pnDelai : T.pnErreur, true);
+    try { console.warn('Blue : un réglage n\'a pas abouti', e); } catch (x) { }
+  }
+  function lireR(r, m, fn) {
+    if (typeof r.lire !== 'function') { fn(undefined); return; }
+    pnAppel(r.lire).then(v => fn(v), e => { pnDire(m, e && e.delai ? T.pnDelai : T.pnIndispo, true); fn(undefined); });
+  }
+  /* écrire, borné ; une erreur remet la ligne comme avant et se dit sur elle */
+  function ecrireR(r, args, m, revenir, apres) {
+    pnDire(m, '');
+    pnAppel(r.ecrire, args).then(x => { if (apres) apres(x); }, e => { if (revenir) revenir(); pnErr(m, e); });
+  }
+
+  /* ---- les lignes, par type ---- */
+  const TYPES_R = {
+    bascule(r, c, m) {
+      const b = pnEl('button', 'blue-pn-bascule'); b.type = 'button'; b.setAttribute('role', 'switch'); b.setAttribute('aria-checked', 'false'); b.setAttribute('aria-label', r.titre); b.innerHTML = '<i aria-hidden="true"></i>'; c.appendChild(b);
+      const poser = v => b.setAttribute('aria-checked', v ? 'true' : 'false'), relire = () => lireR(r, m, v => poser(!!v));
+      if (r.desactive) b.disabled = true;
+      relire();
+      b.addEventListener('click', () => { const v = b.getAttribute('aria-checked') !== 'true'; poser(v); ecrireR(r, [v], m, () => poser(!v), relire); });
+    },
+    choix(r, c, m) {
+      const g = pnEl('div', 'blue-pn-seg'); g.setAttribute('role', 'radiogroup'); g.setAttribute('aria-label', r.titre); c.appendChild(g);
+      const opts = (Array.isArray(r.options) ? r.options : []).filter(o => o && o.id != null).slice(0, 8);
+      opts.forEach(o => { const b = pnBouton('blue-pn-opt', o.icone, o.libelle || String(o.id)); b.setAttribute('role', 'radio'); b.dataset.v = String(o.id); g.appendChild(b); });
+      const poser = v => { const t = [...g.children]; t.forEach(b => { const oui = b.dataset.v === String(v); b.setAttribute('aria-checked', oui ? 'true' : 'false'); b.tabIndex = oui ? 0 : -1; }); if (!t.some(b => b.tabIndex === 0) && t[0]) t[0].tabIndex = 0; };
+      const coche = () => { const b = g.querySelector('[aria-checked="true"]'); return b ? b.dataset.v : null; }, relire = () => lireR(r, m, v => poser(v));
+      poser(null); relire();
+      const prendre = b => { const avant = coche(), o = opts.find(x => String(x.id) === b.dataset.v); if (!o || avant === b.dataset.v) return; poser(b.dataset.v); ecrireR(r, [o.id], m, () => poser(avant), relire); };
+      g.addEventListener('click', e => { const b = e.target.closest('[role="radio"]'); if (b && !b.disabled) prendre(b); });
+      g.addEventListener('keydown', e => {
+        if (!/^(ArrowLeft|ArrowRight|ArrowUp|ArrowDown)$/.test(e.key)) return; const t = [...g.children], i = t.indexOf(document.activeElement); if (i < 0) return;
+        e.preventDefault(); const n = t[(i + (/Right|Down/.test(e.key) ? 1 : -1) + t.length) % t.length]; n.focus(); prendre(n);
+      });
+    },
+    curseur(r, c, m) {
+      const min = isFinite(+r.min) ? +r.min : 1, max = isFinite(+r.max) && +r.max > min ? +r.max : min + 9, p = +r.pas > 0 ? +r.pas : 1, bornes = Array.isArray(r.bornes) ? r.bornes : [];
+      const w = pnEl('div', 'blue-pn-curseur'); c.appendChild(w);
+      if (bornes[0]) w.appendChild(pnEl('span', 'blue-pn-borne', bornes[0]));
+      const z = pnEl('span', 'blue-pn-glisse'), i = pnEl('input'); i.type = 'range'; i.min = String(min); i.max = String(max); i.step = String(p); i.setAttribute('aria-label', r.titre);
+      /* les crans se voient : un trait par cran, le cran choisi plus marqué */
+      const crs = pnEl('span', 'blue-pn-crans'); crs.setAttribute('aria-hidden', 'true'); const n = Math.min(41, Math.round((max - min) / p) + 1);
+      for (let k = 0; k < n; k++) crs.appendChild(pnEl('i'));
+      z.append(i, crs); w.appendChild(z);
+      if (bornes[1]) w.appendChild(pnEl('span', 'blue-pn-borne', bornes[1]));
+      let avant = min;
+      const poser = v => { if (v == null || !isFinite(+v)) return; i.value = String(v); avant = +i.value; majCrans(); };
+      const majCrans = () => { const k = Math.round((+i.value - min) / p); [...crs.children].forEach((x, j) => x.classList.toggle('ici', j === k)); i.setAttribute('aria-valuetext', i.value); };
+      lireR(r, m, poser);
+      i.addEventListener('input', majCrans);
+      i.addEventListener('change', () => { const v = +i.value, a = avant; avant = v; ecrireR(r, [v], m, () => poser(a)); });
+    },
+    touche(r, c, m) {
+      const b = pnEl('button', 'blue-pn-touche'); b.type = 'button'; b.setAttribute('aria-label', r.titre); b.setAttribute('aria-pressed', 'false'); b.textContent = '…'; c.appendChild(b);
+      lireR(r, m, v => { b.textContent = v ? String(v) : '—'; });
+      b.addEventListener('click', () => { if (PN.capture && PN.capture.b === b) { pnFinCapture(); return; } pnCapter(b, r, m); });
+    },
+    bouton(r, c, m) {
+      const b = pnBouton('blue-pn-btn', r.icone, r.libelle || r.titre); c.appendChild(b);
+      b.addEventListener('click', () => { b.disabled = true; pnDire(m, ''); pnAppel(r.faire).then(x => { if (typeof x === 'string') pnDire(m, x); }, e => pnErr(m, e)).finally(() => { b.disabled = false; }); });
+    },
+    texte(r, c, m) { const s = pnEl('span', 'blue-pn-texte'); c.appendChild(s); lireR(r, m, v => { s.textContent = v == null ? '' : String(v); }); },
+    /* une clé collée : testée par l'hôte au collage (ou à Entrée), jamais affichée ; le champ se vide aussitôt */
+    cle(r, c, m) {
+      const i = pnEl('input', 'blue-pn-cle'); i.type = 'password'; i.autocomplete = 'off'; i.spellcheck = false; i.placeholder = r.libelle || T.pnColler; i.setAttribute('aria-label', r.titre); c.appendChild(i);
+      const envoyer = t => { t = String(t || '').trim(); i.value = ''; if (!t) return; i.disabled = true; pnDire(m, ''); pnAppel(r.coller, [t]).then(x => pnDire(m, x && x.message ? String(x.message) : '', !(x && x.ok)), e => pnErr(m, e)).finally(() => { i.disabled = false; }); };
+      i.addEventListener('paste', e => { const t = e.clipboardData ? e.clipboardData.getData('text') : ''; e.preventDefault(); envoyer(t); });
+      i.addEventListener('keydown', e => { if (e.key === 'Enter') { e.preventDefault(); envoyer(i.value); } });
+    },
+    liste(r, c, m) {
+      const ul = pnEl('ul', 'blue-pn-liste'); c.appendChild(ul);
+      const remplir = () => lireR(r, m, v => {
+        ul.innerHTML = ''; const l = (Array.isArray(v) ? v : []).filter(x => x && x.id != null).slice(0, 200);
+        if (!l.length) ul.appendChild(pnEl('li', 'blue-pn-vide', T.pnVide));
+        l.forEach(x => {
+          const li = pnEl('li'), t = pnEl('span', 'blue-pn-li-t'); t.appendChild(pnEl('b', '', x.titre || String(x.id))); if (x.sous) t.appendChild(pnEl('small', '', String(x.sous))); li.appendChild(t);
+          if (typeof r.retirer === 'function') { const b = pnBouton('blue-pn-x', 'retirer', ''), l2 = T.pnRetirer.replace('{titre}', x.titre || String(x.id)); b.setAttribute('aria-label', l2); b.title = l2; b.addEventListener('click', () => { b.disabled = true; pnAppel(r.retirer, [x.id]).then(remplir, e => { b.disabled = false; pnErr(m, e); }); }); li.appendChild(b); }
+          ul.appendChild(li);
+        });
+      });
+      if (typeof r.ajouter === 'function') { const a = pnBouton('blue-pn-btn', 'ajouter', r.libelle || T.pnAjouter); a.addEventListener('click', () => { a.disabled = true; pnAppel(r.ajouter).then(remplir, e => pnErr(m, e)).finally(() => { a.disabled = false; }); }); c.appendChild(a); }
+      remplir();
+    },
+    /* les écrans dessinés à leur place relative ; un clic choisit (l'idée 7) */
+    ecrans(r, c, m) {
+      const z = pnEl('div', 'blue-pn-ecrans'); z.setAttribute('role', 'radiogroup'); z.setAttribute('aria-label', r.titre); c.appendChild(z);
+      const dessiner = v => {
+        z.innerHTML = ''; const l = (Array.isArray(v) ? v : []).filter(x => x && x.id != null && +x.largeur > 0 && +x.hauteur > 0).slice(0, 8);
+        if (!l.length) { z.style.height = ''; z.appendChild(pnEl('span', 'blue-pn-texte', T.pnVide)); return; }
+        const X = e => +e.x || 0, Y = e => +e.y || 0, x0 = Math.min(...l.map(X)), y0 = Math.min(...l.map(Y)), x1 = Math.max(...l.map(e => X(e) + +e.largeur)), y1 = Math.max(...l.map(e => Y(e) + +e.hauteur));
+        const W = Math.max(160, z.clientWidth || 420), k = Math.min(W / (x1 - x0), 150 / (y1 - y0)), dx = (W - (x1 - x0) * k) / 2;
+        z.style.height = Math.ceil((y1 - y0) * k) + 'px';
+        l.forEach(e => {
+          const b = pnEl('button', 'blue-pn-ecran'); b.type = 'button'; b.setAttribute('role', 'radio'); b.setAttribute('aria-checked', e.choisi ? 'true' : 'false'); b.tabIndex = e.choisi ? 0 : -1; b.dataset.id = String(e.id);
+          b.style.left = Math.round(dx + (X(e) - x0) * k + 3) + 'px'; b.style.top = Math.round((Y(e) - y0) * k + 3) + 'px'; b.style.width = Math.max(24, Math.round(e.largeur * k - 6)) + 'px'; b.style.height = Math.max(18, Math.round(e.hauteur * k - 6)) + 'px';
+          const n = String(e.nom || e.id) + (e.principal ? ' · ' + T.pnPrincipal : ''); b.textContent = n; b.title = n + ' · ' + e.largeur + ' × ' + e.hauteur;
+          b.addEventListener('click', () => { z.querySelectorAll('[role="radio"]').forEach(x => { x.setAttribute('aria-checked', x === b ? 'true' : 'false'); x.tabIndex = x === b ? 0 : -1; }); pnAppel(r.choisir, [e.id]).then(() => lireR(r, m, dessiner), x => { pnErr(m, x); lireR(r, m, dessiner); }); });
+          z.appendChild(b);
+        });
+        if (!z.querySelector('[tabindex="0"]') && z.firstChild) z.firstChild.tabIndex = 0;
+      };
+      lireR(r, m, dessiner);
+    },
+    /* l'échappatoire : l'hôte dessine lui-même, avec les classes du cœur */
+    element(r, c, m) { try { r.rendre(c); } catch (e) { pnErr(m, e); } }
+  };
+  const LARGES = { liste: 1, ecrans: 1, element: 1 };
+  const valideR = r => r && typeof r === 'object' && typeof r.id === 'string' && r.id && typeof r.titre === 'string' && !!TYPES_R[r.type];
+  function pnLigne(r) {
+    const l = pnEl('div', 'blue-pn-ligne' + (LARGES[r.type] ? ' large' : '')); l.dataset.id = r.id; l.dataset.type = r.type;
+    const t = pnEl('div', 'blue-pn-lt'), b = pnEl('b', '', r.titre); t.appendChild(b);
+    if (typeof r.aide === 'string' && r.aide) { b.title = r.aide; l.setAttribute('aria-description', r.aide); }
+    const m = pnEl('span', 'blue-pn-m'); m.setAttribute('role', 'status'); const c = pnEl('div', 'blue-pn-c');
+    l.append(t, m, c); PN.msgs.set(r, m);
+    try { TYPES_R[r.type](r, c, m); } catch (e) { pnErr(m, e); }
+    return l;
+  }
+
+  /* ---- les raccourcis : capter la combinaison pressée (l'idée 6) ---- */
+  function pnCapter(b, r, m) {
+    pnFinCapture(); PN.capture = { b: b, r: r, m: m, avant: b.textContent };
+    b.classList.add('capte'); b.setAttribute('aria-pressed', 'true'); b.textContent = T.pnTouche; pnDire(m, '');
+  }
+  function pnFinCapture(garder) { const c = PN.capture; if (!c) return; PN.capture = null; c.b.classList.remove('capte'); c.b.setAttribute('aria-pressed', 'false'); if (!garder) c.b.textContent = c.avant; }
+  /* « Ctrl+Alt+B » : les modificateurs, puis la touche (une lettre ou un chiffre selon sa place, F1 à F24, une flèche…) ;
+     null tant qu'on n'a pressé qu'un modificateur, '' sans modificateur (sauf une touche de fonction) */
+  function accelDe(e) {
+    if (/^(Control|Alt|Shift|Meta|AltGraph|OS|Dead)$/.test(e.key || '')) return null;
+    const k = e.key || '', code = e.code || '';
+    const n = /^Key[A-Z]$/.test(code) ? code.slice(3) : /^Digit\d$/.test(code) ? code.slice(5) : /^F\d{1,2}$/.test(k) ? k : k === ' ' ? 'Space'
+      : ({ ArrowUp: 'Up', ArrowDown: 'Down', ArrowLeft: 'Left', ArrowRight: 'Right', Enter: 'Enter', Backspace: 'Backspace', Delete: 'Delete', Home: 'Home', End: 'End', PageUp: 'PageUp', PageDown: 'PageDown', Insert: 'Insert' })[k] || (k.length === 1 ? k.toUpperCase() : '');
+    const mods = [e.ctrlKey && 'Ctrl', e.altKey && 'Alt', e.shiftKey && 'Shift', e.metaKey && 'Meta'].filter(Boolean);
+    if (!n || (!mods.length && !/^F\d{1,2}$/.test(n))) return '';
+    return mods.concat(n).join('+');
+  }
+  function pnPoserTouche(a) {
+    const c = PN.capture; if (!c) return; pnFinCapture(true); c.b.textContent = a;
+    c.b.disabled = true;
+    pnAppel(c.r.ecrire, [a]).then(x => {
+      if (x && x.ok === false) { c.b.textContent = c.avant; pnDire(c.m, typeof x.conflit === 'string' && x.conflit ? x.conflit : x.conflit ? T.pnConflit : T.pnToucheNon, true); }
+      else pnDire(c.m, x && typeof x.conflit === 'string' ? x.conflit : '');
+    }, e => { c.b.textContent = c.avant; pnErr(c.m, e); }).finally(() => { c.b.disabled = false; try { c.b.focus(); } catch (e) { } });
+  }
+
+  /* ---- les sections et leurs lignes ---- */
+  function pnSections() {
+    const l = [
+      { id: 'general', titre: T.pnGeneral, icone: 'reglages' },
+      { id: 'ile', titre: T.pnIle, icone: 'ile' },
+      PERSO ? { id: 'apparence', titre: T.pnApparence, icone: 'apparence' } : null,
+      { id: 'sons', titre: T.pnSons, icone: 'sons' },
+      HISTORIQUE ? { id: 'discussions', titre: T.pnDiscussions, icone: 'discussions', bas: true } : null,
+      { id: 'apropos', titre: T.pnApropos, icone: 'apropos', bas: true }
+    ].filter(Boolean);
+    /* celles de l'hôte : après `apres`, sinon à la fin des réglages (avant les discussions) */
+    (Array.isArray(PNC.sections) ? PNC.sections : []).forEach(s => {
+      if (!s || typeof s.id !== 'string' || !s.id || l.some(x => x.id === s.id)) return;
+      const x = { id: s.id.slice(0, 40), titre: String(s.titre || s.id).slice(0, 60), icone: typeof s.icone === 'string' ? s.icone : 'reglages', hote: s };
+      let i = typeof s.apres === 'string' ? l.findIndex(y => y.id === s.apres) : -1;
+      if (i < 0) i = l.findIndex(y => y.bas) - 1;
+      l.splice(i + 1, 0, x);
+    });
+    return l;
+  }
+  /* le choix de la personne pour « L'IA d'abord », gardé sur le poste (`<cle>.preferences`) ; il passe devant la configuration */
+  const PREFS = (() => { try { const p = JSON.parse(localStorage.getItem(cle('preferences')) || '{}'); return p && typeof p === 'object' ? p : {}; } catch (e) { return {}; } })();
+  if (C.ia && typeof PREFS.iaDabord === 'boolean') C.iaDabord = PREFS.iaDabord;
+  function iaDabord(b) { C.iaDabord = !!b; PREFS.iaDabord = !!b; try { localStorage.setItem(cle('preferences'), JSON.stringify(PREFS)); } catch (e) { } }
+  let REPOS_AVANT = REG.repos !== 'fixee' ? REG.repos : 'rien';
+  function pnLignesCoeur(id) {
+    const nomV = v => v === 'hote' && REPOS_HOTE && typeof REPOS_HOTE.nom === 'string' && REPOS_HOTE.nom ? REPOS_HOTE.nom.slice(0, 40) : T.reglage[v] || v;
+    const choixDe = (k, titre, ecrire) => libre(k) ? { id: k, titre: titre, type: 'choix', options: Object.keys(CHOIX[k]).map(v => ({ id: v, libelle: nomV(v) })), lire: () => REG[k], ecrire: ecrire || (v => { regler({ [k]: v }, true); }) } : null;
+    if (id === 'general') return [
+      /* la présence et la sobriété au travail (CŒUR-A les fait vivre) : montrées dès que le magasin des réglages les a */
+      Object.prototype.hasOwnProperty.call(REG, 'presence') ? { id: 'presence', titre: T.reglage.presence || 'Présence', type: 'choix', options: ['toujours', 'travail', 'jamais'].map(v => ({ id: v, libelle: T.reglage[v] || ({ toujours: 'Toujours', travail: 'Au travail', jamais: 'Jamais' })[v] })), lire: () => REG.presence, ecrire: v => { regler({ presence: v }); } } : null,
+      Object.prototype.hasOwnProperty.call(REG, 'sobreTravail') ? { id: 'sobreTravail', titre: T.reglage.sobreTravail || 'Sobre au travail', type: 'bascule', lire: () => !!REG.sobreTravail, ecrire: b => { regler({ sobreTravail: !!b }); } } : null,
+      C.ia ? { id: 'iaDabord', titre: T.rgIaDabord, type: 'bascule', lire: () => !!C.iaDabord, ecrire: iaDabord } : null,
+      { id: 'discret', titre: T.rgDiscret, type: 'bascule', lire: () => !!DISCRET_H, ecrire: b => { discret(!!b); } },
+      GARDER ? { id: 'garder', titre: T.rgGarder, type: 'choix', options: [7, 30, 365].map(n => ({ id: n, libelle: n === 365 ? T.rgAn : T.rgJours.replace('{n}', n) })), lire: () => GARDER, ecrire: n => { INSTANCE.garder(n); } } : null
+    ];
+    if (id === 'ile') return [
+      choixDe('repos', T.reglage.repos, v => { if (v !== 'fixee') REPOS_AVANT = v; regler({ repos: v }, true); }), choixDe('bande', T.reglage.bande), choixDe('bandeDit', T.reglage.bandeDit)
+    ];
+    if (id === 'sons') return [
+      libre('sons') ? { id: 'sons', titre: T.rgSons, type: 'bascule', lire: () => REG.sons === 'actives', ecrire: b => { regler({ sons: b ? 'actives' : 'coupes' }, true); } } : null,
+      /* « Mon fichier… » sans fichier encore : il le fait d'abord choisir */
+      choixDe('annonce', T.rgAnnonce, v => { if (v === 'fichier' && !fichierSon()) { if (SON_ENTREE) SON_ENTREE.click(); return; } regler({ annonce: v }, true); }),
+      libre('annonce') ? { id: 'ecouter', titre: T.ecouter, type: 'bouton', icone: 'ecouter', libelle: T.ecouter, faire: () => { sonner(true); } } : null,
+      libre('annonce') ? { id: 'fichierSon', titre: T.edFichier, type: 'bouton', icone: 'fichier', libelle: T.edChoisir, faire: () => { if (SON_ENTREE) SON_ENTREE.click(); } } : null,
+      libre('voix') && voixLocale() ? { id: 'voix', titre: T.rgVoix, type: 'bascule', lire: () => REG.voix === 'haute', ecrire: b => { regler({ voix: b ? 'haute' : 'muette' }, true); } } : null
+    ];
+    if (id === 'apropos') return [
+      { id: 'version', titre: T.rgVersion, type: 'texte', lire: () => C.nom + ' ' + VERSION },
+      /* (le propriétaire, 03/12/2026 : « pas de bouton Quoi de neuf, détails directement dans paramètre ») les nouveautés de la
+         version, lisibles tout de suite */
+      NOUV ? { id: 'nouveautes', titre: T.pnNouv.replace('{v}', NOUV.version), type: 'element', rendre: el => { const ul = pnEl('ul', 'blue-pn-nouv'); NOUV.lignes.forEach(l => ul.appendChild(pnEl('li', '', l))); el.appendChild(ul); } } : null,
+      { id: 'mouvements', titre: T.rgMeca, type: 'texte', lire: () => T.rgMecaT }
+    ];
+    return [];
+  }
+  function pnLignes(id) {
+    const s = pnSections().find(x => x.id === id), aj = PNC.ajouts && typeof PNC.ajouts === 'object' && Array.isArray(PNC.ajouts[id]) ? PNC.ajouts[id] : [];
+    return pnLignesCoeur(id).concat(aj, s && s.hote && Array.isArray(s.hote.reglages) ? s.hote.reglages : []).filter(valideR);
+  }
+
+  /* ---- ouvrir, fermer, dessiner ---- */
+  function panneau(section) {
+    if (DETRUIT) return false;
+    if (section === false) { pnFermer(); return false; }
+    const ids = pnSections().map(s => s.id);
+    if (typeof section === 'string' && ids.indexOf(section) >= 0) PN.section = section; else if (!PANNEAU) PN.section = ids[0];
+    PN.menu = PN.nom = null; PN.sup = false;
+    pnOuvrir(); pnRendre();
+    setTimeout(() => {
+      if (!PANNEAU) return;
+      const x = PN.section === 'discussions' ? PNR.page.querySelector('.blue-hp-t[aria-current="true"], .blue-hp-t') : PN.section === 'apparence' ? R.regl.querySelector('.blue-onglet[aria-selected="true"]') : null;
+      (x || PNR.sections.querySelector('[aria-selected="true"]') || PNR.panneau).focus({ preventScroll: true });
+    }, 0);
+    return true;
+  }
+  function pnOuvrir() {
+    if (PANNEAU) return;
+    PANNEAU = true; PN.focus = document.activeElement; PN.avant = etatReglages(); ouvrirReglages();
+    /* derrière lui, tout est inerte (l'île, la page de l'hôte) ; à la fermeture, chacun retrouve ce qu'il était */
+    PN.inertes = []; [...document.body.children].forEach(x => { if (x !== voileP && !x.inert) { x.inert = true; PN.inertes.push(x); } });
+    voileP.hidden = false; poserTheme(); void voileP.offsetWidth; voileP.classList.add('on');
+    emettre('panneau', { quoi: 'ouvert', section: PN.section });
+  }
+  function pnFermer(seul) {
+    if (!PANNEAU) return;
+    pnFinCapture();
+    PANNEAU = false; EDITEUR = false; SURVOL = null; cancelAnimationFrame(grandRaf); grandRaf = 0; PN.ed = null;
+    voileP.classList.remove('on'); voileP.hidden = true; PNR.page.innerHTML = ''; PN.msgs = new Map();
+    PN.inertes.forEach(x => { x.inert = false; }); PN.inertes = [];
+    const f = PN.focus; PN.focus = null;
+    if (!seul && f && f.isConnected && typeof f.focus === 'function' && f !== document.body) { try { f.focus({ preventScroll: true }); } catch (e) { } }
+    island.reveiller();
+    emettre('panneau', { quoi: 'ferme' });
+  }
+  function pnRendre() {
+    pnFinCapture();
+    const secs = pnSections();
+    if (!secs.some(s => s.id === PN.section)) PN.section = secs[0].id;
+    PNR.titre.textContent = T.pnTitre; PNR.ic.innerHTML = IP('reglages');
+    PNR.sections.innerHTML = ''; let sep = false;
+    secs.forEach(s => {
+      if (s.bas && !sep) { sep = true; const i = pnEl('i', 'blue-pn-sep'); i.setAttribute('aria-hidden', 'true'); PNR.sections.appendChild(i); }
+      const b = pnBouton('blue-pn-sec', s.icone, s.titre); b.setAttribute('role', 'tab'); b.dataset.section = s.id;
+      b.setAttribute('aria-selected', s.id === PN.section ? 'true' : 'false'); b.tabIndex = s.id === PN.section ? 0 : -1; b.title = s.titre; b.setAttribute('aria-label', s.titre); PNR.sections.appendChild(b);
+    });
+    const page = PNR.page; page.innerHTML = ''; PN.msgs = new Map(); PN.ed = null; EDITEUR = false;
+    /* l'éditeur prend la hauteur du panneau : seules ses vignettes défilent (Blue reste en vue) */
+    page.classList.toggle('pleine', PN.section === 'apparence' && !pnLignes('apparence').length); page.classList.toggle('ed-page', PN.section === 'apparence');
+    const s = secs.find(x => x.id === PN.section);
+    page.appendChild(pnEl('h2', 'blue-pn-h' + (s.id === 'apparence' ? ' blue-sr' : ''), s.titre));
+    if (s.id === 'apparence') pnEditeur(page);
+    else if (s.id === 'discussions') pnDiscussions(page);
+    const l = pnLignes(s.id);
+    if (l.length) { const g = pnEl('div', 'blue-pn-groupe'); l.forEach(r => g.appendChild(pnLigne(r))); page.appendChild(g); }
+    if (!EDITEUR) SURVOL = null;
+    page.scrollTop = 0;
+  }
+  function pnAllerSection(id, focus) {
+    PN.section = id; PN.menu = PN.nom = null; PN.sup = false; pnRendre();
+    if (focus) { const b = PNR.sections.querySelector('[data-section="' + id + '"]'); if (b) b.focus(); }
+    emettre('panneau', { quoi: 'section', section: id });
+  }
+
+  /* ---- l'éditeur de Blue (Apparence) : Blue en grand, vivant ; ses sept boutons ; ses vignettes ---- */
+  let GRAND = null, grandRaf = 0, grandT = 0;
+  /* le Blue de l'éditeur : un second moteur, `taille` px de diamètre (150 et plus), qui vit tant que le panneau le montre */
+  function grandCanvas(taille) {
+    if (!GRAND) { const c = document.createElement('canvas'); c.className = 'blue-ed-toile'; c.setAttribute('aria-hidden', 'true'); GRAND = new Blue(c); }
+    GRAND.size = taille / .6; GRAND.c.style.width = Math.round(GRAND.size * 1.1) + 'px'; GRAND.c.style.height = Math.round(GRAND.size * 1.06) + 'px';
+    return GRAND.c;
+  }
+  function pnBoucle() {
+    if (grandRaf || !GRAND) return; grandT = performance.now();
+    const pas = n => {
+      grandRaf = 0; if (!PANNEAU || DETRUIT || !GRAND || !GRAND.c.isConnected) return;
+      const dt = Math.min(.05, Math.max(0, (n - grandT) / 1000)); grandT = n;
+      /* il regarde le curseur quand il est dans le panneau, sinon devant lui */
+      const m = PN.souris, r = m ? GRAND.c.getBoundingClientRect() : null;
+      if (r && r.width) { GRAND.vise = true; GRAND.lookX = clamp((m.x - r.left - r.width / 2) / 420, -1, 1); GRAND.lookY = clamp(-(m.y - r.top - r.height / 2) / 420, -1, 1); } else { GRAND.vise = false; GRAND.lookX = GRAND.lookY = 0; }
+      GRAND.update(dt); GRAND.draw();
+      grandRaf = requestAnimationFrame(pas);
+    };
+    grandRaf = requestAnimationFrame(pas);
+  }
+  NETTOYER.push(() => cancelAnimationFrame(grandRaf));
+  voileP.addEventListener('pointermove', e => { PN.souris = { x: e.clientX, y: e.clientY }; }, { passive: true });
+  voileP.addEventListener('pointerleave', () => { PN.souris = null; });
+  /* ce qu'il portait à l'ouverture (ou au dernier « Garder ») : le Blue d'avant, dessiné une fois par le moteur des vignettes */
+  function dessinEtat(a) {
+    if (!prete(IMG)) return null;
+    if (!VIG) { VIG = new Blue(document.createElement('canvas')); VIG.horsPage = { w: 136, h: 136 }; VIG.size = 100; VIG.nextBlink = Infinity; }
+    APERCU = { couleur: CHOIX.couleur[a.couleur] || 0, petales: CHOIX.petales[a.petales] || 0, tete: a.tete, effet: a.effet };
+    try { VIG.open = 1; VIG.draw(); } catch (e) { return null; } finally { APERCU = null; }
+    return VIG.c;
+  }
+  const pnChange = () => !!PN.avant && JSON.stringify(etatReglages()) !== JSON.stringify(PN.avant);
+  const pnChangeVu = () => !!PN.avant && CLES_COMPAGNON.some(k => REG[k] !== PN.avant[k]);
+  function pnEditeur(page) {
+    const ed = pnEl('div', 'blue-ed'), scene = pnEl('div', 'blue-ed-scene');
+    const avant = pnEl('figure', 'blue-ed-avant'); avant.hidden = true; avant.innerHTML = '<canvas aria-hidden="true"></canvas>'; avant.appendChild(pnEl('figcaption', '', T.edAvant));
+    const fig = pnEl('figure', 'blue-ed-grand'), cap = pnEl('figcaption', 'blue-ed-nom'); cap.setAttribute('aria-live', 'polite');
+    /* dans la scène, trois colonnes : à gauche « revenir, refaire » et le Blue d'avant ; Blue au milieu ; à droite « Par
+       défaut », puis Annuler et Garder */
+    const defaut = pnBouton('blue-pn-btn blue-ed-defaut', 'defaut', T.parDefaut), droite = pnEl('span', 'blue-ed-pied-d'), colG = pnEl('div', 'blue-ed-g'), colD = pnEl('div', 'blue-ed-d');
+    const annulerB = pnBouton('blue-pn-btn', 'annuler', T.edAnnuler), garderB = pnBouton('blue-pn-btn blue-pn-prim', 'garder', T.edGarder);
+    defaut.dataset.act = 'parDefaut'; annulerB.dataset.ed = 'annuler'; garderB.dataset.ed = 'garder'; droite.append(annulerB, garderB);
+    fig.append(grandCanvas(150), cap); colG.append(R.histo, avant); colD.append(defaut, droite); scene.append(colG, fig, colD);
+    ed.append(scene, R.regl); page.appendChild(ed);
+    PN.ed = { ed: ed, scene: scene, avant: avant, cap: cap, annulerB: annulerB, garderB: garderB, avantDe: null };
+    EDITEUR = true; marquerReglages(); pnBoucle();
+  }
+  function pnScene() {
+    const s = PN.ed; if (!s || !s.ed.isConnected) return;
+    s.ed.style.setProperty('--blue-ambiance', AMBIANCE[SURVOL ? SURVOL.nom : REG.couleur] || AMBIANCE.bleu);
+    const cp = compagnonActuel(), nom = SURVOL && SURVOL.b ? SURVOL.b.getAttribute('aria-label') || '' : cp ? T.reglage[cp] || cp : T.surMesure, vu = pnChangeVu();
+    s.cap.textContent = vu ? T.edApres + ' · ' + nom : nom;
+    s.annulerB.disabled = s.garderB.disabled = !pnChange();
+    s.avant.hidden = !vu; s.scene.classList.toggle('avec-avant', vu);
+    const cleAvant = JSON.stringify(PN.avant);
+    if (vu && s.avantDe !== cleAvant) { const im = dessinEtat(PN.avant), c = s.avant.querySelector('canvas'); if (im) { c.width = im.width; c.height = im.height; c.getContext('2d').drawImage(im, 0, 0); s.avantDe = cleAvant; } }
+  }
+  const pnChoisir = (o, entendre) => { const av = JSON.stringify(etatReglages()); choisirReglage(o, entendre); if (GRAND && JSON.stringify(etatReglages()) !== av) GRAND.emote('happy'); };
+  R.regl.addEventListener('click', e => {
+    const b = e.target.closest('[data-regle],[data-compagnon],[data-act]'); if (!b || b.disabled) return;
+    /* « Mon fichier… » ouvre le choix d'un son s'il n'y en a pas encore, ou s'il est déjà choisi (pour le changer) */
+    if (b.dataset.regle === 'annonce' && b.dataset.val === 'fichier' && SON_ENTREE && (!fichierSon() || REG.annonce === 'fichier')) SON_ENTREE.click();
+    else if (b.dataset.compagnon && COMPAGNONS[b.dataset.compagnon]) pnChoisir(COMPAGNONS[b.dataset.compagnon]);
+    else if (b.dataset.regle) pnChoisir({ [b.dataset.regle]: b.dataset.val }, true);
+    else if (b.dataset.act === 'ecouter') sonner(true);
+  });
+  voileP.addEventListener('click', e => {
+    const b = e.target.closest('.blue-ed [data-act], .blue-ed [data-ed]'); if (!b || b.disabled || !PN.ed) return;
+    if (b.dataset.act === 'parDefaut') pnChoisir(REG_DEFAUT);
+    else if (b.dataset.act === 'reglPrec' && HISTO.i > 0) { HISTO.i--; regler(HISTO.pile[HISTO.i]); marquerReglages(); }
+    else if (b.dataset.act === 'reglSuiv' && HISTO.i < HISTO.pile.length - 1) { HISTO.i++; regler(HISTO.pile[HISTO.i]); marquerReglages(); }
+    /* Annuler rend le Blue d'avant ; Garder le prend comme nouvel avant (ce qui est choisi l'est déjà, sur le poste) */
+    else if (b.dataset.ed === 'annuler' && PN.avant) pnChoisir(PN.avant);
+    else if (b.dataset.ed === 'garder') { PN.avant = etatReglages(); pnScene(); emettre('panneau', { quoi: 'garde' }); }
+  });
+
+  /* ---- l'historique en panneau, et ce qu'il a fait (l'idée 3) ---- */
+  function pnDiscussions(page) {
+    const hp = pnEl('div', 'blue-hp'), ong = pnEl('div', 'blue-hp-onglets'); ong.setAttribute('role', 'tablist'); ong.setAttribute('aria-label', T.hpOnglets);
+    [['liste', T.pnDiscussions, 'discussions'], ['fait', T.hpFait, 'actions']].forEach(([id, nom, ic]) => { const b = pnBouton('blue-hp-onglet', ic, nom); b.setAttribute('role', 'tab'); b.dataset.hp = id; b.setAttribute('aria-selected', PN.onglet === id ? 'true' : 'false'); b.tabIndex = PN.onglet === id ? 0 : -1; ong.appendChild(b); });
+    ong.addEventListener('click', e => { const b = e.target.closest('[data-hp]'); if (!b || PN.onglet === b.dataset.hp) return; PN.onglet = b.dataset.hp; pnRendre(); const n = PNR.page.querySelector('[data-hp="' + PN.onglet + '"]'); if (n) n.focus(); });
+    ong.addEventListener('keydown', e => { if (!/^Arrow(Left|Right)$/.test(e.key)) return; e.preventDefault(); PN.onglet = PN.onglet === 'liste' ? 'fait' : 'liste'; pnRendre(); const n = PNR.page.querySelector('[data-hp="' + PN.onglet + '"]'); if (n) n.focus(); });
+    hp.append(ong, PN.onglet === 'fait' ? pnFrise() : pnListe());
+    page.appendChild(hp);
+  }
+  /* une liste de discussions (le propriétaire, 03/12/2026 : « pas besoin de la section détail dans la liste de l'historique
+     des discussions ; liste juste les discussions ») : les épinglées, puis par jour, un titre par ligne ; un clic la rouvre
+     dans l'île ; « … » au bout de la ligne : Épingler, Renommer, Exporter (avec `exporterDiscussion`), Supprimer (confirmé
+     dans le menu) */
+  function pnListe() {
+    const zone = pnEl('div', 'blue-hp-liste'), msg = pnEl('span', 'blue-pn-m'); msg.setAttribute('role', 'status');
+    const tous = lesDiscussions();
+    const jour = d => { const j = joursDepuis(d.t); return j <= 0 ? 0 : j === 1 ? 1 : j < 7 ? 2 : 3; }, NOMS = [T.jourAujourdhui, T.jourHier, T.histSemaine, T.histAvant], libres = tous.filter(d => !d.epingle);
+    const groupes = [[tous.filter(d => d.epingle), T.histEpinglees]].concat([0, 1, 2, 3].map(j => [libres.filter(d => jour(d) === j), NOMS[j]]));
+    groupes.forEach(([g, nom]) => {
+      if (!g.length) return; zone.appendChild(pnEl('h3', 'blue-hp-g', nom));
+      const ul = pnEl('ul', 'blue-hp-items');
+      g.forEach(d => {
+        const li = pnEl('li', 'blue-hp-ligne'); li.dataset.hist = d.id;
+        if (PN.nom === d.id) {
+          const f = pnEl('form', 'blue-hp-nom'), i = pnEl('input'); i.maxLength = 100; i.autocomplete = 'off'; i.spellcheck = false; i.value = titreDe(d) === T.sansTitre ? '' : titreDe(d); i.setAttribute('aria-label', T.histTitre);
+          f.appendChild(i); f.addEventListener('submit', e => { e.preventDefault(); const t = i.value.replace(/\s+/g, ' ').trim().slice(0, 100); const x = d.id === FIL.id ? FIL : DISCUSSIONS.find(y => y.id === d.id); if (x && t) { x.titre = t; emettre('discussion', { quoi: 'renommee', discussions: DISCUSSIONS.length }); garderHisto(); renderHisto(); majTitre(); } PN.nom = null; pnRendre(); pnFocusLigne(d.id); });
+          li.appendChild(f); ul.appendChild(li); return;
+        }
+        const t = pnEl('button', 'blue-hp-t', titreDe(d)); t.type = 'button'; t.dataset.hpa = 'ouvrir'; t.title = titreDe(d); if (d.courante) t.setAttribute('aria-current', 'true');
+        const plus = pnBouton('blue-pn-x blue-hp-plus', '', ''); plus.innerHTML = POINTS; plus.dataset.hpa = 'menu'; plus.setAttribute('aria-haspopup', 'menu'); plus.setAttribute('aria-expanded', PN.menu === d.id ? 'true' : 'false'); plus.setAttribute('aria-label', T.histGerer.replace('{titre}', titreDe(d))); plus.title = T.histGerer.replace('{titre}', titreDe(d));
+        li.append(t, plus);
+        if (PN.menu === d.id) {
+          const m = pnEl('div', 'blue-hp-menu'); m.setAttribute('role', 'menu'); m.setAttribute('aria-label', T.histGestion);
+          if (PN.sup) {
+            m.appendChild(pnEl('b', 'blue-hp-q', T.histSupprimerQ));
+            const r = pnEl('span', 'blue-hp-sup-b'), non = pnBouton('blue-pn-btn', '', T.annuler), oui = pnBouton('blue-pn-btn blue-pn-danger', 'corbeille', T.histSupprimer); non.dataset.hpa = 'supNon'; oui.dataset.hpa = 'supOui'; r.append(non, oui); m.appendChild(r);
+          } else {
+            const item = (op, ic, lb, cls) => { const b = pnBouton('blue-hp-mi' + (cls ? ' ' + cls : ''), ic, lb); b.setAttribute('role', 'menuitem'); b.dataset.hpa = op; m.appendChild(b); };
+            item('epingler', 'epingle', d.epingle ? T.histDesepingler : T.histEpingler); item('renommer', 'modifier', T.histRenommer);
+            if (typeof C.exporterDiscussion === 'function') item('exporter', 'document', T.hpExporter);
+            const sep = pnEl('i', 'blue-menu-sep'); sep.setAttribute('aria-hidden', 'true'); m.appendChild(sep);
+            item('supprimer', 'corbeille', T.histSupprimer, 'rouge');
+          }
+          const coupe = pnEl('i', 'blue-hp-coupe'); coupe.setAttribute('aria-hidden', 'true'); li.append(coupe, m);
+        }
+        ul.appendChild(li);
+      });
+      zone.appendChild(ul);
+    });
+    if (!tous.length) zone.appendChild(pnEl('p', 'blue-hp-vide', T.histVide));
+    zone.appendChild(msg);
+    zone.addEventListener('click', e => {
+      const b = e.target.closest('[data-hpa]'); if (!b || b.disabled) return; const li = b.closest('[data-hist]'), id = li && li.dataset.hist, op = b.dataset.hpa; if (!id) return;
+      const d = id === FIL.id ? FIL : DISCUSSIONS.find(x => x.id === id); if (!d) return;
+      if (op === 'ouvrir') { pnFermer(true); rouvrir(id); return; }
+      if (op === 'menu') { PN.menu = PN.menu === id ? null : id; PN.sup = false; pnRendre(); pnFocusLigne(id, PN.menu ? '.blue-hp-menu button' : '[data-hpa="menu"]'); return; }
+      if (op === 'epingler') { d.epingle = !d.epingle; emettre('discussion', { quoi: d.epingle ? 'epinglee' : 'desepinglee', discussions: DISCUSSIONS.length }); garderHisto(); renderHisto(); PN.menu = null; pnRendre(); pnFocusLigne(id, '[data-hpa="menu"]'); return; }
+      if (op === 'renommer') { PN.menu = null; PN.nom = id; pnRendre(); const i = PNR.page.querySelector('.blue-hp-nom input'); if (i) { i.focus(); i.select(); } return; }
+      if (op === 'exporter') {
+        const src = lesDiscussions().find(x => x.id === id), donnees = { titre: titreDe(src), messages: (src.log || []).filter(x => x && typeof x.t === 'string' && (x.k === 'u' || x.k === 'a')).map(x => ({ qui: x.k === 'u' ? 'personne' : 'blue', texte: x.t })) };
+        PN.menu = null; pnRendre(); const m = PNR.page.querySelector('.blue-hp-liste > .blue-pn-m');
+        pnAppel(C.exporterDiscussion, [donnees]).then(x => pnDire(m, typeof x === 'string' && x ? x : T.hpExportee), x => pnErr(m, x)); pnFocusLigne(id, '[data-hpa="menu"]');
+        return;
+      }
+      if (op === 'supprimer') { PN.sup = true; pnRendre(); pnFocusLigne(id, '[data-hpa="supNon"]'); return; }
+      if (op === 'supNon') { PN.sup = false; pnRendre(); pnFocusLigne(id, '.blue-hp-menu button'); return; }
+      if (op === 'supOui') { PN.sup = false; PN.menu = null; supprimer(id); pnRendre(); const n = PNR.page.querySelector('.blue-hp-t'); if (n) n.focus(); }
+    });
+    /* au clavier : les flèches passent d'une discussion à l'autre, et dans le menu d'un choix à l'autre */
+    zone.addEventListener('keydown', e => {
+      if (!/^Arrow(Up|Down)$/.test(e.key)) return; const dansMenu = e.target.closest('.blue-hp-menu');
+      const t = dansMenu ? [...dansMenu.querySelectorAll('button')] : [...zone.querySelectorAll('.blue-hp-t')], i = t.indexOf(document.activeElement); if (i < 0) return;
+      e.preventDefault(); t[(i + (e.key === 'ArrowDown' ? 1 : -1) + t.length) % t.length].focus();
+    });
+    return zone;
+  }
+  function pnFocusLigne(id, sel) { const li = PNR.page.querySelector('[data-hist="' + CSS.escape(id) + '"]'), b = li && li.querySelector(sel || '.blue-hp-t'); if (b) b.focus(); }
+  /* « Ce qu'il a fait » : le journal des actions (`<cle>.actions`), une liste sobre par jour ; la dernière garde « Annuler »
+     tant que son temps court (30 s) */
+  function pnFrise() {
+    const f = pnEl('div', 'blue-hp-frise'), l = actions().slice().reverse(), a = lireAnnulable();
+    if (!l.length) { f.appendChild(pnEl('p', 'blue-hp-vide', T.hpRienFait)); return f; }
+    let jour = null;
+    l.forEach((x, i) => {
+      const j = etiquetteJour(+x.t || 0); if (j !== jour) { jour = j; f.appendChild(pnEl('h3', 'blue-hp-g', j)); }
+      const r = pnEl('div', 'blue-hp-act'); r.append(pnEl('time', '', heureDe(+x.t || 0)), pnEl('span', '', String(x.libelle || '')));
+      if (i === 0 && a && Math.abs((a.fin - DUREE_ANNULER) - (+x.t || 0)) < 5000) { const b = pnBouton('blue-pn-btn', 'annuler', T.annuler); b.dataset.annuler = '1'; b.addEventListener('click', () => { pnFermer(true); island.expand('prompt'); annuler('panneau'); }); r.appendChild(b); }
+      f.appendChild(r);
+    });
+    return f;
+  }
+
+  /* ---- les réglages rapides dans l'île (l'idée 4) : six tuiles ; l'hôte en remplace par `panneau.rapides` ---- */
+  /* la concentration du cœur : 25 minutes discret, ce qui dure dans la bande ; « Arrêter » ou la tuile la finit (le bureau
+     a la sienne, qu'il pose à sa place) */
+  let CONC = null;
+  function concentrer(oui) {
+    if (!oui) { if (!CONC) return false; const c = CONC; CONC = null; clearTimeout(c.t); try { if (c.d) c.d.finir(); } catch (e) { } discret(false); return false; }
+    if (CONC) return true;
+    const ms = 25 * 60000, debut = Date.now();
+    CONC = { t: setTimeout(() => { concentrer(false); signaler({ texte: T.rrConcFin, devant: true }); }, ms) };
+    discret(true); CONC.d = enDirect({ id: '__concentration', texte: T.rrConc, debut: debut, fin: debut + ms, discret: true, arreter: () => concentrer(false) });
+    return true;
+  }
+  NETTOYER.push(() => { if (CONC) clearTimeout(CONC.t); });
+  function pnRapides() {
+    const coeur = [
+      { id: 'iaDabord', type: 'bascule', titre: T.rgIaDabord, icone: 'ia', lire: () => !!C.iaDabord, ecrire: iaDabord, desactive: !C.ia, aide: C.ia ? '' : T.rrSansIA },
+      { id: 'discret', type: 'bascule', titre: T.rgDiscret, icone: 'discret', lire: () => !!DISCRET_H, ecrire: b => { discret(!!b); } },
+      libre('sons') ? { id: 'sons', type: 'bascule', titre: T.rgSons, icone: 'sons', lire: () => REG.sons === 'actives', ecrire: b => { regler({ sons: b ? 'actives' : 'coupes' }, true); } } : null,
+      libre('theme') ? { id: 'theme', type: 'theme', titre: T.edTheme, icone: 'theme' } : null,
+      libre('repos') ? { id: 'fixee', type: 'bascule', titre: T.rrFixee, icone: 'fixee', lire: () => REG.repos === 'fixee', ecrire: b => { if (b && REG.repos !== 'fixee') REPOS_AVANT = REG.repos; regler({ repos: b ? 'fixee' : REPOS_AVANT || 'rien' }); } } : null,
+      { id: 'concentration', type: 'bascule', titre: T.rrConc, icone: 'concentration', lire: () => !!CONC, ecrire: b => { concentrer(!!b); } }
+    ].filter(Boolean);
+    const hote = (Array.isArray(PNC.rapides) ? PNC.rapides : []).filter(r => r && typeof r.id === 'string' && typeof r.titre === 'string' && (r.type === 'bascule' || r.type === 'bouton'));
+    const l = coeur.map(c => hote.find(h => h.id === c.id) || c);
+    hote.filter(h => !coeur.some(c => c.id === h.id)).forEach(h => l.push(h));
+    /* six au plus : celles de l'hôte passent devant celles du cœur qu'elles ne remplacent pas */
+    while (l.length > 6) { let i = -1; for (let k = l.length - 1; k >= 0; k--) if (coeur.indexOf(l[k]) >= 0) { i = k; break; } l.splice(i < 0 ? l.length - 1 : i, 1); }
+    return l;
+  }
+  function rendreRapides() {
+    const g = R.rrGrille; if (!g) return; g.innerHTML = '';
+    pnRapides().forEach(r => {
+      const ic = r.type === 'theme' ? REG.theme : r.icone, b = pnBouton('blue-rr-tuile', ic, r.titre); b.dataset.rr = r.id; b._r = r;
+      if (r.type === 'bascule') { b.setAttribute('aria-pressed', 'false'); lireR(r, null, v => b.setAttribute('aria-pressed', v ? 'true' : 'false')); }
+      if (r.type === 'theme') { const t = r.titre + ' : ' + (T.reglage[REG.theme] || REG.theme); b.title = t; b.setAttribute('aria-label', t); }
+      if (r.desactive) b.disabled = true; if (typeof r.aide === 'string' && r.aide) b.title = r.aide; else if (!b.title) b.title = r.titre;
+      g.appendChild(b);
+    });
+  }
+  function reglagesRapides() {
+    if (DETRUIT || island.view === 'uploading') return false;
+    rendreRapides(); island.expand('reglages'); return true;
+  }
+  R.rapides.addEventListener('click', e => {
+    const b = e.target.closest('button'); if (!b || b.disabled) return; FSM.userInteracted();
+    if (b.classList.contains('blue-rr-lien')) { panneau('general'); return; }
+    const r = b._r; if (!r) return;
+    if (r.type === 'theme') { const o = ['sombre', 'clair', 'systeme']; regler({ theme: o[(o.indexOf(REG.theme) + 1) % 3] }); rendreRapides(); const n = R.rrGrille.querySelector('[data-rr="theme"]'); if (n) n.focus(); return; }
+    if (r.type === 'bouton') { pnAppel(r.faire).catch(x => { try { console.warn('Blue : une tuile n\'a pas abouti', x); } catch (y) { } }); return; }
+    const v = b.getAttribute('aria-pressed') !== 'true'; b.setAttribute('aria-pressed', v ? 'true' : 'false');
+    pnAppel(r.ecrire, [v]).then(() => lireR(r, null, x => b.setAttribute('aria-pressed', x ? 'true' : 'false')), () => b.setAttribute('aria-pressed', v ? 'false' : 'true'));
+  });
+
+  /* (03/12/2026) le titre de la discussion en cours, donné par l'hôte (le bureau : « Bienvenue », à la bienvenue dans l'île) :
+     les règles du champ de titre (100 caractères, les blancs resserrés, `blue:discussion` « renommee », l'historique gardé) ;
+     rend vrai si la discussion porte ce titre */
+  function titrer(texte) {
+    if (DETRUIT || !HISTORIQUE) return false;
+    const t = String(texte == null ? '' : texte).replace(/\s+/g, ' ').trim().slice(0, 100); if (!t) return false;
+    if (t !== titreCourant()) { FIL.titre = t; emettre('discussion', { quoi: 'renommee', discussions: DISCUSSIONS.length }); garderHisto(); renderHisto(); }
+    majTitre(); if (PANNEAU && PN.section === 'discussions') pnRendre();
+    return true;
+  }
+
+  /* ---- le clavier et la souris du panneau ---- */
+  voileP.addEventListener('mousedown', e => { if (e.target === voileP) { e.preventDefault(); pnFermer(); } });
+  PNR.panneau.querySelector('[data-pn="fermer"]').addEventListener('click', () => pnFermer());
+  PNR.sections.addEventListener('click', e => { const b = e.target.closest('[data-section]'); if (b) pnAllerSection(b.dataset.section, true); });
+  PNR.sections.addEventListener('keydown', e => {
+    if (!/^(ArrowUp|ArrowDown|Home|End)$/.test(e.key)) return; const t = [...PNR.sections.querySelectorAll('[data-section]')], i = t.indexOf(document.activeElement); if (i < 0) return;
+    e.preventDefault(); const n = e.key === 'Home' ? 0 : e.key === 'End' ? t.length - 1 : (i + (e.key === 'ArrowDown' ? 1 : -1) + t.length) % t.length; pnAllerSection(t[n].dataset.section, true);
+  });
+  ecoute(window, 'keydown', e => {
+    if (DETRUIT) return;
+    const mod = (e.ctrlKey || e.metaKey) && !e.altKey && !e.shiftKey;
+    if (!PANNEAU) {
+      /* dans l'île : Ctrl+, ouvre le panneau ; Ctrl+H, sur les discussions (jamais depuis un champ de l'hôte) */
+      if (!mod || (e.key !== ',' && e.key !== 'h' && e.key !== 'H') || (e.key !== ',' && !HISTORIQUE)) return;
+      const c = e.target, dans = c && c.nodeType === 1 && ile.contains(c), rien = !c || c === document.body || c === document.documentElement;
+      if (!dans && !(island.mode === 'expanded' && rien)) return;
+      e.preventDefault(); e.stopPropagation(); panneau(e.key === ',' ? 'general' : 'discussions'); return;
+    }
+    if (PN.capture) {
+      e.preventDefault(); e.stopPropagation();
+      if (e.key === 'Escape') { pnFinCapture(); return; }
+      const a = accelDe(e); if (a === null) return; if (!a) { pnDire(PN.capture.m, T.pnToucheMod, true); return; }
+      pnPoserTouche(a); return;
+    }
+    if (e.key === 'Escape') {
+      e.preventDefault(); e.stopPropagation();
+      /* un menu ouvert, un renommage : Échap les referme seulement */
+      if (PN.menu || PN.nom) { const id = PN.menu || PN.nom; PN.menu = PN.nom = null; PN.sup = false; pnRendre(); pnFocusLigne(id, '[data-hpa="menu"]'); return; }
+      pnFermer(); return;
+    }
+    if (mod && (e.key === ',' || e.key === 'h' || e.key === 'H')) { e.preventDefault(); e.stopPropagation(); pnAllerSection(e.key === ',' ? 'general' : HISTORIQUE ? 'discussions' : PN.section, true); return; }
+    /* Tab reste dans le panneau */
+    if (e.key === 'Tab') {
+      const f = [...PNR.panneau.querySelectorAll('button, input, select, textarea, a[href], [tabindex]')].filter(x => !x.disabled && x.tabIndex >= 0 && x.getClientRects().length && !x.closest('[hidden]'));
+      if (!f.length) return; const i = f.indexOf(document.activeElement);
+      if (e.shiftKey && i <= 0) { e.preventDefault(); f[f.length - 1].focus(); } else if (!e.shiftKey && (i < 0 || i === f.length - 1)) { e.preventDefault(); f[0].focus(); }
+    }
+  }, true);
 
   INSTANCE = {
     version: VERSION,
     /* ouvrir la discussion, replier l'île, la faire sortir repliée */
     /* ouvrir({ depuis: { x, y } }) : depuis un point de la page (l'icône cliquée), l'île en sort comme un voile (le génie) */
-    ouvrir(o) { if (o && o.depuis && genie(o.depuis)) return; island.expand('prompt'); setTimeout(() => R.input.focus(), 300); },
-    /* la bulle flottante : le poser ({ x, y }, son centre dans la page ; {} : en bas à droite), le remettre en haut (false) ;
-       flottant() dit où il est (null : en haut) */
-    flotter: pos => flotter(pos || false, false),
-    /* au repos : ce que montre la petite île fermée ({ mode, texte, largeur }), ou null (rien, posé ailleurs, discret) */
+    /* (03/12/2026, la bande de Blue) les diapos de la bande repliée, après la date et l'heure : [{ id, icone, texte, detail, niveau, charge, ouvrir }] ; rend combien sont gardées */
+    diapos(l) { DIAPOS = normDiapos(l); majBandeDit(); return DIAPOS.length; },
+    /* (03/12/2026, le génie lisse) qui donne l'image de l'île : fn({ x, y, largeur, hauteur }) → une image data: (ou rien) */
+    capteur(fn) { CAPTEUR = typeof fn === 'function' ? fn : null; IMAGE_ILE.img = null; IMAGE_ILE.t = 0; return !!CAPTEUR; },
+    ouvrir(o) { if (o && o.depuis && genie(o.depuis)) return; if (genieHaut(() => island.expand('prompt'))) return; island.expand('prompt'); setTimeout(() => R.input.focus(), 300); },
+    /* au repos : ce que montre la petite île fermée ({ mode, texte, largeur }), ou null (rien, sous une encoche, discret) */
     repos() { majRepos(); const m = auRepos(); return m ? { mode: m, texte: REPOS_TXT, largeur: REPOS_L } : null; },
-    flottant: () => FLOT ? { x: FLOT.x, y: FLOT.y, glisse: !!island.glisse } : null,
     fermer() { island.collapse(); },
     sortir() { FSM.reveal(); },
     /* écrire dans le fil, comme une réponse de Blue */
     /* ce que l'hôte lui fait dire est à lui : privé, sauf `prive: false` (comme un signal, D7) */
-    dire(texte, gestes, o) { island.expand('prompt'); repondre(String(texte || ''), gestes || null, null, 200, !(o && o.prive === false)); },
+    dire(texte, gestes, o) { island.expand('prompt'); repondre(String(texte || ''), gestes || null, null, 200, !(o && o.prive === false), undefined, normFichiers(o && o.fichiers)); },
     /* la demande telle que les outils la lisent (au tutoiement, sans tournure polie) : pour un outil qui découpe une demande */
     versTu: t => versTu(t),
     /* poser une question comme si la personne l'avait tapée */
@@ -6460,6 +7501,14 @@
     /* Personnaliser (D3) : les choix en cours, et les changer */
     reglages() { return Object.assign({}, REG); },
     regler: o => regler(o),
+    /* (03/12/2026) l'indication du champ, le temps d'une étape : indice('Collez une clé…', 'cle') ; indice(null) la rend */
+    indice: (texte, icone) => indice(texte, icone),
+    /* (03/12/2026, « Les réglages de Blue ») le panneau des réglages : panneau(section) l'ouvre (general, ile, apparence, sons,
+       discussions, apropos, ou une section de l'hôte), panneau(false) le ferme ; reglagesRapides() : les six tuiles dans l'île */
+    panneau: s => panneau(s),
+    /* (03/12/2026) titre(texte) : le titre de la discussion en cours (les règles du champ de titre) ; rend vrai si c'est fait */
+    titre: t => titrer(t),
+    reglagesRapides: () => reglagesRapides(),
     /* le son des annonces (D4), si la personne a activé les sons : un rappel, un message de l'hôte */
     sonner() { return sonner(); },
     /* un événement de l'hôte, que Blue vient dire (D7) */
@@ -6472,8 +7521,16 @@
     pleinEcran: o => pleinEcran(o),
     couvert: o => couvert(o),
     /* ce qui dure, dans la bande (29/11/2026) : enDirect({ id, texte, detail, icone, progression, debut, fin, etapes,
-       discret, ouvrir, arreter }) rend { id, maj(o), finir() } */
+       discret, ouvrir, arreter, action: { libelle, faire() } }) rend { id, maj(o), finir() } */
     enDirect: o => enDirect(o),
+    /* (03/12/2026, les îles de 2026) répondre à la carte qui attend sans l'ouvrir (true : son « Confirmer », false : son
+       « Annuler ») ; rend false quand aucune n'attend, ou dans la garde de 0,6 s de « Confirmer » (l'idée 1) */
+    repondreCarte: oui => repondreCarte(!!oui),
+    /* la dictée de l'hôte court ou non (l'idée 8) : dictee(true|false) ; dictee() dit où elle en est */
+    dictee: oui => dictee(oui),
+    /* (03/12/2026, l'idée 7 des agents du bureau) la conversation à la voix de l'hôte court ou non : conversation(true|false) ;
+       pendant qu'elle court, chaque réponse est dite par la voix du poste ; conversation() dit où elle en est */
+    conversation: oui => conversation(oui),
     /* « Quoi de neuf » (l'idée 28) : l'ouvre, si l'hôte en a donné ; rend false sinon */
     nouveautes: () => nouveautes(),
     /* (l'idée 15, rattrapée le 01/12/2026) combien de jours les discussions gardées le restent : l'hôte qui les garde
@@ -6488,7 +7545,7 @@
       if (DETRUIT) return; DETRUIT = true;
       finirGenie(false); couper(); FSM.cancel(); island.minuteries.forEach(clearTimeout); clearTimeout(agitT); clearTimeout(vigT); clearTimeout(nouvT);
       NETTOYER.splice(0).forEach(f => f());
-      ile.remove(); wake.remove(); halo.remove(); volet.remove(); infobulle.remove(); cible.remove(); aimant.remove(); cancelAnimationFrame(rangeT); DIRECT = [];
+      ile.remove(); wake.remove(); halo.remove(); volet.remove(); infobulle.remove(); DIRECT = [];
       POLICES.splice(0).forEach(f => { try { document.fonts.delete(f); } catch (e) { } }); if (agitTxt) haloHote(false);
       INSTANCE = null;
     },

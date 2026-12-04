@@ -103,6 +103,11 @@ function lireXlsx(b) {
 /* un nombre écrit : « 1 234,50 € », « 1,234.50 », « 12 % », « -3 » ; null si ce n'en est pas un */
 function nombre(v) {
   if (typeof v === 'number') return isFinite(v) ? v : null;
+  /* (04/12/2026) un numéro de téléphone n'est pas un nombre : des chiffres groupés autrement que par trois
+     (« +228 22 21 00 00 », « 06 12 34 56 78 »), ou un « + » devant un long numéro (« +22890000000 ») */
+  const brut = String(v == null ? '' : v).trim();
+  if (/\d[\s  ]+\d/.test(brut) && !/^[+-]?\d{1,3}(?:[\s  ]\d{3})+(?:[.,]\d+)?(?:[\s  ]*(?:€|eur|euros?|\$|%|fcfa|cfa|xof))?$/i.test(brut)) return null;
+  if (/^\+\d{8,}$/.test(brut)) return null;
   let s = String(v == null ? '' : v).replace(/[\s  ]/g, '').replace(/(?:€|eur|euros?|\$|%|fcfa|cfa|xof)$/i, '').replace(/^(?:€|\$)/, '');
   if (!/^[+-]?[\d.,]+$/.test(s) || !/\d/.test(s)) return null;
   const v1 = s.lastIndexOf(','), p1 = s.lastIndexOf('.');

@@ -57,10 +57,13 @@ const os = require('os');
 const liste = v => (Array.isArray(v) ? v : String(v || '').split(',')).map(x => String(x).trim()).filter(Boolean);
 const DEFAUT = 'https://api.mistral.ai/v1/chat/completions', MODELES_DEFAUT = ['mistral-small-latest', 'ministral-14b-latest', 'ministral-8b-latest'];
 /* le catalogue d'NVIDIA : son adresse, ses modèles par défaut, son attente (en millisecondes) */
-const NVIDIA = { url: 'https://integrate.api.nvidia.com/v1/chat/completions', modeles: ['nvidia/nemotron-3.5-super-vl-120b-a12b', 'mistralai/mistral-large-4-1t-a52b', 'google/gemma-4-31b-it'], delai: 60000 };
+/* Gemma 4 est retiré par NVIDIA (410, 02/12/2026) : Nemotron Lightning prend sa place */
+const NVIDIA = { url: 'https://integrate.api.nvidia.com/v1/chat/completions', modeles: ['nvidia/nemotron-3.5-super-vl-120b-a12b', 'nvidia/nemotron-3.5-lightning-30b-a3b', 'mistralai/mistral-large-4-1t-a52b'], delai: 60000 };
 /* Gemini de Google : son adresse compatible OpenAI, ses modèles par défaut, son attente ; une clé de Google se reconnaît
    à sa forme (« AQ.… », ou l'ancienne « AIza… ») */
-const GEMINI = { url: 'https://generativelanguage.googleapis.com/v1beta/openai/chat/completions', modeles: ['gemini-flash-latest', 'gemini-pro-latest', 'gemini-flash-lite-latest'], delai: 60000 };
+/* Flash-Lite avant Pro : Pro est le premier à manquer de quota sur une clé gratuite (429), et Flash-Lite répond en moins
+   d'une seconde quand Flash est saturé (503) */
+const GEMINI = { url: 'https://generativelanguage.googleapis.com/v1beta/openai/chat/completions', modeles: ['gemini-flash-latest', 'gemini-flash-lite-latest', 'gemini-pro-latest'], delai: 60000 };
 const cleGoogle = c => /^(AQ\.|AIza)[\w.-]{20,}$/.test(String(c || ''));
 const hoteGoogle = h => /(^|\.)generativelanguage\.googleapis\.com$/.test(h);
 /* l'attente d'une réponse, en millisecondes : 30 s par défaut, 60 s pour NVIDIA ; `delai` (en secondes, de 10 à 180)
@@ -74,7 +77,10 @@ const surLePoste = h => /^(localhost|127\.0\.0\.1|\[::1\])$/.test(h);
 function regler(o) {
   o = o || {};
   const service = String(o.service || process.env.BLUE_IA_SERVICE || '').trim().toLowerCase();
+  RESERVE = null;
   if (service === 'bedrock') return reglerBedrock(o);
+  /* plusieurs fournisseurs, ni service ni adresse donnés : la réserve (plus haut) */
+  if (!service && !o.url && !process.env.BLUE_IA_URL) { const r = reglerReserve(); if (r) return r; }
   /* une clé d'NVIDIA (« nvapi-… ») posée seule, sans service ni adresse : c'est NVIDIA (le propriétaire, 23/11/2026 : « fais
      simple ») ; une adresse donnée garde son service */
   const seule = !service && !o.url && !process.env.BLUE_IA_URL, nv = service === 'nvidia' || (seule && /^nvapi-/.test(cleIA()));
@@ -139,10 +145,77 @@ function clientBedrock() {
   return B.client;
 }
 
-function cleIA() {
-  const e = String(process.env.BLUE_IA_CLE || '').trim();
-  if (e) return e;
-  try { return fs.readFileSync(path.join(os.homedir(), '.blue', 'ia.cle'), 'utf8').trim(); } catch (x) { return ''; }
+/* les clés de l'IA : BLUE_IA_CLE, sinon ~/.blue/ia.cle ; plusieurs, une par ligne (ou séparées par des virgules), se
+   relaient : une clé refusée (401, 403) ou à bout de quota (429) laisse la place à la suivante, pour le même modèle.
+   Une ligne « NOM=valeur » donne sa valeur ; « # » commence un commentaire */
+function brutCles() {
+  let brut = String(process.env.BLUE_IA_CLE || '').trim();
+  if (!brut) { try { brut = fs.readFileSync(path.join(os.homedir(), '.blue', 'ia.cle'), 'utf8'); } catch (x) { brut = ''; } }
+  return brut;
+}
+function clesIA() {
+  const brut = brutCles();
+  const vues = new Set(), mots = [];
+  for (const l of brut.split(/\r?\n/)) {
+    const sans = l.replace(/^\s*#.*$/, '').replace(/^\s*(?:export\s+)?[A-Za-z_][A-Za-z0-9_]*\s*=\s*/, '').trim(); if (!sans) continue;
+    for (const m of sans.split(/[\s,;]+/)) if (m) mots.push(m);
+  }
+  /* une clé seule est prise telle quelle (une clé courte d'un service du poste, ou des essais) ; parmi plusieurs mots, ceux
+     de 16 caractères au moins (les mots d'une note ne sont pas des clés) */
+  if (mots.length === 1) return mots;
+  for (const m of mots) if (m.length >= 16 && !vues.has(m)) vues.add(m);
+  return [...vues].slice(0, 40);
+}
+const cleIA = () => clesIA()[0] || '';
+/* la dernière clé qui a répondu : la suivante demande commence par elle */
+let CLE_BONNE = 0;
+/* (03/12/2026, le panneau des réglages du bureau) le dernier modèle qui a répondu, et en combien : son nom, jamais une clé */
+let DERNIER = null;
+
+/* ---- la réserve de fournisseurs (03/12/2026, le propriétaire : « on a des clés Gemini et d'autres, fais juste
+   l'intégration de tous ; pour le moment utilise toutes les ressources API, pas besoin de dissocier un truc pour
+   Claude ou NVIDIA ou Google ») ----
+   Quand les clés viennent de deux fournisseurs ou plus (et qu'aucun service ni adresse n'est donné), Blue les essaie
+   tous, dans l'ordre de la réserve (le plus rapide d'abord, mesuré ce jour-là : Gemini Flash-Lite et Groq répondent en
+   moins d'une seconde, DeepSeek et Gemini 3 Flash en deux, NVIDIA en six ; Groq passe en tête, plus régulier) ; chaque fournisseur relaie ses clés, puis
+   passe la main au suivant sur un refus, un quota, une panne, un crédit épuisé (402) ou un modèle retiré. Tous parlent le
+   format de chat-completions d'OpenAI. Une ligne « NOM=valeur » du fichier de clés dit son fournisseur par son nom
+   (GEMINI_API_KEY, GROQ_API_KEY, DEEPSEEK_API_KEY…), une clé seule par sa forme (« AIza », « gsk_ », « nvapi- »…) ;
+   les autres lignes (un stockage, une base) sont ignorées. En production, les clés achetées prennent leur place. */
+const FOURNISSEURS = {
+  google: { nom: 'Gemini', url: GEMINI.url, forme: /^(AQ\.|AIza)/, etiquette: /GEMINI|GOOGLE/, modeles: ['gemini-flash-lite-latest', 'gemini-flash-latest', 'gemini-3-flash-preview'], google: true },
+  groq: { nom: 'Groq', url: 'https://api.groq.com/openai/v1/chat/completions', forme: /^gsk_/, etiquette: /GROQ/, modeles: ['openai/gpt-oss-120b', 'openai/gpt-oss-20b'] },
+  deepseek: { nom: 'DeepSeek', url: 'https://api.deepseek.com/chat/completions', etiquette: /DEEPSEEK/, modeles: ['deepseek-flash'] },
+  mistral: { nom: 'Mistral', url: DEFAUT, etiquette: /MISTRAL/, modeles: ['mistral-small-latest', 'mistral-medium-latest'] },
+  nvidia: { nom: 'NVIDIA', url: NVIDIA.url, forme: /^nvapi-/, etiquette: /NVIDIA/, modeles: ['nvidia/nemotron-3.5-super-vl-120b-a12b', 'nvidia/nemotron-3.5-lightning-30b-a3b'] },
+  openrouter: { nom: 'OpenRouter', url: 'https://openrouter.ai/api/v1/chat/completions', forme: /^sk-or-/, etiquette: /OPENROUTER/, modeles: ['qwen/qwen4-max'] },
+  openai: { nom: 'OpenAI', url: 'https://api.openai.com/v1/chat/completions', forme: /^sk-proj-/, etiquette: /OPENAI/, modeles: ['gpt-4.1-mini'] },
+  sambanova: { nom: 'SambaNova', url: 'https://api.sambanova.ai/v1/chat/completions', etiquette: /SAMBANOVA/, modeles: ['gpt-oss-120b'] }
+};
+/* l'ordre mesuré le 03/12/2026 sur trois appels : Groq 0,7 à 1,1 s, DeepSeek 1,6 à 1,9 s, Gemini Flash-Lite 3,7 à 8,7 s ce jour-là */
+const ORDRE_RESERVE = ['groq', 'deepseek', 'google', 'mistral', 'nvidia', 'openrouter', 'openai', 'sambanova'];
+function clesParFournisseur() {
+  const r = {};
+  for (const l of brutCles().split(/\r?\n/)) {
+    const t = l.trim(); if (!t || t.startsWith('#')) continue;
+    const m = /^(?:export\s+)?([A-Za-z_][A-Za-z0-9_]*)\s*=\s*(.*)$/.exec(t), nom = m ? m[1].toUpperCase() : '';
+    for (const v of (m ? m[2] : t).split(/[\s,;]+/)) {
+      if (v.length < 16) continue;
+      const f = (nom && ORDRE_RESERVE.find(k => FOURNISSEURS[k].etiquette.test(nom))) || ORDRE_RESERVE.find(k => FOURNISSEURS[k].forme && FOURNISSEURS[k].forme.test(v));
+      if (!f) continue;
+      r[f] = r[f] || []; if (!r[f].includes(v) && r[f].length < 40) r[f].push(v);
+    }
+  }
+  return r;
+}
+/* la réserve en cours : des paires { id « fournisseur:modèle », f, modele } dans l'ordre ; la dernière bonne clé de chacun */
+let RESERVE = null; const BONNES = {};
+function reglerReserve() {
+  const c = clesParFournisseur(), presents = ORDRE_RESERVE.filter(f => (c[f] || []).length);
+  if (presents.length < 2) return null;
+  RESERVE = presents.flatMap(f => FOURNISSEURS[f].modeles.map(m => ({ id: f + ':' + m, f: f, modele: m })));
+  BEDROCK = null; SERVICE = new URL(FOURNISSEURS[presents[0]].url); LOCAL = false; MODELES = RESERVE.map(p => p.id); fermes.clear(); GOOGLE = false; NOM = ''; DELAI = 60000;
+  return etat();
 }
 /* prêt : une clé, ou un service du poste avec ses modèles */
 const pret = () => BEDROCK ? !!BEDROCK.sdk && MODELES.length > 0 && identiteAWS(BEDROCK.profil) : MODELES.length > 0 && (LOCAL || !!cleIA());
@@ -151,11 +224,18 @@ const pret = () => BEDROCK ? !!BEDROCK.sdk && MODELES.length > 0 && identiteAWS(
 const NOMS_MODELES = {
   'nvidia/nemotron-3.5-super-vl-120b-a12b': ['Nemotron 3.5 Super', 'NVIDIA · lit aussi les images'],
   'mistralai/mistral-large-4-1t-a52b': ['Mistral Large 4', 'Mistral AI'],
+  'nvidia/nemotron-3.5-lightning-30b-a3b': ['Nemotron 3.5 Lightning', 'NVIDIA · plus rapide'],
   'google/gemma-4-31b-it': ['Gemma 4', 'Google'],
+  'openai/gpt-oss-120b': ['GPT-OSS 120B', 'OpenAI, modèle ouvert'], 'openai/gpt-oss-20b': ['GPT-OSS 20B', 'OpenAI, modèle ouvert'], 'gpt-oss-120b': ['GPT-OSS 120B', 'OpenAI, modèle ouvert'],
+  'deepseek-flash': ['DeepSeek Flash', 'DeepSeek'], 'mistral-medium-latest': ['Mistral Medium', 'Mistral AI'], 'qwen/qwen4-max': ['Qwen 4 Max', 'Alibaba'], 'gpt-4.1-mini': ['GPT-4.1 mini', 'OpenAI'],
+  'gemini-3-flash-preview': ['Gemini 3 Flash', 'Google'],
   'mistral-small-latest': ['Mistral Small', 'Mistral AI'], 'ministral-14b-latest': ['Ministral 14B', 'Mistral AI'], 'ministral-8b-latest': ['Ministral 8B', 'Mistral AI'],
   'gemini-flash-latest': ['Gemini Flash', 'Google · la dernière version'], 'gemini-pro-latest': ['Gemini Pro', 'Google · la dernière version'], 'gemini-flash-lite-latest': ['Gemini Flash-Lite', 'Google · la dernière version, plus légère']
 };
 function nomModele(id) {
+  /* une paire de la réserve : le nom du modèle, son fournisseur pour description */
+  const p = /^([a-z]+):(.+)$/.exec(id);
+  if (p && FOURNISSEURS[p[1]]) { const n = nomModele(p[2]); return { id: id, nom: n.nom, description: FOURNISSEURS[p[1]].nom }; }
   if (NOMS_MODELES[id]) return { id: id, nom: NOMS_MODELES[id][0], description: NOMS_MODELES[id][1] };
   const c = /^(?:anthropic\.)?claude-(opus|sonnet|haiku|fable)-(\d+)(?:-(\d+))?$/.exec(id);
   if (c) return { id: id, nom: 'Claude ' + c[1][0].toUpperCase() + c[1].slice(1) + ' ' + c[2] + (c[3] ? '.' + c[3] : ''), description: 'Anthropic' };
@@ -164,19 +244,26 @@ function nomModele(id) {
   if (g) return { id: id, nom: 'Gemini ' + g[1] + ' ' + (g[2] === 'pro' ? 'Pro' : g[2] === 'flash' ? 'Flash' : 'Flash-Lite'), description: 'Google' };
   return { id: id, nom: id.replace(/^.*\//, '').slice(0, 60) || id, description: '' };
 }
-const etat = () => Object.assign({ service: SERVICE.host, local: LOCAL, modeles: MODELES.slice(), choix: MODELES.map(nomModele), pret: pret(), delai: DELAI }, NOM ? { nom: NOM } : {}, BEDROCK ? { bedrock: true, region: BEDROCK.region, module: !!BEDROCK.sdk } : {});
+const etat = () => Object.assign({ service: SERVICE.host, local: LOCAL, modeles: MODELES.slice(), choix: MODELES.map(nomModele), pret: pret(), delai: DELAI,
+  /* (03/12/2026) combien de clés se relaient, et qui a répondu en dernier (le panneau des réglages du bureau) */
+  cles: BEDROCK ? 0 : clesIA().length, reserve: RESERVE ? [...new Set(RESERVE.map(p => p.f))].map(f => FOURNISSEURS[f].nom) : null,
+  dernier: DERNIER ? Object.assign({ ms: DERNIER.ms, t: DERNIER.t }, (() => { const n = nomModele(DERNIER.modele); return { nom: n.nom, fournisseur: n.description || NOM || '' }; })()) : null }, NOM ? { nom: NOM } : {}, BEDROCK ? { bedrock: true, region: BEDROCK.region, module: !!BEDROCK.sdk } : {});
 regler();
 
 /* `op.long` : une réponse longue (une vue, sur le bureau) ; seul le processus principal du bureau le demande, jamais une
    page par son corps : le serveur n'en passe pas */
 function relais(texte, fini, abandon, op) {
-  const long = !!(op && op.long);
+  const long = !!(op && op.long), t0 = Date.now();
   let rendu = false, appel = null; const rendre = (c, o) => { if (!rendu) { rendu = true; fini(c, o); } };
   abandon(() => { rendu = true; if (appel) appel.destroy(); });
   if (texte === null) return rendre(413, { erreur: 'demande trop longue' });
   let d; try { d = JSON.parse(texte); } catch (e) { return rendre(400, { erreur: 'json invalide' }); }
   if (BEDROCK && !BEDROCK.sdk) return rendre(503, { erreur: 'module introuvable : @anthropic-ai/bedrock-sdk' });
-  const cle = BEDROCK ? '' : cleIA(); if (!pret()) return rendre(503, { erreur: LOCAL ? 'aucun modèle' : 'aucune clé' });
+  /* plusieurs clés de services différents dans le même fichier : celles qui ont la forme de ce service d'abord */
+  const toutes = BEDROCK ? [] : clesIA(), forme = GOOGLE ? cleGoogle : SERVICE && /(^|\.)nvidia\.com$/.test(SERVICE.hostname) ? (c => /^nvapi-/.test(c)) : null;
+  const cles = forme && toutes.some(forme) ? toutes.filter(forme) : toutes;
+  if (!pret()) return rendre(503, { erreur: LOCAL ? 'aucun modèle' : 'aucune clé' });
+  const depart = CLE_BONNE < cles.length ? CLE_BONNE : 0;
   const msgs = (Array.isArray(d && d.messages) ? d.messages : []).filter(m => m && (m.role === 'system' || m.role === 'user') && typeof m.content === 'string').slice(0, 6).map(m => ({ role: m.role, content: m.content }));
   if (!msgs.length) return rendre(400, { erreur: 'aucun message' });
   if (fermes.size >= MODELES.length) fermes.clear();
@@ -184,27 +271,37 @@ function relais(texte, fini, abandon, op) {
   const voulu = d && typeof d.modele === 'string' && MODELES.includes(d.modele) ? d.modele : '';
   const essais = voulu ? [voulu] : MODELES.filter(m => !fermes.has(m));
   if (BEDROCK) return versBedrock(msgs, essais, rendre, a => { appel = a; }, () => rendu, long);
-  const essayer = i => {
+  /* la réserve : les clés de chaque fournisseur, lues une fois pour cette demande */
+  const parF = RESERVE ? clesParFournisseur() : null;
+  /* `k` : combien de clés ce modèle a déjà essayées (la première est la dernière qui a répondu) */
+  const essayer = (i, k = 0) => {
     if (rendu) return;
-    const modele = essais[i], demande = { model: modele, temperature: 0.1, max_tokens: long ? 8000 : 3000, messages: msgs };
+    const paire = RESERVE ? RESERVE.find(p => p.id === essais[i]) : null, F = paire ? FOURNISSEURS[paire.f] : null;
+    const sesCles = paire ? (parF[paire.f] || []) : cles, dep = paire ? ((BONNES[paire.f] || 0) < sesCles.length ? (BONNES[paire.f] || 0) : 0) : depart;
+    const n = (dep + k) % Math.max(1, sesCles.length), cle = sesCles[n] || '', autreCle = () => k + 1 < sesCles.length ? (essayer(i, k + 1), true) : false;
+    const id = essais[i], modele = paire ? paire.modele : id, google = paire ? !!F.google : GOOGLE, cible = paire ? new URL(F.url) : SERVICE;
+    const demande = { model: modele, temperature: 0.1, max_tokens: long ? 8000 : 3000, messages: msgs };
     /* Gemini : une réflexion courte ; son JSON se lit dans la réponse (Blue l'extrait), sans response_format */
-    if (GOOGLE) demande.reasoning_effort = 'low';
+    if (google) demande.reasoning_effort = 'low';
     else if (d.json) demande.response_format = { type: 'json_object' };
     const corps = JSON.stringify(demande), suivant = (c, o) => i + 1 < essais.length ? essayer(i + 1) : rendre(c, o);
     /* la clé ne part que si elle existe : un service du poste n'en demande pas */
     const entetes = { 'Content-Type': 'application/json', 'Content-Length': Buffer.byteLength(corps) }; if (cle) entetes.Authorization = 'Bearer ' + cle;
-    appel = (SERVICE.protocol === 'https:' ? https : http).request(SERVICE, { method: 'POST', timeout: DELAI, headers: entetes }, rp => {
+    appel = (cible.protocol === 'https:' ? https : http).request(cible, { method: 'POST', timeout: DELAI, headers: entetes }, rp => {
       const b = []; rp.on('data', c => b.push(c));
       rp.on('end', () => {
         let o = null; try { o = JSON.parse(Buffer.concat(b).toString('utf8')); } catch (e) { }
         const s = rp.statusCode;
         /* un modèle qui réfléchit sans rien écrire (sa réflexion seule, coupée) laisse la place au suivant */
-        if (s === 200 && o && o.choices && o.choices[0] && o.choices[0].message) return String(o.choices[0].message.content || '').trim() ? rendre(200, { ok: true, texte: String(o.choices[0].message.content), modele: modele }) : suivant(502, { erreur: 'réponse vide' });
-        if (s === 401 || s === 403) return rendre(401, { erreur: 'clé refusée' });
-        if (s === 429) { if (String(rp.headers['x-ratelimit-limit-req-minute']) === '0') fermes.add(modele); return suivant(429, { erreur: 'quota atteint' }); }
+        if (s === 200 && o && o.choices && o.choices[0] && o.choices[0].message) { if (cle) { if (paire) BONNES[paire.f] = n; else CLE_BONNE = n; } if (!String(o.choices[0].message.content || '').trim()) return suivant(502, { erreur: 'réponse vide' }); DERNIER = { modele: id, ms: Date.now() - t0, t: Date.now() }; return rendre(200, { ok: true, texte: String(o.choices[0].message.content), modele: id }); }
+        /* une clé refusée ou à bout de quota : la suivante, pour le même modèle ; toutes : comme avant (dans la réserve, le
+           fournisseur suivant) ; un crédit épuisé (402) : le suivant */
+        if (s === 401 || s === 403) return autreCle() || (paire ? suivant(401, { erreur: 'clé refusée' }) : rendre(401, { erreur: 'clé refusée' }));
+        if (s === 402) return autreCle() || suivant(429, { erreur: 'crédit épuisé' });
+        if (s === 429) { if (autreCle()) return; if (String(rp.headers['x-ratelimit-limit-req-minute']) === '0') fermes.add(id); return suivant(429, { erreur: 'quota atteint' }); }
         if (s >= 500) return suivant(502, { erreur: 'service en panne (' + s + ')' });
-        /* un modèle que le service ne connaît pas (retiré, ou mal écrit) laisse la place au suivant */
-        if (s === 404) return suivant(502, { erreur: 'modèle introuvable' });
+        /* un modèle que le service ne connaît pas (retiré, ou mal écrit ; 410 : en fin de vie) laisse la place au suivant */
+        if (s === 404 || s === 410) return suivant(502, { erreur: 'modèle introuvable' });
         rendre(502, { erreur: 'réponse illisible (' + s + ')' });
       });
     });
@@ -220,7 +317,7 @@ function relais(texte, fini, abandon, op) {
    par l'effort (« low » par défaut : une réponse courte, vite). Un modèle qui refuse la demande, que l'identité n'ouvre
    pas, saturé ou en panne laisse la place au suivant ; les erreurs sont lues par leur classe, jamais par leur texte. */
 function versBedrock(msgs, essais, rendre, poser, rendu, long) {
-  const A = BEDROCK.sdk.Anthropic, effort = BEDROCK.effort;
+  const A = BEDROCK.sdk.Anthropic, effort = BEDROCK.effort, t0 = Date.now();
   const systeme = msgs.filter(m => m.role === 'system').map(m => m.content).join('\n\n'), demandes = msgs.filter(m => m.role === 'user').map(m => ({ role: 'user', content: m.content }));
   if (!demandes.length) return rendre(400, { erreur: 'aucun message' });
   let client; try { client = clientBedrock(); } catch (e) { return rendre(503, { erreur: 'aucune clé' }); }
@@ -234,6 +331,7 @@ function versBedrock(msgs, essais, rendre, poser, rendu, long) {
       if (r.stop_reason === 'refusal') return suivant(502, { erreur: 'demande refusée par le modèle' });
       const texte = r.content.filter(b => b.type === 'text').map(b => b.text).join('');
       if (!texte) return suivant(502, { erreur: 'réponse illisible (' + (r.stop_reason || 'vide') + ')' });
+      DERNIER = { modele: modele, ms: Date.now() - t0, t: Date.now() };
       rendre(200, { ok: true, texte: texte, modele: modele });
     } catch (e) {
       if (rendu() || e instanceof A.APIUserAbortError) return;
@@ -252,4 +350,4 @@ function versBedrock(msgs, essais, rendre, poser, rendu, long) {
   essayer(0);
 }
 
-module.exports = { relais, cleIA, pret, etat, regler, jetonBedrock, modeleBedrock, identiteAWS, NVIDIA, GEMINI, cleGoogle, nomModele };
+module.exports = { relais, cleIA, pret, etat, regler, jetonBedrock, modeleBedrock, identiteAWS, NVIDIA, GEMINI, cleGoogle, nomModele, FOURNISSEURS, ORDRE_RESERVE, clesParFournisseur };

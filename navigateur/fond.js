@@ -6,6 +6,9 @@
    un bouton, faire défiler, ouvrir une adresse, revenir en arrière. Chaque écriture passe d'abord par une carte, dans
    Blue ; ce qu'elle lit va à Blue, sur l'ordinateur, et nulle part ailleurs.
 
+   Depuis la 0.4.1 : Blue tape comme une personne (caractère par caractère, 1,5 s au plus par champ), et l'arrêt de la
+   tâche coupe la frappe (« arreter »).
+
    Depuis la 0.4.0 : l'agent (`pourAgent`) : la page vue pour l'IA, ses éléments numérotés, à travers les composants
    (shadow DOM) et les cadres de la même origine, puis un geste sur l'un d'eux ; un bouton qui engage attend l'accord.
 
@@ -17,7 +20,7 @@
    Chrome, Edge et Firefox (128 et plus) : le même code. Chrome et Edge le font tourner comme service worker, Firefox
    comme page d'événements (« scripts » dans le manifeste) ; tous deux la réveillent par l'alarme ci-dessous. */
 const PORT_DEFAUT = 47811, VERSION = chrome.runtime.getManifest().version;
-let ws = null, jetonEnvoye = false, reessai = 0;
+let ws = null, jetonEnvoye = false, reessai = 0, ONGLET_FRAPPE = null;
 
 const reglage = async () => { const r = await chrome.storage.local.get(['port', 'jeton']); return { port: +r.port || PORT_DEFAUT, jeton: r.jeton || '' }; };
 const envoyer = o => { if (ws && ws.readyState === 1) ws.send(JSON.stringify(o)); };
@@ -57,6 +60,8 @@ async function dansLOnglet(t, quoi, args, fn) {
   if (!/^(https?|file):/.test(t.url || '')) throw new Error('cette page ne se lit pas (une page du navigateur lui-même)');
   /* Firefox peut avoir installé l'extension sans l'accès aux pages : la personne l'accorde dans sa fenêtre */
   if (chrome.permissions && chrome.permissions.contains && !(await chrome.permissions.contains({ origins: ['<all_urls>'] }).catch(() => true))) throw new Error('ce navigateur n\'a pas encore permis à l\'extension de lire les pages : ouvrez sa fenêtre (l\'icône de Blue) et cliquez « Permettre l\'accès aux pages »');
+  /* l'onglet où il tape, pour que l'arrêt de la tâche y coupe la frappe (0.4.1) */
+  if (quoi === 'remplir' || quoi === 'agir') ONGLET_FRAPPE = t.id;
   let r; try { r = await chrome.scripting.executeScript({ target: { tabId: t.id }, func: fn || dansLaPage, args: [quoi, args] }); }
   catch (e) { throw new Error('cette page ne se lit pas (' + String(e && e.message || e).slice(0, 80) + ')'); }
   const x = r && r[0] ? r[0].result : null;
@@ -124,6 +129,12 @@ async function faire(quoi, a) {
   if (quoi === 'precedent') { await chrome.tabs.goBack(t.id); return { fait: true }; }
   if (quoi === 'suivant') { await chrome.tabs.goForward(t.id); return { fait: true }; }
   if (quoi === 'recharger') { await chrome.tabs.reload(t.id); return { fait: true }; }
+  /* (0.4.1) l'arrêt de la tâche : la frappe en cours dans l'onglet où elle tape s'arrête au caractère suivant */
+  if (quoi === 'arreter') {
+    const id = ONGLET_FRAPPE || t.id;
+    await chrome.scripting.executeScript({ target: { tabId: id }, func: () => { globalThis.__blueArret = Date.now(); } }).catch(() => {});
+    return { fait: true };
+  }
   if (['lire', 'remplir', 'cliquer', 'defiler'].includes(quoi)) return dansLOnglet(t, quoi, a);
   /* l'agent (0.4.0) : la page vue pour l'IA, puis un geste sur un de ses éléments, par son numéro */
   if (quoi === 'voir' || quoi === 'agir') return Object.assign(await dansLOnglet(t, quoi, a, pourAgent) || {}, { onglet: t.id });
@@ -251,6 +262,45 @@ async function dansLaPage(quoi, a) {
     el.focus(); if (d && d.set) d.set.call(el, v); else el.value = v;
     el.dispatchEvent(new Event('input', { bubbles: true }));
   };
+  /* (0.4.1, le 03/12/2026 ; le propriétaire : « au lieu que les saisies apparaissent en one-shot, on peut avoir du
+     streaming quand Blue remplit un formulaire ») : taper comme une personne. Caractère par caractère par le setter
+     natif, keydown, input et keyup à chaque pas (change à la fin, par l'appelant) ; environ 25 ms par caractère ; un
+     texte long tape par paquets, pour qu'un champ ne prenne jamais plus de `borne` (1,5 s) ; la valeur finale exacte ;
+     un arrêt de la tâche (`globalThis.__blueArret`, posé par l'extension) coupe la frappe. Un champ riche : par
+     insertText, paquet par paquet ; s'il refuse ou ne montre pas le texte voulu, d'un coup, comme avant. */
+  const RYTHME = 25, BORNE = 1500, debutFrappe = Date.now(), coupee = () => (globalThis.__blueArret || 0) > debutFrappe;
+  const jusque = (n, t0, b) => Math.ceil(n * (Date.now() - t0 + RYTHME) / b);
+  const frappe = async (x, v, borne) => {
+    const w = x.ownerDocument.defaultView || window, proto = x.tagName === 'TEXTAREA' ? w.HTMLTextAreaElement.prototype : w.HTMLInputElement.prototype, d = Object.getOwnPropertyDescriptor(proto, 'value');
+    const poser = s => { if (d && d.set) d.set.call(x, s); else x.value = s; };
+    const touche = (t, k) => x.dispatchEvent(new w.KeyboardEvent(t, { key: k, bubbles: true, cancelable: true, composed: true }));
+    const entree = (m, sorte) => x.dispatchEvent(new w.InputEvent('input', { bubbles: true, composed: true, inputType: sorte || 'insertText', data: m }));
+    x.focus();
+    const n = v.length, b = Math.max(RYTHME, borne || BORNE), t0 = Date.now(); let i = 0, pas = 0;
+    if (String(x.value) !== '') { poser(''); entree(null, 'deleteContentBackward'); }
+    while (i < n) {
+      if (coupee()) return { coupe: true, pas: pas };
+      const j = Math.min(n, Math.max(i + 1, jusque(n, t0, b))), k = v[j - 1];
+      touche('keydown', k); poser(v.slice(0, j)); entree(v.slice(i, j)); touche('keyup', k); pas++; i = j;
+      if (i < n) await pause(RYTHME);
+    }
+    if (String(x.value) !== v) { poser(v); entree(v); }
+    return { coupe: false, pas: pas };
+  };
+  const frappeRiche = async (z, v, borne) => {
+    const d = z.ownerDocument, s = d.getSelection(); z.focus();
+    const rg = d.createRange(); rg.selectNodeContents(z); s.removeAllRanges(); s.addRange(rg);
+    const n = v.length, b = Math.max(RYTHME, borne || BORNE), t0 = Date.now(); let i = 0, pas = 0, ok = n > 0;
+    while (ok && i < n) {
+      if (coupee()) return { coupe: true, pas: pas };
+      const j = Math.min(n, Math.max(i + 1, jusque(n, t0, b)));
+      try { ok = d.execCommand('insertText', false, v.slice(i, j)); } catch (e) { ok = false; }
+      if (!ok) break;
+      pas++; i = j; if (i < n) await pause(RYTHME);
+    }
+    if (!ok || norme(z.innerText) !== norme(v)) { z.innerText = v; z.dispatchEvent(new Event('input', { bubbles: true })); return { coupe: false, pas: pas, dunCoup: true }; }
+    return { coupe: false, pas: pas };
+  };
   const clic = el => { for (const t of ['pointerdown', 'mousedown', 'pointerup', 'mouseup']) el.dispatchEvent(new MouseEvent(t, { bubbles: true, cancelable: true, view: window })); el.click(); };
   /* une option d'une liste faite maison : ce qui porte ce texte, visible, et n'y était pas avant d'ouvrir ; exactement
      ce texte d'abord, sinon (une recherche qui rend « Logiciel > Messagerie ») le plus court qui le contient */
@@ -273,8 +323,8 @@ async function dansLaPage(quoi, a) {
     let o = await trouve(sur ? 500 : 350);
     if (!o) { const b = w !== el && w.querySelector('[class*="arrow" i], [class*="caret" i], [class*="toggle" i], [class*="k-select" i], [role=button], button'); if (b && visible(b)) { clic(b); o = await trouve(sur ? 700 : 350); } }
     if (!o && el.tagName === 'INPUT' && !el.readOnly) {
-      taper(el, v);
-      for (const t of ['keydown', 'keyup']) el.dispatchEvent(new KeyboardEvent(t, { bubbles: true, key: v.slice(-1) }));
+      /* (0.4.1) tapé comme une personne : une recherche qui suit la frappe propose ses options */
+      if ((await frappe(el, v, 1000)).coupe) return false;
       o = await trouve(sur ? 2500 : 900, true);
     }
     if (!o) return false;
@@ -282,8 +332,11 @@ async function dansLaPage(quoi, a) {
     return true;
   }
   if (quoi === 'remplir') {
-    const c = champs(), faits = [], refus = [];
-    for (const x of (a.champs || []).slice(0, 80)) {
+    const c = champs(), faits = [], refus = [], l0 = (a.champs || []).slice(0, 80);
+    /* (0.4.1) la frappe de tous les champs tient dans 20 s (la réponse en attend 40) : 1,5 s par champ au plus */
+    const borne = Math.max(200, Math.min(BORNE, Math.floor(20000 / Math.max(1, l0.length))));
+    for (const x of l0) {
+      if (coupee()) return { faits: faits, refus: refus, coupe: true };
       const el = c[x.i];
       if (!el || etiquette(el, c) !== x.etiquette) { refus.push({ i: x.i, raison: 'change' }); continue; }
       if (secret(el)) { refus.push({ i: x.i, raison: 'secret' }); continue; }
@@ -293,14 +346,15 @@ async function dansLaPage(quoi, a) {
         if (!o) { refus.push({ i: x.i, raison: 'option' }); continue; }
         el.value = o.value;
       } else if (el.type === 'checkbox' || el.type === 'radio') el.checked = !!v && !/^(non|faux|0|false)$/i.test(v);
-      else if (riche(el)) { const z = corpsRiche(el) || el; z.focus(); z.innerText = v; for (const t of ['input', 'keyup', 'change', 'blur']) z.dispatchEvent(new Event(t, { bubbles: true })); faits.push(x.i); continue; }
+      else if (riche(el)) { const z = corpsRiche(el) || el; if ((await frappeRiche(z, v, borne)).coupe) return { faits: faits, refus: refus, coupe: true }; for (const t of ['keyup', 'change', 'blur']) z.dispatchEvent(new Event(t, { bubbles: true })); faits.push(x.i); continue; }
       else if (l) {
         /* une liste : l'option qui porte ce texte ; un champ dont seul le cadre laissait penser à une liste garde le texte tapé */
         const avant = valeur(el), ok = await choisir(el, v, l === 2);
+        if (coupee()) return { faits: faits, refus: refus, coupe: true };
         if (!ok && l === 2) { if (el.tagName === 'INPUT' && !el.readOnly && valeur(el) !== avant) taper(el, avant); el.dispatchEvent(new KeyboardEvent('keydown', { bubbles: true, key: 'Escape' })); refus.push({ i: x.i, raison: 'option' }); continue; }
-        if (!ok && valeur(el) !== v) taper(el, v);
+        if (!ok && valeur(el) !== v && (await frappe(el, v, borne)).coupe) return { faits: faits, refus: refus, coupe: true };
         if (ok) { faits.push(x.i); continue; }
-      } else taper(el, v);
+      } else if ((await frappe(el, v, borne)).coupe) return { faits: faits, refus: refus, coupe: true };
       el.dispatchEvent(new Event('input', { bubbles: true })); el.dispatchEvent(new Event('change', { bubbles: true }));
       faits.push(x.i);
     }
@@ -508,6 +562,45 @@ async function pourAgent(quoi, a) {
     x.focus(); if (d && d.set) d.set.call(x, v); else x.value = v;
     evenements(x, ['input']);
   };
+  /* (0.4.1, le 03/12/2026 ; le propriétaire : « au lieu que les saisies apparaissent en one-shot, on peut avoir du
+     streaming quand Blue remplit un formulaire pendant la navigation ») : taper comme une personne, la même frappe que
+     celle des règles (dansLaPage) : caractère par caractère par le setter natif, keydown, input et keyup à chaque pas,
+     change à la fin ; 25 ms par caractère, par paquets au-delà, 1,5 s au plus par champ ; la valeur finale exacte ; un
+     arrêt de la tâche (`globalThis.__blueArret`) coupe. Un champ riche : insertText paquet par paquet, sinon d'un coup. */
+  const RYTHME = 25, BORNE = 1500, debutFrappe = Date.now(), coupee = () => (globalThis.__blueArret || 0) > debutFrappe;
+  const jusque = (n, t0, b) => Math.ceil(n * (Date.now() - t0 + RYTHME) / b);
+  const frappe = async (x, v, borne) => {
+    const w = x.ownerDocument.defaultView || window, proto = x.tagName === 'TEXTAREA' ? w.HTMLTextAreaElement.prototype : w.HTMLInputElement.prototype, d = Object.getOwnPropertyDescriptor(proto, 'value');
+    const poser = s => { if (d && d.set) d.set.call(x, s); else x.value = s; };
+    const touche = (t, k) => x.dispatchEvent(new w.KeyboardEvent(t, { key: k, bubbles: true, cancelable: true, composed: true }));
+    const entree = (m, sorte) => x.dispatchEvent(new w.InputEvent('input', { bubbles: true, composed: true, inputType: sorte || 'insertText', data: m }));
+    x.focus();
+    const n = v.length, b = Math.max(RYTHME, borne || BORNE), t0 = Date.now(); let i = 0, pas = 0;
+    if (String(x.value) !== '') { poser(''); entree(null, 'deleteContentBackward'); }
+    while (i < n) {
+      if (coupee()) return { coupe: true, pas: pas };
+      const j = Math.min(n, Math.max(i + 1, jusque(n, t0, b))), k = v[j - 1];
+      touche('keydown', k); poser(v.slice(0, j)); entree(v.slice(i, j)); touche('keyup', k); pas++; i = j;
+      if (i < n) await pause(RYTHME);
+    }
+    if (String(x.value) !== v) { poser(v); entree(v); }
+    return { coupe: false, pas: pas };
+  };
+  const frappeRiche = async (z, v, borne) => {
+    const d = z.ownerDocument, s = d.getSelection(); z.focus();
+    const rg = d.createRange(); rg.selectNodeContents(z); s.removeAllRanges(); s.addRange(rg);
+    const n = v.length, b = Math.max(RYTHME, borne || BORNE), t0 = Date.now(); let i = 0, pas = 0, ok = n > 0;
+    while (ok && i < n) {
+      if (coupee()) return { coupe: true, pas: pas };
+      const j = Math.min(n, Math.max(i + 1, jusque(n, t0, b)));
+      try { ok = d.execCommand('insertText', false, v.slice(i, j)); } catch (e) { ok = false; }
+      if (!ok) break;
+      pas++; i = j; if (i < n) await pause(RYTHME);
+    }
+    if (!ok || norme(z.innerText) !== norme(v)) { z.innerText = v; evenements(z, ['input']); return { coupe: false, pas: pas, dunCoup: true }; }
+    return { coupe: false, pas: pas };
+  };
+  const COUPEE = { erreur: 'la tâche a été arrêtée pendant la frappe', coupe: true };
   /* une option d'une liste ouverte : visible, qui porte ce texte (exactement d'abord, sinon le plus court qui le contient) */
   const OPTIONS = '[role=option], [role=menuitem], [role=treeitem], [role=gridcell], mat-option, li, [class*="option" i], [class*="item" i], td';
   const option = (v, avant) => {
@@ -526,7 +619,8 @@ async function pourAgent(quoi, a) {
     let o = null;
     for (const fin = Date.now() + 1200; !o && Date.now() < fin; await pause(100)) o = option(v, avant) || option(v, null);
     if (!o && (el.tagName === 'INPUT' || el.tagName === 'TEXTAREA') && !el.readOnly) {
-      taper(el, v);
+      /* (0.4.1) tapé comme une personne : la recherche d'un champ de choix suit la frappe */
+      if ((await frappe(el, v, 1000)).coupe) return COUPEE;
       for (const fin = Date.now() + 2500; !o && Date.now() < fin; await pause(120)) o = option(v, null);
     }
     if (!o) { const ouvertes = tous(OPTIONS).filter(x => visible(x) && !avant.has(x)).map(x => net(x.innerText)).filter(t => t && t.length <= 80).slice(0, 25); return { erreur: 'je ne trouve pas l\'option « ' + v + ' »' + (ouvertes.length ? ' ; la liste ouverte propose : ' + ouvertes.join(' | ') : ' ; la liste ne s\'est pas ouverte (essaie de la cliquer, puis lis la page)') }; }
@@ -553,13 +647,11 @@ async function pourAgent(quoi, a) {
     if (el.tagName === 'SELECT' || liste(el) || a.faire === 'choisir') return choisirDans(v);
     if (el.type === 'checkbox' || el.type === 'radio') { if (el.checked !== !/^(non|faux|0|false|)$/i.test(v)) clic(el); return { fait: true }; }
     if (riche(el)) {
-      el.focus(); const d = el.ownerDocument, s = d.getSelection(), rg = d.createRange(); rg.selectNodeContents(el); s.removeAllRanges(); s.addRange(rg);
-      let ok = false; try { ok = d.execCommand('insertText', false, v); } catch (e) { }
-      if (!ok || norme(el.innerText) !== norme(v)) { el.innerText = v; evenements(el, ['input']); }
+      const f = await frappeRiche(el, v); if (f.coupe) return COUPEE;
       evenements(el, ['change', 'blur']);
-      return { fait: true };
+      return { fait: true, pas: f.pas };
     }
-    if (el.tagName === 'INPUT' || el.tagName === 'TEXTAREA') { taper(el, v); evenements(el, ['change']); el.dispatchEvent(new FocusEvent('blur', { composed: true })); evenements(el, ['focusout']); return { fait: true, valeur: String(el.value).slice(0, 120) }; }
+    if (el.tagName === 'INPUT' || el.tagName === 'TEXTAREA') { const f = await frappe(el, v); if (f.coupe) return Object.assign({ valeur: String(el.value).slice(0, 120) }, COUPEE); evenements(el, ['change']); el.dispatchEvent(new FocusEvent('blur', { composed: true })); evenements(el, ['focusout']); return { fait: true, valeur: String(el.value).slice(0, 120), pas: f.pas }; }
     return { erreur: 'l\'élément [' + a.ref + '] ne se remplit pas : clique-le, ou choisis une option' };
   }
   return { erreur: 'un geste : cliquer, remplir, choisir, cocher, touche ou survoler' };

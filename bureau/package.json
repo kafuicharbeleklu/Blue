@@ -38,6 +38,7 @@
       "quand.js",
       "reunion.js",
       "vues.js",
+      "recherche.js",
       "office.cjs",
       "courriel.cjs",
       "microsoft.cjs",
@@ -45,6 +46,10 @@
       "pdf.cjs",
       "modeles.cjs",
       "navigateur.cjs",
+      "windows.cjs",
+      "experience.cjs",
+      "copies.cjs",
+      "voix.cjs",
       "!node_modules/pdf-lib/{dist,es,src,ts3.4}/**",
       "package.json"
     ],

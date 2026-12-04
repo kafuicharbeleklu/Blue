@@ -12,6 +12,8 @@
    est un faux positif, et le script échoue. Animations réduites : les
    réponses s'écrivent presque aussitôt. */
 const path = require('path');
+const fs = require('fs');
+const os = require('os');
 const { spawn } = require('child_process');
 const http = require('http');
 let pw;
@@ -23,7 +25,9 @@ const { questions } = require('./corpus.json');
 const code = u => new Promise(r => http.get(BASE + u, res => { res.resume(); r(res.statusCode); }).on('error', () => r(0)));
 
 (async () => {
-  const srv = spawn(process.execPath, ['serveur.js', String(PORT)], { cwd: path.join(__dirname, '..'), stdio: 'ignore' });
+  /* le serveur des essais ne lit jamais les clés du poste (~/.blue) : un dossier personnel vide, ni BLUE_IA_CLE */
+  const sansCles = fs.mkdtempSync(path.join(os.tmpdir(), 'blue-sans-cles-'));
+  const srv = spawn(process.execPath, ['serveur.js', String(PORT)], { cwd: path.join(__dirname, '..'), stdio: 'ignore', env: Object.assign({}, process.env, { HOME: sansCles, USERPROFILE: sansCles, BLUE_IA_CLE: '', BLUE_IA_URL: '', BLUE_IA_SERVICE: '', BLUE_IA_MODELES: '' }) });
   for (let i = 0; i < 50 && await code('__blue/etat') !== 200; i++) await new Promise(r => setTimeout(r, 200));
   const browser = await pw[MOTEUR[0]].launch(MOTEUR[1] ? { channel: MOTEUR[1] } : {});
   const rate = [], parCat = {}, faux = [], envois = [];

@@ -88,7 +88,9 @@ let ok = 0, ko = 0;
 const chk = (c, lb, d) => { if (c) { ok++; console.log('  ✔ ' + lb); } else { ko++; console.log('  ✘ ' + lb + (d !== undefined ? '  → ' + JSON.stringify(d).slice(0, +process.env.BLUE_VERIF_DETAIL || 300) : '')); } };
 
 (async () => {
-  const srv = spawn(process.execPath, ['serveur.js', String(PORT)], { cwd: path.join(__dirname, '..'), stdio: 'ignore' });
+  /* le serveur des essais ne lit jamais les clés du poste (~/.blue) : un dossier personnel vide, ni BLUE_IA_CLE */
+  const sansCles = fs.mkdtempSync(path.join(os.tmpdir(), 'blue-sans-cles-'));
+  const srv = spawn(process.execPath, ['serveur.js', String(PORT)], { cwd: path.join(__dirname, '..'), stdio: 'ignore', env: Object.assign({}, process.env, { HOME: sansCles, USERPROFILE: sansCles, BLUE_IA_CLE: '', BLUE_IA_URL: '', BLUE_IA_SERVICE: '', BLUE_IA_MODELES: '' }) });
   for (let i = 0; i < 50 && await code('__blue/etat') !== 200; i++) await new Promise(r => setTimeout(r, 200));
   const browser = await pw[MOTEUR[0]].launch(MOTEUR[1] ? { channel: MOTEUR[1], headless: true } : { headless: true });
   console.log('navigateur : ' + NAV + ' ' + browser.version());
@@ -133,6 +135,18 @@ const chk = (c, lb, d) => { if (c) { ok++; console.log('  ✔ ' + lb); } else { 
     const provL = await page.evaluate(() => { const x = [...document.querySelectorAll('#blueIle .blue-rep')].pop(), g = x && x.previousElementSibling; return x ? { k: x.dataset.prov, l: x.dataset.provL, texte: (x.querySelector('.blue-txt') || {}).textContent || '', groupe: g && g.classList.contains('blue-act') ? { prov: g.dataset.prov, ouvert: g.dataset.ouvert, r: g.querySelector('.blue-act-r').textContent, d: g.querySelector('.blue-act-d').textContent, pas: [...g.querySelectorAll('.blue-pas')].map(p => p.dataset.etat + ':' + p.querySelector('.blue-pas-t').textContent) } : null } : {}; });
     chk(provL.k === 'local' && provL.l === 'Sur cet ordinateur' && !/ordinateur/.test(provL.texte) && provL.groupe && provL.groupe.prov === 'local' && provL.groupe.ouvert === '0' && provL.groupe.r === '1 étape, sur cet ordinateur' && /^\d+,\d s$/.test(provL.groupe.d) && provL.groupe.pas.join() === 'fait:Donner la valeur ou le nombre des matériels',
       'une réponse faite sur le poste : ses étapes au-dessus d\'elle (l\'outil qui a pris la question), repliées en une ligne qui dit « sur cet ordinateur » et la durée, hors du texte de la réponse', provL);
+    /* (04/12/2026, le propriétaire : « évite cette barre de défilement horizontal qui apparaît dans le chat ») d'où vient la
+       réponse, montré au-dessus d'elle quand elle ne suit pas ses étapes (la question d'un outil qui attend, chez lui celles
+       d'un ticket), était à 100 % plus les 19 px de son icône : 11 px de trop, et la discussion défilait de côté */
+    const deCote = await page.evaluate(async () => {
+      const log = document.querySelector('#blueIle .blue-log'), x = [...log.querySelectorAll('.blue-rep[data-prov="local"]')].pop();
+      if (!x) return null;
+      const c = x.cloneNode(true); c.classList.remove('derniere'); log.appendChild(c);
+      await new Promise(ok => setTimeout(ok, 60));
+      const s = getComputedStyle(c, '::before'), r = { montre: s.display !== 'none' && s.content !== 'none', rep: c.scrollWidth - c.clientWidth, fil: log.scrollWidth - log.clientWidth };
+      c.remove(); return r;
+    });
+    chk(!!deCote && deCote.montre && deCote.rep <= 0 && deCote.fil <= 0, '« Sur cet ordinateur » au-dessus d\'une réponse ne fait plus défiler la discussion de côté (04/12/2026)', deCote);
     r = await dire('c\'est quoi la valeur ?');
     chk(/prix d'achat/.test(r), 'l\'aide de l\'hôte répond à une définition', r);
     r = await dire('Bonjour');
@@ -432,6 +446,10 @@ const chk = (c, lb, d) => { if (c) { ok++; console.log('  ✔ ' + lb); } else { 
     chk(envoisP.length === 1 && /MATERIEL_1/.test(partie(envoye, 'demande')) && !/pc-02/i.test(partie(envoye, 'demande') + partie(envoye, 'echanges')) && /<outils>/.test(envoye), 'la demande part masquée (MATERIEL_1, jamais « PC-02 »), avec la liste des outils', { n: envoisP.length, demande: partie(envoye, 'demande') });
     const ecritAvant = await prop.evaluate(() => (JSON.parse(localStorage.getItem('atelier.materiel') || '[]').find(x => x.id === 'PC-02') || {}).lieu || 'Atelier');
     chk(p1.carte.join() === 'PC-02' && /Réserve/.test(p1.texte) && p1.routes.includes('ia-outil') && ecritAvant === 'Atelier', 'une proposition valide ouvre la carte de l\'outil, avec le vrai code, et rien n\'est écrit', { p1, ecritAvant });
+    /* (03/12/2026, l'essai du propriétaire : « je cherche Prenom_Nom_Famille » revenait de l'IA en « Prenom_DOSSIER_1_Famille »,
+       jamais rendu) une étiquette collée à un souligné ou à une lettre se rend aussi sur le poste */
+    const colle = await proposer(Q, { reponse: 'Rangez le dossier MATERIEL_1_ancien et la fiche xMATERIEL_1 à la réserve.', choix: 0 });
+    chk(/le dossier PC-02_ancien et la fiche xPC-02/.test(colle.texte) && !/MATERIEL_/.test(colle.texte), 'une étiquette collée à un souligné ou à une lettre (« MATERIEL_1_ancien ») se rend aussi sur le poste', { texte: colle.texte });
     const refus = [];
     for (const [lb, o] of [['un lieu hors de la liste', { nom: 'deplacer', arguments: { materiels: ['MATERIEL_1'], lieu: 'Grenier' } }], ['une étiquette absente de la demande', { nom: 'deplacer', arguments: { materiels: ['MATERIEL_9'], lieu: 'Bureau' } }], ['un outil inconnu', { nom: 'supprimer', arguments: { materiels: ['MATERIEL_1'] } }], ['un code en clair', { nom: 'deplacer', arguments: { materiels: ['PC-03'], lieu: 'Bureau' } }]]) {
       const x = await proposer(Q, { reponse: 'Voici ce que je propose pour MATERIEL_1.', choix: 0, outil: o });
@@ -573,8 +591,8 @@ const chk = (c, lb, d) => { if (c) { ok++; console.log('  ✔ ' + lb); } else { 
         await new Promise(r => setTimeout(r, 300)); return { pendant, apres: window.blue.etats.state };
       });
       chk(accueil.etat === 'home' && accueil.vue === 'overview' && accueil.pastilles === 0 && accueil.rangee === 'none' && accueil.marge >= 8 && clic.etat === 'home' && clic.vue === 'prompt' && clic.champ === 'blueQ' && clic.texte === 'Q' && apresDepart.due === 0 && apresDepart.etat === 'home' && apresReponse.due === 0 && apresReponse.etat === 'home'
-        && tailles.reponse === '14px' && tailles.question === '13.5px' && tailles.coins === 16 && tailles.bulle === '12px' && tailles.champ === '6px' && traine.pendant === 'upload/home' && traine.apres !== 'home',
-        'un clic sur l\'île repliée ouvre l\'accueil (sans pastilles de raccourcis, ni rangée vide qui couvre ses boutons), et une lettre tapée y ouvre la discussion, le champ prêt ; ouverte, elle ne se replie plus d\'elle-même (ni quand le curseur part, ni après une réponse) ; la réponse en 14 px, la question en 13,5 px ; des coins moins arrondis (l\'île 16, la bulle 12, le champ 6 depuis le 29/11 : à 10 px des bords, son coin suit celui de l\'île) ; un fichier traîné qui repart rend l\'île repliée', { accueil, clic, apresDepart, apresReponse, tailles, traine });
+        && tailles.reponse === '13px' && tailles.question === '13px' && tailles.coins === 16 && tailles.bulle === '10px' && tailles.champ === '8px' && traine.pendant === 'upload/home' && traine.apres !== 'home',
+        'un clic sur l\'île repliée ouvre l\'accueil (sans pastilles de raccourcis, ni rangée vide qui couvre ses boutons), et une lettre tapée y ouvre la discussion, le champ prêt ; ouverte, elle ne se replie plus d\'elle-même (ni quand le curseur part, ni après une réponse) ; la réponse et la question en 13 px (« La bienvenue dans l\'île », 03/12/2026) ; des coins fins (l\'île 16, la bulle 10, le champ 8 depuis le 03/12/2026, « les bordures sont trop arrondies ») ; un fichier traîné qui repart rend l\'île repliée', { accueil, clic, apresDepart, apresReponse, tailles, traine });
       await et.context().close();
     }
 
@@ -664,75 +682,41 @@ const chk = (c, lb, d) => { if (c) { ok++; console.log('  ✔ ' + lb); } else { 
       await mo.context().close();
     }
 
-    console.log('═══ LA BULLE FLOTTANTE (29/11/2026)');
+    console.log('═══ LA BULLE FLOTTANTE EST PARTIE (04/12/2026)');
     {
-      /* le propriétaire, 29/11/2026, après l'aperçu : « c'est top, go ». Avec `flottant` (demo/?flottant), Blue se pose où
-         l'on veut : il reste à sa place, l'île n'est plus que le panneau qui s'ouvre à côté de lui (du côté où il tient) ; on
-         le glisse, il garde sa place après un rechargement, les flèches le déplacent ; glissé en haut au milieu, il revient
-         dans l'île ; tiré vers le bas depuis l'île, il redevient une bulle ; le bouton de l'en-tête le remet en haut. Sans
-         `flottant`, rien de tout cela */
+      /* le propriétaire, le 04/12/2026 : « retire la fonctionalité "poser blue sur l'ecran" ». Plus de bulle : ni flotter()
+         ni flottant() dans l'instance, ni petite île ronde, ni bouton pour le poser ou le remettre en haut, ni aimant ; une
+         option « flottant » que l'hôte donne encore et une place gardée d'avant ne le posent plus ; tiré vers le bas depuis
+         la bande, il reste en haut ; les réglages de l'île n'ont plus « Posé sur l'écran » */
       const bu = await (await browser.newContext({ viewport: { width: 1440, height: 900 } })).newPage();
       bu.on('pageerror', e => errs.push(String(e.message).slice(0, 200))); bu.setDefaultTimeout(8000);
-      await bu.addInitScript(() => sessionStorage.setItem('atelier.blue.coucou', '1'));
+      await bu.addInitScript(() => { try { sessionStorage.setItem('atelier.blue.coucou', '1'); localStorage.setItem('atelier.blue.flottant', '{"x":300,"y":400}'); } catch (e) { } });
+      /* l'hôte qui donne encore « flottant: true » : la configuration de la démo retouchée au passage */
+      await bu.route('**/demo/demo.js', async r => { const rep = await r.fetch(); await r.fulfill({ response: rep, body: (await rep.text()).replace('iaDabord:', 'flottant: true, iaDabord:') }); });
+      await bu.goto(BASE + 'demo/?flottant', { waitUntil: 'load' }); await bu.waitForFunction(() => window.blue && document.getElementById('blueIle')); await bu.waitForTimeout(700);
       const etatBu = () => bu.evaluate(() => {
-        const i = document.getElementById('blueIle'), r = i.getBoundingClientRect(), p = document.querySelector('#blueIle [data-r="pose"]'), rp = p && !p.hidden ? p.getBoundingClientRect() : null, ile = window.blue.ile;
-        return { flot: typeof window.blue.flottant === 'function' ? window.blue.flottant() : 'absent', flottant: i.classList.contains('flottant'), mode: ile.mode, vue: ile.view, ile: [Math.round(r.left), Math.round(r.top), Math.round(r.width), Math.round(r.height)],
-          pose: rp ? [Math.round(rp.left + rp.width / 2), Math.round(rp.top + rp.height / 2)] : null, blue: [Math.round(r.left + ile.bx.value), Math.round(r.top + ile.by.value)], garde: localStorage.getItem('atelier.blue.flottant'),
-          rond: (o => o && !o.classList.contains('loin') && getComputedStyle(o).display !== 'none' ? (q => [Math.round(q.left), Math.round(q.top), Math.round(q.width), Math.round(q.height)])(o.getBoundingClientRect()) : null)(i.querySelector('.blue-rond')) };
+        const i = document.getElementById('blueIle'), r = i.getBoundingClientRect(), w = document.querySelector('.blue-wake').getBoundingClientRect();
+        return { api: ['flotter', 'flottant'].filter(k => k in window.blue), dom: ['.blue-rond', '.blue-cible', '.blue-aimant', '#blueIle [data-r="pose"]', '#blueIle [data-r="ancre"]'].filter(s => document.querySelector(s)),
+          flottant: i.classList.contains('flottant'), mode: window.blue.ile.mode, haut: Math.round(r.top), centre: Math.round(r.left + r.width / 2 - (w.left + w.width / 2)) };
       });
-      /* les ressorts de l'île posés sur leur cible avant de mesurer (WebKit en CI a peu d'images) */
-      const poserBu = async () => { await bu.evaluate(() => { const i = window.blue.ile; [i.w, i.h, i.r, i.bs].forEach(s => s.set(s.target)); }); await bu.waitForTimeout(200); };
-      const glisserBu = async (de, a, n) => { await bu.mouse.move(de[0], de[1]); await bu.mouse.down(); for (let k = 1; k <= (n || 10); k++) await bu.mouse.move(de[0] + (a[0] - de[0]) * k / (n || 10), de[1] + (a[1] - de[1]) * k / (n || 10)); await bu.mouse.up(); await bu.waitForTimeout(400); await poserBu(); };
-      await bu.goto(BASE + 'demo/?flottant', { waitUntil: 'load' }); await bu.waitForTimeout(800);
-      const pose0 = await bu.evaluate(async () => typeof window.blue.flotter === 'function' ? await window.blue.flotter({ x: 300, y: 400 }) : 'absent'); await bu.waitForTimeout(300); await poserBu();
       const b1 = await etatBu();
-      await bu.mouse.click(300, 400); await bu.waitForTimeout(500); await poserBu();
+      /* tiré vers le bas depuis la bande repliée (le geste qui le posait) */
+      const eveil = await bu.evaluate(() => { const w = document.querySelector('.blue-wake').getBoundingClientRect(); return [Math.round(w.left + w.width / 2), 3]; });
+      await bu.mouse.move(eveil[0], eveil[1]); await bu.waitForTimeout(700);
+      await bu.evaluate(() => { const i = window.blue.ile; [i.w, i.h, i.r, i.bx, i.by, i.bs, i.dy].forEach(s => s.set(s.target)); }); await bu.waitForTimeout(150);
+      const bande = await bu.evaluate(() => { const r = document.getElementById('blueIle').getBoundingClientRect(); return { mode: window.blue.ile.mode, c: [Math.round(r.left + r.width / 2), Math.round(r.top + r.height / 2)] }; });
+      await bu.mouse.move(bande.c[0], bande.c[1]); await bu.mouse.down();
+      for (let k = 1; k <= 12; k++) { await bu.mouse.move(bande.c[0] - 200 * k / 12, bande.c[1] + 300 * k / 12); await bu.waitForTimeout(16); }
+      await bu.mouse.up(); await bu.waitForTimeout(700);
       const b2 = await etatBu();
-      await bu.keyboard.press('Escape'); await bu.waitForTimeout(400); await poserBu();
-      const b3 = await etatBu();
-      await glisserBu([300, 400], [1250, 650]);
-      const b4 = await etatBu();
-      await bu.mouse.click(1250, 650); await bu.waitForTimeout(500); await poserBu();
-      const b5 = await etatBu();
-      await bu.keyboard.press('Escape'); await bu.waitForTimeout(300);
-      await bu.reload({ waitUntil: 'load' }); await bu.waitForTimeout(900); await poserBu();
-      const b6 = await etatBu();
-      await bu.evaluate(() => { const p = document.querySelector('#blueIle [data-r="pose"]'); if (p) p.focus(); }); await bu.keyboard.press('ArrowLeft'); await bu.waitForTimeout(200);
-      const b7 = await etatBu();
-      const p7 = b7.pose || [1234, 650];
-      /* la place de l'île en haut : au milieu de la zone de travail (la démo a un menu à gauche, `--blue-decalage`) */
-      const haut = await bu.evaluate(() => { const w = document.querySelector('.blue-wake').getBoundingClientRect(); return Math.round(w.left + w.width / 2); });
-      await glisserBu(p7, [haut, 30], 12);
-      const b8 = await etatBu();
-      /* tiré vers le bas depuis l'île du haut */
-      await bu.mouse.move(720, 4); await bu.waitForTimeout(600); await poserBu();
-      const c8 = await bu.evaluate(() => { const r = document.getElementById('blueIle').getBoundingClientRect(); return [Math.round(r.left + r.width / 2), Math.round(r.top + r.height / 2)]; });
-      await glisserBu(c8, [c8[0] - 200, c8[1] + 300]);
-      const b9 = await etatBu();
-      /* le bouton de l'en-tête le remet en haut */
-      if (b9.pose) { await bu.mouse.click(b9.pose[0], b9.pose[1]); await bu.waitForTimeout(500); }
-      const ancre = await bu.evaluate(() => { const a = document.querySelector('#blueIle [data-r="ancre"]'); return a ? { visible: !a.hidden, label: a.getAttribute('aria-label') } : null; });
-      await bu.evaluate(() => { const a = document.querySelector('#blueIle [data-r="ancre"]'); if (a) a.click(); }); await bu.waitForTimeout(500);
-      const b10 = await etatBu();
-      /* sans `flottant` : ni bulle, ni bouton, et flotter() ne fait rien */
-      await bu.goto(BASE + 'demo/', { waitUntil: 'load' }); await bu.waitForTimeout(600);
-      const sans = await bu.evaluate(async () => ({ pose: !!document.querySelector('#blueIle [data-r="pose"]'), ancre: !!document.querySelector('#blueIle [data-r="ancre"]'), flotter: typeof window.blue.flotter === 'function' ? await window.blue.flotter({ x: 300, y: 300 }) : 'absent', flottant: document.getElementById('blueIle').classList.contains('flottant') }));
-      const pres = (a, b, t) => !!a && !!b && Math.abs(a[0] - b[0]) <= (t || 2) && Math.abs(a[1] - b[1]) <= (t || 2);
-      /* depuis le 01/12/2026 (« Dehors, la discussion à côté ») : Blue reste dans sa petite île ronde de 64 px, à sa place ; la
-         discussion s'ouvre à côté d'elle, en panneau séparé, à 12 px (du 29/11 au 01/12 la petite île s'étirait en panneau) */
-      chk(pose0 === true && b1.flottant && pres(b1.pose, [300, 400]) && pres(b1.blue, [300, 400]) && JSON.stringify(b1.rond) === '[268,368,64,64]' && b1.garde === '{"x":300,"y":400}'
-        && b2.mode === 'expanded' && b2.vue === 'prompt' && b2.ile.slice(0, 3).join() === '344,368,600' && b2.ile[3] >= 120 && b2.ile[3] <= 260 && JSON.stringify(b2.rond) === '[268,368,64,64]' && pres(b2.blue, [300, 400]) && pres(b2.pose, [300, 400])
-        && b3.mode !== 'expanded' && b3.flottant && pres(b3.blue, [300, 400]) && JSON.stringify(b3.rond) === '[268,368,64,64]',
-        'posé sur la page, Blue est dans une petite île ronde, à sa place ; un clic ouvre la discussion à côté d\'elle (à droite, vers le bas), Blue reste dehors, dans sa petite île ; Échap la referme', { pose0, b1, b2, b3 });
-      chk(pres(b4.pose, [1250, 650]) && b4.garde === '{"x":1250,"y":650}' && b5.mode === 'expanded' && b5.ile[0] + b5.ile[2] === 1250 - 44 && b5.ile[1] + b5.ile[3] === 650 + 32 && pres(b5.blue, [1250, 650])
-        && b6.flottant && pres(b6.pose, [1250, 650]) && pres(b7.pose, [1234, 650]),
-        'on le glisse : il garde sa place, aussi après un rechargement ; près du bord droit et du bas, le panneau s\'ouvre à sa gauche et monte ; les flèches le déplacent', { b4, b5, b6, b7 });
-      chk(!b8.flottant && b8.garde === null && b8.mode === 'compact' && b8.ile[1] === 0 && Math.abs(b8.ile[0] + b8.ile[2] / 2 - c8[0]) <= 2
-        && b9.flottant && pres(b9.pose, [c8[0] - 200, c8[1] + 300], 3)
-        && ancre && ancre.visible && ancre.label === 'Remettre Blue en haut' && !b10.flottant && b10.garde === null
-        && !sans.pose && !sans.ancre && sans.flotter === false && !sans.flottant,
-        'glissé tout en haut au milieu, il revient dans l\'île ; tiré vers le bas depuis l\'île, il redevient une bulle sous le curseur ; le bouton de l\'en-tête le remet en haut ; sans `flottant`, rien de tout cela', { b8, c8, b9, ancre, b10, sans });
+      /* les réglages de l'île */
+      await bu.keyboard.press('Escape'); await bu.waitForTimeout(200);
+      const reglages = await bu.evaluate(async () => { window.blue.panneau('ile'); await new Promise(r => setTimeout(r, 300)); const p = document.querySelector('.blue-panneau'), t = p ? p.textContent : ''; window.blue.panneau(false); return { ouvert: !!p, repos: /Au repos/.test(t), pose: /Posé sur l/.test(t) }; });
       await bu.context().close();
+      chk(!b1.api.length && !b1.dom.length && !b1.flottant && b1.haut <= 6 && Math.abs(b1.centre) <= 2
+        && bande.mode === 'compact' && !b2.api.length && !b2.dom.length && !b2.flottant && b2.haut <= 6 && Math.abs(b2.centre) <= 2
+        && reglages.ouvert && reglages.repos && !reglages.pose,
+        'la bulle flottante est partie (04/12/2026, « retire la fonctionalité "poser blue sur l\'ecran" ») : ni flotter() ni flottant() dans l\'instance, ni petite île ronde, ni bouton pour le poser ou le remettre en haut, ni aimant ; l\'option « flottant » d\'un hôte et une place gardée d\'avant ne le posent plus ; tiré vers le bas depuis la bande, il reste en haut ; les réglages de l\'île n\'ont plus « Posé sur l\'écran »', { b1, bande, b2, reglages });
     }
 
     console.log('═══ L\'ÎLE D\'APRÈS LA DYNAMIC ISLAND (29/11/2026)');
@@ -740,7 +724,7 @@ const chk = (c, lb, d) => { if (c) { ok++; console.log('  ✔ ' + lb); } else { 
       /* le propriétaire, après les dix idées illustrées : « je valide tout ». Ce qui dure reste dans la bande (un résumé
          neutre, le détail à l'aperçu), la deuxième chose se détache en pastille, un appui long donne l'aperçu, un signal
          l'île repliée s'ouvre en alerte qui revient seule, un liseré sur fond sombre, le contenu attend la forme, des
-         marges de 10 et un coin de 6 dans les coins de l'île, la petite île ronde posée ailleurs, l'encoche d'un Mac, et
+         marges de 10 et un coin de 6 dans les coins de l'île, l'encoche d'un Mac, et
          ce qui dure qui reste pendant une concentration mais pas pendant le pilotage */
       const di = await (await browser.newContext({ viewport: { width: 1440, height: 900 } })).newPage();
       di.on('pageerror', e => errs.push(String(e.message).slice(0, 200))); di.setDefaultTimeout(8000);
@@ -814,25 +798,8 @@ const chk = (c, lb, d) => { if (c) { ok++; console.log('  ✔ ' + lb); } else { 
       const champ = await di.evaluate(() => { const i = document.getElementById('blueIle').getBoundingClientRect(), c = document.querySelector('#blueIle .blue-bar'), r = c.getBoundingClientRect(); return { g: Math.round(r.left - i.left), d: Math.round(i.right - r.right), b: Math.round(i.bottom - r.bottom), rayon: getComputedStyle(c).borderRadius }; });
       await di.evaluate(() => window.blue.ile.expand('overview')); await di.waitForTimeout(500); await poserDi();
       const carte = await di.evaluate(() => { const i = document.getElementById('blueIle').getBoundingClientRect(), c = document.querySelector('#blueIle .blue-card-ov'), r = c.getBoundingClientRect(); return { g: Math.round(r.left - i.left), d: Math.round(i.right - r.right), b: Math.round(i.bottom - r.bottom), rayon: getComputedStyle(c).borderRadius }; });
-      chk(champ.g === 10 && champ.d === 10 && champ.b === 10 && champ.rayon === '6px' && carte.g === 10 && carte.d === 10 && carte.b === 10 && carte.rayon === '6px',
-        'dans les coins de l\'île, des marges égales de 10 et un coin de 6 qui suit le sien (le champ de la discussion, la carte de l\'accueil)', { champ, carte });
-      /* 4 : posé ailleurs, une petite île ronde ; ouverte, la discussion est à côté d'elle, et Blue reste dans sa petite île,
-         par laquelle on l'attrape (01/12/2026 ; du 29/11 au 01/12, il passait dans l'en-tête) */
-      await di.goto(BASE + 'demo/?flottant', { waitUntil: 'load' }); await di.waitForTimeout(600);
-      await di.evaluate(() => window.blue.flotter({ x: 900, y: 300 })); await di.waitForTimeout(300); await poserDi();
-      const rondDe = () => di.evaluate(() => { const i = document.getElementById('blueIle'), o = i.querySelector('.blue-rond'), r = o ? o.getBoundingClientRect() : { left: 0, top: 0, width: 0, height: 0 }, s = o ? getComputedStyle(o) : {}, ri = i.getBoundingClientRect(); return { ile: [Math.round(r.left), Math.round(r.top), Math.round(r.width), Math.round(r.height)], vu: !!o && !o.classList.contains('loin') && s.display !== 'none', rayon: s.borderTopLeftRadius, fond: s.backgroundColor, flou: s.backdropFilter || s.webkitBackdropFilter || '', ombre: s.boxShadow, alpha: (m => m ? (m[4] === undefined ? 1 : +m[4]) : 1)(/rgba?\(([\d.]+),\s*([\d.]+),\s*([\d.]+)(?:,\s*([\d.]+))?\)/.exec(s.backgroundColor || '')), blue: [Math.round(ri.left + window.blue.ile.bx.value), Math.round(ri.top + window.blue.ile.by.value)] }; });
-      const rond = await rondDe();
-      await di.mouse.click(900, 300); await di.waitForTimeout(600);
-      await di.fill('#blueQ', 'quelle heure est-il ?'); await di.press('#blueQ', 'Enter');
-      await di.waitForFunction(() => document.querySelectorAll('#blueIle .blue-rep').length > 0 && !window.blue.ile.engine.parle, null, { polling: 100 }).catch(() => {}); await poserDi(); await di.waitForTimeout(700);
-      const tete = await di.evaluate(() => { const i = document.getElementById('blueIle'), r = i.getBoundingClientRect(), p = i.querySelector('[data-r="pose"]'), q = p && !p.hidden ? p.getBoundingClientRect() : null, b = window.blue.ile, o = i.querySelector('.blue-rond'); return { ile: [Math.round(r.left), Math.round(r.top), Math.round(r.width), Math.round(r.height)], blue: [Math.round(r.left + b.bx.value), Math.round(r.top + b.by.value)], pose: q ? [Math.round(q.left + q.width / 2), Math.round(q.top + q.height / 2), Math.round(q.width)] : null, rond: !!o && !o.classList.contains('loin'), tetePlace: getComputedStyle(i.querySelector('.blue-head')).paddingLeft }; });
-      if (tete.pose) await di.mouse.click(tete.pose[0], tete.pose[1]);
-      await di.waitForTimeout(700); await poserDi();
-      const referme = Object.assign(await etatDi(), { rond: await rondDe() });
-      chk(rond.vu && rond.ile.join() === '868,268,64,64' && rond.rayon === '50%' && /blur\(/.test(rond.flou || '') && rond.alpha < .3 && rond.ombre === 'none' && rond.blue.join() === '900,300'
-        && tete.ile.slice(0, 3).join() === '256,268,600' && tete.ile[3] >= 220 && tete.ile[3] <= 390 && tete.ile[0] + tete.ile[2] <= 900 - 32 - 8 && tete.blue.join() === '900,300' && tete.rond && tete.pose && tete.pose[0] === 900 && tete.pose[1] === 300 && tete.tetePlace === '18px'
-        && referme.mode !== 'expanded' && referme.rond.vu && referme.rond.ile.join() === '868,268,64,64',
-        'posé ailleurs, Blue est sur un léger flou, sans disque noir ni bordure ; la discussion s\'ouvre à côté d\'elle, en panneau séparé (ici à gauche, faute de place à droite), et Blue reste dans sa petite île, hors du panneau ; un clic sur lui la referme', { rond, tete, referme });
+      chk(champ.g === 10 && champ.d === 10 && champ.b === 10 && champ.rayon === '8px' && carte.g === 10 && carte.d === 10 && carte.b === 10 && carte.rayon === '6px',
+        'dans les coins de l\'île, des marges égales de 10 ; le champ de la discussion aux coins de 8 (03/12/2026), la carte de l\'accueil de 6', { champ, carte });
       /* 10 : l'encoche d'un Mac (demo/?encoche) : cachée, l'île est l'encoche ; repliée, elle la déborde ; ouverte, son en-tête
          commence sous elle */
       await di.goto(BASE + 'demo/?encoche', { waitUntil: 'load' }); await di.waitForTimeout(700);
@@ -955,12 +922,13 @@ const chk = (c, lb, d) => { if (c) { ok++; console.log('  ✔ ' + lb); } else { 
       await dh.close();
     }
 
-    console.log('═══ AU REPOS, LA BANDE DÉTACHÉE, L\'AIMANT ET LES ALERTES EN FILE (01/12/2026, D\'APRÈS COUCOU ET OLEO)');
+    console.log('═══ AU REPOS, LA BANDE DÉTACHÉE ET LES ALERTES EN FILE (01/12/2026, D\'APRÈS COUCOU ET OLEO)');
     {
       /* le propriétaire, après la page de recherche « Mochi et Oleo, les nouveautés » et ses quatre idées (20 à 23) : « super
          sur cette base apportes des amélioration à blue ». 20 : au repos, choisir ce qui reste en haut (rien, son choix, par
-         défaut ; lui seul ; l'heure ; ce que donne l'hôte) ; 22 : la bande détachée du bord, au choix ; 21 : un aimant près des
-         bords quand on pose Blue ; 23 : plusieurs alertes, chacune son tour (« 1 sur 3 ») */
+         défaut ; lui seul ; l'heure ; ce que donne l'hôte) ; 22 : la bande détachée du bord, au choix ; 23 : plusieurs alertes,
+         chacune son tour (« 1 sur 3 »). (21, un aimant près des bords quand on posait Blue, est parti avec la bulle flottante
+         le 04/12/2026.) */
       const rp = await (await browser.newContext({ viewport: { width: 1440, height: 900 } })).newPage();
       rp.on('pageerror', e => errs.push(String(e.message).slice(0, 200))); rp.setDefaultTimeout(8000);
       await rp.addInitScript(() => { try { sessionStorage.setItem('atelier.blue.coucou', '1'); sessionStorage.removeItem('atelier.blue.ile'); } catch (e) { } });
@@ -968,20 +936,21 @@ const chk = (c, lb, d) => { if (c) { ok++; console.log('  ✔ ' + lb); } else { 
       await rp.goto(BASE + 'demo/', { waitUntil: 'load' }); await rp.waitForFunction(() => window.blue && document.getElementById('blueIle'));
       const etatRp = () => rp.evaluate(() => { const i = document.getElementById('blueIle'), b = window.blue.ile, r = i.getBoundingClientRect(), s = getComputedStyle(i), t = i.querySelector('.blue-repos');
         return { mode: b.mode, cible: Math.round(b.w.target) + '×' + Math.round(b.h.target), rect: [Math.round(r.top), Math.round(r.width), Math.round(r.height)].join(), repos: window.blue.repos ? window.blue.repos() : 'absent',
-          rayon: [s.borderTopLeftRadius, s.borderTopRightRadius, s.borderBottomRightRadius, s.borderBottomLeftRadius].join(), bot: getComputedStyle(i.querySelector('.blue-bot')).opacity, corps: Math.round(b.bs.target * .6), texte: t ? t.textContent : null, point: !!(t && t.classList.contains('point')), endormie: !!b.endormie, sur: !!b.surRepos }; });
+          rayon: [s.borderTopLeftRadius, s.borderTopRightRadius, s.borderBottomRightRadius, s.borderBottomLeftRadius].join(), bot: getComputedStyle(i.querySelector('.blue-bot')).opacity, corps: Math.round(b.bs.target * .6), texte: t ? t.textContent : null, point: !!(t && (t.classList.contains('point') || t.querySelector('i'))), endormie: !!b.endormie, sur: !!b.surRepos }; });
       const heurePage = d => rp.evaluate(d => { const x = new Date(Date.now() + d); return String(x.getHours()).padStart(2, '0') + ':' + String(x.getMinutes()).padStart(2, '0'); }, d || 0);
       /* 1 : Personnaliser offre « Au repos » et « Sa bande » ; par défaut rien ne reste en haut (le choix du propriétaire) ;
          « lui seul » laisse une toute petite île de 80 × 24 où il se voit, et le choix se garde */
       const r0 = await etatRp();
-      const onglets = await rp.evaluate(() => ({ repos: !!document.querySelector('#blueIle [data-onglet="repos"]'), bande: !!document.querySelector('#blueIle [data-onglet="bande"]'), choix: [...document.querySelectorAll('#blueIle [data-regle="repos"]')].map(b => b.dataset.val + ':' + b.getAttribute('aria-label')).join('|'), bandes: [...document.querySelectorAll('#blueIle [data-regle="bande"]')].map(b => b.dataset.val).join('|'), defaut: window.blue.reglages().repos + ',' + window.blue.reglages().bande }));
+      /* (03/12/2026) l'éditeur de Blue est dans le panneau des réglages : « Au repos » et « Sa bande » sont dans sa catégorie Thème */
+      const onglets = await rp.evaluate(() => { window.blue.panneau('apparence'); const q = s => document.querySelector('.blue-panneau ' + s), o = { repos: !!q('[data-onglet="theme"]') && !!q('[data-grille="repos"]'), bande: !!q('[data-grille="bande"]'), choix: [...document.querySelectorAll('.blue-panneau [data-regle="repos"]')].map(b => b.dataset.val + ':' + b.getAttribute('aria-label')).join('|'), bandes: [...document.querySelectorAll('.blue-panneau [data-regle="bande"]')].map(b => b.dataset.val).join('|'), defaut: window.blue.reglages().repos + ',' + window.blue.reglages().bande }; window.blue.panneau(false); return o; });
       await rp.evaluate(() => window.blue.regler({ repos: 'lui' })); await rp.clock.runFor(1500);
       const r1 = await etatRp();
       await rp.reload({ waitUntil: 'load' }); await rp.waitForFunction(() => window.blue && document.getElementById('blueIle')); await rp.clock.runFor(1500);
       const r2 = await etatRp();
-      chk(r0.mode === 'hidden' && r0.cible === '176×0' && onglets.repos && onglets.bande && onglets.choix === 'rien:Rien|lui:Lui seul|heure:L\'heure|hote:Matériels|fixee:Sa bande, toujours' && onglets.bandes === 'collee|flottante' && onglets.defaut === 'rien,collee'
+      chk(r0.mode === 'hidden' && r0.cible === '176×0' && onglets.repos && onglets.bande && onglets.choix === 'rien:Rien|lui:Lui seul|heure:L\'heure|hote:Matériels|fixee:Bande fixée' && onglets.bandes === 'collee|flottante' && onglets.defaut === 'rien,collee'
         && r1.mode === 'hidden' && r1.cible === '80×24' && r1.rect === '0,80,24' && r1.bot === '1' && r1.corps === 14 && !r1.endormie && r1.rayon === '0px,0px,10px,10px' && r1.repos && r1.repos.mode === 'lui'
         && r2.mode === 'hidden' && r2.cible === '80×24' && r2.bot === '1',
-        'au repos, on choisit ce qui reste en haut (Personnaliser, « Au repos ») : rien par défaut ; « lui seul » laisse une toute petite île de 80 × 24 où Blue se voit, et le choix se garde au rechargement', { r0, onglets, r1, r2 });
+        'au repos, on choisit ce qui reste en haut (l\'éditeur de Blue, Thème, « Au repos ») : rien par défaut ; « lui seul » laisse une toute petite île de 80 × 24 où Blue se voit, et le choix se garde au rechargement', { r0, onglets, r1, r2 });
       /* 2 : l'heure (elle suit l'horloge, la boucle de dessin dort) ; ce que donne l'hôte, avec son point d'or, à la largeur
          de son texte ; discret, plus rien ne reste */
       await rp.evaluate(() => window.blue.regler({ repos: 'heure' })); await rp.clock.runFor(4000);
@@ -997,9 +966,9 @@ const chk = (c, lb, d) => { if (c) { ok++; console.log('  ✔ ' + lb); } else { 
       await rp.evaluate(() => window.blue.discret(false)); await rp.clock.runFor(1500);
       const h5 = await etatRp();
       chk(h1.cible === '80×24' && h1.texte === hDit && /^\d\d:\d\d$/.test(hDit) && h1.bot === '0' && h1.endormie && hVu === 1 && h2.texte === hDit2 && hDit2 !== hDit
-        && /^\d+ matériels?$/.test(h3.texte || '') && h3.point && h3.repos && h3.repos.mode === 'hote' && h3.repos.largeur > 80 && h3.repos.largeur <= 280 && h3.cible === h3.repos.largeur + '×24'
+        && /^\d+ matériels?$/.test(h3.texte || '') && !h3.point && h3.repos && h3.repos.mode === 'hote' && h3.repos.largeur > 80 && h3.repos.largeur <= 280 && h3.cible === h3.repos.largeur + '×24'
         && h4.cible === '176×0' && h4.repos === null && h5.cible === h3.cible,
-        'au repos, la petite île peut dire l\'heure (elle suit l\'horloge, sans que la boucle de dessin tourne) ou ce que donne l\'application (un point d\'or, à la largeur de son texte) ; discret, il ne laisse plus rien', { h1, hDit, hVu, h2, hDit2, h3, h4, h5 });
+        'au repos, la petite île peut dire l\'heure (elle suit l\'horloge, sans que la boucle de dessin tourne) ou ce que donne l\'application (sans point d\'or devant depuis le 03/12/2026, à la largeur de son texte) ; discret, il ne laisse plus rien', { h1, hDit, hVu, h2, hDit2, h3, h4, h5 });
       /* 3 : la petite île se survole (un cinquième de seconde, comme la zone de réveil) pour que la bande sorte ; la
          traverser ne le réveille pas ; un clic dessus ouvre l'île */
       await rp.evaluate(() => window.blue.regler({ repos: 'lui' })); await rp.clock.runFor(1500);
@@ -1053,41 +1022,6 @@ const chk = (c, lb, d) => { if (c) { ok++; console.log('  ✔ ' + lb); } else { 
         && l5.mode !== 'expanded' && dits === 3 && l6.vue === 'alerte' && /seule/.test(l6.titre) && l6.rang === null,
         'plusieurs alertes, l\'île repliée : chacune a son tour (huit secondes, au lieu d\'être chassée par la suivante), dit son rang (« 1 sur 3 », des points), « Alerte suivante » passe à la suivante et la dernière rend la place ; une alerte seule n\'a pas de rang', { l1, l2, l3, l4, l5, dits, l6 });
       await rp.close();
-      /* 6 : l'aimant (demo/?flottant) : tiré près d'un bord, un contour dit où il se rangera, et il s'y range ; lâché au
-         milieu, il reste où on le lâche ; dans un coin, contre les deux bords ; vers le haut au milieu, c'est la cible du
-         retour dans l'île qui se montre, pas le contour */
-      const am = await (await browser.newContext({ viewport: { width: 1440, height: 900 } })).newPage();
-      am.on('pageerror', e => errs.push(String(e.message).slice(0, 200))); am.setDefaultTimeout(8000);
-      await am.addInitScript(() => { try { sessionStorage.setItem('atelier.blue.coucou', '1'); sessionStorage.removeItem('atelier.blue.ile'); } catch (e) { } });
-      await am.clock.install({ time: new Date('2026-12-01T14:00:20') });
-      await am.goto(BASE + 'demo/?flottant', { waitUntil: 'load' }); await am.waitForFunction(() => window.blue && document.getElementById('blueIle'));
-      await am.evaluate(() => window.blue.flotter({ x: 700, y: 450 })); await am.clock.runFor(900);
-      const aim = () => am.evaluate(() => { const a = document.querySelector('.blue-aimant'), r = a ? a.getBoundingClientRect() : null, f = window.blue.flottant(); let g = null; try { g = JSON.parse(localStorage.getItem('atelier.blue.flottant')); } catch (e) { }
-        return { contour: !!(a && a.classList.contains('on')), ou: r ? Math.round(parseFloat(a.style.left) + 32) + ',' + Math.round(parseFloat(a.style.top) + 32) : null, flot: f ? f.x + ',' + f.y : null, garde: g ? g.x + ',' + g.y : null, cible: document.querySelector('.blue-cible').classList.contains('pres') }; });
-      const tirer = async (de, vers) => { await am.mouse.move(de[0], de[1]); await am.mouse.down(); await am.mouse.move((de[0] + vers[0]) / 2, (de[1] + vers[1]) / 2, { steps: 4 }); await am.mouse.move(vers[0], vers[1], { steps: 4 }); await am.clock.runFor(100); };
-      await tirer([700, 450], [900, 500]);
-      const a1 = await aim();
-      await am.mouse.move(1380, 500, { steps: 4 }); await am.clock.runFor(100);
-      const a2 = await aim();
-      await am.mouse.up(); await am.clock.runFor(700);
-      const a3 = await aim();
-      await tirer([1392, 500], [700, 450]); await am.mouse.up(); await am.clock.runFor(700);
-      const a4 = await aim();
-      await tirer([700, 450], [70, 840]);
-      const a5 = await aim();
-      await am.mouse.up(); await am.clock.runFor(700);
-      const a6 = await aim();
-      const milieu = await am.evaluate(() => { const w = document.querySelector('.blue-wake').getBoundingClientRect(); return Math.round(w.left + w.width / 2); });
-      await tirer([48, 852], [milieu, 40]);
-      const a7 = await aim();
-      await am.mouse.up(); await am.clock.runFor(900);
-      const a8 = await aim();
-      /* (02/12/2026, le propriétaire : « retire le conteneur circulaire qui vient quand on déplace Blue ») plus de contour : il se
-         range toujours, sur un ressort */
-      chk([a1, a2, a3, a4, a5, a6, a7, a8].every(x => !x.contour) && a1.flot === '900,500' && a2.flot === '1380,500' && a3.flot === '1392,500' && a3.garde === '1392,500'
-        && a4.flot === '700,450' && a4.garde === '700,450' && a6.flot === '48,852' && a6.garde === '48,852' && a7.cible && a8.flot === null,
-        'un aimant quand on pose Blue : tiré près d\'un bord, il s\'y range (sans contour depuis le 02/12/2026), dans le coin près de deux bords ; lâché au milieu, il reste où on le lâche ; vers le haut au milieu, c\'est le retour dans l\'île qui s\'offre', { a1, a2, a3, a4, a5, a6, a7, a8 });
-      await am.close();
     }
 
     console.log('═══ CE QUE LES MAQUETTES VALIDÉES PROMETTAIENT : LA LONGUEUR DU CHAT, LA CARTE, LA BANDE, LE VOLET (01/12/2026)');
@@ -1121,17 +1055,21 @@ const chk = (c, lb, d) => { if (c) { ok++; console.log('  ✔ ' + lb); } else { 
       const h2 = await hautM();
       chk(h0 >= 125 && h0 <= 140 && h1 > h0 + 40 && h1 <= 300 && h2 === 300 && sousQ.pos === 'absolute' && sousQ.ecart >= 0 && sousQ.ecart <= 16,
         'la discussion est plus courte (« trop long ») : vide, 132 px depuis le 02/12/2026 (164 le 01/12, 226 avant) ; un échange d\'une ligne, 290 (336 avant), les boutons d\'une question ne réservant plus de hauteur sous elle ; jamais plus de 300, comme Mochi (340 le 01/12/2026, 390 avant)', { h0, h1, h2, sousQ });
-      /* 2 : Personnaliser, à 300 lui aussi (340 le 01/12/2026) : le rang du choix (« 1 / 8 ») sous son nom, une flèche de chaque côté, et rien ne
-         se chevauche (le choisi, son nom, son rang, les onglets) */
+      /* 2 : Personnaliser, à 300 lui aussi (340 le 01/12/2026), puis (03/12/2026, « Les réglages de Blue ») l'éditeur de Blue
+         dans le panneau des réglages : le bouton des réglages de l'île ouvre les réglages rapides (420 × 196), « Personnaliser »
+         l'éditeur ; le nom du choix sous Blue, les flèches passent au choix suivant ou précédent ; la scène, les boutons et les
+         vignettes ne se chevauchent pas et tiennent dans le panneau */
       await ch.evaluate(() => { const b = document.querySelector('#blueIle [data-r="reglages"]'); if (b) b.click(); }); await ch.waitForTimeout(900); await poser(ch); await ch.waitForTimeout(400);
-      const orb = () => ch.evaluate(() => { const I = document.getElementById('blueIle').getBoundingClientRect(), q = s => document.querySelector('#blueIle ' + s), r = e => e ? e.getBoundingClientRect() : null, rg = q('.blue-orbite-rang'), nom = q('.blue-orbite-nom'), fl = [...document.querySelectorAll('#blueIle .blue-orbite-f')];
-        const D = r(q('.blue-planche:not([hidden]) .blue-tuile[aria-pressed="true"]')), M = r(nom), G = r(rg), O = r(q('.blue-onglets')), mi = I.left + I.width / 2;
-        return { taille: Math.round(window.blue.ile.w.target) + '×' + Math.round(window.blue.ile.h.target), rang: rg ? rg.textContent : null, nom: nom ? nom.textContent : null, fleches: fl.map(f => f.getAttribute('aria-label') + (f.hidden ? ' (cachée)' : '')).join('|'),
-          cotes: fl.length === 2 && r(fl[0]).right < mi && r(fl[1]).left > mi, tient: !!(D && M && G && O) && D.bottom <= M.top + 1 && M.bottom <= G.top + 1 && G.bottom <= O.top && O.bottom <= I.bottom }; });
-      const tourner = async s => { await ch.evaluate(s => { const f = document.querySelector('#blueIle .blue-orbite-f[data-tourne="' + s + '"]'); if (f) f.click(); }, s); await ch.waitForTimeout(500); };
-      const o1 = await orb(); await tourner('1'); const o2 = await orb(); await tourner('-1'); const o3 = await orb();
-      chk(o1.taille === '420×300' && o1.rang === '1 / 8' && o1.nom === 'Aqua' && o1.fleches === 'Choix précédent|Choix suivant' && o1.cotes && o1.tient && o2.rang === '2 / 8' && o2.nom === 'Nova' && o2.tient && o3.rang === '1 / 8' && o3.nom === 'Aqua',
-        'Personnaliser, à 300 de haut comme la discussion (340 le 01/12/2026) : le rang du choix (« 1 / 8 ») sous son nom, une flèche de chaque côté qui passe au choix suivant ou précédent ; le choisi, son nom, son rang et les onglets ne se chevauchent pas', { o1, o2, o3 });
+      const rapides = await ch.evaluate(() => Math.round(window.blue.ile.w.target) + '×' + Math.round(window.blue.ile.h.target));
+      await ch.evaluate(() => { const b = document.querySelector('#blueIle .blue-rr-lien[data-rr="tous"]'); if (b) b.click(); const a = document.querySelector('.blue-pn-sec[data-section="apparence"]'); if (a) a.click(); }); await ch.waitForTimeout(500);
+      const orb = () => ch.evaluate(() => { const q = s => document.querySelector('.blue-panneau ' + s), r = e => e ? e.getBoundingClientRect() : null, P = r(document.querySelector('.blue-panneau')), S = r(q('.blue-ed-scene')), O = r(q('.blue-onglets')), L = r(q('.blue-planches')), nom = q('.blue-ed-nom');
+        const D = r(q('.blue-planche:not([hidden]) .blue-tuile[aria-pressed="true"]'));
+        return { nom: nom ? nom.textContent : null, choisi: D ? 1 : 0, tient: !!(P && S && O && L && D) && S.bottom <= O.top + 1 && O.bottom <= L.top + 1 && L.bottom <= P.bottom + 1 && D.top >= L.top - 1 && D.left >= P.left && D.right <= P.right }; });
+      const tourner = async t => { await ch.evaluate(t => { const b = document.querySelector('.blue-panneau .blue-planche:not([hidden]) .blue-tuile[aria-pressed="true"]'); if (!b) return; b.focus(); b.dispatchEvent(new KeyboardEvent('keydown', { key: t > 0 ? 'ArrowRight' : 'ArrowLeft', bubbles: true })); document.activeElement.click(); }, t); await ch.waitForTimeout(300); };
+      const o1 = await orb(); await tourner(1); const o2 = await orb(); await tourner(-1); const o3 = await orb();
+      chk(rapides === '420×196' && o1.nom === 'Aqua' && o1.tient && /(^|· )Nova$/.test(o2.nom) && o2.tient && o3.nom === 'Aqua',
+        'Personnaliser (l\'éditeur de Blue, la section Apparence du panneau des réglages, ouvert par « Réglages » des réglages rapides de 420 × 196) : le nom du choix sous Blue, les flèches passent au choix suivant ou précédent ; la scène, les boutons et le choisi ne se chevauchent pas et tiennent dans le panneau', { rapides, o1, o2, o3 });
+      await ch.evaluate(() => { window.blue.panneau(false); window.blue.regler({ compagnon: 'aqua' }); });
       await ch.close();
       /* 3 : la carte telle que dessinée : son en-tête (ce qu'elle fait, combien), des lignes qui se comptent et se déplient
          (une case « en partie »), un bouton qui dit combien, « Annulable pendant 30 s » avant de confirmer */
@@ -1176,8 +1114,8 @@ const chk = (c, lb, d) => { if (c) { ok++; console.log('  ✔ ' + lb); } else { 
       await ca.evaluate(() => { const b = [...document.querySelectorAll('#blueIle .blue-rep [data-reessayer]')].pop(); if (b) b.click(); });
       await ca.waitForFunction(() => window.__rates === 2 && document.querySelector('#blueIle .blue-carte [data-ok]:not(:disabled)'), null, { polling: 100, timeout: 6000 }).catch(() => {}); await ca.waitForTimeout(300);
       const repris = await ca.evaluate(() => ({ rates: window.__rates || 0, pretes: document.querySelectorAll('#blueIle .blue-carte [data-ok]:not(:disabled)').length }));
-      chk(ech.pied === 'Non enregistré.' && ech.suite && ech.aide === 'Réessayer reprend la même carte.' && /ventes\.xlsx/.test(ech.raison) && ech.bouton && ech.cadre === '1px' && ech.ecart >= 0 && ech.ecart <= 12 && !ech.annulerDedans && ech.actions !== 'flex' && ech.rates === 1 && repris.rates === 2 && repris.pretes === 1,
-        'une écriture qui échoue : la raison et « Réessayer » se posent dans le prolongement de sa carte (un cadre à elle, collé dessous, « Réessayer reprend la même carte. » ; le bouton « Annuler · N s » d\'une action d\'avant ne vient ni entre les deux ni dans l\'échec), et « Réessayer » repose bien la même carte', { ech, repris });
+      chk(ech.pied === 'Non enregistré.' && ech.suite && ech.aide === 'Réessayer reprend la même carte.' && /ventes\.xlsx/.test(ech.raison) && ech.bouton && ech.cadre === '0px' && ech.ecart >= 0 && ech.ecart <= 12 && !ech.annulerDedans && ech.actions !== 'flex' && ech.rates === 1 && repris.rates === 2 && repris.pretes === 1,
+        'une écriture qui échoue : la raison et « Réessayer » se posent dans le prolongement de sa carte (collés dessous, sans bordure depuis le 03/12/2026, « Réessayer reprend la même carte. » ; le bouton « Annuler · N s » d\'une action d\'avant ne vient ni entre les deux ni dans l\'échec), et « Réessayer » repose bien la même carte', { ech, repris });
       /* 6 : un travail sans carte dit où il en est : la bande le dit (le rapport du bureau : « Rapport 2/3 »), puis plus rien */
       await ca.evaluate(() => window.blue.nouvelle()); await ca.waitForTimeout(300);
       await ca.fill('#blueQ', 'lis les trois pages'); await ca.press('#blueQ', 'Enter');
@@ -1202,7 +1140,7 @@ const chk = (c, lb, d) => { if (c) { ok++; console.log('  ✔ ' + lb); } else { 
       const t1 = await ca.evaluate(() => { const r = [...document.querySelectorAll('#blueIle .blue-rep')].pop(), t = r && r.querySelector('.blue-tableau'), s = r && r.querySelector('.blue-tableau-r'), b = r && r.querySelector('.blue-agrandir-t'); return { cache: t ? getComputedStyle(t).display : null, resume: s ? s.dataset.l || null : null, bouton: b ? b.dataset.l || b.textContent : null, texte: r ? (r.querySelector('.blue-txt') || {}).textContent || '' : '' }; });
       await ca.evaluate(() => { const b = [...document.querySelectorAll('#blueIle .blue-agrandir-t')].pop(); if (b) b.click(); }); await ca.waitForTimeout(400);
       const t2 = await ca.evaluate(() => { const v = document.querySelector('.blue-volet'), f = v && v.querySelector('iframe'); return { ouvert: !!v && !v.hidden, table: !!f && /<table/.test(f.srcdoc) && /Documents/.test(f.srcdoc), pdf: !!(v && v.querySelector('[data-volet="pdf"]')) }; });
-      chk(t1.cache === 'none' && t1.resume === 'Tableau : 2 lignes, 6 colonnes' && t1.bouton === 'Agrandir le tableau' && /dossier par dossier/.test(t1.texte) && /Documents/.test(t1.texte) && t2.ouvert && t2.table && t2.pdf,
+      chk(t1.cache === 'none' && t1.resume === 'Tableau : 2 lignes, 6 colonnes' && t1.bouton === 'Agrandir' && /dossier par dossier/.test(t1.texte) && /Documents/.test(t1.texte) && t2.ouvert && t2.table && t2.pdf,
         'un tableau large (plus de quatre colonnes) ne s\'écrase plus dans l\'île : la phrase reste, une ligne dit sa taille, et « Agrandir le tableau » l\'ouvre à côté, où on peut l\'enregistrer en PDF ; le texte de la réponse reste entier (copier, la voix)', { t1, t2 });
       await ca.close();
       /* 9 : un plan : avant de confirmer, « Annuler défera… » ; chaque étape faite dit ce qu'elle a fait et son temps */
@@ -1297,54 +1235,53 @@ const chk = (c, lb, d) => { if (c) { ok++; console.log('  ✔ ' + lb); } else { 
       const n4 = await nature(na);
       await envoyer(na, 'quel est mon salaire ?'); await na.waitForTimeout(1500);
       const n5 = await nature(na);
+      const lueur5 = await na.evaluate(() => getComputedStyle(document.getElementById('blueIle')).getPropertyValue('--blue-lueur').trim());
       await na.evaluate(() => { window.blue.etats.pinned = false; window.blue.fermer(); }); await na.waitForTimeout(500);
       await na.evaluate(() => window.blue.signaler({ texte: 'Votre rendez-vous approche. Je le prépare ?', gestes: [{ libelle: 'Préparer', demander: 'range le lot' }] }));
       await na.waitForFunction(() => window.blue.ile.view === 'alerte', null, { polling: 50, timeout: 5000 }).catch(() => {});
       const n6 = await na.evaluate(() => [document.getElementById('blueIle').dataset.nature || '', document.getElementById('blueIle').classList.contains('en-alerte')]);
-      chk(n0 === '' && n1 === 'accord' && /255,\s*211,\s*47/.test(lueur) && n2 === '' && n3 === 'question' && n4 === '' && n5 === 'echec' && n6[0] === 'question' && n6[1],
-        'une lumière par nature de demande (l\'idée 27) : or quand une carte attend son accord, ciel quand il pose une question, rouge doux après un échec, rien sinon ; l\'alerte d\'un signal qui demande prend la sienne', { n0, n1, lueur, n2, n3, n4, n5, n6 });
+      /* (03/12/2026, « je déteste les points jaune vert ») la nature reste dite (`data-nature`), mais la lueur reste la sienne :
+         seul l'échec garde un rouge doux */
+      chk(n0 === '' && n1 === 'accord' && /35,\s*139,\s*255/.test(lueur) && !/255,\s*211,\s*47/.test(lueur) && n2 === '' && n3 === 'question' && n4 === '' && n5 === 'echec' && /248,\s*155,\s*149/.test(lueur5) && n6[0] === 'question' && n6[1],
+        'une nature par demande (l\'idée 27) : une carte qui attend son accord, une question, un échec, rien sinon, et l\'alerte d\'un signal qui demande ; la lueur derrière lui reste la sienne, sans or ni ciel (03/12/2026), seul l\'échec garde un rouge doux', { n0, n1, lueur, n2, n3, n4, n5, lueur5, n6 });
       await na.close();
-      /* 3 (30) : l'heure dans la bande repliée, à la place de son nom (Personnaliser, « Dans la bande ») */
+      /* 3 (30) : l'heure dans la bande repliée, à la place de son nom (Personnaliser, « Dans la bande ») ; depuis le 03/12/2026,
+         dans l'éditeur de Blue (le panneau des réglages), catégorie Thème */
       const bd = await neuve('demo/');
       const b0 = await bd.evaluate(() => [Object.keys(window.blue.reglages()).includes('bandeDit') ? window.blue.reglages().bandeDit : 'absent', document.querySelector('#blueIle [data-r="compactTxt"]').textContent]);
       await bd.evaluate(() => window.blue.regler({ bandeDit: 'heure' })); await bd.waitForTimeout(100);
       const b1 = await bd.evaluate(() => { const t = document.querySelector('#blueIle [data-r="compactTxt"]'); return [t.textContent, t.classList.contains('blue-heure-b')]; });
       const att = await bd.evaluate(() => { const d = new Date(); return String(d.getHours()).padStart(2, '0') + ':' + String(d.getMinutes()).padStart(2, '0'); });
       await bd.evaluate(() => { window.blue.etats.pinned = true; window.blue.ouvrir(); document.querySelector('#blueIle [data-r="reglages"]').click(); }); await bd.waitForTimeout(700);
-      const b2 = await bd.evaluate(() => { const o = document.querySelector('#blueIle [data-onglet="bandeDit"]'); return o ? [o.getAttribute('aria-label'), [...document.querySelectorAll('#blueIle [data-planche="bandeDit"] [data-val]')].map(b => b.dataset.val + ':' + b.getAttribute('aria-pressed')).join()] : null; });
+      await bd.evaluate(() => { window.blue.panneau('apparence'); const o = document.querySelector('.blue-panneau [data-onglet="theme"]'); if (o) o.click(); }); await bd.waitForTimeout(200);
+      const b2 = await bd.evaluate(() => { const g = document.querySelector('.blue-panneau [data-grille="bandeDit"]'), t = g && g.previousElementSibling; return g ? [t ? t.textContent : null, [...g.querySelectorAll('[data-val]')].map(b => b.dataset.val + ':' + b.getAttribute('aria-pressed')).join()] : null; });
       await bd.evaluate(() => window.blue.regler({ bandeDit: 'nom' })); const b3 = await bd.evaluate(() => document.querySelector('#blueIle [data-r="compactTxt"]').textContent);
-      chk(b0[0] === 'nom' && b0[1] === 'Blue' && /^\d\d:\d\d$/.test(b1[0]) && Math.abs(parseInt(b1[0].replace(':', ''), 10) - parseInt(att.replace(':', ''), 10)) <= 1 && b1[1] && b2 && b2[0] === 'Dans la bande' && b2[1] === 'nom:false,heure:true' && b3 === 'Blue',
-        'l\'heure dans la bande repliée, à la place de son nom (l\'idée 30) : un onglet de Personnaliser, « Dans la bande » (son nom ou l\'heure, son nom sans réglage), l\'heure en chiffres de même largeur', { b0, b1, att, b2, b3 });
-      /* 4 (29) : un aperçu au survol dans Personnaliser : survoler la lune « Rouge » le montre sur lui (le nom, le rang et
-         la lueur de l'île la suivent, et Blue est dessiné en rouge), sans le garder ; le curseur parti, il redevient bleu */
-      await bd.evaluate(() => document.querySelector('#blueIle [data-onglet="couleur"]').click()); await bd.waitForTimeout(400);
-      const dessin = () => bd.evaluate(() => { const cv = document.querySelector('canvas.blue-bot'); const x = cv.getContext('2d'), d = x.getImageData(0, 0, cv.width, cv.height).data; let r = 0, b = 0; for (let i = 0; i < d.length; i += 16) { if (d[i + 3] < 200) continue; if (d[i] > d[i + 2] + 40) r++; else if (d[i + 2] > d[i] + 40) b++; } return { r, b }; });
-      const d0 = await dessin();
-      const rouge = await bd.evaluate(() => { const r = document.querySelector('#blueIle [data-planche="couleur"] [data-val="rouge"]').getBoundingClientRect(); return { x: r.left + r.width / 2, y: r.top + r.height / 2 }; });
+      /* (03/12/2026, la bande de Blue) « heure » : la date courte et l'heure (« jeu. 3 déc. · 18:42 ») */
+      chk(b0[0] === 'nom' && b0[1] === 'Blue' && / · \d\d:\d\d$/.test(b1[0]) && /^\S+\.? \d{1,2} \S+/.test(b1[0]) && Math.abs(parseInt(b1[0].slice(-5).replace(':', ''), 10) - parseInt(att.replace(':', ''), 10)) <= 1 && b1[1] && b2 && b2[0] === 'Dans la bande' && b2[1] === 'nom:false,heure:true' && b3 === 'Blue',
+        'l\'heure dans la bande repliée, à la place de son nom (l\'idée 30) : dans l\'éditeur de Blue (Thème), « Dans la bande » (son nom ou l\'heure, son nom sans réglage), l\'heure en chiffres de même largeur', { b0, b1, att, b2, b3 });
+      /* 4 (29) : un aperçu au survol dans Personnaliser : survoler le choix « Rouge » le montre sur lui (le nom sous lui et la
+         lueur de sa scène le suivent, et Blue est dessiné en rouge, dans l'éditeur comme dans l'île), sans le garder ; le
+         curseur parti, il redevient bleu */
+      await bd.evaluate(() => document.querySelector('.blue-panneau [data-onglet="couleur"]').click()); await bd.waitForTimeout(400);
+      const dessin = sel => bd.evaluate(sel => { const cv = document.querySelector(sel); const x = cv.getContext('2d'), d = x.getImageData(0, 0, cv.width, cv.height).data; let r = 0, b = 0; for (let i = 0; i < d.length; i += 16) { if (d[i + 3] < 200) continue; if (d[i] > d[i + 2] + 40) r++; else if (d[i + 2] > d[i] + 40) b++; } return { r, b }; }, sel);
+      const d0 = await dessin('.blue-panneau canvas.blue-ed-toile');
+      const rouge = await bd.evaluate(() => { const r = document.querySelector('.blue-panneau [data-planche="couleur"] [data-val="rouge"]').getBoundingClientRect(); return { x: r.left + r.width / 2, y: r.top + r.height / 2 }; });
       await bd.mouse.move(rouge.x, rouge.y); await bd.waitForTimeout(500);
-      const s1 = await bd.evaluate(() => { const v = document.querySelector('#blueIle [data-v="reglages"]'); return [document.querySelector('#blueIle .blue-orbite-nom').textContent, document.querySelector('#blueIle .blue-orbite-rang').textContent, getComputedStyle(v).getPropertyValue('--blue-ambiance').trim(), v.classList.contains('en-survol'), window.blue.reglages().couleur]; });
-      const d1 = await dessin();
+      const s1 = await bd.evaluate(() => [document.querySelector('.blue-panneau .blue-ed-nom').textContent, getComputedStyle(document.querySelector('.blue-panneau .blue-ed')).getPropertyValue('--blue-ambiance').trim(), window.blue.reglages().couleur]);
+      const d1 = await dessin('.blue-panneau canvas.blue-ed-toile');
       await bd.mouse.move(5, 880); await bd.waitForTimeout(500);
-      const s2 = await bd.evaluate(() => [document.querySelector('#blueIle .blue-orbite-nom').textContent, window.blue.reglages().couleur, document.querySelector('#blueIle [data-v="reglages"]').classList.contains('en-survol')]);
-      const d2 = await dessin();
-      chk(s1[0] === 'Rouge' && s1[1] === '3 / 9' && s1[2] === '240,69,58' && s1[3] && s1[4] === 'bleu' && d1.r > d0.r + 200 && d1.b < d0.b && s2[0] === 'Bleu' && s2[1] === 'bleu' && !s2[2] && d2.b > d1.b + 200,
-        'un aperçu au survol dans Personnaliser (l\'idée 29) : survoler une lune le montre sur lui (dessiné dans cette couleur, le nom, le rang et la lueur suivent) sans le garder ; le curseur parti, il redevient comme il était', { d0, s1, d1, s2, d2 });
-      /* 5 (32) : une recherche dans les réglages : la loupe ouvre un champ ; « heure » trouve « L'heure » sous « Au repos » et
-         sous « Dans la bande » ; le premier résultat ouvre son onglet, et sa lune s'entoure d'un halo 2 s, le focus sur
-         elle ; un mot sans réglage le dit ; Échap ferme le champ seul */
-      const loupe = await bd.evaluate(() => { const l = document.querySelector('#blueIle .blue-loupe'); if (l) l.click(); return l ? l.getAttribute('aria-label') : null; });
-      await bd.waitForTimeout(150); await bd.keyboard.type('heure'); await bd.waitForTimeout(150);
-      const r1 = await bd.evaluate(() => [...document.querySelectorAll('#blueIle .blue-regl-r')].map(b => b.querySelector('span').textContent + '/' + (b.querySelector('small') || {}).textContent));
-      await bd.keyboard.press('Enter'); await bd.waitForTimeout(250);
-      const r2 = await bd.evaluate(() => { const t = document.querySelector('#blueIle .blue-trouve'), q = document.querySelector('#blueIle .blue-regl-q'); return { onglet: (document.querySelector('#blueIle [role="tab"][aria-selected="true"]') || { dataset: {} }).dataset.onglet, trouve: t ? t.dataset.regle + ':' + t.dataset.val : null, focus: !!t && document.activeElement === t, ferme: !!q && q.hidden }; });
-      await bd.waitForTimeout(2100);
-      const r3 = await bd.evaluate(() => document.querySelectorAll('#blueIle .blue-trouve').length);
-      await bd.evaluate(() => { const l = document.querySelector('#blueIle .blue-loupe'); if (l) l.click(); }); await bd.waitForTimeout(100); await bd.keyboard.type('zzz'); await bd.waitForTimeout(100);
-      const r4 = await bd.evaluate(() => (document.querySelector('#blueIle .blue-regl-res') || {}).textContent);
+      const s2 = await bd.evaluate(() => [document.querySelector('.blue-panneau .blue-ed-nom').textContent, window.blue.reglages().couleur]);
+      const d2 = await dessin('.blue-panneau canvas.blue-ed-toile');
+      chk(s1[0] === 'Rouge' && s1[1] === '240,69,58' && s1[2] === 'bleu' && d1.r > d0.r + 200 && d1.b < d0.b && s2[0] === 'Aqua' && s2[1] === 'bleu' && d2.b > d1.b + 200,
+        'un aperçu au survol dans l\'éditeur de Blue (l\'idée 29) : survoler un choix le montre sur lui (dessiné dans cette couleur ; le nom et la lueur suivent) sans le garder ; le curseur parti, il redevient comme il était', { d0, s1, d1, s2, d2 });
+      /* 5 (32) : une recherche dans les réglages (la loupe de Personnaliser, puis celle du panneau) ; retirée le 03/12/2026 (le
+         propriétaire : « retire la barre de recherche ») : ni champ ni loupe, Ctrl+F n'y mène plus, Échap ferme le panneau seul */
+      await bd.keyboard.press('Control+KeyF'); await bd.waitForTimeout(100);
+      const r1 = await bd.evaluate(() => ({ champ: !!document.querySelector('.blue-panneau input[type="search"], .blue-pn-cherche, .blue-loupe'), focus: document.activeElement && document.activeElement.tagName === 'INPUT' && !!document.activeElement.closest('.blue-panneau') }));
       await bd.keyboard.press('Escape'); await bd.waitForTimeout(200);
-      const r5 = await bd.evaluate(() => [!!document.querySelector('#blueIle .blue-regl-q') && document.querySelector('#blueIle .blue-regl-q').hidden, window.blue.ile.mode, window.blue.ile.view]);
-      chk(loupe === 'Chercher un réglage' && r1.join('|') === 'L\'heure/Au repos|L\'heure/Dans la bande' && r2.onglet === 'repos' && r2.trouve === 'repos:heure' && r2.focus && r2.ferme && r3 === 0 && r4 === 'Aucun réglage ne contient « zzz ».' && r5[0] && r5[1] === 'expanded' && r5[2] === 'reglages',
-        'une recherche dans les réglages (l\'idée 32, comme Coucou) : la loupe ouvre un champ, « heure » trouve « L\'heure » sous ses deux onglets ; le résultat ouvre son onglet et sa lune s\'entoure d\'un halo 2 s, le focus sur elle ; sans réglage, il le dit ; Échap ferme le champ seul', { loupe, r1, r2, r3, r4, r5 });
+      const r5 = await bd.evaluate(() => [!document.querySelector('.blue-voile-p').hidden, window.blue.ile.mode, window.blue.ile.view]);
+      chk(!r1.champ && !r1.focus && !r5[0] && r5[1] === 'expanded' && r5[2] === 'reglages',
+        'la recherche dans les réglages est retirée (le propriétaire, 03/12/2026 : « retire la barre de recherche ») : ni champ ni loupe, Ctrl+F n\'y mène plus ; Échap ferme le panneau seul, l\'île reste ouverte', { r1, r5 });
       await bd.close();
       /* 6 (28) : « Quoi de neuf » après une mise à jour : une version déjà vue avant, il s'ouvre 3 s après le chargement,
          sans en-tête, la version et ses lignes ; « Compris » le referme ; rechargé, il ne revient pas ; « quoi de neuf ? »
@@ -1364,7 +1301,9 @@ const chk = (c, lb, d) => { if (c) { ok++; console.log('  ✔ ' + lb); } else { 
       const pr = await neuve('demo/?nouveautes', async p => { await p.addInitScript(() => { try { if (!sessionStorage.getItem('fait')) { sessionStorage.setItem('fait', '1'); Object.keys(localStorage).filter(k => k.indexOf('atelier.blue.') === 0).forEach(k => localStorage.removeItem(k)); } } catch (e) { } }); });
       await pr.evaluate(() => localStorage.removeItem('atelier.blue.version'));
       await pr.close();
-      chk(dt >= 2800 && dt < 9000 && v1.classe && v1.version === 'Version 2' && v1.lignes === 4 && !v1.focus && v1.tete === 'hidden' && v1.h >= 150 && v1.h <= 300 && v1.vu === '2' && v2 !== 'expanded' && v3 !== 'nouveau' && v4 && v4[0] >= 4 && v4[1] === 'local',
+      /* dt part de la page chargée, pas du montage de Blue (d'où partent les 3 s) : la page met plus de temps à se charger
+         depuis le 03/12/2026 (environ 0,6 s) ; 2 s prouvent encore qu'il n'apparaît pas d'emblée */
+      chk(dt >= 2000 && dt < 9000 && v1.classe && v1.version === 'Version 2' && v1.lignes === 4 && !v1.focus && v1.tete === 'hidden' && v1.h >= 150 && v1.h <= 300 && v1.vu === '2' && v2 !== 'expanded' && v3 !== 'nouveau' && v4 && v4[0] >= 4 && v4[1] === 'local',
         '« Quoi de neuf » après une mise à jour (l\'idée 28) : une autre version que celle déjà vue s\'ouvre 3 s après le chargement, sans prendre le focus, sa version et ses lignes ; « Compris » le referme ; il ne revient pas ; « quoi de neuf ? » le redit, sur le poste', { dt, v1, v2, v3, v4 });
       /* la toute première fois sur un poste (aucune trace de Blue), rien ne se montre : la version est seulement notée */
       const ctxP = await browser.newContext({ viewport: { width: 1440, height: 900 } }), pp = await ctxP.newPage(); pp.setDefaultTimeout(8000);
@@ -1399,8 +1338,9 @@ const chk = (c, lb, d) => { if (c) { ok++; console.log('  ✔ ' + lb); } else { 
       const th = await neuve('demo/'); await ouvrirM(th); await poser(th);
       const teinte = () => th.evaluate(() => { const i = document.getElementById('blueIle'), v = document.querySelector('.blue-volet'); return [getComputedStyle(i).backgroundColor, getComputedStyle(i).color, i.classList.contains('blue-clair'), !!v && v.classList.contains('blue-clair')]; });
       const m0 = await teinte();
-      const tOnglet = await th.evaluate(() => { document.querySelector('#blueIle [data-r="reglages"]').click(); const o = document.querySelector('#blueIle [data-onglet="theme"]'); if (!o) return null; o.click(); return [...document.querySelectorAll('#blueIle [data-planche="theme"] .blue-tuile')].map(b => b.dataset.val + ':' + b.getAttribute('aria-pressed')).join(); });
-      await th.evaluate(() => { const b = document.querySelector('#blueIle [data-regle="theme"][data-val="clair"]'); if (b) b.click(); }); await th.waitForTimeout(200);
+      /* (03/12/2026) « Thème » est une catégorie de l'éditeur de Blue, dans le panneau des réglages */
+      const tOnglet = await th.evaluate(() => { window.blue.panneau('apparence'); const o = document.querySelector('.blue-panneau [data-onglet="theme"]'); if (!o) return null; o.click(); return [...document.querySelectorAll('.blue-panneau [data-grille="theme"] .blue-tuile')].map(b => b.dataset.val + ':' + b.getAttribute('aria-pressed')).join(); });
+      await th.evaluate(() => { const b = document.querySelector('.blue-panneau [data-regle="theme"][data-val="clair"]'); if (b) b.click(); window.blue.panneau(false); }); await th.waitForTimeout(200);
       const m1 = await teinte(), tGarde = await th.evaluate(() => (JSON.parse(localStorage.getItem('atelier.blue.reglages') || '{}') || {}).theme);
       await th.emulateMedia({ colorScheme: 'dark' }); await th.evaluate(() => window.blue.regler({ theme: 'systeme' })); await th.waitForTimeout(200);
       const m2 = await teinte();
@@ -1411,7 +1351,7 @@ const chk = (c, lb, d) => { if (c) { ok++; console.log('  ✔ ' + lb); } else { 
       await th.close();
       chk(m0[0] === 'rgb(38, 38, 36)' && m0[1] === 'rgb(250, 249, 245)' && !m0[2] && tOnglet === 'sombre:true,clair:false,systeme:false' && m1[0] === 'rgb(250, 249, 245)' && m1[1] === 'rgb(20, 20, 19)' && m1[2] && m1[3] && tGarde === 'clair'
         && m2[0] === 'rgb(38, 38, 36)' && m3[0] === 'rgb(250, 249, 245)' && m3[2] && m4[0] === 'rgb(38, 38, 36)' && !m4[2] && !m4[3],
-        'le thème (le propriétaire, 02/12/2026) : sombre par défaut, aux gris de Claude ; « Thème » dans Personnaliser (sombre, clair, comme le système) ; clair, l\'île et le volet des vues passent en clair, et c\'est gardé ; comme le système, il suit le poste quand il change', { m0, tOnglet, m1, tGarde, m2, m3, m4 });
+        'le thème (le propriétaire, 02/12/2026) : sombre par défaut, aux gris de Claude ; « Thème » dans l\'éditeur de Blue (sombre, clair, comme le système) ; clair, l\'île et le volet des vues passent en clair, et c\'est gardé ; comme le système, il suit le poste quand il change', { m0, tOnglet, m1, tGarde, m2, m3, m4 });
       /* (02/12/2026, le propriétaire : « ajouter une option dans les préférences pour permettre à qui le veut de fixer la
          bande ») : « Sa bande, toujours » (au repos) : la bande sort et reste, même le curseur loin, après Échap ou une fois
          l'île refermée, et dès le chargement ; la discrétion la cache encore, puis elle revient ; « Rien » la laisse partir */
@@ -1482,48 +1422,16 @@ const chk = (c, lb, d) => { if (c) { ok++; console.log('  ✔ ' + lb); } else { 
       chk(q0[0] === 24 && q0[1] === 'function' && q1 === 0 && q2 === 'hidden' && q3 === 'hidden' && q4 !== 'hidden' && q5 === 'compact',
         'sous une fenêtre (l\'idée 31, le mode « Smart ») : la petite île au repos disparaît, ce qui dure ne fait plus sortir la bande de lui-même, le curseur doit se tenir 0,7 s au bord ; découvert, la bande ressort pour ce qui dure', { q0, q1, q2, q3, q4, q5 });
     }
-    console.log('═══ LA FLUIDITÉ, LE DÉPÔT COMME CHEZ COUCOU, L\'ACCUEIL ET LES INFOBULLES (02/12/2026)');
+    console.log('═══ LE DÉPÔT COMME CHEZ COUCOU, L\'ACCUEIL ET LES INFOBULLES (02/12/2026)');
     {
-      /* le propriétaire, le 02/12/2026 : « les animations remettre Blue en haut et inverse ne sont pas fluides … même quand il
-         est en bas et qu'on clique pour ouvrir le chat il bug un peu … retire le conteneur circulaire qui vient quand on
-         déplace Blue … il faut maintenir une fluidité et animation quand on déplace Blue », « l'accueil … n'est pas comme
-         celui de Coucou », « il faut aussi beautify infobulle », puis « remplacer l'animation de Blue qui mange le fichier par
-         un comportement plus proche de Coucou » */
+      /* le propriétaire, le 02/12/2026 : « l'accueil … n'est pas comme celui de Coucou », « il faut aussi beautify infobulle »,
+         puis « remplacer l'animation de Blue qui mange le fichier par un comportement plus proche de Coucou ». (Les parties 1 à
+         3, Blue posé qui vole et dont la discussion s'ouvre comme une fenêtre de macOS, sont parties avec la bulle flottante le
+         04/12/2026.) */
       const neuve = async (url, init) => { const p = await (await browser.newContext({ viewport: { width: 1280, height: 800 } })).newPage(); p.on('pageerror', e => errs.push(String(e.message).slice(0, 200))); p.setDefaultTimeout(8000);
         await p.addInitScript(() => { try { sessionStorage.setItem('atelier.blue.coucou', '1'); } catch (e) { } });
         if (init) await init(p);
         await p.goto(BASE + url, { waitUntil: 'load' }); await p.waitForFunction(() => window.blue && document.getElementById('blueIle')); return p; };
-      /* Blue image par image (le centre de son dessin), pendant ms */
-      const suivre = (p, ms) => p.evaluate(ms => new Promise(ok => { const l = [], t0 = performance.now(), b = document.querySelector('canvas.blue-bot'); const f = () => { const r = b.getBoundingClientRect(); l.push([performance.now() - t0, r.left + r.width / 2, r.top + r.height / 2]); if (performance.now() - t0 < ms) requestAnimationFrame(f); else ok(l); }; f(); }), ms);
-      /* 1 : remis en haut, il part de là où il était et y vole (avant, il sautait d'un coup en haut) ; posé, il vole jusqu'à sa bulle */
-      const fl = await neuve('demo/?flottant');
-      await fl.evaluate(() => window.blue.flotter({ x: 900, y: 600 })); await fl.waitForTimeout(1200);
-      const avant = await fl.evaluate(() => { const r = document.querySelector('canvas.blue-bot').getBoundingClientRect(); return [r.left + r.width / 2, r.top + r.height / 2]; });
-      const sv = suivre(fl, 900); await fl.evaluate(() => window.blue.flotter(false)); const l1 = await sv;
-      const prem = l1.find(x => x[0] > 0) || l1[0], fin = l1[l1.length - 1];
-      const ecart0 = Math.hypot(prem[1] - avant[0], prem[2] - avant[1]), parcours = Math.hypot(fin[1] - avant[0], fin[2] - avant[1]);
-      const moitie = l1.find(x => x[0] > 150) || fin, enRoute = Math.hypot(moitie[1] - avant[0], moitie[2] - avant[1]);
-      chk(ecart0 < 80 && parcours > 400 && enRoute > 30 && enRoute < parcours - 30,
-        'remis en haut, Blue part de sa bulle et vole jusqu\'à sa place sur un ressort (avant, il sautait d\'un coup en haut) : à la première image il est encore près de la bulle, à 150 ms en chemin', { avant, prem, moitie, fin: fin.slice(0, 3), ecart0, parcours, enRoute });
-      /* 2 : le panneau s'ouvre comme une fenêtre de macOS : à sa taille d'un coup, il grandit de 92 à 100 % et apparaît (son
-         cadre), sans recalcul de mise en page à chaque image ; Blue et sa petite île ronde ne sont pas agrandis avec lui */
-      await fl.evaluate(() => window.blue.flotter({ x: 900, y: 600 })); await fl.waitForTimeout(1000);
-      const zoom = await fl.evaluate(() => new Promise(ok => { const l = [], c = document.querySelector('#blueIle .blue-clip'), i = document.getElementById('blueIle'), t0 = performance.now(); window.blue.ouvrir(); const f = () => { l.push([performance.now() - t0, c.style.transform || '', c.style.opacity || '', Math.round(i.getBoundingClientRect().width), document.querySelector('canvas.blue-bot').getBoundingClientRect().width]); if (performance.now() - t0 < 600) requestAnimationFrame(f); else ok(l); }; requestAnimationFrame(f); }));
-      const z1 = zoom.find(x => x[0] > 20 && x[0] < 140) || [], zf = zoom[zoom.length - 1];
-      chk(/scale\(0\.9/.test(z1[1] || '') && +z1[2] < .95 && z1[3] === 600 && zf[1] === '' && zf[2] === '' && zf[3] === 600 && Math.abs(z1[4] - zf[4]) < 2,
-        'posé, la discussion s\'ouvre comme une fenêtre de macOS : à sa taille d\'arrivée tout de suite, son cadre grandit de 92 à 100 % en apparaissant (un ressort), Blue gardant sa taille', { z1, zf });
-      await fl.evaluate(() => window.blue.fermer()); await fl.waitForTimeout(600);
-      /* 3 : porté, il penche et regarde où on l'emmène ; ni contour d'aimant, ni disque flou sous lui pendant ce temps ; lâché
-         près d'un bord, il y glisse */
-      const c0 = await fl.evaluate(() => window.blue.flottant());
-      await fl.mouse.move(c0.x, c0.y); await fl.mouse.down();
-      for (let i = 1; i <= 14; i++) { await fl.mouse.move(c0.x + i * 18, c0.y - i * 3); await fl.waitForTimeout(16); }
-      const porte = await fl.evaluate(() => { const e = window.blue.ile.engine, r = document.querySelector('#blueIle .blue-rond'); return { tilt: +(e.tiltG || 0).toFixed(3), regard: +e.lookX.toFixed(2), rond: r ? getComputedStyle(r).opacity : null, aimant: !!document.querySelector('.blue-aimant') }; });
-      await fl.mouse.move(1265, 400); await fl.waitForTimeout(16); await fl.mouse.up(); await fl.waitForTimeout(900);
-      const range = await fl.evaluate(() => window.blue.flottant());
-      chk(porte.tilt > .05 && porte.regard > .2 && porte.rond === '0' && !porte.aimant && range && range.x > 1200 && !range.glisse,
-        'porté, il penche du côté où on l\'emmène et le regarde ; plus de contour circulaire (l\'aimant) ni de disque flou sous lui ; lâché près d\'un bord, il y glisse sur un ressort', { porte, range });
-      await fl.close();
       /* 4 : l'accueil, comme celui de Mochi : plus de « Bonjour » en grand ; Blue à gauche du champ, sur une ligne ; « Demandez-moi
          ce que vous voulez… » */
       const ac = await neuve('demo/');
@@ -1539,26 +1447,32 @@ const chk = (c, lb, d) => { if (c) { ok++; console.log('  ✔ ' + lb); } else { 
       const ib1 = await ac.evaluate(() => { const x = document.querySelector('.blue-infobulle'), b = document.querySelector('#blueIle [data-r="discussions"]'); return x ? { o: getComputedStyle(x).opacity, t: x.textContent, title: b.getAttribute('title'), nom: b.getAttribute('aria-label'), sous: x.getBoundingClientRect().top >= b.getBoundingClientRect().bottom } : null; });
       await ac.hover('#blueIle [data-r="reglages"]'); await ac.waitForTimeout(60);
       const ib2 = await ac.evaluate(() => { const x = document.querySelector('.blue-infobulle'); return x ? [getComputedStyle(x).opacity, x.textContent] : null; });
-      chk(ib0 === '0' && ib1 && ib1.o === '1' && ib1.t === 'Discussions' && ib1.title === null && ib1.nom === 'Discussions' && ib1.sous && ib2 && ib2[0] === '1' && ib2[1] === 'Personnaliser Blue',
+      chk(ib0 === '0' && ib1 && ib1.o === '1' && ib1.t === 'Discussions' && ib1.title === null && ib1.nom === 'Discussions' && ib1.sous && ib2 && ib2[0] === '1' && ib2[1] === 'Réglages rapides',
         'les infobulles : une étiquette d\'encre sous le bouton, après 450 ms au survol, aussitôt d\'un bouton à l\'autre ; la bulle grise du système retirée, le nom accessible gardé', { ib0, ib1, ib2 });
       await ac.close();
-      /* 6 : le dépôt, comme chez Coucou : il suit le fichier le long de la carte (le texte s'efface sous lui) ; lâché, ni miettes ;
-         il roule, petit, sur la barre ; puis il regrandit sur « prêt » */
+      /* 6 : le dépôt sans repas (03/12/2026 ; le propriétaire : « retire l'animation où il mange », puis l'idée 9 des réglages) :
+         le fichier traîné, l'île s'ouvre en zone (une icône, « Déposez ici ») ; Blue le regarde seulement, sans le suivre ni
+         ouvrir la bouche ; lâché, ni page qui vole ni miettes : la pastille du fichier glisse dans la zone avec sa fine barre,
+         Blue à sa place et à sa taille ; puis « … est prêt. » à la même place, et un petit signe de tête. (Du 02 au
+         03/12/2026 : il suivait le fichier, l'aspirait, roulait en petite boule sur la barre et regrandissait sur « prêt ».) */
       const dp = await neuve('demo/');
       const dt = await dp.evaluateHandle(() => { const d = new DataTransfer(); d.items.add(new File(['a;b\n1;2'], 'ventes.csv', { type: 'text/csv' })); return d; });
       await dp.dispatchEvent('body', 'dragenter', { dataTransfer: dt, clientX: 640, clientY: 200 }); await dp.waitForTimeout(700);
       const I = await dp.evaluate(() => { const r = document.getElementById('blueIle').getBoundingClientRect(); return { x: r.left, y: r.top }; });
       const suit = [];
-      for (const x of [80, 200, 330]) { for (let k = 0; k < 6; k++) { await dp.dispatchEvent('#blueIle', 'dragover', { dataTransfer: dt, clientX: I.x + x, clientY: I.y + 110 }); await dp.waitForTimeout(40); } await dp.waitForTimeout(250); suit.push(await dp.evaluate(() => [Math.round(window.blue.ile.bx.value), document.getElementById('blueIle').classList.contains('blue-sous-lui')])); }
+      for (const x of [80, 200, 330]) { for (let k = 0; k < 6; k++) { await dp.dispatchEvent('#blueIle', 'dragover', { dataTransfer: dt, clientX: I.x + x, clientY: I.y + 110 }); await dp.waitForTimeout(40); } await dp.waitForTimeout(250); suit.push(await dp.evaluate(() => { const i = window.blue.ile, e = i.engine; return [Math.round(i.bx.value), document.getElementById('blueIle').classList.contains('blue-sous-lui'), +(e.morph || 0).toFixed(2), +(e.bouche.o || 0).toFixed(2)]; })); }
+      const zone = await dp.evaluate(() => { const d = document.querySelector('#blueIle [data-r="drop"]'); return { vue: window.blue.ile.view, titre: (d.querySelector('[data-r="dropT"]') || {}).textContent || '', icone: !!d.querySelector('.blue-drop-ic svg') }; });
       await dp.dispatchEvent('#blueIle', 'drop', { dataTransfer: dt, clientX: I.x + 330, clientY: I.y + 110 });
-      await dp.waitForTimeout(500);
-      const miettes = await dp.evaluate(() => (window.blue.ile.engine.particles || []).filter(x => x.k === 'miette').length);
-      await dp.waitForFunction(() => window.blue.ile.view === 'uploading' && window.blue.ile.progress > .3 && window.blue.ile.progress < .9, null, { polling: 30, timeout: 5000 }).catch(() => {});
-      const roule = await dp.evaluate(() => ({ vue: window.blue.ile.view, p: +window.blue.ile.progress.toFixed(2), bx: Math.round(window.blue.ile.bx.value), d: Math.round(window.blue.ile.bs.value * .6) }));
-      await dp.waitForFunction(() => window.blue.ile.view === 'choose', null, { polling: 50, timeout: 6000 }).catch(() => {}); await dp.waitForTimeout(900);
-      const pret = await dp.evaluate(() => ({ vue: window.blue.ile.view, d: Math.round(window.blue.ile.bs.value * .6), coche: /^✓/.test(document.querySelector('#blueIle [data-r="upName"]').textContent) }));
-      chk(suit[0][0] < suit[1][0] && suit[1][0] < suit[2][0] && suit[2][1] && miettes === 0 && roule.vue === 'uploading' && roule.d <= 20 && roule.bx > 160 && pret.vue === 'choose' && pret.d >= 45 && pret.coche,
-        'le dépôt, comme chez Coucou : Blue suit le fichier le long de la carte (le texte s\'efface sous lui) ; lâché, il l\'aspire, sans miettes ; petit, il roule sur la barre ; une coche, puis il regrandit sur « prêt »', { suit, miettes, roule, pret });
+      await dp.waitForTimeout(150);
+      const lache = await dp.evaluate(() => ({ pages: document.querySelectorAll('.blue-miette').length, miettes: (window.blue.ile.engine.particles || []).filter(x => x.k === 'miette').length, gobe: window.blue.ile.engine.gobeT != null }));
+      await dp.waitForFunction(() => window.blue.ile.view === 'uploading' && window.blue.ile.progress > .2 && window.blue.ile.progress < .9, null, { polling: 30, timeout: 5000 }).catch(() => {});
+      const garde = await dp.evaluate(() => { const i = window.blue.ile, p = document.querySelector('#blueIle [data-r="upPastille"] .blue-fichier'), b = p && p.querySelector('.blue-fichier-barre > i'); return { vue: i.view, nom: p ? p.dataset.nom : null, type: p ? p.dataset.type : null, detail: p ? (p.querySelector('small') || {}).textContent : null, barre: b ? parseFloat(b.style.width) : -1, bx: Math.round(i.bx.target), d: Math.round(i.bs.target * .6) }; });
+      await dp.waitForFunction(() => window.blue.ile.view === 'choose', null, { polling: 50, timeout: 6000 }).catch(() => {}); await dp.waitForTimeout(400);
+      const pret = await dp.evaluate(() => { const i = window.blue.ile; return { vue: i.view, nom: document.querySelector('#blueIle [data-r="chName"]').textContent, bx: Math.round(i.bx.target), d: Math.round(i.bs.target * .6), signe: i.engine.signeT != null }; });
+      chk(zone.vue === 'upload' && zone.titre === 'Déposez ici' && zone.icone && suit.every(s => Math.abs(s[0] - suit[0][0]) <= 2 && !s[1] && s[2] < .05 && s[3] < .2)
+        && !lache.pages && !lache.miettes && !lache.gobe && garde.vue === 'uploading' && garde.nom === 'ventes.csv' && garde.type === 'excel' && /^CSV · \d+ o$/.test(garde.detail || '') && garde.barre > 0 && garde.barre < 100 && garde.d >= 60 && Math.abs(garde.bx - suit[0][0]) <= 2
+        && pret.vue === 'choose' && pret.nom === 'ventes.csv' && pret.d === garde.d && pret.bx === garde.bx && pret.signe,
+        'le dépôt sans repas : le fichier traîné, une zone (une icône, « Déposez ici ») ; Blue le regarde sans le suivre, la bouche fermée ; lâché, ni page qui vole ni miettes : la pastille du fichier (son type, « CSV · 7 o ») glisse dans la zone avec sa fine barre, Blue à sa place ; puis « … est prêt. » à la même place, et un petit signe de tête', { zone, suit, lache, garde, pret });
       await dp.close();
     }
     console.log('═══ LE GÉNIE DE MACOS : IL SORT DE L\'ICÔNE CLIQUÉE COMME UN VOILE (02/12/2026)');
@@ -1573,27 +1487,36 @@ const chk = (c, lb, d) => { if (c) { ok++; console.log('  ✔ ' + lb); } else { 
       await gp.addInitScript(() => { try { sessionStorage.setItem('atelier.blue.coucou', '1'); } catch (e) { } });
       await gp.goto(BASE + 'demo/', { waitUntil: 'load' }); await gp.waitForFunction(() => window.blue && document.getElementById('blueIle'));
       await gp.evaluate(() => { window.blue.etats.pinned = false; window.blue.etats.forceHidden(); }); await gp.waitForTimeout(500);
+      /* (03/12/2026, le génie lisse) l'image de l'île vient de l'hôte (sur le bureau : la fenêtre de Blue) ; ici une image
+         d'essai dessinée à sa taille. La première ouverture n'a pas d'image : pas de génie ; le repli la prend, l'île encore
+         ouverte */
+      const capteurEssai = () => { window.__captures = 0; if (typeof window.blue.capteur === 'function') window.blue.capteur(r => { window.__captures++; const c = document.createElement('canvas'); c.width = r.largeur; c.height = r.hauteur; const x = c.getContext('2d'); x.fillStyle = '#262624'; x.fillRect(0, 0, c.width, c.height); x.fillStyle = '#faf9f5'; x.fillRect(16, 16, c.width - 32, 10); return c.toDataURL('image/png'); }); };
+      await gp.evaluate(capteurEssai);
+      await gp.evaluate(() => window.blue.ouvrir()); await gp.waitForTimeout(100);
+      const sansImage = await gp.evaluate(() => ({ genie: !!(window.blue.ile.genie && window.blue.ile.genie()), mode: window.blue.ile.mode }));
+      await gp.waitForTimeout(700);
+      await gp.evaluate(() => window.blue.ile.collapse()); await gp.waitForTimeout(1200);
+      const prise = await gp.evaluate(() => window.__captures);
+      await gp.evaluate(() => { window.blue.etats.forceHidden(); }); await gp.waitForTimeout(500);
       const lancerG = async p => { await gp.evaluate(p => window.blue.ouvrir({ depuis: p }), p); await gp.waitForFunction(() => { const g = window.blue.ile.genie && window.blue.ile.genie(); return !!(g && g.couche && g.pas); }, null, { polling: 10, timeout: 3000 }).catch(() => {}); };
-      /* les bandes visibles à l'instant t (0 à 1) : leur boîte d'ensemble, et la première et la dernière le long du chemin */
+      /* la forme dessinée à l'instant t (0 à 1) : la boîte des lignes, la première et la dernière le long du chemin (le génie
+         la calcule comme il la dessine, ligne par ligne) */
       const pose = async t => gp.evaluate(t => {
-        const i = window.blue.ile, g = i.genie && i.genie(); if (!g || !g.pas) return null;
-        g.arreter(); g.pas(g.t0 + t * g.duree); const g2 = i.genie(); if (g2) g2.arreter();
-        const bs = [...document.querySelectorAll('.blue-genie .blue-genie-b')].filter(b => getComputedStyle(b).visibility === 'visible').map(b => b.getBoundingClientRect());
-        if (!bs.length) return { vides: true };
-        const R = Math.round, haut = Math.min(...bs.map(b => b.top)), bas = Math.max(...bs.map(b => b.bottom)), gauche = Math.min(...bs.map(b => b.left)), droite = Math.max(...bs.map(b => b.right));
-        const pb = bs.reduce((a, b) => b.bottom > a.bottom ? b : a), ph = bs.reduce((a, b) => b.top < a.top ? b : a), pg = bs.reduce((a, b) => b.left < a.left ? b : a), pd = bs.reduce((a, b) => b.right > a.right ? b : a);
-        return { haut: R(haut), bas: R(bas), gauche: R(gauche), droite: R(droite), basL: R(pb.width), basX: R(pb.left + pb.width / 2), hautL: R(ph.width), gaucheH: R(pg.height), gaucheY: R(pg.top + pg.height / 2), droiteH: R(pd.height), n: bs.length };
+        const i = window.blue.ile, g = i.genie && i.genie(); if (!g || !g.forme) return null;
+        g.arreter(); const f = g.forme(t); if (!f || !f.n) return { vides: true };
+        const R = Math.round; return { haut: R(f.haut), bas: R(f.bas), gauche: R(f.gauche), droite: R(f.droite), basL: R(f.basL), basX: R(f.basX), hautL: R(f.hautL), gaucheH: R(f.gaucheH), gaucheY: R(f.gaucheY), droiteH: R(f.droiteH), n: f.n };
       }, t);
       const finir = async () => { await gp.evaluate(() => { const g = window.blue.ile.genie && window.blue.ile.genie(); if (g && g.pas) g.pas(g.t0 + g.duree + 10); }); await gp.waitForTimeout(200); };
       /* 1 : depuis une icône en bas à gauche (le raccourci du bureau, la barre des tâches) : l'entonnoir va vers le bas */
       const P = { x: 120, y: 700 };
       await lancerG(P);
-      const g0 = await gp.evaluate(() => { const c = document.querySelector('.blue-genie'), i = document.getElementById('blueIle'), g = window.blue.ile.genie && window.blue.ile.genie(); return c ? { bandes: c.querySelectorAll('.blue-genie-b').length, ids: c.querySelectorAll('[id]').length, cache: c.getAttribute('aria-hidden'), inerte: !!c.inert, ile: getComputedStyle(i).opacity, enGenie: i.classList.contains('en-genie'), uneIle: document.querySelectorAll('#blueIle').length, duree: g && g.duree, sens: g && g.sens, rect: (() => { const r = i.getBoundingClientRect(); return [Math.round(r.left), Math.round(r.top), Math.round(r.width), Math.round(r.height)]; })() } : null; });
+      const g0 = await gp.evaluate(() => { const c = document.querySelector('.blue-genie'), i = document.getElementById('blueIle'), g = window.blue.ile.genie && window.blue.ile.genie(); return c ? { toile: c.tagName === 'CANVAS', bandes: g && g.bandes, ids: c.querySelectorAll('[id]').length, cache: c.getAttribute('aria-hidden'), inerte: !!c.inert, ile: getComputedStyle(i).opacity, enGenie: i.classList.contains('en-genie'), uneIle: document.querySelectorAll('#blueIle').length, duree: g && g.duree, sens: g && g.sens, rect: (() => { const r = i.getBoundingClientRect(); return [Math.round(r.left), Math.round(r.top), Math.round(r.width), Math.round(r.height)]; })() } : null; });
       const tDebut = await pose(0), tGlisse = await pose(.3), tCourbes = await pose(.8), tFin = await pose(1 - 1e-6);
       await finir();
       const fin = await gp.evaluate(() => ({ couche: !!document.querySelector('.blue-genie'), enGenie: document.getElementById('blueIle').classList.contains('en-genie'), mode: window.blue.ile.mode, vue: window.blue.ile.view, focus: document.activeElement && document.activeElement.id, opacite: getComputedStyle(document.getElementById('blueIle')).opacity }));
       const Hi = g0 ? g0.rect[3] : 0, Wi = g0 ? g0.rect[2] : 0, D1 = g0 ? P.y - 24 - g0.rect[1] : 0;
-      chk(g0 && g0.bandes >= 14 && g0.ids === 0 && g0.cache === 'true' && g0.inerte && g0.ile === '0' && g0.enGenie && g0.uneIle === 1 && g0.duree === 700 && g0.sens === 'bas'
+      chk(!sansImage.genie && sansImage.mode === 'expanded' && prise >= 1
+        && g0 && g0.toile && g0.bandes >= 100 && g0.ids === 0 && g0.cache === 'true' && g0.inerte && g0.ile === '0' && g0.enGenie && g0.uneIle === 1 && g0.duree === 600 && g0.sens === 'bas'
         /* au départ : tassée dans l'icône (un carré de 48 px autour du point) */
         && tDebut && !tDebut.vides && tDebut.haut >= P.y - 30 && tDebut.bas <= P.y + 30 && tDebut.gauche >= P.x - 30 && tDebut.droite <= P.x + 30
         /* à 30 % (la réduction à 70 %) : l'entonnoir est formé, elle y glisse d'un bloc, à sa hauteur (elle ne s'étire pas), son bord du haut à mi-chemin */
@@ -1603,8 +1526,8 @@ const chk = (c, lb, d) => { if (c) { ok++; console.log('  ✔ ' + lb); } else { 
         /* à la fin : exactement à sa place */
         && tFin && Math.abs(tFin.haut - g0.rect[1]) < 4 && Math.abs(tFin.gauche - g0.rect[0]) < 3 && Math.abs(tFin.droite - (g0.rect[0] + Wi)) < 3 && Math.abs(tFin.basL - Wi) < 3
         && !fin.couche && !fin.enGenie && fin.mode === 'expanded' && fin.vue === 'prompt' && fin.focus === 'blueQ' && fin.opacite === '1',
-        'ouvert depuis une icône, il en sort comme une fenêtre de macOS revient du Dock (0,7 s) : l\'île posée invisible, sa copie en bandes (sans identifiants, cachée aux lecteurs d\'écran) d\'abord tassée dans l\'icône, puis glissant d\'un bloc dans l\'entonnoir, sans s\'étirer, puis l\'entonnoir se détend ; à la fin les bandes s\'en vont, l\'île se voit et le champ a le focus',
-        { g0, tDebut, tGlisse, tCourbes, tFin, fin });
+        'le génie lisse : sans image de l\'île (la première ouverture), pas de génie ; le repli prend l\'image ; ouvert depuis une icône, il en sort comme une fenêtre de macOS revient du Dock (0,6 s) : l\'île posée invisible, son image dessinée ligne par ligne sur une toile (plus de cent lignes, cachée aux lecteurs d\'écran), d\'abord tassée dans l\'icône, puis glissant d\'un bloc dans l\'entonnoir, sans s\'étirer, puis l\'entonnoir se détend ; à la fin la toile s\'en va, l\'île se voit et le champ a le focus',
+        { sansImage, prise, g0, tDebut, tGlisse, tCourbes, tFin, fin });
       /* 1 bis : une icône sur le côté, à la hauteur de l'île (le Dock de macOS à gauche) : l'entonnoir va vers la gauche, en colonnes */
       await gp.evaluate(() => { window.blue.etats.forceHidden(); }); await gp.waitForTimeout(500);
       const Pc = { x: 40, y: 60 };
@@ -1619,33 +1542,28 @@ const chk = (c, lb, d) => { if (c) { ok++; console.log('  ✔ ' + lb); } else { 
         && cFin && Math.abs(cFin.gauche - gc.rect[0]) < 3 && Math.abs(cFin.droite - (gc.rect[0] + gc.rect[2])) < 3 && Math.abs(cFin.droiteH - gc.rect[3]) < 6,
         'une icône sur le côté, à la hauteur de l\'île (comme un Dock à gauche) : l\'entonnoir va vers la gauche, en colonnes ; l\'île sort de l\'icône, glisse vers sa place, plus haute à mesure qu\'elle s\'en éloigne, et arrive exactement à sa place',
         { gc, cDebut, cGlisse, cFin });
-      /* 2 : posé en bulle, seul son panneau sort du point (Blue reste dans sa petite île ronde) ; déjà ouverte, sans point,
-         ou sous « réduire les animations », rien de tout cela */
+      /* 2 : déjà ouverte, sans point, ou sous « réduire les animations », rien de tout cela */
       await gp.evaluate(p => window.blue.ouvrir({ depuis: p }), { x: 1200, y: 6 }); await gp.waitForTimeout(100);
       const dejaOuverte = await gp.evaluate(() => !!document.querySelector('.blue-genie') || !!(window.blue.ile.genie && window.blue.ile.genie()));
       await gp.evaluate(() => { window.blue.etats.forceHidden(); }); await gp.waitForTimeout(500);
+      /* (03/12/2026, le propriétaire : « on avait convenu l'animation de fenêtre Apple macOS pour ouvrir le chat ») sans point,
+         en haut : la bande est l'icône d'un Dock posé en haut ; la discussion en descend, et y remonte en se repliant */
       await gp.evaluate(() => window.blue.ouvrir()); await gp.waitForTimeout(100);
-      const sansPoint = await gp.evaluate(() => !!document.querySelector('.blue-genie'));
+      const sansPoint = await gp.evaluate(() => { const g = window.blue.ile.genie && window.blue.ile.genie(); return { couche: !!document.querySelector('.blue-genie'), sens: g ? g.sens : '', film: g ? g.film : '' }; });
+      await gp.waitForTimeout(1100);
+      await gp.evaluate(() => window.blue.ile.collapse()); await gp.waitForTimeout(100);
+      const replieG = await gp.evaluate(() => { const g = window.blue.ile.genie && window.blue.ile.genie(); return { couche: !!document.querySelector('.blue-genie'), sens: g ? g.sens : '', film: g ? g.film : '', mode: window.blue.ile.mode }; });
+      await gp.waitForTimeout(1100);
       await gp.evaluate(() => { window.blue.etats.forceHidden(); }); await gp.waitForTimeout(500);
       await gp.emulateMedia({ reducedMotion: 'reduce' });
       await gp.evaluate(() => window.blue.ouvrir({ depuis: { x: 120, y: 700 } })); await gp.waitForTimeout(100);
       const calmeG = await gp.evaluate(() => ({ couche: !!document.querySelector('.blue-genie'), mode: window.blue.ile.mode }));
       await gp.emulateMedia({ reducedMotion: 'no-preference' });
       await gp.close();
-      const gb = await (await browser.newContext({ viewport: { width: 1280, height: 800 } })).newPage(); gb.on('pageerror', e => errs.push(String(e.message).slice(0, 200))); gb.setDefaultTimeout(8000);
-      await gb.addInitScript(() => { try { sessionStorage.setItem('atelier.blue.coucou', '1'); } catch (e) { } });
-      await gb.goto(BASE + 'demo/?flottant', { waitUntil: 'load' }); await gb.waitForFunction(() => window.blue && document.getElementById('blueIle'));
-      await gb.evaluate(() => window.blue.flotter({ x: 900, y: 560 })); await gb.waitForTimeout(1200);
-      await gb.evaluate(() => window.blue.ouvrir({ depuis: { x: 120, y: 760 } }));
-      await gb.waitForFunction(() => { const g = window.blue.ile.genie && window.blue.ile.genie(); return !!(g && g.couche && g.pas); }, null, { polling: 10, timeout: 3000 }).catch(() => {});
-      const bulle = await gb.evaluate(() => { const i = document.getElementById('blueIle'), g = window.blue.ile.genie && window.blue.ile.genie(); if (g) g.arreter(); return { couche: !!(g && g.couche), ile: getComputedStyle(i).opacity, panneau: getComputedStyle(i.querySelector('.blue-clip')).opacity, blue: getComputedStyle(i.querySelector('.blue-bot')).opacity, bot: !!(g && g.couche && g.couche.querySelector('.blue-bot')) }; });
-      await gb.evaluate(() => { const g = window.blue.ile.genie && window.blue.ile.genie(); if (g && g.pas) g.pas(g.t0 + g.duree + 10); }); await gb.waitForTimeout(200);
-      const bulleFin = await gb.evaluate(() => ({ couche: !!document.querySelector('.blue-genie'), mode: window.blue.ile.mode, panneau: getComputedStyle(document.querySelector('#blueIle .blue-clip')).opacity }));
-      chk(bulle.couche && bulle.ile === '1' && bulle.panneau === '0' && bulle.blue === '1' && !bulle.bot && !bulleFin.couche && bulleFin.mode === 'expanded' && bulleFin.panneau === '1'
-        && !dejaOuverte && !sansPoint && !calmeG.couche && calmeG.mode === 'expanded',
-        'posé en bulle, seul son panneau sort du point, Blue restant dans sa petite île ronde ; une île déjà ouverte ne rejoue rien, ouvrir sans point non plus (l\'icône près de l\'horloge, une notification, le raccourci clavier), et sous « réduire les animations » elle s\'ouvre simplement',
-        { bulle, bulleFin, dejaOuverte, sansPoint, calmeG });
-      await gb.close();
+      chk(!dejaOuverte && sansPoint.couche && sansPoint.sens === 'haut' && sansPoint.film === 'sortir' && replieG.couche && replieG.sens === 'haut' && replieG.film === 'reduire' && replieG.mode === 'compact'
+        && !calmeG.couche && calmeG.mode === 'expanded',
+        'une île déjà ouverte ne rejoue rien ; ouverte sans point en haut (l\'icône près de l\'horloge, une notification, le raccourci clavier), la discussion descend de la bande comme d\'un Dock posé en haut, et y remonte en se repliant ; sous « réduire les animations » elle s\'ouvre simplement',
+        { dejaOuverte, sansPoint, replieG, calmeG });
     }
     console.log('═══ LE CHAT ET LES DISCUSSIONS, LA SUITE (30/11/2026)');
     {
@@ -1726,7 +1644,7 @@ const chk = (c, lb, d) => { if (c) { ok++; console.log('  ✔ ' + lb); } else { 
         const ro = await su.evaluate(() => ({ vue: window.blue.ile.view, titre: document.querySelector('#blueIle [data-r="titreFilTxt"]').textContent }));
         await su.click('#blueIle [data-r="titreFil"]'); await su.waitForTimeout(250); await su.click('#blueIle [data-fil="toutes"]', { timeout: 2000 }).catch(() => su.keyboard.press('Escape')); await su.waitForTimeout(500);
         const to = await vueS(su);
-        chk(me && me.items[0] === 'Nouvelle discussion' && /^\*combien de matériels \?en cours$/.test(me.items[1] || '') && /^quelle heure est-il \?/.test(me.items[2] || '') && me.items[me.items.length - 1] === 'Toutes les discussions…' && me.focus === 'neuf'
+        chk(me && me.items[0] === 'Nouvelle discussion' && /^\*combien de matériels \?en cours$/.test(me.items[1] || '') && /^quelle heure est-il \?/.test(me.items[2] || '') && me.items[me.items.length - 1] === 'Tout voir…' && me.focus === 'neuf'
           && ro.vue === 'prompt' && ro.titre === 'quelle heure est-il ?' && to.vue === 'historique',
           'le menu du titre liste « Nouvelle discussion », les dernières discussions (celle en cours d\'abord) et « Toutes les discussions… » ; on en rouvre une sans quitter le fil', { me, ro, to });
         await su.evaluate(() => window.blue.ile.expand('prompt')); await su.waitForTimeout(300);
@@ -1767,24 +1685,25 @@ const chk = (c, lb, d) => { if (c) { ok++; console.log('  ✔ ' + lb); } else { 
         await su.fill('#blueQ', 'Déplace PC-02 vers la réserve'); await su.press('#blueQ', 'Enter');
         await su.waitForSelector('#blueIle .blue-carte [data-ok]:not(:disabled)').catch(() => {}); await su.waitForTimeout(300);
         await replierS(su); await su.waitForTimeout(600);
-        const ca = await su.evaluate(() => { const d = document.querySelector('#blueIle .blue-direct'), p = d && d.querySelector('.blue-direct-point'), r = p ? p.getBoundingClientRect() : null; return { mode: window.blue.ile.mode, texte: d && !d.hidden ? d.textContent : '', point: !!r && r.width >= 6 && r.height >= 6 }; });
+        /* (03/12/2026, « je déteste les points jaune vert ») une icône grise au trait, plus de point d'or */
+        const ca = await su.evaluate(() => { const d = document.querySelector('#blueIle .blue-direct'), ic = d && d.querySelector('.blue-direct-ic'), s = ic && ic.querySelector('svg'), r = s ? s.getBoundingClientRect() : null; return { mode: window.blue.ile.mode, texte: d && !d.hidden ? d.textContent : '', point: !!(d && d.querySelector('.blue-direct-point, .or')), icone: !!r && r.width >= 12, gris: ic ? getComputedStyle(ic).color : '' }; });
         await su.focus('#blueIle [data-r="compactO"]'); await su.keyboard.press('ArrowDown'); await su.waitForTimeout(400);
         const ca2 = await su.evaluate(() => ({ vue: window.blue.ile.view, t: document.querySelector('#blueIle [data-r="apT"]').textContent, d: document.querySelector('#blueIle [data-r="apD"]').textContent }));
         await su.click('#blueIle [data-r="apOuvrir"]', { timeout: 2000 }).catch(() => {}); await su.waitForTimeout(700);
         const ca3 = await su.evaluate(() => ({ vue: window.blue.ile.view, mode: window.blue.ile.mode, focus: !!document.activeElement && !!document.activeElement.dataset.ok }));
-        chk(ca.mode === 'compact' && ca.texte === 'À confirmer' && ca.point && ca2.vue === 'apercu' && ca2.t === 'À confirmer' && /PC-02|réserve/i.test(ca2.d) && ca3.mode === 'expanded' && ca3.vue === 'prompt' && ca3.focus,
-          'une carte qui attend « Confirmer » se lit dans la bande, l\'île repliée (« À confirmer », un point d\'or) ; l\'aperçu dit sa phrase ; « Ouvrir » rouvre la discussion sur elle, « Confirmer » au focus', { ca, ca2, ca3 });
+        chk(ca.mode === 'compact' && ca.texte === 'À confirmer' && !ca.point && ca.icone && ca.gris === 'rgb(166, 164, 156)' && ca2.vue === 'apercu' && ca2.t === 'À confirmer' && /PC-02|réserve/i.test(ca2.d) && ca3.mode === 'expanded' && ca3.vue === 'prompt' && ca3.focus,
+          'une carte qui attend « Confirmer » se lit dans la bande, l\'île repliée (« À confirmer », une icône grise au trait, plus le point d\'or du 30/11 au 03/12/2026) ; l\'aperçu dit sa phrase ; « Ouvrir » rouvre la discussion sur elle, « Confirmer » au focus', { ca, ca2, ca3 });
         /* 14 : ce qui peut encore s'annuler, dans la bande (« Annuler · N s », l'anneau d'or) ; l'aperçu offre « Annuler » */
         await su.keyboard.press('Enter'); await su.waitForSelector('#blueIle [data-annuler]', { timeout: 6000 }).catch(() => {}); await su.waitForTimeout(300);
         await replierS(su);
-        const an = await su.evaluate(() => { const d = document.querySelector('#blueIle .blue-direct'); return { mode: window.blue.ile.mode, texte: d && !d.hidden ? d.textContent : '', or: !!(d && d.querySelector('.blue-rond-d.or')) }; });
+        const an = await su.evaluate(() => { const d = document.querySelector('#blueIle .blue-direct'); return { mode: window.blue.ile.mode, texte: d && !d.hidden ? d.textContent : '', or: !!(d && d.querySelector('.or, .blue-direct-point')), icone: !!(d && d.querySelector('.blue-direct-ic svg')) }; });
         await su.focus('#blueIle [data-r="compactO"]'); await su.keyboard.press('ArrowDown'); await su.waitForTimeout(400);
         const an2 = await su.evaluate(() => { const b = document.querySelector('#blueIle [data-r="apArret"]'); return { vue: window.blue.ile.view, bouton: b && !b.hidden ? b.textContent : '' }; });
         if (an2.bouton) await su.click('#blueIle [data-r="apArret"]');
         await su.waitForFunction(() => window.__annule.length > 0, null, { polling: 100, timeout: 8000 }).catch(() => {});
         const an3 = await su.evaluate(() => window.__annule.slice(-1)[0] || null);
-        chk(an.mode === 'compact' && /^Annuler · \d+ s$/.test(an.texte) && an.or && an2.vue === 'apercu' && an2.bouton === 'Annuler' && an3 && an3.par === 'bouton' && an3.issue === 'reussi',
-          'ce qui peut encore s\'annuler se lit dans la bande (« Annuler · N s », l\'anneau d\'or qui se vide) ; l\'aperçu offre « Annuler », qui défait sans rouvrir la discussion', { an, an2, an3 });
+        chk(an.mode === 'compact' && /^Annuler · \d+ s$/.test(an.texte) && !an.or && an.icone && an2.vue === 'apercu' && an2.bouton === 'Annuler' && an3 && an3.par === 'bouton' && an3.issue === 'reussi',
+          'ce qui peut encore s\'annuler se lit dans la bande (« Annuler · N s », une flèche grise qui revient ; l\'anneau d\'or est parti le 03/12/2026) ; l\'aperçu offre « Annuler », qui défait sans rouvrir la discussion', { an, an2, an3 });
       } catch (e) { chk(false, 'la suite du chat : ' + String(e && e.message || e).slice(0, 300)); }
       /* 18 et 15 : gardées d'un jour à l'autre (demo/?garder), rangées par jour, avec leurs dates, et cherchées */
       try {
@@ -2139,11 +2058,11 @@ const chk = (c, lb, d) => { if (c) { ok++; console.log('  ✔ ' + lb); } else { 
     const depotD = await dr.evaluate(() => {
       const i = window.blue.ile, m = i.bouche(), dt = new DataTransfer(); dt.items.add(new File(['x'], 'fiche.txt'));
       i.fileDragEnter(); document.getElementById('blueIle').dispatchEvent(new DragEvent('drop', { dataTransfer: dt, clientX: m.x, clientY: m.y + 40, bubbles: true, cancelable: true }));
-      return { vue: i.view, note: (document.querySelector('#blueIle [data-r="noteTxt"]') || {}).textContent || '', garde: !!i.file };
+      return { vue: i.view, note: (document.querySelector('#blueIle [data-r="dropT"]') || {}).textContent || '', garde: !!i.file };
     }).catch(e => ({ erreur: String(e.message).slice(0, 160) }));
     await dr.waitForTimeout(1200);
     depotD.recus = await dr.evaluate(() => window.__deposes || []).catch(() => ['?']);
-    chk(depotD.vue === 'note' && depotD.note === 'Votre rôle ne permet pas de déposer une fiche.' && !depotD.garde && !depotD.recus.length, 'un dépôt que le rôle n\'a pas est refusé, avec le message de l\'hôte, et Blue ne garde rien', depotD);
+    chk(depotD.vue === 'upload' && depotD.note === 'Votre rôle ne permet pas de déposer une fiche.' && !depotD.garde && !depotD.recus.length, 'un dépôt que le rôle n\'a pas est refusé, avec le message de l\'hôte, dit par la zone du dépôt (03/12/2026), et Blue ne garde rien', depotD);
     /* une question posée par l'hôte (demander : l'île peut être repliée), sur un fil neuf ou à la suite ; la réponse sans
        ses gestes, les liens de tout le fil, et ce que les outils de la page ont noté */
     const RIEN_D = { texte: '', liens: [], essayes: [], executes: [], plan: false };
@@ -2695,9 +2614,9 @@ const chk = (c, lb, d) => { if (c) { ok++; console.log('  ✔ ' + lb); } else { 
     const clic = await vif.evaluate(async () => { const e = window.blue.ile.engine, i = window.blue.ile; let d = 0, t = 0; const b0 = i.bs.target; for (let n = 0; n < 4; n++) { i.slap(); for (let k = 0; k < 6; k++) { await new Promise(r => setTimeout(r, 40)); d = Math.max(d, Math.abs(e.sx - 1), Math.abs(e.sy - 1)); t = Math.max(t, Math.abs(i.bs.value - b0)); } } return { deforme: +d.toFixed(3), taille: +t.toFixed(2), sourit: e.grinUntil > e.now() }; });
     chk(clic.deforme < .02 && clic.taille < .5, 'une tape, puis quatre : il sourit, sans grandir ni se déformer', clic);
     await vif.waitForTimeout(3600);
-    /* un fichier déposé, comme chez Coucou (02/12/2026) : aspiré jusque dans sa bouche, qui claque ; une bouchée courte, sans
-       joues pleines ; puis il rapetisse en petite boule sur la barre (avant : il mâchait la bouche pleine, les joues gonflées,
-       à sa taille, tout le temps que le fichier se gardait) */
+    /* un fichier déposé, sans repas (03/12/2026) : rien ne vole jusqu'à sa bouche, il ne mâche pas, la bouche reste fermée,
+       ni joues pleines ; il reste à sa place et à sa taille pendant que la pastille du fichier se garde (du 02 au 03/12/2026,
+       comme chez Coucou : aspiré, une bouchée, puis une petite boule sur la barre ; avant, il mâchait la bouche pleine) */
     await vif.evaluate(() => window.blue.ile.swallow(new File(['a;b'], 'essai.csv'), 700, 500)); await vif.waitForTimeout(150);
     const miette = await vif.evaluate(() => document.querySelectorAll('.blue-miette').length);
     await vif.waitForTimeout(400);
@@ -2707,10 +2626,9 @@ const chk = (c, lb, d) => { if (c) { ok++; console.log('  ✔ ' + lb); } else { 
       e.t0 = t0;
       return { mache: mache, bouche: +o.toFixed(2), joues: +j.toFixed(2), long: !!e.mange };
     });
-    await vif.waitForFunction(() => window.blue.ile.view === 'uploading', null, { polling: 50, timeout: 4000 }).catch(() => {}); await vif.waitForTimeout(450);
-    const boule = await vif.evaluate(() => ({ vue: window.blue.ile.view, d: Math.round(window.blue.ile.bs.value * .6) }));
-    chk(miette === 1 && mange.mache && mange.bouche < .2 && mange.joues < .15 && !mange.long && boule.vue === 'uploading' && boule.d <= 22,
-      'un fichier déposé est aspiré jusque dans sa bouche, qui claque ; une bouchée courte, sans joues pleines (comme chez Coucou, depuis le 02/12/2026) ; puis, petite boule, il roule sur la barre', { miette, mange, boule });
+    const sansBoule = await vif.evaluate(() => ({ vue: window.blue.ile.view, d: Math.round(window.blue.ile.bs.target * .6), pastille: !!document.querySelector('#blueIle [data-r="upPastille"] .blue-fichier[data-nom="essai.csv"]') }));
+    chk(miette === 0 && !mange.mache && mange.bouche < .2 && mange.joues < .15 && !mange.long && sansBoule.vue === 'uploading' && sansBoule.d >= 60 && sansBoule.pastille,
+      'un fichier déposé ne va pas dans sa bouche (03/12/2026, sans repas) : rien ne vole, il ne mâche pas, la bouche fermée ; il reste à sa taille pendant que la pastille du fichier se garde', { miette, mange, sansBoule });
     /* écarté pendant qu'il le garde encore, le fichier ne revient pas : la fin du traitement ne ramène pas « choisir » */
     await vif.evaluate(() => { window.blue.ile.discardDrop(); window.blue.ouvrir(); }); await vif.waitForTimeout(2500);
     const ecarte = await vif.evaluate(() => ({ vue: window.blue.ile.view, fichier: !!window.blue.ile.file }));
@@ -2726,26 +2644,27 @@ const chk = (c, lb, d) => { if (c) { ok++; console.log('  ✔ ' + lb); } else { 
     chk(Math.abs(dehors.yaw) < .3 && Math.abs(dehors.pitch) < .3, 'le curseur sorti de la fenêtre, il regarde devant lui au lieu de fixer un coin', dehors);
     await vif.context().close();
 
-    console.log('═══ LE REPAS (D1)');
+    console.log('═══ LE DÉPÔT SANS REPAS (03/12/2026 ; LE REPAS, D1, AVANT)');
     const repas = await (await browser.newContext({ viewport: { width: 1440, height: 900 } })).newPage(); repas.setDefaultTimeout(8000);
     repas.on('pageerror', e => errs.push(String(e.message).slice(0, 200)));
     await repas.addInitScript(() => sessionStorage.setItem('atelier.blue.coucou', '1'));
     await repas.goto(BASE + 'demo/', { waitUntil: 'load' }); await repas.evaluate(() => { window.blue.etats.pinned = true; window.blue.ouvrir(); }); await repas.waitForTimeout(800);
-    /* l'anticipation : la bouche s'ouvre plus grand quand le fichier traîné approche, et la langue bouge */
-    /* le moteur avance image par image sur une horloge simulée : sur un navigateur lent (WebKit en CI), 0,9 s
-       d'horloge murale ne laissait passer que quelques images, et la bouche n'avait pas fini de s'ouvrir */
+    /* (03/12/2026, sans repas) un fichier traîné : il le regarde seulement, la bouche fermée ; ni la bouche qui s'ouvre à
+       mesure qu'il approche, ni la langue, ni Blue qui se penche vers lui (du 18/10 au 03/12/2026 : l'anticipation du repas).
+       Le moteur avance image par image sur une horloge simulée (WebKit en CI) */
     const faim = await repas.evaluate(() => {
       const i = window.blue.ile, e = i.engine, vrai = performance.now; let h = vrai.call(performance); performance.now = () => h;
-      const pas = n => { for (let k = 0; k < n; k++) { h += 1000 / 60; if (i.affame) i.affame(); e.update(1 / 60); } };
+      /* chaque image : son regard (ce que fait la boucle de l'île), puis le moteur */
+      const pas = n => { for (let k = 0; k < n; k++) { h += 1000 / 60; if (i.regarder) i.regarder(); e.update(1 / 60); } };
       try {
         const m = i.bouche();
-        i.fileDragEnter(); i.onCursor(m.x + 700, m.y + 600); pas(54); const loin = e.bouche.o, lLoin = e.bouche.l;
-        i.onCursor(m.x + 40, m.y + 30); pas(54); const pres = e.bouche.o, dents = e.bouche.d, lPres = e.bouche.l, langue = e.bouche.lg;
-        i.onCursor(m.x - 300, m.y + 60); pas(42); const penche = e.penche ? e.penche.x : 0;
-        i.fileDragLeave(); return { loin: +loin.toFixed(2), pres: +pres.toFixed(2), dents: +(dents || 0).toFixed(2), penche: +penche.toFixed(2), lLoin: +lLoin.toFixed(2), lPres: +lPres.toFixed(2), langue: +(langue || 0).toFixed(2) };
+        i.fileDragEnter(); i.onCursor(m.x + 700, m.y + 600); pas(54); const loin = e.bouche.o;
+        i.onCursor(m.x + 40, m.y + 30); pas(54); const pres = e.bouche.o, morph = e.morph || 0;
+        i.onCursor(m.x - 300, m.y + 60); pas(42); const penche = e.penche ? e.penche.x : 0, regard = e.lookX;
+        i.fileDragLeave(); return { loin: +loin.toFixed(2), pres: +pres.toFixed(2), morph: +morph.toFixed(2), penche: +penche.toFixed(2), regard: +regard.toFixed(2) };
       } finally { performance.now = vrai; }
     });
-    chk(faim.pres > faim.loin + .25 && faim.pres > .9 && faim.dents > .5 && faim.penche < -.2 && faim.lPres > faim.lLoin + .05 && faim.langue > .5, 'quand on traîne un fichier, sa bouche s\'ouvre plus grand et plus large à mesure qu\'il approche, la bande des dents du haut paraît, la langue reste, et il se penche vers lui', faim);
+    chk(faim.pres < .2 && faim.loin < .2 && faim.morph < .05 && Math.abs(faim.penche) < .05 && faim.regard < -.1, 'quand on traîne un fichier, il le regarde seulement, la bouche fermée : elle ne s\'ouvre plus à mesure qu\'il approche, et il ne se penche pas vers lui (03/12/2026)', faim);
     /* les dents, d'après les émojis (le propriétaire, 12 et 13/11/2026) : une seule bande blanche en haut de la bouche ouverte,
        d'un seul tenant, jamais des dents séparées (une rangée « faisait dentier », deux dents de devant « on dirait un
        lapin ») ; tout près d'un fichier, au grand sourire, à la joie et au rire ; fâché, rien de blanc dans la bouche.
@@ -2779,9 +2698,9 @@ const chk = (c, lb, d) => { if (c) { ok++; console.log('  ✔ ' + lb); } else { 
       const sous = taches.filter(a => !yeux.includes(a) && a.cy > basYeux), bande = sous.filter(a => a.w > 3 * a.h && a.w > W * .08), dents = sous.filter(a => !bande.includes(a) && a.h > 6);
       return { bandes: bande.length, dents: dents.length, centre: bande.length ? +Math.abs(bande[0].cx - milieu).toFixed(1) : null, W };
     }, pose);
-    const avecBande = { faim: await dentsDe('faim'), sourire: await dentsDe('sourire'), joie: await dentsDe('joie'), rire: await dentsDe('rire') }, fache = await dentsDe('fache');
+    const avecBande = { sourire: await dentsDe('sourire'), joie: await dentsDe('joie'), rire: await dentsDe('rire') }, fache = await dentsDe('fache');
     chk(Object.values(avecBande).every(x => x.bandes === 1 && x.dents === 0 && x.centre < x.W * .05) && fache.dents === 0,
-      'les dents comme sur les émojis : une seule bande blanche au milieu, en haut de la bouche ouverte, quand il va croquer, au grand sourire, à la joie et au rire ; jamais de dents séparées, même fâché', { avecBande, fache });
+      'les dents comme sur les émojis : une seule bande blanche au milieu, en haut de la bouche ouverte, au grand sourire, à la joie et au rire ; jamais de dents séparées, même fâché', { avecBande, fache });
     /* les yeux, d'après les émojis (le propriétaire, 13/11/2026) : au rire, plissés en chevrons (😆) ; joyeux, fermés en arcs
        (😄) ; au grand sourire, ouverts (😃) ; surpris, un « O » à la place du sourire (😲) */
     const yeuxRire = await repas.evaluate(() => {
@@ -2814,48 +2733,46 @@ const chk = (c, lb, d) => { if (c) { ok++; console.log('  ✔ ' + lb); } else { 
     { const h = humeursEmoji;
       chk(h.fache.o < .1 && h.fache.c < -1.5 && h.curieux.c < -.6 && h.curieux.a > 25 && h.pensif.pt > .8 && h.pensif.a < -18 && h.endormi.r > .25 && h.endormi.yeux === 'closed' && h.baille.o > 1.4 && h.baille.yeux === 'rit' && h.etourdi.ond > .8 && h.etourdi.yeux === 'spiral' && h.fier.yeux === 'closed' && h.savoure.yeux === 'rit' && h.babines.lt > .5 && h.babines.yeux === 'rit',
         'ses humeurs d\'après les émojis : fâché la bouche fermée qui tombe (😠), curieux un sourcil très haut et un trait plat (🤨), il réfléchit le sourcil gauche levé et un trait de travers (🤔), endormi un petit « o » (😴), il bâille grand ouvert les yeux en arcs (🥱), étourdi un trait ondulé (😵‍💫), fier les yeux fermés (😌), il savoure les yeux en arcs et sort la langue au coin (😋)', h); }
-    /* (02/12/2026, comme chez Coucou) la bouche claque sur le fichier aspiré : ni miettes, ni gorgée, et un gros fichier est la
-       même bouchée courte ; puis il rapetisse au début de la barre, et ne se lèche plus les babines */
+    /* (03/12/2026, sans repas) déposé, petit ou gros, aucune bouchée : ni « gobe », ni miettes, ni gorgée */
     const bouchee = await repas.evaluate(async () => {
-      const i = window.blue.ile, e = i.engine, pause = ms => new Promise(r => setTimeout(r, ms)); i.garder = () => {};
+      const i = window.blue.ile, e = i.engine, pause = ms => new Promise(r => setTimeout(r, ms)); const garder = i.garder; i.garder = () => {};
       let miettes = 0, gorgee = false, gobe = false; const em = e.emote;
-      e.emote = function (k) { const r = em.apply(this, arguments); if (k === 'gobe' || k === 'croc') { gobe = true; miettes = Math.max(miettes, (this.particles || []).filter(p => p.k === 'miette').length); } if (k === 'gulp') gorgee = true; return r; };
+      e.emote = function (k) { const r = em.apply(this, arguments); if (k === 'gobe' || k === 'croc') gobe = true; if (k === 'gulp') gorgee = true; return r; };
       try {
-        i.fileDragEnter(); i.swallow(new File(['a;b'], 'petit.csv'), 700, 500); const petite = e.bouchee;
-        const t0 = performance.now(); while (performance.now() - t0 < 1500 && i.view !== 'uploading') await pause(30);
-        i.discardDrop(); if (e.particles) e.particles.length = 0; i.swallow(new File([new Uint8Array(600000)], 'gros.csv'), 700, 500); const grosse = e.bouchee; i.discardDrop();
-        return { gobe, miettes, gorgee, petite: +(petite || 0).toFixed(2), grosse: +(grosse || 0).toFixed(2) };
-      } finally { delete e.emote; }
+        i.fileDragEnter(); i.swallow(new File(['a;b'], 'petit.csv'), 700, 500); await pause(600); miettes = Math.max(miettes, (e.particles || []).filter(p => p.k === 'miette').length);
+        i.discardDrop(); i.swallow(new File([new Uint8Array(600000)], 'gros.csv'), 700, 500); await pause(600); miettes = Math.max(miettes, (e.particles || []).filter(p => p.k === 'miette').length);
+        const detail = (document.querySelector('#blueIle [data-r="upPastille"] small') || {}).textContent || ''; i.discardDrop();
+        return { gobe, miettes, gorgee, detail };
+      } finally { delete e.emote; i.garder = garder; }
     });
-    chk(bouchee.gobe && bouchee.miettes === 0 && !bouchee.gorgee && bouchee.grosse === bouchee.petite, 'la bouche claque sur le fichier aspiré, sans miettes ni gorgée, et un gros fichier est la même bouchée courte (comme chez Coucou)', bouchee);
+    chk(!bouchee.gobe && bouchee.miettes === 0 && !bouchee.gorgee && bouchee.detail === 'CSV · 586 Ko', 'déposé, petit ou gros, il n\'y a plus de bouchée : ni « gobe », ni miettes, ni gorgée ; la pastille dit la taille (« CSV · 586 Ko »)', bouchee);
     const repasVu = await repas.evaluate(() => {
       const i = window.blue.ile, place = {}, v0 = i.view;
       const vue = (v, p) => { i.view = v; i.progress = p || 0; i.updateTargets(); place[v + (p ? p : '')] = [i.bx.target, i.by.target, i.bs.target * .6].map(Math.round); };
-      i.expand('upload'); vue('upload'); vue('uploading'); vue('uploading', .5); i.view = v0; i.updateTargets(); i.render();
+      i.expand('upload'); vue('upload'); vue('uploading'); vue('uploading', .5); vue('choose'); i.view = v0; i.updateTargets(); i.render();
       return place;
     });
-    chk(repasVu.upload[2] >= 60 && repasVu.uploading[2] <= 20 && repasVu.uploading[0] > repasVu.upload[0] + 40 && repasVu['uploading0.5'][0] > repasVu.uploading[0] + 60 && Math.abs(repasVu['uploading0.5'][1] - repasVu.uploading[1]) <= 1,
-      'pendant que le fichier se garde, il est une petite boule au début de la barre, et roule dessus avec elle (à mi-chemin, plus loin, à la même hauteur)', repasVu);
-    const babines = await repas.evaluate(() => {
-      const e = window.blue.ile.engine, vrai = performance.now; let h = vrai.call(performance); performance.now = () => h;
-      e.lecheT0 = null; e.mangeait = false; e.mange = false; e.machait = false; e.chewUntil = 0;
-      let rit = false; try { e.emote('gobe'); for (let n = 0; n < 90; n++) { h += 1000 / 60; e.update(1 / 60); rit = rit || e.eyesKind(e.now()) === 'rit'; } } finally { performance.now = vrai; }
-      return { leche: e.lecheT0 != null, rit: rit };
-    });
-    chk(!babines.leche && babines.rit, 'la bouchée finie, il ne se lèche plus les babines ; ses yeux se plissent de contentement (^^), comme Mochi', babines);
-    /* un fichier refusé rebondit sur sa bouche fermée, et il secoue la tête */
-    /* le dépôt se traite d'un coup ; puis le moteur avance de 0,5 s sur une horloge simulée (WebKit en CI mettait
-       plus de 1,6 s à rendre la main après une attente de 120 ms, et le refus était déjà passé) */
+    const memePlace = (a, b) => !!a && !!b && a.join() === b.join();
+    chk(repasVu.upload[2] >= 60 && memePlace(repasVu.uploading, repasVu.upload) && memePlace(repasVu['uploading0.5'], repasVu.upload) && memePlace(repasVu.choose, repasVu.upload),
+      'pendant que le fichier se garde, puis sur « prêt », Blue reste à sa place et à sa taille dans la zone (03/12/2026 ; avant, une petite boule roulait sur la barre)', repasVu);
+    /* un fichier refusé (03/12/2026) : la zone le dit en une phrase, en rouge doux, et tremble une fois ; ni page qui rebondit
+       sur sa bouche, ni tête qui se secoue ; 3,2 s plus tard, l'île redevient ce qu'elle était */
+    /* le dépôt se traite d'un coup ; puis le moteur avance de 0,5 s sur une horloge simulée */
     const refuse = await repas.evaluate(() => {
       const i = window.blue.ile, e = i.engine, m = i.bouche(), dt = new DataTransfer(); dt.items.add(new File(['x'], 'note.txt'));
       const vrai = performance.now; let h = vrai.call(performance); performance.now = () => h;
       try {
         i.fileDragEnter(); document.getElementById('blueIle').dispatchEvent(new DragEvent('drop', { dataTransfer: dt, clientX: m.x + 20, clientY: m.y + 60, bubbles: true, cancelable: true }));
         let secoue = 0; for (let n = 0; n < 30; n++) { h += 1000 / 60; e.update(1 / 60); secoue = Math.max(secoue, Math.abs(e.ox || 0)); }
-        return { rebond: document.querySelectorAll('.blue-miette.recrache').length, refus: (e.refusUntil || 0) > e.now(), bouche: +(e.bouche.o || 0).toFixed(2), secoue: +secoue.toFixed(3) };
+        const d = document.querySelector('#blueIle [data-r="drop"]'), t = d.querySelector('[data-r="dropT"]');
+        return { vue: i.view, rebond: document.querySelectorAll('.blue-miette').length, zone: d.classList.contains('refus'), texte: t.textContent, rouge: getComputedStyle(t).color, tremble: getComputedStyle(d).animationName, bouche: +(e.bouche.o || 0).toFixed(2), secoue: +secoue.toFixed(3) };
       } finally { performance.now = vrai; }
     });
-    chk(refuse.rebond === 1 && refuse.refus && refuse.bouche < .15 && refuse.secoue > .03, 'un fichier refusé rebondit sur sa bouche fermée, et il secoue la tête', refuse);
+    await repas.waitForFunction(() => !document.querySelector('#blueIle [data-r="drop"]').classList.contains('refus') && window.blue.ile.view !== 'upload', null, { polling: 100, timeout: 6000 }).catch(() => {});
+    refuse.apres = await repas.evaluate(() => ({ vue: window.blue.ile.view, titre: document.querySelector('#blueIle [data-r="dropT"]').textContent }));
+    chk(refuse.vue === 'upload' && refuse.rebond === 0 && refuse.zone && refuse.texte === 'Seul un fichier .csv ou .xlsx se dépose ici.' && /248,\s*155,\s*149|179,\s*56,\s*46/.test(refuse.rouge) && refuse.tremble === 'blueTremble' && refuse.bouche < .15 && refuse.secoue < .01
+      && refuse.apres.vue !== 'upload' && refuse.apres.titre === 'Déposez ici',
+      'un fichier refusé : la zone le dit en une phrase, en rouge doux, et tremble une fois ; ni page qui rebondit sur sa bouche, ni tête qui se secoue ; puis l\'île redevient ce qu\'elle était (03/12/2026)', refuse);
     await repas.context().close();
 
     console.log('═══ PLUS VIVANT (D2)');
@@ -3190,8 +3107,8 @@ const chk = (c, lb, d) => { if (c) { ok++; console.log('  ✔ ' + lb); } else { 
       tailles.discussions = await taille('expanded', 'historique');
       await pr.evaluate(() => { window.blue.etats.pinned = false; window.blue.ile.view = 'prompt'; window.blue.fermer(); });
       tailles.entrouverte = await taille('compact');
-      chk(tailles.fermee === '176×0' && tailles.entrouverte === '240×32' && /^600×1[23]\d$/.test(tailles.discussion) && tailles.reglages === '420×300' && tailles.accueil === '420×172' && tailles.note === '420×160' && tailles.discussions === '420×176',
-        'l\'île : fermée, elle n\'a plus de hauteur (une lèvre de 176 × 26 jusqu\'au 01/12/2026) ; entrouverte, 240 × 32 (328 × 46 avant) ; ouverte, les proportions de Valkyie, 600 de large pour parler, à la hauteur de son contenu jusqu\'à 300 comme Mochi (340 le 01/12/2026 ; vide, son salut et son champ : 164 px depuis le 01/12/2026, le propriétaire trouvant le chat trop long ; jusqu\'à 390 avant, 640 × 480 jusqu\'au 18/11/2026) ; ses autres vues font 420 de large, à la hauteur de leur contenu (Personnaliser 420 × 300 depuis le 02/12/2026 (340 le 01/12), comme la discussion ; 420 × 390 avant, l\'accueil 420 × 172 (sans les pastilles de raccourcis depuis le 27/11/2026, 420 × 210 avec), une note 420 × 160, les discussions)', tailles);
+      chk(tailles.fermee === '176×0' && tailles.entrouverte === '240×32' && /^600×1[23]\d$/.test(tailles.discussion) && tailles.reglages === '420×196' && tailles.accueil === '420×172' && tailles.note === '420×160' && tailles.discussions === '420×176',
+        'l\'île : fermée, elle n\'a plus de hauteur (une lèvre de 176 × 26 jusqu\'au 01/12/2026) ; entrouverte, 240 × 32 (328 × 46 avant) ; ouverte, les proportions de Valkyie, 600 de large pour parler, à la hauteur de son contenu jusqu\'à 300 comme Mochi (340 le 01/12/2026 ; vide, son salut et son champ : 164 px depuis le 01/12/2026, le propriétaire trouvant le chat trop long ; jusqu\'à 390 avant, 640 × 480 jusqu\'au 18/11/2026) ; ses autres vues font 420 de large, à la hauteur de leur contenu (les réglages rapides 420 × 196 depuis le 03/12/2026, Personnaliser étant parti dans le panneau des réglages ; il était à 420 × 300 depuis le 02/12/2026 (340 le 01/12), comme la discussion ; 420 × 390 avant, l\'accueil 420 × 172 (sans les pastilles de raccourcis depuis le 27/11/2026, 420 × 210 avec), une note 420 × 160, les discussions)', tailles);
       await pr.close();
     }
 
@@ -3231,8 +3148,8 @@ const chk = (c, lb, d) => { if (c) { ok++; console.log('  ✔ ' + lb); } else { 
         await hi.waitForFunction(() => { const b = document.querySelector('#blueIle [data-r="discussions"]'); return b && getComputedStyle(b).backgroundColor === 'rgb(42, 57, 88)'; }, null, { polling: 50, timeout: 2000 }).catch(() => {});
         const forme = await hi.evaluate(() => { const q = s => document.querySelector('#blueIle ' + s), g = (s, k) => q(s) ? getComputedStyle(q(s))[k] : ''; return { titre: q('.blue-head b').textContent, coins: window.blue.ile.r.target, neuf: g('[data-r="histNeuf"]', 'fontWeight'), courante: g('.blue-hist-item[aria-current="true"] strong', 'fontWeight'), bouton: g('[data-r="discussions"]', 'backgroundColor') }; }).catch(() => ({}));
         chk(bouton && enVue && filVide === 0 && liste1.length === 2 && liste1[0][0] === 'Où est la page des lieux ?' && /^\d\d:\d\d$/.test(liste1[0][1]) && liste1[0][2] === 'true' && liste1[1][0] === 'Combien de matériels sont en panne ?' && /^\d\d:\d\d$/.test(liste1[1][1]) && liste1[1][2] === 'false' && /^420×/.test(taille1)
-          && forme.titre === 'Discussions' && forme.coins === 14 && forme.neuf === '400' && forme.courante === '400' && forme.bouton === 'rgb(42, 57, 88)',
-          'l\'historique, dans la forme sobre de Valkyie : « Nouvelle discussion » range la discussion au lieu de l\'effacer ; le bouton de l\'en-tête (rempli de bleu) ouvre « Discussions », son titre dans l\'en-tête, 420 de large, des coins fins ; celle en cours d\'abord, puis l\'autre, titrée de sa première question, chacune avec son heure, en texte fin', { bouton, enVue, filVide, liste1, taille1, forme, r1 });
+          && forme.titre === 'Discussions' && forme.coins === 14 && forme.neuf === '400' && forme.courante === '400' && forme.bouton === 'rgb(58, 58, 55)',
+          'l\'historique, dans la forme sobre de Valkyie : « Nouvelle discussion » range la discussion au lieu de l\'effacer ; le bouton de l\'en-tête (pressé, gris : rempli de bleu jusqu\'au 03/12/2026) ouvre « Discussions », son titre dans l\'en-tête, 420 de large, des coins fins ; celle en cours d\'abord, puis l\'autre, titrée de sa première question, chacune avec son heure, en texte fin', { bouton, enVue, filVide, liste1, taille1, forme, r1 });
         /* la rouvrir : elle revient telle qu'elle était, et la suite de la discussion part avec ses échanges, sauf ce qui était privé */
         await hi.evaluate(() => { const b = document.querySelectorAll('#blueIle [data-hist] .blue-hist-item')[1]; if (b) b.click(); }).catch(() => {}); await vue('prompt'); await hi.waitForTimeout(300);
         const rouverte = await hi.evaluate(() => [...document.querySelectorAll('#blueIle .blue-log .blue-bulle')].map(b => b.textContent)).catch(() => []);
@@ -3294,7 +3211,7 @@ const chk = (c, lb, d) => { if (c) { ok++; console.log('  ✔ ' + lb); } else { 
         await mf.reload({ waitUntil: 'load' }); await mf.waitForTimeout(400);
         const relue = await formeMF();
         chk(ecrite.texte === 'Pour la semaine, trois étapes.\n\n1. Lundi : faites l\'inventaire.\n2. Mercredi : rangez la réserve.\n\nPensez aussi au journal.'
-          && (ecrite.lignes || []).join() === 'l,li+,li,l+' && (ecrite.puces || []).join('|') === '1. |2. ' && (ecrite.gras || []).join() === 'Lundi,Mercredi' && ecrite.couleur === 'rgb(236, 234, 226)'
+          && (ecrite.lignes || []).join() === 'l,li+,li,l+' && (ecrite.puces || []).join('|') === '1. |2. ' && (ecrite.gras || []).join() === 'Lundi,Mercredi' && ecrite.couleur === 'rgb(250, 249, 245)'
           && JSON.stringify(relue) === JSON.stringify(ecrite),
           'une réponse de l\'IA garde sa forme : ses paragraphes, sa liste numérotée (des puces qui s\'alignent), son gras, sans astérisques ; la ligne qui porte un montant s\'efface seule ; le fil relu la remet en forme ; un texte plus clair', { ecrite, relue });
         /* des listes sur lesquelles on agit (le propriétaire, 14/11/2026) : un geste dont le dixième élément est le rang
@@ -3386,16 +3303,16 @@ const chk = (c, lb, d) => { if (c) { ok++; console.log('  ✔ ' + lb); } else { 
           ligne: (() => { const f = document.querySelector('#blueIle .blue-bar').getBoundingClientRect(), q = document.getElementById('blueQ').getBoundingClientRect(), e = document.querySelector('#blueIle .blue-send').getBoundingClientRect(); return { h: Math.round(f.height), meme: Math.abs((q.top + q.height / 2) - (e.top + e.height / 2)) <= 6 && e.left > q.right - 2 }; })(), barre: [...document.querySelector('#blueIle .blue-bar-o').children].filter(e => !e.hidden).map(e => e.dataset.r || e.tagName),
           bas: document.querySelector('#blueIle .blue-clip').getBoundingClientRect().bottom - document.querySelector('#blueIle .blue-bar').getBoundingClientRect().bottom, defile: document.querySelector('#blueIle .blue-clip').scrollTop }));
         chk(champ2.tag === 'TEXTAREA' && champ2.v === 'Combien de matériels\nà l\'atelier ?' && champ2.h > h0 && envoye.bulle === 'Combien de matériels\nà l\'atelier ?' && envoye.champ === '' && envoye.h === h0 && partisRf.length === 0
-          && envoye.invite === 'Répondre à Blue…' && envoye.envoi[1] === 'rgba(0, 0, 0, 0)' && envoye.ligne.h <= 46 && envoye.ligne.meme && envoye.barre.join() === 'model,send' && envoye.bas < 24 && envoye.defile === 0,
+          && envoye.invite === 'Répondre à Blue…' && envoye.envoi[1] === 'rgb(58, 58, 55)' && envoye.ligne.h <= 46 && envoye.ligne.meme && envoye.barre.join() === 'model,send' && envoye.bas < 24 && envoye.defile === 0,
           'le champ : Maj+Entrée va à la ligne et il grandit ; Entrée envoie la question entière, puis il redevient d\'une ligne ; comme dans Claude Desktop, il descend au bas de l\'île (qui ne défile jamais : une deuxième ligne tapée sur l\'accueil court la décalait, 01/12/2026), invite à répondre à Blue ; sur une seule ligne, le service et l\'envoi à droite du texte, l\'envoi sans fond, comme chez Claude (le 02/12/2026 : « mets la zone de saisie à une ligne et remplace le bouton par un bouton plus sobre, sans conteneur ») ; plus de « + » pour joindre un fichier (retiré le 02/12/2026 : un fichier se dépose sur lui)', { h0, champ2, envoye });
         await rf.evaluate(() => { window.blue.nouvelle(); window.blue.ile.expand('prompt'); }); await rf.waitForTimeout(400);
         await direRf('Que me conseillez-vous pour écrire à paul@exemple.fr cette semaine ?');
         const enTete = await rf.evaluate(() => window.blue.ile.bx.target);
         chk(enTete < 50, 'au premier message, Blue quitte l\'accueil et monte dans l\'en-tête', enTete);
         const ia = await derniere();
-        chk(ia.k === 'ia' && ia.l === 'Avec l\'IA · 1 élément masqué' && partisRf.length === 1 && !/paul@exemple/.test(partisRf.join('')) && /tôt dans la semaine/.test(ia.t) && !/Avec l'IA/.test(ia.t)
-          && /^1 étape, avec l'IA \(1 élément masqué\) \/ fait:Demandé à l'IA1 élément masqué\d+,\d sParti : votre demande, avec la liste des écrans et mes consignes \([\d\s\u202f\u00a0]+ caractères en tout\)\.Parti sous étiquette : COURRIEL_1\.Resté sur cet ordinateur : paul@exemple\.fr\.$/.test(ia.groupe) && ia.titre === 'Pour Paul' && ia.code === 'Inventaire' && !/[#`]/.test(ia.t),
-          'une réponse de l\'IA : ses étapes au-dessus d\'elle (l\'appel au modèle, combien de valeurs sont parties masquées, sa durée ; et, depuis le 01/12/2026, ce qui est parti, sous quelle étiquette, et ce qui est resté sur l\'ordinateur), repliées « avec l\'IA » ; sa forme gardée, un titre court et un nom d\'écran en code, sans # ni accents graves', { ia, partis: partisRf.length });
+        chk(ia.k === 'ia' && ia.l === '1 élément masqué' && partisRf.length === 1 && !/paul@exemple/.test(partisRf.join('')) && /tôt dans la semaine/.test(ia.t) && !/Avec l'IA/i.test(ia.t + ia.l + ia.groupe)
+          && /^1 étape · 1 élément masqué \/ fait:Demandé à l'IA1 élément masqué\d+,\d sParti : votre demande, avec la liste des écrans et mes consignes \([\d\s\u202f\u00a0]+ caractères en tout\)\.Parti sous étiquette : COURRIEL_1\.Resté sur cet ordinateur : paul@exemple\.fr\.$/.test(ia.groupe) && ia.titre === 'Pour Paul' && ia.code === 'Inventaire' && !/[#`]/.test(ia.t),
+          'une réponse de l\'IA : ses étapes au-dessus d\'elle (l\'appel au modèle, combien de valeurs sont parties masquées, sa durée ; et, depuis le 01/12/2026, ce qui est parti, sous quelle étiquette, et ce qui est resté sur l\'ordinateur), repliées en « 1 étape · 1 élément masqué », sans « Avec l\'IA » ni bouclier sous la réponse (03/12/2026), qui dit seulement « 1 élément masqué » ; sa forme gardée, un titre court et un nom d\'écran en code, sans # ni accents graves', { ia, partis: partisRf.length });
         /* une réponse en Markdown, lue comme dans Claude Code : trois niveaux de titres, l'italique et le barré, une liste
            imbriquée et des cases, la citation, le séparateur, un bloc de code (son langage, « Copier » qui copie son code),
            un tableau ; le texte d'un lien sans lien ; une phrase ou une ligne de code à 3 chiffres ou plus reste écartée */
@@ -3421,13 +3338,13 @@ const chk = (c, lb, d) => { if (c) { ok++; console.log('  ✔ ' + lb); } else { 
         await rf.fill('#blueQ', 'Que me conseillez-vous pour ranger la réserve ?'); await rf.press('#blueQ', 'Enter');
         await rf.waitForFunction(() => { const e = document.querySelector('#blueIle .blue-encours'); return e && /Demande à l'IA/.test(e.textContent); }, null, { polling: 100, timeout: 4000 }).catch(() => {});
         await rf.waitForTimeout(1300);
-        const enCours = await rf.evaluate(() => { const e = document.querySelector('#blueIle .blue-encours'); return e ? { t: e.children[0].textContent, n: e.children.length, texte: e.textContent, etincelle: getComputedStyle(e, '::before').animationName, dernier: e === document.querySelector('#blueIle .blue-log').lastElementChild, pas: [...document.querySelectorAll('#blueIle .blue-act')].pop().querySelector('.blue-pas:last-child').dataset.etat, entete: document.querySelector('#blueIle .blue-etat-l').offsetParent === null, etat: document.querySelector('#blueIle [data-r="etat"]').textContent } : null; });
+        const enCours = await rf.evaluate(() => { const e = document.querySelector('#blueIle .blue-encours'); return e ? { t: e.children[0].textContent, n: e.children.length, texte: e.textContent, etincelle: getComputedStyle(e, '::before').animationName, masque: getComputedStyle(e, '::before').maskImage || getComputedStyle(e, '::before').webkitMaskImage || 'none', dernier: e === document.querySelector('#blueIle .blue-log').lastElementChild, pas: [...document.querySelectorAll('#blueIle .blue-act')].pop().querySelector('.blue-pas:last-child').dataset.etat, entete: document.querySelector('#blueIle .blue-etat-l').offsetParent === null, etat: document.querySelector('#blueIle [data-r="etat"]').textContent } : null; });
         await rf.keyboard.press('Escape'); await rf.waitForTimeout(500);
         const arrete = await rf.evaluate(() => ({ mode: window.blue.ile.mode, encours: !!document.querySelector('#blueIle .blue-encours'), fin: ([...document.querySelectorAll('#blueIle .blue-rep')].pop() || {}).textContent || '', pas: [...document.querySelectorAll('#blueIle .blue-act')].pop().querySelector('.blue-pas:last-child').dataset.etat }));
         retardRf = 0;
-        chk(enCours && /^Demande à l'IA/.test(enCours.t) && enCours.n === 1 && !/\d+ s|Échap/.test(enCours.texte) && enCours.etincelle === 'blueEtincelle' && enCours.dernier && enCours.pas === 'cours' && enCours.entete && /demande à l'IA/.test(enCours.etat)
+        chk(enCours && /^Demande à l'IA/.test(enCours.t) && enCours.n === 1 && !/\d+ s|Échap/.test(enCours.texte) && enCours.etincelle === 'blueTourne' && enCours.masque === 'none' && enCours.dernier && enCours.pas === 'cours' && enCours.entete && /demande à l'IA/.test(enCours.etat)
           && arrete.mode === 'expanded' && !arrete.encours && /j'arrête/.test(arrete.fin) && arrete.pas === 'rate',
-          'pendant qu\'il travaille, la ligne « en cours » dit ce qu\'il fait, avec son étincelle, sans secondes ni touche dessinée, et l\'en-tête ne garde que son nom ; Échap l\'arrête sans replier l\'île, et l\'étape en cours se marque arrêtée', { enCours, arrete });
+          'pendant qu\'il travaille, la ligne « en cours » dit ce qu\'il fait, avec une petite roue grise (plus d\'étincelle pour l\'IA, 03/12/2026), sans secondes ni touche dessinée, et l\'en-tête ne garde que son nom ; Échap l\'arrête sans replier l\'île, et l\'étape en cours se marque arrêtée', { enCours, arrete });
         await direRf('Déplace PC-02 vers la réserve');
         await rf.waitForSelector('#blueIle .blue-log > div:last-child .blue-carte [data-ok]');
         await rf.focus('#blueIle .blue-log > div:last-child .blue-carte input'); await rf.keyboard.press('Escape'); await rf.waitForTimeout(300);
@@ -3660,91 +3577,83 @@ const chk = (c, lb, d) => { if (c) { ok++; console.log('  ✔ ' + lb); } else { 
        les sons sont une icône de l'en-tête. Le menu est à la manière de l'éditeur de Bitmoji (le propriétaire, 12/11/2026 : « on
        devait s'inspirer du style de bouton de Snapchat pour éditer Blue ») : un onglet à icône par choix, une grille de vignettes
        où Blue se voit dans chaque couleur, la choisie cerclée, Blue en grand sur un fond de studio */
+    /* (03/12/2026, « Les réglages de Blue » ; le propriétaire : « je préfère une expérience user plus proche de Snapchat pour
+       éditer Blue dans le paramètre. remplace par des boutons : Compagnons, Couleur, Sur sa tête, Effet, Saisons, Voix, Thème »)
+       l'orbite est partie : le bouton des réglages de l'île ouvre les réglages rapides, et « Personnaliser » l'éditeur de Blue,
+       dans le panneau des réglages : Blue en grand au milieu de sa scène, sept boutons en pilule, les choix en vignettes */
     const menu = await perso.evaluate(async () => {
       const b = document.querySelector('#blueIle [data-r="reglages"]'); if (!b) return { bouton: false };
       b.click(); const i = window.blue.ile, ile = document.getElementById('blueIle');
-      /* le panneau se mesure à la taille de l'île posée, ses ressorts sur leur cible comme à l'arrivée sur un écran : sous WebKit,
-         en CI, les images sont rares et chacune n'avance les ressorts que de 50 ms ; l'île n'avait pas fini de s'ouvrir */
       [i.w, i.h, i.r, i.bx, i.by, i.bs].forEach(s => s.set(s.target));
-      for (const t0 = performance.now(); performance.now() - t0 < 8000 && (parseFloat(ile.style.width) !== i.w.target || parseFloat(ile.style.height) !== i.h.target);) await new Promise(r => setTimeout(r, 30));
+      const lien = document.querySelector('#blueIle .blue-rr-lien[data-rr="tous"]'); if (lien) lien.click(); const ap = document.querySelector('.blue-pn-sec[data-section="apparence"]'); if (ap) ap.click();
+      await new Promise(r => setTimeout(r, 300));
       /* les vignettes se dessinent une à une, par minuterie (jamais image par image) */
-      const toiles = () => [...document.querySelectorAll('#blueIle .blue-tuile canvas')];
+      const toiles = () => [...document.querySelectorAll('.blue-panneau .blue-tuile canvas')];
       for (const t0 = performance.now(); performance.now() - t0 < 8000 && (!toiles().length || toiles().some(c => !c.dataset.cle));) await new Promise(r => setTimeout(r, 50));
       const peint = c => { try { const d = c.getContext('2d').getImageData(0, 0, c.width, c.height).data; let n = 0; for (let k = 3; k < d.length; k += 4) if (d[k] > 200) n++; return n; } catch (e) { return -1; } };
-      /* l'onglet « Voix » dépend des voix du poste (vérifié plus bas, D8) */
-      const onglets = [...document.querySelectorAll('#blueIle .blue-regl [role="tab"]')].filter(o => o.dataset.onglet !== 'voix');
-      const choisie = document.querySelector('#blueIle .blue-tuile[data-compagnon][aria-pressed="true"]'), autre = document.querySelector('#blueIle .blue-tuile[data-compagnon][aria-pressed="false"]');
-      const histo = [...document.querySelectorAll('#blueIle .blue-histo button')];
-      return { bouton: true, vue: i.view, onglets: onglets.map(o => o.dataset.onglet), icones: onglets.length > 0 && onglets.every(o => o.querySelector('svg') && o.getAttribute('aria-label')), choisi: onglets.filter(o => o.getAttribute('aria-selected') === 'true').map(o => o.dataset.onglet).join(),
-        planches: [...document.querySelectorAll('#blueIle .blue-planche')].filter(p => getComputedStyle(p).display !== 'none').map(p => p.dataset.planche).join(),
-        presses: [...document.querySelectorAll('#blueIle [data-regle]:not([data-regle="voix"])[aria-pressed="true"]')].map(x => x.dataset.val), retires: ['taille', 'forme', 'yeux', 'adresse', 'langue', 'sons'].filter(k => document.querySelector('#blueIle .blue-regl [data-regle="' + k + '"]')),
-        /* quatre couleurs, dans le même ordre sur les deux planches, et le noir pour les pétales (le propriétaire, 31/10/2026) */
-        tons: ['couleur', 'petales'].map(k => [...document.querySelectorAll('#blueIle .blue-tuile[data-regle="' + k + '"]')].map(x => x.dataset.val).join()).join('|'),
-        compagnons: [...document.querySelectorAll('#blueIle [data-compagnon]')].map(x => x.dataset.compagnon).join() + '|' + [...document.querySelectorAll('#blueIle [data-compagnon][aria-pressed="true"]')].map(x => x.dataset.compagnon).join(),
-        vignettes: toiles().map(peint), bord: choisie && autre ? { choisie: getComputedStyle(choisie).borderTopColor, autre: getComputedStyle(autre).borderTopColor } : null,
-        /* l'orbite (14/11/2026) : Blue au milieu ; le choisi devant lui, en bas, le plus grand, centré sous lui ; les autres plus
-           petits, de part et d'autre, sur l'anneau ; son nom dessous */
-        orbite: (() => {
-          const I = ile.getBoundingClientRect(), bot = document.querySelector('#blueIle .blue-bot'), an = document.querySelector('#blueIle .blue-anneau'), nom = document.querySelector('#blueIle .blue-orbite-nom');
-          const p = document.querySelector('#blueIle .blue-planche:not([hidden])'); if (!bot || !an || !p) return null;
-          const B = bot.getBoundingClientRect(), t = [...p.querySelectorAll('.blue-tuile')].map(b => ({ b, r: b.getBoundingClientRect() })), d = t.find(x => x.b.getAttribute('aria-pressed') === 'true');
-          if (!d) return { devant: false };
-          const cx = r => r.left + r.width / 2;
-          return { blueAuMilieu: Math.abs(cx(B) - cx(I)) < 6, devantCentre: Math.abs(cx(d.r) - cx(B)) < 6, devantSous: d.r.top > B.top + B.height / 2,
-            plusGrand: t.every(x => x === d || x.r.width < d.r.width), plusBas: t.every(x => x === d || x.r.top + x.r.height / 2 < d.r.top + d.r.height / 2),
-            deuxCotes: t.some(x => cx(x.r) < cx(B) - 40) && t.some(x => cx(x.r) > cx(B) + 40), nom: nom && nom.textContent, attendu: d.b.getAttribute('aria-label'), anneau: an.getBoundingClientRect().width > 200 };
+      const onglets = [...document.querySelectorAll('.blue-panneau .blue-regl [role="tab"]')];
+      const choisie = document.querySelector('.blue-panneau .blue-tuile[data-compagnon][aria-pressed="true"]'), autre = document.querySelector('.blue-panneau .blue-tuile[data-compagnon][aria-pressed="false"]');
+      const histo = [...document.querySelectorAll('.blue-panneau .blue-histo button')];
+      const R = el => el ? el.getBoundingClientRect() : null, cx = r => r.left + r.width / 2;
+      return { bouton: true, vue: i.view, lien: !!lien, section: (document.querySelector('.blue-pn-sec[aria-selected="true"]') || { dataset: {} }).dataset.section, onglets: onglets.map(o => o.dataset.onglet), icones: onglets.length > 0 && onglets.every(o => o.querySelector('svg') && o.textContent.trim()), choisi: onglets.filter(o => o.getAttribute('aria-selected') === 'true').map(o => o.dataset.onglet).join(),
+        planches: [...document.querySelectorAll('.blue-panneau .blue-planche')].filter(p => getComputedStyle(p).display !== 'none').map(p => p.dataset.planche).join(),
+        presses: [...document.querySelectorAll('.blue-panneau [data-regle]:not([data-regle="voix"])[aria-pressed="true"]')].map(x => x.dataset.val), retires: ['taille', 'forme', 'yeux', 'adresse', 'langue', 'sons'].filter(k => document.querySelector('.blue-panneau .blue-regl [data-regle="' + k + '"]')),
+        /* quatre couleurs, dans le même ordre sur les deux grilles, et le noir pour les pétales (le propriétaire, 31/10/2026) */
+        tons: ['couleur', 'petales'].map(k => [...document.querySelectorAll('.blue-panneau .blue-tuile[data-regle="' + k + '"]')].map(x => x.dataset.val).join()).join('|'),
+        compagnons: [...document.querySelectorAll('.blue-panneau [data-compagnon]')].map(x => x.dataset.compagnon).join() + '|' + [...document.querySelectorAll('.blue-panneau [data-compagnon][aria-pressed="true"]')].map(x => x.dataset.compagnon).join(),
+        vignettes: toiles().map(peint), bord: choisie && autre ? { choisie: getComputedStyle(choisie).backgroundColor, autre: getComputedStyle(autre).backgroundColor, cadre: getComputedStyle(choisie).borderTopWidth } : null,
+        /* la scène : Blue en grand (150 px et plus) au milieu, le nom de ce qu'il porte sous lui ; le choisi sous la scène */
+        scene: (() => {
+          const S = R(document.querySelector('.blue-ed-scene')), T = R(document.querySelector('.blue-ed-toile')), nom = document.querySelector('.blue-ed-nom'), D = R(choisie);
+          if (!S || !T || !D) return null;
+          return { blueAuMilieu: Math.abs(cx(T) - cx(S)) < 6, grand: T.width >= 150, choisiSous: D.top >= S.bottom, nom: nom && nom.textContent, attendu: choisie.getAttribute('aria-label') };
         })(),
         histo: histo.map(x => x.disabled).join(),
-        /* « Par défaut » en bas du panneau, sous les choix (le propriétaire, 31/10/2026 : « le bouton par défaut en bas ») */
-        /* « Par défaut » en haut à droite, « revenir » et « refaire » en haut à gauche, les onglets en bas, au milieu */
-        coins: (() => { const I = ile.getBoundingClientRect(), n = document.querySelector('#blueIle [data-act="parDefaut"]'), h = document.querySelector('#blueIle .blue-histo'), o = document.querySelector('#blueIle .blue-onglets'); if (!n || !h || !o) return null; const N = n.getBoundingClientRect(), H = h.getBoundingClientRect(), O = o.getBoundingClientRect();
-          /* à 390 de haut (23/11/2026), rien ne se chevauche : le choisi au-dessus de son nom, le nom au-dessus des onglets, tout dans l'île */
-          const nom = document.querySelector('#blueIle .blue-orbite-nom'), p = document.querySelector('#blueIle .blue-planche:not([hidden])'), d = p && p.querySelector('.blue-tuile[aria-pressed="true"]');
-          const M = nom ? nom.getBoundingClientRect() : null, D = d ? d.getBoundingClientRect() : null;
-          return { defautHautDroite: I.right - N.right < 24 && N.top - I.top < 90, histoHautGauche: H.left - I.left < 24 && H.top - I.top < 90, ongletsBas: I.bottom - O.bottom < 30 && Math.abs(O.left + O.width / 2 - (I.left + I.width / 2)) < 4,
-            sansChevauchement: !!(M && D) && D.bottom <= M.top + 1 && M.bottom <= O.top && O.bottom <= I.bottom }; })() };
+        /* « Par défaut » en haut à droite de la scène, « revenir » et « refaire » en haut à gauche, les boutons sous la scène */
+        coins: (() => { const S = R(document.querySelector('.blue-ed-scene')), N = R(document.querySelector('.blue-panneau [data-act="parDefaut"]')), H = R(document.querySelector('.blue-panneau .blue-histo')), O = R(document.querySelector('.blue-panneau .blue-onglets')), L = R(document.querySelector('.blue-panneau .blue-planches')), P = R(document.querySelector('.blue-panneau'));
+          if (!S || !N || !H || !O || !L) return null;
+          return { defautHautDroite: S.right - N.right < 24 && N.top - S.top < 40, histoHautGauche: H.left - S.left < 24 && H.top - S.top < 40, ongletsSous: O.top >= S.bottom, sansChevauchement: O.bottom <= L.top + 1 && L.bottom <= P.bottom + 1 }; })() };
     });
-    chk(menu.bouton && menu.vue === 'reglages' && menu.onglets.join() === 'compagnon,couleur,tete,petales,effet,annonce,repos,bande,bandeDit,theme' && menu.icones && menu.choisi === 'compagnon' && menu.planches === 'compagnon' && menu.presses.join() === 'bleu,petales,jaune,aucun,carillon,rien,collee,nom,sombre' && menu.compagnons === 'aqua,nova,flora,sol,frost,shadow,bloom,pixel|aqua' && menu.tons === 'bleu,jaune,rouge,vert,orange,violet,rose,glace,nuit|bleu,jaune,rouge,vert,rose,violet,ciel,noir' && !menu.retires.length
-      && menu.vignettes.length === 37 && menu.vignettes.every(n => n > 400) && menu.bord && menu.bord.choisie !== menu.bord.autre && menu.histo === 'true,true'
-      && menu.orbite && menu.orbite.blueAuMilieu && menu.orbite.devantCentre && menu.orbite.devantSous && menu.orbite.plusGrand && menu.orbite.plusBas && menu.orbite.deuxCotes && menu.orbite.anneau && menu.orbite.nom === 'Aqua' && menu.orbite.attendu === 'Aqua'
-      && menu.coins && menu.coins.defautHautDroite && menu.coins.histoHautGauche && menu.coins.ongletsBas && menu.coins.sansChevauchement,
-      'le bouton « Personnaliser » ouvre « l\'orbite » : un onglet à icône par choix, en bas (ses huit compagnons d\'abord, puis sa couleur, ce qui pousse sur sa tête et sa couleur, ce qui scintille sur sa peau, l\'annonce, ce qui reste au repos, sa bande, ce qu\'elle dit et le thème ; ni taille, ni yeux, ni vous ou tu, ni langue) ; Blue au milieu, ses choix autour de lui sur un anneau, où il se voit dans chacun ; le choisi devant lui, le plus grand, cerclé, son nom dessous ; « revenir » et « refaire » en haut à gauche, « Par défaut » en haut à droite', menu);
+    chk(menu.bouton && menu.vue === 'reglages' && menu.lien && menu.section === 'apparence' && menu.onglets.join() === 'compagnon,couleur,tete,effet,saisons,voix,theme' && menu.icones && menu.choisi === 'compagnon' && menu.planches === 'compagnon' && menu.presses.join() === 'bleu,petales,jaune,aucun,carillon,sombre,collee,nom,rien' && menu.compagnons === 'aqua,nova,flora,sol,frost,shadow,bloom,pixel|aqua' && menu.tons === 'bleu,jaune,rouge,vert,orange,violet,rose,glace,nuit|bleu,jaune,rouge,vert,rose,violet,ciel,noir' && !menu.retires.length
+      && menu.vignettes.length === 37 && menu.vignettes.every(n => n > 400) && menu.bord && menu.bord.choisie !== menu.bord.autre && menu.bord.cadre === '0px' && menu.histo === 'true,true'
+      && menu.scene && menu.scene.blueAuMilieu && menu.scene.grand && menu.scene.choisiSous && menu.scene.nom === 'Aqua' && menu.scene.attendu === 'Aqua'
+      && menu.coins && menu.coins.defautHautDroite && menu.coins.histoHautGauche && menu.coins.ongletsSous && menu.coins.sansChevauchement,
+      '« Réglages » (les réglages rapides de l\'île) ouvre le panneau, Apparence l\'éditeur de Blue : sept boutons en pilule, une icône et un libellé (ses huit compagnons d\'abord, puis sa couleur, ce qui pousse sur sa tête et sa couleur, l\'effet, la saison, sa voix et son annonce, le thème avec sa bande et ce qui reste au repos ; ni taille, ni yeux, ni vous ou tu, ni langue) ; Blue en grand au milieu de sa scène, où il se voit dans chaque vignette ; le choisi se voit à son fond (sans cadre), son nom sous Blue ; « revenir » et « refaire » en haut à gauche, « Par défaut » en haut à droite', menu);
     /* (02/12/2026, le propriétaire : « la page de personnalisation fait chevaucher l'aperçu et les boutons des options ») : sur
        chaque onglet, rien ne se chevauche : Blue tel qu'il est dessiné (la boîte de ses pixels), sous l'en-tête, à l'écart de
        « revenir », « refaire » et « Par défaut » ; chaque lune à l'écart de lui, de ses voisines et de ces boutons */
     const chevauche = await perso.evaluate(async () => {
-      const q = s => document.querySelector('#blueIle ' + s), out = [];
+      const q = s => document.querySelector('.blue-panneau ' + s), out = [];
       const boite = el => { const r = el.getBoundingClientRect(); return { l: r.left, t: r.top, r: r.right, b: r.bottom }; };
       const inter = (a, b, m) => a.l < b.r - m && b.l < a.r - m && a.t < b.b - m && b.t < a.b - m;
-      const dessin = () => { const c = q('.blue-bot'), r = c.getBoundingClientRect(), k = c.width / r.width, d = c.getContext('2d').getImageData(0, 0, c.width, c.height).data; let x0 = 1e9, y0 = 1e9, x1 = -1, y1 = -1;
+      /* Blue tel qu'il est dessiné dans l'éditeur : la boîte de ses pixels */
+      const dessin = () => { const c = q('.blue-ed-toile'), r = c.getBoundingClientRect(), k = c.width / r.width, d = c.getContext('2d').getImageData(0, 0, c.width, c.height).data; let x0 = 1e9, y0 = 1e9, x1 = -1, y1 = -1;
         for (let y = 0; y < c.height; y++) for (let x = 0; x < c.width; x++) if (d[(y * c.width + x) * 4 + 3] > 60) { if (x < x0) x0 = x; if (x > x1) x1 = x; if (y < y0) y0 = y; if (y > y1) y1 = y; }
         return x1 < 0 ? null : { l: r.left + x0 / k, t: r.top + y0 / k, r: r.left + (x1 + 1) / k, b: r.top + (y1 + 1) / k }; };
-      const pres = (u, x) => { const px = Math.max(x.l, Math.min(u.x, x.r)), py = Math.max(x.t, Math.min(u.y, x.b)); return Math.hypot(u.x - px, u.y - py) < u.R - 1; };
       for (const o of ['compagnon', 'couleur', 'tete', 'effet']) {
-        const t = q('[data-onglet="' + o + '"]'); if (!t) { out.push(o + ' : pas d\'onglet'); continue; } t.click();
+        const t = q('[data-onglet="' + o + '"]'); if (!t) { out.push(o + ' : pas de bouton'); continue; } t.click();
         await new Promise(r => setTimeout(r, 700));
-        const B = dessin(), H = boite(q('.blue-head')), boutons = [q('.blue-histo'), q('.blue-regl-p')].map(boite);
-        const lunes = [...document.querySelectorAll('#blueIle .blue-planche:not([hidden]) .blue-tuile')].filter(b => getComputedStyle(b).visibility !== 'hidden' && +getComputedStyle(b).opacity > 0).map(b => { const r = b.getBoundingClientRect(); return { x: r.left + r.width / 2, y: r.top + r.height / 2, R: r.width / 2, nom: b.getAttribute('aria-label') }; });
+        const B = dessin(), S = boite(q('.blue-ed-scene')), boutons = [q('.blue-histo'), q('[data-act="parDefaut"]'), q('.blue-ed-pied-d')].map(boite);
+        const tuiles = [...document.querySelectorAll('.blue-panneau .blue-planche:not([hidden]) .blue-tuile')].map(b => Object.assign(boite(b), { nom: b.getAttribute('aria-label') })).filter(u => u.r > u.l);
         if (!B) { out.push(o + ' : Blue non dessiné'); continue; }
-        if (B.t < H.b - 1) out.push(o + ' : Blue monte de ' + Math.round(H.b - B.t) + ' px dans l\'en-tête');
-        boutons.forEach((x, i) => { if (inter(B, x, 1)) out.push(o + ' : Blue sur ' + (i ? '« Par défaut »' : '« revenir »')); });
-        lunes.forEach((u, i) => {
-          if (pres(u, B)) out.push(o + ' : ' + u.nom + ' sur Blue');
-          lunes.slice(i + 1).forEach(v => { if (Math.hypot(u.x - v.x, u.y - v.y) < u.R + v.R - 1) out.push(o + ' : ' + u.nom + ' sur ' + v.nom); });
-          boutons.forEach(x => { if (pres(u, x)) out.push(o + ' : ' + u.nom + ' sur un bouton du haut'); });
+        if (B.t < S.t - 2) out.push(o + ' : Blue coupé de ' + Math.round(S.t - B.t) + ' px en haut de sa scène');
+        boutons.forEach((x, i) => { if (inter(B, x, 1)) out.push(o + ' : Blue sur ' + ['« revenir »', '« Par défaut »', '« Annuler, Garder »'][i]); });
+        tuiles.forEach((u, i) => {
+          if (inter(u, S, 1)) out.push(o + ' : ' + u.nom + ' sur la scène');
+          tuiles.slice(i + 1).forEach(v => { if (inter(u, v, 1)) out.push(o + ' : ' + u.nom + ' sur ' + v.nom); });
         });
       }
       q('[data-onglet="compagnon"]').click();
       return out;
     }).catch(e => ['erreur : ' + String(e && e.message).slice(0, 160)]);
     chk(Array.isArray(chevauche) && !chevauche.length,
-      'Personnaliser, sur chaque onglet (huit compagnons, neuf couleurs, neuf choses sur sa tête, trois effets) : rien ne se chevauche ; Blue sous l\'en-tête et à l\'écart des boutons du haut, ses choix en U sous lui, chacun à l\'écart de lui, de ses voisins et de ces boutons (le propriétaire, 02/12/2026 : « la page de personnalisation fait chevaucher l\'aperçu et les boutons des options »)', chevauche);
+      'l\'éditeur de Blue, dans chaque catégorie (huit compagnons, neuf couleurs, ce qui pousse sur sa tête et sa couleur, trois effets) : rien ne se chevauche ; Blue entier dans sa scène et à l\'écart de ses boutons, les vignettes sous la scène, chacune à l\'écart de ses voisines (le propriétaire, 02/12/2026 : « la page de personnalisation fait chevaucher l\'aperçu et les boutons des options »)', chevauche);
     /* les onglets changent de planche, à la souris et au clavier ; « revenir » et « refaire » rejouent les choix faits depuis l'ouverture du menu */
     const menuGestes = await perso.evaluate(() => {
-      const q = s => document.querySelector('#blueIle ' + s), reg = () => window.blue.reglages(), vue = () => [...document.querySelectorAll('#blueIle .blue-planche')].filter(p => getComputedStyle(p).display !== 'none').map(p => p.dataset.planche).join();
-      const histo = () => [...document.querySelectorAll('#blueIle .blue-histo button')].map(x => x.disabled).join(), out = {};
-      q('[data-onglet="petales"]').click(); out.petales = vue();
-      q('[data-onglet="petales"]').dispatchEvent(new KeyboardEvent('keydown', { key: 'ArrowRight', bubbles: true })); out.fleche = vue() + ':' + (document.activeElement && document.activeElement.dataset.onglet);
+      const q = s => document.querySelector('.blue-panneau ' + s), reg = () => window.blue.reglages(), vue = () => [...document.querySelectorAll('.blue-panneau .blue-planche')].filter(p => getComputedStyle(p).display !== 'none').map(p => p.dataset.planche).join();
+      const histo = () => [...document.querySelectorAll('.blue-panneau .blue-histo button')].map(x => x.disabled).join(), out = {};
+      q('[data-onglet="tete"]').click(); out.tete = vue();
+      q('[data-onglet="tete"]').dispatchEvent(new KeyboardEvent('keydown', { key: 'ArrowRight', bubbles: true })); out.fleche = vue() + ':' + (document.activeElement && document.activeElement.dataset.onglet);
       q('[data-onglet="couleur"]').click(); out.retour = vue();
       q('[data-regle="couleur"][data-val="rouge"]').click(); out.rouge = reg().couleur + ' ' + histo();
       q('[data-regle="petales"][data-val="noir"]').click(); out.noir = reg().petales;
@@ -3752,11 +3661,11 @@ const chk = (c, lb, d) => { if (c) { ok++; console.log('  ✔ ' + lb); } else { 
       q('[data-act="reglPrec"]').click(); out.prec2 = reg().couleur + ',' + reg().petales + ' ' + histo();
       q('[data-act="reglSuiv"]').click(); out.suiv = reg().couleur + ',' + reg().petales + ' ' + histo();
       q('[data-act="parDefaut"]').click(); out.defaut = reg().couleur + ',' + reg().petales + ' ' + histo();
-      out.presses = [...document.querySelectorAll('#blueIle .blue-tuile[data-regle][aria-pressed="true"]:not([data-regle="voix"])')].map(x => x.dataset.val).join();
+      out.presses = [...document.querySelectorAll('.blue-panneau .blue-tuile[data-regle][aria-pressed="true"]:not([data-regle="voix"])')].map(x => x.dataset.val).join();
       return out;
     }).catch(e => ({ erreur: String(e && e.message).slice(0, 160) }));
-    chk(menuGestes.petales === 'petales' && menuGestes.fleche === 'effet:effet' && menuGestes.retour === 'couleur' && menuGestes.rouge === 'rouge false,true' && menuGestes.noir === 'noir' && menuGestes.prec1 === 'rouge,jaune false,false' && menuGestes.prec2 === 'bleu,jaune true,false' && menuGestes.suiv === 'rouge,jaune false,false' && menuGestes.defaut === 'bleu,jaune false,true' && menuGestes.presses === 'bleu,petales,jaune,aucun,carillon,rien,collee,nom,sombre',
-      'les onglets changent de planche (au clic, aux flèches du clavier) ; « revenir » et « refaire » rejouent les choix faits dans le menu, un nouveau choix efface ce qui était à refaire', menuGestes);
+    chk(menuGestes.tete === 'tete' && menuGestes.fleche === 'effet:effet' && menuGestes.retour === 'couleur' && menuGestes.rouge === 'rouge false,true' && menuGestes.noir === 'noir' && menuGestes.prec1 === 'rouge,jaune false,false' && menuGestes.prec2 === 'bleu,jaune true,false' && menuGestes.suiv === 'rouge,jaune false,false' && menuGestes.defaut === 'bleu,jaune false,true' && menuGestes.presses === 'bleu,petales,jaune,aucun,carillon,sombre,collee,nom,rien',
+      'les boutons de l\'éditeur changent de planche (au clic, aux flèches du clavier) ; « revenir » et « refaire » rejouent les choix faits depuis l\'ouverture, un nouveau choix efface ce qui était à refaire', menuGestes);
     /* dessiné grand, d'un coup, dans une pose figée (ni clignement, ni rebond, ni souffle, ni nageoire qui bat) :
        chaque mesure ne diffère que par le choix (un clignement attrapé pendant une mesure faussait la forme des yeux) */
     const mesurer = () => perso.evaluate(() => {
@@ -3786,7 +3695,7 @@ const chk = (c, lb, d) => { if (c) { ok++; console.log('  ✔ ' + lb); } else { 
       const yeux = taches.sort((a, b) => b.n - a.n).slice(0, 2).sort((a, b) => a.x - b.x);
       return { vert, bleu, jaune, rapport: +((y1 - y0) / Math.max(1, x1 - x0)).toFixed(3), oeil: yeux.reduce((a, t) => a + t.w * t.h, 0), oeilT: oeilT.map(m => m.map(v => +v.toFixed(4))), bs: window.blue.ile.bs.target };
     });
-    const choisir = (k, v) => perso.evaluate(([k, v]) => { const b = document.querySelector('#blueIle [data-regle="' + k + '"][data-val="' + v + '"]'); if (b) b.click(); return !!b; }, [k, v]);
+    const choisir = (k, v) => perso.evaluate(([k, v]) => { const b = document.querySelector('.blue-panneau [data-regle="' + k + '"][data-val="' + v + '"]'); if (b) b.click(); return !!b; }, [k, v]);
     const enBleu = await mesurer(); await choisir('couleur', 'vert'); const enVert = await mesurer();
     chk(enBleu.bleu > enBleu.vert * 10 && enVert.vert > enVert.bleu * 2 && enVert.jaune > enBleu.jaune * .8, 'la couleur choisie teint son corps et son voile (ses propres calques), ses pétales gardent la leur', { enBleu, enVert });
     /* chaque couleur reste dans sa famille (le propriétaire, 31/10/2026 : « avec les bonnes nuances et bon teint ; ceux-là sont trop
@@ -3878,14 +3787,14 @@ const chk = (c, lb, d) => { if (c) { ok++; console.log('  ✔ ' + lb); } else { 
        sa couleur et ce qui scintille sur sa peau ; la vignette du compagnon du moment est cerclée, « revenir » défait le
        choix d'un coup, et l'hôte peut le demander par son nom */
     const compagnons = await perso.evaluate(() => {
-      const q = s => document.querySelector('#blueIle ' + s), reg = () => { const r = window.blue.reglages(); return [r.couleur, r.tete, r.petales, r.effet].join(); }, presse = () => [...document.querySelectorAll('#blueIle [data-compagnon][aria-pressed="true"]')].map(x => x.dataset.compagnon).join();
+      const q = s => document.querySelector('.blue-panneau ' + s), reg = () => { const r = window.blue.reglages(); return [r.couleur, r.tete, r.petales, r.effet].join(); }, presse = () => [...document.querySelectorAll('.blue-panneau [data-compagnon][aria-pressed="true"]')].map(x => x.dataset.compagnon).join();
       const out = { clics: {} };
-      if (window.blue.ile.view !== 'reglages') q('[data-r="reglages"]').click();
+      if (!q('.blue-ed')) window.blue.panneau('apparence');
       for (const n of ['nova', 'flora', 'sol', 'frost', 'shadow', 'bloom', 'pixel', 'aqua']) { q('[data-compagnon="' + n + '"]').click(); out.clics[n] = reg() + ' ' + presse(); }
       q('[data-compagnon="sol"]').click(); q('[data-act="reglPrec"]').click(); out.revenu = reg() + ' ' + presse();
       q('[data-regle="couleur"][data-val="rouge"]').click(); out.ajuste = reg() + ' [' + presse() + ']';
       out.api = (() => { const r = window.blue.regler({ compagnon: 'frost' }); return [r.couleur, r.tete, r.petales, r.effet].join(); })();
-      out.noms = [...document.querySelectorAll('#blueIle [data-compagnon] span')].map(x => x.textContent).join();
+      out.noms = [...document.querySelectorAll('.blue-panneau [data-compagnon] span')].map(x => x.textContent).join();
       window.blue.regler({ couleur: 'vert', tete: 'petales', petales: 'jaune', effet: 'aucun' });
       return out;
     }).catch(e => ({ erreur: String(e && e.message).slice(0, 200), clics: {} }));
@@ -3896,19 +3805,21 @@ const chk = (c, lb, d) => { if (c) { ok++; console.log('  ✔ ' + lb); } else { 
     await choisir('petales', 'noir');
     /* le choix reste sur le poste : après un rechargement, il est là, et le menu le montre */
     await perso.reload({ waitUntil: 'load' }); await perso.evaluate(() => { window.blue.etats.pinned = true; window.blue.ouvrir(); }); await perso.waitForTimeout(400);
-    const garde = await perso.evaluate(() => ({ reg: window.blue.reglages ? window.blue.reglages() : null, presses: [...document.querySelectorAll('#blueIle [data-regle]:not([data-regle="voix"])[aria-pressed="true"]')].map(x => x.dataset.val) }));
-    chk(garde.reg && garde.reg.couleur === 'vert' && garde.reg.petales === 'noir' && garde.presses.join() === 'vert,petales,noir,aucun,carillon,rien,collee,nom,sombre', 'le choix reste sur le poste : rechargé, Blue le garde et le menu le montre', garde);
+    const garde = await perso.evaluate(() => { window.blue.panneau('apparence'); return { reg: window.blue.reglages ? window.blue.reglages() : null, presses: [...document.querySelectorAll('.blue-panneau [data-regle]:not([data-regle="voix"])[aria-pressed="true"]')].map(x => x.dataset.val) }; });
+    chk(garde.reg && garde.reg.couleur === 'vert' && garde.reg.petales === 'noir' && garde.presses.join() === 'vert,petales,noir,aucun,carillon,sombre,collee,nom,rien', 'le choix reste sur le poste : rechargé, Blue le garde et le menu le montre', garde);
     /* « Par défaut » rend le Blue de l'image ; l'hôte peut fermer le menu, ou fixer une valeur */
     const hote = await perso.evaluate(() => {
-      const b = document.querySelector('#blueIle [data-act="parDefaut"]'); if (b) b.click(); const defaut = window.blue.reglages ? window.blue.reglages() : null;
+      const b = document.querySelector('.blue-panneau [data-act="parDefaut"]'); if (b) b.click(); const defaut = window.blue.reglages ? window.blue.reglages() : null;
       window.blue.regler && window.blue.regler({ couleur: 'jaune' });
       window.blue.detruire(); window.blue = Blue.monter({ cle: 'essai.d3a', assets: '../assets/', coucou: false, personnaliser: false });
-      const ferme = { bouton: !!document.querySelector('#blueIle [data-r="reglages"]'), son: !!document.querySelector('#blueIle [data-r="son"]'), reg: window.blue.reglages ? window.blue.reglages() : null, refuse: window.blue.regler ? window.blue.regler({ couleur: 'vert' }).couleur : null };
+      window.blue.reglagesRapides(); window.blue.panneau('apparence');
+      const ferme = { editeur: !!document.querySelector('.blue-panneau .blue-ed, .blue-pn-sec[data-section="apparence"]'), son: !!document.querySelector('#blueIle [data-r="son"]'), reg: window.blue.reglages ? window.blue.reglages() : null, refuse: window.blue.regler ? window.blue.regler({ couleur: 'vert' }).couleur : null };
       window.blue.detruire(); window.blue = Blue.monter({ cle: 'essai.d3b', assets: '../assets/', coucou: false, personnaliser: { couleur: 'rouge' } });
-      const fixe = { bouton: !!document.querySelector('#blueIle [data-r="reglages"]'), ligne: !!document.querySelector('#blueIle [data-regle="couleur"]'), compagnons: !!document.querySelector('#blueIle [data-compagnon]'), reg: window.blue.reglages ? window.blue.reglages() : null, refuse: window.blue.regler ? window.blue.regler({ couleur: 'vert', petales: 'noir' }) : null };
+      window.blue.panneau('apparence');
+      const fixe = { bouton: !!document.querySelector('.blue-panneau .blue-ed'), ligne: !!document.querySelector('.blue-panneau [data-regle="couleur"]'), compagnons: !!document.querySelector('.blue-panneau [data-compagnon]'), reg: window.blue.reglages ? window.blue.reglages() : null, refuse: window.blue.regler ? window.blue.regler({ couleur: 'vert', petales: 'noir' }) : null };
       return { defaut, ferme, fixe };
     });
-    chk(hote.defaut && hote.defaut.couleur === 'bleu' && hote.defaut.petales === 'jaune' && !hote.ferme.bouton && !hote.ferme.son && hote.ferme.reg && hote.ferme.reg.couleur === 'bleu' && hote.ferme.refuse === 'bleu' && hote.fixe.bouton && !hote.fixe.ligne && !hote.fixe.compagnons && hote.fixe.reg.couleur === 'rouge' && hote.fixe.refuse && hote.fixe.refuse.couleur === 'rouge' && hote.fixe.refuse.petales === 'noir', '« Par défaut » rend le Blue de l\'image ; l\'hôte ferme le menu (personnaliser: false) ou fixe une valeur, que rien ne change', hote);
+    chk(hote.defaut && hote.defaut.couleur === 'bleu' && hote.defaut.petales === 'jaune' && !hote.ferme.editeur && !hote.ferme.son && hote.ferme.reg && hote.ferme.reg.couleur === 'bleu' && hote.ferme.refuse === 'bleu' && hote.fixe.bouton && !hote.fixe.ligne && !hote.fixe.compagnons && hote.fixe.reg.couleur === 'rouge' && hote.fixe.refuse && hote.fixe.refuse.couleur === 'rouge' && hote.fixe.refuse.petales === 'noir', '« Par défaut » rend le Blue de l\'image ; l\'hôte ferme l\'éditeur (personnaliser: false : pas de section Apparence) ou fixe une valeur, dont le choix quitte l\'éditeur et que rien ne change', hote);
     await perso.context().close();
 
     console.log('═══ LES SONS ET L\'ACCESSOIRE DE SAISON (D4)');
@@ -3960,17 +3871,18 @@ const chk = (c, lb, d) => { if (c) { ok++; console.log('  ✔ ' + lb); } else { 
       'activés d\'un clic sur l\'icône (une bulle le confirme, l\'icône montre ses ondes) : des sons dans l\'esprit de l\'iPhone, des notes pures, courtes, sans bruit qui gratte ; la bouchée fait « toc », une réponse une goutte, il bâille en trois notes, une tâche finie sonne son carillon (sol, do, mi)', { activer, esprit, joue });
     /* son propre fichier : 400 Ko au plus, gardé sur le poste ; il remplace le carillon, « Écouter » le fait entendre */
     const wav = n => { const b = Buffer.alloc(44 + n); b.write('RIFF', 0); b.writeUInt32LE(36 + n, 4); b.write('WAVEfmt ', 8); b.writeUInt32LE(16, 16); b.writeUInt16LE(1, 20); b.writeUInt16LE(1, 22); b.writeUInt32LE(8000, 24); b.writeUInt32LE(8000, 28); b.writeUInt16LE(1, 32); b.writeUInt16LE(8, 34); b.write('data', 36); b.writeUInt32LE(n, 40); for (let k = 0; k < n; k++) b[44 + k] = 128 + Math.round(60 * Math.sin(k / 3)); return b; };
-    const entree = sons.locator('#blueIle input[type="file"][data-son="entree"]');
+    await sons.evaluate(() => window.blue.panneau('apparence'));
+    const entree = sons.locator('.blue-panneau input[type="file"][data-son="entree"]');
     let lourd = { mot: '', garde: true }, sonPerso = { garde: false };
     if (await entree.count()) {
       await entree.setInputFiles({ name: 'gros.wav', mimeType: 'audio/wav', buffer: wav(500 * 1024) }); await sons.waitForTimeout(300);
-      lourd = await sons.evaluate(() => ({ mot: document.querySelector('#blueIle [data-son="mot"]').textContent, garde: !!localStorage.getItem('atelier.blue.son') }));
+      lourd = await sons.evaluate(() => ({ mot: document.querySelector('.blue-panneau [data-son="mot"]').textContent, garde: !!localStorage.getItem('atelier.blue.son') }));
       await sons.evaluate(() => { window.JOUES = []; });
       await entree.setInputFiles({ name: 'ding.wav', mimeType: 'audio/wav', buffer: wav(800) }); await sons.waitForTimeout(400);
       sonPerso = await sons.evaluate(async () => {
         const apercu = window.JOUES.splice(0), m = JSON.parse(localStorage.getItem('atelier.blue.son') || 'null');
         window.blue.terminer('Encore une.'); await new Promise(r => setTimeout(r, 200)); const fini = window.JOUES.splice(0);
-        return { garde: !!(m && m.nom === 'ding.wav' && /^data:audio\//.test(m.data)), annonce: window.blue.reglages().annonce, apercu, fini, nom: (document.querySelector('#blueIle [data-regle="annonce"][data-val="fichier"]') || {}).textContent };
+        return { garde: !!(m && m.nom === 'ding.wav' && /^data:audio\//.test(m.data)), annonce: window.blue.reglages().annonce, apercu, fini, nom: (document.querySelector('.blue-panneau [data-regle="annonce"][data-val="fichier"]') || {}).textContent };
       });
     }
     chk(/lourd/.test(lourd.mot) && !lourd.garde && sonPerso.garde && sonPerso.annonce === 'fichier' && sonPerso.apercu.some(j => j.perso) && sonPerso.fini.length === 1 && sonPerso.fini[0].perso && sonPerso.nom === 'ding.wav',
@@ -3985,14 +3897,14 @@ const chk = (c, lb, d) => { if (c) { ok++; console.log('  ✔ ' + lb); } else { 
         try { e.tw = {}; Object.assign(e, { lookX: 0, lookY: 0, yaw: 0, pitch: 0, iris: { x: 0, y: 0 }, micro: { x: 0, y: 0 }, ox: 0, oy: 0, tilt: 0, sx: 1, sy: 1 }); cv.style.width = '348px'; cv.style.height = '340px'; e.size = 300; e.draw(); } finally { performance.now = vrai; }
         const p = cv.getContext('2d').getImageData(0, 0, cv.width, cv.height).data; let n = 0; for (let k = 0; k < p.length; k += 4) if (p[k] > 200 && p[k + 1] < 70 && p[k + 2] > 200 && p[k + 3] > 200) n++; return n;
       };
-      const monter = (du, au) => { window.blue.detruire(); window.blue = Blue.monter({ cle: 'essai.d4' + du, assets: '../assets/', coucou: false, accessoires: [{ image, du, au }] }); window.blue.etats.pinned = true; window.blue.ile.expand('reglages'); };
+      const monter = (du, au) => { window.blue.detruire(); window.blue = Blue.monter({ cle: 'essai.d4' + du, assets: '../assets/', coucou: false, accessoires: [{ image, du, au }] }); window.blue.etats.pinned = true; window.blue.panneau('apparence'); };
       monter(md, md); await pause(400);
-      const ligne = !!document.querySelector('#blueIle [data-regle="accessoire"]'), porte = magenta();
-      const b = document.querySelector('#blueIle [data-regle="accessoire"][data-val="enleve"]'); if (b) b.click(); await pause(100); const enleve = magenta();
+      const ligne = !!document.querySelector('.blue-panneau [data-regle="accessoire"]'), porte = magenta();
+      const b = document.querySelector('.blue-panneau [data-regle="accessoire"][data-val="enleve"]'); if (b) b.click(); await pause(100); const enleve = magenta();
       monter(ailleurs, ailleurs); await pause(400);
-      return { ligne, porte, enleve, horsSaison: magenta(), ligneHors: !!document.querySelector('#blueIle [data-regle="accessoire"]') };
+      return { ligne, porte, enleve, horsSaison: magenta(), ligneHors: !!document.querySelector('.blue-panneau [data-regle="accessoire"]'), saison: (document.querySelector('.blue-panneau [data-planche="saisons"]') || {}).textContent };
     });
-    chk(accessoire.ligne && accessoire.porte > 200 && accessoire.enleve < 20 && accessoire.horsSaison < 20 && !accessoire.ligneHors, 'l\'accessoire de la saison se pose sur sa tête pendant sa période, s\'enlève au menu, et n\'est rien hors saison', accessoire);
+    chk(accessoire.ligne && accessoire.porte > 200 && accessoire.enleve < 20 && accessoire.horsSaison < 20 && !accessoire.ligneHors && accessoire.saison === 'Rien de saison en ce moment.', 'l\'accessoire de la saison se pose sur sa tête pendant sa période, s\'enlève dans l\'éditeur (Saisons), et n\'est rien hors saison (la catégorie le dit)', accessoire);
     await sons.context().close();
 
     console.log('═══ ANNULER, ET SON JOURNAL (D5)');
@@ -4343,12 +4255,12 @@ const chk = (c, lb, d) => { if (c) { ok++; console.log('  ✔ ' + lb); } else { 
     const aideDe = x => x && x.parti ? (x.parti.demande.match(/<aide>([\s\S]*?)<\/aide>/) || ['', ''])[1] : '';
     const pareilDoc = (a, b) => JSON.stringify(a) === JSON.stringify(b);
     const ETIQUETTES = 'L\'étiquette se colle sur le côté du matériel, jamais dessous, pour qu\'on la lise sans le déplacer. Un nouveau matériel reçoit son étiquette le jour de son arrivée. Une étiquette abîmée se remplace au bureau : on en imprime une nouvelle avec le même code, puis on retire l\'ancienne.';
-    const SUITE = [['Lire la suite ›', '#aide']];
+    const SUITE = [['La suite ›', '#aide']];
     /* sans IA */
     const d0 = await pageDoc('demo/', false); await ouvrirDoc(d0); await d0.p.waitForTimeout(400);
     const etiq = await demanderDoc(d0, 'Comment imprimer une étiquette ?');
     chk(etiq.route === 'aide' && etiq.texte === ETIQUETTES && pareilDoc(etiq.gestes, SUITE) && !d0.envois.length,
-      'sans IA, le passage de la documentation qui nomme chaque mot de la question devient la réponse, avec « Lire la suite › » vers sa page ; rien ne part', { route: etiq.route, texte: etiq.texte, gestes: etiq.gestes, envois: d0.envois.length });
+      'sans IA, le passage de la documentation qui nomme chaque mot de la question devient la réponse, avec « La suite › » vers sa page ; rien ne part', { route: etiq.route, texte: etiq.texte, gestes: etiq.gestes, envois: d0.envois.length });
     /* sa famille (« étiqueter », « étiquette »), une forme du vocabulaire (« emplacement » pour « lieu »), le passage le plus
        proche parmi ceux qui parlent de matériel ; une question pratique sur un écran que la description ne couvre pas reçoit
        le passage : la documentation n'entre pas dans le lexique connu, sinon l'écran l'aurait prise */
@@ -4442,7 +4354,7 @@ const chk = (c, lb, d) => { if (c) { ok++; console.log('  ✔ ' + lb); } else { 
     droits.ecranInterdit = [pelicans.route, pelicans.texte, pelicans.gestes];
     chk(droits.reserve[0] === 'ia' && droits.reserve[2] && !/mandragore se range/.test(mandragore.texte) && !mandragore.gestes.some(g => /fiches-reservees/.test(g[1] || ''))
       && pelicans.route === 'aide' && pelicans.texte === 'Le classement des pélicans se fait par ordre alphabétique.' && pareilDoc(pelicans.gestes, []),
-      'un document réservé à un droit que le rôle n\'a pas n\'est ni la réponse ni envoyé au modèle ; un document dont la page est un écran que le rôle n\'a pas répond, sans « Lire la suite »', droits);
+      'un document réservé à un droit que le rôle n\'a pas n\'est ni la réponse ni envoyé au modèle ; un document dont la page est un écran que le rôle n\'a pas répond, sans « La suite »', droits);
     const decoupe = {};
     const girafe = await demanderDoc(d2, 'Où glisse la girafe ?');
     decoupe.girafe = [girafe.route, girafe.texte.length, /girafe glisse sur le toboggan/.test(girafe.texte), /Les rapports se rédigent|signature|hérisson/.test(girafe.texte), girafe.gestes];
@@ -4450,7 +4362,7 @@ const chk = (c, lb, d) => { if (c) { ok++; console.log('  ✔ ' + lb); } else { 
     decoupe.souligne = [mensuel.route, mensuel.texte];
     const herisson = await demanderDoc(d2, 'Le hérisson suit quelle étape ?');
     decoupe.markdown = [herisson.route, herisson.texte];
-    const SUITE_GUIDE = [['Lire la suite ›', '#rapports-guide']];
+    const SUITE_GUIDE = [['La suite ›', '#rapports-guide']];
     chk(girafe.route === 'aide' && girafe.texte.length <= 600 && decoupe.girafe[2] && !decoupe.girafe[3] && pareilDoc(girafe.gestes, SUITE_GUIDE)
       && mensuel.route === 'aide' && mensuel.texte === 'Le rapport mensuel part le premier lundi, avec la signature du chef d\'équipe.' && pareilDoc(mensuel.gestes, SUITE_GUIDE)
       && herisson.route === 'aide' && herisson.texte === 'Le hérisson suit le guide du hérisson et la commande ranger. première étape du hérisson ; seconde étape du hérisson',
@@ -4476,7 +4388,7 @@ const chk = (c, lb, d) => { if (c) { ok++; console.log('  ✔ ' + lb); } else { 
     }).catch(e => errs.push('montage : ' + String(e.message).slice(0, 200)));
     await ouvrirDoc(d2); await d2.p.waitForTimeout(400);
     const lama = await demanderDoc(d2, 'Où broute le lama ?'), yack = await demanderDoc(d2, 'Où broute le yack ?');
-    chk(lama.route === 'aide' && lama.texte === 'Le lama broute dans la première note.' && pareilDoc(lama.gestes, [['Lire la suite ›', '#note-0']]) && yack.route === 'ia' && !!yack.parti && !/dernière note/.test(yack.parti.demande),
+    chk(lama.route === 'aide' && lama.texte === 'Le lama broute dans la première note.' && pareilDoc(lama.gestes, [['La suite ›', '#note-0']]) && yack.route === 'ia' && !!yack.parti && !/dernière note/.test(yack.parti.demande),
       'le plafond des documents : 200 au plus (le 206e n\'est ni la réponse ni envoyé)', { lama: [lama.route, lama.texte, lama.gestes], yack: [yack.route, !!yack.parti && /dernière note/.test(yack.parti.demande)] });
     await d2.p.context().close();
 
@@ -5077,8 +4989,8 @@ const chk = (c, lb, d) => { if (c) { ok++; console.log('  ✔ ' + lb); } else { 
       window.SpeechSynthesisUtterance = function (t) { this.text = t; };
     });
     await vx.goto(BASE + 'demo/', { waitUntil: 'load' }); await vx.evaluate(() => { window.blue.etats.pinned = true; window.blue.ouvrir(); }); await vx.waitForTimeout(500);
-    const muette = await vx.evaluate(async () => { window.blue.dire('Bonjour, je suis là.'); await new Promise(r => setTimeout(r, 2000)); return { dits: window.DITS.filter(d => d.t).length, ligne: !!document.querySelector('#blueIle [data-regle="voix"]'), reglage: window.blue.reglages().voix }; });
-    chk(muette.ligne && muette.reglage === 'muette' && muette.dits === 0, 'la voix : muette par défaut, et une ligne « Voix » dans « Personnaliser » quand le poste a une voix', muette);
+    const muette = await vx.evaluate(async () => { window.blue.dire('Bonjour, je suis là.'); await new Promise(r => setTimeout(r, 2000)); window.blue.panneau('apparence'); const ligne = !!document.querySelector('.blue-panneau [data-regle="voix"]'); window.blue.panneau(false); return { dits: window.DITS.filter(d => d.t).length, ligne: ligne, reglage: window.blue.reglages().voix }; });
+    chk(muette.ligne && muette.reglage === 'muette' && muette.dits === 0, 'la voix : muette par défaut, et « Sa voix » dans l\'éditeur de Blue (Voix) quand le poste a une voix', muette);
     const haute = await vx.evaluate(async () => {
       window.blue.regler({ voix: 'haute' }); window.DITS.length = 0; window.blue.dire('Voici la réponse.');
       /* chaque mot ouvre la bouche 0,24 s : son moteur avance à chaque relevé, la mesure ne dépend pas du rythme des images
@@ -5098,9 +5010,10 @@ const chk = (c, lb, d) => { if (c) { ok++; console.log('  ✔ ' + lb); } else { 
     chk(parlait && tait.annule && !tait.parle && !tait.repondu, 'une nouvelle question le fait taire aussitôt', Object.assign({ parlait }, tait));
     /* la voix du poste disparaît (il ne reste qu'une voix distante) : réglé « à voix haute », il ne dit plus rien, et la ligne part */
     const sansVoix = await vx.evaluate(async () => {
-      const ligneAvant = !!document.querySelector('#blueIle [data-regle="voix"]');
+      window.blue.panneau('apparence'); const ligneAvant = !!document.querySelector('.blue-panneau [data-regle="voix"]'); window.blue.panneau(false);
       window.CHANGER_VOIX([{ name: 'Distante', lang: 'fr-FR', localService: false }]); await new Promise(r => setTimeout(r, 1500)); window.DITS.length = 0; window.blue.dire('Encore une réponse.'); await new Promise(r => setTimeout(r, 2000));
-      return { ligneAvant, reglage: window.blue.reglages().voix, dits: window.DITS.filter(d => d.t).length, ligne: !!document.querySelector('#blueIle [data-regle="voix"]') };
+      window.blue.panneau('apparence'); const ligne = !!document.querySelector('.blue-panneau [data-regle="voix"]'); window.blue.panneau(false);
+      return { ligneAvant, reglage: window.blue.reglages().voix, dits: window.DITS.filter(d => d.t).length, ligne: ligne };
     });
     chk(sansVoix.ligneAvant && sansVoix.reglage === 'haute' && sansVoix.dits === 0 && !sansVoix.ligne, 'sans voix du poste (seulement une voix distante), réglé « à voix haute », il ne dit rien, et la ligne « Voix » part', sansVoix);
     await vx.context().close();
@@ -5190,6 +5103,855 @@ const chk = (c, lb, d) => { if (c) { ok++; console.log('  ✔ ' + lb); } else { 
     });
     chk(remonte.neuf && remonte.iles === 1 && remonte.ouverte === 'home', 'puis Blue.monter() pose une île neuve, une seule', remonte);
 
+    console.log('═══ LA REVUE SUR LE POSTE (02/12/2026) : L\'ACCORD DANS L\'ÎLE, CE QUI PASSE AVANT L\'IA, L\'ESSENTIEL, « ANNULER » À SA PLACE');
+    {
+      const rv = await (await browser.newContext({ viewport: { width: 1440, height: 900 } })).newPage();
+      rv.on('pageerror', e => errs.push(String(e.message).slice(0, 200)));
+      const boites = []; rv.on('dialog', d => { boites.push(d.type()); d.accept().catch(() => {}); });
+      rv.setDefaultTimeout(8000);
+      const envoisR = [];
+      await rv.route('**/__blue/etat', r => r.fulfill({ status: 200, contentType: 'application/json', body: '{"app":"Blue","ia":true}' }));
+      await rv.route('**/__blue/ia', r => { envoisR.push(r.request().postData() || ''); r.fulfill({ status: 200, contentType: 'application/json', body: JSON.stringify({ ok: true, texte: JSON.stringify({ reponse: 'Réponse de l\'IA.', choix: 0 }) }) }); });
+      await rv.goto(BASE + 'verif/essai.html', { waitUntil: 'load' });
+      await rv.evaluate(() => {
+        window.blue.detruire(); localStorage.removeItem('revue.blue.ia.accord'); window.__evts = [];
+        ['accord', 'ia'].forEach(n => document.addEventListener('blue:' + n, e => window.__evts.push([n, e.detail.issue || e.detail.etape || ''])));
+        const outil = (nom, titre, vedette) => ({ nom: nom, aide: { titre: titre, vedette: !!vedette, exemples: [titre.split(' ')[0]] }, essayer: () => false });
+        window.blue = Blue.monter({
+          assets: '../assets/', cle: 'revue.blue', coucou: false, application: 'une page d\'essai', delaiOutil: 2500, delaiIA: 2500, iaDabord: true, accordIle: true,
+          ia: Blue.relais('/__blue/ia', '/__blue/etat', 'Essai'),
+          outils: [
+            { nom: 'vite', avantIA: true, essayer: (t, ctx) => / vite /.test(ctx.plat) ? ctx.repondre('Vite fait.') : false },
+            { nom: 'agir', essayer(t, ctx) { if (!/ agis? /.test(ctx.plat)) return false; return ctx.carte({ texte: 'J\'agis ?', items: [{ id: 'a', titre: 'notes.md', detail: 'un fichier' }, { id: 'b', titre: 'Bloc-notes', detail: 'une application' }], appliquer: (ids, c2) => { c2.annulable({ x: 1 }, 'agi'); c2.repondre('Agi.'); } }); }, defaire: () => true },
+            { nom: 'autre', essayer: (t, ctx) => / autre /.test(ctx.plat) ? ctx.repondre('Autre chose, dite.') : false },
+            outil('a1', 'premier outil essentiel', true), outil('a2', 'deuxième outil essentiel', true), outil('a3', 'troisième outil'), outil('a4', 'quatrième outil'), outil('a5', 'cinquième outil'), outil('a6', 'sixième outil'), outil('a7', 'septième outil')
+          ]
+        });
+        window.blue.etats.pinned = true; window.blue.ouvrir();
+      });
+      await rv.waitForTimeout(500);
+      const poser = async q => { const n = await rv.evaluate(() => document.querySelectorAll('#blueIle .blue-rep').length); await rv.fill('#blueQ', q); await rv.press('#blueQ', 'Enter'); await rv.waitForFunction(n => document.querySelectorAll('#blueIle .blue-rep').length > n, n, { polling: 100, timeout: 6000 }).catch(() => {}); await rv.waitForTimeout(300); await rv.waitForFunction(() => !window.blue.ile.engine.parle && !document.getElementById('blueQ').disabled, null, { polling: 100, timeout: 8000 }).catch(() => {}); await rv.waitForTimeout(400); };
+      const derniere = () => rv.evaluate(() => ([...document.querySelectorAll('#blueIle .blue-rep')].pop() || {}).textContent || '');
+      /* l'accord dans l'île : une carte de Blue, pas la boîte du navigateur ; « non » : rien ne part ; « oui » : la question part */
+      await poser('Que pensez-vous de la météo ?'); await rv.waitForSelector('#blueIle .blue-accord [data-accord="non"]', { timeout: 8000 }).catch(() => {});
+      const carteA = await rv.evaluate(() => { const c = [...document.querySelectorAll('#blueIle .blue-accord')].pop(); return c ? { oui: !!c.querySelector('[data-accord="oui"]'), non: !!c.querySelector('[data-accord="non"]') } : null; });
+      const avantNon = envoisR.length; await rv.evaluate(() => { const b = [...document.querySelectorAll('#blueIle .blue-accord [data-accord="non"]')].pop(); if (b) b.click(); }); await rv.waitForTimeout(900);
+      const apresNon = envoisR.length;
+      await poser('Et la météo de demain ?'); await rv.waitForSelector('#blueIle .blue-accord:not(:has(.blue-carte-m)) [data-accord="oui"]', { timeout: 8000 }).catch(() => {}); await rv.evaluate(() => { const b = [...document.querySelectorAll('#blueIle .blue-accord [data-accord="oui"]')].pop(); if (b) b.click(); });
+      await rv.waitForFunction(() => /Réponse de l'IA/.test(([...document.querySelectorAll('#blueIle .blue-rep')].pop() || {}).textContent || ''), null, { polling: 100, timeout: 6000 }).catch(() => {});
+      const accordE = await rv.evaluate(() => ({ evts: window.__evts.filter(e => e[0] === 'accord').map(e => e[1]), garde: localStorage.getItem('revue.blue.ia.accord') }));
+      chk(carteA && carteA.oui && carteA.non && !boites.length && avantNon === 0 && apresNon === 0 && envoisR.length === 1 && accordE.evts.join() === 'refuse,donne' && accordE.garde === '1',
+        'l\'accord pour l\'IA dans l\'île (accordIle) : une carte de Blue et non la boîte du navigateur ; « non » : rien ne part ; « oui » : la question part, l\'accord est gardé', { carteA, boites, avantNon, apresNon, envois: envoisR.length, accordE });
+      /* ce qui passe avant l'IA (avantIA) : servi tout de suite, rien ne part ; une autre question part d'abord, comme avant */
+      const nV = envoisR.length; await poser('Fais-le vite'); const vite = await derniere(), nV2 = envoisR.length;
+      await poser('Une autre question');
+      chk(/Vite fait/.test(vite) && nV2 === nV && envoisR.length === nV + 1, 'un outil marqué avantIA prend la question avant l\'IA : rien ne part ; une autre question part d\'abord vers l\'IA, comme avant', { vite, nV, nV2, n: envoisR.length });
+      /* l'essentiel : deux outils marqués, « Tout voir » ; « tout ce que tu sais faire » dit tout */
+      await poser('Que sais-tu faire ?'); const sf = await derniere(), gSf = await rv.evaluate(() => [...([...document.querySelectorAll('#blueIle .blue-rep')].pop() || document).querySelectorAll('.blue-go')].map(b => b.textContent.trim()));
+      await poser('Tout ce que tu sais faire'); const tt = await derniere();
+      const pu = x => (x.match(/• /g) || []).length;
+      chk(/Voici l'essentiel/.test(sf) && pu(sf) === 2 && /premier outil essentiel/.test(sf) && !/septième outil/.test(sf) && gSf.some(x => /^Tout voir/.test(x)) && /Voici ce que je sais faire ici/.test(tt) && pu(tt) >= 8,
+        '« que sais-tu faire ? » : l\'essentiel que l\'hôte marque (aide.vedette) et « Tout voir » ; « tout ce que tu sais faire » dit tout', { sf, gSf, tt: tt.slice(0, 200) });
+      /* « Annuler · N s » reste sous la réponse de son action ; la police à chasse fixe pour un nom de fichier seulement */
+      await poser('Agis maintenant');
+      const monos = await rv.evaluate(() => [...([...document.querySelectorAll('#blueIle .blue-carte')].pop() || document).querySelectorAll('.blue-coche b')].map(b => b.className));
+      await rv.evaluate(() => { const b = [...document.querySelectorAll('#blueIle .blue-carte [data-ok]')].pop(); if (b) b.click(); }); await rv.waitForTimeout(1500);
+      await poser('Une autre demande');
+      const ancre = await rv.evaluate(() => { const b = document.querySelector('#blueIle [data-annuler]'), r = [...document.querySelectorAll('#blueIle .blue-rep')]; return { bouton: !!b, sousDerniere: !!b && b.parentElement === r[r.length - 1], sousAction: !!b && /Agi\.|J'agis/.test(b.parentElement.textContent) }; });
+      chk(ancre.bouton && !ancre.sousDerniere && ancre.sousAction && monos[0] === 'blue-mono' && monos[1] === '',
+        '« Annuler · N s » reste sous la réponse de son action, pas sous la réponse d\'une autre question ; dans une carte, un nom de fichier garde la chasse fixe, une application non', { ancre, monos });
+      await rv.close();
+    }
+    /* Personnaliser : le rang (« 1 / 8 ») ne touche plus la barre d'onglets (la revue sur le poste : il passait dessous) ; depuis le
+       03/12/2026, l'éditeur de Blue : le nom sous Blue laisse de l'air au-dessus de ses sept boutons */
+    {
+      const pz = await (await browser.newContext({ viewport: { width: 1440, height: 900 } })).newPage();
+      await pz.addInitScript(() => sessionStorage.setItem('atelier.blue.coucou', '1'));
+      await pz.goto(BASE + 'demo/', { waitUntil: 'load' }); await pz.waitForFunction(() => window.blue, null, { timeout: 8000 }).catch(() => {});
+      await pz.evaluate(() => { window.blue.etats.pinned = true; window.blue.ouvrir(); }); await pz.waitForTimeout(500);
+      await pz.evaluate(() => window.blue.panneau('apparence')); await pz.waitForTimeout(800);
+      const g = await pz.evaluate(() => { const r = s => { const e = document.querySelector(s); return e ? e.getBoundingClientRect() : null; }; const a = r('.blue-panneau .blue-ed-nom'), o = r('.blue-panneau .blue-onglets'); return a && o ? { nomBas: a.bottom, ongletsHaut: o.top } : null; });
+      chk(g && g.ongletsHaut - g.nomBas >= 6, 'l\'éditeur de Blue : le nom sous Blue laisse de l\'air au-dessus de ses sept boutons (6 px au moins)', g);
+      await pz.close();
+    }
+
+    console.log('═══ LES ÎLES DE 2026 (03/12/2026) : VALIDER DEPUIS L\'ALERTE, SON ÉTAT DANS LA BANDE, LE LANCEUR, LA DICTÉE, « REJOINDRE »');
+    {
+      /* le propriétaire, le 03/12/2026, après la page « Blue et les îles de 2026 » : « je valide toutes tes suggestions ». Le
+         cœur en fait cinq : la carte qui attend se répond depuis l'alerte (ses boutons, leur garde, `repondreCarte`, l'idée
+         1) ; son état se voit dans la bande repliée (une lueur par nature, le menthe d'une tâche finie, un balancement pendant
+         qu'il travaille, l'idée 9) ; le lanceur instantané sous le champ (`suggerer`, l'idée 3) ; le micro de la dictée
+         (`dicter`, `dictee`, l'idée 8) ; l'action d'une chose qui dure, dans la bande et son aperçu (« Rejoindre », l'idée
+         10). Le bureau y branche ses applications, ses réunions, la dictée de Windows et deux raccourcis globaux. */
+      const neuve = async op => {
+        const p = await (await browser.newContext({ viewport: { width: 1440, height: 900 } })).newPage();
+        p.on('pageerror', e => errs.push(String(e.message).slice(0, 200))); p.setDefaultTimeout(8000);
+        p.avertis = []; p.on('console', m => { if (m.type() === 'warning') p.avertis.push(m.text()); });
+        await p.goto(BASE + 'verif/essai.html', { waitUntil: 'load' }); await p.waitForFunction(() => window.blue);
+        await p.evaluate(op => {
+          window.blue.detruire(); window.__faits = []; window.__suggeres = []; window.__dictees = 0;
+          const huit = ['Calculatrice', 'calcul-budget.xlsx', 'Paramètres de calcul', 'Calendrier', 'Caméra', 'Capture d\'écran', 'Cartes', 'Casque audio'];
+          const cfg = {
+            assets: '../assets/', cle: 'iles.' + op.cle, coucou: false, application: 'une page d\'essai', delaiOutil: op.delai || 1500,
+            outils: [
+              { nom: 'classeur', essayer(t, ctx) { if (!/ ouvre le classeur /.test(ctx.plat)) return false; ctx.prive(); return ctx.carte({ texte: 'J\'ouvre le classeur budget ?', items: [{ id: 'c', titre: 'Le classeur', detail: 'budget.xlsx' }], ok: 'Ouvrir', enCours: 'Ouverture…', fait: 'Ouvert.', appliquer: () => { window.__faits.push('ouvert'); } }); } },
+              { nom: 'lent', essayer(t, ctx) { if (!/ travaille lentement /.test(ctx.plat)) return false; ctx.prive(); return new Promise(ok => { window.__finirLent = () => ok(ctx.repondre('Fini.', { prive: true })); }); } }
+            ]
+          };
+          if (op.suggerer) cfg.suggerer = t => {
+            window.__suggeres.push(t);
+            if (t === 'zz') return new Promise(() => {});
+            if (t === 'ca') return new Promise(ok => setTimeout(() => ok([{ libelle: 'Ancienne liste', icone: 'app', faire: () => {} }]), 450));
+            if (!/^cal/i.test(t)) return [];
+            return huit.map((l, i) => i === 1 ? { libelle: l, detail: 'Documents', icone: 'fichier', demander: 'ouvre le classeur' } : { libelle: l, detail: i ? '' : 'Application', icone: i === 2 ? 'reglage' : 'app', faire: () => { window.__faits.push(l); } });
+          };
+          if (op.dicter) cfg.dicter = () => { window.__dictees++; };
+          window.blue = Blue.monter(cfg);
+        }, op);
+        return p;
+      };
+      const ouvrirI = async p => { await p.evaluate(() => { window.blue.etats.pinned = true; window.blue.ouvrir(); }); await p.waitForFunction(() => window.blue.ile.mode === 'expanded' && window.blue.ile.view === 'prompt', null, { polling: 50 }); await p.waitForTimeout(250); };
+      const poserI = async p => { await p.evaluate(() => { const i = window.blue.ile; [i.w, i.h, i.r, i.bx, i.by, i.bs].forEach(s => s.set(s.target)); }); await p.waitForTimeout(120); };
+      const taper = async (p, t) => { await p.fill('#blueQ', t); await p.waitForTimeout(40); };
+      const liste = p => p.evaluate(() => { const m = document.querySelector('#blueIle .blue-lanceur'), f = document.querySelector('#blueIle .blue-bar').getBoundingClientRect(), i = document.getElementById('blueIle').getBoundingClientRect();
+        if (!m || m.hidden) return { vu: false };
+        const r = m.getBoundingClientRect(), os = [...m.querySelectorAll('[role="option"]')];
+        return { vu: true, role: m.getAttribute('role'), n: os.length, libelles: os.map(o => o.querySelector('.blue-lance-l').textContent), details: os.map(o => (o.querySelector('.blue-lance-d') || {}).textContent || ''), choisi: os.findIndex(o => o.getAttribute('aria-selected') === 'true'), desc: document.getElementById('blueQ').getAttribute('aria-activedescendant'),
+          dessous: r.top >= f.bottom - 1, dessus: r.bottom <= f.top + 1, dedans: r.left >= i.left - 1 && r.right <= i.right + 1 && r.top >= i.top - 1 && r.bottom <= i.bottom + 1, sousTete: r.top >= i.top + 36 }; });
+      /* 1 (l'idée 3) : le lanceur instantané. Rien sous deux caractères ; la réponse à un texte d'avant est laissée ; six au
+         plus, dans une liste attachée au champ (dessous sur l'accueil vide, au-dessus dans la discussion), dans l'île ; les
+         flèches choisissent, Échap ferme la liste seule, Entrée lance le choisi : une demande passe comme tapée (sa bulle,
+         sa carte), une action se fait chez l'hôte ; rien de choisi, Entrée envoie le texte ; une réponse qui ne vient
+         jamais ne laisse rien ; la flèche du haut dans un champ vide rappelle toujours la dernière question */
+      const la = await neuve({ cle: 'a', suggerer: true }); await ouvrirI(la);
+      await taper(la, 'c'); await la.waitForTimeout(350);
+      const l0 = { liste: await liste(la), appels: await la.evaluate(() => window.__suggeres.length) };
+      await taper(la, 'ca'); await la.waitForTimeout(160); await taper(la, 'cal'); await la.waitForTimeout(800); await poserI(la); await la.waitForTimeout(200);
+      const l1 = await liste(la);
+      await la.keyboard.press('ArrowDown'); await la.keyboard.press('ArrowDown'); await la.keyboard.press('ArrowDown'); await la.keyboard.press('ArrowUp');
+      const l2 = await liste(la);
+      await la.keyboard.press('Escape'); await la.waitForTimeout(150);
+      const l3 = { liste: await liste(la), mode: await la.evaluate(() => window.blue.ile.mode + '/' + window.blue.ile.view), champ: await la.inputValue('#blueQ') };
+      await taper(la, 'calc'); await la.waitForTimeout(500);
+      await la.keyboard.press('ArrowDown'); await la.keyboard.press('ArrowDown'); await la.keyboard.press('Enter');
+      await la.waitForSelector('#blueIle .blue-carte [data-ok]', { state: 'attached', timeout: 5000 }).catch(() => {});
+      const l4 = await la.evaluate(() => ({ bulles: [...document.querySelectorAll('#blueIle .blue-u')].map(u => u.textContent.trim()), carte: !!document.querySelector('#blueIle .blue-carte [data-ok]'), lanceur: !!document.querySelector('#blueIle .blue-lanceur:not([hidden])') }));
+      await la.evaluate(() => { const b = document.querySelector('#blueIle .blue-carte [data-non]'); if (b) b.click(); }); await la.waitForTimeout(600);
+      await taper(la, 'cale'); await la.waitForTimeout(500); await poserI(la); await la.waitForTimeout(300);
+      const l5 = await liste(la);
+      const nb = await la.evaluate(() => document.querySelectorAll('#blueIle .blue-u').length);
+      await la.click('#blueIle .blue-lance >> text=Calculatrice', { timeout: 2000 }).catch(() => {}); await la.waitForTimeout(300);
+      const l6 = await la.evaluate(nb => ({ faits: window.__faits.slice(), champ: document.getElementById('blueQ').value, bulles: document.querySelectorAll('#blueIle .blue-u').length === nb, lanceur: !!document.querySelector('#blueIle .blue-lanceur:not([hidden])') }), nb);
+      await taper(la, 'calendrier'); await la.waitForTimeout(500); const l7a = (await liste(la)).vu; await la.keyboard.press('Enter');
+      await la.waitForFunction(() => [...document.querySelectorAll('#blueIle .blue-u')].some(u => /calendrier/.test(u.textContent)), null, { polling: 50, timeout: 4000 }).catch(() => {});
+      const l7 = await la.evaluate(() => [...document.querySelectorAll('#blueIle .blue-u')].some(u => /calendrier/.test(u.textContent)));
+      await la.waitForFunction(() => !document.getElementById('blueQ').disabled, null, { polling: 50, timeout: 6000 }).catch(() => {}); await la.waitForTimeout(300);
+      await taper(la, 'zz'); await la.waitForTimeout(1900);
+      const l8 = await liste(la);
+      await taper(la, ''); await la.focus('#blueQ'); await la.keyboard.press('ArrowUp'); await la.waitForTimeout(200);
+      const l9 = { champ: await la.inputValue('#blueQ'), liste: await liste(la) };
+      chk(!l0.liste.vu && l0.appels === 0 && l1.vu && l1.role === 'listbox' && l1.n === 6 && l1.libelles[0] === 'Calculatrice' && !l1.libelles.includes('Ancienne liste') && l1.details[0] === '' && l1.details[1] === 'Documents' && l1.dessous && l1.dedans
+        && l2.choisi === 1 && l2.desc === 'blueLance1' && !l3.liste.vu && l3.mode === 'expanded/prompt' && l3.champ === 'cal'
+        && /ouvre le classeur/.test(l4.bulles.slice(-1)[0] || '') && l4.carte && !l4.lanceur && l5.vu && l5.dessus && l5.dedans && l5.sousTete
+        && l6.faits.join() === 'Calculatrice' && l6.champ === '' && l6.bulles && !l6.lanceur && l7a && l7 && !l8.vu && l9.champ === 'calendrier' && !l9.liste.vu,
+        'le lanceur instantané (l\'idée 3) : rien sous deux lettres ; une réponse pour un texte d\'avant est laissée ; six au plus, une icône et un libellé (un détail seulement pour distinguer, le dossier d\'un fichier), attachés au champ (dessous sur l\'accueil vide, au-dessus dans la discussion, sous l\'en-tête), dans l\'île ; les flèches choisissent, Échap ferme la liste seule ; Entrée lance le choisi (une demande passe comme tapée, jusqu\'à sa carte ; une action se fait chez l\'hôte, le champ vidé) ; rien de choisi, Entrée envoie le texte ; une réponse qui ne vient jamais ne laisse rien ; la flèche du haut rappelle toujours la dernière question', { l0, l1, l2, l3, l4, l5, l6, l7a, l7, l8, l9 });
+      await la.close();
+      /* 2 (l'idée 8) : le micro de la dictée, seulement quand l'hôte sait dicter : à gauche du service ; un clic met le focus
+         dans le champ, puis appelle l'hôte ; `dictee(true)` le dit pressé et le champ dit « Je vous écoute… » ; sans `dicter`
+         (ni `suggerer`), ni micro ni lanceur */
+      const dc = await neuve({ cle: 'b', dicter: true }); await ouvrirI(dc); await dc.evaluate(() => document.getElementById('blueQ').blur());
+      const m0 = await dc.evaluate(() => { const b = document.querySelector('#blueIle [data-r="dicter"]'), s = document.querySelector('#blueIle .blue-send'); if (!b) return null; const r = b.getBoundingClientRect(), q = s.getBoundingClientRect(); return { nom: b.getAttribute('aria-label'), presse: b.getAttribute('aria-pressed'), gauche: r.right <= q.left + 1, ligne: Math.abs((r.top + r.bottom) / 2 - (q.top + q.bottom) / 2) < 6 }; });
+      await dc.click('#blueIle [data-r="dicter"]', { timeout: 2000 }).catch(() => {}); await dc.waitForTimeout(150);
+      const m1 = await dc.evaluate(() => ({ appels: window.__dictees, focus: document.activeElement === document.getElementById('blueQ') }));
+      const m2 = await dc.evaluate(() => { if (typeof window.blue.dictee !== 'function') return {}; const r = window.blue.dictee(true), b = document.querySelector('#blueIle [data-r="dicter"]'); return { r, etat: window.blue.dictee(), presse: b && b.getAttribute('aria-pressed'), invite: document.getElementById('blueQ').placeholder }; });
+      const m3 = await dc.evaluate(() => { if (typeof window.blue.dictee !== 'function') return {}; window.blue.dictee(false); const b = document.querySelector('#blueIle [data-r="dicter"]'); return { presse: b && b.getAttribute('aria-pressed'), invite: document.getElementById('blueQ').placeholder }; });
+      await dc.goto(BASE + 'verif/essai.html', { waitUntil: 'load' }); await dc.waitForFunction(() => window.blue);
+      const m4 = await dc.evaluate(() => [!!document.querySelector('#blueIle [data-r="dicter"]'), !!document.querySelector('#blueIle .blue-lanceur'), typeof window.blue.dictee, typeof window.blue.repondreCarte]);
+      chk(m0 && m0.nom === 'Dicter' && m0.presse === 'false' && m0.gauche && m0.ligne && m1.appels === 1 && m1.focus && m2.r === true && m2.etat === true && m2.presse === 'true' && m2.invite === 'Je vous écoute…'
+        && m3.presse === 'false' && m3.invite === 'Demandez-moi ce que vous voulez…' && m4.join() === 'false,false,function,function',
+        'le micro de la dictée (l\'idée 8) : sur la ligne du champ, à gauche de l\'envoi (le choix du modèle est au-dessus du champ depuis le 03/12/2026), seulement quand l\'hôte sait dicter ; un clic met le focus dans le champ et appelle l\'hôte ; pendant la dictée, il est pressé et le champ dit « Je vous écoute… » ; sans ces options, ni micro ni lanceur', { m0, m1, m2, m3, m4 });
+      await dc.close();
+      /* 3 (l'idée 10) : l'action d'une chose qui dure (« Rejoindre ») : un petit bouton à droite de la bande, le texte coupé
+         d'une ellipse devant lui, qui agit sans ouvrir l'île ; l'aperçu en fait son bouton principal ; une action qui lève
+         ne laisse qu'un mot dans la console ; `maj({ action: null })` l'ôte */
+      const rj = await neuve({ cle: 'c' }); await rj.mouse.move(700, 700);
+      await rj.evaluate(() => { window.blue.fermer(); window.__rdv = window.blue.enDirect({ id: 'rdv', texte: 'Rendez-vous budget · 9:42', icone: 'cloche', detail: 'Point budget, Teams, 4 participants', action: { libelle: 'Rejoindre', faire: () => { window.__rejoint = (window.__rejoint || 0) + 1; } } }); });
+      await rj.waitForTimeout(700); await poserI(rj); await rj.waitForTimeout(250);
+      const r0 = await rj.evaluate(() => { const i = document.getElementById('blueIle'), a = i.querySelector('.blue-direct-act'), d = i.querySelector('.blue-direct'), t = i.querySelector('.blue-direct-t'); if (!a || a.hidden) return { vu: false, mode: window.blue.ile.mode }; const ri = i.getBoundingClientRect(), ra = a.getBoundingClientRect(), rd = d.getBoundingClientRect();
+        return { vu: true, mode: window.blue.ile.mode, texte: a.textContent, nom: a.getAttribute('aria-label'), dedans: ra.left >= ri.left && ra.right <= ri.right && ra.top >= ri.top && ra.bottom <= ri.bottom, avant: rd.right <= ra.left + 1, coupe: t.scrollWidth > t.clientWidth, x: ra.left + ra.width / 2, y: ra.top + ra.height / 2 }; });
+      if (r0.vu) await rj.mouse.click(r0.x, r0.y);
+      await rj.waitForTimeout(300);
+      const r1 = await rj.evaluate(() => ({ rejoint: window.__rejoint || 0, mode: window.blue.ile.mode }));
+      await rj.focus('#blueIle [data-r="compactO"]'); await rj.keyboard.press('ArrowDown'); await rj.waitForTimeout(400);
+      const r2 = await rj.evaluate(() => { const a = document.querySelector('#blueIle [data-r="apAct"]'), o = document.querySelector('#blueIle [data-r="apOuvrir"]'); return { vue: window.blue.ile.view, act: a && !a.hidden ? a.textContent : '', pri: !!a && a.classList.contains('blue-pri'), ouvrirSec: !!o && o.classList.contains('blue-sec') }; });
+      await rj.click('#blueIle [data-r="apAct"]', { timeout: 2000 }).catch(() => {}); await rj.waitForTimeout(300);
+      const r3 = await rj.evaluate(() => ({ rejoint: window.__rejoint || 0, vue: window.blue.ile.view }));
+      await rj.evaluate(() => window.__rdv.maj({ action: { libelle: 'Rejoindre', faire: () => { throw new Error('lien absent'); } } })); await rj.waitForTimeout(200);
+      await rj.evaluate(() => { const a = document.querySelector('#blueIle .blue-direct-act'); if (a) a.click(); }); await rj.waitForTimeout(300);
+      const r4 = rj.avertis.some(t => /Rejoindre/.test(t) && /lien absent/.test(t));
+      await rj.evaluate(() => window.__rdv.maj({ action: null })); await rj.waitForTimeout(200);
+      const r5 = await rj.evaluate(() => { const a = document.querySelector('#blueIle .blue-direct-act'); return { cache: !a || a.hidden, texte: document.querySelector('#blueIle .blue-direct').textContent }; });
+      chk(r0.vu && r0.mode === 'compact' && r0.texte === 'Rejoindre' && /^Rejoindre : Rendez-vous budget/.test(r0.nom) && r0.dedans && r0.avant && r0.coupe && r1.rejoint === 1 && r1.mode === 'compact'
+        && r2.vue === 'apercu' && r2.act === 'Rejoindre' && r2.pri && r2.ouvrirSec && r3.rejoint === 2 && r4 && r5.cache && /Rendez-vous budget/.test(r5.texte),
+        '« Rejoindre » depuis la bande (l\'idée 10) : l\'action d\'une chose qui dure est un petit bouton à droite de la bande (le texte coupé devant lui), qui agit sans ouvrir l\'île ; l\'aperçu en fait son bouton principal ; une action qui lève n\'écrit qu\'à la console ; maj({ action: null }) l\'ôte', { r0, r1, r2, r3, r4, r5 });
+      await rj.close();
+      /* 4 (l'idée 1) : valider depuis la bande. La carte arrivée l'île repliée s'annonce en alerte avec ses propres boutons
+         (« Plus tard », « Voir », « Annuler », son libellé) ; un vrai clic sur le sien dans les 0,6 s qui suivent leur
+         apparition ne fait rien ; ensuite il confirme la carte du fil (son écriture, ses événements), et l'alerte se replie ;
+         « Voir » rouvre la discussion sur elle ; `repondreCarte` répond à la dernière carte qui attend, sauf dans sa garde,
+         et rend false quand aucune n'attend */
+      const va = await neuve({ cle: 'd' }); await va.mouse.move(700, 760);
+      const poserCarte = async () => { await va.evaluate(() => { window.blue.etats.pinned = false; window.blue.ouvrir(); }); await va.waitForTimeout(350); await va.fill('#blueQ', 'ouvre le classeur'); await va.press('#blueQ', 'Enter'); await va.evaluate(() => window.blue.fermer()); await va.mouse.move(700, 760);
+        await va.waitForFunction(() => window.blue.ile.view === 'alerte' && window.blue.ile.mode === 'expanded' && window.blue.ile.h.target > 120 && !!document.querySelector('#blueIle [data-alerte="oui"]'), null, { polling: 30, timeout: 6000 }).catch(() => {});
+        await va.evaluate(() => { const i = window.blue.ile; [i.w, i.h, i.r, i.bx, i.by, i.bs].forEach(s => s.set(s.target)); }); await va.waitForTimeout(60); };
+      const evts = []; await va.exposeFunction('__evtIles', d => evts.push(d)); await va.evaluate(() => ['carte', 'applique'].forEach(t => document.addEventListener('blue:' + t, e => window.__evtIles(t + ':' + (e.detail.etape || e.detail.issue)))));
+      await poserCarte();
+      const a0 = await va.evaluate(() => { const q = s => document.querySelector('#blueIle ' + s); const o = q('[data-r="alAct"] [data-alerte="oui"]'), r = o ? o.getBoundingClientRect() : null; return { vue: window.blue.ile.view, titre: q('[data-r="alT"]').textContent, detail: q('[data-r="alD"]').textContent, boutons: [...document.querySelectorAll('#blueIle [data-r="alAct"] button')].map(b => b.textContent), garde: o ? o.getAttribute('aria-disabled') : null, x: r ? r.left + r.width / 2 : 0, y: r ? r.top + r.height / 2 : 0, h: Math.round(window.blue.ile.h.target) }; });
+      if (a0.x) await va.mouse.click(a0.x, a0.y);
+      await va.waitForTimeout(60);
+      const a1 = await va.evaluate(() => ({ faits: window.__faits.length, vue: window.blue.ile.view, attend: !!document.querySelector('#blueIle .blue-carte [data-ok]:not(:disabled)') }));
+      await va.waitForTimeout(700);
+      const a2 = await va.evaluate(() => { const o = document.querySelector('#blueIle [data-alerte="oui"]'); return o ? o.getAttribute('aria-disabled') : 'absent'; });
+      if (a0.x) await va.mouse.click(a0.x, a0.y);
+      await va.waitForFunction(() => window.__faits.length > 0, null, { polling: 50, timeout: 3000 }).catch(() => {}); await va.waitForTimeout(300);
+      const a3 = await va.evaluate(() => { const m = [...document.querySelectorAll('#blueIle .blue-carte .blue-carte-m')].pop(); return { faits: window.__faits.join(), etat: m ? m.dataset.etat : '', mot: m ? m.textContent : '', mode: window.blue.ile.mode, vue: window.blue.ile.view }; });
+      await poserCarte(); await va.waitForTimeout(650);
+      await va.click('#blueIle [data-alerte="voir"]', { timeout: 2000 }).catch(() => {}); await va.waitForTimeout(600);
+      const a4 = await va.evaluate(() => ({ mode: window.blue.ile.mode, vue: window.blue.ile.view, focus: !!document.activeElement && !!document.activeElement.dataset.ok }));
+      await va.evaluate(() => window.blue.fermer()); await va.waitForTimeout(400);
+      await poserCarte();
+      await va.click('#blueIle [data-alerte="non"]', { timeout: 2000 }).catch(() => {}); await va.waitForTimeout(400);
+      const a5 = await va.evaluate(() => { const m = [...document.querySelectorAll('#blueIle .blue-carte .blue-carte-m')].pop(); return { etat: m ? m.dataset.etat : '', faits: window.__faits.length, vue: window.blue.ile.view }; });
+      /* le raccourci du bureau : la dernière carte qui attend, sans ouvrir ; jamais dans sa garde */
+      const a6 = await va.evaluate(() => typeof window.blue.repondreCarte === 'function' ? window.blue.repondreCarte(true) : 'absent');
+      /* la dernière carte du fil, posée et qui attend (n : le nombre de cartes avant elle) */
+      const nCartes = () => va.evaluate(() => document.querySelectorAll('#blueIle .blue-carte').length);
+      const derniere = n => va.waitForFunction(n => { const cs = document.querySelectorAll('#blueIle .blue-carte'); return cs.length > n && !!cs[cs.length - 1].querySelector('[data-ok]:not(:disabled)'); }, n, { polling: 20, timeout: 5000 }).catch(() => {});
+      await va.evaluate(() => { window.blue.etats.pinned = true; window.blue.ouvrir(); }); await va.waitForTimeout(300); let nc = await nCartes(); await va.fill('#blueQ', 'ouvre le classeur'); await va.press('#blueQ', 'Enter');
+      await derniere(nc);
+      const a7 = await va.evaluate(() => typeof window.blue.repondreCarte === 'function' ? window.blue.repondreCarte(true) : 'absent');
+      await va.waitForTimeout(700);
+      const a8 = await va.evaluate(() => typeof window.blue.repondreCarte === 'function' ? window.blue.repondreCarte(true) : 'absent');
+      await va.waitForFunction(() => window.__faits.length > 1, null, { polling: 50, timeout: 3000 }).catch(() => {});
+      nc = await nCartes(); await va.fill('#blueQ', 'ouvre le classeur'); await va.press('#blueQ', 'Enter'); await derniere(nc);
+      const a9 = await va.evaluate(() => typeof window.blue.repondreCarte === 'function' ? window.blue.repondreCarte(false) : 'absent'); await va.waitForTimeout(200);
+      const a10 = await va.evaluate(() => { const m = [...document.querySelectorAll('#blueIle .blue-carte .blue-carte-m')].pop(); return { etat: m ? m.dataset.etat : '', faits: window.__faits.length }; });
+      chk(a0.vue === 'alerte' && a0.titre === 'À confirmer' && /classeur budget/.test(a0.detail) && a0.boutons.join() === 'Plus tard,Voir,Annuler,Ouvrir' && a0.garde === 'true' && a0.h <= 140
+        && a1.faits === 0 && a1.vue === 'alerte' && a1.attend && a2 === null && a3.faits === 'ouvert' && a3.etat === 'fait' && a3.mot === 'Ouvert.' && !(a3.mode === 'expanded' && a3.vue === 'alerte')
+        && evts.includes('carte:confirmee') && evts.includes('applique:reussi') && a4.mode === 'expanded' && a4.vue === 'prompt' && a4.focus && a5.etat === 'annule' && a5.faits === 1 && a5.vue !== 'alerte'
+        && a6 === false && a7 === false && a8 === true && a9 === true && a10.etat === 'annule' && a10.faits === 2,
+        'valider depuis la bande (l\'idée 1) : la carte arrivée l\'île repliée s\'annonce avec ses propres boutons (« Plus tard », « Voir », « Annuler », son libellé) ; son « Ouvrir » ignore un vrai clic dans les 0,6 s de sa garde, puis confirme la carte du fil (son écriture, ses événements) et l\'alerte se replie ; « Voir » rouvre la discussion sur elle, « Confirmer » au focus ; « Annuler » l\'annule ; repondreCarte répond à la dernière carte qui attend (false sans carte, ou dans la garde)', { a0, a1, a2, a3, evts, a4, a5, a6, a7, a8, a9, a10 });
+      await va.close();
+      /* 5 (l'idée 9) : son état dans la bande repliée. Une carte qui attend : une lueur d'or autour de la bande ; écrite, le
+         menthe d'une tâche finie, quatre secondes, la bande restant sortie ce temps-là ; `terminer()` aussi ; pendant qu'il
+         travaille, Blue (20 px) se balance doucement, sauf sous « réduire les animations » */
+      const et = await neuve({ cle: 'e', delai: 6000 }); await et.mouse.move(700, 760);
+      const ombre = () => et.evaluate(() => ({ nature: document.getElementById('blueIle').dataset.nature || '', mode: window.blue.ile.mode, ombre: getComputedStyle(document.getElementById('blueIle')).boxShadow }));
+      await et.evaluate(() => { window.blue.etats.pinned = true; window.blue.ouvrir(); }); await et.waitForTimeout(300);
+      await et.fill('#blueQ', 'ouvre le classeur'); await et.press('#blueQ', 'Enter'); await et.waitForSelector('#blueIle .blue-carte [data-ok]:not(:disabled)', { timeout: 5000 }).catch(() => {});
+      await et.evaluate(() => { window.blue.etats.pinned = false; window.blue.fermer(); }); await et.mouse.move(700, 760); await et.waitForTimeout(900);
+      const e0 = await ombre();
+      await et.waitForTimeout(400); await et.evaluate(() => { const b = [...document.querySelectorAll('#blueIle .blue-carte [data-ok]:not(:disabled)')].pop(); if (b) b.click(); });
+      await et.waitForFunction(() => window.__faits.length > 0, null, { polling: 50, timeout: 3000 }).catch(() => {}); await et.waitForTimeout(1600);
+      const e1 = await ombre();
+      await et.waitForTimeout(3000);
+      const e2 = await ombre();
+      await et.evaluate(() => window.blue.terminer('Le rapport est prêt.')); await et.waitForTimeout(150);
+      const e3 = await et.evaluate(() => document.getElementById('blueIle').dataset.nature || '');
+      await et.evaluate(() => { window.blue.etats.pinned = false; window.blue.fermer(); }); await et.waitForTimeout(400);
+      await et.evaluate(() => { window.blue.ouvrir(); }); await et.waitForTimeout(300); await et.fill('#blueQ', 'travaille lentement'); await et.press('#blueQ', 'Enter'); await et.waitForTimeout(150);
+      await et.evaluate(() => window.blue.fermer()); await et.mouse.move(700, 760); await et.waitForTimeout(700);
+      const balance = () => et.evaluate(() => ({ mode: window.blue.ile.mode, travaille: document.getElementById('blueIle').classList.contains('travaille'), anim: getComputedStyle(document.querySelector('#blueIle canvas.blue-bot')).animationName }));
+      const e4 = await balance();
+      await et.emulateMedia({ reducedMotion: 'reduce' }); await et.waitForTimeout(150);
+      const e5 = await balance();
+      await et.emulateMedia({ reducedMotion: 'no-preference' });
+      await et.evaluate(() => window.__finirLent && window.__finirLent()); await et.waitForTimeout(500);
+      const e6 = await balance();
+      await et.close();
+      /* (03/12/2026, « je déteste les points jaune vert ») la lueur est neutre, grise : plus d'or ni de menthe */
+      chk(e0.mode === 'compact' && e0.nature === 'accord' && /rgba\(150, 148, 140/.test(e0.ombre) && !/rgba\(255, 211, 47/.test(e0.ombre) && e1.mode === 'compact' && e1.nature === 'fini' && /rgba\(150, 148, 140/.test(e1.ombre) && !/rgba\(110, 231, 183/.test(e1.ombre)
+        && e2.nature !== 'fini' && !/rgba\(110, 231, 183/.test(e2.ombre) && e3 === 'fini' && e4.mode === 'compact' && e4.travaille && e4.anim === 'blueBalance' && e5.anim === 'none' && !e6.travaille && e6.anim === 'none',
+        'son état dans la bande repliée (l\'idée 9) : une lueur neutre, grise, quand une carte attend et quand une tâche finit, quatre secondes (03/12/2026 ; l\'or et le menthe avant) (la bande reste sortie ce temps-là ; terminer() aussi) ; pendant qu\'il travaille il s\'y balance doucement, immobile sous « réduire les animations »', { e0, e1, e2, e3, e4, e5, e6 });
+    }
+
+    console.log('═══ LES MENUS DE BLUE, PLUS PETITS, ET UNE ÎLE QUI S\'ADAPTE (03/12/2026)');
+    {
+      /* le propriétaire, le 03/12/2026 : « je valide Les menus de Blue, plus petits, et une île qui s'adapte ». Un seul gabarit
+         pour ses menus (rangées de 32 px, texte de 13 px, 5 px autour, 196 à 220 px de large, rayon de 10, une icône avant
+         chaque libellé, « Supprimer » seul en rouge) ; le choix du modèle s'ouvre depuis son bouton, une ligne par modèle, sa
+         description à l'infobulle ; l'île ne dépasse jamais la fenêtre (600 ou 420 au plus, la fenêtre moins 12 px de chaque
+         côté) et, sous 520 px, l'en-tête range ses boutons dans « … » */
+      const neuveM = async (largeur, url) => {
+        const p = await (await browser.newContext({ viewport: { width: largeur, height: 800 } })).newPage();
+        p.on('pageerror', e => errs.push(String(e.message).slice(0, 200))); p.setDefaultTimeout(8000);
+        await p.addInitScript(() => { sessionStorage.setItem('atelier.blue.coucou', '1'); localStorage.setItem('atelier.blue.ia.accord', '1'); });
+        await p.route('**/__blue/etat', r => r.fulfill({ status: 200, contentType: 'application/json', body: JSON.stringify({ app: 'Blue', ia: true, nom: 'Service d\'essai', modeles: [{ id: 'm-a', nom: 'Modèle A', description: 'Rapide' }, { id: 'm-b', nom: 'Modèle B', description: 'Soigné, plus lent' }] }) }));
+        await p.route('**/__blue/ia', r => r.fulfill({ status: 200, contentType: 'application/json', body: JSON.stringify({ ok: true, texte: JSON.stringify({ reponse: 'Voici une idée simple pour commencer.' }) }) }));
+        await p.goto(BASE + (url || 'demo/'), { waitUntil: 'load' }); await p.waitForFunction(() => window.blue && document.getElementById('blueIle'));
+        await p.evaluate(() => { window.blue.etats.pinned = true; window.blue.ouvrir(); }); await p.waitForFunction(() => window.blue.ile.view === 'prompt' && window.blue.ile.mode === 'expanded', null, { polling: 50 });
+        return p;
+      };
+      const poserM = async p => { await p.evaluate(() => { const i = window.blue.ile; [i.w, i.h, i.r, i.bx, i.by, i.bs].forEach(s => s.set(s.target)); }); await p.waitForTimeout(150); };
+      const direM = async (p, q) => { const n = await p.evaluate(() => document.querySelectorAll('#blueIle .blue-rep').length); await p.fill('#blueQ', q); await p.press('#blueQ', 'Enter');
+        await p.waitForFunction(n => document.querySelectorAll('#blueIle .blue-rep').length > n && !document.getElementById('blueQ').disabled && !window.blue.ile.engine.parle, n, { polling: 100, timeout: 10000 }).catch(() => {}); await p.waitForTimeout(250); };
+      /* la forme d'un menu ouvert : sa taille, ses rangées (hauteur, texte, une icône avant le libellé), ses rouges */
+      const forme = (p, sel) => p.evaluate(sel => {
+        const m = document.querySelector(sel); if (!m || m.hidden || !m.offsetParent) return null;
+        const s = getComputedStyle(m), r = m.getBoundingClientRect(), i = document.getElementById('blueIle').getBoundingClientRect();
+        const items = [...m.querySelectorAll('[role^="menuitem"]')].filter(b => b.offsetParent !== null);
+        return { l: Math.round(r.width), rayon: s.borderTopLeftRadius, marge: s.paddingTop, dedans: r.left >= i.left - 1 && r.right <= i.right + 1 && r.top >= i.top - 1 && r.bottom <= i.bottom + 1,
+          rangees: items.map(b => Math.round(b.getBoundingClientRect().height)), tailles: [...new Set(items.map(b => getComputedStyle(b).fontSize))], icones: items.every(b => b.firstElementChild && b.firstElementChild.tagName.toLowerCase() === 'svg'), sansIcone: items.every(b => !b.querySelector('svg')),
+          rouges: items.filter(b => getComputedStyle(b).color !== getComputedStyle(items[0]).color).map(b => b.textContent.trim()), libelles: items.map(b => b.textContent.trim()) };
+      }, sel);
+      /* 1 : le menu du titre, et celui de « … » d'une discussion, au même gabarit */
+      const mt = await neuveM(1440);
+      await direM(mt, 'Peux-tu me donner une idée de cadeau pour un collègue ?'); await mt.evaluate(() => window.blue.nouvelle()); await mt.waitForTimeout(200);
+      await direM(mt, 'Et une idée de sortie pour l\'équipe ?'); await poserM(mt);
+      await mt.evaluate(() => { const b = document.querySelector('#blueIle [data-r="titreFil"]'); if (b) b.click(); }); await mt.waitForTimeout(250);
+      const f1 = await forme(mt, '#blueIle [data-r="menuFil"]');
+      await mt.keyboard.press('Escape'); await mt.waitForTimeout(150);
+      await mt.evaluate(() => document.querySelector('#blueIle [data-r="discussions"]').click()); await mt.waitForFunction(() => window.blue.ile.view === 'historique', null, { polling: 50 }).catch(() => {});
+      await mt.evaluate(() => { const b = document.querySelector('#blueIle [data-hist] [data-hist-op="menu"]'); if (b) b.click(); }); await mt.waitForTimeout(250); await poserM(mt); await mt.waitForTimeout(400);
+      const f2 = await forme(mt, '#blueIle .blue-hist-menu');
+      await mt.close();
+      const gabarit = f => !!f && f.l >= 196 && f.l <= 220 && f.rayon === '8px' && f.marge === '5px' && f.dedans && f.rangees.length > 0 && f.rangees.every(h => h === 32) && f.tailles.join() === '13px' && f.icones;
+      chk(gabarit(f1) && f1.libelles.includes('Nouvelle discussion') && f1.libelles.includes('Tout voir…') && f1.libelles.includes('Renommer') && f1.libelles.includes('Épingler') && f1.rouges.join() === 'Supprimer'
+        && gabarit(f2) && f2.libelles.join() === 'Renommer,Épingler,Supprimer' && f2.rouges.join() === 'Supprimer',
+        'ses menus, au même gabarit (le titre de la discussion, « … » d\'une discussion) : 196 à 220 px de large, des rangées de 32 px, un texte de 13 px, 5 px autour, un rayon de 10, une icône avant chaque libellé, « Supprimer » seul en rouge', { f1, f2 });
+      /* 2 : le choix du modèle s'ouvre depuis son bouton, juste au-dessus, aligné sur son bord droit, dans l'île ; une ligne par
+         modèle, son nom et une coche au choisi, sans icône (03/12/2026 ; le bouclier avant), sa description à l'infobulle */
+      const mm = await neuveM(1440);
+      await direM(mm, 'Peux-tu me donner une idée de cadeau pour un collègue ?'); await poserM(mm);
+      await mm.waitForFunction(() => { const b = document.querySelector('#blueIle [data-r="modeleBtn"]'); return b && !b.hidden; }, null, { polling: 100, timeout: 5000 }).catch(() => {});
+      await mm.evaluate(() => { const b = document.querySelector('#blueIle [data-r="modeleBtn"]'); if (b) b.click(); }); await mm.waitForTimeout(300); await poserM(mm);
+      const g1 = await forme(mm, '#blueIle [data-r="menuModele"]');
+      const ancre = await mm.evaluate(() => { const m = document.querySelector('#blueIle [data-r="menuModele"]'), b = document.querySelector('#blueIle [data-r="modeleBtn"]'); if (!m || m.hidden || !b) return null; const r = m.getBoundingClientRect(), q = b.getBoundingClientRect();
+        return { droite: Math.round(r.right - q.right), ecart: Math.round(q.top - r.bottom), descriptions: m.querySelectorAll('.blue-mm-d').length, bulles: [...m.querySelectorAll('[role="menuitemradio"]')].map(x => x.dataset.bulle || ''), coche: [...m.querySelectorAll('[aria-checked="true"]')].map(x => x.textContent.trim()) }; });
+      await mm.close();
+      chk(!!g1 && gabarit(Object.assign({}, g1, { icones: true })) && g1.sansIcone && g1.libelles.join() === 'Automatique,Modèle A,Modèle B' && !!ancre && Math.abs(ancre.droite) <= 1 && ancre.ecart >= 2 && ancre.ecart <= 12 && ancre.descriptions === 0
+        && ancre.bulles.join('|') === 'Le premier qui répond, dans l\'ordre|Rapide|Soigné, plus lent' && ancre.coche.join() === 'Automatique',
+        'le choix du modèle s\'ouvre depuis son bouton : juste au-dessus, aligné sur son bord droit, dans l\'île, au gabarit des menus ; une ligne par modèle, son nom et une coche au choisi, sans icône (le bouclier est parti le 03/12/2026), sa description à l\'infobulle', { g1, ancre });
+      /* 3 : une île qui s'adapte. À 760 px, la discussion (600) tient dans la fenêtre, 12 px au moins de chaque côté ; à 420 px,
+         elle n'a que la fenêtre moins 24 px, l'en-tête range ses boutons dans « … » (au gabarit, dans l'île, qui les clique),
+         le titre se coupe d'une ellipse, le bouton du modèle n'a plus que son icône ; Personnaliser reste dans la fenêtre */
+      const dans = p => p.evaluate(() => { const r = document.getElementById('blueIle').getBoundingClientRect(); return { g: Math.round(r.left), d: Math.round(innerWidth - r.right), l: Math.round(r.width) }; });
+      const r7 = await neuveM(760); await direM(r7, 'Peux-tu me donner une idée de cadeau pour un collègue qui part bientôt ?'); await poserM(r7); await r7.waitForTimeout(100);
+      const v7 = Object.assign(await dans(r7), await r7.evaluate(() => ({ etroite: document.getElementById('blueIle').classList.contains('etroite'), questionDedans: (() => { const i = document.getElementById('blueIle').getBoundingClientRect(), u = [...document.querySelectorAll('#blueIle .blue-u')].pop().getBoundingClientRect(); return u.right <= i.right + 1 && u.left >= i.left - 1; })() })));
+      await r7.close();
+      const r4 = await neuveM(420); await direM(r4, 'Peux-tu me donner une idée de cadeau pour un collègue qui part bientôt ?'); await poserM(r4); await r4.waitForTimeout(100);
+      const v4 = Object.assign(await dans(r4), await r4.evaluate(() => {
+        const q = s => document.querySelector('#blueIle ' + s), vu = e => !!e && getComputedStyle(e).display !== 'none' && e.offsetParent !== null, i = document.getElementById('blueIle').getBoundingClientRect(), t = q('[data-r="titreFilTxt"]'), mb = q('[data-r="modeleBtn"]'), u = [...document.querySelectorAll('#blueIle .blue-u')].pop().getBoundingClientRect();
+        return { etroite: document.getElementById('blueIle').classList.contains('etroite'), caches: ['neuf', 'discussions', 'reglages', 'son'].filter(k => q('[data-r="' + k + '"]') && !vu(q('[data-r="' + k + '"]'))).join(), plus: vu(q('[data-r="plusTete"]')), coupe: !!t && t.scrollWidth > t.clientWidth,
+          modeleTexte: !!mb && vu(mb) && vu(q('[data-r="modeleBtnTxt"]')) && mb.getBoundingClientRect().width <= 120, modeleDedans: !!mb && mb.getBoundingClientRect().right <= i.right + 1, questionDedans: u.right <= i.right + 1 && u.left >= i.left - 1 };
+      }));
+      await r4.evaluate(() => { const b = document.querySelector('#blueIle [data-r="plusTete"]'); if (b) b.click(); }); await r4.waitForTimeout(200);
+      const t4 = await forme(r4, '#blueIle [data-r="menuTete"]');
+      await r4.evaluate(() => { const b = [...document.querySelectorAll('#blueIle [data-r="menuTete"] [data-tete]')].find(x => x.dataset.tete === 'discussions'); if (b) b.click(); });
+      await r4.waitForFunction(() => window.blue.ile.view === 'historique', null, { polling: 50, timeout: 3000 }).catch(() => {});
+      const h4 = await r4.evaluate(() => window.blue.ile.view);
+      await r4.evaluate(() => window.blue.reglagesRapides()); await r4.waitForTimeout(500); await poserM(r4); await r4.waitForTimeout(200);
+      const p4 = Object.assign(await dans(r4), await r4.evaluate(() => { const i = document.getElementById('blueIle').getBoundingClientRect(), tuiles = [...document.querySelectorAll('#blueIle .blue-rr-tuile')].map(b => b.getBoundingClientRect());
+        window.blue.panneau('apparence'); const P = document.querySelector('.blue-panneau').getBoundingClientRect(), T = document.querySelector('.blue-panneau .blue-ed-toile').getBoundingClientRect(), v = [...document.querySelectorAll('.blue-panneau .blue-planche:not([hidden]) .blue-tuile')].map(b => b.getBoundingClientRect()); window.blue.panneau(false);
+        return { tuiles: tuiles.length, tuilesDedans: tuiles.every(r => r.left >= i.left - 1 && r.right <= i.right + 1), blue: Math.round(T.left + T.width / 2 - (P.left + P.width / 2)), vignettes: v.length, vignettesDedans: v.every(r => r.left >= P.left - 1 && r.right <= P.right + 1) }; }));
+      await r4.close();
+      chk(v7.g >= 12 && v7.d >= 12 && v7.l === 600 && !v7.etroite && v7.questionDedans
+        && v4.g >= 12 && v4.d >= 12 && v4.l === 396 && v4.etroite && v4.caches === 'neuf,discussions,reglages,son' && v4.plus && v4.coupe && v4.modeleTexte && v4.modeleDedans && v4.questionDedans
+        && !!t4 && t4.dedans && t4.rangees.every(h => h === 32) && t4.icones && t4.libelles.includes('Discussions') && t4.libelles.includes('Nouvelle discussion') && h4 === 'historique'
+        && p4.g >= 12 && p4.d >= 12 && p4.tuiles === 6 && p4.tuilesDedans && Math.abs(p4.blue) <= 2 && p4.vignettes >= 3 && p4.vignettesDedans,
+        'une île qui s\'adapte : à 760 px la discussion (600) garde 12 px de chaque côté ; à 420 px elle n\'a que la fenêtre moins 24 px, l\'en-tête range ses boutons dans « … » (au gabarit des menus, dans l\'île, qui les clique), le titre se coupe d\'une ellipse, le bouton du modèle garde son nom, plus court (sans bouclier depuis le 03/12/2026) ; les réglages rapides (six tuiles dans l\'île) et l\'éditeur de Blue (Blue au milieu, ses vignettes dans le panneau) restent dans la fenêtre', { v7, v4, t4, h4, p4 });
+    }
+
+    console.log('═══ LES RÉGLAGES DE BLUE : LE PANNEAU, L\'ÉDITEUR, L\'HISTORIQUE, LES TUILES, À PROPOS (03/12/2026)');
+    {
+      /* le propriétaire, le 03/12/2026 : « je valide tout … go » (les idées 1 à 7 de « Les réglages de Blue ») ; pour l'éditeur :
+         « je préfère une expérience user plus proche de Snapchat pour éditer Blue dans le paramètre. remplace par des boutons :
+         Compagnons, Couleur, Sur sa tête, Effet, Saisons, Voix, Thème ». Le panneau au milieu de la page, sur un voile, tout
+         inerte derrière ; ses lignes de chaque type ; sa recherche ; l'éditeur à sept boutons, appliqué en direct, Annuler qui
+         rend l'avant ; l'historique et « Ce qu'il a fait » ; les six tuiles. Puis ses remarques de l'après-midi : un seul « Réglages »
+         (« le bouton Personnaliser et Tous les réglages font la même chose ») ; ni curseur de la bande, ni bouton « Quoi de neuf »
+         (les nouveautés dans À propos), ni recherche ; des libellés courts ; l'historique, une simple liste de discussions */
+      const neuveR = async (largeur, hauteur, url) => {
+        const p = await (await browser.newContext({ viewport: { width: largeur, height: hauteur } })).newPage();
+        p.on('pageerror', e => errs.push(String(e.message).slice(0, 200))); p.setDefaultTimeout(8000);
+        await p.addInitScript(() => { sessionStorage.setItem('atelier.blue.coucou', '1'); localStorage.setItem('atelier.blue.ia.accord', '1'); });
+        await p.route('**/__blue/etat', r => r.fulfill({ status: 200, contentType: 'application/json', body: '{"app":"Blue","ia":true}' }));
+        await p.route('**/__blue/ia', r => r.fulfill({ status: 200, contentType: 'application/json', body: JSON.stringify({ ok: true, texte: JSON.stringify({ reponse: 'Voici une idée simple pour commencer.' }) }) }));
+        await p.goto(BASE + (url || 'demo/'), { waitUntil: 'load' }); await p.waitForFunction(() => window.blue && document.getElementById('blueIle'));
+        return p;
+      };
+      const ouvreR = p => p.evaluate(() => { window.blue.etats.pinned = true; window.blue.ouvrir(); }).then(() => p.waitForFunction(() => window.blue.ile.view === 'prompt' && window.blue.ile.mode === 'expanded', null, { polling: 50 }));
+      /* le panneau : ouvert ou non, sa place, sa taille, ce qui est inerte derrière lui */
+      const etatP = p => p.evaluate(() => {
+        const v = document.querySelector('.blue-voile-p'), b = document.querySelector('.blue-panneau'), ouvert = !!v && !v.hidden && getComputedStyle(v).display !== 'none', r = b ? b.getBoundingClientRect() : null;
+        /* la couche du génie (décorative, inerte par nature) peut encore jouer l'ouverture de l'île : elle ne compte pas */
+        const autres = [...document.body.children].filter(x => x !== v && !x.classList.contains('blue-genie'));
+        return { ouvert: ouvert, l: b && b.offsetWidth, h: b && b.offsetHeight, dx: b && Math.round(b.offsetLeft + b.offsetWidth / 2 - innerWidth / 2), dy: b && Math.round(b.offsetTop + b.offsetHeight / 2 - innerHeight / 2), dedans: !!r && r.left >= 0 && r.top >= 0 && r.right <= innerWidth + .5 && r.bottom <= innerHeight + .5,
+          W: innerWidth, H: innerHeight, inertes: autres.filter(x => x.inert).length, autres: autres.length, section: (document.querySelector('.blue-pn-sec[aria-selected="true"]') || {}).dataset ? document.querySelector('.blue-pn-sec[aria-selected="true"]').dataset.section : null, mode: window.blue.ile.mode, focus: document.activeElement && (document.activeElement.id || document.activeElement.className) };
+      });
+      let pA = null, pR = null, pN = null;
+      /* une partie qui s'arrête (une erreur, un délai) finit par un ✘, et la suite continue */
+      const partie = async (nom, fn) => { try { await fn(); } catch (e) { chk(false, nom + ' : la vérification s\'est arrêtée', String(e && e.message || e).slice(0, 300)); } };
+      try {
+        await partie('le panneau au milieu de la page', async () => {
+        /* 1. le panneau s'ouvre au milieu et se ferme ; Ctrl+, et Ctrl+H depuis l'île ; Échap, le voile, ✕ */
+        pA = await neuveR(1440, 900, 'demo/?garder'); await pA.evaluate(() => localStorage.removeItem('atelier.blue.reglages')); await ouvreR(pA);
+        await pA.focus('#blueQ'); await pA.keyboard.press('Control+Comma'); await pA.waitForTimeout(250);
+        const o1 = await etatP(pA);
+        await pA.keyboard.press('Escape'); await pA.waitForTimeout(200);
+        const f1 = await etatP(pA);
+        await pA.focus('#blueQ'); await pA.keyboard.press('Control+KeyH'); await pA.waitForTimeout(250);
+        const o2 = await etatP(pA);
+        await pA.mouse.click(8, 8); await pA.waitForTimeout(200);
+        const f2 = await etatP(pA);
+        await pA.evaluate(() => window.blue.panneau('ile')); await pA.waitForTimeout(150); const o3 = await etatP(pA);
+        await pA.click('.blue-panneau [data-pn="fermer"]'); await pA.waitForTimeout(150); const f3 = await etatP(pA);
+        const rendu = await pA.evaluate(() => window.blue.panneau(false));
+        chk(o1.ouvert && o1.section === 'general' && Math.abs(o1.dx) <= 1 && Math.abs(o1.dy) <= 1 && o1.l === 860 && o1.h === 560 && o1.inertes === o1.autres && o1.autres > 1
+          && !f1.ouvert && f1.inertes === 0 && f1.mode === 'expanded' && f1.focus === 'blueQ' && o2.ouvert && o2.section === 'discussions' && !f2.ouvert && f2.inertes === 0 && o3.ouvert && o3.section === 'ile' && !f3.ouvert && rendu === false,
+          'Ctrl+, depuis l\'île ouvre le panneau des réglages au milieu de la page (860 × 560, sur un voile, tout le reste inerte) ; Échap le ferme sans replier l\'île et rend le focus au champ ; Ctrl+H l\'ouvre sur les discussions ; un clic sur le voile, ✕ ou panneau(false) le ferment', { o1, f1, o2, f2, o3, f3, rendu });
+        });
+        await partie('le panneau dans la fenêtre', async () => {
+        /* à toutes les tailles, il reste dans la fenêtre */
+        const tailles = [];
+        for (const [w, h] of [[760, 600], [420, 700]]) {
+          const p = await neuveR(w, h); await p.evaluate(() => window.blue.panneau('general')); await p.waitForTimeout(200);
+          const e = await etatP(p); const deb = await p.evaluate(() => [...document.querySelectorAll('.blue-panneau .blue-pn-sec, .blue-panneau .blue-pn-ligne')].some(x => { const r = x.getBoundingClientRect(); return r.width > 0 && (r.right > innerWidth + .5 || r.left < -.5); }));
+          tailles.push(Object.assign({ w: w, debord: deb }, e)); await p.context().close();
+        }
+        chk(tailles.every(t => t.ouvert && t.dedans && !t.debord && Math.abs(t.dx) <= 1 && t.l === Math.min(860, t.W - 32) && t.h === Math.min(560, t.H - 32)), 'le panneau tient dans la fenêtre à 760 et 420 px (la fenêtre moins 16 px de chaque côté), rien n\'en déborde', tailles);
+
+        });
+        await partie('les lignes de chaque type', async () => {
+        /* 2. les lignes de chaque type, sur une page d'essai (l'hôte ajoute sa section et ses lignes) */
+        pR = await neuveR(1440, 900);
+        await pR.evaluate(() => {
+          window.J = []; const J = (...a) => window.J.push(a);
+          window.listeR = [{ id: 'd', titre: 'Documents', sous: 'C:\\Users\\essai\\Documents' }, { id: 'i', titre: 'Images' }];
+          window.ecransR = [{ id: 'a', x: 0, y: 0, largeur: 1920, hauteur: 1200, nom: 'Écran 1', principal: true, choisi: true }, { id: 'b', x: 1920, y: 100, largeur: 1920, hauteur: 1080, nom: 'Écran 2', principal: false, choisi: false }];
+          window.blue.detruire();
+          window.blue = Blue.monter({ cle: 'essai.reglages', assets: '../assets/', coucou: false, delaiOutil: 900, historique: { jours: 30 }, ia: Blue.relais('/__blue/ia', '/__blue/etat'),
+            exporterDiscussion: d => { J('exporter', d.titre, d.messages.length, d.messages[0] && d.messages[0].qui); return true; },
+            panneau: {
+              sections: [{ id: 'essai', titre: 'Essai', icone: 'clavier', apres: 'ile', reglages: [
+                { id: 'b1', titre: 'Une bascule', aide: 'Une aide en infobulle', type: 'bascule', lire: () => !!window.vb1, ecrire: v => { window.vb1 = v; J('b1', v); } },
+                { id: 'b2', titre: 'Une bascule qui échoue', type: 'bascule', lire: async () => true, ecrire: () => { throw new Error('C:\\secret\\chemin introuvable'); } },
+                { id: 'c1', titre: 'Un choix', type: 'choix', options: [{ id: 'a', libelle: 'Alpha' }, { id: 'b', libelle: 'Bêta', icone: 'site' }], lire: () => window.vc1 || 'a', ecrire: v => { window.vc1 = v; J('c1', v); } },
+                { id: 'k1', titre: 'Un curseur', type: 'curseur', min: 1, max: 10, pas: 1, bornes: ['vite', 'lent'], lire: () => 3, ecrire: v => J('k1', v) },
+                { id: 't1', titre: 'Un raccourci', type: 'touche', lire: () => 'Ctrl+Alt+B', ecrire: a => { J('t1', a); return a === 'Ctrl+Alt+K' ? { ok: false, conflit: 'Déjà pris par une autre application.' } : { ok: true }; } },
+                { id: 'o1', titre: 'Un bouton', type: 'bouton', libelle: 'Relier', icone: 'relier', faire: () => { J('o1'); } },
+                { id: 'x1', titre: 'Un texte', type: 'texte', lire: () => 'Version d\'essai' },
+                { id: 'y1', titre: 'Une clé', type: 'cle', coller: t => { J('y1', t.length); return { ok: true, message: 'Elle répond.' }; } },
+                { id: 'l1', titre: 'Une liste', type: 'liste', lire: () => window.listeR.slice(), retirer: id => { window.listeR = window.listeR.filter(x => x.id !== id); J('l1-', id); }, ajouter: () => { window.listeR.push({ id: 'n', titre: 'Nouveau' }); J('l1+'); } },
+                { id: 'e1', titre: 'Les écrans', type: 'ecrans', lire: () => window.ecransR.map(e => Object.assign({}, e)), choisir: id => { window.ecransR.forEach(e => { e.choisi = e.id === id; }); J('e1', id); } },
+                { id: 'z1', titre: 'Un élément', type: 'element', rendre: el => { const s = document.createElement('span'); s.className = 'element-essai'; s.textContent = 'Dessiné par l\'hôte'; el.appendChild(s); J('z1'); } },
+                { id: 'w1', titre: 'Une lecture trop longue', type: 'texte', lire: () => new Promise(() => {}) }
+              ] }],
+              ajouts: { general: [{ id: 'g1', titre: 'Un ajout de l\'hôte', type: 'bascule', lire: () => true, ecrire: v => J('g1', v) }] },
+              rapides: [{ id: 'concentration', titre: 'Concentration', type: 'bouton', icone: 'concentration', faire: () => { J('conc'); } }]
+            } });
+          window.blue.panneau('essai');
+        });
+        await pR.waitForTimeout(300);
+        const L = s => '.blue-pn-ligne[data-id="' + s + '"] ';
+        const r0 = await pR.evaluate(() => ({ sections: [...document.querySelectorAll('.blue-pn-sec')].map(b => b.dataset.section).join(), aide: document.querySelector('.blue-pn-ligne[data-id="b1"] .blue-pn-lt b').title, sousTitre: document.querySelector('.blue-pn-ligne[data-id="b1"] .blue-pn-lt').children.length }));
+        await pR.click(L('b1') + '[role="switch"]'); await pR.click(L('b2') + '[role="switch"]'); await pR.click(L('c1') + '[data-v="b"]');
+        await pR.evaluate(() => { const i = document.querySelector('.blue-pn-ligne[data-id="k1"] input[type="range"]'); i.value = '7'; i.dispatchEvent(new Event('input', { bubbles: true })); i.dispatchEvent(new Event('change', { bubbles: true })); });
+        await pR.click(L('o1') + 'button'); await pR.waitForTimeout(250);
+        const r1 = await pR.evaluate(() => ({ J: JSON.stringify(window.J), b1: document.querySelector('.blue-pn-ligne[data-id="b1"] [role="switch"]').getAttribute('aria-checked'), b2: document.querySelector('.blue-pn-ligne[data-id="b2"] [role="switch"]').getAttribute('aria-checked'), m2: document.querySelector('.blue-pn-ligne[data-id="b2"] .blue-pn-m').textContent,
+          c1: document.querySelector('.blue-pn-ligne[data-id="c1"] [aria-checked="true"]').textContent, crans: document.querySelectorAll('.blue-pn-ligne[data-id="k1"] .blue-pn-crans i').length, ici: [...document.querySelectorAll('.blue-pn-ligne[data-id="k1"] .blue-pn-crans i')].findIndex(i => i.classList.contains('ici')),
+          bornes: [...document.querySelectorAll('.blue-pn-ligne[data-id="k1"] .blue-pn-borne')].map(x => x.textContent).join('|'), x1: document.querySelector('.blue-pn-ligne[data-id="x1"] .blue-pn-texte').textContent, z1: !!document.querySelector('.blue-pn-ligne[data-id="z1"] .element-essai') }));
+        chk(r0.sections === 'general,ile,essai,apparence,sons,discussions,apropos' && r0.aide === 'Une aide en infobulle' && r0.sousTitre === 1 && /\["b1",true\]/.test(r1.J) && r1.b1 === 'true' && r1.b2 === 'true' && r1.m2 === 'Ce réglage n\'a pas pu s\'enregistrer.' && /\["c1","b"\]/.test(r1.J) && r1.c1 === 'Bêta'
+          && r1.crans === 10 && r1.ici === 6 && /\["k1",7\]/.test(r1.J) && r1.bornes === 'vite|lent' && /\["o1"\]/.test(r1.J) && r1.x1 === 'Version d\'essai' && r1.z1,
+          'les lignes de l\'hôte (sa section après « L\'île et la bande ») : une bascule écrit, son aide est une infobulle (rien sous le titre) ; une écriture qui échoue revient et le dit sur la ligne, sans son chemin ; un choix segmenté ; un curseur à dix crans visibles ; un bouton ; un texte ; l\'élément que l\'hôte dessine', { r0, r1 });
+        /* le raccourci : capté au clavier, un conflit dit sur la ligne, Échap n'annule que la capture */
+        await pR.click(L('t1') + 'button'); const capte = await pR.textContent(L('t1') + 'button');
+        await pR.keyboard.press('KeyJ'); const sansMod = await pR.textContent(L('t1') + '.blue-pn-m');
+        await pR.keyboard.press('Control+Alt+KeyK'); await pR.waitForTimeout(200);
+        const conflit = await pR.evaluate(() => [document.querySelector('.blue-pn-ligne[data-id="t1"] button').textContent, document.querySelector('.blue-pn-ligne[data-id="t1"] .blue-pn-m').textContent]);
+        await pR.click(L('t1') + 'button'); await pR.keyboard.press('Escape'); await pR.waitForTimeout(100);
+        const echap = await pR.evaluate(() => [document.querySelector('.blue-pn-ligne[data-id="t1"] button').textContent, !document.querySelector('.blue-voile-p').hidden]);
+        await pR.click(L('t1') + 'button'); await pR.keyboard.press('Control+Shift+KeyJ'); await pR.waitForTimeout(200);
+        const pose = await pR.evaluate(() => [document.querySelector('.blue-pn-ligne[data-id="t1"] button').textContent, document.querySelector('.blue-pn-ligne[data-id="t1"] .blue-pn-m').textContent, JSON.stringify(window.J.filter(x => x[0] === 't1'))]);
+        chk(capte === 'Appuyez sur une combinaison…' && sansMod === 'Ajoutez Ctrl, Alt ou Maj.' && conflit[0] === 'Ctrl+Alt+B' && conflit[1] === 'Déjà pris par une autre application.' && echap[0] === 'Ctrl+Alt+B' && echap[1] && pose[0] === 'Ctrl+Shift+J' && pose[1] === '' && pose[2] === '[["t1","Ctrl+Alt+K"],["t1","Ctrl+Shift+J"]]',
+          'un raccourci se capte en le pressant (« Ctrl+Shift+J ») ; sans modificateur, il le demande ; un conflit se dit sur la ligne et l\'ancien reste ; Échap n\'annule que la capture, le panneau reste ouvert', { capte, sansMod, conflit, echap, pose });
+        /* la clé : un champ masqué, testée par l'hôte à l'entrée, jamais affichée ; la liste ; les écrans ; une lecture bornée */
+        await pR.fill(L('y1') + 'input', 'cle-secrete-123'); await pR.press(L('y1') + 'input', 'Enter'); await pR.waitForTimeout(150);
+        const cle1 = await pR.evaluate(() => { const i = document.querySelector('.blue-pn-ligne[data-id="y1"] input'); return { type: i.type, valeur: i.value, m: document.querySelector('.blue-pn-ligne[data-id="y1"] .blue-pn-m').textContent, vue: document.querySelector('.blue-panneau').textContent.includes('cle-secrete') }; });
+        await pR.click(L('l1') + 'li:first-child .blue-pn-x'); await pR.waitForTimeout(150); await pR.click(L('l1') + '.blue-pn-btn'); await pR.waitForTimeout(150);
+        const liste = await pR.evaluate(() => [...document.querySelectorAll('.blue-pn-ligne[data-id="l1"] li b')].map(x => x.textContent).join(','));
+        const ecr = await pR.evaluate(() => { const b = [...document.querySelectorAll('.blue-pn-ligne[data-id="e1"] .blue-pn-ecran')].map(x => { const r = x.getBoundingClientRect(); return { t: x.textContent, l: r.left, r: r.right, top: r.top, c: x.getAttribute('aria-checked') }; }); return b; });
+        await pR.click(L('e1') + '.blue-pn-ecran:nth-child(2)'); await pR.waitForTimeout(200);
+        const ecr2 = await pR.evaluate(() => [...document.querySelectorAll('.blue-pn-ligne[data-id="e1"] .blue-pn-ecran')].map(x => x.getAttribute('aria-checked')).join());
+        await pR.waitForTimeout(800);
+        const borne = await pR.textContent(L('w1') + '.blue-pn-m');
+        chk(cle1.type === 'password' && cle1.valeur === '' && cle1.m === 'Elle répond.' && !cle1.vue && /\["y1",15\]/.test(await pR.evaluate(() => JSON.stringify(window.J))) && liste === 'Images,Nouveau'
+          && ecr.length === 2 && ecr[0].t === 'Écran 1 · principal' && ecr[1].l >= ecr[0].r - 1 && ecr[1].top > ecr[0].top && ecr[0].c === 'true' && ecr2 === 'false,true' && borne === 'Pas de réponse à temps.',
+          'une clé collée part à l\'hôte et le champ se vide (jamais montrée) ; une liste retire et ajoute ; les écrans se dessinent à leur place relative et un clic choisit ; une lecture qui ne répond pas s\'arrête à delaiOutil et le dit', { cle1, liste, ecr, ecr2, borne });
+        /* les ajouts de l'hôte dans une section du cœur */
+        await pR.evaluate(() => window.blue.panneau('general')); await pR.waitForTimeout(150);
+        const ajout = await pR.evaluate(() => [...document.querySelectorAll('.blue-pn-ligne .blue-pn-lt b')].map(b => b.textContent));
+        chk(ajout.indexOf('Un ajout de l\'hôte') >= 0 && ajout.indexOf('L\'IA d\'abord') >= 0 && ajout.indexOf('Discret') >= 0, 'l\'hôte ajoute ses lignes à une section du cœur (`ajouts`)', ajout);
+
+        });
+        await partie('plus de recherche', async () => {
+        /* 3. (le propriétaire, 03/12/2026 : « retire la barre de recherche ») ni champ, ni Ctrl+F qui y mène */
+        await pR.keyboard.press('Control+KeyF'); await pR.waitForTimeout(100);
+        const rech = await pR.evaluate(() => ({ champ: !!document.querySelector('.blue-panneau input[type="search"], .blue-pn-cherche'), focus: !!(document.activeElement && document.activeElement.closest && document.activeElement.closest('.blue-panneau') && document.activeElement.tagName === 'INPUT'), ouvert: !document.querySelector('.blue-voile-p').hidden }));
+        chk(!rech.champ && !rech.focus && rech.ouvert, 'le panneau n\'a plus de recherche (le propriétaire : « retire la barre de recherche ») : ni champ, ni Ctrl+F qui y mène', rech);
+        });
+        await partie('l\'éditeur de Blue', async () => {
+        /* 4. l'éditeur de Blue : sept boutons, Blue en grand et vivant, appliqué en direct, l'aperçu au survol, revenir et refaire,
+           Annuler qui rend l'avant, Garder ; rien ne se chevauche */
+        await pA.evaluate(() => window.blue.panneau('apparence')); await pA.waitForTimeout(400);
+        const ed0 = await pA.evaluate(() => {
+          const pil = [...document.querySelectorAll('.blue-panneau .blue-onglet')];
+          const c = document.querySelector('.blue-panneau .blue-ed-toile'), r = c.getBoundingClientRect();
+          return { pilules: pil.map(b => b.textContent).join('|'), formes: pil.every(b => b.children.length === 2 && b.children[0].tagName.toLowerCase() === 'svg' && b.children[1].tagName === 'SPAN'), l: Math.round(r.width), h: Math.round(r.height), sphere: c.width ? null : null, orbite: !!document.querySelector('.blue-anneau, .blue-orbite-nom, .blue-orbite-f, #blueIle .blue-regl') };
+        });
+        const image = () => pA.evaluate(() => { const c = document.querySelector('.blue-panneau .blue-ed-toile'), x = c.getContext('2d'), d = x.getImageData(0, 0, c.width, c.height).data; let n = 0, h = 0; for (let i = 3; i < d.length; i += 4 * 7) { if (d[i] > 10) n++; h = (h * 31 + d[i - 1] + d[i - 2] * 3 + d[i]) % 1000000007; } return { n: n, h: h }; });
+        const im1 = await image(); await pA.waitForTimeout(900); const im2 = await image();
+        const courts = await pA.evaluate(() => [...document.querySelectorAll('.blue-panneau .blue-tuile span, .blue-panneau .blue-pn-btn span, .blue-panneau .blue-pn-sec span')].map(x => x.textContent.trim()).filter(t => t && t.split(/\s+/).length > 2));
+        chk(ed0.pilules === 'Compagnons|Couleur|Sur sa tête|Effet|Saisons|Voix|Thème' && !courts.length && ed0.formes && ed0.l >= 150 && ed0.h >= 150 && !ed0.orbite && im1.n > 500 && im1.h !== im2.h,
+          'Apparence est l\'éditeur de Blue : sept boutons en pilule, chacun une icône et un libellé (Compagnons, Couleur, Sur sa tête, Effet, Saisons, Voix, Thème) ; Blue en grand (150 px et plus), vivant (son dessin change) ; l\'orbite est partie de l\'île ; les libellés des choix et des boutons tiennent en un ou deux mots', { ed0, courts, im1, im2 });
+        await pA.click('.blue-panneau .blue-onglet[data-onglet="couleur"]'); await pA.click('.blue-panneau .blue-tuile[data-regle="couleur"][data-val="vert"]'); await pA.waitForTimeout(150);
+        const ed1 = await pA.evaluate(() => ({ couleur: window.blue.reglages().couleur, avant: !document.querySelector('.blue-ed-avant').hidden, nom: document.querySelector('.blue-ed-nom').textContent, annuler: document.querySelector('.blue-ed [data-ed="annuler"]').disabled, presse: (document.querySelector('.blue-tuile[aria-pressed="true"][data-regle="couleur"]') || {}).dataset }));
+        await pA.hover('.blue-panneau .blue-tuile[data-regle="couleur"][data-val="rouge"]'); await pA.waitForTimeout(150);
+        const survol = await pA.evaluate(() => [window.blue.reglages().couleur, document.querySelector('.blue-ed-nom').textContent]);
+        await pA.mouse.move(5, 890); await pA.waitForTimeout(250);
+        const apresSurvol = await pA.evaluate(() => document.querySelector('.blue-ed-nom').textContent);
+        await pA.click('.blue-panneau .blue-tuile[data-regle="couleur"][data-val="rouge"]');
+        await pA.click('.blue-panneau .blue-histo [data-act="reglPrec"]'); const prec = await pA.evaluate(() => window.blue.reglages().couleur);
+        await pA.click('.blue-panneau .blue-histo [data-act="reglSuiv"]'); const suiv = await pA.evaluate(() => window.blue.reglages().couleur);
+        /* rien ne se chevauche : les boutons entre eux, les vignettes entre elles, la scène et les choix, tout dans le panneau */
+        const chev = await pA.evaluate(() => {
+          const R = x => x.getBoundingClientRect(), croise = (a, b) => a.left < b.right - .5 && b.left < a.right - .5 && a.top < b.bottom - .5 && b.top < a.bottom - .5;
+          const pil = [...document.querySelectorAll('.blue-panneau .blue-onglet')].map(R), tu = [...document.querySelectorAll('.blue-panneau .blue-planche:not([hidden]) .blue-tuile')].map(R).filter(r => r.width);
+          const sc = R(document.querySelector('.blue-ed-scene')), og = R(document.querySelector('.blue-panneau .blue-onglets')), pn = R(document.querySelector('.blue-panneau')), bt = [...document.querySelectorAll('.blue-ed-scene button')].map(R);
+          const paires = l => l.some((a, i) => l.some((b, j) => j > i && croise(a, b)));
+          return { pil: paires(pil), tu: paires(tu), scene: croise(sc, og) || tu.some(t => croise(t, sc)), boutons: paires(bt), dehors: pil.concat(tu).some(r => r.left < pn.left - .5 || r.right > pn.right + .5) };
+        });
+        await pA.click('.blue-ed [data-ed="annuler"]'); await pA.waitForTimeout(150);
+        const ann = await pA.evaluate(() => ({ couleur: window.blue.reglages().couleur, annuler: document.querySelector('.blue-ed [data-ed="annuler"]').disabled, avant: !document.querySelector('.blue-ed-avant').hidden }));
+        await pA.click('.blue-panneau .blue-onglet[data-onglet="compagnon"]'); await pA.click('.blue-panneau .blue-tuile[data-compagnon="nova"]'); await pA.click('.blue-ed [data-ed="garder"]'); await pA.waitForTimeout(150);
+        const gar = await pA.evaluate(() => ({ r: window.blue.reglages(), annuler: document.querySelector('.blue-ed [data-ed="annuler"]').disabled, nom: document.querySelector('.blue-ed-nom').textContent }));
+        chk(ed1.couleur === 'vert' && ed1.avant && /^Après · /.test(ed1.nom) && !ed1.annuler && ed1.presse.val === 'vert' && survol[0] === 'vert' && /Rouge/.test(survol[1]) && !/Rouge/.test(apresSurvol) && prec === 'vert' && suiv === 'rouge'
+          && !chev.pil && !chev.tu && !chev.scene && !chev.boutons && !chev.dehors && ann.couleur === 'bleu' && ann.annuler && !ann.avant && gar.r.couleur === 'violet' && gar.r.tete === 'etoile' && gar.annuler && gar.nom === 'Nova',
+          'un choix touché s\'applique à Blue aussitôt, le Blue d\'avant à côté ; le survol le montre sans le garder ; revenir et refaire ; rien ne se chevauche (boutons, vignettes, scène) ; Annuler rend le Blue d\'avant ; Garder le prend comme nouvel avant', { ed1, survol, apresSurvol, prec, suiv, chev, ann, gar });
+        await pA.evaluate(() => window.blue.regler({ compagnon: 'aqua' }));
+
+        });
+        await partie('l\'historique en panneau', async () => {
+        /* 5. l'historique en panneau (le propriétaire : « liste juste les discussions ») : un titre par ligne, sans ligne de détail ni
+           colonne de lecture ; « … » : Épingler, Renommer, Supprimer (Exporter seulement si l'hôte le donne) ; un clic la rouvre */
+        await pA.evaluate(() => window.blue.panneau(false)); await ouvreR(pA);
+        await pA.fill('#blueQ', 'Quelle est la valeur totale ?'); await pA.press('#blueQ', 'Enter');
+        await pA.waitForFunction(() => document.querySelectorAll('#blueIle .blue-rep').length > 0 && !document.getElementById('blueQ').disabled, null, { polling: 100, timeout: 10000 }).catch(() => {});
+        await pA.focus('#blueQ'); await pA.keyboard.press('Control+KeyH'); await pA.waitForTimeout(250);
+        const h1 = await pA.evaluate(() => ({ groupes: [...document.querySelectorAll('.blue-hp-liste .blue-hp-g')].map(x => x.textContent).join('|'), titres: [...document.querySelectorAll('.blue-hp-t')].map(x => x.textContent).join('|'), lignes: [...document.querySelectorAll('.blue-hp-ligne')].map(l => l.querySelectorAll('button').length).join(), lire: !!document.querySelector('.blue-hp-lire, .blue-hp-fil, .blue-hp-ex'), onglets: [...document.querySelectorAll('.blue-hp-onglet')].map(b => b.textContent).join('|') }));
+        await pA.click('.blue-hp-ligne [data-hpa="menu"]'); await pA.waitForTimeout(100);
+        const menu = await pA.evaluate(() => [...document.querySelectorAll('.blue-hp-menu [role="menuitem"]')].map(b => b.textContent).join('|'));
+        await pA.click('.blue-hp-menu [data-hpa="epingler"]'); await pA.waitForTimeout(100);
+        const ep = await pA.evaluate(() => [...document.querySelectorAll('.blue-hp-liste .blue-hp-g')].map(x => x.textContent).join('|'));
+        await pA.click('.blue-hp-ligne [data-hpa="menu"]'); await pA.click('.blue-hp-menu [data-hpa="renommer"]'); await pA.waitForTimeout(100);
+        await pA.fill('.blue-hp-nom input', 'La valeur'); await pA.press('.blue-hp-nom input', 'Enter'); await pA.waitForTimeout(100);
+        const nom = await pA.evaluate(() => (document.querySelector('.blue-hp-t') || {}).textContent);
+        await pA.click('.blue-hp-ligne [data-hpa="menu"]'); await pA.click('.blue-hp-menu [data-hpa="supprimer"]'); await pA.waitForTimeout(100);
+        const sup = await pA.evaluate(() => [(document.querySelector('.blue-hp-menu .blue-hp-q') || {}).textContent, [...document.querySelectorAll('.blue-hp-menu button')].map(b => b.textContent).join('|')]);
+        await pA.keyboard.press('Escape'); await pA.waitForTimeout(100);
+        const echap = await pA.evaluate(() => [!!document.querySelector('.blue-hp-menu'), !document.querySelector('.blue-voile-p').hidden]);
+        await pA.click('.blue-hp-t'); await pA.waitForTimeout(300);
+        const rep = await pA.evaluate(() => ({ ouvert: !document.querySelector('.blue-voile-p').hidden, vue: window.blue.ile.view, mode: window.blue.ile.mode }));
+        chk(h1.groupes === 'Aujourd\'hui' && h1.titres === 'Quelle est la valeur totale ?' && h1.lignes === '2' && !h1.lire && h1.onglets === 'Discussions|Ce qu\'il a fait' && menu === 'Épingler|Renommer|Supprimer' && /^Épinglées/.test(ep)
+          && nom === 'La valeur' && sup[0] === 'Supprimer la discussion ?' && sup[1] === 'Annuler|Supprimer' && !echap[0] && echap[1] && !rep.ouvert && rep.vue === 'prompt' && rep.mode === 'expanded',
+          'Ctrl+H : l\'historique est une liste de discussions (un titre par ligne, sans détail ni colonne de lecture) ; « … » : Épingler (sous « Épinglées »), Renommer, Supprimer (confirmé dans le menu), sans « Exporter » sans l\'hôte ; Échap referme le menu seul ; un clic rouvre la discussion dans l\'île', { h1, menu, ep, nom, sup, echap, rep });
+        });
+        await partie('Exporter, et ce qu\'il a fait', async () => {
+        /* Exporter (l'hôte le donne), et « Ce qu'il a fait » */
+        await pR.evaluate(() => {
+          const t = Date.now();
+          localStorage.setItem('essai.reglages.actions', JSON.stringify([{ t: t - 86400000 - 3600000, libelle: 'rangé 14 fichiers', outil: 'ranger' }, { t: t - 600000, libelle: 'créé un brouillon', outil: 'courriel' }, { t: t - 8000, libelle: 'déplacé PC-02 vers la réserve', outil: 'inconnu' }]));
+          sessionStorage.setItem('essai.reglages.annuler', JSON.stringify({ outil: 'inconnu', donnees: null, libelle: 'déplacé PC-02 vers la réserve', fin: t - 8000 + 30000 }));
+          window.annules = []; document.addEventListener('blue:annule', e => window.annules.push(e.detail.par));
+          window.blue.panneau(false); window.blue.ouvrir();
+        });
+        await pR.waitForTimeout(400); await pR.fill('#blueQ', 'bonjour'); await pR.press('#blueQ', 'Enter'); await pR.waitForTimeout(1200);
+        await pR.evaluate(() => window.blue.panneau('discussions')); await pR.waitForTimeout(200);
+        await pR.click('.blue-hp-ligne [data-hpa="menu"]'); await pR.waitForTimeout(100);
+        const ex0 = await pR.evaluate(() => [...document.querySelectorAll('.blue-hp-menu [role="menuitem"]')].map(b => b.textContent).join('|'));
+        await pR.click('.blue-hp-menu [data-hpa="exporter"]'); await pR.waitForTimeout(200);
+        const ex1 = await pR.evaluate(() => [JSON.stringify(window.J.filter(x => x[0] === 'exporter')), document.querySelector('.blue-hp-liste > .blue-pn-m').textContent]);
+        await pR.click('.blue-hp-onglet[data-hp="fait"]'); await pR.waitForTimeout(150);
+        const fait = await pR.evaluate(() => ({ jours: [...document.querySelectorAll('.blue-hp-frise .blue-hp-g')].map(x => x.textContent).join('|'), lignes: [...document.querySelectorAll('.blue-hp-act > span')].map(x => x.textContent).join('|'), annuler: [...document.querySelectorAll('.blue-hp-act')].map(x => !!x.querySelector('[data-annuler]')).join() }));
+        await pR.click('.blue-hp-act [data-annuler]'); await pR.waitForTimeout(400);
+        const fait2 = await pR.evaluate(() => ({ ouvert: !document.querySelector('.blue-voile-p').hidden, annules: window.annules.join() }));
+        chk(ex0 === 'Épingler|Renommer|Exporter|Supprimer' && /^\[\["exporter","bonjour",\d+,"personne"\]\]$/.test(ex1[0]) && ex1[1] === 'Exportée.' && fait.jours === 'Aujourd\'hui|Hier' && fait.lignes === 'déplacé PC-02 vers la réserve|créé un brouillon|rangé 14 fichiers' && fait.annuler === 'true,false,false' && !fait2.ouvert && fait2.annules === 'panneau',
+          'avec `exporterDiscussion`, « Exporter » (dans « … ») lui donne le titre et les messages ; « Ce qu\'il a fait » : le journal des actions en frise, par jour, « Annuler » sur la dernière tant que son temps court, qui défait par le chemin de « Annuler »', { ex0, ex1, fait, fait2 });
+
+        });
+        await partie('les réglages rapides', async () => {
+        /* 6. les réglages rapides : six tuiles (une icône et un libellé), qui agissent ; un seul « Réglages » (le panneau) */
+        await pA.evaluate(() => { localStorage.removeItem('atelier.blue.reglages'); window.blue.regler({ sons: 'coupes', theme: 'sombre', repos: 'rien' }); });
+        await pA.click('#blueIle [data-r="reglages"]'); await pA.waitForTimeout(400);
+        const t0 = await pA.evaluate(() => ({ vue: window.blue.ile.view, titre: document.querySelector('#blueIle [data-r="titreIle"]').textContent, tuiles: [...document.querySelectorAll('#blueIle .blue-rr-tuile')].map(b => b.textContent).join('|'), formes: [...document.querySelectorAll('#blueIle .blue-rr-tuile')].every(b => b.children.length === 2 && b.querySelector('svg') && b.querySelector('span')),
+          dedans: (() => { const i = document.getElementById('blueIle').getBoundingClientRect(); return [...document.querySelectorAll('#blueIle .blue-rapides button')].every(b => { const r = b.getBoundingClientRect(); return r.left >= i.left - .5 && r.right <= i.right + .5 && r.bottom <= i.bottom + .5; }); })() }));
+        await pA.click('#blueIle .blue-rr-tuile[data-rr="sons"]'); await pA.waitForTimeout(100);
+        await pA.click('#blueIle .blue-rr-tuile[data-rr="theme"]'); await pA.waitForTimeout(100);
+        await pA.click('#blueIle .blue-rr-tuile[data-rr="fixee"]'); await pA.waitForTimeout(100);
+        const t1 = await pA.evaluate(() => ({ r: window.blue.reglages(), sons: document.querySelector('#blueIle .blue-rr-tuile[data-rr="sons"]').getAttribute('aria-pressed'), theme: document.querySelector('#blueIle .blue-rr-tuile[data-rr="theme"]').getAttribute('aria-label') }));
+        await pA.click('#blueIle .blue-rr-tuile[data-rr="fixee"]'); await pA.waitForTimeout(100);
+        const t2 = await pA.evaluate(() => window.blue.reglages().repos);
+        await pA.click('#blueIle .blue-rr-lien[data-rr="tous"]'); await pA.waitForTimeout(200); const tous = await etatP(pA);
+        await pA.evaluate(() => window.blue.panneau(false)); const perso = await pA.evaluate(() => ({ liens: [...document.querySelectorAll('#blueIle .blue-rr-lien')].map(b => b.textContent).join('|'), perso: !!document.querySelector('#blueIle .blue-rr-lien[data-rr="perso"]') }));
+        await pA.evaluate(() => { window.blue.panneau(false); window.blue.regler({ sons: 'coupes', theme: 'sombre', repos: 'rien' }); });
+        await pR.evaluate(() => window.blue.reglagesRapides()); await pR.waitForTimeout(300); await pR.click('#blueIle .blue-rr-tuile[data-rr="concentration"]'); await pR.waitForTimeout(150);
+        const t3 = await pR.evaluate(() => [[...document.querySelectorAll('#blueIle .blue-rr-tuile')].length, JSON.stringify(window.J.filter(x => x[0] === 'conc'))]);
+        chk(t0.vue === 'reglages' && t0.titre === 'Réglages rapides' && t0.tuiles === 'L\'IA d\'abordDiscretSonsThèmeBande fixéeConcentration'.replace(/(?=Discret|Sons|Thème|Bande|Concentration)/g, '|') && t0.formes && t0.dedans
+          && t1.r.sons === 'actives' && t1.sons === 'true' && t1.r.theme === 'clair' && t1.theme === 'Thème : Clair' && t1.r.repos === 'fixee' && t2 === 'rien' && tous.ouvert && tous.section === 'general' && perso.liens === 'Réglages' && !perso.perso && t3[0] === 6 && t3[1] === '[["conc"]]',
+          'le bouton des réglages de l\'île ouvre six tuiles (une icône et un libellé : L\'IA d\'abord, Discret, Sons, Thème, Bande fixée, Concentration) qui agissent aussitôt  ; un seul « Réglages » ouvre le panneau (« Personnaliser » à côté faisait la même chose) ; l\'hôte remplace une tuile (`panneau.rapides`)', { t0, t1, t2, tous, perso, t3 });
+
+        });
+        await partie('À propos', async () => {
+        /* 7. (le propriétaire : « pas de bouton Quoi de neuf, détails directement dans paramètre ») les nouveautés dans À propos ;
+           (« retire La bande sort quand le curseur reste en haut ») plus de curseur dans « L'île » */
+        pN = await neuveR(1440, 900, 'demo/?nouveautes');
+        await pN.evaluate(() => window.blue.panneau('apropos')); await pN.waitForTimeout(200);
+        const ap = await pN.evaluate(() => ({ titre: (document.querySelector('.blue-pn-ligne[data-id="nouveautes"] .blue-pn-lt b') || {}).textContent, lignes: document.querySelectorAll('.blue-pn-ligne[data-id="nouveautes"] .blue-pn-nouv li').length, bouton: [...document.querySelectorAll('.blue-panneau button')].some(b => /quoi de neuf/i.test(b.textContent)) }));
+        await pN.evaluate(() => window.blue.panneau('ile')); await pN.waitForTimeout(150);
+        const ile = await pN.evaluate(() => ({ curseur: !!document.querySelector('.blue-panneau input[type="range"]'), lignes: [...document.querySelectorAll('.blue-pn-ligne .blue-pn-lt b')].map(b => b.textContent).join('|'), delai: 'delaiBande' in window.blue.reglages() }));
+        chk(ap.titre === 'Nouveautés de la version 2' && ap.lignes === 4 && !ap.bouton && !ile.curseur && !ile.delai && ile.lignes === 'Au repos|Sa bande|Dans la bande',
+          'À propos montre les nouveautés de la version, lisibles tout de suite, sans bouton « Quoi de neuf » ; « L\'île » n\'a plus le curseur du délai de la bande (fixé dans le code, comme avant)', { ap, ile });
+        });
+        await partie('le titre de la discussion', async () => {
+        /* 8. titre(texte) : l'hôte nomme la discussion en cours (le bureau : « Bienvenue »), aux règles du champ de titre */
+        const ti = await pN.evaluate(() => { const ev = []; document.addEventListener('blue:discussion', e => ev.push(e.detail.quoi)); window.blue.panneau(false);
+          const ok = window.blue.titre('  Bienvenue  '), vide = window.blue.titre('   '), long = window.blue.titre('x'.repeat(150));
+          const m = JSON.parse(sessionStorage.getItem('atelier.blue.discussions') || '{}'); window.blue.titre('Bienvenue');
+          const m2 = JSON.parse(sessionStorage.getItem('atelier.blue.discussions') || '{}');
+          return { ok: ok, vide: vide, long: long, garde: m.fil && m.fil.titre ? m.fil.titre.length : 0, titre: m2.fil && m2.fil.titre, ev: ev.join() }; });
+        chk(ti.ok === true && ti.vide === false && ti.long === true && ti.garde === 100 && ti.titre === 'Bienvenue' && ti.ev === 'renommee,renommee,renommee',
+          'titre(texte) nomme la discussion en cours comme le champ de titre (blancs resserrés, 100 caractères au plus, blue:discussion « renommee », gardée) ; vide, rien ne change', ti);
+        });
+      } finally { for (const p of [pA, pR, pN]) if (p) await p.context().close().catch(() => {}); }
+    }
+
+    console.log('═══ LA SOBRIÉTÉ DU 03/12/2026 : NI POINTS NI ÉTOILES, LA PIÈCE JOINTE, UNE PRÉSENCE CHOISIE, LE CHAT DE « LA BIENVENUE »');
+    {
+      /* Le propriétaire, 03/12/2026 : « je déteste les points jaune vert que tu mets partout là », « retire les icônes étoiles
+         IA », « retire le bouclier et la mention Avec l'IA », « pas besoin d'icône pour les modèles du menu du choix du
+         modèle », « trouve une mise en forme plus sobre pour la pièce jointe » ; les idées 8 (le chat sobre) et 6 (une
+         présence choisie) validées ; puis, devant « La bienvenue dans l'île » : « je trouve même la colorimétrie et les mises
+         en forme du chat plus élégantes et sobres. aligne Blue avec ». Chaque vérification échoue sur le cœur d'avant. */
+      const COULEURS_D_AVANT = /(255, 211, 47|110, 231, 183|185, 161, 255|101, 223, 255|255, 226, 122)/;
+      const neuveS = async url => { const p = await (await browser.newContext({ viewport: { width: 1280, height: 860 } })).newPage(); p.on('pageerror', e => errs.push(String(e.message).slice(0, 200))); p.setDefaultTimeout(8000);
+        await p.addInitScript(() => { try { sessionStorage.setItem('atelier.blue.coucou', '1'); localStorage.setItem('atelier.blue.ia.accord', '1'); } catch (e) { } });
+        await p.route('**/__blue/etat', r => r.fulfill({ status: 200, contentType: 'application/json', body: JSON.stringify({ app: 'Blue', ia: true, modeles: [{ id: 'a', nom: 'Modèle A' }, { id: 'b', nom: 'Modèle B' }] }) }));
+        await p.route('**/__blue/ia', async r => { await new Promise(x => setTimeout(x, 900)); r.fulfill({ status: 200, contentType: 'application/json', body: JSON.stringify({ ok: true, texte: JSON.stringify({ reponse: 'Voici une idée simple :\n\n- un mot gentil\n- un petit cadeau' }) }) }); });
+        await p.goto(BASE + (url || 'demo/'), { waitUntil: 'load', timeout: 20000 }); await p.waitForFunction(() => window.blue && document.getElementById('blueIle')); return p; };
+      const poserS =async p => { await p.evaluate(() => { const i = window.blue.ile; [i.w, i.h, i.r, i.bx, i.by, i.bs].forEach(s => s.set(s.target)); }); await p.waitForTimeout(120); };
+      const direS = async (p, q) => { const n = await p.evaluate(() => document.querySelectorAll('#blueIle .blue-rep').length); await p.fill('#blueQ', q); await p.press('#blueQ', 'Enter');
+        await p.waitForFunction(n => document.querySelectorAll('#blueIle .blue-rep').length > n && !document.getElementById('blueQ').disabled && !window.blue.ile.engine.parle, n, { polling: 100, timeout: 10000 }).catch(() => {}); await p.waitForTimeout(300); };
+      /* ce qui se voit dans l'île et sa pastille, avec ses ::before et ::after : aucune des couleurs d'avant (l'or, le menthe,
+         le violet, le ciel, l'or de « Annuler ») sur un élément dessiné ; le personnage (son canevas) n'est pas lu */
+      const couleursVues = p => p.evaluate(re => {
+        const R = new RegExp(re), trouve = [];
+        const lire = (el, ps) => { const s = getComputedStyle(el, ps); if (ps && (s.content === 'none' || s.content === 'normal' || s.display === 'none')) return; return [s.color, s.backgroundColor, s.backgroundImage, s.borderTopColor, s.borderLeftColor, s.boxShadow, s.outlineColor, s.fill, s.stroke].join(' | '); };
+        for (const el of document.querySelectorAll('#blueIle *, #blueIle')) {
+          if (el.tagName === 'CANVAS' || !el.getClientRects().length || getComputedStyle(el).visibility === 'hidden') continue;
+          for (const ps of [null, '::before', '::after']) { const t = lire(el, ps); if (t && R.test(t)) trouve.push((el.className && el.className.baseVal == null ? el.className : el.tagName) + (ps || '') + ' : ' + t.match(R)[0]); }
+        }
+        return [...new Set(trouve)].slice(0, 8);
+      }, COULEURS_D_AVANT.source);
+      let pS = null;
+      try {
+        /* 1 : le fil sobre. Une réponse du poste, une carte qui attend, puis « Annuler · N s », une réponse de l'IA (un élément
+           masqué), la ligne « en cours », le menu du modèle, la bande repliée (une carte qui attend, une réunion), l'alerte :
+           aucune des couleurs d'avant ; « Sur cet ordinateur » en gris ; ni « Avec l'IA », ni bouclier, ni étincelle ; le menu
+           du modèle sans icône */
+        pS = await neuveS(); await pS.evaluate(() => { window.blue.etats.pinned = true; window.blue.ouvrir(); }); await pS.waitForTimeout(600);
+        await direS(pS, 'Quelle est la valeur totale ?');
+        const local = await pS.evaluate(() => { const r = [...document.querySelectorAll('#blueIle .blue-rep')].pop(), g = document.querySelector('#blueIle .blue-act-r'); return { l: r.dataset.provL, c: getComputedStyle(r, '::before').color, act: g ? getComputedStyle(g).color : '' }; });
+        const c1 = await couleursVues(pS);
+        await pS.fill('#blueQ', 'Déplace PC-02 vers le bureau'); await pS.press('#blueQ', 'Enter');
+        await pS.waitForSelector('#blueIle .blue-carte [data-ok]:not([aria-disabled])', { timeout: 6000 }).catch(() => {}); await pS.waitForTimeout(300);
+        const c2 = await couleursVues(pS);
+        await pS.click('#blueIle .blue-carte [data-ok]').catch(() => {}); await pS.waitForSelector('#blueIle [data-annuler]', { timeout: 6000 }).catch(() => {}); await pS.waitForTimeout(400);
+        const annuler = await pS.evaluate(() => { const b = document.querySelector('#blueIle [data-annuler]'); return b ? { c: getComputedStyle(b).color, anneau: getComputedStyle(b, '::before').backgroundImage, cadre: getComputedStyle(b).boxShadow, t: b.textContent } : null; });
+        const c3 = await couleursVues(pS);
+        await pS.fill('#blueQ', 'Écris à paul@exemple.fr une idée de cadeau pour un collègue qui part'); await pS.press('#blueQ', 'Enter');
+        await pS.waitForFunction(() => !!document.querySelector('#blueIle .blue-encours'), null, { polling: 50, timeout: 5000 }).catch(() => {});
+        const encours = await pS.evaluate(() => { const e = document.querySelector('#blueIle .blue-encours'); if (!e) return null; const s = getComputedStyle(e, '::before'); return { masque: s.maskImage || s.webkitMaskImage || 'none', fond: s.backgroundImage, anim: s.animationName }; });
+        const c4 = await couleursVues(pS);
+        await pS.waitForFunction(() => !document.getElementById('blueQ').disabled && !window.blue.ile.engine.parle && !document.querySelector('#blueIle .blue-encours'), null, { polling: 100, timeout: 10000 }).catch(() => {}); await pS.waitForTimeout(300);
+        const ia = await pS.evaluate(() => { const r = [...document.querySelectorAll('#blueIle .blue-rep')].pop(), g = [...document.querySelectorAll('#blueIle .blue-act-r')].pop(); return { l: r.dataset.provL, avant: getComputedStyle(r, '::before').backgroundImage, groupe: g ? g.textContent : '', tout: document.getElementById('blueIle').textContent + [...document.querySelectorAll('#blueIle [data-prov-l]')].map(x => x.dataset.provL).join('|') }; });
+        await pS.evaluate(() => { const b = document.querySelector('#blueIle [data-r="modeleBtn"]'); if (b) b.click(); }); await pS.waitForTimeout(300); await poserS(pS);
+        const modele = await pS.evaluate(() => { const m = document.querySelector('#blueIle [data-r="menuModele"]'), b = document.querySelector('#blueIle [data-r="modeleBtn"]'); return { ouvert: !!m && !m.hidden, icones: m ? m.querySelectorAll('svg').length : -1, lignes: m ? m.querySelectorAll('[role="menuitemradio"]').length : 0, bouclier: b ? getComputedStyle(b, '::before').display : '' }; });
+        const c5 = await couleursVues(pS);
+        await pS.keyboard.press('Escape'); await pS.waitForTimeout(200);
+        await pS.fill('#blueQ', 'Déplace PC-03 vers l\'atelier'); await pS.press('#blueQ', 'Enter'); await pS.waitForSelector('#blueIle .blue-carte [data-ok]:not([aria-disabled])', { timeout: 6000 }).catch(() => {});
+        await pS.evaluate(() => { window.blue.etats.pinned = false; window.blue.fermer(); window.blue.enDirect({ id: 'reunion', texte: 'Réunion', icone: 'point', fin: Date.now() + 300000 }); }); await pS.waitForTimeout(400);
+        await pS.evaluate(() => window.blue.etats.forcePetit()); await pS.waitForTimeout(700); await poserS(pS);
+        const bande = await pS.evaluate(() => { const i = document.getElementById('blueIle'), d = i.querySelector('.blue-direct'); return { mode: window.blue.ile.mode, texte: d && !d.hidden ? d.textContent : '', points: i.querySelectorAll('.blue-direct-point, .blue-direct-etapes').length, ombre: getComputedStyle(i).boxShadow, nature: i.dataset.nature || '' }; });
+        const c6 = await couleursVues(pS);
+        chk(local.l === 'Sur cet ordinateur' && local.c === 'rgb(156, 154, 146)' && local.act === 'rgb(156, 154, 146)' && !!annuler && annuler.c !== 'rgb(255, 226, 122)' && annuler.anneau === 'none' && annuler.cadre === 'none' && /^Annuler · \d+ s$/.test(annuler.t)
+          && !!encours && encours.masque === 'none' && encours.fond === 'none' && encours.anim === 'blueTourne' && ia.l === '1 élément masqué' && ia.avant === 'none' && ia.groupe === '1 étape · 1 élément masqué' && !/avec l'ia/i.test(ia.tout)
+          && modele.ouvert && modele.icones === 0 && modele.lignes === 3 && modele.bouclier === 'none' && bande.mode === 'compact' && /^(À confirmer|Réunion · \d+:\d\d)$/.test(bande.texte) && bande.points === 0 && !/255, 211, 47/.test(bande.ombre)
+          && [c1, c2, c3, c4, c5, c6].every(c => !c.length),
+          'le fil sobre (03/12/2026) : « Sur cet ordinateur » et ses étapes en gris, « Annuler · N s » gris sans anneau d\'or, une roue grise au lieu de l\'étincelle, ni « Avec l\'IA » ni bouclier (« 1 élément masqué » seulement), le menu du modèle sans icône, la bande sans point ; nulle part dans l\'île l\'or, le menthe, le violet ni le ciel d\'avant', { local, annuler, encours, ia: Object.assign({}, ia, { tout: undefined }), modele, bande, c1, c2, c3, c4, c5, c6 });
+        /* l'alerte d'une réponse, et le repos : ni point d'or, ni points en bas */
+        await pS.evaluate(() => window.blue.signaler({ texte: 'Un premier rappel.', gestes: [{ libelle: 'Voir', demander: 'Quelle est la valeur totale ?' }] }));
+        await pS.evaluate(() => window.blue.signaler({ texte: 'Un second rappel.' }));
+        await pS.waitForFunction(() => window.blue.ile.view === 'alerte', null, { polling: 50, timeout: 5000 }).catch(() => {}); await pS.waitForTimeout(400);
+        const alerte = await pS.evaluate(() => ({ vue: window.blue.ile.view, points: (() => { const p = document.querySelector('#blueIle [data-r="alPoints"]'); return p ? getComputedStyle(p).display : 'absent'; })(), rang: (() => { const r = document.querySelector('#blueIle [data-r="alRang"]'); return r ? getComputedStyle(r).color : ''; })() }));
+        const c7 = await couleursVues(pS);
+        chk(alerte.vue === 'alerte' && alerte.points === 'none' && alerte.rang !== 'rgb(255, 211, 47)' && !c7.length, 'l\'alerte, sobre (03/12/2026) : son rang en gris, plus de points en bas, aucune couleur d\'avant', { alerte, c7 });
+        await pS.context().close(); pS = null;
+
+        /* 2 : la pièce jointe sobre (le contrat du 03/12/2026, §2) : `ctx.repondre(texte, { fichiers })` (ici `dire`) pose sous le
+           texte, hors de `.blue-txt`, des pastilles grises (l'icône du type, le nom, « PDF · 240 Ko ») ; un clic l'ouvre ; ses
+           gestes dans « … », au gabarit des menus, bornés ; Échap referme et rend le focus ; rien de coloré ; relue après un
+           rechargement, elle revient sans ses gestes */
+        pS = await neuveS(); await pS.evaluate(() => { window.blue.etats.pinned = true; window.blue.ouvrir(); window.__f = []; });
+        await pS.evaluate(() => window.blue.dire('Voici votre facture.', null, { prive: false, fichiers: [{ nom: 'facture-octobre.pdf', detail: 'PDF · 240 Ko', type: 'pdf', ouvrir: () => window.__f.push('ouvrir'), actions: [{ libelle: 'Afficher dans le dossier', icone: 'dossier', faire: () => window.__f.push('dossier') }, { libelle: 'Copier le chemin', icone: 'copier', faire: () => window.__f.push('copier') }] }, { nom: 'notes.txt', type: 'inconnu' }] }));
+        await pS.waitForFunction(() => !!document.querySelector('#blueIle .blue-fichiers') && !window.blue.ile.engine.parle, null, { polling: 50, timeout: 5000 }).catch(() => {}); await pS.waitForTimeout(300);
+        const pj = await pS.evaluate(() => { const r = [...document.querySelectorAll('#blueIle .blue-rep')].pop(), l = r && r.querySelector('.blue-fichiers'), p = l && l.querySelector('.blue-fichier'), s = p && getComputedStyle(p);
+          return { hors: !!l && !l.closest('.blue-txt'), txt: r.querySelector('.blue-txt').textContent, noms: l ? [...l.querySelectorAll('.blue-fichier')].map(x => x.dataset.nom + ':' + x.dataset.type) : [], detail: p ? (p.querySelector('small') || {}).textContent : '', icone: !!(p && p.querySelector('.blue-fichier-ic svg')), rayon: s ? s.borderTopLeftRadius : '', plus: !!(p && p.querySelector('.blue-fichier-plus')), rangee: r.querySelectorAll('.blue-fichier .blue-btn, .blue-fichier .blue-go').length }; });
+        await pS.click('#blueIle .blue-fichier[data-nom="facture-octobre.pdf"] .blue-fichier-o'); await pS.waitForTimeout(150);
+        await pS.click('#blueIle .blue-fichier[data-nom="facture-octobre.pdf"] .blue-fichier-plus'); await pS.waitForTimeout(250);
+        const menuPj = await pS.evaluate(() => { const m = document.querySelector('#blueIle .blue-fichier-menu'); if (!m) return null; const s = getComputedStyle(m), b = m.querySelector('button'); return { role: m.getAttribute('role'), items: [...m.querySelectorAll('[role="menuitem"]')].map(x => x.textContent), icones: m.querySelectorAll('svg').length, rayon: s.borderTopLeftRadius, rangee: b ? Math.round(b.getBoundingClientRect().height) : 0, focus: document.activeElement && document.activeElement.textContent }; });
+        const cPj = await couleursVues(pS);
+        await pS.keyboard.press('ArrowDown'); await pS.keyboard.press('Enter'); await pS.waitForTimeout(200);
+        await pS.click('#blueIle .blue-fichier[data-nom="facture-octobre.pdf"] .blue-fichier-plus'); await pS.waitForTimeout(150); await pS.keyboard.press('Escape'); await pS.waitForTimeout(150);
+        const apresPj = await pS.evaluate(() => ({ f: window.__f.slice(), menu: !!document.querySelector('#blueIle .blue-fichier-menu'), mode: window.blue.ile.mode, focus: document.activeElement && document.activeElement.className }));
+        await pS.reload({ waitUntil: 'load' }); await pS.waitForFunction(() => window.blue && document.getElementById('blueIle')); await pS.evaluate(() => window.blue.ouvrir()); await pS.waitForTimeout(600);
+        const relue = await pS.evaluate(() => { const p = document.querySelector('#blueIle .blue-fichier[data-nom="facture-octobre.pdf"]'); return p ? { bouton: p.querySelector('.blue-fichier-o').tagName, plus: !!p.querySelector('.blue-fichier-plus'), detail: (p.querySelector('small') || {}).textContent } : null; });
+        chk(pj.hors && pj.txt === 'Voici votre facture.' && pj.noms.join() === 'facture-octobre.pdf:pdf,notes.txt:fichier' && pj.detail === 'PDF · 240 Ko' && pj.icone && pj.rayon === '8px' && pj.plus && !pj.rangee
+          && !!menuPj && menuPj.role === 'menu' && menuPj.items.join() === 'Afficher dans le dossier,Copier le chemin' && menuPj.icones === 2 && menuPj.rayon === '8px' && menuPj.rangee === 32 && menuPj.focus === 'Afficher dans le dossier' && !cPj.length
+          && apresPj.f.join() === 'ouvrir,copier' && !apresPj.menu && apresPj.mode === 'expanded' && apresPj.focus === 'blue-fichier-plus'
+          && !!relue && relue.bouton === 'DIV' && !relue.plus && relue.detail === 'PDF · 240 Ko',
+          'la pièce jointe sobre : sous le texte, hors de lui, une pastille grise par fichier (son icône, son nom, « PDF · 240 Ko »), sans rangée de boutons ; un clic l\'ouvre ; « … » ouvre ses gestes au gabarit des menus, aux flèches ; Échap le referme et rend le focus ; relue après un rechargement, elle revient sans ses gestes', { pj, menuPj, cPj, apresPj, relue });
+        await pS.context().close(); pS = null;
+
+        /* 3 : une présence choisie (l'idée 6 des agents) : « jamais », Blue n'est pas dessiné, ni replié ni ouvert, et l'en-tête
+           lui rend sa place ; « travail », la bande seule tant qu'il ne fait rien, lui quand il travaille ou qu'on l'ouvre ; le
+           choix se garde. « Au travail : sobre » : en semaine de 9 h à 18 h (l'horloge du poste), ni humeur ni son ; le samedi,
+           il redevient lui-même */
+        pS = await neuveS(); await pS.evaluate(() => window.blue.etats.pinned = false);
+        const voit = () => pS.evaluate(() => ({ mode: window.blue.ile.mode, bot: getComputedStyle(document.querySelector('#blueIle .blue-bot')).opacity, classe: document.getElementById('blueIle').classList.contains('presence-jamais') }));
+        await pS.evaluate(() => { window.blue.regler({ presence: 'jamais' }); window.blue.etats.forcePetit(); }); await pS.waitForTimeout(500);
+        const j1 = await voit();
+        await pS.evaluate(() => { window.blue.etats.pinned = true; window.blue.ouvrir(); }); await pS.waitForTimeout(400); await direS(pS, 'Quelle est la valeur totale ?'); await poserS(pS);
+        const j2 = Object.assign(await voit(), await pS.evaluate(() => ({ tete: parseFloat(getComputedStyle(document.querySelector('#blueIle .blue-head')).paddingLeft) })));
+        await pS.evaluate(() => { window.blue.regler({ presence: 'travail' }); window.blue.etats.pinned = false; window.blue.fermer(); window.blue.etats.forcePetit(); }); await pS.waitForTimeout(500);
+        const t1 = await voit();
+        await pS.route('**/__blue/ia', async r => { await new Promise(x => setTimeout(x, 2500)); r.fulfill({ status: 200, contentType: 'application/json', body: JSON.stringify({ ok: true, texte: '{"reponse":"Bien."}' }) }); });
+        await pS.evaluate(() => window.blue.demander('Écris un petit mot pour un collègue qui part')); await pS.evaluate(() => window.blue.etats.forcePetit()); await pS.waitForTimeout(500);
+        const t2 = Object.assign(await voit(), await pS.evaluate(() => ({ travaille: document.getElementById('blueIle').classList.contains('travaille') })));
+        await pS.reload({ waitUntil: 'load' }); await pS.waitForFunction(() => window.blue && document.getElementById('blueIle'));
+        const garde = await pS.evaluate(() => window.blue.reglages().presence);
+        await pS.clock.setFixedTime(new Date('2026-12-02T10:30:00'));
+        const sobreS = await pS.evaluate(() => { window.blue.regler({ presence: 'toujours', sobreTravail: true }); const e = window.blue.ile.engine; e.happyUntil = 0; e.emote('happy'); const mercredi = e.happyUntil > e.now(); e.emote('hoche'); return { mercredi, hoche: e.hocheT > -9, garde: window.blue.reglages().sobreTravail }; });
+        await pS.clock.setFixedTime(new Date('2026-12-05T10:30:00'));
+        const samedi = await pS.evaluate(() => { const e = window.blue.ile.engine; e.happyUntil = 0; e.emote('happy'); return e.happyUntil > e.now(); });
+        chk(j1.mode === 'compact' && j1.bot === '0' && j1.classe && j2.mode === 'expanded' && j2.bot === '0' && j2.tete <= 20 && t1.mode === 'compact' && t1.bot === '0' && !t1.classe && t2.travaille && t2.bot === '1'
+          && garde === 'travail' && !sobreS.mercredi && sobreS.hoche && sobreS.garde === true && samedi,
+          'une présence choisie : « jamais », Blue n\'est dessiné ni dans la bande ni ouvert (l\'en-tête lui rend sa place) ; « travail », la bande seule tant qu\'il ne fait rien, lui dès qu\'il travaille ; le choix se garde ; « au travail : sobre », un mercredi à 10 h 30 ni humeur (il écoute encore), un samedi il redevient lui-même', { j1, j2, t1, t2, garde, sobreS, samedi });
+        await pS.context().close(); pS = null;
+
+        /* 4 : le chat de « La bienvenue dans l'île » : la personne dans une bulle #3A3A37 (rayon 14, 13 px), la réponse en
+           13 px sans bulle, les gestes en pilules (rayon 999, une icône au trait), la carte #30302E rayon 12 et ses cases de
+           16 px, le champ #30302E rayon 12 et l'envoi rond de 26 px, bleu dès qu'un texte attend, un contour bleu de 1,5 px
+           actif ; l'en-tête d'une discussion en cours, 36 px, Blue en 22 px. Un secret collé (une clé) s'affiche voilé dans
+           la bulle et ne se garde pas en clair ; `indice()` pose l'indication du champ et son icône, puis la rend */
+        pS = await neuveS(); await pS.evaluate(() => { window.blue.etats.pinned = true; window.blue.ouvrir(); }); await pS.waitForTimeout(500);
+        await direS(pS, 'Combien de matériels à l\'atelier ?'); await poserS(pS);
+        await pS.fill('#blueQ', 'x'); await pS.focus('#blueQ'); await pS.waitForTimeout(100);
+        const chat = await pS.evaluate(() => { const q = s => document.querySelector('#blueIle ' + s), st = (s, ps) => q(s) ? getComputedStyle(q(s), ps) : null, b = st('.blue-bulle'), t = st('.blue-rep .blue-txt'), g = q('.blue-rep > .blue-go'), gs = g ? getComputedStyle(g) : null, f = st('.blue-bar'), e = st('.blue-send'), h = q('.blue-head');
+          return { bulle: b && [b.backgroundColor, b.borderTopLeftRadius, b.fontSize].join(), texte: t && t.fontSize, geste: gs && [gs.borderTopLeftRadius, gs.fontSize, !!g.querySelector('.blue-go-ic svg'), /›$/.test(g.textContent)].join(), champ: f && [f.backgroundColor, f.borderTopLeftRadius, f.outlineWidth, f.outlineColor].join(), envoi: e && [Math.round(q('.blue-send').getBoundingClientRect().width), e.borderTopLeftRadius, e.backgroundColor].join(),
+            modele: (() => { const m = q('[data-r="modeleBtn"]'), f = q('.blue-bar'); if (!m || m.hidden) return false; const a = m.getBoundingClientRect(), z = f.getBoundingClientRect(), s = getComputedStyle(m); return a.bottom <= z.top + 1 && a.right <= z.right + 1 && a.right > z.right - 40 && s.fontSize === '12px' && getComputedStyle(m, '::before').display === 'none' && parseFloat(s.borderTopWidth || '0') === 0; })(), tete: Math.round(h.getBoundingClientRect().height), blue: Math.round(window.blue.ile.bs.target * .6) }; });
+        /* (« évite les surbordures sur les boutons actifs ») cliqué à la souris, le bouton du modèle s'ouvre, sans contour ni bordure */
+        await pS.fill('#blueQ', ''); await pS.click('#blueIle [data-r="modeleBtn"]').catch(() => {}); await pS.waitForTimeout(200);
+        const actif = await pS.evaluate(() => { const b = document.querySelector('#blueIle [data-r="modeleBtn"]'), s = getComputedStyle(b); return { ouvert: b.getAttribute('aria-expanded'), contour: s.outlineStyle !== 'none' && parseFloat(s.outlineWidth) > 0, ombre: s.boxShadow, bord: parseFloat(s.borderTopWidth) || 0 }; });
+        await pS.keyboard.press('Escape'); await pS.waitForTimeout(150);
+        await pS.fill('#blueQ', ''); await pS.fill('#blueQ', 'Déplace PC-02 vers le bureau'); await pS.press('#blueQ', 'Enter'); await pS.waitForSelector('#blueIle .blue-carte [data-ok]', { timeout: 6000 }).catch(() => {}); await pS.waitForTimeout(300);
+        const carte = await pS.evaluate(() => { const c = document.querySelector('#blueIle .blue-carte'), s = c && getComputedStyle(c), i = c && c.querySelector('.blue-coche input'), si = i && getComputedStyle(i); return c ? [s.backgroundColor, s.borderTopLeftRadius, Math.round(i.getBoundingClientRect().width), si.borderTopLeftRadius].join() : null; });
+        await pS.click('#blueIle .blue-carte [data-non]').catch(() => {}); await pS.waitForTimeout(300);
+        const cle = 'AIzaSyA1b2C3d4E5f6G7h8I9j0KlMnOpQrStUvW';
+        await direS(pS, 'Voici ma clé ' + cle);
+        const secret = await pS.evaluate(cle => { const b = [...document.querySelectorAll('#blueIle .blue-bulle')].pop(); let garde = ''; try { garde = JSON.stringify(sessionStorage) + JSON.stringify(localStorage); } catch (e) { } return { bulle: b ? b.textContent : '', fil: document.getElementById('blueIle').textContent.includes(cle), garde: garde.includes(cle), attrs: [...document.querySelectorAll('#blueIle [data-reessayer]')].some(x => x.dataset.reessayer.includes(cle)) }; }, cle);
+        const ind = await pS.evaluate(() => { const q = document.getElementById('blueQ'), ic = document.querySelector('#blueIle [data-r="indiceIc"]'); const a = window.blue.indice('Collez une clé…', 'cle'); const pose = { a, ph: q.placeholder, ic: !!ic && !ic.hidden && !!ic.querySelector('svg') }; window.blue.indice(null); return Object.assign(pose, { apres: q.placeholder, icApres: !ic || ic.hidden }); });
+        chk(chat.bulle === 'rgb(58, 58, 55),10px,13px' && chat.texte === '13px' && chat.geste === '6px,12.5px,true,true' && /^rgb\(48, 48, 46\),8px,1(\.5)?px,rgb\(29, 91, 224\)$/.test(chat.champ || '') && chat.envoi === '26,6px,rgb(29, 91, 224)' && chat.modele && chat.tete === 36 && chat.blue === 22
+          && carte === 'rgb(48, 48, 46),8px,16,3px' && /^Voici ma clé AIza•+$/.test(secret.bulle) && !secret.fil && !secret.garde && !secret.attrs
+          && ind.a && ind.ph === 'Collez une clé…' && ind.ic && ind.apres === 'Répondre à Blue…' && ind.icApres && actif.ouvert === 'true' && !actif.contour && actif.ombre === 'none' && actif.bord === 0,
+          'le chat de « La bienvenue dans l\'île », aux coins plus fins (« les bordures sont trop arrondies ») : la bulle #3A3A37 (rayon 10, 13 px), la réponse en 13 px, les gestes à icône (rayon 6), le champ #30302E rayon 8 au contour bleu actif, l\'envoi de 26 px bleu quand un texte attend, le choix du modèle hors du champ, au-dessus à droite (12 px gris, sans icône ni bordure), l\'en-tête de 36 px et Blue en 22 px, la carte #30302E rayon 8 et ses cases de 16 px rayon 3 ; une clé collée voilée dans la bulle (« AIza•••• »), jamais en clair dans le fil ni dans ce qui se garde ; indice() pose « Collez une clé… » et son icône, puis rend l\'indication', { chat, actif, carte, secret, ind });
+        await pS.context().close(); pS = null;
+
+        /* 5 : (le propriétaire, devant une carte : « les validations n'ont pas de bordure, alors pourquoi en gardes-tu
+           encore ») une carte n'a aucune bordure visible (une largeur non nulle et une couleur non transparente), ni autour,
+           ni entre ses lignes, ni au-dessus de son pied, en attente, faite ou ratée ; ni le cadre de son échec, posé dessous ;
+           le champ au repos non plus. Seul le bouton secondaire garde son filet (une ombre intérieure, pas une bordure) */
+        pS = await neuveS('verif/essai.html'); await pS.evaluate(() => { window.blue.etats.pinned = true; window.blue.ouvrir(); }); await pS.waitForTimeout(500);
+        const bords = (p, sel) => p.evaluate(sel => { const vus = [];
+          for (const el of document.querySelectorAll(sel)) for (const x of [el, ...el.querySelectorAll('.blue-carte-t, .blue-carte-l, .blue-coche, .blue-options, .blue-carte-m, .blue-sous-l')]) {
+            const s = getComputedStyle(x); for (const c of ['Top', 'Right', 'Bottom', 'Left']) { const w = parseFloat(s['border' + c + 'Width']), k = s['border' + c + 'Color']; if (w > 0 && s['border' + c + 'Style'] !== 'none' && !/rgba\(\d+, \d+, \d+, 0\)|transparent/.test(k)) vus.push(x.className + ' ' + c + ' ' + w + ' ' + k); } }
+          return vus; }, sel);
+        const champRepos = await pS.evaluate(() => { const s = getComputedStyle(document.querySelector('#blueIle .blue-bar')); return parseFloat(s.borderTopWidth) > 0 && !/rgba\(\d+, \d+, \d+, 0\)|transparent/.test(s.borderTopColor) ? s.borderTopColor : ''; });
+        await pS.fill('#blueQ', 'range le lot'); await pS.press('#blueQ', 'Enter'); await pS.waitForSelector('#blueIle .blue-carte [data-ok]:not([aria-disabled])', { timeout: 6000 }).catch(() => {});
+        const bAttente = await bords(pS, '#blueIle .blue-carte');
+        await pS.click('#blueIle .blue-carte [data-ok]').catch(() => {}); await pS.waitForFunction(() => !!document.querySelector('#blueIle .blue-carte-m[data-etat="fait"]'), null, { polling: 100, timeout: 6000 }).catch(() => {}); await pS.waitForTimeout(300);
+        const bFaite = await bords(pS, '#blueIle .blue-carte'), faite = await pS.evaluate(() => !!document.querySelector('#blueIle .blue-carte-m[data-etat="fait"]'));
+        await pS.waitForFunction(() => !document.getElementById('blueQ').disabled, null, { polling: 100, timeout: 6000 }).catch(() => {});
+        await pS.fill('#blueQ', 'écris et rate'); await pS.press('#blueQ', 'Enter'); await pS.waitForSelector('#blueIle .blue-log > div:last-child .blue-carte [data-ok]:not([aria-disabled])', { timeout: 6000 }).catch(() => {});
+        await pS.click('#blueIle .blue-log > div:last-child .blue-carte [data-ok]').catch(() => {}); await pS.waitForFunction(() => !!document.querySelector('#blueIle .blue-carte-m[data-etat="rate"]'), null, { polling: 100, timeout: 6000 }).catch(() => {}); await pS.waitForTimeout(600);
+        const bRatee = await bords(pS, '#blueIle .blue-carte, #blueIle .blue-rep.blue-suite-carte'), ratee = await pS.evaluate(() => { const m = document.querySelector('#blueIle .blue-carte-m[data-etat="rate"]'); return m ? getComputedStyle(m).color : ''; });
+        chk(!champRepos && faite && !!ratee && !bAttente.length && !bFaite.length && !bRatee.length, 'une carte sans aucune bordure (03/12/2026, « les validations n\'ont pas de bordure ») : ni autour, ni entre ses lignes, ni au-dessus de son pied, en attente, faite ou ratée (l\'échec dit par le mot en rouge doux, sans cadre) ; le champ au repos non plus', { champRepos, faite, ratee, bAttente, bFaite, bRatee });
+      } catch (e) { chk(false, 'la sobriété du 03/12/2026 : ' + String(e && e.message || e).slice(0, 300)); }
+      finally { if (pS) await pS.context().close().catch(() => {}); }
+    }
+
+    console.log('═══ LA BANDE DE BLUE : LA DATE, PUIS LES DIAPOS QUI DÉFILENT (03/12/2026)');
+    {
+      /* (03/12/2026, le propriétaire : « ce n'est pas un peu du gâchis de montrer que Blue et l'heure ? la date en format court,
+         une diapo verticale vers la météo avec une icône de l'astre animée selon le temps réel, vers la batterie, des petits
+         trucs utiles », puis la maquette « La bande de Blue » validée). Avec « heure », la bande repliée montre la date courte
+         et l'heure, puis les diapos de l'hôte (blue.diapos) ; la molette passe à la suivante et à la précédente, la dernière
+         revient à la première ; une diapo qui sait s'ouvrir s'ouvre au clic, sans ouvrir l'île ; seules, elles avancent en 4 s ;
+         les icônes de la météo sont animées (au trait) ; avec « nom », son nom seul. */
+      const pb = await (await browser.newContext({ viewport: { width: 1280, height: 600 } })).newPage(); pb.setDefaultTimeout(8000);
+      pb.on('pageerror', e => errs.push(String(e.message).slice(0, 200)));
+      try {
+        await pb.addInitScript(() => { try { sessionStorage.setItem('atelier.blue.coucou', '1'); } catch (e) { } });
+        await pb.goto(BASE + 'demo/', { waitUntil: 'load' }); await pb.waitForFunction(() => window.blue && window.blue.ile); await pb.waitForTimeout(800);
+        const api = await pb.evaluate(() => typeof window.blue.diapos === 'function');
+        await pb.evaluate(() => { window.__ouverte = 0; window.blue.regler({ bandeDit: 'heure' });
+          if (window.blue.diapos) window.blue.diapos([{ id: 'meteo', icone: 'pluie', texte: '9°', detail: 'pluie', ouvrir: () => { window.__ouverte++; } }, { id: 'batterie', icone: 'batterie', niveau: .78, charge: true, texte: '78 %', detail: 'en charge' }, { id: 'rdv', icone: 'agenda', texte: 'Point équipe', detail: '19:30' }, { id: 'pirate', texte: '' }]);
+          window.blue.etats.forcePetit(); });
+        await pb.waitForTimeout(500);
+        const lit = () => pb.evaluate(() => { const d = window.blue.ile.diapo ? window.blue.ile.diapo() : null; return d ? { i: d.i, n: d.n, id: d.id } : null; });
+        const d0 = await lit(), date = await pb.evaluate(() => (document.querySelector('#blueIle .blue-dp[data-id="date"]') || {}).textContent || '');
+        const icones = await pb.evaluate(() => ({ gouttes: document.querySelectorAll('#blueIle .blue-dp[data-id="meteo"] .dp-goutte').length, jauge: !!document.querySelector('#blueIle .blue-dp[data-id="batterie"] rect[fill="currentColor"]'), anim: (() => { const g = document.querySelector('#blueIle .blue-dp[data-id="meteo"] .dp-goutte'); return g ? getComputedStyle(g).animationName : ''; })() }));
+        const o = await pb.evaluate(() => { const r = document.querySelector('#blueIle [data-r="compactO"]').getBoundingClientRect(); return { x: r.left + r.width - 40, y: r.top + r.height / 2 }; });
+        await pb.mouse.move(o.x, o.y); await pb.mouse.wheel(0, 120); await pb.waitForTimeout(600); const d1 = await lit();
+        await pb.mouse.wheel(0, -120); await pb.waitForTimeout(600); await pb.mouse.wheel(0, -120); await pb.waitForTimeout(700); const d2 = await lit();
+        await pb.mouse.wheel(0, 120); await pb.waitForTimeout(900); const d3 = await lit();
+        await pb.mouse.wheel(0, 120); await pb.waitForTimeout(600); const avant = await lit();
+        await pb.mouse.click(o.x, o.y); await pb.waitForTimeout(400);
+        const clic = await pb.evaluate(() => ({ ouverte: window.__ouverte, mode: window.blue.ile.mode }));
+        await pb.mouse.move(640, 500); await pb.evaluate(() => window.blue.etats.forcePetit()); await pb.waitForTimeout(300);
+        /* (le fondu flouté) une seule diapo montrée, les autres effacées dans un flou ; seules, 7 s pour une diapo de l'hôte */
+        const fondu = await pb.evaluate(() => { const l = [...document.querySelectorAll('#blueIle .blue-dp')], on = l.filter(x => x.classList.contains('on')); return { on: on.length, id: on[0] ? on[0].dataset.id : null, trans: l[0] ? getComputedStyle(l[0]).transitionProperty : '', flou: l.filter(x => !x.classList.contains('on')).every(x => /blur/.test(getComputedStyle(x).filter)) }; });
+        const a0 = await lit(); await pb.waitForTimeout(4000); const aMi = await lit(); await pb.waitForTimeout(3800); const a1 = await lit();
+        await pb.evaluate(() => window.blue.regler({ bandeDit: 'nom' })); await pb.waitForTimeout(200);
+        const nom = await pb.evaluate(() => [document.querySelector('#blueIle [data-r="compactTxt"]').textContent, document.querySelectorAll('#blueIle .blue-dp').length]);
+        chk(api && d0 && d0.n === 4 && d0.id === 'date' && / · \d\d:\d\d$/.test(date) && icones.gouttes === 3 && icones.jauge && /blueDpTombe/.test(icones.anim)
+          && d1 && d1.id === 'meteo' && d2 && d2.id === 'rdv' && d3 && d3.id === 'date' && avant && avant.id === 'meteo' && clic.ouverte === 1 && clic.mode === 'compact'
+          && fondu.on === 1 && /filter/.test(fondu.trans) && fondu.flou && a0 && aMi && aMi.i === a0.i && a1 && a1.i === (a0.i + 1) % 4 && nom[0] === 'Blue' && nom[1] === 0,
+          'la bande de Blue : avec « heure », la date courte et l\'heure, puis les diapos de l\'hôte (une sans texte écartée) ; la molette va à la suivante, à la précédente, et la dernière revient à la première ; une diapo qui sait s\'ouvrir s\'ouvre au clic, l\'île restant repliée ; seules, elles avancent en 7 s (la date en 12), en fondu flouté ; la pluie tombe, la batterie a sa jauge ; avec « nom », son nom seul',
+          { api, d0, date, icones, d1, d2, d3, avant, clic, fondu, a0, aMi, a1, nom });
+      } catch (e) { chk(false, 'la bande de Blue : la partie s\'est arrêtée', String(e && e.message || e)); }
+      await pb.close();
+    }
+
     console.log('═══ LE RELAIS, FACE À UN FAUX SERVICE D\'IA');
     const appels = []; let coupe = false;
     const faux = http.createServer((rq, rs) => {
@@ -5197,6 +5959,10 @@ const chk = (c, lb, d) => { if (c) { ok++; console.log('  ✔ ' + lb); } else { 
       rq.on('end', () => {
         const d = JSON.parse(Buffer.concat(b).toString('utf8')); appels.push({ modele: d.model, cle: rq.headers.authorization, temperature: d.temperature, effort: d.reasoning_effort, format: d.response_format });
         if (d.model === 'panne') { rs.writeHead(503); return rs.end('{}'); }
+        /* une clé refusée, une clé à bout de quota, un modèle en fin de vie (NVIDIA a retiré Gemma 4 : 410, 02/12/2026) */
+        if (/refusee/.test(rq.headers.authorization || '')) { rs.writeHead(401); return rs.end('{}'); }
+        if (/epuisee/.test(rq.headers.authorization || '')) { rs.writeHead(429); return rs.end('{}'); }
+        if (d.model === 'retire') { rs.writeHead(410, { 'Content-Type': 'application/json' }); return rs.end('{"title":"Gone"}'); }
         /* un modèle que le service ne connaît pas (retiré, mal écrit) */
         if (d.model === 'absent') { rs.writeHead(404, { 'Content-Type': 'application/json' }); return rs.end('{"error":{"message":"model not found"}}'); }
         /* un modèle qui réfléchit sans rien écrire (ceux du catalogue d'NVIDIA le font quand leur réflexion est coupée) */
@@ -5277,10 +6043,29 @@ const chk = (c, lb, d) => { if (c) { ok++; console.log('  ✔ ' + lb); } else { 
           aG = appels.slice(n0);
           formes = [R.cleGoogle('AQ.Ab-fausse-cle-de-google-pour-essai'), R.cleGoogle('AIzaSyFausseCleDeGooglePourEssai12'), R.cleGoogle('nvapi-essai'), R.cleGoogle('sk-essai-1234567890abcdefghij')];
         } finally { remettre(); }
-        chk(eG.nom === 'Gemini' && eG.service === 'generativelanguage.googleapis.com' && eG.modeles.join() === 'gemini-flash-latest,gemini-pro-latest,gemini-flash-lite-latest' && eG.delai === 60000 && (eG.choix || []).map(m => m.nom).join() === 'Gemini Flash,Gemini Pro,Gemini Flash-Lite'
+        chk(eG.nom === 'Gemini' && eG.service === 'generativelanguage.googleapis.com' && eG.modeles.join() === 'gemini-flash-latest,gemini-flash-lite-latest,gemini-pro-latest' && eG.delai === 60000 && (eG.choix || []).map(m => m.nom).join() === 'Gemini Flash,Gemini Flash-Lite,Gemini Pro'
           && rG.code === 200 && rG.o.modele === 'gemini-flash-latest' && aG.map(a => a.modele).join() === 'absent,gemini-flash-latest' && aG.every(a => a.cle === 'Bearer AQ.Ab-fausse-cle-de-google-pour-essai' && a.effort === 'low' && a.format === undefined)
           && formes.join() === 'true,true,false,false',
           'Gemini de Google : une clé de Google posée seule suffit (son adresse, ses modèles, 60 s) ; un modèle introuvable laisse la place au suivant ; la clé part en Bearer, une réflexion courte, sans response_format', { eG, rG, aG, formes });
+      }
+      /* plusieurs clés (02/12/2026 : le propriétaire en a une vingtaine de Google, dont certaines refusées ou à bout de
+         quota) : une par ligne dans ia.cle, « NOM=valeur » et « # » compris ; une clé refusée (401) ou à bout de quota (429)
+         laisse la place à la suivante pour le même modèle, la demande d'après commence par celle qui a répondu ; une clé
+         d'un autre service n'est pas essayée ; un modèle en fin de vie (410) laisse la place au suivant */
+      {
+        const R = require('../relais.cjs'), avant = process.env.BLUE_IA_CLE;
+        let a1 = [], a2 = [], r1 = {}, r2 = {}, r3 = {}, a3 = [];
+        const vers = () => new Promise(ok => R.relais(JSON.stringify({ messages: [{ role: 'user', content: 'Bonjour' }] }), (c, o) => ok({ code: c, o: o }), () => {}));
+        try {
+          process.env.BLUE_IA_CLE = '# mes clés\nGEMINI_API_KEY=AQ.refusee-cle-de-google-essai-1\nAQ.epuisee-cle-de-google-essai-2, nvapi-cle-dun-autre-service-3\nAQ.bonne-cle-de-google-pour-essai-4';
+          R.regler({ service: 'gemini', url: 'http://127.0.0.1:' + faux.address().port + '/v1beta/openai/chat/completions', modeles: ['gemini-flash-latest'] });
+          let n = appels.length; r1 = await vers(); a1 = appels.slice(n).map(a => a.cle.slice(10, 18));
+          n = appels.length; r2 = await vers(); a2 = appels.slice(n).map(a => a.cle.slice(10, 18));
+          R.regler({ service: 'gemini', url: 'http://127.0.0.1:' + faux.address().port + '/v1beta/openai/chat/completions', modeles: ['retire', 'bon'] });
+          n = appels.length; r3 = await vers(); a3 = appels.slice(n).map(a => a.modele);
+        } finally { if (avant === undefined) delete process.env.BLUE_IA_CLE; else process.env.BLUE_IA_CLE = avant; R.regler({}); }
+        chk(r1.code === 200 && a1.join() === 'refusee-,epuisee-,bonne-cl' && r2.code === 200 && a2.join() === 'bonne-cl' && r3.code === 200 && a3.join() === 'retire,bon',
+          'plusieurs clés se relaient : une refusée ou à bout de quota laisse la place à la suivante (jamais celle d\'un autre service), la suivante demande commence par celle qui a répondu ; un modèle en fin de vie (410) laisse la place au suivant', { r1: r1.code, a1, r2: r2.code, a2, r3: r3.code, a3 });
       }
     } finally { relais.kill(); faux.close(); }
     console.log('erreurs :', errs);

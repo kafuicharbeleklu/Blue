@@ -222,8 +222,6 @@
     ia: Blue.relais('/__blue/ia', '/__blue/etat'),
     /* l'IA d'abord (demo/?dabord) : chaque question part d'abord vers l'IA, masquée, puis passe par les outils */
     iaDabord: /[?&]dabord\b/.test(location.search),
-    /* la bulle flottante (29/11/2026) : demo/?flottant la montre ; Blue se tire vers le bas depuis l'île du haut, ou se pose par le bouton de l'en-tête */
-    flottant: /[?&]flottant\b/.test(location.search),
     /* demo/?encoche : l'île épouse une encoche d'écran de Mac (dessinée ici, en noir, au milieu de la zone de travail) */
     encoche: /[?&]encoche\b/.test(location.search) ? { largeur: 180, hauteur: 30 } : null,
     /* au repos (01/12/2026) : ce que la démo peut laisser dans la toute petite île fermée, si la personne le choisit dans

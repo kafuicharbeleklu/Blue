@@ -1449,12 +1449,12 @@
     [
       "limites",
       "Augmente le volume",
-      "outil:limites"
+      "outil:windows"
     ],
     [
       "limites",
       "active le wifi",
-      "outil:limites"
+      "outil:windows"
     ],
     [
       "limites",
@@ -1464,7 +1464,7 @@
     [
       "limites",
       "coupe le son",
-      "outil:limites"
+      "outil:windows"
     ],
     [
       "limites",
@@ -1474,7 +1474,7 @@
     [
       "limites",
       "redémarre l'ordinateur",
-      "outil:limites"
+      "outil:windows"
     ],
     [
       "limites",
@@ -1485,6 +1485,276 @@
       "navigateur",
       "Diagnostique cette page",
       "outil:navigateur"
+    ],
+    [
+      "windows",
+      "mets le mode sombre",
+      "outil:windows"
+    ],
+    [
+      "windows",
+      "Passe Windows en mode clair",
+      "outil:windows"
+    ],
+    [
+      "windows",
+      "baisse le son",
+      "outil:windows"
+    ],
+    [
+      "windows",
+      "vide la corbeille",
+      "outil:windows"
+    ],
+    [
+      "windows",
+      "combien d'espace libre sur mon disque ?",
+      "outil:windows"
+    ],
+    [
+      "windows",
+      "verrouille l'ordinateur",
+      "outil:windows"
+    ],
+    [
+      "windows",
+      "eteins le pc",
+      "outil:windows"
+    ],
+    [
+      "windows",
+      "Réduis toutes les fenêtres",
+      "outil:windows"
+    ],
+    [
+      "windows",
+      "installe vlc",
+      "outil:windows"
+    ],
+    [
+      "windows",
+      "ouvre les paramètres du bluetooth",
+      "outil:windows"
+    ],
+    [
+      "windows",
+      "mets la luminosité à 50 %",
+      "outil:windows"
+    ],
+    [
+      "iles",
+      "Qu'est-ce qui joue ?",
+      "outil:media"
+    ],
+    [
+      "iles",
+      "qu est ce qui joue",
+      "outil:media"
+    ],
+    [
+      "iles",
+      "Quelle musique joue en ce moment ?",
+      "outil:media"
+    ],
+    [
+      "iles",
+      "Mets en pause",
+      "outil:media"
+    ],
+    [
+      "iles",
+      "mets la musique en pause",
+      "outil:media"
+    ],
+    [
+      "iles",
+      "Reprends la musique",
+      "outil:media"
+    ],
+    [
+      "iles",
+      "Musique suivante",
+      "outil:media"
+    ],
+    [
+      "iles",
+      "passe à la chanson suivante",
+      "outil:media"
+    ],
+    [
+      "iles",
+      "Baisse le son de Teams",
+      "outil:media"
+    ],
+    [
+      "iles",
+      "coupe le navigateur",
+      "outil:media"
+    ],
+    [
+      "iles",
+      "Mets Spotify à 30 %",
+      "outil:media"
+    ],
+    [
+      "iles",
+      "remets le son de teams",
+      "outil:media"
+    ],
+    [
+      "iles",
+      "Qu'ai-je copié récemment ?",
+      "outil:copies"
+    ],
+    [
+      "iles",
+      "qu est ce que j ai copie recemment",
+      "outil:copies"
+    ],
+    [
+      "iles",
+      "Mes dernières copies",
+      "outil:copies"
+    ],
+    [
+      "iles",
+      "Mon étagère",
+      "outil:etagere"
+    ],
+    [
+      "iles",
+      "vide l'étagère",
+      "outil:etagere"
+    ],
+    [
+      "iles",
+      "Qu'y a-t-il sur mon étagère ?",
+      "outil:etagere"
+    ],
+    [
+      "bienvenue",
+      "Reprends la bienvenue",
+      "outil:bienvenue"
+    ],
+    [
+      "bienvenue",
+      "revoir la bienvenue",
+      "outil:bienvenue"
+    ],
+    [
+      "bienvenue",
+      "Recommence ta bienvenue",
+      "outil:bienvenue"
+    ],
+    [
+      "iles",
+      "Lis le texte de la fenêtre Word",
+      "outil:ocr"
+    ],
+    [
+      "iles",
+      "copie le texte de l'écran",
+      "outil:ocr"
+    ],
+    [
+      "iles",
+      "Qu'est-ce qui est écrit à l'écran ?",
+      "outil:ocr"
+    ],
+    [
+      "iles",
+      "Peux-tu lire le texte de la fenêtre Excel ?",
+      "outil:ocr"
+    ],
+    [
+      "meteo",
+      "Quel temps fait-il ?",
+      "outil:meteo"
+    ],
+    [
+      "meteo",
+      "la météo",
+      "outil:meteo"
+    ],
+    [
+      "meteo",
+      "Ma ville est Lomé",
+      "outil:meteo"
+    ],
+    [
+      "meteo",
+      "meteo a Paris",
+      "outil:meteo"
+    ],
+    [
+      "navigateur",
+      "la lecture de Lumo one in million sur youtube",
+      "outil:navigateur"
+    ],
+    [
+      "navigateur",
+      "lance la lecture de recette du flan",
+      "outil:navigateur"
+    ],
+    [
+      "fichiers",
+      "je cherche Artiste et Amie - Sur ces os [Official Audio].mp4",
+      "outil:trouver"
+    ],
+    [
+      "fichiers",
+      "je cherche Awa_Mireille_Koffi.jpg",
+      "outil:trouver"
+    ],
+    [
+      "recherche",
+      "Renseigne-toi sur la société Lumo à Lomé",
+      "outil:recherche"
+    ],
+    [
+      "recherche",
+      "fais des recherches sur l entreprise Sika Construction a Abidjan et enregistre ses coordonnees dans mes contacts",
+      "outil:recherche"
+    ],
+    [
+      "recherche",
+      "Trouve le numéro de téléphone de la société Kora Services à Dakar",
+      "outil:recherche"
+    ],
+    [
+      "recherche",
+      "Cherche des infos sur Awa Mensah, directrice chez Lumo",
+      "outil:recherche"
+    ],
+    [
+      "recherche",
+      "trouve tout ce que tu peux sur la societe Brio Conseil a Lyon et range le dans Prospects.xlsx",
+      "outil:recherche"
+    ],
+    [
+      "recherche",
+      "Trouve le profil LinkedIn de Koffi Adjovi",
+      "outil:recherche"
+    ],
+    [
+      "memoire",
+      "Qu'as-tu appris ?",
+      "outil:experience"
+    ],
+    [
+      "memoire",
+      "qu est ce que tu as retenu sur les sites",
+      "outil:experience"
+    ],
+    [
+      "memoire",
+      "Oublie ce que tu as appris sur aide.exemple",
+      "outil:experience"
+    ],
+    [
+      "memoire",
+      "efface ta mémoire d'expérience",
+      "outil:experience"
     ]
   ]
 }

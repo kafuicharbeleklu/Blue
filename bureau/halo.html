@@ -10,17 +10,37 @@
 <style>
   html, body { margin: 0; height: 100%; background: transparent; overflow: hidden; }
   .etat { position: fixed; left: 50%; bottom: 28px; transform: translateX(-50%); display: flex; align-items: center; gap: 10px; max-width: 72vw; padding: 9px 18px; border-radius: 999px; background: rgba(9, 17, 27, .88); color: #E8F1FF; font: 500 13px/1.35 system-ui, -apple-system, "Segoe UI", sans-serif; box-shadow: 0 8px 28px rgba(0, 0, 0, .35); white-space: nowrap; }
-  .etat .blue-point { display: inline-block; margin: 0; }
   .etat b { font-weight: 650; }
   .etat em { font-style: normal; overflow: hidden; text-overflow: ellipsis; }
   .etat span { color: #9FB3C8; }
+  /* (03/12/2026, l'idée 2) les secondes depuis « Commencer », en chiffres de même largeur */
+  .etat #temps { color: #C9D6E4; font-variant-numeric: tabular-nums; }
+  .etat #temps:empty { display: none; }
   /* #seul : le fil d'une action, sans le bandeau du pilotage (aucun script : la cible de l'adresse suffit) */
   #seul:target ~ .etat { display: none; }
+  /* #fond (03/12/2026, le travail en arrière-plan) : ni fil ni bandeau, seulement le curseur de Blue */
+  #fond:target ~ .blue-halo, #fond:target ~ .etat { display: none; }
+  /* (03/12/2026, l'idée 2) le curseur de Blue : une flèche à ses couleurs et son nom, qui glisse vers sa cible ; une onde au
+     clic ; ce qu'il fait, à côté de son nom (« Blue · écrit « 124,50 » dans « Montant » ») */
+  .bc { position: fixed; left: 0; top: 0; display: flex; align-items: flex-start; gap: 3px; pointer-events: none; transform: translate(-100px, -100px); transition: transform .42s cubic-bezier(.4, 0, .2, 1); filter: drop-shadow(0 3px 6px rgba(0, 0, 0, .45)); will-change: transform; }
+  .bc[hidden] { display: none; }
+  .bc svg { flex: none; }
+  .bc span { margin-top: 22px; max-width: 360px; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; padding: 3px 8px; border-radius: 6px; background: var(--blue-action, #1D5BE0); color: #FFFFFF; font: 600 11.5px/1.35 system-ui, -apple-system, "Segoe UI", sans-serif; }
+  /* (03/12/2026, le propriétaire : « le curseur de Blue apparaît en dessous de celui de l'ordinateur et les deux se chevauchent ») à l'écran, Blue mène le vrai curseur : pas de seconde flèche, seulement son nom, à côté du curseur, jamais dessus */
+  .bc.ecran svg { display: none; }
+  .bc.ecran span { margin-top: 0; }
+  .onde { position: fixed; left: -100px; top: -100px; width: 28px; height: 28px; margin: -14px 0 0 -14px; border-radius: 50%; border: 2px solid rgba(101, 223, 255, .85); opacity: 0; pointer-events: none; box-sizing: border-box; }
+  .onde.on { animation: onde .6s ease-out; }
+  @keyframes onde { from { transform: scale(.3); opacity: 1; } to { transform: scale(1.7); opacity: 0; } }
+  @media (prefers-reduced-motion: reduce) { .bc { transition: none; } .onde.on { animation: none; } }
 </style>
 </head>
 <body>
+<i id="fond" hidden></i>
 <div class="blue-halo on" data-blue aria-hidden="true"></div>
 <i id="seul" hidden></i>
-<div class="etat" role="status"><i class="blue-point" aria-hidden="true"></i><b>Blue</b><em id="quoi">pilote l'écran</em><span>Échap ou la souris pour reprendre la main</span></div>
+<div class="etat" role="status"><b>Blue</b><em id="quoi">pilote l'écran</em><span id="temps"></span><span id="aide">Échap pour arrêter · la souris met en pause</span></div>
+<div class="bc" id="bc" aria-hidden="true" hidden><svg viewBox="0 0 24 24" width="30" height="30" aria-hidden="true"><path d="M4 2l15 9-6.5 1.6L9.8 19z" fill="#1D5BE0" stroke="#FFFFFF" stroke-width="1.8" stroke-linejoin="round"/></svg><span id="bcT">Blue</span></div>
+<i class="onde" id="onde" aria-hidden="true"></i>
 </body>
 </html>

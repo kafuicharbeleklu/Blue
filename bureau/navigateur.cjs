@@ -44,6 +44,8 @@ function valider(quoi, a) {
     }
     /* l'agent (extension 0.4.0) : la page vue pour l'IA, puis un geste sur l'élément n */
     case 'voir': return {};
+    /* (extension 0.4.1) l'arrêt de la tâche : la frappe en cours s'arrête au caractère suivant */
+    case 'arreter': return {};
     case 'agir': {
       if (!Number.isInteger(a.ref) || a.ref < 1 || a.ref > 400 || !GESTES.has(a.faire)) throw new Error('quel geste, sur quel élément ?');
       if (a.valeur != null && (typeof a.valeur !== 'string' || a.valeur.length > 4000)) throw new Error('une valeur de 4 000 caractères au plus');
@@ -103,6 +105,8 @@ function lien(o) {
   function message(c, m) {
     if (o.essai) { recus.push(JSON.stringify(m).slice(0, 40000)); if (recus.length > 80) recus.shift(); }
     if (!m || typeof m !== 'object') return;
+    /* (04/12/2026) la version qu'elle dit en se présentant : une extension d'avant l'agent (0.4.0) ne sait pas lire la page */
+    if (typeof m.version === 'string' && /^\d+(\.\d+){0,3}$/.test(m.version)) c.version = m.version;
     if (m.type === 'appairer') {
       const ok = code && Date.now() < code.fin && typeof m.code === 'string' && egal(m.code, code.valeur);
       if (!ok) { if (code && ++code.essais >= ESSAIS_CODE) code = null; return fermer(c, code ? 'Ce code ne va pas : vérifiez les 6 chiffres que Blue montre.' : 'Demandez un nouveau code à Blue : « relie mon navigateur ».'); }
@@ -175,7 +179,7 @@ function lien(o) {
       return ecoute;
     },
     arreter() { lacher('Blue s\'arrête'); if (client) fermer(client); client = null; if (serveur) serveur.close(); serveur = null; ecoute = null; },
-    etat() { return { relie: !!(client && client.ok), appaire: !!garde(), ecoute: !!ecoute, port: port, attente: !!(auto && Date.now() < auto) }; },
+    etat() { return { relie: !!(client && client.ok), appaire: !!garde(), ecoute: !!ecoute, port: port, attente: !!(auto && Date.now() < auto), version: client && client.ok ? client.version || '' : '' }; },
     /* le « Relier » validé dans Blue : 5 minutes pendant lesquelles l'extension de Blue se relie seule ; et un code pour une autre */
     appairer(ms) { const fin = Date.now() + (Number.isInteger(ms) && ms > 0 && ms <= 30 * 60000 ? ms : DUREE_CODE); auto = fin; code = { valeur: String(crypto.randomInt(0, 1000000)).padStart(6, '0'), fin: fin, essais: 0 }; return { code: code.valeur, fin: fin }; },
     oublier() { if (o.garder) o.garder(null); code = null; auto = 0; if (client) fermer(client, 'Blue a oublié ce navigateur.'); client = null; lacher('le navigateur a été oublié'); },

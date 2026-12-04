@@ -53,12 +53,12 @@ const recouvre = (f, z) => !!f && f.w > 0 && f.h > 0 && f.x < z.x + z.width && f
 
 /* ce que la page doit savoir : { plein, couvert } ; `lu` est la fenêtre au premier plan (null : aucune, { soi } : Blue
    lui-même, undefined : pas lue) ; `zone` en pixels de l'écran, comme `lu` ; `c` les réglages (pleinEcran et sousFenetre,
-   vrais sans réglage) ; posé ailleurs qu'en haut (`bulle`), rien ne le recouvre */
-function veilleDe(lu, zone, c, bulle) {
+   vrais sans réglage) */
+function veilleDe(lu, zone, c) {
   c = c || {};
   if (!lu || lu.soi) return { plein: false, couvert: false };
   const plein = c.pleinEcran !== false && !!lu.plein;
-  return { plein: plein, couvert: !plein && !bulle && c.sousFenetre !== false && !!zone && recouvre(lu, zone) };
+  return { plein: plein, couvert: !plein && c.sousFenetre !== false && !!zone && recouvre(lu, zone) };
 }
 
 module.exports = { reglageEcran, ecransDe, choisirEcran, zoneBande, recouvre, veilleDe, ZONE_L, ZONE_H };

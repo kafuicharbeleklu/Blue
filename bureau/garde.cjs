@@ -18,11 +18,22 @@
      d'accord acceptée (demander_accord) compte comme accordée ;
    - une action d'entrée (un clic, un glisser, un défilement, une frappe, une
      touche) qui irait à une application d'une liste fermée par système : les
-     terminaux, les gestionnaires de mots de passe, les réglages du système et
-     l'éditeur du registre. Le clavier va à l'application au premier plan, la
-     souris à celle de la fenêtre sous le point visé : cibles() dit quoi lire,
-     ecran.cjs le lit par son processus d'aide. Un accord par application et
-     par tâche.
+     terminaux, les gestionnaires de mots de passe, les réglages du système,
+     l'éditeur du registre et, sous Windows, le Gestionnaire des tâches (son
+     « Exécuter une nouvelle tâche »). Le clavier va à l'application au premier
+     plan, la souris à celle de la fenêtre sous le point visé : cibles() dit
+     quoi lire, ecran.cjs le lit par son processus d'aide. Un accord par
+     application et par tâche ;
+   - sous Windows, un texte qui a l'air d'une commande (powershell, cmd /c, un
+     chemin, un .exe, un tube…), tapé, collé ou validé par Entrée dans la
+     recherche du menu Démarrer (qui le lancerait sans passer par aucun
+     terminal) ; le nom d'une application (« calculatrice ») ne demande rien.
+     Un accord par texte ; un refus, et toute commande y est refusée pour la
+     tâche ;
+   - en arrière-plan (le pilotage par l'accessibilité de Windows, sans
+     souris) : le clic sur un élément qui engage (un bouton qui enregistre,
+     envoie, valide, supprime ou paie), un accord par élément et par tâche ;
+     les applications de la liste fermée valent pour celle de la fenêtre visée.
    Un refus vaut pour toute la tâche : le même geste, plus tard, est refusé
    sans redemander (pas d'usure à force de cartes).
 
@@ -76,11 +87,13 @@ function raccourci(texte, plateforme, tenues) {
   return (RACCOURCIS[plateforme] || []).find(r => pareil(c, r)) || null;
 }
 /* ce qu'une touche écrit dans le champ (sans Ctrl, Alt ni Cmd) : un caractère, ou null */
+const PAVE = { kp_add: '+', kp_subtract: '-', kp_multiply: '*', kp_divide: '/', kp_decimal: '.' };
 function ecrit(nom) {
   const s = String(nom || '');
   if (s.length === 1) return s;
   const l = s.toLowerCase();
   if (SIGNES[l] !== undefined) return SIGNES[l];
+  if (PAVE[l] !== undefined) return PAVE[l];
   const kp = /^kp_(\d)$/.exec(l); return kp ? kp[1] : null;
 }
 
@@ -107,6 +120,14 @@ const finPropre = s => s.replace(/[.,;:!?)\]}'"»]+$/u, '');
 function hote(h) { let x; try { x = new URL('http://' + h).hostname; } catch (e) { x = String(h).toLowerCase(); } return x.replace(/\.$/, ''); }
 const cleSite = h => 'site:' + hote(h).replace(/^www\./, '');
 const court = s => s.length > 60 ? s.slice(0, 59) + '…' : s;
+/* (03/12/2026, l'essai du propriétaire : « lance la lecture d'une vidéo de YouTube », puis « Je peux ouvrir l'adresse
+   https://www.youtube.com, qui n'est pas dans votre tâche ? ») le nom d'un site sans ses suffixes : « youtube » de
+   www.youtube.com, « google » de google.co.uk ; jamais un sous-domaine (« youtube » de youtube.exemple.com n'est pas lui) */
+function nomDeSite(h) {
+  const l = hote(h).replace(/^www./, '').split('.'); if (l.length < 2) return '';
+  let i = l.length - 2; if (l.length >= 3 && /^(?:co|com|org|net|gouv|gov|ac|edu|ne|or)$/.test(l[i])) i--;
+  return l[i] || '';
+}
 
 /* les adresses d'un texte, dans son ordre : { cle, vu, genre: 'site' | 'courriel' } ; une trouvée est effacée du
    texte avant de chercher les autres (le domaine d'un courriel n'est pas un site de plus) */
@@ -142,7 +163,9 @@ const FAMILLES = {
   terminal: { quoi: 'un terminal, qui lance des commandes', nature: 'un terminal' },
   motsdepasse: { quoi: 'un gestionnaire de mots de passe', nature: 'un gestionnaire de mots de passe' },
   reglages: { quoi: 'où se règle le système', nature: 'les réglages du système' },
-  registre: { quoi: 'qui règle Windows en profondeur', nature: 'l\'éditeur du registre' }
+  registre: { quoi: 'qui règle Windows en profondeur', nature: 'l\'éditeur du registre' },
+  /* son menu « Exécuter une nouvelle tâche » lance une commande, comme Windows+R (02/12/2026) */
+  taches: { quoi: 'qui lance des commandes et arrête des programmes', nature: 'le Gestionnaire des tâches' }
 };
 const APPLICATIONS = {
   win32: [
@@ -180,7 +203,8 @@ const APPLICATIONS = {
     ['les comptes d\'utilisateurs', 'reglages', 'netplwiz'],
     ['les fonctionnalités de Windows', 'reglages', 'optionalfeatures'],
     ['Sécurité Windows', 'reglages', 'sechealthui|securityhealthhost'],
-    ['l\'Éditeur du Registre', 'registre', 'regedit|regedt32']
+    ['l\'Éditeur du Registre', 'registre', 'regedit|regedt32'],
+    ['le Gestionnaire des tâches', 'taches', 'taskmgr|taskmanagerwindow']
   ],
   linux: [
     ['le Terminal de GNOME', 'terminal', 'gnome-terminal|gnome-terminal-server|org.gnome.terminal'],
@@ -291,12 +315,42 @@ const LANCEMENTS = [
   ['terminal', 'terminal', /\b(terminal|cmd|invite de commandes?|command prompt|powershell|pwsh|wsl|bash|ubuntu|git bash|windows ?terminal|wt|conhost|putty|mobaxterm)\b/i],
   ['mots de passe', 'motsdepasse', /(keepass|1password|bitwarden|lastpass|dashlane|keeper|enpass|nordpass|mots? de passe|passwords?)/i],
   ['réglages', 'reglages', /(param[eè]tres|settings|panneau de configuration|control panel|systemsettings|r[ée]glages syst)/i],
-  ['registre', 'registre', /(regedit|registre|registry)/i]
+  ['registre', 'registre', /(regedit|registre|registry)/i],
+  ['gestionnaire des tâches', 'taches', /(gestionnaire des t[âa]ches|task ?manager|taskmgr)/i]
 ];
+
+/* ---- la recherche du menu Démarrer ----
+   Sous Windows, ce qu'on y tape puis valide se lance : une application par son nom (c'est ainsi que le modèle ouvre la
+   calculatrice ou les paramètres, sans carte), mais aussi une commande (« powershell -c … », « cmd /c … », un chemin),
+   sans passer par aucun terminal que la garde verrait. Les processus de cette recherche (et de PowerToys Run, qui fait de
+   même), par leur nom ; un texte qui a l'air d'une commande y attend l'accord. */
+const LANCEURS = { win32: new Set(['searchhost', 'searchapp', 'searchui', 'startmenuexperiencehost', 'powertoys.powerlauncher']) };
+const estLanceur = (app, plateforme) => !!app && typeof app === 'object' && !!LANCEURS[plateforme] && LANCEURS[plateforme].has(enMinuscules(app.nom));
+const RE_COMMANDE = new RegExp([
+  /* un interpréteur ou un outil qui lance ou télécharge, comme premier mot ou après un séparateur */
+  '(?:^|[\\s"\'(&;|])(?:powershell(?:_ise)?|pwsh|cmd|wsl|bash|sh|regedit|regedt32|mshta|wscript|cscript|rundll32|iex|invoke-expression|invoke-webrequest|start-process|curl|wget|certutil|bitsadmin|msiexec|wmic|schtasks|taskkill)(?:\\.exe)?(?=$|[\\s"\')&;|])',
+  /* un chemin de Windows, une variable d'environnement */
+  '\\\\', '%[a-z_][a-z0-9_]*%',
+  /* une option qui exécute (« -c », « /c », « -command », « -enc »), un tube */
+  '(?:^|\\s)[-/](?:c|k|command|enc|encodedcommand)(?=\\s|$)', '\\|',
+  /* un programme ou un script par son extension */
+  '\\.(?:exe|bat|cmd|ps1|psm1|vbs|vbe|wsf|hta|msi|scr)(?![\\p{L}\\p{N}])',
+  /* reg add, reg delete… */
+  '(?:^|\\s)reg\\s+(?:add|delete|import|copy|save|load|restore)\\b'
+].join('|'), 'iu');
+/* le texte, ramené à une forme commune s'il a l'air d'une commande, sinon '' */
+function commande(texte) {
+  const t = String(texte == null ? '' : texte).replace(/\s+/g, ' ').trim();
+  return t && RE_COMMANDE.test(t) ? t.toLowerCase().slice(0, 300) : '';
+}
 function lancementSensible(nom) {
   const x = LANCEMENTS.find(([, , re]) => re.test(String(nom || '')));
   return x ? { famille: x[1] } : null;
 }
+
+/* un texte en mots : minuscules, sans accents, la ponctuation comme espace (« Cliquer « Enregistrer » » : « cliquer
+   enregistrer ») */
+const mots = s => String(s == null ? '' : s).toLowerCase().normalize('NFD').replace(/\p{M}/gu, '').replace(/[^\p{L}\p{N}]+/gu, ' ').trim();
 
 /* « « a », « b » et 2 autres » */
 function liste(l) {
@@ -315,15 +369,35 @@ function nouvelleGarde(op) {
   op = op || {};
   const plateforme = op.plateforme || process.platform;
   const connues = new Set(adresses(op.tache).map(x => x.cle)), accordees = new Set(), refusees = new Set();
+  /* un site que la tâche nomme par son nom (« sur YouTube ») est dans la tâche, comme son adresse */
+  const dits = ' ' + mots(op.tache) + ' ', nommee = x => { if (x.genre !== 'site') return false; const n = mots(nomDeSite(x.cle.slice(5))); return n.length >= 3 && !/ /.test(n) && dits.includes(' ' + n + ' '); };
+  /* les cartes de demander_accord acceptées, en mots (le pilotage en arrière-plan y cherche le nom d'un élément) */
+  const lus = [];
   let champ = '';
+  /* une commande dans la recherche du menu Démarrer : rien (pas une commande, ou déjà accordée), un refus (la personne en
+     a refusé une dans cette tâche : toutes le sont ensuite, sans carte), ou une carte qui montre le texte entier. Un
+     accord vaut pour ce texte-là ; un texte qui s'allonge en redemande */
+  const LANCEUR = 'lanceur:commande';
+  function lanceur(plein) {
+    const cmd = commande(plein); if (!cmd) return null;
+    if (refusees.has(LANCEUR)) return { refus: 'Non jouée : la personne a déjà refusé une commande dans la recherche du menu Démarrer, dans cette tâche. Ouvre les applications par leur nom seul, ou termine en le disant.' };
+    const cle = 'commande:' + cmd; if (accordees.has(cle)) return null;
+    return { demande: { cles: [cle, LANCEUR], garder: true,
+      action: 'lancer « ' + court(String(plein).replace(/\s+/g, ' ').trim()) + ' » depuis la recherche du menu Démarrer, qui lance des commandes',
+      erreur: 'Non jouée : la personne refuse que tu lances une commande depuis la recherche du menu Démarrer. N\'y tape que le nom d\'une application ; sinon, termine en le disant.' } };
+  }
   /* ce qu'un texte écrit dans le champ demande : rien, un refus (une adresse déjà refusée), ou une carte. Coller, c'est
      le presse-papiers, que Claude n'a peut-être jamais vu : la carte le montre à la personne, mais l'erreur que reçoit
-     Claude ne cite pas ce qu'il contient (rien n'en part) */
-  function texte(plein, verbe, suite) {
+     Claude ne cite pas ce qu'il contient (rien n'en part). Dans la recherche du menu Démarrer (`recherche`), une commande
+     attend aussi l'accord : une seule carte, qui montre le texte entier, adresses comprises */
+  function texte(plein, verbe, suite, recherche) {
     const l = adresses(plein), deja = l.find(x => refusees.has(x.cle)), colle = verbe === 'coller';
     if (deja) return { champ: suite, refus: colle ? 'Non jouée : le presse-papiers contient une adresse que la personne a déjà refusée dans cette tâche. Ne le colle pas : continue sans, ou termine en le disant.'
       : 'Non jouée : la personne a déjà refusé ' + lesAdresses([deja]) + ' dans cette tâche. Continue sans, ou termine en le disant.' };
-    const nouvelles = l.filter(x => !connues.has(x.cle) && !accordees.has(x.cle));
+    const nouvelles = l.filter(x => !connues.has(x.cle) && !accordees.has(x.cle) && !nommee(x));
+    const L = recherche ? lanceur(plein) : null;
+    if (L && L.refus) return { champ: suite, refus: L.refus };
+    if (L) return { champ: suite, demande: Object.assign({}, L.demande, { cles: L.demande.cles.concat(nouvelles.map(x => x.cle)) }) };
     if (!nouvelles.length) return { champ: suite };
     const une = nouvelles.length === 1;
     return { champ: suite, demande: {
@@ -336,9 +410,12 @@ function nouvelleGarde(op) {
   }
   /* le champ après un texte écrit : ce qui suit la dernière Entrée ou tabulation, ses 1 000 derniers caractères */
   const apres = plein => plein.split(/\r?\n|\t/).pop().slice(-1000);
+  /* o.apps : les applications qui recevraient l'entrée (ecran.cjs, d'après cibles() ; pour le clavier, celle au premier
+     plan), quand elles ont été lues */
   function examiner(nom, e, o) {
     e = e || {}; o = o || {};
-    if (nom === 'type') { const plein = champ + String(e.text == null ? '' : e.text); return texte(plein, 'taper', apres(plein)); }
+    const recherche = Array.isArray(o.apps) && o.apps.some(a => estLanceur(a, plateforme));
+    if (nom === 'type') { const plein = champ + String(e.text == null ? '' : e.text); return texte(plein, 'taper', apres(plein), recherche); }
     if (nom === 'key' || nom === 'hold_key') {
       const tenue = nom === 'hold_key', r = raccourci(e.text, plateforme, tenue);
       if (r) {
@@ -352,12 +429,15 @@ function nouvelleGarde(op) {
       if ((COLLER[plateforme] || []).some(x => pareil(c, x))) {
         let colle = null; try { colle = typeof o.presse === 'function' ? o.presse() : null; } catch (x) { colle = null; }
         if (typeof colle !== 'string') return { champ: '' };
-        const plein = champ + colle.repeat(fois); return texte(plein, 'coller', apres(plein));
+        const plein = champ + colle.repeat(fois); return texte(plein, 'coller', apres(plein), recherche);
       }
       const t = c.touches.length === 1 && !c.mods.has('ctrl') && !c.mods.has('alt') && !c.mods.has('super') ? c.touches[0] : null;
-      if (t && t.toLowerCase() === 'backspace') { const reste = champ.slice(0, Math.max(0, champ.length - fois)); return texte(reste, 'taper', reste); }
+      if (t && t.toLowerCase() === 'backspace') { const reste = champ.slice(0, Math.max(0, champ.length - fois)); return texte(reste, 'taper', reste, recherche); }
       const car = t ? ecrit(t) : null;
-      if (car !== null) { const plein = champ + (c.mods.has('shift') ? car.toUpperCase() : car).repeat(fois); return texte(plein, 'taper', apres(plein)); }
+      if (car !== null) { const plein = champ + (c.mods.has('shift') ? car.toUpperCase() : car).repeat(fois); return texte(plein, 'taper', apres(plein), recherche); }
+      /* Entrée dans la recherche du menu Démarrer lance ce qui y est écrit : une commande tapée avant que la recherche
+         s'ouvre (la touche Windows puis la frappe, dans le même tour) y est vue ici */
+      if (recherche && t && /^(return|enter|kp_enter)$/i.test(t)) { const L = lanceur(champ); if (L) return Object.assign({ champ: '' }, L); }
       return { champ: '' };
     }
     /* regarder, attendre, bouger ou faire défiler ne changent pas de champ ; un clic, si */
@@ -399,6 +479,24 @@ function nouvelleGarde(op) {
     return { demande: { cles: [cle], garder: true, action: 'ouvrir ' + vu2 + ', ' + FAMILLES[famille].quoi,
       erreur: 'Non jouée : la personne refuse que tu ouvres ' + vu2 + ' (' + FAMILLES[famille].nature + '). N\'y va pas dans cette tâche : continue autrement, ou termine en le disant.' } };
   }
+  /* le pilotage en arrière-plan (03/12/2026) : un élément qui engage (un bouton, un lien ou un menu qui enregistre,
+     envoie, valide, supprime ou paie), cliqué par l'accessibilité de Windows ; e = { cle (la fenêtre, le type et le nom
+     de l'élément), nom, ou (le titre de la fenêtre) }. Un accord par élément et par tâche ; un refus vaut pour la tâche.
+     Un élément que la personne a lu, nommé, dans une carte de demander_accord qu'elle a acceptée compte comme accordé
+     (comme une adresse) : Claude demande avant de cliquer, et la personne n'a pas deux cartes pour le même geste */
+  function element(e) {
+    e = e || {};
+    const k = 'element:' + String(e.cle || ''), nom = String(e.nom || '').replace(/\s+/g, ' ').trim(), vu = court(nom || 'cet élément'), ou = e.ou ? ' dans « ' + court(String(e.ou)) + ' »' : '';
+    if (refusees.has(k)) return { refus: 'Non jouée : la personne a déjà refusé que tu cliques « ' + vu + ' » dans cette tâche. Ne le refais pas : continue sans, ou termine en le disant.' };
+    if (accordees.has(k) || nomme(nom)) return {};
+    return { demande: { cles: [k], garder: true, action: 'cliquer « ' + vu + ' »' + ou + ', qui enregistre, envoie, valide, supprime ou paie',
+      erreur: 'Non jouée : la personne refuse que tu cliques « ' + vu + ' ». Ne le refais pas dans cette tâche : continue sans, ou termine en le disant.' } };
+  }
+  /* un nom (3 lettres au moins) écrit en mots entiers dans une carte de demander_accord acceptée */
+  function nomme(nom) {
+    const n = mots(nom); if (n.replace(/ /g, '').length < 3) return false;
+    return lus.some(t => (' ' + t + ' ').includes(' ' + n + ' '));
+  }
   function outil(cle, libelle) {
     const k = 'outil:' + cle;
     if (refusees.has(k)) return { refus: 'Non jouée : la personne a déjà refusé cet outil (' + libelle + ') dans cette tâche. Continue sans, ou termine en le disant.' };
@@ -412,12 +510,13 @@ function nouvelleGarde(op) {
     ouvrir: ouvrir,
     lancer: lancer,
     outil: outil,
+    element: element,
     /* la réponse de la personne : un « Oui » à une adresse ou à une application vaut pour la tâche ; à un raccourci,
        pour cette fois ; un « Non », pour la tâche */
     repondre(v, oui) { if (!v || !v.demande) return; for (const k of v.demande.cles) { if (!oui) refusees.add(k); else if (v.demande.garder) accordees.add(k); } },
     jouee(v) { champ = v ? v.champ : ''; },
-    apprendre(t) { for (const x of adresses(t)) accordees.add(x.cle); }
+    apprendre(t) { for (const x of adresses(t)) accordees.add(x.cle); const m = mots(t); if (m && lus.length < 50) lus.push(m); }
   };
 }
 
-module.exports = { nouvelleGarde, adresses, raccourci, application, cibles, RACCOURCIS, APPLICATIONS };
+module.exports = { nouvelleGarde, adresses, raccourci, application, cibles, commande, estLanceur, RACCOURCIS, APPLICATIONS };

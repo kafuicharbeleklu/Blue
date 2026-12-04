@@ -31,7 +31,8 @@ const ADRESSE = /^[A-Za-z0-9._%+\-]+@[A-Za-z0-9\-]+(?:\.[A-Za-z0-9\-]+)*\.[A-Za-
 const BASES = { login: 'https://login.microsoftonline.com', graph: 'https://graph.microsoft.com' };
 /* ce que Blue demande : le profil, le calendrier (lire, créer une réunion, les disponibilités des invités), les
    brouillons de courriel, les tâches de To Do ; rien d'autre (jamais Mail.Send) */
-const DROITS = ['offline_access', 'User.Read', 'Calendars.ReadWrite', 'Mail.ReadWrite', 'Tasks.ReadWrite'];
+/* (04/12/2026) Contacts.ReadWrite : une fiche trouvée en ligne, enregistrée dans Outlook */
+const DROITS = ['offline_access', 'User.Read', 'Calendars.ReadWrite', 'Mail.ReadWrite', 'Tasks.ReadWrite', 'Contacts.ReadWrite'];
 const ATTENTE_CONNEXION = 5 * 60000;
 
 /* le réglage de blue.json : l'identifiant de l'application (un GUID), le locataire (un GUID, un domaine, ou
