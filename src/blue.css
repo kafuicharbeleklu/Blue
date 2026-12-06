@@ -95,6 +95,7 @@
      sont pas alignées avec ce que j'ai vu dans les artefacts », puis « va vérifier la bordure de l'artefact … dynamic
      island ». Cachée, l'île n'a plus de hauteur. */
   .blue-ile.repliee,.blue-ile.cachee.au-repos{box-shadow:0 12px 30px -14px rgba(0,0,0,calc(.55 * var(--blue-ombre-k)))}
+  .blue-ile.repliee.now-playing{max-width:calc(100vw - 24px)}
   /* au repos (01/12/2026) : la toute petite île fermée, 80 × 24 ; lui seul, l'heure, ou ce que donne l'hôte (sans le point
      d'or qui le précédait du 01 au 03/12/2026 : « je déteste les points jaune vert ») */
   .blue-repos{position:absolute;inset:0;display:flex;align-items:center;justify-content:center;gap:6px;color:var(--blue-texte-fort);font-size:var(--blue-t11,11px);font-weight:500;line-height:1;font-variant-numeric:tabular-nums;white-space:nowrap;opacity:0;pointer-events:none;transition:opacity var(--blue-d200)}
@@ -939,6 +940,7 @@
   .blue-direct{position:absolute;right:16px;top:0;bottom:0;display:flex;align-items:center;gap:6px;max-width:150px;color:var(--blue-texte-fort);font-size:var(--blue-t12);font-weight:500;font-variant-numeric:tabular-nums;white-space:nowrap;pointer-events:none}
   .blue-direct[hidden]{display:none}
   .blue-direct-t{overflow:hidden;text-overflow:ellipsis}
+  .blue-ile.now-playing:not(.encoche) .blue-direct{max-width:230px}
   /* (03/12/2026, « je déteste les points jaune vert ») ce qui dure se dit par une icône grise et un mot : plus d'or ni de
      menthe, ni de point ; l'anneau qui se remplit est gris, sur un trait plus pâle */
   .blue-direct-ic{flex:none;display:grid;place-items:center;color:var(--blue-icone)}
@@ -989,6 +991,9 @@
   .blue-ile .blue-nouv-ok:focus-visible{outline:1.5px solid var(--blue-focus);outline-offset:2px}
   .blue-ile.en-bref .blue-content{top:var(--blue-haut,0px)}
   .blue-bref{position:absolute;inset:0;display:flex;flex-direction:column;justify-content:center;gap:10px;padding:14px 18px 14px 92px;box-sizing:border-box}
+  .blue-bref-fermer{position:absolute;z-index:2;top:8px;right:8px;width:24px;height:24px;padding:0;border:0;border-radius:6px;background:transparent;color:var(--blue-texte-discret);font:400 21px/22px var(--blue-police);cursor:pointer}
+  .blue-bref-fermer:hover{background:rgba(var(--blue-voile),.07);color:var(--blue-texte-fort)}
+  .blue-ile .blue-bref-fermer:focus-visible{outline:1.5px solid var(--blue-focus);outline-offset:1px}
   .blue-bref-t{display:flex;flex-direction:column;gap:3px;min-width:0;padding:0;margin:0;border:0;background:none;color:inherit;font:inherit;text-align:left}
   .blue-al-ouvrir{cursor:pointer;border-radius:var(--blue-rayon)}
   .blue-al-ouvrir:focus-visible{outline:1.5px solid var(--blue-focus);outline-offset:3px}
@@ -996,6 +1001,14 @@
   .blue-bref-t b:has(+ span:not(:empty)){-webkit-line-clamp:1}
   .blue-bref-t span{font-size:var(--blue-t13);line-height:18px;color:var(--blue-texte);display:-webkit-box;-webkit-line-clamp:2;-webkit-box-orient:vertical;overflow:hidden}
   .blue-bref-t span:empty{display:none}
+  .blue-now-meta{font-size:var(--blue-t11);line-height:14px;font-weight:500;color:var(--blue-texte-discret)}
+  .blue-bref.now-playing-card .blue-bref-t{padding-right:26px;transition:opacity .16s ease}
+  .blue-bref.now-playing-card.media-update .blue-bref-t{opacity:.55}
+  .blue-bref.now-playing-card .blue-bref-t b,.blue-bref.now-playing-card .blue-bref-t b:has(+ span:not(:empty)){display:block;-webkit-line-clamp:unset;max-height:72px;overflow-y:auto;overscroll-behavior:contain;scrollbar-width:thin;white-space:normal}
+  .blue-bref.now-playing-card .blue-bref-t span{display:block;-webkit-line-clamp:unset;max-height:36px;overflow-y:auto;overscroll-behavior:contain;scrollbar-width:thin}
+  .blue-bref-act.blue-media-act.avec-acts{margin-left:0;flex-wrap:nowrap;justify-content:flex-start;gap:8px}
+  .blue-bref-act.blue-media-act .blue-btn{height:30px}
+  .blue-bref-act.blue-media-act .blue-pri{min-width:90px}
   .blue-bref-barre{height:5px;border-radius:3px;background:rgba(var(--blue-voile),.1);overflow:hidden}
   .blue-bref-barre[hidden]{display:none}
   .blue-bref-barre i{display:block;height:100%;width:0;border-radius:3px;background:var(--blue-texte);transition:width .4s}
@@ -1003,6 +1016,8 @@
   .blue-bref-act:empty{display:none}
   .blue-bref-act .blue-btn[hidden]{display:none}
   .blue-bref-act .blue-exemples{display:contents}
+  @media (max-width:323px){.blue-ile.now-playing-ouvert .blue-fx{display:none}.blue-ile.now-playing-ouvert .blue-bref{padding-left:18px}}
+  @media (prefers-reduced-motion:reduce){.blue-bref.now-playing-card .blue-bref-t{transition:none}}
   /* (03/12/2026, le pilotage en direct) la vignette de ce que Blue regarde, à gauche du texte ; ses actions (Pause,
      Reprendre la main, Arrêter), sous Blue et le texte, sur toute la largeur, au gabarit compact */
   .blue-bref-vign{display:block;width:120px;height:76px;object-fit:cover;object-position:top left;border-radius:8px;background:rgba(var(--blue-voile),.08);box-shadow:0 0 0 1px rgba(var(--blue-voile),.14)}

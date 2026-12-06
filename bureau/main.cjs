@@ -1140,7 +1140,9 @@ repondre('sites:oublier', (e, libelle) => {
    de son titre, fenetresNommees), pour dire ce qui est vraiment à l'écran. { fenetre: true } la voilà, false pas encore
    apparue, null sans moyen de le voir (hors de Windows ; en essai, sauf blueEtat.attenteApp, des millisecondes, qui lit
    blueEtat.fenetres) */
-async function attendreFenetre(nom) {
+async function attendreFenetre(nom, options) {
+  /* Un raccourci peut ouvrir un onglet dans un navigateur déjà présent, sans reprendre son titre. */
+  if (options && options.raccourci) return { fenetre: null };
   if (ESSAI ? !(etat.attenteApp > 0) : process.platform !== 'win32') return { fenetre: null };
   const fin = Date.now() + (ESSAI ? etat.attenteApp : 12000);
   for (;;) {
@@ -1182,11 +1184,50 @@ const W = require('./windows.cjs');
 etat.windows = []; etat.theme = 'clair'; etat.corbeille = [3, 2400000];
 const executer = (c, ms) => new Promise((ok, ko) => execFile(c.cmd, c.args, { timeout: ms || 20000, windowsHide: true, maxBuffer: 8 * 1024 * 1024 }, (err, out, sortie) => err ? ko(Object.assign(err, { sortie: String(out || '') + String(sortie || '') })) : ok(String(out || ''))));
 const surWindows = () => { if (process.platform !== 'win32' && !ESSAI) throw new Error('cela ne se fait que sous Windows'); };
-let APPS_START = null, PAQUETS = new Map();
+let APPS_START = null, APPS_BUREAU = null, PAQUETS = new Map();
 async function appsStart() {
   if (ESSAI) return W.appsDe(JSON.stringify(etat.startApps || []));
   if (APPS_START && Date.now() - APPS_START.t < 600000) return APPS_START.l;
   const l = W.appsDe(await executer(W.LECTURES.apps, 30000)); APPS_START = { t: Date.now(), l: l }; return l;
+}
+async function raccourcisBureau() {
+  if (ESSAI) return W.raccourcisDe(JSON.stringify(etat.raccourcisBureau || []));
+  if (APPS_BUREAU && Date.now() - APPS_BUREAU.t < 600000) return APPS_BUREAU.l;
+  const l = W.raccourcisDe(await executer(W.LECTURES.raccourcis, 15000)); APPS_BUREAU = { t: Date.now(), l }; return l;
+}
+const idBureau = chemin => 'blue-desktop:' + require('crypto').createHash('sha256').update(path.win32.resolve(String(chemin || '')).toLowerCase()).digest('hex').slice(0, 32);
+async function raccourcisBureauFrais() {
+  if (ESSAI) return W.raccourcisDe(JSON.stringify(etat.raccourcisBureau || []));
+  return W.raccourcisDe(await executer(W.LECTURES.raccourcis, 15000));
+}
+/* catalogue de recherche : menu Démarrer et raccourcis de premier niveau sur les deux Bureaux */
+async function appsWindows(frais) {
+  const apps = await appsStart(), raccourcis = frais ? await raccourcisBureauFrais() : await raccourcisBureau(), vus = new Set(apps.map(a => W.plat(a.nom)));
+  return apps.concat(raccourcis.filter(a => !vus.has(W.plat(a.nom))).map(a => ({ nom: a.nom, id: idBureau(a.chemin), chemin: a.chemin, cible: a.cible, arguments: a.arguments, source: 'Bureau' })));
+}
+async function cheminRaccourciBureau(a) {
+  const ext = path.win32.extname(String(a.chemin || '')).toLowerCase();
+  if (!['.lnk', '.url'].includes(ext)) throw new Error('ce raccourci sort du Bureau');
+  const cible = String(a.cible || '').trim();
+  const argumentsLnk = String(a.arguments || '').trim();
+  if (ext === '.url' ? !W.urlRaccourciValide(cible) : (cible.length > 2048 || /[\r\n<>|]/.test(cible) || W.SENSIBLES.test(cible)
+    || argumentsLnk.length > 2048 || /[\r\n<>|]/.test(argumentsLnk) || W.SENSIBLES.test(argumentsLnk))) throw new Error('la cible de ce raccourci est invalide ou sensible');
+  const racines = [];
+  try {
+    const bureau = ESSAI && process.env.BLUE_BUREAU_BUREAU ? process.env.BLUE_BUREAU_BUREAU : app.getPath('desktop');
+    if (bureau) racines.push(bureau);
+  } catch (e) { }
+  racines.push(path.win32.join(process.env.PUBLIC || 'C:\\Users\\Public', 'Desktop'));
+  const canoniques = [];
+  for (const racine of racines) { try { canoniques.push(path.win32.resolve(await fs.promises.realpath(racine))); } catch (e) { } }
+  let fichier;
+  try { fichier = path.win32.resolve(await fs.promises.realpath(a.chemin)); } catch (e) { throw new Error('ce raccourci n’est plus disponible sur le Bureau'); }
+  let stat;
+  try { stat = await fs.promises.stat(fichier); } catch (e) { throw new Error('ce raccourci n’est plus disponible sur le Bureau'); }
+  if (!stat.isFile()) throw new Error('ce raccourci n’est plus un fichier');
+  const relatif = canoniques.map(r => path.win32.relative(r, fichier));
+  if (!relatif.some(r => !!r && r !== '..' && !r.startsWith('..\\') && !path.win32.isAbsolute(r) && !/[\\/]/.test(r))) throw new Error('ce raccourci sort du Bureau');
+  return fichier;
 }
 async function fenetres() { return ESSAI ? W.fenetresDe(JSON.stringify(etat.fenetres || [])) : W.fenetresDe(await executer(W.LECTURES.fenetres, 15000)); }
 async function lireTheme() {
@@ -1204,14 +1245,18 @@ async function lireDisques() {
   for (const x of 'CDEFGHIJKLMNOPQRSTUVWXYZ') { try { const s = await fs.promises.statfs(x + ':\\'); if (s.blocks > 0) l.push({ lecteur: x + ':', libre: s.bavail * s.bsize, total: s.blocks * s.bsize }); } catch (e) { } }
   return l;
 }
-repondre('windows:apps', async () => { surWindows(); return (await appsStart()).map(a => ({ nom: a.nom, id: a.id })); });
+repondre('windows:apps', async () => { surWindows(); return (await appsWindows()).map(a => ({ nom: a.nom, id: a.id, source: a.source || 'menu Démarrer' })); });
 repondre('windows:lancerApp', async (e, id, nom) => {
-  surWindows(); const a = (await appsStart()).find(x => x.id === id && x.nom === nom); if (!a) throw new Error('cette application n\'est pas dans le menu Démarrer');
+  surWindows(); const a = (await appsWindows(true)).find(x => x.id === id && x.nom === nom); if (!a) throw new Error('cette application n\'est pas dans le catalogue Windows');
   if (config().applicationsRefusees.includes(a.id)) throw new Error('vous m\'avez retiré l\'accès à « ' + a.nom + ' » (Réglages, Accès)');
+  const cheminRaccourci = a.chemin ? await cheminRaccourciBureau(a) : null;
   etat.windows.push(['lancer', a.nom]); etat.lances.push(a.nom);
   /* explorer.exe rend 1 même quand l'application s'ouvre : son code ne dit rien ; sa fenêtre, si */
-  if (!ESSAI) await executer(W.commandes('lancer', a.id)[0], 15000).catch(() => {});
-  return attendreFenetre(a.nom);
+  if (!ESSAI) {
+    if (cheminRaccourci) await executer({ cmd: 'explorer.exe', args: [cheminRaccourci] }, 15000).catch(() => {});
+    else await executer(W.commandes('lancer', a.id)[0], 15000).catch(() => {});
+  }
+  return attendreFenetre(a.nom, { raccourci: !!a.chemin });
 });
 const FAIRE = ['theme', 'volume', 'muet', 'luminosite', 'corbeille', 'verrouiller', 'eteindre', 'redemarrer', 'annuler-arret', 'bureau', 'fenetres-retour'];
 repondre('windows:faire', async (e, action, v) => {

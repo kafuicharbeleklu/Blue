@@ -565,7 +565,7 @@
   let LOT = { rang: 0, total: 0, montre: false, passe: false };
   const alerteSignal = () => LOT.montre && island.mode === 'expanded' && island.view === 'alerte';
   const enBref = () => island.mode === 'expanded' && (island.view === 'apercu' || island.view === 'alerte');
-  const directVisibles = () => DIRECT.filter(a => !DISCRET || (a.discret && !DISCRET_TOTAL));
+  const directVisibles = () => DIRECT.filter(a => !DISCRET || (a.discret && !DISCRET_TOTAL)).sort((x, y) => (x.rang || 0) - (y.rang || 0));
   /* le menu du choix du modèle, et ce choix (lu une fois du navigateur) : déclarés tôt, l'IA pouvant se dire prête pendant le montage */
   let MENU_MODELE = false, MODELE = null, PLACE_MODELE = 0;
   /* (03/12/2026, les îles de 2026) le lanceur instantané sous le champ (l'idée 3) et la place qu'il prend ; la dictée en cours
@@ -616,7 +616,7 @@
        qui dure à droite, rien au milieu) ; ouverte, son contenu commence sous elle */
     if (ENCOCHE && mode === 'hidden') return { w: ENCOCHE.largeur, h: ENCOCHE.hauteur };
     if (ENCOCHE && mode === 'compact') return { w: ENCOCHE.largeur + ENCOCHE_COTE * 2, h: Math.max(40, ENCOCHE.hauteur + 8) };
-    if (mode === 'hidden') return auRepos() ? { w: REPOS_L, h: REPOS_H } : { w: CACHE_W, h: 0 }; if (mode === 'compact') return { w: Math.min(L.COMPACT_W, largeurMax()), h: L.NOTCH_H };
+    if (mode === 'hidden') return auRepos() ? { w: REPOS_L, h: REPOS_H } : { w: CACHE_W, h: 0 }; if (mode === 'compact') { const media = directVisibles()[0]; return { w: Math.min(media && media.id === 'now-playing' ? 320 : L.COMPACT_W, largeurMax()), h: L.NOTCH_H }; }
     const s = view === 'nouveau' ? { w: L.AUX_W, h: NOUV_H } : view === 'prompt' ? { w: L.EXPANDED_W, h: HAUT_CHAT } : view === 'overview' ? { w: L.AUX_W, h: RACCOURCIS ? 210 : VIEWS.overview.h } : view === 'historique' ? { w: L.AUX_W, h: HIST_H } : { w: L.AUX_W, h: VIEWS[view].h };
     /* (03/12/2026) jamais plus large que la fenêtre moins 12 px de chaque côté (la discussion 600, les autres vues 420) */
     s.w = Math.min(s.w, largeurMax());
@@ -1030,7 +1030,7 @@
     + '<div class="blue-v" data-v="confused"><div class="blue-card blue-rose"><div class="blue-title">' + E(T.tropDeCoups) + '</div><div class="blue-sub">' + E(T.reviens) + '</div></div></div>'
     + '<div class="blue-v" data-v="note"><div class="blue-card blue-note"><div class="blue-title" data-r="noteTxt"></div></div></div>'
     /* l'aperçu de ce qui dure (un appui long sur la bande), et l'alerte d'un signal quand l'île était repliée (29/11/2026) */
-    + '<div class="blue-v" data-v="apercu"><div class="blue-bref" data-r="apBref"><img class="blue-bref-vign" data-r="apVign" alt="" hidden><div class="blue-bref-t"><b data-r="apT"></b><span data-r="apD"></span></div><div class="blue-bref-barre" data-r="apBarre" hidden><i data-r="apFill"></i></div><div class="blue-bref-act" data-r="apActB"><span class="blue-bref-acts" data-r="apActs"></span><button type="button" class="blue-btn blue-sec" data-r="apArret" hidden>' + E(T.arreter) + '</button><button type="button" class="blue-btn blue-pri" data-r="apOuvrir">' + E(T.apercuOuvrir) + '</button><button type="button" class="blue-btn blue-pri" data-r="apAct" hidden></button></div></div></div>'
+    + '<div class="blue-v" data-v="apercu"><div class="blue-bref" data-r="apBref"><button type="button" class="blue-bref-fermer" data-r="apFermer" aria-label="Fermer la carte" title="Fermer" hidden>×</button><img class="blue-bref-vign" data-r="apVign" alt="" hidden><div class="blue-bref-t"><small class="blue-now-meta" data-r="apMeta" hidden></small><b data-r="apT"></b><span data-r="apD"></span></div><div class="blue-bref-barre" data-r="apBarre" hidden><i data-r="apFill"></i></div><div class="blue-bref-act" data-r="apActB"><span class="blue-bref-acts" data-r="apActs"></span><button type="button" class="blue-btn blue-sec" data-r="apArret" hidden>' + E(T.arreter) + '</button><button type="button" class="blue-btn blue-pri" data-r="apOuvrir">' + E(T.apercuOuvrir) + '</button><button type="button" class="blue-btn blue-pri" data-r="apAct" hidden></button></div></div></div>'
     + '<div class="blue-v" data-v="alerte"><div class="blue-bref blue-alerte" data-r="alerte"><button type="button" class="blue-bref-t blue-al-ouvrir" data-r="alOuvrir" aria-label="' + E(T.alerteOuvrir) + '"><b data-r="alT"></b><span data-r="alD"></span></button><div class="blue-bref-act" data-r="alAct"></div><div class="blue-al-lot" data-r="alLot" hidden><span class="blue-al-rang" data-r="alRang"></span><button type="button" class="blue-al-suite" data-r="alSuite" data-alerte="suite" aria-label="' + E(T.alerteSuite) + '" title="' + E(T.alerteSuite) + '">' + I_SUITE + '</button><span class="blue-al-points" data-r="alPoints" aria-hidden="true"></span></div><svg class="blue-al-compte" viewBox="0 0 20 20" aria-hidden="true"><circle cx="10" cy="10" r="7"/><circle class="v" cx="10" cy="10" r="7" pathLength="100"/></svg></div></div>'
     /* « Quoi de neuf » après une mise à jour (l'idée 28) : sans en-tête, Blue à gauche, la version et ses nouveautés */
     + '<div class="blue-v" data-v="nouveau"><div class="blue-nouveau" data-r="nouv" role="group" aria-labelledby="blue-nouv-t"><b class="blue-nouv-t" id="blue-nouv-t">' + E(T.nouveautes) + '</b><span class="blue-nouv-v" data-r="nouvV"></span><button type="button" class="blue-x blue-nouv-x" data-r="nouvX" aria-label="' + E(T.replier) + '" title="' + E(T.replier) + '">' + I_FERMER + '</button><ul class="blue-nouv-l" data-r="nouvL"></ul><div class="blue-nouv-act"><button type="button" class="blue-neuf blue-nouv-ok" data-r="nouvOk">' + E(T.nouveautesOk) + '</button></div></div></div>'
@@ -1946,7 +1946,7 @@
     cancel() { clearTimeout(this.timer); this.due = 0; },
     launch() { this.cancel(); this.set('coucou'); },
     mouseEntered() { if (this.state === 'hidden') this.set('petit'); else if (this.state === 'petit' || this.state === 'home') this.cancel(); else if (this.state === 'coucou') this.after(this.greetHover, 'petit'); if (this.state === 'home' && island.view === 'alerte') minuterieAlerte(false); survolDirect(true); },
-    mouseLeft() { survolDirect(false); if (this.state === 'petit') this.after(this.petitToHidden, 'hidden'); else if (this.state === 'home' && island.view === 'apercu') this.after(.4, 'petit'); else if (this.state === 'home' && island.view === 'alerte') minuterieAlerte(true); else if (this.state === 'home') this.after(this.hover ? this.hoverClose : this.homeDelay, 'petit'); else if (this.state === 'coucou') { this.cancel(); this.set('petit'); } },
+    mouseLeft() { survolDirect(false); if (this.state === 'petit') this.after(this.petitToHidden, 'hidden'); else if (this.state === 'home' && island.view === 'apercu' && !APERCU_EPINGLE) this.after(.4, 'petit'); else if (this.state === 'home' && island.view === 'alerte') minuterieAlerte(true); else if (this.state === 'home') this.after(this.hover ? this.hoverClose : this.homeDelay, 'petit'); else if (this.state === 'coucou') { this.cancel(); this.set('petit'); } },
     /* un clic sur la bande ouvre l'île sur sa vue : d'abord l'accueil (Blue à gauche, ses mots à droite, « Demander »), puis
        la discussion une fois qu'on y a parlé (le propriétaire, 27/11/2026 : « comme avant ») ; « Demander », ou une lettre
        tapée sur l'accueil, ouvre la discussion */
@@ -2666,13 +2666,14 @@
     /* dans une carte, Échap l'annule (son propre écouteur, plus bas) sans replier l'île ; avant, ce document le repliait
        aussi, quand l'île n'était pas épinglée (trouvé le 23/11/2026) */
     if (island.mode === 'expanded' && e.target && e.target.closest && e.target.closest('#blueIle .blue-carte')) return;
-    if (enBref()) { e.preventDefault(); e.stopPropagation(); const dedans = ile.contains(document.activeElement); FSM.set('petit'); if (dedans) R.compactO.focus(); return; }
+    if (enBref()) { e.preventDefault(); e.stopPropagation(); const dedans = ile.contains(document.activeElement); APERCU_EPINGLE = false; FSM.set('petit'); if (dedans) R.compactO.focus(); return; }
     if (island.mode === 'expanded' && island.view === 'historique' && (HIST_NOM || HIST_SUP)) { e.preventDefault(); e.stopPropagation(); const id = HIST_NOM || HIST_SUP; HIST_NOM = HIST_SUP = null; renderHisto(); const b = R.histListe.querySelector('[data-hist="' + id + '"] [data-hist-op="menu"]'); if (b) b.focus(); return; }
     if (island.mode === 'expanded' && R.send.classList.contains('arret')) { e.preventDefault(); FSM.userInteracted(); arreter(); return; }
     if (island.mode === 'expanded' && island.view === 'nouveau') { e.preventDefault(); e.stopPropagation(); fermerNouv(ile.contains(document.activeElement)); return; }
     if (island.mode === 'expanded') { if (!FSM.pinned) island.collapse(); }
     else if (island.mode === 'compact') FSM.forceHidden();
   }, true);
+  ecoute(window, 'blur', () => { if (APERCU_EPINGLE && !FSM.pinned) { APERCU_EPINGLE = false; FSM.set('petit'); } });
   /* Il détourne les yeux de vos mots de passe (I14). Un champ secret de la
      page prend le focus : un mot de passe, un autocomplete current-password,
      new-password ou one-time-code, ou ce que désigne le sélecteur `secrets` de
@@ -2942,7 +2943,7 @@
      plan) en est une ; l'hôte pose les siennes (`enDirect` : sur le bureau, une concentration, le mode réunion, un rappel
      qui approche). La bande dit un résumé neutre (« Rappel · 4:59 », jamais le texte du rappel) : elle se voit de loin,
      d'un collègue, d'un écran partagé ; le détail ne vient qu'à l'aperçu, que la personne demande. Rien ne part. */
-  let DIRECT_N = 0, directT = 0, survolT = 0, goutteT = 0, alerteT = 0, alerteFin = 0, alerteReste = 0, APERCU_D = null, nDirect = 0, gardeAlerteT = 0;
+  let DIRECT_N = 0, directT = 0, survolT = 0, goutteT = 0, alerteT = 0, alerteFin = 0, alerteReste = 0, APERCU_D = null, APERCU_EPINGLE = false, nDirect = 0, gardeAlerteT = 0;
   const ALERTE_MS = 8000;
   const ICONE_CLOCHE = '<svg viewBox="0 0 20 20" width="15" height="15" aria-hidden="true"><path d="M10 3a5 5 0 0 0-5 5v3l-1.5 2.5h13L15 11V8a5 5 0 0 0-5-5Zm-2 12a2 2 0 0 0 4 0" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linejoin="round"/></svg>';
   const rondDirect = (p, cl) => '<svg viewBox="0 0 20 20" width="17" height="17" class="blue-rond-d' + (p == null ? ' tourne' : '') + (cl ? ' ' + cl : '') + '" aria-hidden="true"><circle cx="10" cy="10" r="7" pathLength="100" class="f"/><circle cx="10" cy="10" r="7" pathLength="100" class="v" stroke-dashoffset="' + (p == null ? 72 : Math.round(100 - 100 * Math.min(1, Math.max(0, p)))) + '"/></svg>';
@@ -2951,6 +2952,7 @@
      un rendez-vous de l'hôte (`icone: 'point'` : l'horloge quand il a une fin, sinon un trait d'activité) ; les étapes d'un
      plan, un anneau gris qui se remplit. Plus de point de menthe ni d'or, plus de rangée de points. */
   const IC_DIRECT = d => '<svg viewBox="0 0 24 24" width="15" height="15" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">' + d + '</svg>';
+  const IC_MEDIA_PAUSE = IC_DIRECT('<path d="M8 5v14M16 5v14"/>');
   const ICONE_CARTE = IC_DIRECT('<rect x="3.5" y="5" width="17" height="14" rx="2.5"/><path d="m8.5 12 2.5 2.5 4.5-5"/>'), ICONE_ANNULER = IC_DIRECT('<path d="M9 14 4 9l5-5"/><path d="M4 9h10.5a5.5 5.5 0 0 1 0 11H11"/>');
   const ICONE_HORLOGE = IC_DIRECT('<circle cx="12" cy="12" r="8.5"/><path d="M12 7.5V12l3 1.8"/>'), ICONE_ACTIVITE = IC_DIRECT('<path d="M3 12h4l2.5-6 5 12 2.5-6h4"/>');
   const pointsDirect = (n, m) => rondDirect(m > 0 ? Math.max(0, Math.min(1, n / m)) : 0);
@@ -2968,6 +2970,7 @@
     if (a.interne === 'carte') return { ic: ICONE_CARTE, t: T.directCarte };
     if (a.interne === 'annuler') { const r = Math.max(0, a.fin - Date.now()); return { ic: ICONE_ANNULER, t: T.directAnnuler.replace('{s}', Math.ceil(r / 1000)) }; }
     if (a.coeur) return PLAN_DIRECT ? { ic: pointsDirect(PLAN_DIRECT[0] - 1, PLAN_DIRECT[1]), t: T.directEtape.replace('{n}', PLAN_DIRECT[0]).replace('{m}', PLAN_DIRECT[1]) } : AVANCE_DIRECT ? { ic: rondDirect(AVANCE_DIRECT[1] ? AVANCE_DIRECT[0] / AVANCE_DIRECT[1] : null), t: T.directAvance.replace('{t}', AVANCE_DIRECT[2] || T.directEcrit).replace('{n}', AVANCE_DIRECT[0]).replace('{m}', AVANCE_DIRECT[1]) } : { ic: rondDirect(null), t: island.engine.demandeIA ? T.directIA : PATIENTE ? T.directEcrit : T.directTravail };
+    if (a.media) return { ic: a.media.etat === 'pause' ? IC_MEDIA_PAUSE : ICONES_DP.note, t: [a.media.titre || a.media.app, a.media.artiste].filter(Boolean).join(' · ') || 'En lecture' };
     if (a.etapes) return { ic: pointsDirect(a.etapes[0], a.etapes[1]), t: T.directEtape.replace('{n}', a.etapes[0]).replace('{m}', a.etapes[1]) };
     const ic = a.icone === 'cloche' ? ICONE_CLOCHE : a.icone === 'point' ? (a.fin ? ICONE_HORLOGE : ICONE_ACTIVITE) : rondDirect(progressionDirect(a));
     return { ic: ic, t: [a.texte, compteDirect(a)].filter(Boolean).join(' · ') };
@@ -2976,6 +2979,9 @@
   majDirect = function (relance) {
     if (DETRUIT) return;
     const v = directVisibles(), a = v[0], b = v[1];
+    const ancienNowPlaying = ile.classList.contains('now-playing');
+    ile.classList.toggle('now-playing', !!a && a.id === 'now-playing');
+    if (ancienNowPlaying !== ile.classList.contains('now-playing') && island.mode === 'compact') island.updateTargets();
     R.direct.hidden = !a; R.compact.classList.toggle('vivant', !!a); ile.classList.toggle('vivant', !!a);
     const lab = a ? T.directOuvrir.replace('{texte}', vueDirect(a).t) : T.ouvrirNom;
     if (a) { const x = vueDirect(a); poserHtml(R.directIc, x.ic); if (R.directTxt.textContent !== x.t) R.directTxt.textContent = x.t; }
@@ -3028,7 +3034,8 @@
        et jusqu'à trois actions ({ libelle, icone, faire, principal }), avant « Arrêter » ; « Ouvrir » s'efface devant elles */
     const vign = typeof o.vignette === 'string' && o.vignette.length <= 400000 && /^data:image\/(?:jpeg|png|webp);base64,[A-Za-z0-9+/=]+$/.test(o.vignette) ? o.vignette : null;
     const acts = Array.isArray(o.actions) ? o.actions.filter(x => x && typeof x.faire === 'function' && mot(x.libelle, 24)).slice(0, 3).map(x => ({ libelle: mot(x.libelle, 24), icone: I_ACT[x.icone] ? x.icone : 'ouvrir', faire: x.faire, principal: !!x.principal })) : [];
-    Object.assign(a, { texte: mot(o.texte, 40), detail: mot(o.detail, 240), icone: /^(cloche|point|anneau)$/.test(o.icone) ? o.icone : null, progression: nb(o.progression), debut: nb(o.debut), fin: nb(o.fin), etapes: Array.isArray(o.etapes) && o.etapes.length === 2 ? [Math.max(0, o.etapes[0] | 0), Math.max(1, o.etapes[1] | 0)] : null, discret: !!o.discret, ouvrir: fn(o.ouvrir), arreter: fn(o.arreter), action: act, vignette: vign, actions: acts.length ? acts : null });
+    const media = o.media && typeof o.media === 'object' ? { app: mot(o.media.app, 80), titre: mot(o.media.titre, 240), artiste: mot(o.media.artiste, 120), etat: o.media.etat === 'pause' ? 'pause' : 'lecture' } : null;
+    Object.assign(a, { rang: nb(o.rang) == null ? 0 : Math.max(0, Math.min(1000, nb(o.rang))), media: media, texte: mot(o.texte, media ? 240 : 40), detail: mot(o.detail, 240), icone: /^(cloche|point|anneau)$/.test(o.icone) ? o.icone : null, progression: nb(o.progression), debut: nb(o.debut), fin: nb(o.fin), etapes: Array.isArray(o.etapes) && o.etapes.length === 2 ? [Math.max(0, o.etapes[0] | 0), Math.max(1, o.etapes[1] | 0)] : null, discret: !!o.discret, ouvrir: fn(o.ouvrir), arreter: fn(o.arreter), action: act, vignette: vign, actions: acts.length ? acts : null });
     majDirect();
     return { id: id, maj: p => enDirect(Object.assign({}, a, p || {}, { id: id })), finir: () => finirDirect(id) };
   }
@@ -3041,6 +3048,7 @@
   /* un clic : la chose s'ouvre à son endroit (ce que l'hôte a dit ; sinon la discussion, où est son travail) */
   function ouvrirDirect(a) {
     FSM.userInteracted(); survolDirect(false);
+    if (a && a.media) { montrerApercu(a, true); const b = R.apActs.querySelector('[data-media-action="bascule"]'); if (b && island.mode === 'expanded') b.focus({ preventScroll: true }); return; }
     if (a && a.ouvrir) { try { a.ouvrir(); } catch (e) { } return; }
     island.expand('prompt'); setTimeout(() => { if (island.view === 'prompt' && island.mode === 'expanded' && !R.input.disabled) R.input.focus(); }, 300);
   }
@@ -3057,16 +3065,35 @@
   };
   R.pastille.addEventListener('mousedown', e => { if (e.button !== 0) return; e.stopPropagation(); FSM.userInteracted(); const b = directVisibles()[1]; if (b) appuiDirect(e, b); });
   R.pastille.addEventListener('click', e => { if (e.detail !== 0) return; const b = directVisibles()[1]; if (b) ouvrirDirect(b); });
-  R.pastille.addEventListener('keydown', e => { if (e.key !== 'ArrowDown') return; e.preventDefault(); const b = directVisibles()[1]; if (b) montrerApercu(b); });
+  R.pastille.addEventListener('keydown', e => { const b = directVisibles()[1]; if (!b) return; if (e.key === 'ArrowDown') { e.preventDefault(); montrerApercu(b); } else if (b.media && /^(Enter| )$/.test(e.key)) { e.preventDefault(); ouvrirDirect(b); } });
   /* l'aperçu : la chose en plus grand, sans en-tête ; il se replie quand le curseur s'en va, à Échap, ou à « Ouvrir » */
-  function montrerApercu(a) {
+  function montrerApercu(a, epingle) {
     if (!a || DETRUIT) return;
-    survolDirect(false); APERCU_D = a.id;
+    survolDirect(false); APERCU_D = a.id; APERCU_EPINGLE = epingle === true;
     if (!enBref()) island.avantBref = /^(greeting|apercu|alerte)$/.test(island.view) ? 'overview' : island.view;
     island.view = 'apercu'; remplirApercu(); FSM.set('home');
   }
   function remplirApercu() {
     const a = DIRECT.find(x => x.id === APERCU_D); if (!a) return;
+    const media = a.media || null;
+    ile.classList.toggle('now-playing-ouvert', !!media && island.mode === 'expanded' && island.view === 'apercu');
+    R.apBref.classList.toggle('now-playing-card', !!media); R.apFermer.hidden = !media; R.apMeta.hidden = !media;
+    if (media) {
+      const titre = media.titre || media.app || 'En lecture', etat = media.etat === 'pause' ? 'En pause' : 'En lecture';
+      const meta = [media.app, etat].filter(Boolean).join(' · '), change = R.apT.textContent !== titre || R.apMeta.textContent !== meta;
+      if (change) { R.apBref.classList.add('media-update'); requestAnimationFrame(() => R.apBref.classList.remove('media-update')); }
+      R.apMeta.textContent = meta; R.apT.textContent = titre; R.apD.textContent = media.artiste || '';
+      R.apBarre.hidden = true; R.apArret.hidden = true; R.apAct.hidden = true; R.apOuvrir.hidden = true;
+      R.apActB.classList.add('blue-media-act'); R.apActB.classList.toggle('avec-acts', true);
+      if (!R.apActs.querySelector('[data-media-action="precedent"]')) R.apActs.innerHTML = '<button type="button" class="blue-btn blue-sec" data-media-action="precedent"><span>Précédent</span></button><button type="button" class="blue-btn blue-pri" data-media-action="bascule"><span></span></button><button type="button" class="blue-btn blue-sec" data-media-action="suivant"><span>Suivant</span></button>';
+      const pause = R.apActs.querySelector('[data-media-action="bascule"] span'); if (pause) pause.textContent = media.etat === 'pause' ? 'Reprendre' : 'Pause';
+      const controles = R.apActs.querySelectorAll('[data-media-action]'); controles.forEach((b, i) => { const ac = a.actions && a.actions[i]; b.setAttribute('aria-label', ac ? ac.libelle : b.textContent); });
+      R.apActB.classList.toggle('avec-acts', true); R.apBref.classList.remove('avec-vign'); R.apVign.hidden = true;
+      const hv = 184; if (VIEWS.apercu.h !== hv) { VIEWS.apercu.h = hv; if (island.mode === 'expanded' && island.view === 'apercu') island.updateTargets(); }
+      return;
+    }
+    ile.classList.remove('now-playing-ouvert'); R.apActB.classList.remove('blue-media-act'); R.apActs._k = null;
+    if (VIEWS.apercu.h !== 120) { VIEWS.apercu.h = 120; if (island.mode === 'expanded' && island.view === 'apercu') island.updateTargets(); }
     const x = vueDirect(a), p = progressionDirect(a), d = a.coeur ? (R.etat.textContent || '').trim() : a.detail, dd = d && d.toLowerCase() !== x.t.toLowerCase() ? d.charAt(0).toUpperCase() + d.slice(1) : '';
     if (R.apT.textContent !== x.t) R.apT.textContent = x.t;
     if (R.apD.textContent !== dd) R.apD.textContent = dd;
@@ -3085,7 +3112,8 @@
     R.apAct.hidden = !a.action || !!acts; if (a.action) poserHtml(R.apAct, I_ACT[a.action.icone] + '<span>' + E(a.action.libelle) + '</span>');
     R.apOuvrir.hidden = !!acts; R.apOuvrir.classList.toggle('blue-pri', !a.action); R.apOuvrir.classList.toggle('blue-sec', !!a.action);
   }
-  R.apActs.addEventListener('click', e => { const b = e.target.closest('[data-i]'), a = DIRECT.find(x => x.id === APERCU_D); if (!b || !a || !a.actions) return; FSM.userInteracted(); FSM.set('petit'); faireAction(a.actions[+b.dataset.i]); });
+  R.apActs.addEventListener('click', e => { const b = e.target.closest('[data-media-action]'), a = DIRECT.find(x => x.id === APERCU_D); if (b && a && a.media) { const i = ({ precedent: 0, bascule: 1, suivant: 2 })[b.dataset.mediaAction], act = a.actions && a.actions[i]; if (act) { FSM.userInteracted(); faireAction(act); } return; } const g = e.target.closest('[data-i]'); if (!g || !a || !a.actions) return; FSM.userInteracted(); FSM.set('petit'); faireAction(a.actions[+g.dataset.i]); });
+  R.apFermer.addEventListener('click', e => { e.stopPropagation(); APERCU_EPINGLE = false; FSM.set('petit'); if (e.detail === 0) R.compactO.focus(); });
   /* l'action d'une chose qui dure, appelée chez l'hôte : bornée comme un outil (delaiOutil) ; une erreur va à la console */
   function faireAction(act) {
     if (!act || typeof act.faire !== 'function') return;

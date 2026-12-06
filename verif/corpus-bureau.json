@@ -862,6 +862,11 @@
       "outil:applications"
     ],
     [
+      "applications",
+      "Trouve IE sur mon bureau",
+      "outil:trouver"
+    ],
+    [
       "navigateur",
       "Relie mon navigateur",
       "outil:navigateur"

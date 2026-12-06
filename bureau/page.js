@@ -594,7 +594,7 @@
     return ctx.repondre(l.length === 1 ? '« ' + texte + ' » est dans ' + dits[0] + '.' : enLignes('« ' + texte + ' » est dans ' + l.length + ' fichiers' + (l.length > 5 ? ', dont' : ''), dits), { prive: true, gestes: dites.length > 1 ? gestesEnLignes(dites, f => [['Ouvrir', lien(f.id)]]) : [['Ouvrir ' + l[0].nom, lien(l[0].id)]] });
   }
   const fouille = {
-    nom: 'fouiller',
+    nom: 'fouiller', avantIA: true,
     aide: { titre: 'chercher un mot dans le contenu de vos fichiers', exemples: [['Chercher dans mes fichiers', 'Dans quel fichier j\'ai noté ']] },
     async essayer(t, ctx) { const x = rechercheDite(t); return x ? fouiller(ctx, x) : false; },
     modele: {
@@ -3905,7 +3905,7 @@
     const m = TROUVER.exec(t); if (!m) return '';
     let x = (m[1] || m[2] || m[3] || '').replace(/^[«"“]\s*|\s*[»"”]$/g, '').trim().replace(LIEU_TROUVE, '').trim();
     if (/^(?:un|une|des|du|de la|de l['’]|d['’]|quelque|quelqu|comment|pourquoi|quand|combien|qui|quoi|ce que|ce qui|les doublons|mes doublons|un créneau|une date)\b|^(?:à|a)\s/i.test(x)) return '';
-    x = x.replace(/^(?:le|la|les|l['’]|mon|ma|mes)\s*(?:(?:fichier|fichiers|dossier|dossiers|document|documents|répertoire|contact|contacts)\s+)?/i, '').replace(/^[«"“]\s*|\s*[»"”]$/g, '').trim();
+    x = x.replace(/^(?:le|la|les|l['’]|mon|ma|mes)\s*(?:(?:fichier|fichiers|dossier|dossiers|document|documents|répertoire|contact|contacts|application|applications|appli|logiciel|logiciels|raccourci|raccourcis)\s+)?/i, '').replace(/^[«"“]\s*|\s*[»"”]$/g, '').trim();
     /* (03/12/2026, l'essai du propriétaire : un titre de chanson en .mp4, neuf mots dont « Sur », n'était pris par rien) un nom
        qui finit par une extension est un nom de fichier, quelle que soit sa longueur (120 caractères au plus) */
     if (/\.[A-Za-z0-9]{2,5}$/.test(x) && x.length <= 120) return x;
@@ -3934,19 +3934,23 @@
     if (!lignes.length) return ctx.repondre(rienTrouve(x) + (fichierDit ? ' S\'il est ailleurs, ajoutez son dossier aux dossiers permis.' : ''), { prive: true, ton: 'neutre',
       gestes: fichierDit ? [['Ajouter un dossier permis', null, null, 'Ajoute un dossier permis']] : [['Chercher sur Google', null, null, 'Cherche ' + x + ' sur Google']] });
     const gestes = [];
-    lignes.forEach(([l, f], i) => { if (f) gestes.push(lignes.length > 1 ? surLigne(['Ouvrir', lien(f.id)], i + 1) : ['Ouvrir ' + f.nom, lien(f.id)]); });
+    lignes.forEach(([l, f, app], i) => {
+      if (app) gestes.push(['Ouvrir ' + app, null, null, 'Ouvre ' + app]);
+      else if (f) gestes.push(lignes.length > 1 ? surLigne(['Ouvrir', lien(f.id)], i + 1) : ['Ouvrir ' + f.nom, lien(f.id)]);
+    });
     return ctx.repondre(enLignes('J\'ai trouvé « ' + x + ' »', lignes.map(([l]) => uneLigne(l))), { prive: true, ton: 'ok', gestes: gestes });
   }
   const trouverOutil = {
     nom: 'trouver',
-    aide: { titre: 'retrouver un fichier, un dossier ou un contact par son nom', exemples: ['Où est le dossier '] },
+    aide: { titre: 'retrouver un fichier, un dossier, un contact, une application ou un raccourci par son nom', exemples: ['Où est le dossier ', 'Trouve IE sur mon bureau'] },
     async essayer(t, ctx) {
       /* (03/12/2026) ses propres mots d'abord : « je cherche X.jpg » revenait de l'IA en « Prends la main et cherche le
          fichier X.jpg », et Blue proposait de prendre l'écran pour un fichier qu'il sait chercher */
-      const x = (ctx.reecrite && chosesDites(ctx.reecrite)) || chosesDites(t); if (!x) return false;
+      const x = chosesDites(t) || (ctx.reecrite && chosesDites(ctx.reecrite)); if (!x) return false;
       ctx.prive(); await relireRacines();
       const fichierDit = /\b(?:dossiers?|fichiers?|documents?|répertoires?|repertoires?)\b/i.test(t) || /\.[A-Za-z0-9]{1,5}$/.test(x);
       const bureauDit = /\s(?:sur|dans)\s+(?:mon|le)\s+bureau\b/i.test(t);
+      const demandeApplication = /\b(?:applications?|applis?|logiciels?|raccourcis?)\b/i.test(t);
       /* le bureau n'est pas encore un dossier permis (l'essai du 01/12/2026 : un dossier du bureau n'était jamais trouvé, et
          rien ne le disait) : nommé, la carte qui le permet vient d'abord ; sinon, quand rien n'est trouvé ailleurs */
       const avecBureau = (texte) => ctx.carte({
@@ -3959,13 +3963,24 @@
           return direTrouve(c2, x, l, fichierDit);
         }
       });
-      if (bureauDit && cfg.bureau < 0) return avecBureau('Je n\'ai pas encore accès à votre bureau. Vous me le permettez ? J\'y chercherai « ' + x + ' » ; je n\'y change rien sans votre accord.');
       ctx.agir('cherche « ' + x + ' »…'); const lignes = await chercherNom(x); ctx.agir('');
+      /* Les applications et raccourcis Windows sont cherchés localement, avant toute recherche visuelle. */
+      if (!fichierDit) {
+        try {
+          const apps = await B.windows.apps(), a = trouveeW(apps, x);
+          if (a) {
+            const raccourci = a.source === 'Bureau' ? lignes.findIndex(([l]) => /\.lnk\b|\.url\b/i.test(l) && plat(l).includes(plat(a.nom))) : -1;
+            if (raccourci >= 0) lignes[raccourci] = [lignes[raccourci][0], lignes[raccourci][1], a.nom];
+            else if (!lignes.some(([, , nom]) => nom === a.nom)) lignes.push(['l’application « ' + a.nom + ' » (' + (a.source || 'menu Démarrer') + ')', null, a.nom]);
+          }
+        } catch (e) { }
+      }
+      if (!lignes.length && bureauDit && cfg.bureau < 0) return avecBureau('Je n\'ai pas encore accès à votre bureau. Vous me le permettez ? J\'y chercherai « ' + x + ' » ; je n\'y change rien sans votre accord.');
       /* (03/12/2026) rien dans les dossiers permis : les dossiers usuels qui ne le sont pas encore (Images, Musique, Vidéos,
          Téléchargements, le Bureau), cochés sur une carte ; confirmée, ils deviennent permis et il y cherche */
-      if (!lignes.length) { let us = []; try { us = await B.racines.usuels(); } catch (e) { }
+      if (!lignes.length && !demandeApplication) { let us = []; try { us = await B.racines.usuels(); } catch (e) { }
         const manquent = us.filter(u => !u.permis);
-        if (manquent.length) return ctx.carte({
+        if (manquent.length && !(manquent.length === 1 && manquent[0].id === 'bureau' && cfg.bureau < 0)) return ctx.carte({
           texte: rienTrouve(x) + ' Je cherche aussi dans ' + (manquent.length > 1 ? 'ces dossiers' : 'ce dossier') + ' ? Ils s\'ajoutent à vos dossiers permis ; je n\'y change rien sans votre accord.',
           ok: 'Chercher', enCours: 'Recherche…', fait: 'Cherché.', rate: 'Non cherché.', resume: 'dossiers permis ajoutés',
           items: manquent.map(u => ({ id: u.id, titre: u.nom, detail: 'Il s\'ajoute aux dossiers permis.', coche: true })),
@@ -3977,7 +3992,7 @@
           }
         });
       }
-      if (!lignes.length && cfg.bureau < 0) return avecBureau(rienTrouve(x) + ' Il reste votre bureau, que je n\'ai pas encore le droit de lire : vous me le permettez ? J\'y chercherai « ' + x + ' » ; je n\'y change rien sans votre accord.');
+      if (!lignes.length && cfg.bureau < 0 && !demandeApplication) return avecBureau(rienTrouve(x) + ' Il reste votre bureau, que je n\'ai pas encore le droit de lire : vous me le permettez ? J\'y chercherai « ' + x + ' » ; je n\'y change rien sans votre accord.');
       return direTrouve(ctx, x, lignes, fichierDit);
     }
   };
@@ -4450,7 +4465,7 @@
         let apps = []; try { apps = await B.windows.apps(); } catch (e) { return false; }
         const a = trouveeW(apps, mots); if (!a) return false;
         ctx.prive();
-        return ctx.carte({ outil: 'windows', texte: 'J\'ouvre cette application ?', ok: 'Ouvrir', enCours: 'Ouverture…', fait: 'Ouvert.', rate: 'Non ouvert.', resume: a.nom + ' ouvert', items: [{ id: 'a', titre: a.nom, detail: 'du menu Démarrer', coche: true }],
+        return ctx.carte({ outil: 'windows', texte: 'J\'ouvre cette application ?', ok: 'Ouvrir', enCours: 'Ouverture…', fait: 'Ouvert.', rate: 'Non ouvert.', resume: a.nom + ' ouvert', items: [{ id: 'a', titre: a.nom, detail: a.source === 'Bureau' ? 'du Bureau' : 'du menu Démarrer', coche: true }],
           appliquer: async (ids, c2) => { c2.agir('ouvre ' + a.nom + '…'); try { const r = await B.windows.lancerApp(a.id, a.nom); DERNIERE_APP = { nom: a.nom, t: Date.now() }; direLance(c2, a.nom, r); } catch (e) { return echec(c2, e); } finally { setTimeout(() => c2.agir(''), 1200); } } });
       }
       return false;
@@ -4475,17 +4490,39 @@
   /* la page dont un mot est dans la demande ; la plus précise d'abord (l'ordre de la liste) */
   const parametreW = P => W_PAGES.find(p => p.re.test(P)) || null;
   const VIDES_W = new Set(['microsoft', 'windows', 'app', 'application', 'the', 'de', 'du', 'des', 'la', 'le', 'les', 'pour', 'and', 'et', 'for', 'office', 'desktop', 'preview']);
+  const GENERIQUES_APP_W = new Set(['client', 'portail', 'portal', 'logiciel', 'logiciels', 'application', 'applications', 'appli', 'outil', 'outils', 'module', 'programme', 'programmes', 'mon', 'ma', 'mes']);
   function trouveeW(apps, mots) {
-    const Q = plat(mots); if (Q.trim().length < 3) return null;
-    let m = null, s0 = 0;
-    for (const a of apps) {
-      const n = plat(a.nom), ms = n.trim().split(' ').filter(x => x.length > 1 && !VIDES_W.has(x)); if (!ms.length) continue;
-      /* un seul mot du nom suffit s'il en est le premier et a cinq lettres ou plus (« ouvre spotify » : « Spotify - Music
-         and Podcasts ») ; jamais un mot du milieu (« lance une music de Lumo » n'est pas Spotify) */
-      const s = Q.includes(n) ? 100 + n.length : ms.every(x => Q.includes(' ' + x + ' ')) ? 50 + ms.join('').length : ms[0].length >= 5 && Q.includes(' ' + ms[0] + ' ') ? 10 + ms[0].length : 0;
-      if (s > s0) { s0 = s; m = a; }
+    let requete = plat(mots).trim().split(/\s+/).filter(Boolean); if (!requete.length) return null;
+    const marqueurBut = (l, i) => l[i] === 'pour'
+      || (l[i] === 'afin' && ['de', 'd'].includes(l[i + 1]))
+      || (l[i] === 'dans' && l[i + 1] === 'le' && l[i + 2] === 'but' && ['de', 'd'].includes(l[i + 3]))
+      || (l[i] === 'histoire' && ['de', 'd'].includes(l[i + 1]));
+    let finBut = requete.findIndex((_, i) => marqueurBut(requete, i));
+    /* « Pour prendre une note, ouvre OBS » commence par un but, mais la proposition après la virgule porte la cible. */
+    if (finBut === 0) {
+      const brut = String(mots || ''), suite = /[,;:]\s*(?:(?:s['’]il (?:te|vous) plait|stp|svp)\s*,?\s*)?(?:ouvre|ouvrir|lance|lancer|demarre|démarre|demarrer|démarrer)\b[\s\S]*/i.exec(brut);
+      if (!suite) return null;
+      const action = suite[0].search(/\b(?:ouvre|ouvrir|lance|lancer|demarre|démarre|demarrer|démarrer)\b/i);
+      requete = plat(suite[0].slice(action)).trim().split(/\s+/).filter(Boolean);
+      finBut = requete.findIndex((_, i) => marqueurBut(requete, i));
     }
-    return m;
+    const cible = requete.slice(0, finBut < 0 ? requete.length : finBut); if (!cible.length) return null;
+    const contientSuite = (texte, suite) => suite.length > 0 && texte.some((_, i) => suite.every((x, j) => texte[i + j] === x));
+    const compare = (x, y) => { for (let i = 0; i < x.length; i++) if (x[i] !== y[i]) return x[i] < y[i] ? -1 : 1; return 0; };
+    let m = null, meilleurScore = null, ambigu = false;
+    for (const a of apps) {
+      const nom = plat(a.nom).trim().split(/\s+/).filter(x => x && !VIDES_W.has(x)); if (!nom.length) continue;
+      const distinctifs = nom.length > 1 ? nom.filter(x => !GENERIQUES_APP_W.has(x)) : nom;
+      const termes = distinctifs.length ? distinctifs : nom;
+      const positions = termes.map(x => cible.indexOf(x)).filter(x => x >= 0); if (!positions.length) continue;
+      const position = Math.min(...positions), couverts = termes.filter(x => cible.includes(x)).length;
+      /* L'ordre départage les applications citées; le nom complet puis sa couverture départagent les alias. */
+      const score = [position, contientSuite(cible, nom) ? -1 : 0, nom.every(x => cible.includes(x)) ? -1 : 0, -couverts, termes.length, nom.length];
+      const c = meilleurScore ? compare(score, meilleurScore) : -1;
+      if (c < 0) { meilleurScore = score; m = a; ambigu = false; }
+      else if (c === 0 && m && a.id !== m.id) ambigu = true;
+    }
+    return ambigu ? null : m;
   }
   const ALIAS_W = { teams: ['ms-teams', 'teams'], outlook: ['olk', 'outlook'], word: ['winword'], excel: ['excel'], powerpoint: ['powerpnt'], 'bloc notes': ['notepad'], 'bloc note': ['notepad'], notepad: ['notepad'], calculatrice: ['calculatorapp', 'calculator'], edge: ['msedge'], chrome: ['chrome'], firefox: ['firefox'], explorateur: ['explorer'], whatsapp: ['whatsapp', 'whatsapp.root'], spotify: ['spotify'], paint: ['mspaint'], vlc: ['vlc'], zoom: ['zoom'] };
   function fenetresNommeesW(fs, nom) {
@@ -4551,11 +4588,34 @@
   const phraseMeteo = m => { const l = METEO_DE(m.code, m.jour)[1]; return 'À ' + m.ville + ' : ' + Math.round(m.temperature) + '°, ' + l + (isFinite(m.min) && isFinite(m.max) && m.min !== null && m.max !== null ? ' ; aujourd\'hui de ' + Math.round(m.min) + ' à ' + Math.round(m.max) + '°.' : '.'); };
   const courtD = (t, n) => { t = String(t || '').replace(/\s+/g, ' ').trim(); return t.length <= n ? t : t.slice(0, n - 1).replace(/\s+\S*$/, '') + '…'; };
   const heureD = ms => { const d = new Date(ms); return d.getHours() + ':' + String(d.getMinutes()).padStart(2, '0'); };
-  let BATT = null; const MEDIA_D = { t: 0, v: null };
-  async function musiqueD() {
-    if (Date.now() - MEDIA_D.t < 110000) return MEDIA_D.v;
+  let BATT = null, DIRECT_MUSIQUE = null; const MEDIA_D = { t: 0, v: null };
+  async function musiqueD(force) {
+    if (!force && Date.now() - MEDIA_D.t < 110000) return MEDIA_D.v;
     MEDIA_D.t = Date.now(); let l = []; try { l = await B.windows.media(); } catch (e) { l = []; }
-    MEDIA_D.v = (Array.isArray(l) ? l : []).find(x => x && x.etat === 'lecture') || null; return MEDIA_D.v;
+    MEDIA_D.v = (Array.isArray(l) ? l : []).find(x => x && (x.etat === 'lecture' || x.etat === 'pause')) || null; return MEDIA_D.v;
+  }
+  async function commandeMusique(quoi) {
+    const l = await B.windows.mediaTouche(quoi);
+    if (Array.isArray(l)) { MEDIA_D.v = l.find(x => x && (x.etat === 'lecture' || x.etat === 'pause')) || null; MEDIA_D.t = Date.now(); }
+    else MEDIA_D.t = 0;
+    await majNowPlaying(false);
+  }
+  async function majNowPlaying(force) {
+    try {
+      if (typeof blue === 'undefined' || !blue || typeof blue.enDirect !== 'function') return;
+      const r = await lireR();
+      if (r.bandeMusique === false) { if (DIRECT_MUSIQUE) DIRECT_MUSIQUE.finir(); DIRECT_MUSIQUE = null; return; }
+      const v = await musiqueD(!!force);
+      if (!v) { if (DIRECT_MUSIQUE) DIRECT_MUSIQUE.finir(); DIRECT_MUSIQUE = null; return; }
+      const media = { app: v.app, titre: v.titre, artiste: v.artiste, etat: v.etat };
+      const actions = [
+        { libelle: 'Précédent', icone: 'prec', faire: () => commandeMusique('precedent') },
+        { libelle: v.etat === 'pause' ? 'Reprendre' : 'Pause', icone: 'ouvrir', principal: true, faire: () => commandeMusique('bascule') },
+        { libelle: 'Suivant', icone: 'suiv', faire: () => commandeMusique('suivant') }
+      ];
+      const option = { id: 'now-playing', rang: 100, texte: [media.titre || media.app, media.artiste].filter(Boolean).join(' · '), detail: '', media: media, actions: actions };
+      if (!DIRECT_MUSIQUE) DIRECT_MUSIQUE = blue.enDirect(option); else DIRECT_MUSIQUE.maj(option);
+    } catch (e) { }
   }
   async function majDiapos() {
     if (typeof blue === 'undefined' || !blue || typeof blue.diapos !== 'function') return;
@@ -4563,8 +4623,8 @@
     if (r.bandeMeteo !== false) { let m = null; try { m = await B.meteo.lire(); } catch (e) { } if (m && isFinite(m.temperature)) { const [ic, lib] = METEO_DE(m.code, m.jour); l.push({ id: 'meteo', icone: ic, texte: Math.round(m.temperature) + '°', detail: lib, ouvrir: () => blue.dire(phraseMeteo(m)) }); } }
     if (r.bandeBatterie !== false && BATT && (BATT.level < 1 || !BATT.charging || isFinite(BATT.dischargingTime))) l.push({ id: 'batterie', icone: 'batterie', niveau: BATT.level, charge: !!BATT.charging, texte: Math.round(BATT.level * 100) + ' %', detail: BATT.charging ? 'en charge' : '' });
     if (r.bandeRdv !== false) { try { const now = Date.now(), a = await B.agenda.lire(now, minuit(1)), e = (a && a.evenements || []).filter(x => x && !x.journee && x.debut > now).sort((x, y) => x.debut - y.debut)[0]; if (e) l.push({ id: 'rdv', icone: 'agenda', texte: courtD(e.titre || 'Rendez-vous', 22), detail: heureD(e.debut), ouvrir: () => blue.demander('Mon agenda aujourd\'hui') }); } catch (e) { } }
-    if (r.bandeMusique !== false) { const v = await musiqueD(); if (v) l.push({ id: 'musique', icone: 'note', texte: 'En lecture', detail: courtD(v.titre || v.app, 24), ouvrir: () => blue.demander('Qu\'est-ce qui joue ?') }); }
     blue.diapos(l);
+    await majNowPlaying(false);
   }
   /* la météo à la demande, et la ville (sa carte d'abord : rien ne part avant « Garder ») */
   const M_TEMPS = /^ (?:quel temps fait il|il fait quel temps|quelle (?:est la )?meteo|la meteo|meteo|il fait (?:beau|froid|chaud)|va t il pleuvoir|est ce qu il pleut)(?: aujourd hui| dehors| en ce moment)? $/;
@@ -5656,6 +5716,7 @@
     try { if (!localStorage.getItem('blue.bureau.bandeDiapos')) { localStorage.setItem('blue.bureau.bandeDiapos', '1'); if (blue.reglages && blue.reglages().bandeDit === 'nom') blue.regler({ bandeDit: 'heure' }); } } catch (e) { }
     try { if (navigator.getBattery) navigator.getBattery().then(b => { BATT = b; ['levelchange', 'chargingchange'].forEach(ev => b.addEventListener(ev, () => majDiapos())); majDiapos(); }, () => {}); } catch (e) { }
     setTimeout(majDiapos, 3000); setInterval(majDiapos, 60000);
+    setInterval(() => { if (document.querySelector('.blue-ile.now-playing-ouvert')) majNowPlaying(true); }, 2500);
     window.blueBureau = { journee: direJournee, accueil: accueillir, diapos: majDiapos };
   }
   /* le clic sur sa notification : Blue s'ouvre sur ce qu'elle annonce ; gardé, il le dit maintenant ; s'il l'a déjà

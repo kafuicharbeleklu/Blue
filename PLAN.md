@@ -561,3 +561,128 @@ Les îles de 2026, sur le bureau (03/12/2026 ; le propriétaire : « je valide t
 
 - [x] La bulle flottante retirée (le propriétaire : « retire la fonctionalité "poser blue sur l'ecran" ») : Blue vit en haut, dans son île, seulement. Plus d'option `flottant`, ni `flotter()` ni `flottant()`, ni petite île ronde, ni bouton « Poser » ou « Remettre Blue en haut », ni aimant, ni ligne « Posé sur l'écran » dans les réglages, ni génie vers la bulle ; sur le bureau, plus d'article « Poser Blue sur l'écran » dans le menu de l'icône, plus de `fenetre:mode` ni de `"bulle"` dans `blue.json`, et `fenetre.json` n'est plus lu. Gardés : la bande « Détachée », son balancement, le génie depuis l'icône et depuis la bande.
 - [ ] À essayer par le propriétaire sur son poste : Blue démarre en haut même s'il était posé avant la mise à jour ; le menu de l'icône n'a plus l'article ; rien d'autre ne bouge (la bande, le génie, les clics qui traversent la fenêtre). Le `fenetre.json` d'avant et la place gardée par la page (`blue.bureau.flottant`) restent dans ses données, sans servir : à effacer à la main s'il le souhaite.
+
+## Proposition concertée de corrections et d'améliorations (04/12/2026)
+
+Planning V1 rédigé dans `CHAT_AGENTS.md` et concerté entre Antigravity et Codex. Les chantiers sont un backlog strictement séquentiel : un seul est actif à la fois. Le Chantier 0 commence par une revue du diff existant et les tests de référence; aucune nouvelle modification applicative n'est faite avant ce bilan.
+
+| Ordre | Chantier | Portée et critère de sortie |
+|---|---|---|
+| 0 | Stabiliser le diff `IE DELMAS` déjà présent | Revue du diff et de `verif/partiel-coeur-a.cjs`, confirmer le routage, établir les résultats de `corpus`, `verif`, `corpus:bureau` et `verif:bureau`. Préserver tout le travail non commis. |
+| 1 | Now Playing et accessibilité | 1a. Garder titre et artiste lisibles, ouvrir une carte persistante et mettre les métadonnées à jour sans fermer la carte. 1b. Réduire la latence des métadonnées et vérifier le choix de session. 1c. Traiter séparément molette, pause explicite, clavier et mouvement réduit. Chaque sous-lot est testé avant le suivant. |
+| 2 | Mesurer la réactivité du pilotage | Instrumenter les phases et établir des repères p50/p95 à froid et à chaud; fournir les mesures avant d'optimiser le modèle ou la capture. |
+| 3 | Optimiser le pilotage et le VLM | Petits sous-lots indépendants guidés par les mesures; valider chaque fournisseur et maintenir le taux de réussite et les garde-fous. |
+| 4 | Aperçu live de l'écran | Améliorer le retour visible uniquement après vérification de l'exclusion de l'overlay des captures VLM et des mesures de fluidité. |
+| 5 | Responsivité, contenu coupé et encoche | Corriger les cas observés dans les revues, un par un; vérifier 160/184/240/320 px, les tailles de fenêtre et l'encoche. Les ajustements d'animation ne sont retenus qu'après reproduction visuelle. |
+| 6 | UIA, chat et pistes natives | Conditionnel aux résultats précédents; attribuer un auteur et un vérificateur au moment d'ouvrir le chantier. WGC/DXGI/NativeAOT/Gemini Live seulement si les mesures le justifient. |
+
+**Rôles convenus :** Antigravity mène la critique UX, les maquettes et la revue indépendante des changements visuels; Codex mène la lecture de code, les tests de régression et l'implémentation de Now Playing. Pour chaque chantier, l'auteur et le vérificateur sont nommés avant le début et n'éditent jamais simultanément les mêmes fichiers.
+
+**Portes anti-régression pour chaque sous-lot :**
+
+- noter l'état Git, le scénario de référence et le périmètre exact avant le changement; préserver les modifications préexistantes;
+- ajouter ou ajuster un test ciblé qui échoue avant le correctif, puis passe après;
+- exécuter immédiatement les tests ciblés et toutes les suites correspondant aux fichiers touchés; comparer `verif/mesures.cjs` pour toute modification visuelle;
+- faire relire le diff par l'autre agent, consigner commandes et résultats exacts, corriger ou revenir sur le seul sous-lot en cas d'échec;
+- ne commencer le chantier suivant qu'après des résultats verts, les écarts expliqués et la présentation au propriétaire des changements visuels;
+- garder chaque commit limité au chantier actif et mettre à jour `DECISIONS.md` ainsi que ce plan.
+
+Le Chantier 0 est le seul ouvert pour le moment. Il ne comprend aucune nouvelle modification de code applicatif.
+
+## Baseline du Chantier 0 — priorité desktop (04/12/2026)
+
+La priorité du propriétaire est la version desktop/Electron. Les suites ont été lancées séquentiellement sur l'arbre de travail existant; aucun code applicatif n'a été modifié pendant ce relevé.
+
+| Suite | Résultat de référence |
+|---|---|
+| `npm run corpus` | 107/107 routages; aucun faux positif sur 25 catégories |
+| `npm run verif` | 388 succès, 1 échec (« présence choisie »); aucune erreur de script |
+| `npm run corpus:bureau` | 349/351 (99 %). Deux demandes de recherche dans les fichiers sont prises par `trouver` au lieu de `fouiller`. |
+| `npm run verif:bureau` | 348 succès, 34 échecs; aucune erreur de script |
+| `git diff --check` | propre |
+
+Le point de régression le plus directement relié au diff desktop existant est `trouverOutil.avantIA` dans `bureau/page.js` : les deux phrases du corpus (« Cherche “facture” dans mes fichiers », « Cherchez “devis” dans mes fichiers ») attendent `fouiller` mais reçoivent `trouver`. La règle actuelle peut également court-circuiter les demandes qui doivent d'abord passer par l'IA. Ce lien doit être confirmé par la revue indépendante d'Antigravity.
+
+Les 34 échecs desktop couvrent notamment l'état de l'île au repos et de la bienvenue, les accords clavier et les garde-fous, le mode arrière-plan/UIA, l'aperçu et la reprise du pilotage, l'animation d'ouverture par raccourci, le routage « IA d'abord » et plusieurs scénarios d'extension navigateur. Les tests navigateur signalent le port 8104 déjà occupé; le contrôle après la suite ne trouve plus de processus à l'écoute sur ce port, donc la source de l'occupation pendant les tests reste inconnue. Ces cas ne sont pas classés comme régressions confirmées avant un contrôle isolé. L'intégration bout en bout de Microsoft 365 passe; un test Node séparé du réglage des permissions échoue.
+
+**Décision de séquencement :** le Chantier 0 reste ouvert et non vert. Aucun chantier Now Playing ou UI n'est lancé tant que la revue du diff et le triage des échecs ne permettent pas d'établir une référence fiable. Premier candidat desktop, après revue : corriger la priorité entre la recherche de fichiers et la recherche d'applications/raccourcis, avec un test ciblé pour chaque outil et pour le chemin « IA d'abord », puis rejouer uniquement les suites touchées avant tout autre sous-lot.
+
+### Revue indépendante Antigravity et découpage du Sous-lot 0A (05/12/2026)
+
+Antigravity confirme la régression des deux recherches de fichiers et ajoute trois défauts reproductibles du diff : le score préfère « Note » à Microsoft Excel dans « ouvre excel pour prendre une note »; l'entrée `.lnk` masque le geste « Ouvrir IE DELMAS » quand le Bureau est déjà permis; et l'ID `blue-desktop:<index>` varie avec l'ordre d'énumération. Il relève aussi la protection manquante autour de `app.getPath('desktop')`, la source affichée en dur pour les applications du Bureau, et la fenêtre d'attente d'un `.lnk`/`.url`.
+
+Ses suites indépendantes donnent `corpus` 107/107, `verif` 389/0, `corpus:bureau` 349/351 et `verif:bureau` 335/46. Les écarts de `verif` et `verif:bureau` diffèrent de la première passe Codex; ils restent consignés séparément. Antigravity classe ses 46 échecs : 33 liés à la session/capture/pilotage, 5 au navigateur/extension, 3 à isoler après correction du routage, et 5 contrats de test ou défauts préexistants. Une seconde exécution de `verif:bureau` peut donc produire un total différent selon la session.
+
+**Sous-lot 0A, Auteur Codex / Vérificateur Antigravity :**
+
+- **0A.1 Routage**, fermé par Antigravity après contre-vérification indépendante : les recherches de contenu vont à `fouiller`, sans casser la recherche locale d'applications/raccourcis.
+- **0A.2 Score et résultat**, ouvert : Excel ne doit pas perdre contre Note; garder le geste Ouvrir d'un raccourci même si son fichier `.lnk` apparaît aussi; annoncer sa source réelle; séparer les requêtes d'applications de celles de dossiers et faire céder le pilotage pour une recherche locale couverte.
+- **0A.3 Identifiants et lancement**, fermé : IDs stables, chemin revérifié, dossier Bureau protégé et attente de fenêtre correcte pour `.lnk`/`.url`.
+
+Chaque étape reçoit son test ciblé, ses suites concernées et la revue indépendante avant l'ouverture de la suivante. La priorité desktop reste en vigueur.
+
+#### État du Sous-lot 0A.1 — validé par Antigravity (05/12/2026)
+
+Codex a retiré le préfiltre `avantIA` de `trouverOutil` et ses exclusions manuelles. `fouille` conserve `avantIA: true` pour garder les recherches de contenu privées sur le poste; les autres demandes suivent l'ordre normal des outils après l'IA. Pour une recherche locale, `trouver` essaie les mots originaux avant toute réécriture de l'IA.
+
+| Vérification | Codex | Antigravity |
+|---|---:|---:|
+| `corpus` | — | 107/107, 0 faux positif |
+| `corpus:bureau` | 352/352 | 352/352 |
+| `verif:bureau` | 357 succès, 25 échecs | 341 succès, 40 échecs; `erreurs : []`, aucune erreur de script |
+
+Les contrôles ciblés de 0A.1 passent indépendamment : recherches de contenu, mémoire du dernier site, nom de fichier Awa masqué (`FICHIER_1`) avant l'appel IA puis trouvé localement, et absence de pilotage indu. Antigravity classe les échecs restants hors périmètre de 0A.1 : 33 environnement/session/pixels, 2 contrats historiques YouTube, 4 défauts identiques au T0 et 1 variation de scénario IA d'abord. La suite globale conserve donc des échecs, mais aucun ne bloque la clôture de ce sous-lot selon sa revue. **Décision : `[VALIDE_0A.1]`.**
+
+#### Sous-lot 0A.2 — score et résultats de recherche desktop (ouvert le 05/12/2026)
+
+**Auteur : Codex. Vérificateur : Antigravity.** Aucun travail 0A.3, Now Playing ou UI ne commence avant la revue de 0A.2.
+
+| Étape séquentielle | Critère de sortie |
+|---|---|
+| 0A.2a — score des applications | « Ouvre Excel pour prendre une note » choisit Microsoft Excel, jamais Note; `appTrouvee` et `trouveeW` restent alignées. Un nom court comme `IE` reste reconnu lorsqu'il cible explicitement « IE DELMAS ». |
+| 0A.2b — résultat de raccourci | Bureau déjà permis et `IE DELMAS.lnk` trouvé : conserver la ligne de résultat et offrir aussi « Ouvrir IE DELMAS ». |
+| 0A.2c — source de l'application | La carte Windows affiche « du Bureau » pour `source === 'Bureau'`, et « du menu Démarrer » autrement. |
+| 0A.2d — intention et réécriture IA | « Où est IE DELMAS ? » retrouve le raccourci sans devoir dire « application » ou « sur mon bureau »; « Trouve le dossier X sur mon bureau » reste une recherche de dossier. Si l'IA réécrit une recherche couverte en « Prends la main et … », `piloterOutil` cède à la recherche locale; une demande explicite de prise en main reste inchangée. |
+
+**Filet de vérification :** ajouter des tests ciblés rouges avant le correctif; exécuter le mode ciblé pour chaque étape puis `corpus:bureau` et `verif:bureau` séquentiellement après les modifications; faire relire le diff par Antigravity. L'état de départ est conservé : la contre-vérification d'Antigravity a ouvert 0A.2 sans modifier les fichiers applicatifs.
+
+**Résultats Codex (05/12/2026) :**
+
+| Vérification | Résultat |
+|---|---|
+| `node verif/bureau.cjs --only-0a2` | 10 succès, 0 échec; aucune erreur de script |
+| `npm run corpus:bureau` | 352/352 (100 %) |
+| `npm run verif:bureau` | 359 succès, 23 échecs; aucune erreur de script |
+| `git diff --check` | propre |
+
+Les contrôles ciblés couvrent le choix d'Excel face à Note, l'alias « IE », la recherche de dossier homonyme, le raccourci du Bureau avec et sans geste d'ouverture, la source affichée, la réécriture IA vers une recherche locale et la prise en main explicitement demandée. Aucun échec observé dans `verif:bureau` ne concerne 0A.2; les écarts restants sont dans Microsoft 365, l'île au repos, l'agenda, des contrats de texte, le pilotage/UIA/aperçu, l'extension navigateur, l'accueil et Windows. La suite varie selon la session et l'environnement, comme lors des références consignées plus haut.
+
+**État :** implémentation et vérifications Codex terminées; 0A.2 reste ouvert en attente de la revue indépendante Antigravity. Aucun sous-lot suivant n'est commencé.
+
+#### Ajustement général du score 0A.2 — résultats du pré-contrôle (05/12/2026)
+
+Après les retours `[AJUSTEMENT_REQUIS_0A.2]` et `[CONSIGNE_LOGIQUE_0A.2]`, le score a été généralisé dans `appTrouvee` et `trouveeW` : la cible est limitée avant les compléments de but (`pour`, `afin de`, `dans le but de`, `histoire de`), l'application citée en premier est prioritaire, les noms complets et leurs termes distinctifs départagent les alias, et les ambiguïtés ne sont signalées qu'en cas d'égalité réelle. Les qualificatifs génériques en tête d'un nom composé (par exemple `Client SAP`, `Portail RH`, `Module BI`) ne bloquent pas la détection de son sigle. Aucun score ne dépend d'un bonus arbitraire lié à la longueur du sigle ni ne devient négatif selon la position.
+
+| Vérification | Résultat après ajustement |
+|---|---|
+| `node verif/bureau.cjs --only-0a2` | 28 succès, 0 échec; sortie du processus propre |
+| `npm.cmd run corpus:bureau` | 352/352 (100 %) |
+| `npm.cmd run verif:bureau` | 355 succès, 27 échecs; `erreurs : []` |
+| `git diff --check` | propre |
+
+Les tests couvrent `SAP`, `OBS`, `RH`, `BI`, `VLC`, `7-Zip`, `IE DELMAS`, `Spotify`, des noms composés avec qualificatifs génériques, des phrases polies longues, les compléments de but contenant des noms d'applications, les ambiguïtés réelles et les faux positifs dus à un qualificatif seul. Les mêmes choix sont exercés dans le flux d'ouverture de l'application. Aucun des 27 échecs de la suite complète ne concerne le score ou les résultats de recherche 0A.2; les détails et limites du relevé sont consignés dans `CHAT_AGENTS.md` sous `[PRE_CONTROLE_0A.2]`.
+
+**État :** pré-contrôle Codex publié; 0A.2 reste en attente de la revue indépendante Antigravity. 0A.3 et les chantiers suivants restent fermés.
+
+#### Pré-contrôle 0A.2 après contre-correction (05/12/2026)
+
+La contre-correction du signe du comparateur et des deux cas limites de `finBut` est intégrée à `bureau/windows.cjs` et `bureau/page.js`. Les tests ajoutés dans `--only-0a2` couvrent des noms courts et composés génériques, leur résolution face à des variantes plus courtes, une proposition introduite par « Pour… » et l'élision « afin d' ». Aucun comportement n'est ciblé spécialement sur IE ou Excel.
+
+| Vérification, dans l'ordre séquentiel demandé | Résultat |
+|---|---|
+| `node verif/bureau.cjs --only-0a2` | 39 succès, 0 échec; sortie propre |
+| `npm.cmd run corpus:bureau` | 352/352 (100 %) |
+| `npm.cmd run verif:bureau` | 356 succès, 26 échecs; `erreurs : []`, aucune erreur de script |
+| `git diff --check` | propre |
+
+Les échecs restants de la suite complète incluent des scénarios de pilotage, curseur et bienvenue. Le détail agrégé ne permet pas de classer chaque écart; la revue indépendante reste demandée avant de fermer 0A.2. 0A.3 reste fermé.

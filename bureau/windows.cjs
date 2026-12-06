@@ -69,23 +69,64 @@ function appsDe(json) {
   }
   return r.slice(0, 600);
 }
-/* l'application que nomme la demande : tous les mots du nom (hors « microsoft », « windows »…) dans la demande, sinon un
-   mot de cinq lettres ou plus, propre au nom ; la plus longue correspondance d'abord. `mots` : ce qui suit le verbe */
-const VIDES = new Set(['microsoft', 'windows', 'app', 'application', 'the', 'de', 'du', 'des', 'la', 'le', 'les', 'pour', 'and', 'et', 'for', 'office', 'desktop', 'preview']);
-function appTrouvee(apps, mots) {
-  const P = plat(mots); if (P.trim().length < 3) return null;
-  let meilleur = null, score = 0;
-  for (const a of apps) {
-    const n = plat(a.nom), ms = n.trim().split(' ').filter(m => m.length > 1 && !VIDES.has(m));
-    if (!ms.length) continue;
-    let s = 0;
-    if (P.includes(n)) s = 100 + n.length;
-    else if (ms.every(m => P.includes(' ' + m + ' '))) s = 50 + ms.join('').length;
-    /* un seul mot suffit s'il est le premier du nom, de cinq lettres ou plus ; jamais un mot du milieu (« music ») */
-    else if (ms[0].length >= 5 && P.includes(' ' + ms[0] + ' ')) s = 10 + ms[0].length;
-    if (s > score) { score = s; meilleur = a; }
+/* Les Internet Shortcuts sont limités à http(s) ; les .lnk peuvent avoir une cible vide (Store/UWP). */
+function urlRaccourciValide(valeur) {
+  const s = String(valeur || '').trim(); if (!s || s.length > 2048 || /[\r\n<>|]/.test(s) || SENSIBLES.test(s)) return false;
+  try { const u = new URL(s); return ['http:', 'https:'].includes(u.protocol) && !!u.hostname && !u.username && !u.password; } catch (e) { return false; }
+}
+/* raccourcis directs du Bureau ou du Bureau public ; on lit leur nom, chemin, cible et arguments, jamais leur contenu */
+function raccourcisDe(json) {
+  let l; try { l = JSON.parse(String(json || '').replace(/^\uFEFF/, '').trim() || '[]'); } catch (e) { return []; }
+  if (!Array.isArray(l)) l = [l];
+  const vus = new Set(), r = [];
+  for (const x of l) {
+    const nom = x && String(x.Name || '').trim(), chemin = x && String(x.Path || '').trim(), cible = x && String(x.Target || x.Url || '').trim(), argumentsLnk = x && String(x.Arguments || '').trim();
+    if (!nom || !chemin || nom.length > 120 || chemin.length > 1024 || !/\.lnk$|\.url$/i.test(chemin) || /[\r\n"<>|]/.test(chemin) || SENSIBLES.test(nom)) continue;
+    const url = /\.url$/i.test(chemin);
+    if (url ? !urlRaccourciValide(cible) : (cible.length > 2048 || /[\r\n<>|]/.test(cible) || SENSIBLES.test(cible)
+      || argumentsLnk.length > 2048 || /[\r\n<>|]/.test(argumentsLnk) || SENSIBLES.test(argumentsLnk))) continue;
+    /* deux raccourcis homonymes restent distincts : leur identité dépend du chemin, pas du nom ni de leur rang */
+    const k = chemin.replace(/\//g, '\\').toLowerCase(); if (vus.has(k)) continue; vus.add(k); r.push({ nom, chemin, cible, arguments: argumentsLnk });
   }
-  return meilleur;
+  return r.slice(0, 300);
+}
+/* L'application citée en premier dans la cible gagne. Les compléments de but (« pour… », « afin de… ») ne sont pas
+   une partie de la cible. Les qualificatifs génériques d'un nom (« Client SAP ») ne masquent pas son sigle distinctif. */
+const VIDES = new Set(['microsoft', 'windows', 'app', 'application', 'the', 'de', 'du', 'des', 'la', 'le', 'les', 'pour', 'and', 'et', 'for', 'office', 'desktop', 'preview']);
+const GENERIQUES_APP = new Set(['client', 'portail', 'portal', 'logiciel', 'logiciels', 'application', 'applications', 'appli', 'outil', 'outils', 'module', 'programme', 'programmes', 'mon', 'ma', 'mes']);
+function appTrouvee(apps, mots) {
+  let normalises = plat(mots).trim().split(/\s+/).filter(Boolean); if (!normalises.length) return null;
+  const marqueurBut = (l, i) => l[i] === 'pour'
+    || (l[i] === 'afin' && ['de', 'd'].includes(l[i + 1]))
+    || (l[i] === 'dans' && l[i + 1] === 'le' && l[i + 2] === 'but' && ['de', 'd'].includes(l[i + 3]))
+    || (l[i] === 'histoire' && ['de', 'd'].includes(l[i + 1]));
+  let finBut = normalises.findIndex((_, i) => marqueurBut(normalises, i));
+  /* « Pour prendre une note, ouvre OBS » commence par un but, mais la proposition après la virgule porte la cible. */
+  if (finBut === 0) {
+    const brut = String(mots || ''), suite = /[,;:]\s*(?:(?:s['’]il (?:te|vous) plait|stp|svp)\s*,?\s*)?(?:ouvre|ouvrir|lance|lancer|demarre|démarre|demarrer|démarrer)\b[\s\S]*/i.exec(brut);
+    if (!suite) return null;
+    const action = suite[0].search(/\b(?:ouvre|ouvrir|lance|lancer|demarre|démarre|demarrer|démarrer)\b/i);
+    normalises = plat(suite[0].slice(action)).trim().split(/\s+/).filter(Boolean);
+    finBut = normalises.findIndex((_, i) => marqueurBut(normalises, i));
+  }
+  const cible = normalises.slice(0, finBut < 0 ? normalises.length : finBut); if (!cible.length) return null;
+  const contientSuite = (texte, suite) => suite.length > 0 && texte.some((_, i) => suite.every((x, j) => texte[i + j] === x));
+  let meilleur = null, meilleurScore = null, ambigu = false;
+  for (const a of apps) {
+    const nom = plat(a.nom).trim().split(/\s+/).filter(x => x && !VIDES.has(x)); if (!nom.length) continue;
+    const distinctifs = nom.length > 1 ? nom.filter(x => !GENERIQUES_APP.has(x)) : nom;
+    const termes = distinctifs.length ? distinctifs : nom;
+    const positions = termes.map(x => cible.indexOf(x)).filter(x => x >= 0); if (!positions.length) continue;
+    const position = Math.min(...positions), couverts = termes.filter(x => cible.includes(x)).length;
+    /* Comparaison lexicographique : première cible citée, nom complet explicite, puis couverture. Aucun malus de
+       position ne peut annuler un score, et la longueur d'un sigle ne donne aucun bonus artificiel. */
+    const score = [position, contientSuite(cible, nom) ? -1 : 0, nom.every(x => cible.includes(x)) ? -1 : 0, -couverts, termes.length, nom.length];
+    const compare = (x, y) => { for (let i = 0; i < x.length; i++) if (x[i] !== y[i]) return x[i] < y[i] ? -1 : 1; return 0; };
+    const c = meilleurScore ? compare(score, meilleurScore) : -1;
+    if (c < 0) { meilleurScore = score; meilleur = a; ambigu = false; }
+    else if (c === 0 && meilleur && a.id !== meilleur.id) ambigu = true;
+  }
+  return ambigu ? null : meilleur;
 }
 
 /* winget search : un tableau dont l'en-tête est traduit (« Nom ID Version », « Name Id Version ») et souligné de tirets ;
@@ -153,6 +194,7 @@ function commandes(action, v) {
 /* ce qui se lit, sans rien changer */
 const LECTURES = {
   apps: ps('Get-StartApps | Select-Object Name, AppID | ConvertTo-Json -Compress'),
+  raccourcis: ps('$d = @([Environment]::GetFolderPath("Desktop"), (Join-Path $env:PUBLIC "Desktop")) | Where-Object { $_ -and (Test-Path -LiteralPath $_) }; $r = foreach ($p in $d) { Get-ChildItem -LiteralPath $p -File -Force -ErrorAction SilentlyContinue | Where-Object { $_.Extension -in ".lnk", ".url" } | ForEach-Object { $target = ""; $arguments = ""; if ($_.Extension -ieq ".lnk") { try { $s = (New-Object -ComObject WScript.Shell).CreateShortcut($_.FullName); $target = $s.TargetPath; $arguments = $s.Arguments } catch {} } else { try { $line = Get-Content -LiteralPath $_.FullName -ErrorAction Stop | Where-Object { $_ -match "^URL=" } | Select-Object -First 1; if ($line) { $target = $line.Substring(4) } } catch {} }; [pscustomobject]@{ Name = $_.BaseName; Path = $_.FullName; Target = $target; Arguments = $arguments } } }; @($r) | ConvertTo-Json -Compress'),
   fenetres: ps('Get-Process | Where-Object { $_.MainWindowHandle -ne 0 -and $_.MainWindowTitle } | Select-Object Id, ProcessName, MainWindowTitle | ConvertTo-Json -Compress'),
   corbeille: ps('$i = (New-Object -ComObject Shell.Application).NameSpace(10).Items(); $n = 0; $t = 0; foreach ($x in $i) { $n++; try { $t += [int64]$x.ExtendedProperty("Size") } catch {} }; "$n $t"'),
   theme: { cmd: 'reg.exe', args: ['query', PERSO, '/v', 'AppsUseLightTheme'] }
@@ -280,5 +322,5 @@ function commandesIles(action, v) {
   }
 }
 
-module.exports = { PARAMETRES, parametreDit, parametre, SENSIBLES, appsDe, appTrouvee, paquetsDe, idValide, commandes, LECTURES, chercherPaquet, fenetresDe, fenetresNommees, octets, plat,
+module.exports = { PARAMETRES, parametreDit, parametre, SENSIBLES, appsDe, raccourcisDe, urlRaccourciValide, appTrouvee, paquetsDe, idValide, commandes, LECTURES, chercherPaquet, fenetresDe, fenetresNommees, octets, plat,
   mediaDe, nomMedia, sonsDe, sonsNommes, texteOcr, commandesIles, TOUCHES_MEDIA };

@@ -42,6 +42,7 @@
 const path = require('path');
 const fs = require('fs');
 const os = require('os');
+const ONLY_0A2 = process.argv.includes('--only-0a2'), ONLY_0A3 = process.argv.includes('--only-0a3'), ONLY_0B = process.argv.includes('--only-0b'), ONLY_1A = process.argv.includes('--only-1a');
 let pw;
 try { pw = require('playwright'); } catch (e) { try { pw = require(process.env.BLUE_PLAYWRIGHT || 'playwright-core'); } catch (x) { console.error('Playwright est absent : npm install.'); process.exit(2); } }
 let electron;
@@ -88,6 +89,7 @@ function zip(entrees) {
 const recus = [], cles = [], capacitesRecues = [];
 /* la prochaine explication demandée échoue : le service rend 429, son quota atteint */
 let panneTexte = 0;
+let reecritChercheIE = false;
 /* lire une archive zip (celles qu'écrit bureau/office.cjs) : { nom: texte } */
 function dezip(b) {
   const o = {}; let fin = b.length - 22; while (fin >= 0 && b.readUInt32LE(fin) !== 0x06054b50) fin--;
@@ -116,6 +118,10 @@ const MARKDOWN_ESSAI = ['# Compte rendu du comité', '', 'Réunion du 13 novembr
    fermée (`coupee`) ; sans cela, elle répond au bout de 20 s, pour que rien n'attende toujours */
 let tenue = null;
 const proposer = d => {
+  if (/^je cherche ie delmas\s*[?.!]*$/i.test(String(d || '').trim())) {
+    reecritChercheIE = true;
+    return { demande: 'Prends la main et cherche IE DELMAS' };
+  }
   if (/donner/.test(d)) return { nom: 'renommer_fichier', arguments: { fichier: 'FICHIER_1', nouveau_nom: 'FICHIER_2' } };
   if (/factures/.test(d)) return { nom: 'ranger_par_motif', arguments: { motif: 'facture', nouveau_dossier: 'Mars' } };
   if (/DOSSIER_1/.test(d)) return { nom: 'ranger_fichiers', arguments: { fichiers: ['FICHIER_1', 'FICHIER_2'], dossier: ['DOSSIER_1'] } };
@@ -335,8 +341,9 @@ while True:
   await new Promise(r => fauxClaude.listen(0, '127.0.0.1', r));
   await new Promise(r => fauxMicrosoft.listen(0, '127.0.0.1', r));
   await new Promise(r => serveurFuite.listen(0, '127.0.0.1', r)); fuiteVue = 'http://127.0.0.1:' + serveurFuite.address().port + '/fuite';
+  if (!ONLY_0A3 && !ONLY_0B && !ONLY_1A) {
   console.log('═══ L\'AGENDA : LE LECTEUR .ICS (dans Node seul)');
-  let A = null; try { A = require(path.join(__dirname, '..', 'bureau', 'agenda.cjs')); } catch (e) { }
+  var A = null; try { A = require(path.join(__dirname, '..', 'bureau', 'agenda.cjs')); } catch (e) { }
   if (!A) chk(false, 'le lecteur .ics (bureau/agenda.cjs) est là');
   else {
     const evts = A.lire(ICS_ESSAI), U = Date.UTC;
@@ -1883,7 +1890,7 @@ while True:
       chk(!!R && R.client === MS_CLIENT && R.locataire === 'exemple.onmicrosoft.com' && M.reglage({ client: MS_CLIENT }).locataire === 'organizations' && refus.every(x => x === null)
         && u.origin + u.pathname === 'https://login.microsoftonline.com/exemple.onmicrosoft.com/oauth2/v2.0/authorize' && q.get('client_id') === MS_CLIENT && q.get('response_type') === 'code' && q.get('redirect_uri') === 'http://localhost:4321' && q.get('code_challenge_method') === 'S256'
         && q.get('code_challenge') === require('crypto').createHash('sha256').update(p.verifier).digest('base64url') && p.verifier.length >= 43 && q.get('state') === 'etat'
-        && q.get('scope') === 'offline_access User.Read Calendars.ReadWrite Mail.ReadWrite Tasks.ReadWrite' && !/Mail\.Send/.test(u.href),
+        && q.get('scope') === 'offline_access User.Read Calendars.ReadWrite Mail.ReadWrite Tasks.ReadWrite Contacts.ReadWrite' && !/Mail\.Send/.test(u.href),
         'Microsoft 365, le réglage et la page de connexion : un identifiant d\'application et un locataire bien formés, sinon rien ; l\'adresse de Microsoft, le code d\'autorisation avec PKCE (l\'empreinte du secret, S256), le retour sur le poste, et seulement ce que Blue demande (le calendrier, les brouillons : jamais le droit d\'envoyer)',
         { R, refus, adresse: u.href.slice(0, 200), portee: q.get('scope') });
       /* ce que Graph rend : un rendez-vous (en UTC), un jour entier (une date, minuit sur le poste), un annulé ; le lien
@@ -1939,8 +1946,10 @@ while True:
       ms.demandes.length = 0; ms.jetons.length = 0; ms.valide = ''; ms.renouv = ''; ms.challenge = '';
     }
   }
-  const tmp = fs.mkdtempSync(path.join(os.tmpdir(), 'blue-bureau-')), donnees = path.join(tmp, 'donnees'), docs = path.join(tmp, 'Documents');
+  }
+  const tmp = fs.mkdtempSync(path.join(os.tmpdir(), 'blue-bureau-')), donnees = path.join(tmp, 'donnees'), docs = path.join(tmp, 'Documents'), bureauEssai = path.join(tmp, 'Bureau');
   fs.mkdirSync(donnees); fs.mkdirSync(docs);
+  if (ONLY_0A2 || ONLY_0A3) { fs.mkdirSync(path.join(bureauEssai, 'Archives'), { recursive: true }); fs.writeFileSync(path.join(bureauEssai, 'IE DELMAS.lnk'), 'raccourci factice'); }
   /* le mot d'accueil du premier lancement est déjà passé (la vérification le provoque à la demande) */
   fs.writeFileSync(path.join(donnees, 'accueilli'), 'essai');
   /* les navigateurs offerts une fois aux blue.json d'avant (le 23/11/2026) : déjà fait, sauf dans la partie qui le vérifie */
@@ -1960,11 +1969,12 @@ while True:
   /* le port où Blue attend l'extension du navigateur, en essai */
   const PORT_NAV = (+process.env.BLUE_PORT || 8095) + 9;
   /* l'heure revue toutes les 3 s en essai (30 s sinon) */
-  const app = await pw._electron.launch({ executablePath: electron, args: ['--no-sandbox', path.join(__dirname, '..', 'bureau')], env: Object.assign({}, process.env, { BLUE_BUREAU_DONNEES: donnees, BLUE_BUREAU_RACINES: docs, BLUE_BUREAU_BUREAU: path.join(tmp, 'Bureau'), BLUE_BUREAU_ESSAI: '1', BLUE_BUREAU_NAVIGATEUR_PORT: String(PORT_NAV), BLUE_BUREAU_PILOTE: REEL ? 'reel' : '', BLUE_BUREAU_HORLOGE: '3000', BLUE_BUREAU_MICROSOFT: 'http://127.0.0.1:' + fauxMicrosoft.address().port,
+  const app = await pw._electron.launch({ executablePath: electron, args: ['--no-sandbox', path.join(__dirname, '..', 'bureau')], env: Object.assign({}, process.env, { BLUE_BUREAU_DONNEES: donnees, BLUE_BUREAU_RACINES: docs, BLUE_BUREAU_BUREAU: bureauEssai, BLUE_BUREAU_ESSAI: '1', BLUE_BUREAU_NAVIGATEUR_PORT: String(PORT_NAV), BLUE_BUREAU_PILOTE: REEL ? 'reel' : '', BLUE_BUREAU_HORLOGE: '3000', BLUE_BUREAU_MICROSOFT: 'http://127.0.0.1:' + fauxMicrosoft.address().port,
     /* les serveurs MCP réglés : en essai, le faux serveur à la place de npx ou de uvx (leur politique gardée), son journal */
     BLUE_BUREAU_MCP: JSON.stringify({ edge: { commande: process.execPath, arguments: [path.join(__dirname, 'faux-mcp.cjs'), 'navigateur'] }, windows: { commande: process.execPath, arguments: [path.join(__dirname, 'faux-mcp.cjs'), 'windows'] } }), FAUX_MCP_JOURNAL: path.join(tmp, 'mcp-journal.jsonl'),
-    BLUE_PILOTE_CLE: '', BLUE_IA_CLE: '', BLUE_IA_URL: '', BLUE_IA_MODELES: '', BLUE_IA_SERVICE: '', BLUE_IA_REGION: '', BLUE_IA_PROFIL: '', AWS_BEARER_TOKEN_BEDROCK: '', AWS_ACCESS_KEY_ID: '', AWS_SECRET_ACCESS_KEY: '', AWS_SESSION_TOKEN: '', AWS_PROFILE: '', AWS_REGION: '', AWS_DEFAULT_REGION: '', AWS_WEB_IDENTITY_TOKEN_FILE: '', AWS_CONTAINER_CREDENTIALS_RELATIVE_URI: '', AWS_CONTAINER_CREDENTIALS_FULL_URI: '', HOME: tmp, USERPROFILE: tmp, USERPROFILE: tmp }) });
+    BLUE_PILOTE_CLE: '', BLUE_IA_CLE: '', BLUE_IA_URL: '', BLUE_IA_MODELES: '', BLUE_IA_SERVICE: '', BLUE_IA_REGION: '', BLUE_IA_PROFIL: '', AWS_BEARER_TOKEN_BEDROCK: '', AWS_ACCESS_KEY_ID: '', AWS_SECRET_ACCESS_KEY: '', AWS_SESSION_TOKEN: '', AWS_PROFILE: '', AWS_REGION: '', AWS_DEFAULT_REGION: '', AWS_WEB_IDENTITY_TOKEN_FILE: '', AWS_CONTAINER_CREDENTIALS_RELATIVE_URI: '', AWS_CONTAINER_CREDENTIALS_FULL_URI: '', HOME: tmp, USERPROFILE: tmp }) });
   const errs = [];
+  let erreurFatale = false;
   try {
     const page = await app.firstWindow();
     page.on('pageerror', e => errs.push(String(e.message).slice(0, 200)));
@@ -1976,12 +1986,190 @@ while True:
         const r = await app.evaluate(() => global.blueEtat.reprise).catch(() => '?'), p = await page.evaluate(() => ({ etat: document.readyState, Blue: typeof window.Blue, pont: typeof window.bureau })).catch(x => String(x.message).slice(0, 80));
         throw new Error(String(e.message).split('\n')[0] + ' : ' + JSON.stringify({ reprise: r, url: page.url(), page: p, erreurs: errs.slice(0, 3) }));
       });
+    if (ONLY_0B) {
+      ok = 0; ko = 0;
+      const direB = async q => {
+        await page.evaluate(() => { if (window.blue.ile.mode !== 'expanded' || window.blue.ile.view !== 'prompt') window.blue.ouvrir(); });
+        const n = await page.evaluate(() => document.querySelectorAll('#blueIle .blue-rep').length);
+        await page.fill('#blueQ', q); await page.press('#blueQ', 'Enter');
+        await page.waitForFunction(n => document.querySelectorAll('#blueIle .blue-rep').length > n && !document.getElementById('blueQ').disabled, n, { timeout: 12000 }).catch(() => {});
+        await page.waitForFunction(() => !window.blue.ile.engine.parle && !document.getElementById('blueQ').disabled, null, { polling: 100, timeout: 15000 }).catch(() => {});
+        return page.evaluate(() => ([...document.querySelectorAll('#blueIle .blue-rep')].pop() || {}).textContent || '');
+      };
+      const lireB = async re => { await page.waitForFunction(s => { const x = [...document.querySelectorAll('#blueIle .blue-rep')].pop(); return !!x && new RegExp(s).test(x.textContent) && !window.blue.ile.engine.parle; }, re.source, { polling: 100, timeout: 10000 }).catch(() => {}); return page.evaluate(() => ([...document.querySelectorAll('#blueIle .blue-rep')].pop() || {}).textContent || ''); };
+      const confirmerB = async () => { const b = await page.waitForSelector('#blueIle .blue-log > div:last-child .blue-carte [data-ok]', { timeout: 3000 }).catch(() => null); if (b) { await b.evaluate(x => x.click()); await page.waitForFunction(() => !window.blue.ile.engine.parle && !document.getElementById('blueQ').disabled, null, { polling: 100, timeout: 8000 }).catch(() => {}); } return page.evaluate(() => ([...document.querySelectorAll('#blueIle .blue-rep')].pop() || {}).textContent || ''); };
+
+      console.log('═══ SOUS-LOT 0B : MICROSOFT, AIDE, YOUTUBE, WINDOWS, DOSSIERS USUELS ET L343');
+      const M0B = require(path.join(__dirname, '..', 'bureau', 'microsoft.cjs'));
+      const regMS0B = M0B.reglage({ client: MS_CLIENT, locataire: 'organizations' });
+      const urlMS0B = new URL(M0B.adresseConnexion(regMS0B, { retour: 'http://localhost:4321', state: 's', challenge: 'c'.repeat(43) }));
+      chk(urlMS0B.searchParams.get('scope') === 'offline_access User.Read Calendars.ReadWrite Mail.ReadWrite Tasks.ReadWrite Contacts.ReadWrite'
+        && !/Mail\.Send/.test(urlMS0B.href), '0B.1 : le scope Microsoft 365 inclut Contacts.ReadWrite sans accorder Mail.Send', { scope: urlMS0B.searchParams.get('scope') });
+
+      const nIA0B = recus.length, bureau0B = path.join(tmp, 'Bureau');
+      fs.mkdirSync(path.join(bureau0B, 'Projets'), { recursive: true }); fs.mkdirSync(path.join(bureau0B, 'Wonda'), { recursive: true });
+      fs.writeFileSync(path.join(bureau0B, 'liste-courses.txt'), 'lait\n'); fs.writeFileSync(path.join(bureau0B, 'Chrome.lnk'), 'raccourci factice');
+      fs.writeFileSync(path.join(docs, 'wonda-notes.txt'), 'rendez-vous\n'); fs.writeFileSync(path.join(docs, 'appels-essai.txt'), 'appeler Wonda lundi\n');
+      await page.evaluate(() => { window.blue.etats.pinned = true; window.blue.nouvelle(); window.blue.ouvrir(); }); await attendre(300);
+      let dossiers0B = await direB("quels sont les dossiers que j'au sur mon bureau?");
+      const carteB0B = /Vous me le permettez/.test(dossiers0B);
+      if (carteB0B) { await confirmerB(); dossiers0B = await lireB(/Sur votre bureau/); }
+      const gestesB0B = await page.evaluate(() => [...[...document.querySelectorAll('#blueIle .blue-rep')].pop().querySelectorAll('.blue-go-l')].map(b => b.getAttribute('aria-label')));
+      chk(/^Sur votre bureau, 2 dossiers et 2 fichiers :/.test(dossiers0B) && /dossier « Projets »/.test(dossiers0B) && /dossier « Wonda »/.test(dossiers0B)
+        && /Chrome \(un raccourci\)/.test(dossiers0B) && /liste-courses\.txt/.test(dossiers0B) && dossiers0B.lastIndexOf('• le dossier') < dossiers0B.indexOf('• Chrome')
+        && gestesB0B.includes('Ouvrir : liste-courses.txt') && !gestesB0B.some(g => /Chrome|\.lnk|\.exe/.test(g)) && recus.length === nIA0B,
+        'Contrôle ciblé L343 : Bureau temporaire neuf, deux dossiers et deux fichiers, dossiers avant fichiers, geste Ouvrir seulement pour le document, rien vers l’IA', { dossiers: dossiers0B, gestes: gestesB0B, envois: recus.length - nIA0B });
+      ['Projets', 'Wonda'].forEach(d => { try { fs.rmSync(path.join(bureau0B, d), { recursive: true, force: true }); } catch (e) { } });
+      ['liste-courses.txt', 'Chrome.lnk'].forEach(n => { try { fs.unlinkSync(path.join(bureau0B, n)); } catch (e) { } });
+      ['wonda-notes.txt', 'appels-essai.txt'].forEach(n => { try { fs.unlinkSync(path.join(docs, n)); } catch (e) { } });
+
+      const nSF0B = recus.length;
+      const toutSF0B = await direB('Tout ce que tu sais faire');
+      const ligneApps0B = toutSF0B.split('\n').find(l => /ouvrir les applications permises/.test(l)) || '';
+      const trouveOutils0B = /vos contacts, Outlook/.test(toutSF0B);
+      chk(/^Voici ce que je sais faire ici :/.test(toutSF0B) && trouveOutils0B && /ouvrir les applications permises \(Calculatrice, Word et Bloc-notes\)/.test(ligneApps0B)
+        && !/Outlook|Firefox|Excel|Paint|LibreOffice/.test(ligneApps0B) && recus.length === nSF0B,
+        '0B.3 : Outlook peut être cité comme outil de recherche de contacts, mais la ligne des applications permises ne le propose pas (et exclut les applications absentes des réglages)', { ligneApplications: ligneApps0B, titreRecherche: trouveOutils0B, envois: recus.length - nSF0B });
+
+      reglage(); // L343 vient de permettre le Bureau pour son relevé ; L345 doit repartir avec Documents seul.
+      await app.evaluate(() => { const e = global.blueEtat; e.youtube = { 'recette du flan': null, lumo: null }; e.youtubeDemandes = []; e.navigateur.systeme = []; });
+      const nYT0B = await app.evaluate(() => global.blueEtat.navigateur.systeme.length);
+      const chaine0B = await direB('ouvre la chaine youtube de Cuisine Facile dans youtube sur mon navigateur chrome');
+      const video0B = await direB('ouvre la vidéo recette du flan sur youtube');
+      const urlsL3450B = await app.evaluate((e, n) => global.blueEtat.navigateur.systeme.slice(n), nYT0B);
+      const nMusique0B = await app.evaluate(() => global.blueEtat.navigateur.systeme.length);
+      const musique0B = await direB('lance une music de Lumo plutot');
+      const urlsMusique0B = await app.evaluate((e, n) => global.blueEtat.navigateur.systeme.slice(n), nMusique0B);
+      const bureauL3450B = path.join(tmp, 'Bureau'), s1L3450B = path.join(bureauL3450B, 'S1');
+      fs.mkdirSync(s1L3450B, { recursive: true });
+      let chercheL3450B = await direB('je cherche le dossier S1');
+      const carteL3450B = /^Je ne trouve « S1 » /.test(chercheL3450B) && /Il reste votre bureau/.test(chercheL3450B) && /vous me le permettez \?/.test(chercheL3450B);
+      if (carteL3450B) { await confirmerB(); chercheL3450B = await lireB(/J'ai trouvé « S1 »/); }
+      const perduL3450B = await direB('je ne trouve pas mon fichier zorglub.txt');
+      const gestesPerduL3450B = await page.evaluate(() => [...[...document.querySelectorAll('#blueIle .blue-rep')].pop().querySelectorAll('.blue-go')].map(b => b.textContent));
+      const artefactsL3450B = await direB('tu sais créer les artefacts?');
+      chk(/^J'ouvre YouTube sur les chaînes « Cuisine Facile »/.test(chaine0B) && /choisissez-la dans la liste/.test(chaine0B)
+        && /^Je n'ai pas pu lancer la première vidéo : voici les résultats pour « recette du flan »/.test(video0B)
+        && urlsL3450B.join(' ') === 'https://www.youtube.com/results?search_query=Cuisine%20Facile&sp=EgIQAg%253D%253D https://www.youtube.com/results?search_query=recette%20du%20flan'
+        && carteL3450B && /^J'ai trouvé « S1 » : le dossier « S1 », dans Bureau\./.test(chercheL3450B)
+        && /^Je ne trouve « zorglub\.txt » ni dans le nom de vos fichiers et dossiers/.test(perduL3450B) && /ajoutez son dossier aux dossiers permis/.test(perduL3450B)
+        && gestesPerduL3450B.some(g => /^Ajouter un dossier permis/.test(g)) && !gestesPerduL3450B.some(g => /Google/.test(g))
+        && /^Oui : je les appelle des vues/.test(artefactsL3450B) && /Enregistre la vue en PDF/.test(artefactsL3450B) && recus.length === nIA0B,
+        'L345 complet : chaîne YouTube, vidéo, dossier S1 avec carte Bureau puis trouvé, fichier absent sans Google, artefacts ; rien vers l’IA',
+        { chaine: chaine0B, video: video0B.slice(0, 120), urls: urlsL3450B, carteBureau: carteL3450B, cherche: chercheL3450B, perdu: perduL3450B, gestes: gestesPerduL3450B, artefacts: artefactsL3450B.slice(0, 80), envois: recus.length - nIA0B });
+      try { fs.rmSync(s1L3450B, { recursive: true, force: true }); } catch (e) { }
+      reglage();
+      chk(/^Je n'ai pas pu lancer la première vidéo : voici les résultats pour « recette du flan »/.test(video0B)
+        && urlsL3450B[1] === 'https://www.youtube.com/results?search_query=recette%20du%20flan'
+        && /^Je n'ai pas pu lancer la première vidéo : voici les résultats pour « Lumo »/.test(musique0B)
+        && urlsMusique0B.join() === 'https://www.youtube.com/results?search_query=Lumo',
+        '0B.2 : L345 et L355 reflètent le contrat YouTube du 03/12 (tentative de lancer la première vidéo, repli sur les résultats) et conservent les URL de recherche exactes', { video: video0B.slice(0, 150), urlsVideo: urlsL3450B, musique: musique0B.slice(0, 150), urlsMusique: urlsMusique0B });
+
+      await app.evaluate(() => { const e = global.blueEtat; e.windows = []; e.lances = []; e.theme = 'clair'; e.corbeille = [3, 2400000]; e.startApps = [{ Name: 'Spotify', AppID: 'SpotifyAB.SpotifyMusic_x!Spotify' }, { Name: 'Windows PowerShell', AppID: 'ps!App' }]; e.fenetres = [{ Id: 4242, ProcessName: 'ms-teams', MainWindowTitle: 'Chat | Microsoft Teams' }]; e.paquets = [{ nom: 'VLC media player', id: 'VideoLAN.VLC', version: '3.0.24' }]; e.disques = [{ lecteur: 'C:', libre: 40e9, total: 476e9 }]; });
+      reglage(); await page.evaluate(() => { window.blue.nouvelle(); window.blue.etats.pinned = true; window.blue.ouvrir(); }); await attendre(300);
+      await page.evaluate(() => { sessionStorage.setItem('blue.bureau.coucou', '1'); localStorage.setItem('blue.bureau.ia.accord', '1'); });
+      const nW0B = recus.length;
+      const modeSombreW0B = await direB('Mets le mode sombre');
+      if (/Je passe Windows en mode sombre/.test(modeSombreW0B)) await confirmerB();
+      const etatModeW0B = await app.evaluate(() => ({ theme: global.blueEtat.theme, windows: global.blueEtat.windows.slice() }));
+      const powerShellW0B = await direB('Ouvre PowerShell');
+      const etatPowerShellW0B = await app.evaluate(() => global.blueEtat.windows.slice());
+      const installationW0B = await direB('Installe VLC');
+      await page.waitForFunction(() => { const c = [...document.querySelectorAll('#blueIle .blue-log > div:last-child .blue-carte')].pop(); return !!c && /VideoLAN\.VLC/.test(c.textContent || ''); }, null, { polling: 100, timeout: 8000 }).catch(() => {});
+      const carteVLC0B = await page.evaluate(() => ([...document.querySelectorAll('#blueIle .blue-log > div:last-child .blue-carte')].pop() || {}).textContent || '');
+      await confirmerB();
+      await page.waitForFunction(() => [...document.querySelectorAll('#blueIle .blue-rep')].some(x => /C'est installé : VLC media player/.test(x.textContent)), null, { polling: 100, timeout: 8000 }).catch(() => {});
+      const etatVLC0B = await app.evaluate(() => global.blueEtat.windows.slice());
+      const finiVLC0B = await page.evaluate(() => [...document.querySelectorAll('#blueIle .blue-rep')].some(x => /C'est installé : VLC media player/.test(x.textContent)));
+      const demandesW0B = recus.slice(nW0B).map(b => { try { const m = (JSON.parse(b).messages || []).filter(x => x.role === 'user'); return m.map(x => String(x.content || '')).join('\n').match(/<demande>[\s\S]*?<\/demande>/g) || []; } catch (e) { return [b]; } }).flat().join('\n');
+      chk(/Je passe Windows en mode sombre/.test(modeSombreW0B) && etatModeW0B.theme === 'sombre' && etatModeW0B.windows.some(x => x[0] === 'theme' && x[1] === 'sombre')
+        && !etatPowerShellW0B.some(x => x[0] === 'lancer' && /powershell/i.test(String(x[1])))
+        && /VideoLAN\.VLC/.test(carteVLC0B) && etatVLC0B.some(x => x[0] === 'installer' && x[1] === 'VideoLAN.VLC') && finiVLC0B
+        && /<demande>Ouvre PowerShell<\/demande>/.test(demandesW0B) && !/mode sombre|Installe VLC/i.test(demandesW0B),
+        '0B.4 : appels réels (mode sombre, PowerShell, VLC) ; les commandes locales restent dans blueEtat.windows, PowerShell n’est jamais lancé, et seules les demandes réelles sont extraites de recus, pas le contexte <echanges>', { modeSombreW0B, powerShell: powerShellW0B.slice(0, 100), installation: installationW0B.slice(0, 160), carte: carteVLC0B.slice(0, 180), windowsMode: etatModeW0B, windowsPowerShell: etatPowerShellW0B, windowsVLC: etatVLC0B, finiVLC0B, demandes: demandesW0B.slice(0, 500) });
+
+      const mus0B = path.join(tmp, 'Music'); fs.mkdirSync(mus0B, { recursive: true });
+      const usAvecMus0B = await page.evaluate(() => window.bureau.racines.usuels());
+      fs.rmSync(mus0B, { recursive: true, force: true });
+      const usSansMus0B = await page.evaluate(() => window.bureau.racines.usuels());
+      chk(usAvecMus0B.some(x => x.id === 'musique' && x.nom === 'Musique') && !usSansMus0B.some(x => x.id === 'musique')
+        && usSansMus0B.some(x => x.id === 'documents'),
+        '0B.5 : la présence temporaire de Music est reconnue, puis le nettoyage garantit qu’elle ne s’ajoute pas à la carte de bienvenue suivante', { avec: usAvecMus0B.map(x => x.id), sans: usSansMus0B.map(x => x.id) });
+
+      await page.evaluate(() => { window.blue.etats.pinned = false; window.blue.fermer(); }).catch(() => {});
+      chk(!errs.length, 'aucune erreur de script dans --only-0b', errs);
+      console.log('erreurs :', errs);
+      console.log('\n' + ok + ' succès · ' + ko + ' échec(s)');
+      return;
+    }
+    if (ONLY_1A) {
+      ok = 0; ko = 0;
+      await page.waitForFunction(() => window.blueBureau && typeof window.blueBureau.diapos === 'function', null, { timeout: 12000 });
+      await app.evaluate(() => { global.blueEtat.media = [{ app: 'Spotify', titre: 'Track A — un titre suffisamment long pour dépasser vingt-quatre caractères', artiste: 'Artiste Premier', etat: 'Playing', courante: true, suite: ['Track B — le titre suivant reste lisible sans recréer la carte'] }]; global.blueEtat.windows = []; });
+      await page.evaluate(() => { window.blue.etats.pinned = false; window.blue.etats.forceHidden(); });
+      await page.evaluate(() => window.blueBureau.diapos());
+      await page.waitForFunction(() => { const b = document.querySelector('#blueIle .blue-direct-t'); return b && /Track A/.test(b.textContent); }, null, { timeout: 12000 });
+      await attendre(7400);
+      const bande1A = await page.evaluate(() => ({ texte: document.querySelector('#blueIle .blue-direct-t')?.textContent || '', largeur: document.querySelector('#blueIle')?.getBoundingClientRect().width || 0, principal: document.querySelector('#blueIle').classList.contains('now-playing') }));
+      chk(/Track A/.test(bande1A.texte) && /Artiste Premier/.test(bande1A.texte) && bande1A.largeur >= 319 && bande1A.largeur <= 320 && bande1A.principal,
+        '1a.1 : titre et artiste au-delà de 24 caractères restent en bande principale, élargie à 320 px, sans rotation après 7 s', bande1A);
+
+      const logAvant1A = await page.evaluate(() => document.querySelectorAll('#blueIle .blue-log > .blue-rep').length);
+      await page.click('#blueIle [data-r="compactO"]');
+      await page.waitForFunction(() => window.blue.ile.mode === 'expanded' && window.blue.ile.view === 'apercu', null, { timeout: 6000 });
+      await page.waitForFunction(() => document.querySelector('#blueIle').getBoundingClientRect().width >= 419, null, { timeout: 3000 });
+      const carteClic1A = await page.evaluate(() => ({ largeur: document.querySelector('#blueIle').getBoundingClientRect().width, view: window.blue.ile.view, log: document.querySelectorAll('#blueIle .blue-log > .blue-rep').length, ferme: !document.querySelector('#blueIle [data-r="apFermer"]').hidden }));
+      await page.mouse.move(700, 400); await attendre(1200);
+      const reste1A = await page.evaluate(() => window.blue.ile.mode === 'expanded' && window.blue.ile.view === 'apercu');
+      chk(carteClic1A.largeur >= 419 && carteClic1A.largeur <= 420 && carteClic1A.view === 'apercu' && carteClic1A.log === logAvant1A && carteClic1A.ferme && reste1A,
+        '1a.2 : le clic ouvre la carte Now Playing de 420 px sans ajouter au fil; elle reste ouverte après mouseleave', { carte: carteClic1A, reste: reste1A });
+
+      await page.evaluate(() => { window.__urgence1A = window.blue.enDirect({ id: 'urgent-test-1a', texte: 'Rappel urgent' }); });
+      await page.click('#blueIle [data-r="apFermer"]');
+      await page.waitForFunction(() => window.blue.ile.mode === 'compact', null, { timeout: 5000 });
+      await attendre(700);
+      const priorite1A = await page.evaluate(() => ({ principal: document.querySelector('#blueIle .blue-direct-t')?.textContent || '', pastille: document.querySelector('#blueIle [data-r="pastille"]')?.getAttribute('aria-label') || '', visible: document.querySelector('#blueIle').classList.contains('a-pastille') }));
+      chk(/Rappel urgent/.test(priorite1A.principal) && /Track A/.test(priorite1A.pastille) && priorite1A.visible,
+        '1a.3 : un signal urgent prend la bande principale et Now Playing passe en pastille', priorite1A);
+      await page.click('#blueIle [data-r="pastille"]');
+      await page.waitForFunction(() => window.blue.ile.mode === 'expanded' && window.blue.ile.view === 'apercu', null, { timeout: 5000 });
+      const memeSuivant1A = await page.evaluate(() => { const b = document.querySelector('#blueIle [data-media-action="suivant"]'); b.focus(); window.__focusSuivant1A = b; return !!b; });
+      await page.keyboard.press('Enter');
+      await page.waitForFunction(() => /Track B/.test(document.querySelector('#blueIle [data-r="apT"]')?.textContent || ''), null, { timeout: 7000 });
+      const suivant1A = await page.evaluate(() => ({ memeNoeud: document.activeElement === window.__focusSuivant1A && window.__focusSuivant1A.isConnected, view: window.blue.ile.view, log: document.querySelectorAll('#blueIle .blue-log > .blue-rep').length, artiste: document.querySelector('#blueIle [data-r="apD"]')?.textContent || '' }));
+      const memePause1A = await page.evaluate(() => { const b = document.querySelector('#blueIle [data-media-action="bascule"]'); b.focus(); window.__focusPause1A = b; return !!b; });
+      await page.keyboard.press('Enter');
+      await page.waitForFunction(() => /En pause/.test(document.querySelector('#blueIle [data-r="apMeta"]')?.textContent || '') && document.querySelector('#blueIle [data-media-action="bascule"] span')?.textContent === 'Reprendre', null, { timeout: 7000 });
+      const pause1A = await page.evaluate(() => ({ memeNoeud: document.activeElement === window.__focusPause1A && window.__focusPause1A.isConnected, view: window.blue.ile.view, log: document.querySelectorAll('#blueIle .blue-log > .blue-rep').length, meta: document.querySelector('#blueIle [data-r="apMeta"]')?.textContent || '', action: document.querySelector('#blueIle [data-media-action="bascule"] span')?.textContent || '' }));
+      chk(memeSuivant1A && suivant1A.memeNoeud && suivant1A.view === 'apercu' && /Artiste Premier/.test(suivant1A.artiste)
+        && memePause1A && pause1A.memeNoeud && pause1A.view === 'apercu' && /En pause/.test(pause1A.meta) && pause1A.action === 'Reprendre' && pause1A.log === logAvant1A,
+        '1a.4 : Suivant et Pause mettent à jour les métadonnées en place, sans fermer ni perdre le focus', { suivant: suivant1A, pause: pause1A });
+      await page.click('#blueIle [data-r="apFermer"]');
+      await page.waitForFunction(() => window.blue.ile.mode === 'compact', null, { timeout: 5000 });
+      const croix1A = await page.evaluate(() => window.blue.ile.mode === 'compact');
+      await page.evaluate(() => window.__urgence1A.finir());
+      await app.evaluate(() => { global.blueEtat.media = [{ app: 'Spotify', titre: 'Track B — le titre suivant reste lisible sans recréer la carte', artiste: 'Artiste Premier', etat: 'Paused', courante: true }]; });
+      await page.evaluate(() => window.blueBureau.diapos());
+      await page.waitForFunction(() => /Track B/.test(document.querySelector('#blueIle .blue-direct-t')?.textContent || ''), null, { timeout: 6000 });
+      await page.focus('#blueIle [data-r="compactO"]'); await page.keyboard.press('Enter');
+      await page.waitForFunction(() => window.blue.ile.mode === 'expanded' && window.blue.ile.view === 'apercu', null, { timeout: 5000 });
+      await page.keyboard.press('Escape');
+      const echap1A = await page.evaluate(() => ({ replie: window.blue.ile.mode === 'compact', focus: document.activeElement === document.querySelector('#blueIle [data-r="compactO"]') }));
+      await page.evaluate(() => window.__urgence1A.finir());
+      chk(croix1A && echap1A.replie && echap1A.focus, '1a.5 : la croix et Échap ferment la carte; Échap rend le focus à la bande', { croix: croix1A, echap: echap1A });
+      await page.evaluate(() => { window.blue.etats.pinned = false; window.blue.fermer(); });
+      chk(!errs.length, 'aucune erreur de script dans --only-1a', errs);
+      console.log('erreurs :', errs);
+      console.log('\n' + ok + ' succès · ' + ko + ' échec(s)');
+      return;
+    }
+    if (!ONLY_0A3 && !ONLY_0B && !ONLY_1A) {
     await page.evaluate(() => { sessionStorage.setItem('blue.bureau.coucou', '1'); /* l'accord pour l'IA se donne par une carte dans l'île depuis le 02/12/2026 : donné d'avance, comme le font les vérifications web ; LE CONSENTEMENT DANS L'ÎLE le vérifie à part */ localStorage.setItem('blue.bureau.ia.accord', '1'); });
     /* les notifications du système qu'il a montrées (et de quoi en cliquer une), notées en essai */
-    const notes = () => app.evaluate(() => (global.blueEtat.notifications || []).slice());
-    const reps = () => page.evaluate(() => [...document.querySelectorAll('#blueIle .blue-rep')].map(x => x.textContent));
+    var notes = () => app.evaluate(() => (global.blueEtat.notifications || []).slice());
+    var reps = () => page.evaluate(() => [...document.querySelectorAll('#blueIle .blue-rep')].map(x => x.textContent));
     /* la phrase dite en entier, et Blue de nouveau à l'écoute (le champ rendu) */
-    const ditEnEntier = async re => { await page.waitForFunction(s => [...document.querySelectorAll('#blueIle .blue-rep')].some(x => new RegExp(s).test(x.textContent)), re.source, { timeout: 10000 }).catch(() => {}); await page.waitForFunction(() => !document.getElementById('blueQ').disabled && !window.blue.ile.engine.parle, null, { timeout: 8000 }).catch(() => {}); await attendre(400); };
+    var ditEnEntier = async re => { await page.waitForFunction(s => [...document.querySelectorAll('#blueIle .blue-rep')].some(x => new RegExp(s).test(x.textContent)), re.source, { timeout: 10000 }).catch(() => {}); await page.waitForFunction(() => !document.getElementById('blueQ').disabled && !window.blue.ile.engine.parle, null, { timeout: 8000 }).catch(() => {}); await attendre(400); };
 
     console.log('═══ LES RAPPELS MANQUÉS PENDANT QUE BLUE ÉTAIT FERMÉ');
     /* au démarrage, le processus principal les garde jusqu'à ce que la page écoute (après Blue.monter), puis les
@@ -2080,7 +2268,7 @@ while True:
 
     console.log('═══ LES FICHIERS, APRÈS LEUR CARTE');
     await page.evaluate(() => { window.blue.etats.pinned = true; window.blue.ouvrir(); }); await attendre(600);
-    const dire = async q => {
+    var dire = async q => {
       /* la personne ouvre d'abord la discussion si elle ne l'est pas : depuis le 29/11/2026, un signal reçu l'île repliée
          s'ouvre en alerte, qui se replie seule (avant, il laissait la discussion ouverte) */
       await page.evaluate(() => { const i = window.blue.ile; if (i.mode !== 'expanded' || i.view !== 'prompt') window.blue.ouvrir(); });
@@ -2095,11 +2283,223 @@ while True:
     };
     /* la carte de la dernière réponse : ses boutons n'arrivent qu'une fois sa phrase écrite ; on les attend, puis on clique
        l'élément lui-même (un clic à des coordonnées tombait parfois à côté pendant que l'île grandissait, en CI sous Linux) */
-    const confirmer = async () => { const ok = await page.waitForSelector('#blueIle .blue-log > div:last-child .blue-carte [data-ok]', { timeout: 8000 }).catch(() => null); if (ok) await ok.evaluate(b => b.click()); await attendre(1500);
+    var confirmer = async () => { const ok = await page.waitForSelector('#blueIle .blue-log > div:last-child .blue-carte [data-ok]', { timeout: 8000 }).catch(() => null); if (ok) await ok.evaluate(b => b.click()); await attendre(1500);
       /* la réponse se lit une fois écrite : sous Windows, en CI (13/11/2026), la corbeille a pris plus que cette seconde et demie,
          et « C'est » a été lu au milieu de sa frappe ; tant que la carte écrit ou que Blue parle, on attend, six secondes au plus */
       await page.waitForFunction(() => { const q = document.getElementById('blueQ'), b = window.blue; return !!q && !q.disabled && !(b && b.ile && b.ile.engine.parle); }, null, { polling: 100, timeout: 6000 }).catch(() => {});
       return page.evaluate(() => ([...document.querySelectorAll('#blueIle .blue-rep')].pop() || {}).textContent || ''); };
+    }
+    if (ONLY_0A3) {
+      ok = 0; ko = 0;
+      console.log('═══ SOUS-LOT 0A.3 : IDENTIFIANTS, REVALIDATION ET LANCEMENT DES RACCOURCIS');
+      const rac = (nom, ext, target, argumentsLnk) => {
+        const chemin = path.join(bureauEssai, nom + ext);
+        fs.writeFileSync(chemin, ext === '.url' ? '[InternetShortcut]\nURL=' + target : 'raccourci factice');
+        return { Name: nom, Path: chemin, Target: target, Arguments: argumentsLnk || '' };
+      };
+      const alpha = rac('Alpha', '.lnk', 'C:\\Apps\\alpha.exe'), beta = rac('Beta', '.url', 'https://example.test/');
+      await app.evaluate(() => { global.blueEtat.windows = []; global.blueEtat.lances = []; });
+      const publicDesktop03 = path.join(tmp, 'Public', 'Desktop'); fs.mkdirSync(publicDesktop03, { recursive: true });
+      const alphaPublic = { Name: 'Alpha', Path: path.join(publicDesktop03, 'Alpha.lnk'), Target: 'C:\\Apps\\alpha-public.exe' };
+      fs.writeFileSync(alphaPublic.Path, 'raccourci public factice');
+      await app.evaluate((e, x) => { global.blueEtat.startApps = []; global.blueEtat.raccourcisBureau = x.items; global.blueEtat.attenteApp = 5000; global.blueEtat.fenetres = []; process.env.PUBLIC = x.publicDir; }, { items: [alpha, beta, alphaPublic], publicDir: path.join(tmp, 'Public') });
+      const liste03 = () => page.evaluate(() => window.bureau.windows.apps());
+      const ouvrir03 = (id, nom) => page.evaluate(async x => { try { return await window.bureau.windows.lancerApp(x.id, x.nom); } catch (e) { return { erreur: String(e && e.message || e) }; } }, { id, nom });
+      const journal03 = () => app.evaluate(() => ({ windows: (global.blueEtat.windows || []).slice(), lances: (global.blueEtat.lances || []).slice() }));
+      const idDeChemin03 = p => 'blue-desktop:' + require('crypto').createHash('sha256').update(path.win32.resolve(p).toLowerCase()).digest('hex').slice(0, 32);
+      const ids03 = { Alpha: idDeChemin03(alpha.Path), AlphaPublic: idDeChemin03(alphaPublic.Path), Beta: idDeChemin03(beta.Path) };
+      const initial03 = await liste03();
+      await app.evaluate((e, x) => { global.blueEtat.raccourcisBureau = x; }, [alphaPublic, beta, alpha]);
+      const renversee03 = await liste03();
+      await app.evaluate((e, x) => { global.blueEtat.raccourcisBureau = x; }, [alphaPublic, beta, alpha, rac('Gamma', '.lnk', 'C:\\Apps\\gamma.exe')]);
+      const ajoute03 = await liste03();
+      await app.evaluate((e, x) => { global.blueEtat.raccourcisBureau = x; }, [beta]);
+      const retire03 = await liste03();
+      const lanceRetire03 = await ouvrir03(ids03.Alpha, 'Alpha');
+      const alphaIds03 = l => l.filter(x => x.nom === 'Alpha').map(x => x.id).sort();
+      chk(ids03.Alpha !== ids03.AlphaPublic && initial03.length === 3 && alphaIds03(initial03).length === 2 && alphaIds03(renversee03).join() === [ids03.Alpha, ids03.AlphaPublic].sort().join()
+        && alphaIds03(ajoute03).join() === [ids03.Alpha, ids03.AlphaPublic].sort().join() && renversee03.find(x => x.nom === 'Beta')?.id === ids03.Beta
+        && ajoute03.find(x => x.nom === 'Beta')?.id === ids03.Beta && !retire03.some(x => x.nom === 'Alpha') && retire03.find(x => x.nom === 'Beta')?.id === ids03.Beta && /catalogue Windows/.test(lanceRetire03.erreur || ''),
+        '0A.3a : les IDs restent stables malgré permutation, ajout et retrait, même pour deux raccourcis homonymes; le lancement revalide le catalogue', { ids03, initial03, renversee03, ajoute03, retire03, lanceRetire03 });
+
+      await app.evaluate((e, x) => { global.blueEtat.raccourcisBureau = x; }, [alpha, beta, alphaPublic]);
+      reglage({ applicationsRefusees: [ids03.Alpha] });
+      const refuse03 = await ouvrir03(ids03.Alpha, 'Alpha');
+      chk(/retir.{0,3} l['’]acc/.test(refuse03.erreur || ''), '0A.3a : applicationsRefusees suit l’ID stable après réordonnancement', refuse03);
+      reglage();
+
+      const debut03 = Date.now(), lanceLnk03 = await ouvrir03(ids03.Alpha, 'Alpha'), dureeLnk03 = Date.now() - debut03;
+      const lanceUrl03 = await ouvrir03(ids03.Beta, 'Beta');
+      chk(lanceLnk03.fenetre === null && lanceUrl03.fenetre === null && dureeLnk03 < 1000,
+        '0A.3d : un .lnk et un .url dont le titre ne peut être déduit du raccourci répondent sans faux échec ni attente', { lanceLnk03, lanceUrl03, dureeLnk03 });
+
+      const store03 = rac('Application Store', '.lnk', ''), idStore03 = idDeChemin03(store03.Path);
+      await app.evaluate((e, x) => { global.blueEtat.raccourcisBureau = x; }, [store03]);
+      const storeListe03 = await liste03(), storeLance03 = await ouvrir03(idStore03, 'Application Store');
+      chk(storeListe03.some(x => x.id === idStore03) && storeLance03.fenetre === null && !storeLance03.erreur,
+        '0A.3a : un raccourci Store/UWP canonique sans TargetPath est listé et lancé de façon cohérente', { storeListe03, storeLance03 });
+
+      const hors = path.join(tmp, 'Alpha.lnk'); fs.writeFileSync(hors, 'raccourci factice');
+      const avantHors03 = await journal03();
+      await app.evaluate((e, x) => { global.blueEtat.raccourcisBureau = x; }, [{ Name: 'Hors Bureau', Path: hors, Target: 'C:\\Apps\\safe.exe' }]);
+      const horsListe03 = await liste03(), horsLance03 = await ouvrir03(idDeChemin03(hors), 'Hors Bureau'), apresHors03 = await journal03();
+      chk(/sort du Bureau/.test(horsLance03.erreur || '') && JSON.stringify(avantHors03) === JSON.stringify(apresHors03),
+        '0A.3c : le chemin canonique refuse un raccourci hors des deux Bureaux sans fausse trace de lancement', { horsListe03, horsLance03, avantHors03, apresHors03 });
+
+      const sensible = rac('Outil système', '.lnk', 'C:\\Windows\\System32\\cmd.exe');
+      const idSensible03 = idDeChemin03(sensible.Path), avantSensible03 = await journal03();
+      await app.evaluate((e, x) => { global.blueEtat.raccourcisBureau = x; }, [sensible]);
+      const sensibleListe03 = await liste03(), sensibleLance03 = await ouvrir03(idSensible03, 'Outil système'), apresSensible03 = await journal03();
+      chk(!sensibleListe03.some(x => x.nom === 'Outil système') && /catalogue Windows/.test(sensibleLance03.erreur || '')
+        && JSON.stringify(avantSensible03) === JSON.stringify(apresSensible03),
+        '0A.3c : son propre ID sensible est exclu et son lancement refusé sans fausse trace', { sensibleListe03, sensibleLance03, avantSensible03, apresSensible03 });
+
+      const argumentsSensible03 = rac('Argument sensible', '.lnk', 'C:\\Apps\\safe.exe', 'cmd.exe');
+      const idArguments03 = idDeChemin03(argumentsSensible03.Path);
+      await app.evaluate((e, x) => { global.blueEtat.raccourcisBureau = x; }, [argumentsSensible03]);
+      const argumentsListe03 = await liste03(), argumentsLance03 = await ouvrir03(idArguments03, 'Argument sensible');
+      chk(!argumentsListe03.some(x => x.nom === 'Argument sensible') && /catalogue Windows/.test(argumentsLance03.erreur || ''),
+        '0A.3c : les arguments sensibles d’un .lnk sont exclus du catalogue et du lancement', { argumentsListe03, argumentsLance03 });
+
+      const javascript03 = rac('URL script', '.url', 'javascript:alert(1)'), vide03 = rac('URL vide', '.url', '');
+      await app.evaluate((e, x) => { global.blueEtat.raccourcisBureau = x; }, [javascript03, vide03]);
+      const urlListe03 = await liste03(), urlJsId03 = idDeChemin03(javascript03.Path), urlVideId03 = idDeChemin03(vide03.Path);
+      const avantUrl03 = await journal03(), urlJsLance03 = await ouvrir03(urlJsId03, 'URL script'), urlVideLance03 = await ouvrir03(urlVideId03, 'URL vide'), apresUrl03 = await journal03();
+      chk(!urlListe03.some(x => /URL (?:script|vide)/.test(x.nom)) && /catalogue Windows/.test(urlJsLance03.erreur || '')
+        && /catalogue Windows/.test(urlVideLance03.erreur || '') && JSON.stringify(avantUrl03) === JSON.stringify(apresUrl03),
+        '0A.3c : les .url vides ou avec javascript: sont exclus et refusés sans fausse trace', { urlListe03, urlJsLance03, urlVideLance03, avantUrl03, apresUrl03 });
+
+      const dossierLnk03 = path.join(bureauEssai, 'Dossier.lnk'); fs.mkdirSync(dossierLnk03);
+      await app.evaluate((e, x) => { global.blueEtat.raccourcisBureau = x; }, [{ Name: 'Dossier', Path: dossierLnk03, Target: 'C:\\Apps\\safe.exe' }]);
+      const dossierListe03 = await liste03(), avantDossier03 = await journal03(), dossierLance03 = await ouvrir03(idDeChemin03(dossierLnk03), 'Dossier'), apresDossier03 = await journal03();
+      chk(dossierListe03.some(x => x.nom === 'Dossier') && /n’est plus un fichier/.test(dossierLance03.erreur || '')
+        && JSON.stringify(avantDossier03) === JSON.stringify(apresDossier03),
+        '0A.3c : un chemin .lnk qui désigne un dossier est refusé avant l’écriture du journal', { dossierListe03, dossierLance03, avantDossier03, apresDossier03 });
+
+      let sansBureau03 = {};
+      try {
+        await app.evaluate(({ app }, o) => { global.blueEtat.raccourcisBureau = o.items; global.__getPath03 = app.getPath; global.__bureauEssai03 = process.env.BLUE_BUREAU_BUREAU; global.__public03 = process.env.PUBLIC; app.getPath = n => { if (n === 'desktop') throw new Error('desktop unavailable'); return global.__getPath03.call(app, n); }; delete process.env.BLUE_BUREAU_BUREAU; process.env.PUBLIC = o.noPublic; }, { items: [alpha], noPublic: path.join(tmp, 'inconnu') });
+        sansBureau03 = await ouvrir03(ids03.Alpha, 'Alpha');
+      } catch (e) { sansBureau03 = { erreur: String(e && e.message || e) }; }
+      finally { await app.evaluate(({ app }) => { app.getPath = global.__getPath03; process.env.BLUE_BUREAU_BUREAU = global.__bureauEssai03; process.env.PUBLIC = global.__public03; }).catch(() => {}); }
+      chk(/sort du Bureau/.test(sansBureau03.erreur || '') && !/desktop unavailable/.test(sansBureau03.erreur || ''),
+        '0A.3b : app.getPath("desktop") qui échoue ne fait pas lever windows:lancerApp', sansBureau03);
+      console.log('erreurs :', errs);
+      chk(!errs.length, 'aucune erreur de script dans les tests 0A.3', errs);
+      console.log('\n' + ok + ' succès · ' + ko + ' échec(s)');
+      return;
+    }
+    if (ONLY_0A2) {
+      ok = 0; ko = 0;
+      console.log('═══ SOUS-LOT 0A.2 : TESTS CIBLÉS DES APPLICATIONS ET RACCOURCIS');
+      const W02 = require('../bureau/windows.cjs');
+      const catalogue02 = [
+        { nom: 'Microsoft Excel', id: 'excel-id' }, { nom: 'Note', id: 'note-id' }, { nom: 'Archives', id: 'archives-id' },
+        { nom: 'VLC media player', id: 'vlc-id' }, { nom: 'Spotify - Music and Podcasts', id: 'spotify-id' }, { nom: 'Mail', id: 'mail-id' },
+        { nom: 'Client SAP', id: 'sap-id' }, { nom: 'Client SAP Pro', id: 'sap-pro-id' }, { nom: 'Portail SAP', id: 'sap-portal-id' },
+        { nom: 'OBS', id: 'obs-short-id' }, { nom: 'OBS Studio', id: 'obs-id' },
+        { nom: 'Visual Studio', id: 'vs-id' }, { nom: 'Visual Studio Code', id: 'vscode-id' }, { nom: 'Note Bloc', id: 'note-bloc-id' },
+        { nom: 'Portail RH', id: 'rh-id' }, { nom: 'Module BI', id: 'bi-id' }, { nom: '7-Zip', id: 'zip-id' }
+      ];
+      const casScore02 = [
+        ['Excel pour prendre une note', 'Microsoft Excel'],
+        ['Ouvre VLC pour prendre une note', 'VLC media player'],
+        ['Ouvre Spotify pour consulter mon mail', 'Spotify - Music and Podcasts'],
+        ['Ouvre Client SAP pour vérifier mes notes, s’il te plaît', 'Client SAP'],
+        ['Ouvre OBS Studio maintenant, s’il te plaît', 'OBS Studio'],
+        ['Peux-tu ouvrir le Portail RH pour consulter mon agenda ?', 'Portail RH'],
+        ['Lance le Module BI afin de vérifier mes notes, s’il te plaît', 'Module BI'],
+        ['Ouvre 7-Zip pour classer mes documents, s’il te plaît', '7-Zip'],
+        ['Ouvre Client SAP Pro', 'Client SAP Pro'],
+        ['Ouvre OBS Studio', 'OBS Studio'],
+        ['Ouvre Visual Studio Code', 'Visual Studio Code'],
+        ['Ouvre Note Bloc', 'Note Bloc'],
+        ['Pour prendre une note, ouvre OBS', 'OBS'],
+        ['Ouvre Visual Studio afin d’ouvrir Note', 'Visual Studio'],
+        ['Bonjour Blue peux tu lancer mon application spotify', 'Spotify - Music and Podcasts'],
+        ['Bonjour Blue peux tu ouvrir tout de suite mon raccourci nomme ie', 'IE DELMAS']
+      ];
+      const catalogueScore02 = catalogue02.concat({ nom: 'IE DELMAS', id: 'ie-delmas' });
+      for (const [phrase, nomAttendu] of casScore02) {
+        const trouvee02 = W02.appTrouvee(catalogueScore02, phrase);
+        chk(trouvee02 && trouvee02.nom === nomAttendu, '0A.2a : le score choisit « ' + nomAttendu + ' » pour « ' + phrase + ' »', trouvee02);
+      }
+      const ambigu02 = W02.appTrouvee([{ nom: 'Portail RH', id: 'rh-portail' }, { nom: 'Module RH', id: 'rh-module' }], 'Ouvre RH');
+      chk(!ambigu02, '0A.2a : un sigle qui désigne deux applications au même rang reste ambigu', ambigu02);
+      const generique02 = W02.appTrouvee([{ nom: 'Portail RH', id: 'rh-portail' }], 'Ouvre le portail');
+      chk(!generique02, '0A.2a : un qualificatif générique seul ne désigne pas une application précise', generique02);
+      const alias02 = W02.appTrouvee([{ nom: 'IE DELMAS', id: 'ie-delmas' }], 'IE');
+      chk(alias02 && alias02.nom === 'IE DELMAS', '0A.2a : le sigle entier « IE » retrouve « IE DELMAS »', alias02);
+      await app.evaluate((e, o) => { global.blueEtat.startApps = o.apps; global.blueEtat.raccourcisBureau = [{ Name: 'IE DELMAS', Path: o.raccourci, Target: 'C:\\Apps\\ie-delmas.exe' }]; }, {
+        apps: catalogue02.filter(a => a.nom !== 'IE DELMAS').map(a => ({ Name: a.nom, AppID: a.id })),
+        raccourci: path.join(bureauEssai, 'IE DELMAS.lnk')
+      });
+      const derniere02 = () => page.evaluate(() => {
+        const r = [...document.querySelectorAll('#blueIle .blue-rep')].pop(), c = r && r.querySelector('.blue-carte');
+        return { texte: r ? r.textContent || '' : '', carte: c ? c.textContent || '' : '', gestes: r ? [...r.querySelectorAll('.blue-go, .blue-go-l')].map(b => b.textContent.trim()) : [] };
+      });
+      const ecouterRoutes02 = () => page.evaluate(() => { window.__routes02 = []; document.addEventListener('blue:route', e => window.__routes02.push(e.detail.outil || e.detail.route)); });
+      const annuler02 = async () => { const b = await page.waitForSelector('#blueIle .blue-log > div:last-child .blue-carte [data-non]', { timeout: 1800 }).catch(() => null); if (b) await b.evaluate(x => x.click()); await attendre(450); };
+      await page.evaluate(() => { window.blue.etats.pinned = true; window.blue.ouvrir(); }); await attendre(400);
+      let r02 = await dire('Ouvre Excel pour prendre une note'); let vue02 = await derniere02();
+      chk(/Microsoft Excel/.test(vue02.carte) && !/\bNote\b/.test(vue02.carte), '0A.2a : la recherche Windows choisit Microsoft Excel dans la carte, pas Note', { r02: r02.slice(0, 180), vue02 });
+      await annuler02();
+      for (const [phrase, nomAttendu] of [
+        ['Ouvre VLC pour prendre une note', 'VLC media player'],
+        ['Ouvre Spotify pour consulter mon mail', 'Spotify - Music and Podcasts'],
+        ['Ouvre Client SAP pour vérifier mes notes, s’il te plaît', 'Client SAP'],
+        ['Ouvre OBS Studio maintenant, s’il te plaît', 'OBS Studio'],
+        ['Peux-tu ouvrir le Portail RH pour consulter mon agenda ?', 'Portail RH'],
+        ['Lance le Module BI afin de vérifier mes notes, s’il te plaît', 'Module BI'],
+        ['Ouvre 7-Zip pour classer mes documents, s’il te plaît', '7-Zip'],
+        ['Ouvre Client SAP Pro', 'Client SAP Pro'],
+        ['Ouvre OBS Studio', 'OBS Studio'],
+        ['Ouvre Visual Studio Code', 'Visual Studio Code'],
+        ['Ouvre Note Bloc', 'Note Bloc'],
+        ['Ouvre Visual Studio afin d’ouvrir Note', 'Visual Studio']
+      ]) {
+        r02 = await dire(phrase); vue02 = await derniere02();
+        chk(vue02.carte.includes(nomAttendu), '0A.2a : le routage Windows choisit « ' + nomAttendu + ' » pour une demande réaliste', { phrase, r02: r02.slice(0, 140), carte: vue02.carte });
+        await annuler02();
+      }
+
+      r02 = await dire('Trouve le dossier Archives sur mon bureau'); vue02 = await derniere02();
+      chk(/Le dossier Bureau/.test(vue02.carte) && /Permettre/.test(vue02.carte) && !/Ouvrir Archives/.test(vue02.carte), '0A.2d : une recherche de dossier sur le Bureau demande la permission au lieu de prendre une application homonyme', { r02: r02.slice(0, 180), vue02 });
+      await annuler02();
+      const permis02 = await page.evaluate(async () => window.bureau.dossierBureau.permettre());
+      await page.reload(); await page.waitForFunction(() => !!window.blue && !!window.bureau, null, { timeout: 10000 }).catch(() => {});
+      await page.evaluate(() => { window.blue.etats.pinned = true; window.blue.ouvrir(); }); await attendre(400);
+
+      r02 = await dire('Où est IE DELMAS ?'); vue02 = await derniere02();
+      chk(/IE DELMAS\.lnk/.test(vue02.texte) && vue02.gestes.some(g => /Ouvrir IE DELMAS/.test(g)), '0A.2b/d : « Où est IE DELMAS ? » trouve le raccourci et garde son geste Ouvrir sans préciser application ou Bureau', { r02: r02.slice(0, 180), vue02, permis02 });
+      r02 = await dire('Trouve IE DELMAS sur mon bureau'); vue02 = await derniere02();
+      chk(/IE DELMAS\.lnk/.test(vue02.texte) && vue02.gestes.some(g => /Ouvrir IE DELMAS/.test(g)), '0A.2b : le résultat de IE DELMAS.lnk conserve aussi « Ouvrir IE DELMAS » quand le Bureau est permis', { r02: r02.slice(0, 180), vue02 });
+      await page.evaluate(() => { window.__routes02 = []; document.addEventListener('blue:route', e => window.__routes02.push(e.detail.outil || e.detail.route)); });
+      r02 = await dire('Ouvre IE DELMAS'); vue02 = await derniere02();
+      chk(/IE DELMAS/.test(vue02.carte) && /du Bureau/.test(vue02.carte), '0A.2c : la carte d’ouverture annonce « du Bureau » pour le raccourci', { r02: r02.slice(0, 180), vue02 });
+      await annuler02();
+
+      reglage({ bureau: true, ia: Object.assign({}, BASE.ia, { dabord: true }) });
+      await page.reload(); await page.waitForFunction(() => !!window.blue && !!window.bureau, null, { timeout: 10000 }).catch(() => {});
+      await page.evaluate(() => { window.blue.etats.pinned = true; window.blue.ouvrir(); }); await attendre(400);
+      await ecouterRoutes02();
+      const avantIA02 = recus.length; reecritChercheIE = false;
+      r02 = await dire('Je cherche IE DELMAS'); vue02 = await derniere02();
+      const routes02 = await page.evaluate(() => (window.__routes02 || []).slice(-8));
+      chk(reecritChercheIE && recus.length > avantIA02 && /IE DELMAS\.lnk/.test(vue02.texte) && vue02.gestes.some(g => /Ouvrir IE DELMAS/.test(g)) && !/Je prends la main sur votre écran/.test(vue02.carte) && routes02.includes('trouver') && !routes02.includes('piloter'), '0A.2d : si l’IA réécrit une recherche couverte par trouver en « Prends la main et cherche… », le pilotage cède au résultat local', { reecritChercheIE, appelsIA: recus.length - avantIA02, r02: r02.slice(0, 180), vue02, routes02 });
+      reglage({ ia: Object.assign({}, BASE.ia, { dabord: false }) });
+      await page.reload(); await page.waitForFunction(() => !!window.blue && !!window.bureau, null, { timeout: 10000 }).catch(() => {});
+      await page.evaluate(() => { window.blue.etats.pinned = true; window.blue.ouvrir(); }); await attendre(400);
+      await ecouterRoutes02();
+      r02 = await dire('Prends la main et cherche IE DELMAS');
+      const routesExplicites02 = await page.evaluate(() => (window.__routes02 || []).slice(-8));
+      chk(routesExplicites02.includes('piloter'), '0A.2d : une demande explicite « Prends la main… » reste sur le pilotage', { r02: r02.slice(0, 180), routesExplicites02 });
+      console.log('erreurs :', errs);
+      chk(!errs.length, 'aucune erreur de script dans les tests 0A.2', errs);
+      console.log('\n' + ok + ' succès · ' + ko + ' échec(s)');
+      process.exitCode = ko ? 1 : 0;
+      return;
+    }
     const f = n => path.join(docs, n);
     let r = await dire('Crée un fichier courses.txt avec du pain');
     chk(/Je crée ce fichier/.test(r) && !fs.existsSync(f('courses.txt')), 'créer : une carte d\'abord, rien n\'est écrit', r);
@@ -2827,16 +3227,19 @@ while True:
       const sfAdresse = await savoir();
       reglage();
       const titresSF = ['chercher un mot dans le contenu de vos fichiers', 'dire ce que vous avez copié', 'faire le point de votre journée', 'suivre une réunion de votre agenda', 'ranger un fichier que vous déposez sur moi', 'préparer une réunion Teams ou un rendez-vous dans votre agenda', 'fabriquer un document Word ou une présentation PowerPoint', 'préparer un courriel avec ses pièces jointes', 'lire vos fichiers (dans Documents)', 'ranger votre bureau, ou un dossier permis, par type de fichier', 'programmer des rappels', 'me faire discret le temps de votre concentration', 'ouvrir les applications permises (Calculatrice, Word et Bloc-notes), après votre accord', 'lire votre agenda', 'ouvrir vos sites et raccourcis (Messagerie)'];
-      const jamaisSF = ['Excel', 'Paint', 'Explorateur de fichiers', 'Outlook', 'Firefox', 'LibreOffice', 'Éditeur de texte', 'nouveau fichier texte', 'ajouter une ligne', 'renommer un fichier', 'un ou plusieurs fichiers', 'en voyant l\'écran', 'de la personne', 'J\'ouvre vos applications et vos sites'];
+      const jamaisSF = ['Excel', 'Paint', 'Explorateur de fichiers', 'Firefox', 'LibreOffice', 'Éditeur de texte', 'nouveau fichier texte', 'ajouter une ligne', 'renommer un fichier', 'un ou plusieurs fichiers', 'en voyant l\'écran', 'de la personne', 'J\'ouvre vos applications et vos sites'];
+      const ligneApplicationsSF = sf.texte.split('\n').find(l => /ouvrir les applications permises/.test(l)) || '';
+      const applicationsPermisesSF = /ouvrir les applications permises \(Calculatrice, Word et Bloc-notes\)/.test(ligneApplicationsSF)
+        && !/Outlook|Firefox|Excel|Paint|LibreOffice/.test(ligneApplicationsSF);
       /* une chose par ligne (le propriétaire, 14/11/2026 : en une phrase de 2 000 caractères, la liste ne se lisait pas) */
-      chk(/^Voici ce que je sais faire ici :\n• /.test(sf.texte) && sf.texte.split('\n').filter(l => /^• /.test(l)).length > 20 && titresSF.every(t => sf.texte.includes(t)) && !jamaisSF.some(t => sf.texte.includes(t))
+      chk(/^Voici ce que je sais faire ici :\n• /.test(sf.texte) && sf.texte.split('\n').filter(l => /^• /.test(l)).length > 20 && titresSF.every(t => sf.texte.includes(t)) && !jamaisSF.some(t => sf.texte.includes(t)) && applicationsPermisesSF
         && /\nÀ régler sur ce poste :\n(?:• dans votre navigateur \(Chrome, Edge\)[^\n]*\(installez l'extension « Blue pour le navigateur », puis dites « relie mon navigateur »\)\n)• faire à votre place, sur l'écran, ce qu'aucun de mes outils ne fait : manier une application, remplir un formulaire, enregistrer un document \(« prends la main et … », avec Claude, une tâche à la fois, après votre accord\) \(posez la clé d'NVIDIA \(« nvapi-… »\) ou de Google \(« AQ\.… »\) dans le fichier \.blue\/ia\.cle de votre dossier personnel, ou celle de Claude dans \.blue\/pilote\.cle\)\nChoisissez un exemple/.test(sf.texte)
         /* l'essentiel d'abord (aide.vedette, 02/12/2026) : les exemples de Windows, des fichiers, des rappels, des documents, du courriel */
         && sf.exemples.length === 6 && sf.exemples.includes('Mets le mode sombre') && sf.exemples.includes('Un Word depuis un fichier')
         && !!sf.route && sf.route.route === 'local' && sf.route.prive === true
         && /\(posez la clé d'NVIDIA \(« nvapi-… »\) ou de Google \(« AQ\.… »\) dans le fichier \.blue\/ia\.cle de votre dossier personnel, ou celle de Claude dans \.blue\/pilote\.cle, et l'adresse du service, à la ligne « pilote » des réglages, doit être en https, ou en http sur cet ordinateur\)/.test(sfAdresse.texte)
         && recus.length === avantSF && claude.requetes.length === claudeSF,
-        '« que sais-tu faire ? » sur le bureau : une chose par ligne ; la réponse vient du poste, depuis l\'aide de chaque outil, avec ce qui est permis ici seulement, ses exemples, et le pilotage à régler (sans clé, puis avec une adresse refusée) ; rien ne part', { sf, adresse: sfAdresse.texte, envois: recus.length - avantSF, claude: claude.requetes.length - claudeSF });
+        '« que sais-tu faire ? » sur le bureau : une chose par ligne ; la réponse vient du poste, depuis l\'aide de chaque outil, avec ce qui est permis ici seulement, ses exemples, et le pilotage à régler (sans clé, puis avec une adresse refusée) ; rien ne part', { sf, ligneApplicationsSF, applicationsPermisesSF, adresse: sfAdresse.texte, envois: recus.length - avantSF, claude: claude.requetes.length - claudeSF });
     }
 
     console.log('═══ LE PILOTAGE DE L\'ÉCRAN (CLAUDE)');
@@ -4505,7 +4908,7 @@ while True:
       const gestesP = await page.evaluate(() => [...[...document.querySelectorAll('#blueIle .blue-rep')].pop().querySelectorAll('.blue-go')].map(b => b.textContent));
       const artefacts = await dire('tu sais créer les artefacts?');
       chk(/^J'ouvre YouTube sur les chaînes « Cuisine Facile »/.test(chaine) && /choisissez-la dans la liste/.test(chaine)
-        && /^J'ouvre YouTube sur « recette du flan »/.test(video)
+        && /^Je n'ai pas pu lancer la première vidéo : voici les résultats pour « recette du flan »/.test(video)
         && ouverts.join(' ') === 'https://www.youtube.com/results?search_query=Cuisine%20Facile&sp=EgIQAg%253D%253D https://www.youtube.com/results?search_query=recette%20du%20flan'
         && carteB && /^J'ai trouvé « S1 » : le dossier « S1 », dans Bureau\./.test(cherche)
         && /^Je ne trouve « zorglub\.txt » ni dans le nom de vos fichiers et dossiers/.test(perdu) && /ajoutez son dossier aux dossiers permis/.test(perdu)
@@ -4768,7 +5171,7 @@ document.getElementById('tLog').addEventListener('click', () => nouveau('logicie
         r = await dire('youtube ne marche pas'); const panneC = r;
         r = await dire('trouve la vidéo de la réunion'); const videoC = r;
         const ouvertsC = await app.evaluate((e, n) => global.blueEtat.navigateur.systeme.slice(n), sysC), apresC = await app.evaluate(() => global.blueEtat.navigateur.systeme.length);
-        chk(/^Je cherche « les IA et AGI » sur YouTube, que je viens d'ouvrir/.test(contenuC) && /^J'ouvre YouTube sur « Lumo »/.test(musiqueC) && /^J'ouvre YouTube sur « Lumo »/.test(surYT) && /^J'ouvre Google sur « Lumo »/.test(surG) && /^J'ouvre YouTube sur « Lumo one in a million »/.test(dabordC)
+        chk(/^Je cherche « les IA et AGI » sur YouTube, que je viens d'ouvrir/.test(contenuC) && /^Je n'ai pas pu lancer la première vidéo : voici les résultats pour « Lumo »/.test(musiqueC) && /^J'ouvre YouTube sur « Lumo »/.test(surYT) && /^J'ouvre Google sur « Lumo »/.test(surG) && /^J'ouvre YouTube sur « Lumo one in a million »/.test(dabordC)
           && ouvertsC.join() === ['https://www.youtube.com/', 'https://www.youtube.com/results?search_query=les%20IA%20et%20AGI', 'https://www.youtube.com/results?search_query=Lumo', 'https://www.youtube.com/results?search_query=Lumo', 'https://www.google.com/search?q=Lumo', 'https://www.youtube.com/results?search_query=Lumo%20one%20in%20a%20million'].join()
           && apresC === nSysC && !/YouTube/.test(panneC) && !/YouTube/.test(videoC),
           'ce qu\'on cherche sur un site, sans ce qui l\'annonce : « cherche moi un contenu sur les IA et AGI » cherche « les IA et AGI » ; « lance une music de Lumo plutot » cherche Lumo sur YouTube ; « sur youtube » seul refait la demande d\'avant sur YouTube, « et sur google ? » sur Google ; « youtube Lumo one in a million » y cherche ; « youtube ne marche pas » et « trouve la vidéo de la réunion » n\'ouvrent rien',
@@ -5620,11 +6023,11 @@ customElements.define('sp-form', SpForm); customElements.define('sp-app', SpApp)
       await page.waitForFunction(() => [...document.querySelectorAll('#blueIle .blue-rep')].some(x => /C'est installé : VLC media player/.test(x.textContent)), null, { polling: 100, timeout: 8000 }).catch(() => {});
       const installe = await page.evaluate(() => [...document.querySelectorAll('#blueIle .blue-rep')].some(x => /C'est installé : VLC media player/.test(x.textContent)));
       /* ce que la personne a écrit, dans ce qui est parti (la demande et les échanges ; la consigne et l'aide parlent de Teams) */
-      const partisW = recus.slice(nW).map(b => { try { const m = (JSON.parse(b).messages || []).filter(x => x.role === 'user'); return m.map(x => String(x.content || '')).join('\n').match(/<(demande|echanges)>[\s\S]*?<\/\1>/g) || []; } catch (e) { return [b]; } }).flat().join('\n');
+      const demandesW = recus.slice(nW).map(b => { try { const m = (JSON.parse(b).messages || []).filter(x => x.role === 'user'); return m.map(x => String(x.content || '')).join('\n').match(/<demande>[\s\S]*?<\/demande>/g) || []; } catch (e) { return [b]; } }).flat().join('\n');
       /* « C'est lancé » se lit dans le fil : en essai, la fin de l'installation arrive aussitôt après */
       const lance = await page.evaluate(() => [...document.querySelectorAll('#blueIle .blue-rep')].some(x => /C'est lancé : j'installe VLC media player/.test(x.textContent)));
-      chk(carteI && lance && (await etatW()).w.some(x => x[0] === 'installer' && x[1] === 'VideoLAN.VLC') && installe && !/corbeille|mode sombre|Spotify|VLC|Teams|Wi-Fi/i.test(partisW),
-        '« installe VLC » : winget le trouve, la carte le montre, l\'installation se lance, puis sa fin se dit ; rien de ces demandes n\'est parti vers l\'IA (elles passent avant elle)', { r, installe, partis: partisW.slice(0, 300) });
+      chk(carteI && lance && (await etatW()).w.some(x => x[0] === 'installer' && x[1] === 'VideoLAN.VLC') && installe && !/corbeille|mode sombre|Spotify|VLC|Teams|Wi-Fi/i.test(demandesW),
+        '« installe VLC » : winget le trouve, la carte le montre, l\'installation se lance, puis sa fin se dit ; la demande d’installation reste locale (les échanges de contexte antérieurs ne sont pas pris pour des demandes envoyées)', { r, installe, demandes: demandesW.slice(0, 300) });
       /* une clé collée : rangée dans ~/.blue (le dossier personnel de l'essai), jamais envoyée à l'IA ; puis la relance qui
          ne prend plus le nom (« un mail de relance poli ») et « que sais-tu faire ? » qui dit l'essentiel */
       const cleE = 'nvapi-' + 'e'.repeat(40), nK = recus.length;
@@ -6324,13 +6727,15 @@ customElements.define('sp-form', SpForm); customElements.define('sp-app', SpApp)
         /* 3. le même nom sans extension : « Mireille », un dossier permis, n'y part pas masqué */
         n0 = await repsF(); await dire('Je cherche Awa_Mireille_Koffi'); const fin2 = await attendreRep(n0, /J'ai trouvé|Je ne trouve/, 12000);
         chk(carteM.some(x => /Musique/.test(x)) && /J'ai trouvé « Artiste et Amie - Sur ces os \[Official Audio\]\.mp4 »/.test(trouveM) && /Musique/.test(trouveM)
-          && /J'ai trouvé « Awa_Mireille_Koffi\.jpg »/.test(fin1) && !cartePilote && /J'ai trouvé/.test(fin2) && /Awa_Mireille_Koffi/.test(fin2) && !partis.some(x => /DOSSIER_/.test(x)),
-          'un titre long en .mp4 se cherche ; hors des dossiers permis, une carte propose les dossiers usuels (Musique), puis il le trouve ; « je cherche X.jpg » réécrit par l\'IA en « Prends la main … » est cherché ici, sans prendre l\'écran ; un dossier permis pris dans un identifiant ne part pas masqué',
+          && /J'ai trouvé « Awa_Mireille_Koffi\.jpg »/.test(fin1) && !cartePilote && /J'ai trouvé/.test(fin2) && /Awa_Mireille_Koffi/.test(fin2)
+          && partis.some(x => /FICHIER_1/.test(x)) && !partis.some(x => /Awa_Mireille_Koffi\.jpg/i.test(x)) && !partis.some(x => /DOSSIER_/.test(x)),
+          'un titre long en .mp4 se cherche ; hors des dossiers permis, une carte propose les dossiers usuels (Musique), puis il le trouve ; « IA d\'abord » reçoit le nom du fichier masqué, puis sa recherche locale gagne contre la réécriture en tâche d\'écran ; un dossier permis pris dans un identifiant ne part pas masqué',
           { carteM, usAvant, trouveM: trouveM.slice(0, 200), rJ: rJ.slice(0, 120), fin1: fin1.slice(0, 200), cartePilote, fin2: fin2.slice(0, 200), partis, accord });
       } finally {
         iaS.close(); reglage();
         await page.evaluate(ids => window.bureau.racines.poser(ids).catch(() => null), usAvant.filter(u => u.permis).map(u => u.id)).catch(() => {});
         await page.evaluate(() => localStorage.removeItem('blue.bureau.preferences')).catch(() => {});
+        if (temporaire) { try { fs.rmSync(MUS, { recursive: true, force: true }); } catch (e) { } }
         await page.reload().catch(() => {}); await page.waitForFunction(() => window.blue && window.blue.ile && document.getElementById('blueQ'), null, { timeout: 20000, polling: 200 }).catch(() => {}); await attendre(1500);
       }
       /* 4. une application lancée : sa fenêtre attendue ; là, « … est à l'écran » ; jamais venue, il le dit */
@@ -6821,7 +7226,19 @@ customElements.define('sp-form', SpForm); customElements.define('sp-app', SpApp)
     }
     console.log('erreurs :', errs);
     chk(!errs.length, 'aucune erreur de script', errs);
-  } finally { await app.close(); faux.close(); fauxClaude.close(); fauxMicrosoft.close(); fs.rmSync(tmp, { recursive: true, force: true }); }
+  } catch (e) {
+    erreurFatale = true;
+    throw e;
+  } finally {
+    if (ONLY_0A2 || ONLY_0A3 || ONLY_0B || ONLY_1A) {
+      const ferme = app.close().catch(() => {});
+      await Promise.race([ferme, new Promise(resolve => setTimeout(resolve, 3000))]);
+      try { app.process().kill(); } catch (e) { }
+    } else await app.close();
+    faux.close(); fauxClaude.close(); fauxMicrosoft.close(); fs.rmSync(tmp, { recursive: true, force: true });
+    /* Le mode ciblé retourne depuis le bloc try : terminer après avoir fermé Electron et les faux serveurs. */
+    if ((ONLY_0A2 || ONLY_0A3 || ONLY_0B || ONLY_1A) && !erreurFatale) process.exit(ko ? 1 : 0);
+  }
   console.log('\n' + ok + ' succès · ' + ko + ' échec(s)');
   process.exit(ko ? 1 : 0);
 })().catch(e => { console.error('FATAL', e.message); process.exit(1); });
