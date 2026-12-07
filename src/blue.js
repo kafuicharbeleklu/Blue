@@ -2666,14 +2666,14 @@
     /* dans une carte, Échap l'annule (son propre écouteur, plus bas) sans replier l'île ; avant, ce document le repliait
        aussi, quand l'île n'était pas épinglée (trouvé le 23/11/2026) */
     if (island.mode === 'expanded' && e.target && e.target.closest && e.target.closest('#blueIle .blue-carte')) return;
-    if (enBref()) { e.preventDefault(); e.stopPropagation(); const dedans = ile.contains(document.activeElement); APERCU_EPINGLE = false; FSM.set('petit'); if (dedans) R.compactO.focus(); return; }
+    if (enBref()) { e.preventDefault(); e.stopPropagation(); const dedans = ile.contains(document.activeElement); fermerApercuDirect(); APERCU_EPINGLE = false; FSM.set('petit'); if (dedans) R.compactO.focus(); return; }
     if (island.mode === 'expanded' && island.view === 'historique' && (HIST_NOM || HIST_SUP)) { e.preventDefault(); e.stopPropagation(); const id = HIST_NOM || HIST_SUP; HIST_NOM = HIST_SUP = null; renderHisto(); const b = R.histListe.querySelector('[data-hist="' + id + '"] [data-hist-op="menu"]'); if (b) b.focus(); return; }
     if (island.mode === 'expanded' && R.send.classList.contains('arret')) { e.preventDefault(); FSM.userInteracted(); arreter(); return; }
     if (island.mode === 'expanded' && island.view === 'nouveau') { e.preventDefault(); e.stopPropagation(); fermerNouv(ile.contains(document.activeElement)); return; }
     if (island.mode === 'expanded') { if (!FSM.pinned) island.collapse(); }
     else if (island.mode === 'compact') FSM.forceHidden();
   }, true);
-  ecoute(window, 'blur', () => { if (APERCU_EPINGLE && !FSM.pinned) { APERCU_EPINGLE = false; FSM.set('petit'); } });
+  ecoute(window, 'blur', () => { if (APERCU_EPINGLE && !FSM.pinned) { fermerApercuDirect(); APERCU_EPINGLE = false; FSM.set('petit'); } });
   /* Il détourne les yeux de vos mots de passe (I14). Un champ secret de la
      page prend le focus : un mot de passe, un autocomplete current-password,
      new-password ou one-time-code, ou ce que désigne le sélecteur `secrets` de
@@ -3034,7 +3034,7 @@
        et jusqu'à trois actions ({ libelle, icone, faire, principal }), avant « Arrêter » ; « Ouvrir » s'efface devant elles */
     const vign = typeof o.vignette === 'string' && o.vignette.length <= 400000 && /^data:image\/(?:jpeg|png|webp);base64,[A-Za-z0-9+/=]+$/.test(o.vignette) ? o.vignette : null;
     const acts = Array.isArray(o.actions) ? o.actions.filter(x => x && typeof x.faire === 'function' && mot(x.libelle, 24)).slice(0, 3).map(x => ({ libelle: mot(x.libelle, 24), icone: I_ACT[x.icone] ? x.icone : 'ouvrir', faire: x.faire, principal: !!x.principal })) : [];
-    const media = o.media && typeof o.media === 'object' ? { app: mot(o.media.app, 80), titre: mot(o.media.titre, 240), artiste: mot(o.media.artiste, 120), etat: o.media.etat === 'pause' ? 'pause' : 'lecture' } : null;
+    const media = o.media && typeof o.media === 'object' ? { app: mot(o.media.app, 80), titre: mot(o.media.titre, 240), artiste: mot(o.media.artiste, 120), etat: o.media.etat === 'pause' ? 'pause' : 'lecture', fermer: fn(o.media.fermer) } : null;
     Object.assign(a, { rang: nb(o.rang) == null ? 0 : Math.max(0, Math.min(1000, nb(o.rang))), media: media, texte: mot(o.texte, media ? 240 : 40), detail: mot(o.detail, 240), icone: /^(cloche|point|anneau)$/.test(o.icone) ? o.icone : null, progression: nb(o.progression), debut: nb(o.debut), fin: nb(o.fin), etapes: Array.isArray(o.etapes) && o.etapes.length === 2 ? [Math.max(0, o.etapes[0] | 0), Math.max(1, o.etapes[1] | 0)] : null, discret: !!o.discret, ouvrir: fn(o.ouvrir), arreter: fn(o.arreter), action: act, vignette: vign, actions: acts.length ? acts : null });
     majDirect();
     return { id: id, maj: p => enDirect(Object.assign({}, a, p || {}, { id: id })), finir: () => finirDirect(id) };
@@ -3080,9 +3080,9 @@
     R.apBref.classList.toggle('now-playing-card', !!media); R.apFermer.hidden = !media; R.apMeta.hidden = !media;
     if (media) {
       const titre = media.titre || media.app || 'En lecture', etat = media.etat === 'pause' ? 'En pause' : 'En lecture';
-      const meta = [media.app, etat].filter(Boolean).join(' · '), change = R.apT.textContent !== titre || R.apMeta.textContent !== meta;
+      const meta = [media.app, etat].filter(Boolean).join(' · '), artiste = media.artiste || '', change = R.apT.textContent !== titre || R.apMeta.textContent !== meta || R.apD.textContent !== artiste;
       if (change) { R.apBref.classList.add('media-update'); requestAnimationFrame(() => R.apBref.classList.remove('media-update')); }
-      R.apMeta.textContent = meta; R.apT.textContent = titre; R.apD.textContent = media.artiste || '';
+      R.apMeta.textContent = meta; R.apT.textContent = titre; R.apD.textContent = artiste;
       R.apBarre.hidden = true; R.apArret.hidden = true; R.apAct.hidden = true; R.apOuvrir.hidden = true;
       R.apActB.classList.add('blue-media-act'); R.apActB.classList.toggle('avec-acts', true);
       if (!R.apActs.querySelector('[data-media-action="precedent"]')) R.apActs.innerHTML = '<button type="button" class="blue-btn blue-sec" data-media-action="precedent"><span>Précédent</span></button><button type="button" class="blue-btn blue-pri" data-media-action="bascule"><span></span></button><button type="button" class="blue-btn blue-sec" data-media-action="suivant"><span>Suivant</span></button>';
@@ -3113,7 +3113,8 @@
     R.apOuvrir.hidden = !!acts; R.apOuvrir.classList.toggle('blue-pri', !a.action); R.apOuvrir.classList.toggle('blue-sec', !!a.action);
   }
   R.apActs.addEventListener('click', e => { const b = e.target.closest('[data-media-action]'), a = DIRECT.find(x => x.id === APERCU_D); if (b && a && a.media) { const i = ({ precedent: 0, bascule: 1, suivant: 2 })[b.dataset.mediaAction], act = a.actions && a.actions[i]; if (act) { FSM.userInteracted(); faireAction(act); } return; } const g = e.target.closest('[data-i]'); if (!g || !a || !a.actions) return; FSM.userInteracted(); FSM.set('petit'); faireAction(a.actions[+g.dataset.i]); });
-  R.apFermer.addEventListener('click', e => { e.stopPropagation(); APERCU_EPINGLE = false; FSM.set('petit'); if (e.detail === 0) R.compactO.focus(); });
+  function fermerApercuDirect() { ile.classList.remove('now-playing-ouvert'); const a = DIRECT.find(x => x.id === APERCU_D); if (a && a.media && a.media.fermer) { try { a.media.fermer(); } catch (e) { } } }
+  R.apFermer.addEventListener('click', e => { e.stopPropagation(); fermerApercuDirect(); APERCU_EPINGLE = false; FSM.set('petit'); if (e.detail === 0) R.compactO.focus(); });
   /* l'action d'une chose qui dure, appelée chez l'hôte : bornée comme un outil (delaiOutil) ; une erreur va à la console */
   function faireAction(act) {
     if (!act || typeof act.faire !== 'function') return;

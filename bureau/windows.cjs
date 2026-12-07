@@ -247,7 +247,7 @@ function mediaDe(json) {
   let l; try { l = JSON.parse(String(json || '').replace(/^﻿/, '').trim() || '[]'); } catch (e) { return []; }
   if (!Array.isArray(l)) l = [l];
   return l.filter(x => x && typeof x === 'object' && x.app).map(x => ({ app: nomMedia(x.app), titre: String(x.titre || '').replace(/\s+/g, ' ').trim().slice(0, 120), artiste: String(x.artiste || '').replace(/\s+/g, ' ').trim().slice(0, 80), etat: ETATS_MEDIA[x.etat] || (/^[0-9]$/.test(String(x.etat)) ? ['arret', 'arret', 'lecture', 'lecture', 'lecture', 'pause'][+x.etat] || 'arret' : 'arret'), courante: !!x.courante }))
-    .sort((a, b) => (b.courante - a.courante) || ((b.etat === 'lecture') - (a.etat === 'lecture'))).slice(0, 8);
+    .sort((a, b) => ((b.etat === 'lecture') - (a.etat === 'lecture')) || ((b.etat === 'pause') - (a.etat === 'pause')) || (b.courante - a.courante)).slice(0, 8);
 }
 /* les touches multimédia (le même chemin que celles du volume : 179 lecture ou pause, 176 suivant, 177 précédent) */
 const TOUCHES_MEDIA = { bascule: 179, suivant: 176, precedent: 177 };

@@ -42,7 +42,7 @@
 const path = require('path');
 const fs = require('fs');
 const os = require('os');
-const ONLY_0A2 = process.argv.includes('--only-0a2'), ONLY_0A3 = process.argv.includes('--only-0a3'), ONLY_0B = process.argv.includes('--only-0b'), ONLY_1A = process.argv.includes('--only-1a');
+const ONLY_0A2 = process.argv.includes('--only-0a2'), ONLY_0A3 = process.argv.includes('--only-0a3'), ONLY_0B = process.argv.includes('--only-0b'), ONLY_1A = process.argv.includes('--only-1a'), ONLY_1B = process.argv.includes('--only-1b');
 let pw;
 try { pw = require('playwright'); } catch (e) { try { pw = require(process.env.BLUE_PLAYWRIGHT || 'playwright-core'); } catch (x) { console.error('Playwright est absent : npm install.'); process.exit(2); } }
 let electron;
@@ -341,7 +341,7 @@ while True:
   await new Promise(r => fauxClaude.listen(0, '127.0.0.1', r));
   await new Promise(r => fauxMicrosoft.listen(0, '127.0.0.1', r));
   await new Promise(r => serveurFuite.listen(0, '127.0.0.1', r)); fuiteVue = 'http://127.0.0.1:' + serveurFuite.address().port + '/fuite';
-  if (!ONLY_0A3 && !ONLY_0B && !ONLY_1A) {
+  if (!ONLY_0A3 && !ONLY_0B && !ONLY_1A && !ONLY_1B) {
   console.log('═══ L\'AGENDA : LE LECTEUR .ICS (dans Node seul)');
   var A = null; try { A = require(path.join(__dirname, '..', 'bureau', 'agenda.cjs')); } catch (e) { }
   if (!A) chk(false, 'le lecteur .ics (bureau/agenda.cjs) est là');
@@ -2102,9 +2102,58 @@ while True:
       console.log('\n' + ok + ' succès · ' + ko + ' échec(s)');
       return;
     }
-    if (ONLY_1A) {
+    if (ONLY_1A || ONLY_1B) {
       ok = 0; ko = 0;
       await page.waitForFunction(() => window.blueBureau && typeof window.blueBureau.diapos === 'function', null, { timeout: 12000 });
+      if (ONLY_1B) {
+        const Wi = require('../bureau/windows.cjs');
+        const sessions1B = Wi.mediaDe(JSON.stringify([
+          { app: 'Spotify.exe', titre: 'En pause', etat: 'Paused', courante: true },
+          { app: 'msedge.exe', titre: 'En lecture', artiste: 'Artiste A', etat: 'Playing', courante: false }
+        ]));
+        chk(sessions1B[0] && sessions1B[0].app === 'Microsoft Edge' && sessions1B[0].etat === 'lecture',
+          '1b.1 : une session en lecture passe avant une session courante en pause', sessions1B);
+
+        await app.evaluate(() => { global.blueEtat.media = [
+          { app: 'Spotify', titre: 'En pause', artiste: 'Artiste Pause', etat: 'Paused', courante: true },
+          { app: 'Microsoft Edge', titre: 'Track 1b-A', artiste: 'Artiste A', etat: 'Playing', courante: false }
+        ]; global.blueEtat.windows = []; });
+        await page.evaluate(() => { window.blue.etats.pinned = false; window.blue.etats.forceHidden(); window.blueBureau.diapos(); });
+        await page.waitForFunction(() => /Track 1b-A/.test(document.querySelector('#blueIle .blue-direct-t')?.textContent || ''), null, { timeout: 10000 });
+        const premiere1B = await page.evaluate(() => ({ texte: document.querySelector('#blueIle .blue-direct-t')?.textContent || '', principal: document.querySelector('#blueIle').classList.contains('now-playing') }));
+        chk(premiere1B.principal && /Track 1b-A/.test(premiere1B.texte), '1b.2 : Now Playing choisit la session active parmi plusieurs sessions GSMTC', premiere1B);
+
+        await app.evaluate(() => { global.blueEtat.media = [
+          { app: 'Spotify', titre: 'En pause', artiste: 'Artiste Pause', etat: 'Paused', courante: true },
+          { app: 'Microsoft Edge', titre: 'Track 1b-B', artiste: 'Artiste B', etat: 'Playing', courante: false }
+        ]; });
+        await page.waitForFunction(() => /Track 1b-B/.test(document.querySelector('#blueIle .blue-direct-t')?.textContent || ''), null, { timeout: 16000 });
+        const deltaPassif1B = await page.evaluate(() => ({ texte: document.querySelector('#blueIle .blue-direct-t')?.textContent || '', ouvert: document.querySelector('#blueIle').classList.contains('now-playing-ouvert') }));
+        chk(/Track 1b-B/.test(deltaPassif1B.texte) && !deltaPassif1B.ouvert, '1b.3 : une nouvelle piste atteint la bande sans ouvrir la carte, en moins de 16 s', deltaPassif1B);
+
+        await page.click('#blueIle [data-r="compactO"]');
+        await page.waitForFunction(() => window.blue.ile.mode === 'expanded' && window.blue.ile.view === 'apercu', null, { timeout: 6000 });
+        await app.evaluate(() => { global.blueEtat.media = [
+          { app: 'Spotify', titre: 'Track 1b-B', artiste: 'Artiste B2', etat: 'Playing', courante: false }
+        ]; });
+        await page.waitForFunction(() => document.querySelector('#blueIle [data-r="apD"]')?.textContent === 'Artiste B2', null, { timeout: 5000 });
+        const artiste1B = await page.evaluate(() => ({ artiste: document.querySelector('#blueIle [data-r="apD"]')?.textContent || '', ouvert: document.querySelector('#blueIle').classList.contains('now-playing-ouvert') }));
+        chk(artiste1B.artiste === 'Artiste B2' && artiste1B.ouvert, '1b.4 : un changement d’artiste actualise la carte persistante', artiste1B);
+
+        await app.evaluate(() => { global.blueEtat.media = [{ app: 'Spotify', titre: 'En pause', artiste: 'Artiste Pause', etat: 'Paused', courante: true }]; });
+        await page.waitForFunction(() => /En pause/.test(document.querySelector('#blueIle [data-r="apMeta"]')?.textContent || ''), null, { timeout: 6000 });
+        const pauseOuverte1B = await page.evaluate(() => ({ carte: document.querySelector('#blueIle').classList.contains('now-playing-ouvert'), meta: document.querySelector('#blueIle [data-r="apMeta"]')?.textContent || '' }));
+        await page.click('#blueIle [data-r="apFermer"]');
+        const pauseFermee1B = await page.evaluate(() => ({ carte: document.querySelector('#blueIle').classList.contains('now-playing-ouvert'), principal: document.querySelector('#blueIle').classList.contains('now-playing') }));
+        chk(pauseOuverte1B.carte && /En pause/.test(pauseOuverte1B.meta) && !pauseFermee1B.carte && !pauseFermee1B.principal,
+          '1b.5 : une session en pause reste visible carte ouverte, puis quitte la bande à sa fermeture', { pauseOuverte1B, pauseFermee1B });
+
+        await page.evaluate(() => { window.blue.etats.pinned = false; window.blue.fermer(); });
+        chk(!errs.length, 'aucune erreur de script dans --only-1b', errs);
+        console.log('erreurs :', errs);
+        console.log('\n' + ok + ' succès · ' + ko + ' échec(s)');
+        return;
+      }
       await app.evaluate(() => { global.blueEtat.media = [{ app: 'Spotify', titre: 'Track A — un titre suffisamment long pour dépasser vingt-quatre caractères', artiste: 'Artiste Premier', etat: 'Playing', courante: true, suite: ['Track B — le titre suivant reste lisible sans recréer la carte'] }]; global.blueEtat.windows = []; });
       await page.evaluate(() => { window.blue.etats.pinned = false; window.blue.etats.forceHidden(); });
       await page.evaluate(() => window.blueBureau.diapos());
@@ -2123,9 +2172,10 @@ while True:
       const reste1A = await page.evaluate(() => window.blue.ile.mode === 'expanded' && window.blue.ile.view === 'apercu');
       chk(carteClic1A.largeur >= 419 && carteClic1A.largeur <= 420 && carteClic1A.view === 'apercu' && carteClic1A.log === logAvant1A && carteClic1A.ferme && reste1A,
         '1a.2 : le clic ouvre la carte Now Playing de 420 px sans ajouter au fil; elle reste ouverte après mouseleave', { carte: carteClic1A, reste: reste1A });
+      await page.focus('#blueIle [data-media-action="bascule"]'); await page.keyboard.press('Escape');
+      const echapAvant1A = await page.evaluate(() => ({ replie: window.blue.ile.mode === 'compact', focus: document.activeElement === document.querySelector('#blueIle [data-r="compactO"]') }));
 
       await page.evaluate(() => { window.__urgence1A = window.blue.enDirect({ id: 'urgent-test-1a', texte: 'Rappel urgent' }); });
-      await page.click('#blueIle [data-r="apFermer"]');
       await page.waitForFunction(() => window.blue.ile.mode === 'compact', null, { timeout: 5000 });
       await attendre(700);
       const priorite1A = await page.evaluate(() => ({ principal: document.querySelector('#blueIle .blue-direct-t')?.textContent || '', pastille: document.querySelector('#blueIle [data-r="pastille"]')?.getAttribute('aria-label') || '', visible: document.querySelector('#blueIle').classList.contains('a-pastille') }));
@@ -2147,23 +2197,18 @@ while True:
       await page.click('#blueIle [data-r="apFermer"]');
       await page.waitForFunction(() => window.blue.ile.mode === 'compact', null, { timeout: 5000 });
       const croix1A = await page.evaluate(() => window.blue.ile.mode === 'compact');
+      const pauseRetiree1A = await page.evaluate(() => !document.querySelector('#blueIle').classList.contains('now-playing') && !document.querySelector('#blueIle').classList.contains('now-playing-ouvert'));
       await page.evaluate(() => window.__urgence1A.finir());
-      await app.evaluate(() => { global.blueEtat.media = [{ app: 'Spotify', titre: 'Track B — le titre suivant reste lisible sans recréer la carte', artiste: 'Artiste Premier', etat: 'Paused', courante: true }]; });
-      await page.evaluate(() => window.blueBureau.diapos());
-      await page.waitForFunction(() => /Track B/.test(document.querySelector('#blueIle .blue-direct-t')?.textContent || ''), null, { timeout: 6000 });
-      await page.focus('#blueIle [data-r="compactO"]'); await page.keyboard.press('Enter');
-      await page.waitForFunction(() => window.blue.ile.mode === 'expanded' && window.blue.ile.view === 'apercu', null, { timeout: 5000 });
-      await page.keyboard.press('Escape');
-      const echap1A = await page.evaluate(() => ({ replie: window.blue.ile.mode === 'compact', focus: document.activeElement === document.querySelector('#blueIle [data-r="compactO"]') }));
       await page.evaluate(() => window.__urgence1A.finir());
-      chk(croix1A && echap1A.replie && echap1A.focus, '1a.5 : la croix et Échap ferment la carte; Échap rend le focus à la bande', { croix: croix1A, echap: echap1A });
+      chk(croix1A && pauseRetiree1A && echapAvant1A.replie && echapAvant1A.focus,
+        '1a.5 : la croix ferme la carte et retire la pause de la bande; Échap rend le focus à la bande', { croix: croix1A, pauseRetiree: pauseRetiree1A, echap: echapAvant1A });
       await page.evaluate(() => { window.blue.etats.pinned = false; window.blue.fermer(); });
       chk(!errs.length, 'aucune erreur de script dans --only-1a', errs);
       console.log('erreurs :', errs);
       console.log('\n' + ok + ' succès · ' + ko + ' échec(s)');
       return;
     }
-    if (!ONLY_0A3 && !ONLY_0B && !ONLY_1A) {
+    if (!ONLY_0A3 && !ONLY_0B && !ONLY_1A && !ONLY_1B) {
     await page.evaluate(() => { sessionStorage.setItem('blue.bureau.coucou', '1'); /* l'accord pour l'IA se donne par une carte dans l'île depuis le 02/12/2026 : donné d'avance, comme le font les vérifications web ; LE CONSENTEMENT DANS L'ÎLE le vérifie à part */ localStorage.setItem('blue.bureau.ia.accord', '1'); });
     /* les notifications du système qu'il a montrées (et de quoi en cliquer une), notées en essai */
     var notes = () => app.evaluate(() => (global.blueEtat.notifications || []).slice());
@@ -7230,14 +7275,14 @@ customElements.define('sp-form', SpForm); customElements.define('sp-app', SpApp)
     erreurFatale = true;
     throw e;
   } finally {
-    if (ONLY_0A2 || ONLY_0A3 || ONLY_0B || ONLY_1A) {
+    if (ONLY_0A2 || ONLY_0A3 || ONLY_0B || ONLY_1A || ONLY_1B) {
       const ferme = app.close().catch(() => {});
       await Promise.race([ferme, new Promise(resolve => setTimeout(resolve, 3000))]);
       try { app.process().kill(); } catch (e) { }
     } else await app.close();
-    faux.close(); fauxClaude.close(); fauxMicrosoft.close(); fs.rmSync(tmp, { recursive: true, force: true });
+    faux.close(); fauxClaude.close(); fauxMicrosoft.close(); try { fs.rmSync(tmp, { recursive: true, force: true }); } catch (e) { }
     /* Le mode ciblé retourne depuis le bloc try : terminer après avoir fermé Electron et les faux serveurs. */
-    if ((ONLY_0A2 || ONLY_0A3 || ONLY_0B || ONLY_1A) && !erreurFatale) process.exit(ko ? 1 : 0);
+    if ((ONLY_0A2 || ONLY_0A3 || ONLY_0B || ONLY_1A || ONLY_1B) && !erreurFatale) process.exit(ko ? 1 : 0);
   }
   console.log('\n' + ok + ' succès · ' + ko + ' échec(s)');
   process.exit(ko ? 1 : 0);

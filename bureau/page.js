@@ -4588,15 +4588,16 @@
   const phraseMeteo = m => { const l = METEO_DE(m.code, m.jour)[1]; return 'À ' + m.ville + ' : ' + Math.round(m.temperature) + '°, ' + l + (isFinite(m.min) && isFinite(m.max) && m.min !== null && m.max !== null ? ' ; aujourd\'hui de ' + Math.round(m.min) + ' à ' + Math.round(m.max) + '°.' : '.'); };
   const courtD = (t, n) => { t = String(t || '').replace(/\s+/g, ' ').trim(); return t.length <= n ? t : t.slice(0, n - 1).replace(/\s+\S*$/, '') + '…'; };
   const heureD = ms => { const d = new Date(ms); return d.getHours() + ':' + String(d.getMinutes()).padStart(2, '0'); };
-  let BATT = null, DIRECT_MUSIQUE = null; const MEDIA_D = { t: 0, v: null };
+  let BATT = null, DIRECT_MUSIQUE = null; const MEDIA_D = { t: 0, v: null }, MEDIA_CACHE_MS = 14000;
+  const choisirMedia = l => (Array.isArray(l) ? l : []).find(x => x && x.etat === 'lecture') || (Array.isArray(l) ? l : []).find(x => x && x.etat === 'pause') || null;
   async function musiqueD(force) {
-    if (!force && Date.now() - MEDIA_D.t < 110000) return MEDIA_D.v;
+    if (!force && Date.now() - MEDIA_D.t < MEDIA_CACHE_MS) return MEDIA_D.v;
     MEDIA_D.t = Date.now(); let l = []; try { l = await B.windows.media(); } catch (e) { l = []; }
-    MEDIA_D.v = (Array.isArray(l) ? l : []).find(x => x && (x.etat === 'lecture' || x.etat === 'pause')) || null; return MEDIA_D.v;
+    MEDIA_D.v = choisirMedia(l); return MEDIA_D.v;
   }
   async function commandeMusique(quoi) {
     const l = await B.windows.mediaTouche(quoi);
-    if (Array.isArray(l)) { MEDIA_D.v = l.find(x => x && (x.etat === 'lecture' || x.etat === 'pause')) || null; MEDIA_D.t = Date.now(); }
+    if (Array.isArray(l)) { MEDIA_D.v = choisirMedia(l); MEDIA_D.t = Date.now(); }
     else MEDIA_D.t = 0;
     await majNowPlaying(false);
   }
@@ -4607,7 +4608,11 @@
       if (r.bandeMusique === false) { if (DIRECT_MUSIQUE) DIRECT_MUSIQUE.finir(); DIRECT_MUSIQUE = null; return; }
       const v = await musiqueD(!!force);
       if (!v) { if (DIRECT_MUSIQUE) DIRECT_MUSIQUE.finir(); DIRECT_MUSIQUE = null; return; }
-      const media = { app: v.app, titre: v.titre, artiste: v.artiste, etat: v.etat };
+      const carteOuverte = !!document.querySelector('.blue-ile.now-playing-ouvert');
+      if (v.etat === 'pause' && !carteOuverte) { if (DIRECT_MUSIQUE) DIRECT_MUSIQUE.finir(); DIRECT_MUSIQUE = null; return; }
+      const media = { app: v.app, titre: v.titre, artiste: v.artiste, etat: v.etat, fermer: () => {
+        if (MEDIA_D.v && MEDIA_D.v.etat === 'pause') { if (DIRECT_MUSIQUE) DIRECT_MUSIQUE.finir(); DIRECT_MUSIQUE = null; }
+      } };
       const actions = [
         { libelle: 'Précédent', icone: 'prec', faire: () => commandeMusique('precedent') },
         { libelle: v.etat === 'pause' ? 'Reprendre' : 'Pause', icone: 'ouvrir', principal: true, faire: () => commandeMusique('bascule') },
@@ -5717,6 +5722,7 @@
     try { if (navigator.getBattery) navigator.getBattery().then(b => { BATT = b; ['levelchange', 'chargingchange'].forEach(ev => b.addEventListener(ev, () => majDiapos())); majDiapos(); }, () => {}); } catch (e) { }
     setTimeout(majDiapos, 3000); setInterval(majDiapos, 60000);
     setInterval(() => { if (document.querySelector('.blue-ile.now-playing-ouvert')) majNowPlaying(true); }, 2500);
+    setInterval(() => { if (!document.querySelector('.blue-ile.now-playing-ouvert')) majNowPlaying(true); }, 15000);
     window.blueBureau = { journee: direJournee, accueil: accueillir, diapos: majDiapos };
   }
   /* le clic sur sa notification : Blue s'ouvre sur ce qu'elle annonce ; gardé, il le dit maintenant ; s'il l'a déjà
