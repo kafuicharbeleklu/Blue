@@ -187,7 +187,7 @@ function config() {
   c.reunions = c.reunions === 'agenda' ? 'agenda' : 'teams';
   /* l'écran où il vit (l'idée 25) : « principal », « curseur », ou un écran nommé ; devant un plein écran il se cache
      (l'idée 24), et sous la barre d'une application il ne sort pas de lui-même (l'idée 31) : vrais sans réglage */
-  c.ecran = Ecrans.reglageEcran(c.ecran); c.pleinEcran = c.pleinEcran !== false; c.sousFenetre = c.sousFenetre !== false;
+  c.ecran = Ecrans.reglageEcran(c.ecran); c.pleinEcran = c.pleinEcran !== false; c.sousFenetre = c.sousFenetre !== false; c.invisiblePartage = c.invisiblePartage === true;
   /* « ma journée », dite d'elle-même à cette heure (« 8:30 ») ; vide : seulement à la demande */
   const hj = /^\s*(\d{1,2})\s*(?::|h)\s*(\d{2})?\s*$/i.exec(String(c.journee == null ? '' : c.journee)); c.journee = hj && +hj[1] < 24 && +(hj[2] || 0) < 60 ? [+hj[1], +(hj[2] || 0)] : null;
   /* (03/12/2026, la bande de Blue) la ville de la météo (son nom, sa position arrondie au kilomètre) et les diapos montrées */
@@ -287,7 +287,7 @@ function creer() {
   /* un second clic sur le bouton réduirait la fenêtre, et Blue disparaîtrait du haut de l'écran : elle revient aussitôt */
   win.on('minimize', () => { if (win) { win.restore(); win.showInactive(); } });
   win.loadURL(PAGE);
-  win.once('ready-to-show', () => win.showInactive());
+  win.once('ready-to-show', () => win.showInactive()); proteger();
   win.on('closed', () => { win = null; ecoute = false; });
 }
 /* le curseur, lu ici (la fenêtre que les clics traversent ne le reçoit pas) */
@@ -538,6 +538,8 @@ const REGLABLES = {
   /* devant un plein écran, il se cache (l'idée 24) ; sous la barre d'une application, il ne sort pas de lui-même (l'idée 31) */
   pleinEcran: v => v === true,
   sousFenetre: v => v === true,
+  /* (U1) hors des partages d'écran et des captures */
+  invisiblePartage: v => v === true,
   /* (03/12/2026, le panneau des réglages) le pilotage en arrière-plan par défaut (« pilote » : { « mode » : « arriere-plan » }) */
   piloteMode: v => v === true,
   /* (03/12/2026, la bande de Blue) les diapos de la bande repliée */
@@ -549,7 +551,7 @@ const ECRIRE_REGLAGE = {
   bandeMeteo: ecrireBande('meteo'), bandeBatterie: ecrireBande('batterie'), bandeRdv: ecrireBande('rdv'), bandeMusique: ecrireBande('musique'),
   piloteMode: (c, v) => { const o = c.pilote && typeof c.pilote === 'object' && !Array.isArray(c.pilote) ? c.pilote : {}; if (v) o.mode = 'arriere-plan'; else delete o.mode; if (v || c.pilote) c.pilote = o; }
 };
-const reglagesDits = () => { const c = config(); return { journee: c.journee ? c.journee[0] + ':' + String(c.journee[1]).padStart(2, '0') : '', prevenir: c.prevenir, reunions: c.reunions, modeReunion: c.modeReunion === true, discussions: c.discussions, demarrage: c.demarrage === true, ecran: c.ecran, pleinEcran: c.pleinEcran, sousFenetre: c.sousFenetre,
+const reglagesDits = () => { const c = config(); return { journee: c.journee ? c.journee[0] + ':' + String(c.journee[1]).padStart(2, '0') : '', prevenir: c.prevenir, reunions: c.reunions, modeReunion: c.modeReunion === true, discussions: c.discussions, demarrage: c.demarrage === true, ecran: c.ecran, pleinEcran: c.pleinEcran, sousFenetre: c.sousFenetre, invisiblePartage: c.invisiblePartage === true,
   piloteMode: !!(c.pilote && typeof c.pilote === 'object' && /^arri[eè]re[- ]?plan$/.test(dit(c.pilote.mode))),
   bandeMeteo: c.bande.meteo, bandeBatterie: c.bande.batterie, bandeRdv: c.bande.rdv, bandeMusique: c.bande.musique, meteoVille: c.meteo ? c.meteo.ville : '' }; };
 /* ---- la météo de la bande (03/12/2026, le propriétaire : « une diapo verticale vers la météo avec une icône de l'astre animée
@@ -602,6 +604,7 @@ repondre('reglages:changer', (e, cle, valeur) => {
   if (cle === 'demarrage' && !ESSAI) demarrage(v);
   else { if (cle === 'demarrage') etat.demarrage = v; if (ECRIRE_REGLAGE[cle]) ECRIRE_REGLAGE[cle](c, v); else c[cle] = v; ecrireJson(F_CONFIG(), c); }
   REGLES_ECRAN = null; if (cle === 'ecran') placerEcran(true);
+  if (cle === 'invisiblePartage') proteger();
   refaireMenu();
   return reglagesDits();
 });
@@ -1494,8 +1497,8 @@ async function lireTexte(prendre, quoi) {
   surWindows();
   if (ESSAI) { etat.ocr.push(quoi); return { texte: W.texteOcr(etat.ocrSimule || ''), fenetre: quoi.nom || '' }; }
   let x;
-  try { if (win && !win.isDestroyed()) win.setContentProtection(true); x = await prendre(); }
-  finally { if (win && !win.isDestroyed() && !tache) win.setContentProtection(false); }
+  try { horsCapture++; proteger(); x = await prendre(); }
+  finally { horsCapture--; proteger(); }
   const d = path.join(DONNEES(), 'ocr'); fs.mkdirSync(d, { recursive: true });
   const f = path.join(d, require('crypto').randomBytes(8).toString('hex') + '.png');
   fs.writeFileSync(f, x.image.toPNG(), { flag: 'wx' });
@@ -2071,9 +2074,19 @@ ipcMain.on('carte:attente', (e, oui) => { if (!dePage(e)) return; CARTE_ATTEND =
 /* `sansFocus` : la carte d'un accord pendant une tâche (02/12/2026, la revue sur le poste : cliquée, elle prenait le
    focus, puis `blur()` le rendait à une autre fenêtre, et la frappe de la tâche se perdait) : cliquable, jamais active ;
    l'application de la tâche garde le clavier */
+/* (08/12/2026, U1 ; le propriétaire devant la maquette : « je valide ») hors des captures : pendant une tâche à l'écran,
+   le temps d'une capture, et quand la personne le demande (« invisiblePartage ») ou qu'une réunion est en cours (le mode
+   réunion) : un partage d'écran ne montre ni l'île, ni la bande, ni ses alertes ; la personne, elle, le voit toujours.
+   Un seul endroit décide (avant : chaque capture remettait « visible », sauf pendant une tâche). */
+let deCoteOui = false, horsCapture = 0;
+function proteger() {
+  if (!win || win.isDestroyed()) return;
+  const oui = deCoteOui || horsCapture > 0 || config().invisiblePartage === true || !!enReunion;
+  etat.protege = oui; try { win.setContentProtection(oui); } catch (e) { }
+}
 function deCote(oui, sansFocus) {
   if (!win) return;
-  win.setContentProtection(oui); win.setFocusable(!oui && !sansFocus);
+  deCoteOui = !!oui; proteger(); win.setFocusable(!oui && !sansFocus);
   /* revenu, il suit de nouveau le curseur, comme la page le demande */
   etat.traverse = oui ? true : souhait; win.setIgnoreMouseEvents(etat.traverse);
   if (oui && win.isFocused()) win.blur();
@@ -2800,14 +2813,14 @@ repondre('capture:fenetre', async (e, id, nom) => {
   const cacher = process.platform === 'linux' && win && !win.isDestroyed() && win.isVisible() && !ESSAI;
   let image = null, s = null;
   try {
-    if (win && !win.isDestroyed()) win.setContentProtection(true);
+    horsCapture++; proteger();
     if (cacher) { win.hide(); await new Promise(x => setTimeout(x, 250)); }
     const l = await fenetresOuvertes({ width: Math.round(ec.size.width * k), height: Math.round(ec.size.height * k) });
     s = l.find(x => String(x.id) === String(id) && titreNet(x.name) === String(nom)) || l.find(x => titreNet(x.name) === String(nom));
     image = s ? s.thumbnail : null;
   } finally {
     if (cacher && win && !win.isDestroyed()) win.showInactive();
-    if (win && !win.isDestroyed() && !tache) win.setContentProtection(false);
+    horsCapture--; proteger();
   }
   if (!s) throw new Error('cette fenêtre n\'est plus ouverte');
   if (!image || image.isEmpty()) throw new Error('cette fenêtre ne se laisse pas capturer ; si elle est réduite dans la barre des tâches, rouvrez-la, puis réessayez' + (process.platform === 'darwin' ? ' (et autorisez l\'enregistrement de l\'écran pour Blue dans les réglages du système)' : ''));
@@ -2819,13 +2832,13 @@ repondre('capture:prendre', async () => {
   const cacher = process.platform === 'linux' && win && !win.isDestroyed() && win.isVisible();
   let image = null;
   try {
-    if (win && !win.isDestroyed()) win.setContentProtection(true);
+    horsCapture++; proteger();
     if (cacher) { win.hide(); await new Promise(x => setTimeout(x, 250)); }
     const l = await desktopCapturer.getSources({ types: ['screen'], thumbnailSize: { width: Math.round(e.size.width * k), height: Math.round(e.size.height * k) } });
     const s = l.find(x => String(x.display_id) === String(e.id)) || l[0]; image = s ? s.thumbnail : null;
   } finally {
     if (cacher && win && !win.isDestroyed()) win.showInactive();
-    if (win && !win.isDestroyed() && !tache) win.setContentProtection(false);
+    horsCapture--; proteger();
   }
   if (!image || image.isEmpty()) throw new Error('le système n\'a pas laissé capturer l\'écran' + (process.platform === 'darwin' ? ' ; autorisez l\'enregistrement de l\'écran pour Blue dans les réglages du système, puis réessayez' : ''));
   return rangerCapture(r, d, image);
@@ -3281,16 +3294,51 @@ repondre('rappels:ecoute', () => {
 /* la notification du système, gardée : sans référence, le ramasse-miettes l'emporte, et son clic avec ; le clic ouvre
    Blue sur ce qu'elle annonce. Pendant un pilotage, l'écran part vers Claude dans les captures : elle ne dit pas ce
    qu'elle annonce (`masquee`), Blue le dira. */
+/* (08/12/2026, chantier 10 ; le propriétaire : « les notifications sortent depuis la barre des tâches, pourquoi l'île ne
+   notifie pas ? ou c'est les deux ?? », puis « je te laisse décider pour moi ») l'île d'abord : la notification de Windows
+   ne part que quand Blue ne peut pas se montrer. Main la montre tout de suite si sa fenêtre est cachée, sous un plein
+   écran, ou sur un autre écran que le curseur ; sinon la page décide (« ile », ou « systeme » quand elle garde l'annonce :
+   une concentration, un pilotage) ; sans réponse de la page en 4 s, Windows la montre (jamais perdue) */
 const NOTIFS = new Map(); let nNotifs = 0;
+const NOTIF_ATTENTE = 4000;
+/* (S3) la personne absente : ni clavier ni souris depuis deux minutes, l'alerte de l'île passerait sans être vue (elle se
+   retire en 8 s) ; la notification de Windows part aussi et reste au centre de notifications. En essai, `blueEtat.absente`. */
+const ABSENCE_S = 120;
+const absente = () => { try { return ESSAI ? !!etat.absente : powerMonitor.getSystemIdleTime() >= ABSENCE_S; } catch (e) { return false; } };
+function cachePourMain() {
+  try {
+    if (!win || win.isDestroyed() || !win.isVisible() || VEILLE.plein) return 'cache';
+    if (etat.autreEcran) return 'autre-ecran';
+    if (absente()) return 'absente';
+    const ici = screen.getDisplayNearestPoint(screen.getCursorScreenPoint()), lui = screen.getDisplayMatching(win.getBounds());
+    return ici && lui && ici.id !== lui.id ? 'autre-ecran' : '';
+  } catch (e) { return ''; }
+}
+function montrerNotif(id, pourquoi) {
+  const o = NOTIFS.get(id); if (!o || o.sort) return false;
+  clearTimeout(o.t); o.sort = 'systeme';
+  if (Notification.isSupported()) { o.n = new Notification({ title: 'Blue', body: o.dit, silent: false }); o.n.on('click', o.clic); o.n.show(); }
+  const x = etat.notifications.find(y => y.id === id); if (x) { x.systeme = true; x.pourquoi = pourquoi; }
+  return true;
+}
 function notifier(corps, masquee) {
   const id = 'n' + (++nNotifs), dit = String(tache && masquee ? masquee : corps).slice(0, 300);
   const clic = () => { montrer(); versPage('rappel:montrer', id); };
-  let n = null;
-  if (Notification.isSupported()) { n = new Notification({ title: 'Blue', body: dit, silent: false }); n.on('click', clic); n.show(); }
-  NOTIFS.set(id, { n: n, clic: clic }); while (NOTIFS.size > 20) NOTIFS.delete(NOTIFS.keys().next().value);
-  etat.notifications.push({ id: id, corps: dit }); if (etat.notifications.length > 100) etat.notifications.shift();
+  const o = { n: null, clic: clic, dit: dit, sort: '', t: 0 };
+  NOTIFS.set(id, o); while (NOTIFS.size > 20) NOTIFS.delete(NOTIFS.keys().next().value);
+  etat.notifications.push({ id: id, corps: dit, systeme: false, ile: false }); if (etat.notifications.length > 100) etat.notifications.shift();
+  const cache = cachePourMain();
+  if (cache) montrerNotif(id, cache); else o.t = setTimeout(() => montrerNotif(id, 'sans-reponse'), NOTIF_ATTENTE);
   return id;
 }
+/* la décision de la page : l'île l'a dite, ou Windows doit la montrer ; une seule fois par annonce */
+repondre('notifications:decider', (e, id, quoi) => {
+  const k = String(id || ''), o = NOTIFS.get(k); if (!o || o.sort) return false;
+  if (quoi === 'systeme') return montrerNotif(k, 'gardee');
+  clearTimeout(o.t); o.sort = 'ile';
+  const x = etat.notifications.find(y => y.id === k); if (x) x.ile = true;
+  return true;
+});
 const PENDANT_TACHE = ' : cliquez pour le voir (la tâche s\'arrêtera).';
 /* après sa notification, un rappel qui revient attend sa prochaine fois ; un autre est retiré */
 function avancer(r) {
@@ -3344,7 +3392,7 @@ function prevenir(t) {
   /* le mode réunion (« modeReunion »: true dans blue.json) : la page apprend le début et la fin du rendez-vous en cours
      (pas un jour entier) ; elle se fait discrète entre les deux */
   { const o = config().modeReunion === true ? evenements(t - 1, t + 1).evenements.find(x => !x.journee && x.debut <= t && x.fin > t) : null, cle = o ? o.debut + '|' + o.titre : '';
-    if (cle !== enReunion) { if (enReunion) versPage('rappel', { type: 'reunion-fin' }); if (o) versPage('rappel', { type: 'reunion-debut', titre: o.titre, fin: o.fin }); enReunion = cle; } }
+    if (cle !== enReunion) { if (enReunion) versPage('rappel', { type: 'reunion-fin' }); if (o) versPage('rappel', { type: 'reunion-debut', titre: o.titre, fin: o.fin }); enReunion = cle; proteger(); } }
   /* le calendrier de Microsoft, relu toutes les cinq minutes (sans attendre : ce tour prévient avec ce qu'on en sait) */
   { const cm = compteMS(); if (cm && cm.etat().connecte && (!MS_EVTS || t - MS_EVTS.t > 5 * 60000) && t - msEchec > 60000) lireMS(); }
   clearTimeout(prevenirT); prevenirT = 0;

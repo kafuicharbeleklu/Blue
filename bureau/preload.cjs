@@ -148,6 +148,7 @@ contextBridge.exposeInMainWorld('bureau', {
   },
   /* `ecoute` : la page est prête à recevoir ce qui sonne (après Blue.monter) ; avant, le processus principal le garde */
   rappels: { programmer: r => appel('rappels:programmer', r), lister: () => appel('rappels:lister'), annuler: id => appel('rappels:annuler', id), ecoute: () => appel('rappels:ecoute') },
+  notifications: { decider: (id, quoi) => appel('notifications:decider', String(id || ''), quoi === 'systeme' ? 'systeme' : 'ile') },
   presse: { lire: () => appel('presse:lire'), ecrire: t => appel('presse:ecrire', t) },
   /* un fichier déposé : son chemin, lu ici, puis ouvert avec son application */
   deposer: fichier => appel('depot:ouvrir', webUtils.getPathForFile(fichier)),

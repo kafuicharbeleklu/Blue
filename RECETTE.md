@@ -23,6 +23,14 @@ Dans cet ordre : du plus simple au plus engageant. Blue ne fait rien sans une ca
 - [ ] **Les pouces.** Un clic sur 👍 ou 👎 sous une réponse : l'icône rebondit un quart de seconde.
 - [ ] **La carte du pilotage.** « Prends la main et … » : une carte courte, qui dit où partent les captures et comment reprendre la main ; « Ce que je verrai et redemanderai » se déplie.
 
+### 2 bis. Les notifications, l'île d'abord (3 min)
+
+- [ ] **Blue visible.** « Rappelle-moi dans une minute de boire de l'eau » : à l'heure, l'île le dit, et Windows ne montre aucune notification.
+- [ ] **En plein écran.** Le même rappel avec une vidéo en plein écran : cette fois la notification de Windows arrive ; un clic dessus ouvre Blue sur ce rappel.
+- [ ] **Absent.** Le même rappel, sans toucher ni clavier ni souris pendant plus de deux minutes : la notification vous attend dans le centre de notifications de Windows.
+- [ ] **Deux écrans.** Blue sur un écran, votre souris sur l'autre : la notification de Windows arrive.
+- [ ] **En partage d'écran.** Réglages, « L'île et la bande », « Invisible dans les partages d'écran » : dans un partage Teams, les autres ne voient plus ni l'île ni ses alertes ; vous, si. Vos propres captures (Win+Maj+S) ne le montrent plus non plus. L'île s'ouvre toujours avec son animation.
+
 ### 3. Le pilotage (10 min)
 
 Choisissez des tâches sans conséquence (le Bloc-notes, la Calculatrice).
@@ -38,7 +46,7 @@ Choisissez des tâches sans conséquence (le Bloc-notes, la Calculatrice).
 ### 4. Votre portail et vos formulaires (7 min)
 
 - [ ] **Le ticket.** Votre demande de ticket sur votre portail, l'extension rechargée : Blue ne demande que ce qui manque, remplit, et n'envoie jamais lui-même.
-- [ ] **« Annuler ».** Après « C'est fait : N champs remplis », « Annuler · 30 s » rend les champs d'avant. (Dans les essais automatiques, il a laissé les champs remplis une fois sur quatre : dites-le si vous le voyez.)
+- [ ] **« Annuler ».** Après « C'est fait : N champs remplis », « Annuler · 30 s » rend les champs d'avant et Blue dit « Annulé ». S'il ne peut pas (la page a changé entre-temps), il le dit : « Ce n'a pas été fait : la page a changé depuis, les champs sont restés remplis. » Notez sur quelle page cela arrive.
 - [ ] **Deux fois la même tâche.** La seconde va plus droit ; « qu'as-tu appris ? » dit ce qu'il a retenu du site, « oublie … » l'efface par une carte.
 
 ### 5. Windows lui-même (5 min)
@@ -65,4 +73,4 @@ Choisissez des tâches sans conséquence (le Bloc-notes, la Calculatrice).
 
 ## Ce qui viendra s'ajouter
 
-Les notifications par l'île d'abord (chantier 10), « fais un diagnostic » (S7), l'annuaire des liens (chantier 13) : leurs essais entreront ici quand ils seront écrits.
+« Fais un diagnostic » (S7), l'annuaire des liens (chantier 13) : leurs essais entreront ici quand ils seront écrits.

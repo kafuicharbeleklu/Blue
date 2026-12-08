@@ -2167,7 +2167,12 @@
       dispo: async () => { try { const e = await B.navigateur.etat(); return e.relie || 'installez l\'extension « Blue pour le navigateur », puis dites « relie mon navigateur »'; } catch (e) { return false; } } },
     async defaire(d, ctx) {
       if (!d || d.type !== 'champs') return false;
-      try { await B.navigateur.commande('remplir', { champs: d.champs }); ctx.repondre('Annulé : les champs ont retrouvé leur valeur d\'avant.', { prive: true, ton: 'fait' }); } catch (e) { echec(ctx, e); }
+      /* (08/12/2026, S4) le vrai résultat : ce que l'extension a remis, pas ce qu'on lui a demandé. Rien de remis : l'erreur
+         remonte au cœur, qui dit l'échec, ne compte pas l'annulation et la dit « echoue » à l'hôte. */
+      let r; try { r = await B.navigateur.commande('remplir', { champs: d.champs }); } catch (e) { throw new Error(propre(e)); }
+      const n = d.champs.length, faits = ((r && r.faits) || []).length, reste = n - faits;
+      if (!faits) throw new Error(r && typeof r.erreur === 'string' ? propre(r.erreur) : r && r.coupe ? 'la frappe a été arrêtée, les champs sont restés remplis' : 'la page a changé depuis, les champs sont restés remplis');
+      ctx.repondre(reste ? 'Annulé en partie : ' + nb(faits, 'champ a retrouvé sa valeur', 'champs ont retrouvé leur valeur') + ' d\'avant, ' + nb(reste, 'autre est resté rempli', 'autres sont restés remplis') + '.' : 'Annulé : les champs ont retrouvé leur valeur d\'avant.', { prive: true, ton: reste ? 'echec' : 'fait' });
       return true;
     },
     async essayer(t, ctx) {
@@ -5317,6 +5322,8 @@
           { id: 'ecran-souris', titre: 'Suivre la souris d\'un écran à l\'autre', type: 'bascule', lire: async () => (await lireR()).ecran === 'curseur', ecrire: b => changerR('ecran', b ? 'curseur' : 'principal') },
           bascule('plein-ecran', 'Me cacher devant un plein écran', 'pleinEcran', 'Une vidéo, un jeu, une présentation : je me tais, mes rappels attendent.'),
           bascule('sous-fenetre', 'Me cacher sous les fenêtres', 'sousFenetre', 'La bande ne sort pas d\'elle-même au-dessus d\'une application agrandie.'),
+          /* (08/12/2026, U1) */
+          bascule('invisible-partage', 'Invisible dans les partages d\'écran', 'invisiblePartage', 'Dans un partage d\'écran ou une capture, on ne me voit pas ; vous, si. Avec le mode réunion, je le fais de moi-même pendant un rendez-vous.'),
           /* (03/12/2026, la bande de Blue) ses diapos, après la date et l'heure */
           diapoR('bande-meteo', 'Météo dans la bande', 'bandeMeteo', 'Le temps de votre ville et son astre ; seule la position de la ville part, une fois par demi-heure.'),
           diapoR('bande-batterie', 'Batterie dans la bande', 'bandeBatterie', 'Lue sur cet ordinateur ; rien ne part.'),
@@ -5655,11 +5662,14 @@
      sa carte, comme si la personne l'avait tapée. */
   const ANNONCES = new Map();
   const gardee = () => blue.discret() || !!PILOTE;
+  /* (08/12/2026, chantier 10) l'île d'abord : une annonce que Blue peut dire maintenant n'a pas de notification de Windows ;
+     gardée (une concentration, un pilotage), Windows la montre à l'heure et Blue la dira ensuite */
+  const decider = (id, quoi) => { if (id && B.notifications && B.notifications.decider) B.notifications.decider(id, quoi).catch(() => {}); };
   function annoncer(id, s) {
     const a = { s: s, etat: 'gardee', t: Date.now() };
     /* les trente dernières ; une annonce gardée ne s'oublie pas avant d'être dite */
     ANNONCES.set(id, a); if (ANNONCES.size > 30) for (const [k, x] of ANNONCES) if (x.etat !== 'gardee') { ANNONCES.delete(k); break; }
-    if (!gardee()) confier(a);
+    if (!gardee()) { decider(id, 'ile'); confier(a); } else decider(id, 'systeme');
   }
   function confier(a) { a.etat = 'confiee'; a.t = Date.now(); blue.signaler(a.s); }
   /* la fin de la discrétion : ce qui a été gardé, dans l'ordre */
@@ -5687,7 +5697,7 @@
     if (r.type === CONC) {
       const bravo = { texte: 'Bravo : ' + enMinutes(r.duree) + ' de concentration' + (r.retard ? ' (finie pendant mon absence)' : '') + '. Une petite pause ?', gestes: [['Encore ' + enMinutes(r.duree), null, null, 'Concentre-moi ' + r.duree + ' minutes']], ton: 'ok', devant: true };
       if (PILOTE) return annoncer(r.annonce, bravo);
-      blue.signaler(bravo); blue.discret(false); relacher();
+      decider(r.annonce, 'ile'); blue.signaler(bravo); blue.discret(false); relacher();
       return;
     }
     /* le mode réunion, de lui-même (« modeReunion » dans les réglages) : le début et la fin d'un rendez-vous de l'agenda */

@@ -45,6 +45,8 @@ const os = require('os');
 const ONLY_0A2 = process.argv.includes('--only-0a2'), ONLY_0A3 = process.argv.includes('--only-0a3'), ONLY_0B = process.argv.includes('--only-0b'), ONLY_1A = process.argv.includes('--only-1a'), ONLY_1B = process.argv.includes('--only-1b'), ONLY_1C = process.argv.includes('--only-1c');
 /* (08/12/2026) --only-node : les parties « dans Node seul », sans lancer l'application (quelques minutes) */
 const ONLY_NODE = process.argv.includes('--only-node');
+/* (08/12/2026) --partie=nom : une partie de la suite, seule, sur l'application lancée (voir PARTIES) */
+const PARTIE = (process.argv.find(a => a.indexOf('--partie=') === 0) || '').slice(9);
 let pw;
 try { pw = require('playwright'); } catch (e) { try { pw = require(process.env.BLUE_PLAYWRIGHT || 'playwright-core'); } catch (x) { console.error('Playwright est absent : npm install.'); process.exit(2); } }
 let electron;
@@ -343,7 +345,7 @@ while True:
   await new Promise(r => fauxClaude.listen(0, '127.0.0.1', r));
   await new Promise(r => fauxMicrosoft.listen(0, '127.0.0.1', r));
   await new Promise(r => serveurFuite.listen(0, '127.0.0.1', r)); fuiteVue = 'http://127.0.0.1:' + serveurFuite.address().port + '/fuite';
-  if (!ONLY_0A3 && !ONLY_0B && !ONLY_1A && !ONLY_1B && !ONLY_1C) {
+  if (!ONLY_0A3 && !ONLY_0B && !ONLY_1A && !ONLY_1B && !ONLY_1C && !PARTIE) {
   console.log('═══ L\'AGENDA : LE LECTEUR .ICS (dans Node seul)');
   var A = null; try { A = require(path.join(__dirname, '..', 'bureau', 'agenda.cjs')); } catch (e) { }
   if (!A) chk(false, 'le lecteur .ics (bureau/agenda.cjs) est là');
@@ -2080,6 +2082,29 @@ while True:
         const r = await app.evaluate(() => global.blueEtat.reprise).catch(() => '?'), p = await page.evaluate(() => ({ etat: document.readyState, Blue: typeof window.Blue, pont: typeof window.bureau })).catch(x => String(x.message).slice(0, 80));
         throw new Error(String(e.message).split('\n')[0] + ' : ' + JSON.stringify({ reprise: r, url: page.url(), page: p, erreurs: errs.slice(0, 3) }));
       });
+    /* (08/12/2026 ; le propriétaire : « est-ce que ces tests sont obligés à chaque tour ? les modifications prennent trop de
+       temps ») des parties qui se lancent seules : `node verif/bureau.cjs --partie=u1` lance l'application, cette partie, et
+       s'arrête (une minute au lieu de quarante-cinq). Un nouveau contrôle s'écrit ici quand il tient tout seul ; la suite
+       complète l'appelle à sa place, et passe une fois avant un envoi. */
+    const PARTIES = {};
+    const protU1 = () => app.evaluate(e => { const w = e.BrowserWindow.getAllWindows().filter(x => typeof x.isContentProtected === 'function' && !/halo/.test(x.webContents.getURL()) && !/vue|curseur/.test(x.webContents.getURL())), lui = w.find(x => x.webContents.getURL().indexOf('/page.html') > 0) || null; return { dit: global.blueEtat.protege === true, fenetre: lui ? lui.isContentProtected() : null, adresses: lui ? undefined : e.BrowserWindow.getAllWindows().map(x => x.webContents.getURL().slice(0, 60)) }; });
+    /* (08/12/2026, U1) invisible dans les partages d'écran : un réglage, que la fenêtre de Blue suit aussitôt (hors des
+       captures), sans gêner l'image du génie ; éteint, elle redevient visible */
+    PARTIES.u1 = async () => {
+      const changeU1 = b => page.evaluate(async x => { try { return (await window.bureau.reglages.changer('invisiblePartage', x)).invisiblePartage; } catch (e) { return 'refus'; } }, b);
+      const avantU1 = await protU1(), ditOuiU1 = await changeU1(true), ouiU1 = await protU1();
+      const imageU1 = await page.evaluate(async () => { try { const i = await window.bureau.ileImage({ x: 0, y: 0, largeur: 240, hauteur: 60 }); return typeof i === 'string' ? i.length : i ? 1 : 0; } catch (e) { return -1; } });
+      const jsonU1 = (() => { try { return JSON.parse(fs.readFileSync(path.join(donnees, 'blue.json'), 'utf8')).invisiblePartage; } catch (e) { return null; } })();
+      const ditNonU1 = await changeU1(false), nonU1 = await protU1();
+      chk(avantU1.dit === false && avantU1.fenetre !== true && ditOuiU1 === true && ouiU1.dit === true && ouiU1.fenetre !== false && imageU1 > 0 && jsonU1 === true && ditNonU1 === false && nonU1.dit === false && nonU1.fenetre !== true,
+        'invisible dans les partages d\'écran (U1) : le réglage met la fenêtre de Blue hors des captures et s\'écrit dans blue.json, l\'image du génie vient toujours ; éteint, elle redevient visible', { avantU1, ditOuiU1, ouiU1, imageU1, jsonU1, ditNonU1, nonU1 });
+    };
+    if (PARTIE) {
+      ok = 0; ko = 0;
+      if (!PARTIES[PARTIE]) throw new Error('partie inconnue : ' + PARTIE + ' (connues : ' + Object.keys(PARTIES).join(', ') + ')');
+      console.log('═══ LA PARTIE « ' + PARTIE + ' », SEULE'); await PARTIES[PARTIE]();
+      console.log('\n' + ok + ' succès · ' + ko + ' échec(s)'); return;
+    }
     if (ONLY_0B) {
       ok = 0; ko = 0;
       const direB = async q => {
@@ -2402,7 +2427,7 @@ while True:
       console.log('\n' + ok + ' succès · ' + ko + ' échec(s)');
       return;
     }
-    if (!ONLY_0A3 && !ONLY_0B && !ONLY_1A && !ONLY_1B && !ONLY_1C) {
+    if (!ONLY_0A3 && !ONLY_0B && !ONLY_1A && !ONLY_1B && !ONLY_1C && !PARTIE) {
     await page.evaluate(() => { sessionStorage.setItem('blue.bureau.coucou', '1'); /* l'accord pour l'IA se donne par une carte dans l'île depuis le 02/12/2026 : donné d'avance, comme le font les vérifications web ; LE CONSENTEMENT DANS L'ÎLE le vérifie à part */ localStorage.setItem('blue.bureau.ia.accord', '1'); });
     /* les notifications du système qu'il a montrées (et de quoi en cliquer une), notées en essai */
     var notes = () => app.evaluate(() => (global.blueEtat.notifications || []).slice());
@@ -3185,6 +3210,31 @@ while True:
     /* le fichier, de nouveau à l'image de la mémoire, pour la suite */
     await page.evaluate(id => window.bureau.rappels.annuler(id), idsPlein[0]).catch(() => {});
 
+    /* (08/12/2026, chantier 10 ; le propriétaire : « pourquoi l'île ne notifie pas ? ou c'est les deux ?? ») l'île d'abord : un
+       rappel que Blue peut dire maintenant n'a pas de notification de Windows ; Blue sur un autre écran que le curseur
+       (simulé), Windows la montre tout de suite, et Blue la dit aussi */
+    const nIle = (await notes()).length, idsIle = await programmerRappels([['arroser le ficus', 6e4]]);
+    await app.evaluate((e, id) => global.blueEtat.declencher(id), idsIle[0]);
+    await ditEnEntier(/^Rappel : arroser le ficus/); await attendre(600);
+    const noteIle = (await notes()).slice(nIle);
+    await app.evaluate(() => { global.blueEtat.autreEcran = true; });
+    const idsAutre = await programmerRappels([['payer la cantine', 6e4]]);
+    await app.evaluate((e, id) => global.blueEtat.declencher(id), idsAutre[0]);
+    await ditEnEntier(/^Rappel : payer la cantine/); await attendre(300);
+    await app.evaluate(() => { delete global.blueEtat.autreEcran; });
+    const noteAutre = (await notes()).slice(nIle + noteIle.length);
+    /* (S3) la personne absente depuis deux minutes (simulé) : Windows la montre aussi, elle reste au centre de notifications */
+    await app.evaluate(() => { global.blueEtat.absente = true; });
+    const idsAbs = await programmerRappels([['rappeler le plombier', 6e4]]);
+    await app.evaluate((e, id) => global.blueEtat.declencher(id), idsAbs[0]);
+    await ditEnEntier(/^Rappel : rappeler le plombier/); await attendre(300);
+    await app.evaluate(() => { delete global.blueEtat.absente; });
+    const noteAbs = (await notes()).slice(nIle + noteIle.length + noteAutre.length), ditsIle = (await reps()).filter(t => /^Rappel : (?:arroser le ficus|payer la cantine|rappeler le plombier)/.test(t)).length;
+    const lectureAbs = fs.readFileSync(path.join(__dirname, '..', 'bureau', 'main.cjs'), 'utf8');
+    chk(noteIle.length === 1 && noteIle[0].systeme === false && noteIle[0].ile === true && noteAutre.length === 1 && noteAutre[0].systeme === true && noteAutre[0].pourquoi === 'autre-ecran'
+      && noteAbs.length === 1 && noteAbs[0].systeme === true && noteAbs[0].pourquoi === 'absente' && /powerMonitor\.getSystemIdleTime\(\) >= ABSENCE_S/.test(lectureAbs) && ditsIle === 3,
+      'l\'île d\'abord : un rappel que Blue peut dire maintenant n\'a pas de notification de Windows ; Blue sur un autre écran que le curseur, ou la personne absente depuis deux minutes, Windows la montre tout de suite, et Blue la dit aussi', { noteIle, noteAutre, noteAbs, ditsIle });
+
     console.log('═══ LA CONCENTRATION (D8)');
     const discretDe = () => page.evaluate(() => { const d = document.querySelector('#blueIle .blue-direct'); return { discret: typeof window.blue.discret === 'function' ? window.blue.discret() : null, mode: window.blue.ile.mode, direct: d && !d.hidden ? d.textContent : '' }; });
     r = await dire('Concentre-moi 25 minutes'); await attendre(3500);
@@ -3206,8 +3256,8 @@ while True:
     const clicConc = await app.evaluate((e, id) => !!(global.blueEtat.cliquer && global.blueEtat.cliquer(id)), (notesConc.find(x => x.corps === 'arroser le basilic') || {}).id || '');
     await ditEnEntier(/^Rappel : arroser le basilic/);
     const surClic = await page.evaluate(() => { const l = [...document.querySelectorAll('#blueIle .blue-rep')], r = l.filter(x => /^Rappel : arroser le basilic/.test(x.textContent)).pop(); return { mode: window.blue.ile.mode, discret: window.blue.discret(), dit: r ? r.textContent : '', gestes: r ? r.querySelectorAll('[data-demander]').length : 0, lettre: l.some(x => /relire la lettre/.test(x.textContent)), garde: l.some(x => /gardé pendant la concentration/.test(x.textContent)) }; });
-    chk(notesConc.length === 2 && notesConc.map(x => x.corps).sort().join('|') === 'arroser le basilic|relire la lettre' && !gardesConc && clicConc && surClic.mode === 'expanded' && surClic.discret === true && /^Rappel : arroser le basilic\./.test(surClic.dit) && surClic.gestes === 3 && !surClic.lettre && !surClic.garde,
-      'pendant la concentration, les notifications des rappels partent à l\'heure et Blue les garde ; un clic sur l\'une l\'ouvre sur ce rappel, dit tout de suite avec ses reports, toujours discret', { notesConc, gardesConc, clicConc, surClic });
+    chk(notesConc.length === 2 && notesConc.map(x => x.corps).sort().join('|') === 'arroser le basilic|relire la lettre' && notesConc.every(x => x.systeme === true && x.pourquoi === 'gardee') && !gardesConc && clicConc && surClic.mode === 'expanded' && surClic.discret === true && /^Rappel : arroser le basilic\./.test(surClic.dit) && surClic.gestes === 3 && !surClic.lettre && !surClic.garde,
+      'pendant la concentration, les notifications de Windows des rappels partent à l\'heure (Blue les garde : il ne peut pas les dire) ; un clic sur l\'une l\'ouvre sur ce rappel, dit tout de suite avec ses reports, toujours discret', { notesConc, gardesConc, clicConc, surClic });
     await page.evaluate(() => window.blue.fermer()); await attendre(600);
     const finie = await app.evaluate((e, id) => !!(global.blueEtat.declencher && global.blueEtat.declencher(id)), conc[0] ? conc[0].id : '');
     await page.waitForFunction(() => [...document.querySelectorAll('#blueIle .blue-rep')].some(x => /gardé pendant la concentration/.test(x.textContent)), null, { timeout: 10000 }).catch(() => {});
@@ -4963,10 +5013,14 @@ while True:
          carte ; à la fin du rendez-vous il revient, propose le compte rendu, et le rappel gardé se dit */
       const icsR = path.join(tmp, 'mode-reunion.ics'), z = t => new Date(t).toISOString().replace(/[-:]/g, '').replace(/\.\d+Z$/, 'Z');
       const poser = (de, a) => fs.writeFileSync(icsR, ['BEGIN:VCALENDAR', 'VERSION:2.0', 'BEGIN:VEVENT', 'UID:mode-reunion', 'DTSTART:' + z(de), 'DTEND:' + z(a), 'SUMMARY:Point équipe', 'END:VEVENT', 'END:VCALENDAR'].join('\r\n'));
+      /* (08/12/2026, U1) invisible dans les partages d'écran : le réglage (la partie « u1 », qui se lance seule), puis, plus
+         bas, de lui-même pendant une réunion */
+      await PARTIES.u1();
       const debutR = Date.now() - 10 * 60000; poser(debutR, Date.now() + 50 * 60000);
       const nAvant = (await lesReps()).length;
       reglage({ agenda: [icsR], modeReunion: true, prevenir: 0 });
       const annonce = await jusqua(() => vu(/Vous êtes en réunion \(« Point équipe », jusqu'à \d\d:\d\d\) : je me fais discret/), 15000), devenuDiscret = await jusqua(discret, 12000);
+      const reunionU1 = await protU1();
       const rg = await page.evaluate(() => window.bureau.rappels.programmer({ quand: Date.now() + 3600000, texte: 'essai gardé pendant la réunion' })).catch(() => null);
       if (rg) await app.evaluate((e, id) => global.blueEtat.declencher(id), rg.id); await attendre(1800);
       const garde = !(await vu(/Rappel : essai gardé pendant la réunion/));
@@ -4975,11 +5029,13 @@ while True:
       const dj = new Date(debutR), dossierN = 'Réunions/' + dj.getFullYear() + '-' + String(dj.getMonth() + 1).padStart(2, '0') + '-' + String(dj.getDate()).padStart(2, '0') + ' Point équipe';
       let notes = ''; try { notes = fs.readFileSync(f(dossierN + '/Notes.md'), 'utf8'); } catch (e) { }
       poser(debutR, Date.now() - 60000 - 1000);
-      const finie = await jusqua(() => vu(/« Point équipe » est finie : me revoici\./), 15000), relache = await jusqua(() => vu(/Rappel : essai gardé pendant la réunion/), 12000), plusDiscret = (await discret()) === false;
+      const finie = await jusqua(() => vu(/« Point équipe » est finie : me revoici\./), 15000), relache = await jusqua(() => vu(/Rappel : essai gardé pendant la réunion/), 12000), plusDiscret = (await discret()) === false, finU1 = await protU1();
       chk(annonce && devenuDiscret && !!rg && garde && /J'ajoute cette note à « Notes\.md », pour « Point équipe » \?/.test(carteN) && /C'est noté\./.test(notee) && /^# Notes : Point équipe\n\n- \d\d:\d\d : penser au devis\n$/.test(notes)
         && finie && relache && plusDiscret && recus.length === avantIA,
         'le mode réunion, de lui-même (« modeReunion ») : au début d\'un rendez-vous de l\'agenda Blue le dit puis se fait discret ; un rappel qui sonne attend ; « note : … » ajoute une ligne aux notes de la réunion, après sa carte ; à la fin il revient, et le rappel gardé se dit ; rien ne part',
         { annonce, devenuDiscret, garde, carteN, notee, notes, finie, relache, plusDiscret, depuis: (await lesReps()).slice(nAvant).map(x => x.slice(0, 70)) });
+      chk(reunionU1.dit === true && reunionU1.fenetre !== false && finU1.dit === false && finU1.fenetre !== true,
+        'pendant une réunion (le mode réunion), Blue se met de lui-même hors des partages d\'écran, et en sort à la fin (U1)', { reunionU1, finU1 });
       reglage(); await attendre(4000); await ouvrirBlue();
       /* à la main : « je suis en réunion », « la réunion est finie » ; puis une routine */
       const debutM = await dire('Je suis en réunion pendant 30 minutes'), discretM = await jusqua(discret, 6000);
@@ -5275,6 +5331,18 @@ while True:
         /* (08/12/2026) 10 s au plus, et ce que Blue a dit de l'annulation (un passage sur quatre, les champs restaient remplis) */
         await formNv.waitForFunction(() => document.getElementById('p').value === '', null, { timeout: 10000 }).catch(() => {});
         const defaites = await valeurs(), ditAnnule = await page.evaluate(() => ((document.querySelector('#blueIle .blue-log > div:last-child .blue-rep') || {}).textContent || '').slice(0, 160));
+        /* (08/12/2026, S4) la page change entre le remplissage et « Annuler » (ses étiquettes ne sont plus celles lues) :
+           rien n'est remis, et Blue le dit au lieu de « Annulé » ; l'hôte apprend « echoue » */
+        r = await dire('Remplis ce formulaire avec mes coordonnées'); await confirmer();
+        await formNv.waitForFunction(() => document.getElementById('p').value === 'Awa', null, { timeout: 5000 }).catch(() => {});
+        await formNv.evaluate(() => { for (const l of document.querySelectorAll('label[for]')) l.textContent = l.textContent + ' (modifié)'; });
+        await page.evaluate(() => { window.issueAnnuleEssai = ''; document.addEventListener('blue:annule', e => { window.issueAnnuleEssai = (e.detail || {}).issue || ''; }, { once: true }); });
+        await cliquerAnnuler();
+        await repFinie(/les champs sont restés remplis/, 8000);
+        const resteesS4 = await valeurs(), ditS4 = await page.evaluate(() => (([...document.querySelectorAll('#blueIle .blue-rep')].pop() || {}).textContent || '').slice(0, 200)), issueS4 = await page.evaluate(() => window.issueAnnuleEssai);
+        await formNv.evaluate(() => { for (const l of document.querySelectorAll('label[for]')) l.textContent = l.textContent.replace(' (modifié)', ''); for (const i of ['p', 'n', 'c', 't', 'v']) document.getElementById(i).value = ''; });
+        chk(resteesS4[0] === 'Awa' && /la page a changé depuis, les champs sont restés remplis/.test(ditS4) && !/^Annulé/.test(ditS4) && issueS4 === 'echoue',
+          '« Annuler » dit le vrai résultat (S4) : la page a changé entre le remplissage et l\'annulation, les champs sont restés remplis, et Blue le dit au lieu de « Annulé » ; l\'hôte apprend « echoue »', { resteesS4, ditS4, issueS4 });
         /* un champ nommé ; un mot de passe, jamais */
         r = await dire('Mets Bonjour à tous dans le champ Message'); await confirmer();
         await formNv.waitForFunction(() => document.getElementById('x').value === 'Bonjour à tous', null, { timeout: 5000 }).catch(() => {});
@@ -5813,13 +5881,14 @@ customElements.define('sp-form', SpForm); customElements.define('sp-app', SpApp)
       const finP = await confirmer(), nomP = pdfs().find(n => /\.pdf$/.test(n)) || '', debutP = nomP ? fs.readFileSync(path.join(docs, nomP)).slice(0, 5).toString() : '';
       /* (08/12/2026) la corbeille, attendue 5 s au plus (500 ms ne suffisaient pas sur un poste chargé) */
       const annP = await cliquerAnnuler(); let resteP = !!nomP && fs.existsSync(path.join(docs, nomP)); for (let i = 0; resteP && i < 50; i++) { await attendre(100); resteP = fs.existsSync(path.join(docs, nomP)); }
+      const ditAnnP = resteP ? await page.evaluate(() => ((document.querySelector('#blueIle .blue-log > div:last-child .blue-rep') || {}).textContent || '').slice(0, 200)) : '';
       await dire('Enregistre cette vue en HTML'); const finH = await confirmer(), nomH = pdfs().find(n => /\.html$/.test(n)) || '', html = nomH ? fs.readFileSync(path.join(docs, nomH), 'utf8') : '';
       const forgeV = await page.evaluate(async id => { const essai = async g => { try { await g(); return 'accepté'; } catch (e) { return 'refusé'; } }; return [await essai(() => window.bureau.vue.enregistrer(987654, 'pdf')), await essai(() => window.bureau.vue.enregistrer(id, 'exe'))]; }, vR.id || 0);
       chk(typeof dansR === 'string' && /Ajoutée après/.test(dansR) && /J'enregistre la vue « Agenda : [^»]+ » en PDF, dans Documents \?/.test(carteP) && rienP && /C'est fait : « Agenda Du [^»]+\.pdf » est dans Documents\./.test(finP) && debutP === '%PDF-'
         && !!annP && !resteP && /\.html » est dans Documents\./.test(finH) && /<meta http-equiv="Content-Security-Policy" content="default-src 'none'/.test(html) && /Ajoutée après/.test(html) && !/<script/i.test(html)
         && forgeV.every(x => x === 'refusé') && recus.length === avantV && claude.requetes.length === avantC,
         '« Ouvrir la vue » refait la vue avec l\'agenda d\'aujourd\'hui ; « enregistre la vue en PDF » : une carte, rien avant ; puis un PDF dans le premier dossier permis, que « Annuler » met à la corbeille ; en HTML, la page garde sa règle qui l\'empêche de rien envoyer ; le processus principal refuse une vue fermée ou un autre format ; rien ne part',
-        { dansR: String(dansR || '').slice(0, 200), carteP, rienP, finP, nomP, debutP, annP, resteP, finH, html: html.slice(0, 160), forgeV });
+        { dansR: String(dansR || '').slice(0, 200), carteP, rienP, finP, nomP, debutP, annP, resteP, ditAnnP, finH, html: html.slice(0, 160), forgeV });
       /* (01/12/2026, la maquette validée de la vue) en tête de sa fenêtre : d'où elle vient, qu'elle ne peut rien envoyer, et
          « Enregistrer en PDF », qui pose la même carte que la phrase ; la page enregistrée ne porte pas cette barre */
       {
@@ -7329,7 +7398,7 @@ customElements.define('sp-form', SpForm); customElements.define('sp-app', SpApp)
         && ['ia-discussion', 'ia-cle', 'ia-pilote', 'ia-fond', 'ia-masque', 'ia-envoi'].every(x => lIA.includes(x)) && !!discussion.trim() && !/Illisible/.test(discussion)
         && ['dossiers-permis', 'applications', 'sites', 'blue-json'].every(x => lD.includes(x)) && permis.some(t => /Documents/.test(t))
         && ['touche-blue', 'touche-oui', 'touche-non'].every(x => lR.includes(x)) && touches.slice(0, 3).join('|') === 'Ctrl+Alt+B|Ctrl+Alt+O|Ctrl+Alt+N'
-        && ['ecrans', 'ecran-souris', 'plein-ecran', 'sous-fenetre'].every(x => lIle.includes(x)) && ['prevenir', 'journee', 'mode-reunion', 'reunions'].every(x => lSons.includes(x)) && lGen.includes('demarrage'),
+        && ['ecrans', 'ecran-souris', 'plein-ecran', 'sous-fenetre', 'invisible-partage'].every(x => lIle.includes(x)) && ['prevenir', 'journee', 'mode-reunion', 'reunions'].every(x => lSons.includes(x)) && lGen.includes('demarrage'),
         'le panneau des réglages, côté bureau : « IA et confidentialité » (la discussion, coller une clé, le pilotage, ce qui part), « Accès » (dossiers, applications, sites), « Raccourcis » (Ctrl+Alt+B, O, N), et ses lignes dans L\'île et la bande, Sons et notifications, Général',
         { avecPanneau, sections, lIA, discussion, lD, permis, lR, touches, lIle, lSons, lGen });
 
@@ -7549,14 +7618,14 @@ customElements.define('sp-form', SpForm); customElements.define('sp-app', SpApp)
     erreurFatale = true;
     throw e;
   } finally {
-    if (ONLY_0A2 || ONLY_0A3 || ONLY_0B || ONLY_1A || ONLY_1B || ONLY_1C) {
+    if (ONLY_0A2 || ONLY_0A3 || ONLY_0B || ONLY_1A || ONLY_1B || ONLY_1C || PARTIE) {
       const ferme = app.close().catch(() => {});
       await Promise.race([ferme, new Promise(resolve => setTimeout(resolve, 3000))]);
       try { app.process().kill(); } catch (e) { }
     } else await app.close();
     faux.close(); fauxClaude.close(); fauxMicrosoft.close(); try { fs.rmSync(tmp, { recursive: true, force: true }); } catch (e) { }
     /* Le mode ciblé retourne depuis le bloc try : terminer après avoir fermé Electron et les faux serveurs. */
-    if ((ONLY_0A2 || ONLY_0A3 || ONLY_0B || ONLY_1A || ONLY_1B || ONLY_1C) && !erreurFatale) process.exit(ko ? 1 : 0);
+    if ((ONLY_0A2 || ONLY_0A3 || ONLY_0B || ONLY_1A || ONLY_1B || ONLY_1C || PARTIE) && !erreurFatale) process.exit(ko ? 1 : 0);
   }
   console.log('\n' + ok + ' succès · ' + ko + ' échec(s)');
   process.exit(ko ? 1 : 0);
