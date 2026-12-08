@@ -26,6 +26,7 @@
     "demo": "node serveur.js",
     "verif": "node verif/verif.cjs",
     "corpus": "node verif/corpus.cjs",
+    "textes": "node verif/textes.cjs",
     "mesures": "node verif/mesures.cjs",
     "bureau": "npm --prefix bureau start",
     "verif:bureau": "node verif/bureau.cjs",

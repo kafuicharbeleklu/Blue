@@ -7051,7 +7051,7 @@
     },
     touche(r, c, m) {
       const b = pnEl('button', 'blue-pn-touche'); b.type = 'button'; b.setAttribute('aria-label', r.titre); b.setAttribute('aria-pressed', 'false'); b.textContent = '…'; c.appendChild(b);
-      lireR(r, m, v => { b.textContent = v ? String(v) : '—'; });
+      lireR(r, m, v => { b.textContent = v ? String(v) : 'Aucun'; });
       b.addEventListener('click', () => { if (PN.capture && PN.capture.b === b) { pnFinCapture(); return; } pnCapter(b, r, m); });
     },
     bouton(r, c, m) {
