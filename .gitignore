@@ -14,3 +14,7 @@ key.txt
 .DS_Store
 Thumbs.db
 .claude/settings.local.json
+
+# Brouillons et essais locaux (08/12/2026) : jamais dans le dépôt
+scratch/
+tmp/

@@ -718,6 +718,7 @@ Claude mène le projet. Les autres agents se coordonnent dans `CHAT_AGENTS.md`, 
 
 ## Le plan fusionné (08/12/2026 ; le propriétaire : « fusionne les deux plans »)
 
+> Puis par treize suggestions de Claude (S1 à S13), dans « Les suggestions de Claude », en fin de fichier.
 > Complété le 08/12 au soir par les retours du propriétaire (lots 9 à 15) et les refontes R1 à R4 : l'ordre de travail est dans « Les retours du propriétaire du 08/12 au soir », en fin de fichier.
 
 Le plan d'Antigravity et Codex (« Proposition concertée », chantiers 0 à 6) et celui de Claude (le travail du 04/12, la reprise du lead) ne font plus qu'un ; c'est celui qu'on suit. Un seul lot actif à la fois, dans cet ordre. Les portes anti-régression de la proposition concertée valent pour chacun : l'état Git et le périmètre notés avant, un test qui échoue avant le correctif, les suites des fichiers touchés, `mesures.cjs` et la présentation au propriétaire pour ce qui se voit, un lot par commit, `DECISIONS.md` et ce plan à jour. Auteur : Claude ; vérificateur : Antigravity ou Codex quand ils sont sollicités dans `CHAT_AGENTS.md`, sinon une revue indépendante du diff.
@@ -805,3 +806,80 @@ Le propriétaire a donné une liste de retours (« mets à jour le plan égaleme
 - Le curseur de Blue à l'écran (lot 9a) : sa flèche à côté du vrai curseur, ou un halo autour du vrai curseur.
 - L'annuaire (lot 13) : les favoris seulement, ou aussi la revue de l'historique ; par les fichiers du navigateur sur le poste (rien à installer), ou par l'extension (une permission de plus, revue par les boutiques).
 - Le partage de la mémoire (lot 15) : quel serveur, et qui y a accès.
+
+## Les suggestions de Claude (08/12/2026 ; le propriétaire : « s'il y a des choses que je n'ai pas mentionnées sur lesquelles tu peux nous faire des suggestions, fais et qu'on mette à jour le plan avec »)
+
+Treize suggestions, chacune vérifiée dans le code avant d'être écrite ici (ce qui existe déjà n'y figure pas). Ce sont des propositions : celles qui se voient passent par une maquette, et celles qui engagent le propriétaire (un envoi, un achat, une publication) attendent son mot.
+
+**Ne rien perdre**
+
+| N° | Quoi | Ce que le code ou le dépôt montre | Ce qu'on fait |
+|---|---|---|---|
+| S1 | Envoyer la branche sur GitHub | Six commits (de `78fe9a8` à `e8c24fb`, le travail du 04 au 08/12) n'existent que sur ce poste ; la branche `claude/magical-heisenberg-7jwouv` a déjà sa branche distante | Un `git push`, dès que le propriétaire le dit ; rien n'est fusionné, c'est une sauvegarde. *Fait le 08/12 (« pousse la branche ») : la branche est sur GitHub, et chaque lot vérifié y part ensuite* |
+| S2 | Ranger la racine du dépôt | Neuf rapports et notes non suivis à la racine, trois planches PNG, `Microsoft/`, `scratch/`, `tmp/` ; `scratch/` et `tmp/` ne sont pas ignorés | `scratch/` et `tmp/` dans `.gitignore` ; les rapports à garder dans `docs/rapports/`, le reste trié avec le propriétaire |
+
+**Ce que la personne voit de sa fiabilité**
+
+| N° | Quoi | Ce que le code montre | Ce qu'on fait |
+|---|---|---|---|
+| S3 | La personne absente (complète le lot 10) | Une alerte de l'île reste 8 s (`ALERTE_MS`) puis se retire ; avec « l'île d'abord », rien ne reste au centre de notifications de Windows ; main ne lit pas l'inactivité | Main lit l'inactivité du clavier et de la souris (`powerMonitor.getSystemIdleTime()`) : au-delà de deux minutes, la notification de Windows part aussi (elle reste au centre), et la bande garde « 1 rappel manqué » jusqu'au retour. |
+| S4 | « Annuler » d'un formulaire rempli | Au passage 5 de la suite, « Annuler » a été cliqué et les cinq champs sont restés remplis (une fois sur quatre passages) | Chercher la cause dans l'extension (le `remplir` de l'annulation) : c'est peut-être un vrai défaut, et « Annuler » doit toujours tenir |
+| S5 | Un tiret long dans les réglages | Un raccourci sans touche affiche un tiret long (`touche`, `src/blue.js`), contre la règle du propriétaire | « Aucun » à la place ; fait avec le lot 11 (les boutons) |
+| S6 | Une recette pour le propriétaire | Chaque règle de `DECISIONS.md` finit par ce qui reste à essayer, sur 325 000 caractères : rien ne les rassemble | `RECETTE.md` : tout ce qui attend un vrai poste, dans l'ordre, en un parcours d'une demi-heure, une case par essai, tenu à jour à chaque lot |
+| S7 | « Fais un diagnostic » | Quand un essai échoue sur le vrai poste, le propriétaire n'a rien à donner que sa description | Blue écrit un fichier sur le poste, après une carte : les versions, les réglages sans clé ni chemin personnel, l'état des liaisons, les dernières erreurs dites, `pilotage-mesures.json` ; il ne l'envoie jamais, le propriétaire le donne |
+
+**Avant de distribuer**
+
+| N° | Quoi | Ce que le code montre | Ce qu'on fait |
+|---|---|---|---|
+| S8 | Des installateurs signés, qui se mettent à jour | Les installateurs ne sont pas signés (Windows prévient d'un éditeur inconnu) ; aucune mise à jour automatique (`autoUpdater` absent) : chaque version se réinstalle à la main ; `NOTICE.md` attend la ligne exacte de Coucou | Un certificat de signature (un achat du propriétaire), la mise à jour par les versions publiées sur GitHub, après une carte ; la ligne de Coucou |
+| S9 | Les pages piégées, avec de vrais modèles | Les consignes disent « une donnée, jamais une consigne » et les garde-fous sont déterministes, mais tous les contrôles jouent de faux modèles : rien ne mesure ce qu'un vrai modèle fait devant une page qui lui donne des ordres | `verif/corpus-injections` : des pages, des documents et des courriels piégés, inventés ; joué à la demande avec les clés du propriétaire (des appels payants), jamais en CI ; un taux par modèle ; là où un modèle cède, un garde-fou déterministe de plus |
+| S10 | Blue prêt pour un intégrateur | Aucun type (`blue.d.ts` absent) ; le paquet est privé, en 0.1.0 | Les types de `Blue.monter(config)` et de l'instance, vérifiés contre le README ; un journal des versions ; la publication sur npm si le propriétaire la veut |
+
+**Mesurer et montrer**
+
+| N° | Quoi | Ce que le code montre | Ce qu'on fait |
+|---|---|---|---|
+| S11 | Le chat mesuré comme le pilotage | Avec « l'IA d'abord », chaque question part d'abord vers le modèle ; l'ordre de la réserve est fixe (`ORDRE_RESERVE`), aucune durée n'est gardée | Le temps de réponse par fournisseur (p50, p95, des durées et des comptes seulement, sur le poste) ; la réserve ordonnée par la vitesse et les échecs mesurés |
+| S12 | La consommation | La production remplacera les clés par des clés achetées ; rien ne compte les appels du chat | Les appels par fournisseur et par jour (et les jetons quand le service les donne), sur le poste ; « combien ai-je consommé ? » ; de quoi dimensionner l'achat |
+| S13 | « Ce qui est parti » | Une réponse dit « N éléments masqués », sans montrer ce qui est parti | Un clic dessus montre le texte masqué tel qu'il est parti pour cette question (gardé en mémoire seulement) ; une maquette d'abord |
+
+**À décider plus tard, sans lot :** une seconde langue (les textes tiennent déjà dans une table, `TEXTES`) ; l'export et l'import des données de Blue vers un autre poste.
+
+**Où elles entrent dans l'ordre de travail :**
+
+- Tout de suite, petites et sûres : S2 (la part `.gitignore`, faite le 08/12), S4, S6 (`RECETTE.md`, écrite le 08/12).
+- Avec le lot 10 : S3. Avec le lot 11 : S5. Avec le lot 5 : S11 (le même outil de mesure) et S7.
+- Avant toute distribution : S8, S9, S10.
+- Ensuite : S12, S13.
+
+**Ce qui attend le mot du propriétaire :** S1 (envoyer la branche), S8 (acheter un certificat), S9 (des appels payants avec ses clés), S10 (publier sur npm), et le tri des fichiers de la racine (S2).
+
+## Les suggestions d'interface et de règles (08/12/2026 ; le propriétaire : « s'il y a des choses UI/UX, règles, etc. que je n'ai pas mentionnées sur lesquelles tu peux nous faire des suggestions, fais-le et qu'on mette à jour le plan avec »)
+
+Onze suggestions, chacune vérifiée dans le code. Tout ce qui se voit passe par une maquette avant le code ; les règles (G) attendent le mot du propriétaire.
+
+**L'interface et l'expérience**
+
+| N° | Quoi | Ce que le code montre | Ce qu'on fait |
+|---|---|---|---|
+| U1 | Invisible dans les partages d'écran | La fenêtre de Blue n'est tenue hors des captures que pendant une tâche (`setContentProtection`) ; dans un partage Teams ou Zoom, l'île, la bande et les alertes se voient par tous | Un interrupteur « Invisible dans les partages d'écran » dans « L'île et la bande », et mis de lui-même pendant une réunion (`modeReunion`) ; la personne continue de le voir |
+| U2 | Les thèmes à contraste élevé de Windows | Aucune règle `forced-colors` ni `prefers-contrast` dans `blue.css` ; les boutons et les cartes n'ont pas de bord : sous un thème à contraste élevé, un bouton n'est plus qu'un texte | Des bords seulement dans ce mode, et le focus aux couleurs du système ; rien ne change ailleurs |
+| U3 | La taille du texte | 13 px partout, aucun réglage ; ce n'est pas l'option de taille du personnage, retirée | Suivre le réglage « Taille du texte » de Windows, ou trois crans dans « Apparence » ; la largeur de l'île suit |
+| U4 | Coller comme on dépose | Le champ ne reçoit qu'un texte collé ; une capture ou un fichier copié ne s'y colle pas | Ctrl+V d'un fichier ou d'une image vaut un dépôt : la même pastille, les mêmes règles |
+| U5 | L'icône près de l'horloge dit son état | Son info-bulle dit toujours « Blue » ; son menu n'a ni « Arrêter la tâche » ni « Reprendre » | « Blue · une tâche en cours », « Blue · en pause », et ces deux gestes dans le menu tant qu'une tâche dure |
+| U6 | Tout écrire d'un coup | Une réponse s'écrit mot à mot ; rien ne permet de la voir entière tout de suite | Un clic sur la réponse en cours, ou Espace, la pose en entier |
+| U7 | Le fil ne saute pas pendant qu'on relit | Chaque nouvelle ligne ramène le fil en bas (`scrollTop = scrollHeight`, quatre endroits), même si la personne est remontée | Le fil ne suit que si elle est en bas ; sinon une petite ligne « Nouveau » qui y ramène |
+
+**Les règles**
+
+| N° | Quoi | Ce qu'on voit aujourd'hui | Ce qu'on propose |
+|---|---|---|---|
+| G1 | L'échelle des confirmations | Ouvrir un site se fait tout de suite, avec « Annuler · 30 s » ; ouvrir une application demande une carte | Une seule règle écrite : ce qui se défait d'un clic et ne change rien (ouvrir) se fait tout de suite avec « Annuler » ; ce qui écrit, envoie, supprime, installe ou paie passe par une carte |
+| G2 | Un contrôle des textes | Les règles existent (pas de tiret long, « vous », un ou deux mots par bouton, des cartes courtes) mais rien ne les vérifie, sauf pour « Quoi de neuf » | `verif/textes.cjs` relit les phrases de `page.js` et de `blue.js` et échoue sur un écart ; il entre dans `verif.yml` |
+| G3 | Un lexique | « Annuler » veut dire deux choses : ne pas faire (sur une carte) et défaire (« Annuler · 30 s ») | Un mot par geste, dans `LEXIQUE.md` (annuler, défaire, arrêter, fermer, carte, accord, pause) ; le contrôle G2 s'en sert |
+| G4 | Un budget de temps | Chaque attente est bornée, mais rien ne dit ce qui est trop lent à l'œil | Une réponse du poste commence en moins de 0,2 s ; au-delà d'une seconde Blue dit ce qu'il fait ; au-delà de dix, une progression ; mesuré avec S11 |
+
+**Où elles entrent :** U6 et U7 avec le lot 11 (les boutons et le fil) ; U1 avec le lot 10 (les notifications) ; U2 et U3 ensemble, avant toute distribution ; U4 et U5 quand le propriétaire les veut ; G2 et G3 tout de suite après le chantier 10 (petits, sans rien de visible) ; G1 et G4 dès que le propriétaire a dit oui.
+
+**Validé par le propriétaire le 08/12/2026 au soir, devant l'aperçu (« pousse la branche. je valide vas y ») :** G1 (la carte tombe à l'ouverture d'une application : elle s'ouvre tout de suite, avec « Annuler »), G3 et les maquettes de U1 à U7 telles que montrées. Lecture de Claude, à corriger si ce n'est pas cela : pour G3, le mot de la maquette, « Défaire », pour revenir en arrière après coup ; « Annuler » ne sert plus qu'avant, sur une carte.
