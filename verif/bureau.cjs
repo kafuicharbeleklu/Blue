@@ -43,6 +43,8 @@ const path = require('path');
 const fs = require('fs');
 const os = require('os');
 const ONLY_0A2 = process.argv.includes('--only-0a2'), ONLY_0A3 = process.argv.includes('--only-0a3'), ONLY_0B = process.argv.includes('--only-0b'), ONLY_1A = process.argv.includes('--only-1a'), ONLY_1B = process.argv.includes('--only-1b'), ONLY_1C = process.argv.includes('--only-1c');
+/* (08/12/2026) --only-node : les parties « dans Node seul », sans lancer l'application (quelques minutes) */
+const ONLY_NODE = process.argv.includes('--only-node');
 let pw;
 try { pw = require('playwright'); } catch (e) { try { pw = require(process.env.BLUE_PLAYWRIGHT || 'playwright-core'); } catch (x) { console.error('Playwright est absent : npm install.'); process.exit(2); } }
 let electron;
@@ -1016,6 +1018,61 @@ while True:
     /* les requêtes de l'application, plus bas, se comptent depuis zéro */
     claude.requetes.length = 0;
   }
+  console.log('═══ LE PILOTAGE MESURÉ : LE TEMPS DE CHAQUE PHASE (dans Node seul, 08/12/2026)');
+  {
+    /* (le lot 3 du plan fusionné : mesurer avant d'optimiser) chaque tâche rend le temps de chacune de ses phases, sur une
+       horloge monotone. Un faux écran lent à dessein (la capture 30 ms, un geste 20 ms, l'application visée 10 ms), le faux
+       service de Claude, puis celui au format OpenAI ; une carte que la personne met 150 ms à accepter, comptée à part.
+       Rien que des durées et des nombres : ni la tâche, ni une image */
+    let P = null; try { P = require(path.join(__dirname, '..', 'bureau', 'pilote.cjs')); } catch (e) { }
+    const lent = ms => new Promise(r => setTimeout(r, ms));
+    const ecranLent = {
+      capturer: async () => { await lent(30); return { media: 'image/jpeg', data: '/9j/AAAA', w: 1280, h: 800 }; },
+      agir: async nom => { await lent(nom === 'screenshot' ? 30 : 20); return nom === 'screenshot' ? { image: { media: 'image/jpeg', data: '/9j/BBBB' } } : { texte: 'OK' }; },
+      destinataires: async () => { await lent(10); return []; },
+      empreinte: async () => { await lent(5); return 'pareil'; },
+      versEcran: c => ({ x: c[0], y: c[1] })
+    };
+    const accordLent = async () => { await lent(150); return true; };
+    const auMoins = (a, b) => typeof a === 'number' && a >= b;
+    const coherent = ph => Object.keys(ph).every(k => ph[k].n > 0 && ph[k].p50 <= ph[k].p95 && ph[k].p95 <= ph[k].max && ph[k].total >= ph[k].max - 1);
+    if (!P) chk(false, 'le pilotage (bureau/pilote.cjs) se charge');
+    else {
+      process.env.ANTHROPIC_BASE_URL = 'http://127.0.0.1:' + fauxClaude.address().port;
+      claude.scenario = tour => tour === 0 ? [action('m1', 'left_click', { coordinate: [10, 10] }), action('m2', 'type', { text: 'ok' })]
+        : tour === 1 ? [{ type: 'tool_use', id: 'toolu_m3', name: 'demander_accord', input: { action: 'enregistrer' } }, action('m4', 'screenshot')]
+        : [{ type: 'text', text: 'Fini.' }];
+      let a = null; try { a = await P.piloter({ tache: 'essai de la mesure', cle: 'cle-essai', url: '', modele: 'claude-opus-5-5', effort: 'medium', budget: 0, ecran: ecranLent, progres: () => {}, accord: accordLent }); } catch (e) { a = { fin: 'exception', texte: String(e && e.message || e) }; }
+      claude.scenario = null;
+      const t = (a && a.temps) || {}, ph = t.phases || {}, somme = ['modele', 'capture', 'geste', 'cible', 'pose', 'accord'].reduce((x, k) => x + (ph[k] ? ph[k].total : 0), 0);
+      chk(a.fin === 'fait' && ph.modele && ph.modele.n === 3 && ph.capture && ph.capture.n === 2 && auMoins(ph.capture.p50, 29) && ph.geste && ph.geste.n === 2 && auMoins(ph.geste.p50, 19)
+        && ph.cible && ph.cible.n === 2 && auMoins(ph.cible.p50, 9) && ph.pose && ph.pose.n === 1 && auMoins(ph.pose.p50, 300) && ph.accord && ph.accord.n === 1 && auMoins(ph.accord.p50, 149)
+        && auMoins(t.tache, somme - 5) && t.sansAccord <= t.tache - 145 && auMoins(t.premierGeste, 1) && t.premierGeste < t.tache && coherent(ph)
+        && !/essai de la mesure|9j/.test(JSON.stringify(t)),
+        'chaque tâche rend le temps de ses phases (le lot 3) : trois appels au modèle, deux captures, deux gestes et l\'application qu\'ils visent, l\'écran qui se pose avant de regarder, la carte comptée à part ; médiane, 95e centile, le premier geste ; ni la tâche ni une image', { fin: a.fin, temps: t });
+      /* la boucle au format OpenAI (NVIDIA, Gemini) : les mêmes phases */
+      const foT = await fauxOuvert(tour => tour === 0 ? [appelO('o1', 'cliquer', { x: 500, y: 500 })] : [appelO('o2', 'terminer', { resume: 'Fait.' })]);
+      let b = null; try { b = await P.piloter({ tache: 'essai de la mesure', ouvert: { url: foT.url, cle: 'nvapi-essai', modele: 'nvidia/essai', nom: 'NVIDIA' }, ecran: ecranLent, plateforme: 'win32', progres: () => {}, accord: accordLent }); } catch (e) { b = { fin: 'exception', texte: String(e && e.message || e) }; }
+      foT.fermer();
+      const tb = (b && b.temps) || {}, pb = tb.phases || {};
+      chk(b.fin === 'fait' && pb.modele && pb.modele.n === 2 && pb.capture && pb.capture.n === 2 && pb.geste && pb.geste.n === 1 && pb.cible && pb.cible.n === 1 && pb.pose && pb.pose.n === 1 && !pb.accord
+        && auMoins(tb.premierGeste, 1) && tb.sansAccord === tb.tache && coherent(pb),
+        'sans Claude, au format OpenAI : les mêmes phases (deux appels, la capture du début et celle d\'après le clic, l\'écran posé entre les deux)', { fin: b.fin, texte: b.texte, temps: tb });
+      /* le processus d'aide du pilotage : le temps qu'il met à être prêt, mesuré (il ne capture rien ici : « position » lit
+         le curseur ; sous Windows, « vue » compile la capture sans la faire) */
+      let aideM = null;
+      try {
+        const E = new (require(path.join(__dirname, '..', 'bureau', 'ecran.cjs')).Ecran)();
+        await borneEssai(E.envoyer({ f: 'position' }), 30000);
+        if (process.platform === 'win32') { E.chaufferVue(); await borneEssai(E.vueChauffe, 30000); }
+        aideM = E.mesures(); E.arreter();
+      } catch (e) { aideM = { erreur: String(e && e.message || e) }; }
+      chk(aideM && auMoins(aideM.aide, 1) && (process.platform !== 'win32' || auMoins(aideM.vue, aideM.aide)),
+        'le processus d\'aide dit le temps qu\'il a mis à être prêt' + (process.platform === 'win32' ? ', puis sa capture (compilée, rien de pris)' : ''), aideM);
+      console.log('    (mesuré ici : le processus d\'aide prêt en ' + (aideM && aideM.aide) + ' ms' + (aideM && aideM.vue ? ', sa capture en ' + aideM.vue + ' ms' : '') + ')');
+    }
+    claude.requetes.length = 0;
+  }
   console.log('═══ LES GARDE-FOUS DU PILOTAGE (dans Node seul)');
   {
     let G = null; try { G = require(path.join(__dirname, '..', 'bureau', 'garde.cjs')); } catch (e) { }
@@ -1947,6 +2004,7 @@ while True:
     }
   }
   }
+  if (ONLY_NODE) { console.log('\n' + ok + ' succès · ' + ko + ' échec(s)'); process.exit(ko ? 1 : 0); }
   const tmp = fs.mkdtempSync(path.join(os.tmpdir(), 'blue-bureau-')), donnees = path.join(tmp, 'donnees'), docs = path.join(tmp, 'Documents'), bureauEssai = path.join(tmp, 'Bureau');
   fs.mkdirSync(donnees); fs.mkdirSync(docs);
   if (ONLY_0A2 || ONLY_0A3) { fs.mkdirSync(path.join(bureauEssai, 'Archives'), { recursive: true }); fs.writeFileSync(path.join(bureauEssai, 'IE NAVALIS.lnk'), 'raccourci factice'); }
@@ -3780,6 +3838,16 @@ while True:
         try { fx.stdin.write('fin\n'); fx.stdin.end(); } catch (e) { }
         await new Promise(r => { const t = setTimeout(() => { try { fx.kill(); } catch (e) { } r(); }, 2000); fx.once('exit', () => { clearTimeout(t); r(); }); });
       }
+      /* (08/12/2026, le lot 3 : mesurer) chaque tâche à l'écran mesurée et gardée sur le poste (pilotage-mesures.json, les 100
+         dernières) : la première depuis le lancement « à froid », les suivantes non ; le temps de la préparer, son processus
+         d'aide, ses phases ; ni la tâche, ni un texte de la fenêtre */
+      const mesP = await app.evaluate(() => (global.blueEtat.pilote.mesures || []).slice()), ecranP = mesP.filter(m => m.sorte === 'ecran');
+      let fichierP = null; try { fichierP = JSON.parse(fs.readFileSync(path.join(donnees, 'pilotage-mesures.json'), 'utf8')); } catch (e) { }
+      const m0 = ecranP[0] || {};
+      chk(ecranP.length >= 3 && m0.froid === true && ecranP.slice(1).every(m => m.froid === false) && m0.temps && m0.temps.phases && m0.temps.phases.modele && m0.temps.phases.capture
+        && typeof m0.preparation === 'number' && m0.aide && m0.aide.captures && Array.isArray(fichierP) && fichierP.length === mesP.length
+        && !/formulaire|fenêtre d'essai|Blue a écrit|Prends la main/.test(JSON.stringify(fichierP)),
+        'chaque tâche à l\'écran est mesurée et gardée sur le poste (pilotage-mesures.json) : la première « à froid », les suivantes non ; la préparation, le processus d\'aide, chaque phase ; ni la tâche ni un texte', { n: mesP.length, ecran: ecranP.length, premiere: m0, fichier: Array.isArray(fichierP) ? fichierP.length : fichierP });
       await app.evaluate(() => { if (global.essaiFenetre) global.essaiFenetre.destroy(); });
       if (aide) aide.arreter();
     }

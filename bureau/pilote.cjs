@@ -86,6 +86,7 @@
 const Anthropic = require('@anthropic-ai/sdk');
 const { nouvelleGarde, cibles } = require('./garde.cjs');
 const Mcp = require('./mcp.cjs');
+const { performance } = require('perf_hooks');
 
 const MAX_TOURS = 40;
 /* le budget d'une tâche (une bêta de l'API de Claude) : le modèle le voit décompter et règle son pas ; en dessous de
@@ -108,6 +109,34 @@ const ENTREES = new Set(['left_click', 'right_click', 'middle_click', 'double_cl
 const POSE = { min: 500, pas: 300, max: 2500 };
 /* une réponse coupée par sa longueur (max_tokens chez Claude, finish_reason « length » au format OpenAI) */
 const COUPEE = 'la réponse du service a été coupée (trop longue) ; la tâche n\'est peut-être pas finie';
+/* (08/12/2026, le lot 3 du plan fusionné : mesurer avant d'optimiser) le temps d'une tâche, phase par phase, sur une
+   horloge monotone : l'appel au modèle, la capture, l'écran qui se pose, la lecture de l'application visée, le geste,
+   l'accessibilité (en arrière-plan), un outil MCP (l'agent du navigateur compris) ; l'attente de la personne devant une
+   carte, comptée à part (sansAccord : la tâche sans elle). premierGeste : le temps jusqu'au premier geste joué, celui que
+   la personne attend. Rien que des durées et des nombres : ni la tâche, ni une image, ni un texte. */
+const PHASES = ['modele', 'capture', 'pose', 'cible', 'geste', 'uia', 'mcp', 'accord'];
+/* le centile au rang le plus proche : p50 la médiane, p95 ce que 95 mesures sur 100 ne dépassent pas */
+function centile(l, q) { if (!l.length) return 0; const t = l.slice().sort((a, b) => a - b); return t[Math.max(0, Math.ceil(q * t.length) - 1)]; }
+const dixieme = x => Math.round(x * 10) / 10;
+function bilanPhase(l) { return { n: l.length, total: Math.round(l.reduce((a, b) => a + b, 0)), p50: dixieme(centile(l, 0.5)), p95: dixieme(centile(l, 0.95)), max: dixieme(Math.max.apply(null, l)) }; }
+function chrono() {
+  const t0 = performance.now(), l = {}; let premier = null;
+  const noter = (phase, ms) => { (l[phase] || (l[phase] = [])).push(ms); };
+  return {
+    async mesurer(phase, f) { const d = performance.now(); try { return await f(); } finally { noter(phase, performance.now() - d); } },
+    geste() { if (premier === null) premier = performance.now() - t0; },
+    bilan() {
+      const phases = {}; for (const k of PHASES) if (l[k]) phases[k] = bilanPhase(l[k]);
+      const tache = performance.now() - t0, attente = l.accord ? l.accord.reduce((a, b) => a + b, 0) : 0;
+      return { tache: Math.round(tache), sansAccord: Math.round(tache - attente), premierGeste: premier === null ? null : Math.round(premier), phases: phases };
+    }
+  };
+}
+/* la tâche chronométrée : son chrono, et l'attente de chaque carte mesurée là où elle passe (op.accord) */
+function chronometre(op) {
+  const T = chrono(), accord = op.accord;
+  return Object.assign({}, op, { chrono: T }, typeof accord === 'function' ? { accord: (...a) => T.mesurer('accord', () => accord(...a)) } : {});
+}
 /* la boucle au format OpenAI : une réponse sans appel de fonction, une fois, reçoit cette relance (le modèle a parlé au
    lieu d'agir, ou oublié « terminer ») ; une seconde de suite finit la tâche */
 const RELANCE = 'Appelle une fonction pour agir, ou `terminer` avec ton résumé si la tâche est faite.';
@@ -310,10 +339,10 @@ async function attendreStable(ecran, signal, depuis, o) {
    catalogue d'NVIDIA) : ses appels d'outils MCP et ses actions à l'écran, chacun derrière la même garde. `compte` :
    { actions, fait, enAttente } (les captures en attente de partir), partagé avec la boucle. */
 function joueur(op, garde, compte) {
-  const ecran = op.ecran, progres = op.progres || (() => {});
+  const ecran = op.ecran, progres = op.progres || (() => {}), T = op.chrono || chrono();
   /* l'instant de la dernière action d'entrée qu'aucune capture n'a encore suivie (0 : aucune) */
   let bouge = 0;
-  async function stabiliser() { if (!bouge) return null; const d = bouge; bouge = 0; return attendreStable(ecran, op.signal, d); }
+  async function stabiliser() { if (!bouge) return null; const d = bouge; bouge = 0; return T.mesurer('pose', () => attendreStable(ecran, op.signal, d)); }
   /* les applications qui recevraient l'entrée, dont une tourne en administrateur : rien n'est joué */
   const enAdmin = apps => Array.isArray(apps) && apps.some(a => a && typeof a === 'object' && a.admin === true);
   /* un appel d'outil MCP : ses garde-fous d'abord (comme pour une action du toolset, par la même carte), puis l'appel,
@@ -343,7 +372,7 @@ function joueur(op, garde, compte) {
     let recoit = null;
     if (m.ecran && (g.points.length || g.clavier) && typeof ecran.destinataires === 'function') {
       const c = g.points.map(p => ({ physique: p })).concat(g.clavier ? [{ clavier: true }] : []);
-      const apps = await ecran.destinataires(c, op.signal);
+      const apps = await T.mesurer('cible', () => ecran.destinataires(c, op.signal));
       if (enAdmin(apps)) return { rate: true, reponse: { is_error: true, content: ADMIN } };
       recoit = apps;
       let va = garde.applications(apps), non = '';
@@ -367,10 +396,10 @@ function joueur(op, garde, compte) {
       progres(direMcp(m, e));
       if (typeof op.mcpAvant === 'function') op.mcpAvant(m);
       let r;
-      try { r = await m.serveur.appeler(m.outil, e, op.signal); }
+      try { r = await T.mesurer('mcp', () => m.serveur.appeler(m.outil, e, op.signal)); }
       finally { if (typeof op.mcpApres === 'function') op.mcpApres(m); }
       compte.actions++; garde.jouee(null);
-      if (m.sorte !== 'voir') compte.fait.push(direMcp(m, e));
+      if (m.sorte !== 'voir') { compte.fait.push(direMcp(m, e)); T.geste(); }
       /* un geste de Windows-MCP (un clic, une frappe, une application lancée) : l'écran peut bouger encore un moment */
       if (m.ecran && m.sorte !== 'voir') bouge = Date.now();
       const v = Mcp.versClaude(r);
@@ -394,7 +423,7 @@ function joueur(op, garde, compte) {
        Démarrer) */
     let recoit = null;
     if (c.length && typeof ecran.destinataires === 'function') {
-      const apps = await ecran.destinataires(c, op.signal);
+      const apps = await T.mesurer('cible', () => ecran.destinataires(c, op.signal));
       /* une fenêtre en administrateur ne reçoit rien de Blue : l'action n'est pas jouée (ni la suite du tour), et le
          modèle sait pourquoi */
       if (enAdmin(apps)) return { rate: true, reponse: { is_error: true, content: ADMIN } };
@@ -425,8 +454,8 @@ function joueur(op, garde, compte) {
       progres(dire(nom, entree));
       /* le curseur de Blue part vers le point visé (un geste sans point : là où il est) */
       if (GESTES[nom]) { let p = null; try { const c = entree && (entree.coordinate || entree.start_coordinate); p = c ? ecran.versEcran(c) : null; } catch (e) { } viser(op, Object.assign({ point: p, geste: GESTES[nom], dit: dire(nom, entree) }, nom === 'type' ? { duree: dureeFrappe(entree && entree.text) } : {})); }
-      const res = await ecran.agir(nom, entree, op.signal); compte.actions++;
-      if (ENTREES.has(nom)) bouge = Date.now();
+      const res = await T.mesurer(nom === 'screenshot' || nom === 'zoom' ? 'capture' : 'geste', () => ecran.agir(nom, entree, op.signal)); compte.actions++;
+      if (ENTREES.has(nom)) { bouge = Date.now(); T.geste(); }
       if (nom !== 'screenshot' && nom !== 'zoom' && nom !== 'cursor_position') compte.fait.push(dire(nom, entree));
       garde.jouee(v);
       if (res.image) compte.enAttente++;
@@ -589,13 +618,13 @@ function resultatFond(r, n, el) {
    chaque action sur l'élément [n] de la dernière lecture, derrière la garde. Rend { reponse: { content, is_error },
    rate, refus, fin } : `fin`, une fenêtre qui ne se décrit pas (la tâche s'arrête en le disant). */
 function joueurFond(op, garde, compte) {
-  const ecran = op.ecran, progres = op.progres || (() => {});
+  const ecran = op.ecran, progres = op.progres || (() => {}), T = op.chrono || chrono();
   /* la dernière liste des fenêtres ; la fenêtre lue (son identifiant, son titre, son application) et ses éléments */
   let liste = new Map(), cible = null, refs = new Map();
   const erreur = (t, refus) => Object.assign(refus ? { refus: true } : { rate: true }, { reponse: { is_error: true, content: t } });
   async function lister() {
     if (!ecran || typeof ecran.fenetres !== 'function') throw Object.assign(new Error(PAS_ICI_FOND), { indisponible: true });
-    const l = await ecran.fenetres(op.signal);
+    const l = await T.mesurer('uia', () => ecran.fenetres(op.signal));
     liste = new Map((Array.isArray(l) ? l : []).map(f => [String(f.id), f]));
     return l;
   }
@@ -627,7 +656,7 @@ function joueurFond(op, garde, compte) {
   }
   const poser = a => { refs = new Map((Array.isArray(a.elements) ? a.elements : []).map(e => [e.n, e])); cible = Object.assign({}, cible, { titre: a.titre || (cible && cible.titre), app: a.app || (cible && cible.app) }); aRelire = false; };
   async function relire() {
-    try { const a = await ecran.arbre(cible.id, op.signal); poser(a); return 'La fenêtre relue :\n' + texteArbre(a); }
+    try { const a = await T.mesurer('uia', () => ecran.arbre(cible.id, op.signal)); poser(a); return 'La fenêtre relue :\n' + texteArbre(a); }
     catch (e) { if (e && e.arret) throw e; refs = new Map(); return '(La fenêtre ne se lit plus : ' + String(e && e.message || e).slice(0, 200) + '. Elle s\'est peut-être fermée : appelle fenetres.)'; }
   }
   /* une erreur du processus d'aide (une fenêtre qui ne répond pas à temps, qui s'est fermée) revient au modèle ; l'arrêt
@@ -635,7 +664,7 @@ function joueurFond(op, garde, compte) {
   /* `sansRelire` : un autre geste sur un élément suit dans ce tour (la fenêtre se relira après lui) ; `aRelire` : un geste
      joué attend encore sa relecture (la suite du tour refusée ou pas jouée) : finTour() la fait, à la fin du tour */
   let sansRelire = false, aRelire = false;
-  async function finTour() { if (!aRelire || !cible) return ''; aRelire = false; await dormir(400, op.signal); return relire(); }
+  async function finTour() { if (!aRelire || !cible) return ''; aRelire = false; await T.mesurer('pose', () => dormir(400, op.signal)); return relire(); }
   async function appeler(nom, a, suite) {
     sansRelire = suite === true;
     try { return await jouer(nom, a); }
@@ -652,7 +681,7 @@ function joueurFond(op, garde, compte) {
       if (!f) return erreur('Fenêtre inconnue (' + courtF(a.fenetre, 20) + ') : appelle fenetres pour la liste à jour, puis lis-en une par son numéro.');
       const non = await permise(f.app); if (non) return non;
       progres('lit « ' + courtF(f.titre, 40) + ' »');
-      const arbre = await ecran.arbre(f.id, op.signal); compte.actions++;
+      const arbre = await T.mesurer('uia', () => ecran.arbre(f.id, op.signal)); compte.actions++;
       if (arbre && arbre.app && arbre.app.admin === true) return erreur(ADMIN);
       /* moins de trois éléments sur lesquels agir : un canevas, une session à distance ; jamais la souris de lui-même */
       if (actionnables(arbre) < 3) return Object.assign(erreur(ILLISIBLE + ' Rien n\'y est fait.'), { fin: true, titre: f.titre });
@@ -692,13 +721,13 @@ function joueurFond(op, garde, compte) {
     viser(op, Object.assign({ rect: Array.isArray(el.r) && el.r.length === 4 ? el.r.slice() : null, geste: GESTES_FOND[quoi] || 'clic', dit: dit, fenetre: cible.id }, quoi === 'valeur' ? { duree: dureeFrappe(texte), champ: courtF(el.nom, 40) } : {}));
     let r;
     /* (03/12/2026) un texte s'écrit comme une personne le tape : par préfixes croissants (ecran.cjs), puis relu */
-    try { r = quoi === 'valeur' && typeof ecran.frapperElement === 'function' ? await ecran.frapperElement(n, texte, op.signal) : await ecran.agirElement(quoi, n, texte, op.signal); }
+    try { r = await T.mesurer('uia', () => quoi === 'valeur' && typeof ecran.frapperElement === 'function' ? ecran.frapperElement(n, texte, op.signal) : ecran.agirElement(quoi, n, texte, op.signal)); T.geste(); }
     catch (e) { if (e && e.arret) throw e; garde.jouee(null); return erreur('Erreur : ' + String(e && e.message || e).slice(0, 300) + '\n\n' + await relire()); }
     compte.actions++; compte.fait.push(dit); garde.jouee(null);
     /* (03/12/2026, l'idée 4) plusieurs gestes sûrs d'un même tour : la fenêtre n'est relue qu'après le dernier */
     if (sansRelire) { aRelire = true; return { reponse: { content: resultatFond(r, n, el) + ' (La fenêtre sera relue après le dernier geste de ce tour.)' } }; }
     /* la fenêtre relue, une fois l'application servie */
-    await dormir(400, op.signal);
+    await T.mesurer('pose', () => dormir(400, op.signal));
     return { reponse: { content: resultatFond(r, n, el) + '\n\n' + await relire() } };
   }
   return { appeler, lister, finTour };
@@ -707,6 +736,7 @@ const PAS_ICI_FOND = 'le pilotage en arrière-plan n\'est pas disponible ici : i
 
 async function piloter(op) {
   if (op.ouvert) return piloterOuvert(op);
+  op = chronometre(op); const T = op.chrono;
   const bedrock = op.bedrock || null;
   let client; try { client = bedrock ? clientBedrock(bedrock) : new Anthropic({ apiKey: op.cle, baseURL: op.url || undefined, maxRetries: 2, timeout: 120000 }); }
   catch (e) { return { fin: 'erreur', texte: erreurLisible(e, !!bedrock), actions: 0, captures: 0, jetons: { entree: 0, ecriture: 0, lecture: 0, sortie: 0 } }; }
@@ -732,7 +762,7 @@ async function piloter(op) {
     const n = v => typeof v === 'number' && isFinite(v) && v > 0 ? v : 0;
     jetons.entree += n(u.input_tokens); jetons.ecriture += n(u.cache_creation_input_tokens); jetons.lecture += n(u.cache_read_input_tokens); jetons.sortie += n(u.output_tokens);
   };
-  const fini = (fin, t) => Object.assign({ fin: fin, texte: t, actions: compte.actions, captures: captures, jetons: Object.assign({}, jetons), fait: compte.fait.slice(-40) }, fin === 'limite' ? { suite: messages } : {});
+  const fini = (fin, t) => Object.assign({ fin: fin, texte: t, actions: compte.actions, captures: captures, jetons: Object.assign({}, jetons), fait: compte.fait.slice(-40), temps: T.bilan() }, fin === 'limite' ? { suite: messages } : {});
   const sansEcran = op.sansEcran === true;
   /* en arrière-plan : ni capture ni toolset ; la liste des fenêtres part avec la tâche */
   const arriere = op.arrierePlan === true && !sansEcran;
@@ -742,7 +772,7 @@ async function piloter(op) {
     try { ouvertes = texteFenetres(await F.lister()); compte.actions++; }
     catch (e) { if ((e && e.arret) || (op.signal && op.signal.aborted)) return fini('arrete', ''); return Object.assign(fini('erreur', e && e.indisponible ? PAS_ICI_FOND : String(e && e.message || e)), e && e.indisponible ? { ecranRequis: true } : {}); }
   }
-  const premiere = sansEcran || arriere ? null : await ecran.capturer();
+  const premiere = sansEcran || arriere ? null : await T.mesurer('capture', () => ecran.capturer());
   if (sansEcran || arriere) compte.enAttente = 0;
   /* une reprise : la conversation d'avant (finie sur les résultats de ses dernières actions), puis l'écran d'aujourd'hui et
      la consigne de continuer, dans le même message ; sinon, la tâche et la première capture */
@@ -779,7 +809,7 @@ async function piloter(op) {
   const pause = pauses(op);
   const vuApres = async blocs => {
     if (arriere) return blocs.concat([{ type: 'text', text: REVOIR_FOND }]);
-    const c = await ecran.capturer(); compte.enAttente++;
+    const c = await T.mesurer('capture', () => ecran.capturer()); compte.enAttente++;
     return blocs.concat([{ type: 'text', text: REVOIR }, { type: 'image', source: { type: 'base64', media_type: c.media, data: c.data } }]);
   };
   try {
@@ -788,9 +818,9 @@ async function piloter(op) {
       progres(tour || sansEcran || arriere ? 'réfléchit' : 'regarde l\'écran');
       captures += compte.enAttente; compte.enAttente = 0;
       if (op.alleger) allegerTextes(messages, arriere ? 'fenetre' : 'page');
-      const r = directe ? await client.beta.messages.create(corps(), { signal: op.signal })
-        : repli ? await client.beta.messages.create(corps(), { signal: op.signal, fallbackState: repli })
-          : await client.messages.create(corps(), { signal: op.signal });
+      const r = await T.mesurer('modele', () => directe ? client.beta.messages.create(corps(), { signal: op.signal })
+        : repli ? client.beta.messages.create(corps(), { signal: op.signal, fallbackState: repli })
+          : client.messages.create(corps(), { signal: op.signal }));
       compter(r.usage);
       const dits = r.content.filter(b => b.type === 'text').map(b => b.text.trim()).filter(Boolean);
       if (dits.length) texte = dits.join(' ');
@@ -1006,11 +1036,12 @@ function versOuvert(c) {
 }
 const imageUrl = im => ({ type: 'image_url', image_url: { url: 'data:' + im.media + ';base64,' + im.data } });
 async function piloterOuvert(op) {
+  op = chronometre(op); const T = op.chrono;
   const o = op.ouvert, progres = op.progres || (() => {}), sansEcran = op.sansEcran === true, ecran = op.ecran;
   const garde = nouvelleGarde({ tache: op.tache, plateforme: op.plateforme });
   const compte = { actions: 0, fait: [], enAttente: 0 }, jetons = { entree: 0, ecriture: 0, lecture: 0, sortie: 0 };
   let captures = 0, texte = '', vue = null;
-  const fini = (fin, t) => ({ fin: fin, texte: t, actions: compte.actions, captures: captures, jetons: Object.assign({}, jetons), fait: compte.fait.slice(-40) });
+  const fini = (fin, t) => ({ fin: fin, texte: t, actions: compte.actions, captures: captures, jetons: Object.assign({}, jetons), fait: compte.fait.slice(-40), temps: T.bilan() });
   /* en arrière-plan : ni capture ni fonction de l'écran ni outil MCP (ceux de Windows-MCP bougent la souris) ; les
      fonctions des fenêtres et de leurs éléments, sans demander_accord (la garde demande elle-même) */
   const arriere = op.arrierePlan === true && !sansEcran;
@@ -1021,7 +1052,7 @@ async function piloterOuvert(op) {
     : (sansEcran ? [] : FONCTIONS_ECRAN.concat([FONCTION_ACCORD])).concat(defsMcp.map(versFonction), [FONCTION_FIN]);
   const systeme = sansEcran ? (typeof op.systeme === 'string' && op.systeme ? op.systeme : SYSTEME_CONNECTEURS) + '\nQuand la demande est faite, ou impossible, appelle terminer avec ta réponse.' : arriere ? SYSTEME_FOND_OUVERT : MCP.size ? SYSTEME_OUVERT + '\n' + SYSTEME_OUVERT_MCP : SYSTEME_OUVERT;
   /* une capture neuve : elle part avec le message qui suit ; la grille se lit sur sa taille */
-  const capturer = async () => { const c = await ecran.capturer(); vue = { w: c.w, h: c.h }; compte.enAttente++; return { media: c.media, data: c.data }; };
+  const capturer = async () => { const c = await T.mesurer('capture', () => ecran.capturer()); vue = { w: c.w, h: c.h }; compte.enAttente++; return { media: c.media, data: c.data }; };
   const versCapture = (x, y) => { if (!vue) throw new Error('aucune capture'); const n = v => Math.max(0, Math.min(GRILLE, Number(v))); if (!isFinite(Number(x)) || !isFinite(Number(y))) throw new Error('coordonnées invalides'); return [Math.round(n(x) * (vue.w - 1) / GRILLE), Math.round(n(y) * (vue.h - 1) / GRILLE)]; };
   const SENS = { haut: 'up', bas: 'down', gauche: 'left', droite: 'right' };
   /* une fonction de l'écran, dans le vocabulaire du toolset (que la garde et ecran.cjs lisent) */
@@ -1063,7 +1094,7 @@ async function piloterOuvert(op) {
       /* en arrière-plan, chaque action rend la fenêtre relue : les lectures anciennes gardent leur début (le service n'a
          pas de cache) */
       allegee(); if (op.alleger || arriere) allegerTextes(messages, arriere ? 'fenetre' : 'page');
-      const r = await posterReserve(o, { model: o.modele, temperature: 0.1, max_tokens: 4096, tools: outils, tool_choice: 'auto', messages: messages }, op.signal);
+      const r = await T.mesurer('modele', () => posterReserve(o, { model: o.modele, temperature: 0.1, max_tokens: 4096, tools: outils, tool_choice: 'auto', messages: messages }, op.signal));
       const u = r.usage || {}, n = v => typeof v === 'number' && isFinite(v) && v > 0 ? v : 0;
       jetons.entree += n(u.prompt_tokens); jetons.sortie += n(u.completion_tokens);
       const choix = r.choices && r.choices[0], msg = choix && choix.message;
@@ -1195,7 +1226,7 @@ function erreurLisible(e, bedrock) {
 }
 
 module.exports = { piloter, piloterOuvert, allegerTextes, FONCTIONS_ECRAN, GRILLE, cleDu, dire, direMcp, prixDe, cout, argumentsLisibles, SYSTEME, SYSTEME_OUVERT, SYSTEME_MCP, SYSTEME_CONNECTEURS, OUTIL_ACCORD, MAX_TOURS, BUDGET_MIN,
-  attendreStable, pareilles, POSE, ADMIN, RELANCE, COUPEE,
+  attendreStable, pareilles, POSE, chrono, centile, ADMIN, RELANCE, COUPEE,
   /* la relève et sa doublure (04/12/2026) */
   posterReserve, DOUBLURE, doublureDe,
   /* le pilotage en arrière-plan */

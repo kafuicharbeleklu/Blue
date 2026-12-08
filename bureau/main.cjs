@@ -106,7 +106,7 @@ const servir = req => new Promise(ok => {
 });
 
 /* l'état, lisible par les essais (blueEtat) */
-const etat = global.blueEtat = { halo: false, traverse: true, ouverts: [], lances: [], reunions: [], courriels: [], sonnes: [], notifications: [], raccourci: false, pilote: { taches: [], entrees: [], halo: false, arrets: [], bilans: [] }, microsoft: { connexions: [], attente: 0 }, mcp: { demarres: [], pids: {}, connexions: [] }, vues: [] };
+const etat = global.blueEtat = { halo: false, traverse: true, ouverts: [], lances: [], reunions: [], courriels: [], sonnes: [], notifications: [], raccourci: false, pilote: { taches: [], entrees: [], halo: false, arrets: [], bilans: [], mesures: [] }, microsoft: { connexions: [], attente: 0 }, mcp: { demarres: [], pids: {}, connexions: [] }, vues: [] };
 if (ESSAI) {
   /* en essai seulement : faire sonner un rappel tout de suite, sans attendre son heure */
   etat.declencher = id => { const r = rappels.find(x => x.id === id); if (r) { clearTimeout(minuteries.get(id)); sonner(r); } return !!r; };
@@ -2150,6 +2150,7 @@ repondre('pilote:lancer', async (e, texte, reprendre, op) => {
     /* les serveurs MCP réglés : prêts (ou dits) avant le premier tour */
     let mcp = { prets: [], rates: [] };
     if (!arr) { try { mcp = await preparerMcp(t.ctrl.signal, dirEtat); } catch (e) { mcp = { prets: [], rates: [] }; } }
+    const prep = Date.now() - t.debut;
     const res = await piloter({
       tache: texte, cle: cle, url: r.url, modele: r.modele, effort: r.effort, budget: r.budget, ecran: t.ecran, signal: t.ctrl.signal, reprise: suite, ouvert: ouvertDe(r),
       arrierePlan: arr, plateforme: arr && note ? 'win32' : undefined,
@@ -2197,6 +2198,7 @@ repondre('pilote:lancer', async (e, texte, reprendre, op) => {
     res.cout = cout(res.jetons, r.prix);
     /* les étapes jouées, pour la bande de la page (« Fait · 3 étapes ») */
     res.etapes = t.etapes;
+    garderMesure(arr ? 'arriere-plan' : 'ecran', res, { service: serviceDe(r), preparation: prep, aide: t.ecran.mesures() });
     etat.pilote.bilans.push({ fin: res.fin, actions: res.actions, captures: res.captures, jetons: res.jetons, cout: res.cout, etapes: t.etapes });
     if (etat.pilote.bilans.length > 50) etat.pilote.bilans.shift();
     return res;
@@ -2255,6 +2257,7 @@ repondre('connecteurs:lancer', async (e, texte, noms) => {
     if (res.fin === 'arrete') res.pourquoi = t.pourquoi || 'arreter';
     delete res.suite;
     res.connecteurs = { servis: p.prets.map(x => x.spec.libelle), rates: p.rates };
+    garderMesure('connecteurs', res, { service: serviceDe(r) });
     res.cout = cout(res.jetons, r.prix);
     etat.pilote.bilans.push({ fin: res.fin, actions: res.actions, captures: res.captures, jetons: res.jetons, cout: res.cout });
     if (etat.pilote.bilans.length > 50) etat.pilote.bilans.shift();
@@ -2308,6 +2311,21 @@ const SYSTEME_NAVIGATEUR = [
 /* la mémoire d'expérience (04/12/2026, experience.cjs) : sur ce poste seulement, dans le dossier de Blue */
 const Experience = require('./experience.cjs');
 const F_EXPERIENCE = () => path.join(DONNEES(), 'experience.json');
+/* (08/12/2026, le lot 3 du plan fusionné : mesurer avant d'optimiser) le temps de chaque tâche, phase par phase (pilote.cjs),
+   gardé sur le poste seulement : les 100 dernières dans pilotage-mesures.json (le dossier de données de Blue), que la
+   personne peut donner pour régler le pilotage ; « froid » : la première tâche de sa sorte depuis le lancement de Blue
+   (le processus d'aide, les connexions, les caches à faire). Rien que des durées, des nombres et le nom du service : ni la
+   tâche, ni une adresse, ni un texte, ni une image. */
+const F_MESURES = () => path.join(DONNEES(), 'pilotage-mesures.json'), SORTES_MESUREES = new Set();
+function garderMesure(sorte, res, plus) {
+  if (!res || !res.temps) return;
+  const m = Object.assign({ le: new Date().toISOString(), sorte: sorte, froid: !SORTES_MESUREES.has(sorte), fin: res.fin, actions: res.actions || 0, captures: res.captures || 0 }, plus || {}, { temps: res.temps });
+  SORTES_MESUREES.add(sorte);
+  etat.pilote.mesures.push(m); if (etat.pilote.mesures.length > 50) etat.pilote.mesures.shift();
+  try { const l = lireJson(F_MESURES(), []); ecrireJson(F_MESURES(), (Array.isArray(l) ? l : []).concat([m]).slice(-100)); } catch (e) { }
+  const ph = res.temps.phases || {}, court = k => ph[k] ? k + ' ' + ph[k].p50 + '/' + ph[k].p95 + ' ms ×' + ph[k].n : '';
+  console.log('[blue] pilotage mesuré (' + sorte + (m.froid ? ', à froid' : '') + ', ' + m.fin + ') : ' + res.temps.tache + ' ms, premier geste ' + res.temps.premierGeste + ' ms ; ' + ['modele', 'capture', 'pose', 'cible', 'geste', 'uia', 'mcp'].map(court).filter(Boolean).join(' · ') + ' (p50/p95)');
+}
 /* une tâche finie sans échec dit, dans ses mots, qu'elle n'a pas abouti : elle n'apprend rien */
 const RATE_DIT = /n'ai pas pu|ne peux pas|impossible|introuvable|pas trouv|[ée]chou|n'existe pas|n'y est pas|bloqu[ée]/i;
 function apprendreDe(t, tache, res) {
@@ -2434,7 +2452,8 @@ repondre('agent:lancer', async (e, texte, o) => {
   const t = tache = { ctrl: new AbortController(), accords: new Map(), n: 0, enAccord: false, attendu: null, repit: 0, echapLibre: 0, sansEcran: true, refs: new Map(), engages: 0, trace: [], vus: new Set(), indices: new Set(), url: '' };
   etat.pilote.taches.push(texte);
   try {
-    const accord = (action, detail) => accordSansEcran(t, action, detail);
+    /* (le lot 3) l'attente de la personne devant les cartes de la tâche, celles de la page comprises (Entrée qui engage) */
+    const accord = async (action, detail) => { const d = Date.now(); try { return await accordSansEcran(t, action, detail); } finally { t.cartes = (t.cartes || 0) + Date.now() - d; } };
     const res = await piloter({
       tache: texte, cle: cle, url: r.url, modele: r.modele, effort: r.effort, budget: r.budget, sansEcran: true, systeme: SYSTEME_NAVIGATEUR, alleger: true,
       signal: t.ctrl.signal, mcp: [serveurAgent(t, { sansEngager: o.sansEngager === true, accord: accord })], ouvert: ouvertDe(r),
@@ -2446,6 +2465,7 @@ repondre('agent:lancer', async (e, texte, o) => {
     res.engages = t.engages;
     if (res.fin !== 'arrete') apprendreDe(t, texte, res);
     res.memoire = [...t.indices];
+    garderMesure('navigateur', res, { service: serviceDe(r), memoire: t.indices.size > 0, cartes: t.cartes || 0 });
     res.cout = cout(res.jetons, r.prix);
     etat.pilote.bilans.push({ fin: res.fin, actions: res.actions, captures: res.captures, jetons: res.jetons, cout: res.cout });
     if (etat.pilote.bilans.length > 50) etat.pilote.bilans.shift();

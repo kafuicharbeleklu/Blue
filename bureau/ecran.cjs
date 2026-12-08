@@ -42,6 +42,7 @@
 'use strict';
 const { desktopCapturer, screen, nativeImage } = require('electron');
 const { spawn } = require('child_process');
+const { performance } = require('perf_hooks');
 
 const MAX_L = 1280, MAX_H = 800, QUALITE = 85;
 /* l'empreinte de l'écran (l'écran qui se pose, pilote.cjs) : une vignette qui tient dans 64 × 40 */
@@ -139,7 +140,11 @@ class Ecran {
     /* (04/12/2026) voir par le processus d'aide : prêt (compilé), en train de l'être, ses échecs de suite, abandonné ;
        op.vue : false, jamais (les essais) */
     this.vuePrete = false; this.vueChauffe = null; this.vueEchecs = 0; this.vueKo = op.vue === false; this.vues = { aide: 0, electron: 0 };
+    /* (08/12/2026, le lot 3 : mesurer) le processus d'aide : le temps jusqu'à ce qu'il soit prêt (PowerShell et son C#), puis
+       jusqu'à ce que sa capture le soit, depuis son démarrage ; null tant que ce n'est pas arrivé */
+    this.t0 = 0; this.tAide = null; this.tVue = null;
   }
+  mesures() { return { aide: this.tAide, vue: this.tVue, captures: Object.assign({}, this.vues) }; }
   /* un point de l'espace des entrées, dans celui de l'écran d'Electron (pour le comparer au curseur réel) */
   versDip(p) { const g = geometrie(), f = process.platform === 'darwin' ? 1 : g.d.scaleFactor; return { x: p.x / f, y: p.y / f }; }
   /* ---- les coordonnées ---- */
@@ -165,7 +170,7 @@ class Ecran {
   parAide() { return process.platform === 'win32' && !this.noter && !this.sourceEssai && !this.vueKo; }
   chaufferVue() {
     if (this.vueChauffe || !this.parAide()) return;
-    const c = this.vueChauffe = this.prete().then(() => this.envoyer({ f: 'vue' })).then(() => { if (this.vueChauffe === c) this.vuePrete = true; }, () => { if (this.vueChauffe === c) { this.vueChauffe = null; this.vueRatee(); } });
+    const c = this.vueChauffe = this.prete().then(() => this.envoyer({ f: 'vue' })).then(() => { if (this.vueChauffe === c) { this.vuePrete = true; if (this.tVue === null && this.t0) this.tVue = Math.round(performance.now() - this.t0); } }, () => { if (this.vueChauffe === c) { this.vueChauffe = null; this.vueRatee(); } });
   }
   vueRatee() { if (++this.vueEchecs >= VUE.echecs) this.vueKo = true; }
   async voir(c) {
@@ -233,7 +238,7 @@ class Ecran {
       : ['python3', ['-c', AIDE_LINUX]];
     const a = spawn(cmd, args, { stdio: ['pipe', 'pipe', 'pipe'], windowsHide: true });
     if (p === 'win32') a.stdin.write(Buffer.from(AIDE_WINDOWS, 'utf8').toString('base64') + '\n');
-    this.aide = a; this.pret = new Promise((ok, ko) => { this.surPret = ok; this.surEchec = ko; });
+    this.aide = a; this.t0 = performance.now(); this.tAide = null; this.tVue = null; this.pret = new Promise((ok, ko) => { this.surPret = ok; this.surEchec = ko; });
     let erreurs = '';
     a.stdout.setEncoding('utf8');
     a.stdout.on('data', d => { this.tampon += d; let i; while ((i = this.tampon.indexOf('\n')) >= 0) { const l = this.tampon.slice(0, i).trim(); this.tampon = this.tampon.slice(i + 1); if (l) this.recevoir(l); } });
@@ -250,7 +255,7 @@ class Ecran {
   }
   recevoir(l) {
     let o; try { o = JSON.parse(l); } catch (e) { return; }
-    if (o.pret) { if (this.surPret) this.surPret(); this.surPret = this.surEchec = null; return; }
+    if (o.pret) { if (this.tAide === null && this.t0) this.tAide = Math.round(performance.now() - this.t0); if (this.surPret) this.surPret(); this.surPret = this.surEchec = null; return; }
     const x = this.attente.shift(); if (!x) return;
     if (o.ok) x.ok(o); else x.ko(Object.assign(new Error(o.erreur || 'action refusée'), o.lent ? { lent: true } : {}));
   }

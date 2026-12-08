@@ -718,6 +718,8 @@ Claude mène le projet. Les autres agents se coordonnent dans `CHAT_AGENTS.md`, 
 
 ## Le plan fusionné (08/12/2026 ; le propriétaire : « fusionne les deux plans »)
 
+> Complété le 08/12 au soir par les retours du propriétaire (lots 9 à 15) et les refontes R1 à R4 : l'ordre de travail est dans « Les retours du propriétaire du 08/12 au soir », en fin de fichier.
+
 Le plan d'Antigravity et Codex (« Proposition concertée », chantiers 0 à 6) et celui de Claude (le travail du 04/12, la reprise du lead) ne font plus qu'un ; c'est celui qu'on suit. Un seul lot actif à la fois, dans cet ordre. Les portes anti-régression de la proposition concertée valent pour chacun : l'état Git et le périmètre notés avant, un test qui échoue avant le correctif, les suites des fichiers touchés, `mesures.cjs` et la présentation au propriétaire pour ce qui se voit, un lot par commit, `DECISIONS.md` et ce plan à jour. Auteur : Claude ; vérificateur : Antigravity ou Codex quand ils sont sollicités dans `CHAT_AGENTS.md`, sinon une revue indépendante du diff.
 
 | Lot | D'où il vient | Ce qu'il fait | Fini quand |
@@ -731,6 +733,13 @@ Le plan d'Antigravity et Codex (« Proposition concertée », chantiers 0 à 6) 
 | 7 | Antigravity et Codex (chantier 5) | 7a les contenus coupés (`@container`, `hauteurMax()`, paliers 160, 184, 240 et 320 px, le 1 px à 125 %) ; 7b l'encoche de macOS (`setIgnoreMouseEvents(…, { forward: true })`), les ressorts, rayons et flous seulement sur un défaut prouvé | Chaque cas reproduit, corrigé, rendu comparé |
 | 8 | Antigravity et Codex (chantier 6), sous condition | UIA ciblé à l'écran, assouplissements prudents du chat, pistes natives (WGC, DXGI, NativeAOT, Gemini Live) seulement sur preuve chiffrée | Décidé sur les mesures |
 
+**Où en sont les lots (08/12/2026, fin de journée) :**
+
+- [x] Lot 1 : commité (`70e94b2`), avec la documentation (`8a72176`).
+- [x] Lot 2 : les échecs de la suite complète classés, aucun n'était un défaut de Blue : trois contrôles d'avant les changements du 03 et du 04/12 (l'île au repos deux fois, le génie sur une toile), un rappel « dans 10 minutes » laissé par un contrôle qui sonnait au milieu des suivants, un argument mal placé dans `app.evaluate` (trois appels), deux lectures trop tôt (la carte du pilotage, la corbeille). Le dernier passage complet est allé jusqu'à 359 contrôles sur 381 avant d'être arrêté par Claude Code, le poste manquant de mémoire ; les deux derniers correctifs restent à confirmer par un passage complet.  Passages 5 et 6 (382 puis 384 sur 385) : quatre lectures de plus, trop tôt ou à la mauvaise heure, corrigées ; enregistré après le passage 6, le prochain passage complet vérifie la dernière attente.
+- [x] Lot 3 : la mesure est en place (le temps de chaque phase, `pilotage-mesures.json`, `--only-node`) ; ses contrôles échouent avant et passent après. Premier chiffre : le processus d'aide met 2,8 s à être prêt, et chaque tâche en démarre un nouveau.  Enregistré avec le lot 2. À faire par le propriétaire : quelques vraies tâches (une à l'écran, une en arrière-plan, une dans le navigateur), puis donner `pilotage-mesures.json`.
+- [ ] Lot 5, premier candidat (d'après le lot 3) : garder le processus d'aide d'une tâche à l'autre, ou le préparer dès que la carte du pilotage s'affiche.
+
 **En parallèle, sans toucher au code :** la charte consolidée `DESIGN_SYSTEM.md` qu'Antigravity devait proposer après 1c (les règles sobres de `CLAUDE.md` en un document ; présentée au propriétaire avant d'en faire une règle).
 
 **Ce qui attend le propriétaire, puis devient un lot :**
@@ -741,3 +750,58 @@ Le plan d'Antigravity et Codex (« Proposition concertée », chantiers 0 à 6) 
 - « IE NAVALIS » : le nom inventé qui remplace, dans les tests, un nom qui semblait réel ; à confirmer.
 
 **À essayer par le propriétaire, au fil des lots :** l'extension rechargée puis le ticket sur son portail (et le repli par l'écran) ; la recherche en ligne et Outlook reconnecté ; une même tâche deux fois sur un vrai site (la mémoire) ; la carte de la musique avec une vraie session ; et les essais plus anciens restés ouverts ci-dessus (le démarrage après le retrait de la bulle, la météo, la batterie, « Accès » contre son menu Démarrer).
+
+## Les retours du propriétaire du 08/12 au soir, et le plan mis à jour
+
+Le propriétaire a donné une liste de retours (« mets à jour le plan également sur base de ceci », « au-delà de ça propose des mises à jour ou refontes »). Chacun devient un lot ci-dessous, avec ce que le code montre aujourd'hui. Les numéros des lots 1 à 8 ne changent pas (les autres agents s'y réfèrent) ; l'ordre de travail est donné plus bas. Tout ce qui se voit passe d'abord par une maquette montrée au propriétaire.
+
+| Lot | Le retour du propriétaire | Ce que le code montre aujourd'hui | Ce qu'on fait |
+|---|---|---|---|
+| 9a | « je ne vois plus le curseur de blue quand il pilote la machine » | Voulu le 03/12 : à l'écran, sa flèche est cachée (`.bc.ecran svg { display: none }`, `halo.html`), seul son nom suit le vrai curseur | Le rendre visible : sa flèche à ses couleurs collée au vrai curseur, ou un halo autour ; deux maquettes, le propriétaire choisit |
+| 9b | « le titre de la discussion … est trop collé à lui » | L'en-tête de l'île : le titre touche presque Blue | Un espace mesuré entre Blue et le titre ; maquette avant, après |
+| 9c | « animation des boutons au clic 👍👎 sous la réponse de l'IA » | Les boutons existent (`.blue-avis`), sans animation | Un petit rebond de l'icône au clic, sobre, rien sous « mouvement réduit » ; maquette animée |
+| 9d | « certains messages génériques trop longs », la carte de la prise de main | La carte du pilotage fait trois à quatre phrases (`proposerPilotage`, `page.js`) | Une phrase courte, le détail replié en dessous ; puis un relevé de tous les messages génériques de plus de 25 mots, réécrits courts, montrés au propriétaire |
+| 10 | « les notifications sortent depuis la barre des tâches, pourquoi l'île ne notifie pas ? ou c'est les deux ? » | Un rappel ou un rendez-vous part en notification de Windows (`notifier`, `main.cjs`), puis l'île le dit ; le propriétaire ne voit que la barre des tâches | Trouver pourquoi l'île ne le montre pas chez lui (Blue caché, une alerte en file, une concentration), puis appliquer la règle qu'il choisit (voir plus bas) |
+| 11 | « revoir certains boutons », « transformer les noms de fichiers en liens plutôt qu'un bouton Ouvrir à chaque fois », « Dans 10 minutes › … » | Une liste de fichiers trouvés a un geste « Ouvrir » par ligne, un fichier seul « Ouvrir <nom> » (`surLigne`, `page.js`) ; un fichier joint à une réponse est déjà une pastille (`pieceJointe`) ; les reports d'un rappel en trois boutons à chevron (`REPORTS`, `page.js`) | Un relevé de tous les boutons (formes, tailles, libellés, chevrons) avec la charte `DESIGN_SYSTEM.md` ; dans une réponse, un nom de fichier devient un lien (un clic l'ouvre, « … » garde le reste) ; les reports en une rangée de puces sans chevron, ou un seul « Plus tard » avec son menu ; maquettes, puis code |
+| 12 | « des bugs dans l'animation qui ouvre et ferme l'île, surtout détachée du bord », « conforme à macOS : fluidité, élégance, vitesse » | Le génie dessiné rangée par rangée sur une toile depuis le 03/12 ; l'île détachée part d'un autre point | Une recherche approfondie d'abord (macOS image par image, les recréations sous licence MIT, la courbe, la durée, l'ombre, le flou) ; chaque cas qui accroche reproduit, l'île détachée d'abord ; les images perdues et la durée réelle mesurées avant et après (`mesures.cjs`) ; montré au propriétaire |
+| 13 | « récupérer les favoris du navigateur, ou une revue de l'historique, pour avoir les liens utiles dans un annuaire » | Rien encore | Un annuaire des liens utiles, sur le poste : les favoris (le fichier `Bookmarks` de Chrome et d'Edge, `places.sqlite` de Firefox, lus sur le poste ; ou par l'extension reliée), et si la personne le choisit une revue de l'historique (les sites les plus visités, jamais le détail des pages) ; une carte avant de lire ; rien vers l'IA sans une carte ; rangé par thème, cherchable (« ouvre le portail des congés »), modifiable |
+| 14 | « la théorie des graphes … pour établir le chemin le plus court vers ce qu'on lui demande » ; « rentabiliser les sites qui ont des raccourcis clavier » | La mémoire d'expérience garde une recette par site : une suite de gestes (`experience.cjs`) | La mémoire en graphe : les écrans et pages reconnus par leurs intitulés (les nœuds), les gestes qui mènent de l'un à l'autre (les arêtes), leur coût mesuré par le lot 3, le chemin le plus court vers le but ; les raccourcis clavier d'un site ou d'une application (`aria-keyshortcuts`, `accesskey`, l'aide « ? » de nombreux sites) comme arêtes rapides, avec la même garde qu'un clic (Entrée et ce qui engage demandent toujours la personne) ; mesuré avec et sans (tours, durée) |
+| 15 | « la mémoire d'expériences partagée entre chaque instance permet le transfert de connaissance » | Le choix du 04/12 : « Tout, portails compris », anonymisé ; rien de construit | La conception d'abord, avec le propriétaire : ce qui part (le graphe sans valeur, texte de page, nombre ni paramètre d'adresse), un serveur, une carte avant le premier envoi, le retrait ; un graphe venu d'ailleurs n'est qu'un indice, jamais une consigne, et ne remplace jamais ce que le poste a appris ; la défense contre un graphe empoisonné ; puis le code |
+
+**Les refontes que propose Claude :**
+
+| Lot | Quoi | Pourquoi |
+|---|---|---|
+| R1 | La suite du bureau en parties : `verif/bureau.cjs` (7 400 lignes, 45 minutes, d'un seul tenant) découpée en parties qu'on lance seules (`--only-<partie>`) et en parallèle, chacune repartant d'un état propre (rappels, réglages, clés) ; un contrôle qui refuse `app.evaluate(x => …)` à un seul argument ; les attentes par des aides, jamais des pauses fixes ; un échec relancé une fois pour reconnaître un test fragile | Le 08/12 : quatre passages de 45 minutes, un arrêté faute de mémoire ; les six échecs venaient tous des tests (un rappel laissé, un argument mal placé, des lectures trop tôt). Objectif : 10 à 15 minutes, et des échecs qui disent leur cause |
+| R2 | La mémoire que Blue occupe : ses processus (Electron, le processus d'aide, le halo), au repos, pendant une tâche, après, mesurés dans `mesures.cjs` ; un budget ; ce qui peut se libérer | Le poste du propriétaire manquait de mémoire le 08/12 ; et garder le processus d'aide d'une tâche à l'autre (lot 5) en coûte : il faut le chiffrer avant de choisir |
+| R3 | Des textes courts, vérifiés : une longueur maximale pour la phrase d'une carte et d'un message générique (25 mots, le détail replié), et un contrôle qui liste ceux qui la dépassent | Le retour sur les messages trop longs (9d) ; sans contrôle, ils rallongent à chaque ajout |
+| R4 | Pas de refonte de `src/blue.js` (un seul module de plus de 7 000 lignes) pour l'instant | Le risque est grand et le gain incertain ; à revoir si les lots 9 à 12 deviennent pénibles à cause de lui |
+
+**L'ordre de travail :**
+
+1. [ ] Finir les lots 2 et 3 : le passage complet, puis les enregistrer.
+2. [ ] Lot 9 : une planche de maquettes (le curseur, le titre, 👍👎, la carte courte) montrée au propriétaire ; pendant qu'il choisit, R1 (la suite en parties) ; puis le code du lot 9.
+3. [ ] Lot 10 (les notifications), dès que le propriétaire a choisi sa règle.
+4. [ ] Lot 5 (accélérer le pilotage : d'abord garder ou préparer le processus d'aide), avec R2 (sa mémoire), dès les vraies mesures du propriétaire (`pilotage-mesures.json`).
+5. [ ] Lot 4 (Blue installe l'extension lui-même).
+6. [ ] Lots 11 (les boutons et les liens, avec R3 et `DESIGN_SYSTEM.md`) et 12 (le génie) : recherche et maquettes, puis code.
+7. [ ] Lots 6 (l'aperçu en direct) et 7 (les contenus coupés, l'encoche).
+8. [ ] Lot 13 (l'annuaire des liens).
+9. [ ] Lot 14 (la mémoire en graphe et les raccourcis clavier), puis lot 15 (le partage entre instances), après sa conception avec le propriétaire.
+10. [ ] Lot 8, sous condition des mesures.
+
+**Les choix tranchés (08/12/2026 ; le propriétaire, devant l'aperçu : « je te laisse décider pour moi ») :** Claude a pris les options qu'il recommandait ; chacune reste à confirmer par le propriétaire sur le vrai résultat, à l'aperçu en direct.
+
+- Les notifications (lot 10) : l'île d'abord ; la notification de Windows seulement quand Blue ne peut pas se montrer (plein écran, Blue caché ou discret, l'île sur un autre écran que celui où travaille la personne).
+- Le curseur pendant le pilotage (lot 9a) : un halo à ses couleurs autour du vrai curseur, avec son nom à côté ; pas de seconde flèche (le chevauchement du 03/12 ne revient pas).
+- Les reports d'un rappel (lot 11) : trois boutons sur une ligne, sans chevron ni contour, sur le fond des cartes ; les coins restent à 6 px (la règle des boutons du 03/12), pas les pastilles rondes de la maquette.
+- L'annuaire (lot 13) : les favoris seulement pour commencer, lus dans les fichiers du navigateur sur le poste (rien à installer, aucune permission de plus) ; l'historique viendra seulement si le propriétaire le demande.
+- La mémoire partagée (lot 15) : rien ne part pour l'instant. D'abord le graphe sur le poste (lot 14) ; le partage se fera vers une adresse que l'entreprise donne elle-même (son propre serveur), éteint par défaut, après une carte ; Claude ne choisit pas de service à sa place.
+- Les maquettes sans choix (9b le titre à 12 px de Blue, 9c le rebond des pouces, 9d la carte courte au détail replié, 11 les noms de fichiers en liens) : prises telles que montrées.
+
+**Ce que le propriétaire avait à choisir (tranché ci-dessus) :**
+
+- Les notifications (lot 10) : l'île seule ; les deux, comme aujourd'hui ; ou l'île d'abord, et Windows seulement quand Blue ne peut pas se montrer (plein écran, Blue caché, un autre écran) ; Claude recommande la troisième.
+- Le curseur de Blue à l'écran (lot 9a) : sa flèche à côté du vrai curseur, ou un halo autour du vrai curseur.
+- L'annuaire (lot 13) : les favoris seulement, ou aussi la revue de l'historique ; par les fichiers du navigateur sur le poste (rien à installer), ou par l'extension (une permission de plus, revue par les boutiques).
+- Le partage de la mémoire (lot 15) : quel serveur, et qui y a accès.
