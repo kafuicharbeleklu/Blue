@@ -1689,7 +1689,7 @@ repondre('reunion:retirer', async (e, id) => {
    presse-papiers ici, au moment de coller, et rien n'en part ; avant une action d'entrée, l'application qui la recevrait
    (ecran.cjs la lit ; en essai, blueEtat.pilote.premierPlan la simule). À la fin, la page reçoit le compte de la tâche
    (actions, captures parties vers Claude, jetons) et son prix, si blue.json le donne. */
-const { Ecran } = require('./ecran.cjs');
+const { Ecran, rendreCurseur } = require('./ecran.cjs');
 const { piloter, cleDu, prixDe, cout } = require('./pilote.cjs');
 const clePilote = () => cleDu(process.env, () => fs.readFileSync(path.join(os.homedir(), '.blue', 'pilote.cle'), 'utf8'));
 /* une clé de pilotage qui est celle d'un service de la réserve (« nvapi-… », « AIza… », 03/12/2026) n'est pas une clé de
@@ -1923,13 +1923,35 @@ function curseurBlue(t, v) {
   const etiquette = x => { if (h && !h.isDestroyed()) h.webContents.executeJavaScript('document.getElementById("bcT").textContent = ' + JSON.stringify(x)).catch(() => {}); };
   if (tape) setTimeout(() => { if (tache === t && t.viseN === n) etiquette(fait); }, v.duree + 450);
   if (!h || h.isDestroyed()) return;
-  /* à l'écran, le vrai curseur va au point visé : pas de seconde flèche, son nom seul, en bas à droite du curseur (jamais
-     dessus) ; en arrière-plan, sa flèche (le vrai curseur reste où la personne l'a laissé) */
-  const ecranM = !t.arriere, dx = ecranM ? t.vise.x + 20 : t.vise.x - 4, dy = ecranM ? t.vise.y + 24 : t.vise.y - 2;
-  etat.pilote.curseur[etat.pilote.curseur.length - 1].fleche = !ecranM;
+  /* à l'écran, le vrai curseur va au point visé : pas de seconde flèche dessinée, son nom seul, en bas à droite du curseur
+     (jamais dessus) ; (08/12/2026) sous Windows ce vrai curseur est sa flèche (curseurDeBlue), de 30 px : son nom se pose
+     où il se pose à côté de sa flèche dessinée ; en arrière-plan, sa flèche dessinée (le vrai curseur reste où la
+     personne l'a laissé) */
+  const ecranM = !t.arriere, dx = ecranM ? t.vise.x + 29 : t.vise.x - 4, dy = ecranM ? t.vise.y + 20 : t.vise.y - 2;
+  Object.assign(etat.pilote.curseur[etat.pilote.curseur.length - 1], { fleche: !ecranM, sien: ecranM && !!t.curseurSien, nom: { x: dx, y: dy } });
   h.webContents.executeJavaScript('(() => { const c = document.getElementById("bc"), o = document.getElementById("onde"); c.hidden = ' + !dans + '; c.classList.toggle("ecran", ' + ecranM + '); c.style.transform = "translate(' + dx + 'px, ' + dy + 'px)"; document.getElementById("bcT").textContent = ' + JSON.stringify(nom) + ';'
     + (v.geste === 'clic' ? ' o.style.left = "' + t.vise.x + 'px"; o.style.top = "' + t.vise.y + 'px"; o.classList.remove("on"); void o.offsetWidth; o.classList.add("on");' : '') + ' })()').catch(() => {});
 }
+/* ---- le curseur de Windows devient celui de Blue (08/12/2026) ----
+   Le propriétaire : « retire le halo stp, établis le curseur de Blue, fais comme Claude le fait », puis son choix : « Le
+   curseur devient le sien ». À l'écran, tant que Blue tient la souris, le curseur de Windows est sa flèche (ecran.cjs,
+   BlueCurseur) : un seul curseur, jamais deux (ses mots du 03/12 : « les deux se chevauchent … évite ça »). Celui de la
+   personne revient dès qu'elle a la main : une pause, une demande d'accord, l'arrêt, la fin. Jamais en arrière-plan (sa
+   souris reste la sienne). En essai, rien ne change dans Windows : blueEtat.pilote.curseurSysteme note chaque pose et
+   chaque remise, avec sa raison. Ailleurs que sous Windows, rien : son nom à côté du curseur, comme avant. */
+const CURSEUR_SIEN = ESSAI || process.platform === 'win32';
+const F_CURSEUR = () => path.join(DONNEES(), 'curseur.pose');
+function curseurDeBlue(t, oui, pourquoi) {
+  if (!CURSEUR_SIEN || !t || t.arriere || !!t.curseurSien === !!oui || (oui && t.ctrl.signal.aborted)) return;
+  t.curseurSien = !!oui;
+  (etat.pilote.curseurSysteme = etat.pilote.curseurSysteme || []).push({ pose: !!oui, pourquoi: pourquoi });
+  if (etat.pilote.curseurSysteme.length > 100) etat.pilote.curseurSysteme.shift();
+  if (!ESSAI) t.ecran.curseurSysteme(!!oui, screen.getPrimaryDisplay().scaleFactor).catch(() => {});
+}
+/* Blue arrêté d'un coup pendant une tâche à l'écran, son processus d'aide avec lui : la marque est restée, et le curseur
+   de la personne est rendu au démarrage ; Blue qui quitte pendant une tâche : le processus d'aide le rend en s'arrêtant */
+app.whenReady().then(() => { if (!ESSAI && process.platform === 'win32' && fs.existsSync(F_CURSEUR())) rendreCurseur(F_CURSEUR()); });
+app.on('will-quit', () => { if (tache && tache.curseurSien) { tache.curseurSien = false; try { tache.ecran.arreter(); } catch (e) { } } });
 /* ---- la pause (03/12/2026, l'idée 3 ; le propriétaire : « je valide tout … go ») ----
    Blue ne s'arrête plus quand la personne entre dans son jeu : il se met en pause, et la bande dit pourquoi (« En pause ·
    vous êtes dans Notes de frais », « En pause · vous avez repris la souris »), avec « Reprendre » (ou « Continuer », après
@@ -1944,6 +1966,7 @@ function pauserTache(pourquoi, texte, main) {
   clearTimeout(t.pauseT); t.pauseT = setTimeout(() => { if (tache === t && t.pause) arreterTache('pause-longue'); }, ESSAI && etat.pilote.pauseMax > 0 ? etat.pilote.pauseMax : 5 * 60000);
   (etat.pilote.pauses = etat.pilote.pauses || []).push(pourquoi); etat.pilote.pause = pourquoi;
   if (!t.arriere) deCote(false);
+  curseurDeBlue(t, false, 'pause');
   majHalo(t);
   if (win) win.webContents.send('pilote', { type: 'pause', texte: texte, pourquoi: pourquoi, main: !!main, etapes: t.etapes });
   vignettePilote(t, true);
@@ -1954,6 +1977,7 @@ function reprendreTache() {
   clearTimeout(t.pauseT); t.pause = null; etat.pilote.pause = null; (etat.pilote.reprisesPause = etat.pilote.reprisesPause || []).push(Date.now());
   /* à l'écran : Blue se remet de côté, et le curseur repart de là où la personne l'a laissé */
   if (!t.arriere) { deCote(true); const c = screen.getCursorScreenPoint(), f = process.platform === 'darwin' ? 1 : screen.getPrimaryDisplay().scaleFactor; t.attendu = { x: Math.round(c.x * f), y: Math.round(c.y * f) }; t.repit = Date.now() + 1500; }
+  curseurDeBlue(t, true, 'reprise');
   t.reveils.splice(0).forEach(f => f());
   majHalo(t);
   if (win) win.webContents.send('pilote', { type: 'reprise', etapes: t.etapes });
@@ -2087,7 +2111,7 @@ function uiaSimulee(c) {
 }
 repondre('pilote:etat', () => { const r = reglagePilote(), cle = identitePilote(r), po = config().pilote && typeof config().pilote === 'object' ? config().pilote : {};
   const releve = r.ouvert && Array.isArray(r.ouvert.relais) ? [...new Set(r.ouvert.relais.map(v => v.nom))].filter(n => n !== r.ouvert.nom) : [];
-  return { pret: cle && r.permise, fond: fondPossible(), fondDefaut: fondPossible() && /^arri[eè]re[- ]?plan$/.test(dit(po.mode)), releve: releve, cle: cle, permise: r.permise, modele: r.modele, bedrock: !!r.bedrock, region: r.bedrock ? r.bedrock.region : '',
+  return { pret: cle && r.permise, fond: fondPossible(), curseur: CURSEUR_SIEN, fondDefaut: fondPossible() && /^arri[eè]re[- ]?plan$/.test(dit(po.mode)), releve: releve, cle: cle, permise: r.permise, modele: r.modele, bedrock: !!r.bedrock, region: r.bedrock ? r.bedrock.region : '',
   service: serviceDe(r), ia: iaDe(r), occupe: !!tache,
   mcp: (() => { try { return reglageMcp().serveurs.map(s => s.libelle); } catch (e) { return []; } })() }; });
 repondre('pilote:arreter', () => { arreterTache('arreter'); return true; });
@@ -2122,6 +2146,8 @@ repondre('pilote:lancer', async (e, texte, reprendre, op) => {
   t.horloge = setInterval(() => majHalo(t), 1000);
   t.ecran = new Ecran({
     noter: note ? c => etat.pilote.entrees.push(c) : null,
+    /* le curseur devenu le sien : la marque qui le fait rendre au prochain démarrage, si Blue s'arrête d'un coup */
+    marque: ESSAI ? null : F_CURSEUR(),
     /* en essai : l'écran remplacé par une image (blueEtat.pilote.ecranEssai, une fenêtre d'essai), jamais celui de la personne */
     source: ESSAI && typeof etat.pilote.ecranEssai === 'string' ? (w, h) => nativeImage.createFromDataURL(etat.pilote.ecranEssai).resize({ width: w, height: h }) : undefined,
     /* en essai : l'application au premier plan, simulée si blueEtat.pilote.premierPlan est posé ({ app, sous }) */
@@ -2137,6 +2163,7 @@ repondre('pilote:lancer', async (e, texte, reprendre, op) => {
   if (!arr) {
     { const c = screen.getCursorScreenPoint(), f = process.platform === 'darwin' ? 1 : screen.getPrimaryDisplay().scaleFactor; t.attendu = { x: Math.round(c.x * f), y: Math.round(c.y * f) }; }
     haloAgit(false); t.halo = haloPlein(); etat.pilote.halo = true; deCote(true);
+    curseurDeBlue(t, true, 'debut');
     try { globalShortcut.register('Escape', echap); } catch (x) { }
   } else {
     /* (03/12/2026, l'idée 2) en arrière-plan : la fenêtre du curseur de Blue seule (ni fil, ni bandeau, ni focus, ni Échap
@@ -2180,10 +2207,10 @@ repondre('pilote:lancer', async (e, texte, reprendre, op) => {
         const id = 'a' + (++t.n);
         /* `page` : la page a répondu ; sinon (2 minutes sans réponse, la tâche arrêtée), elle l'apprend : sa carte ne vaut
            plus, et Blue se remet de côté si la tâche continue (sous Linux, rien d'autre ne le tient hors des captures) */
-        const fin = (oui, page) => { clearTimeout(minuterie); t.accords.delete(id); t.enAccord = false; majTouchesCarte(); if (!arr) deCote(true); t.repit = Date.now() + 1500; if (!arr) { const c = screen.getCursorScreenPoint(), f = process.platform === 'darwin' ? 1 : screen.getPrimaryDisplay().scaleFactor; t.attendu = { x: Math.round(c.x * f), y: Math.round(c.y * f) }; } if (!page && win && !win.isDestroyed()) win.webContents.send('pilote', { type: 'accord-fini', id: id }); ok(oui); };
+        const fin = (oui, page) => { clearTimeout(minuterie); t.accords.delete(id); t.enAccord = false; majTouchesCarte(); if (!arr) deCote(true); curseurDeBlue(t, true, 'accord'); t.repit = Date.now() + 1500; if (!arr) { const c = screen.getCursorScreenPoint(), f = process.platform === 'darwin' ? 1 : screen.getPrimaryDisplay().scaleFactor; t.attendu = { x: Math.round(c.x * f), y: Math.round(c.y * f) }; } if (!page && win && !win.isDestroyed()) win.webContents.send('pilote', { type: 'accord-fini', id: id }); ok(oui); };
         /* en essai, blueEtat.pilote.attenteAccord raccourcit l'attente */
         const minuterie = setTimeout(() => fin(false), ESSAI && etat.pilote.attenteAccord > 0 ? etat.pilote.attenteAccord : 120000);
-        t.accords.set(id, fin); t.enAccord = true; majTouchesCarte(); if (!arr) deCote(false, true);
+        t.accords.set(id, fin); t.enAccord = true; majTouchesCarte(); if (!arr) deCote(false, true); curseurDeBlue(t, false, 'accord');
         t.ctrl.signal.addEventListener('abort', () => { if (t.accords.has(id)) fin(false); }, { once: true });
         if (win) win.webContents.send('pilote', { type: 'accord', id: id, action: action });
       })
@@ -2204,6 +2231,8 @@ repondre('pilote:lancer', async (e, texte, reprendre, op) => {
     return res;
   } finally {
     clearInterval(t.horloge); clearInterval(t.veille); clearTimeout(t.vignetteSuite); clearTimeout(t.pauseT);
+    /* le curseur de la personne, rendu avant l'arrêt du processus d'aide (qui le rend aussi de lui-même, à la fin de son entrée) */
+    curseurDeBlue(t, false, 'fin');
     t.ecran.arreter(); tache = null; majTouchesCarte();
     clearTimeout(MCP_T); MCP_T = SERVEURS_MCP.size ? setTimeout(() => arreterMcp(), 10 * 60000) : null;
     try { globalShortcut.unregister('Escape'); } catch (x) { }

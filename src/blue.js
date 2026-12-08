@@ -111,7 +111,7 @@
     annuler: 'Annuler',
     annule: 'Annulé : rien n\'a changé.',
     cocher: 'Cochez au moins une ligne, ou « Annuler ».',
-    carteAnnulable: 'Annulable pendant 30 s', carteAvance: '{n} sur {m}', carteReste: 'Ce qui est déjà fait le reste si vous arrêtez.', carteArreter: 'Arrêter', carteSur: '{n} sur {m}', carteDeplier: 'Voir le détail', carteReessaie: 'Réessayer reprend la même carte.', carteEnTemps: '{s} s',
+    carteAnnulable: 'Annulable pendant 30 s', carteDetail: 'Détails', carteAvance: '{n} sur {m}', carteReste: 'Ce qui est déjà fait le reste si vous arrêtez.', carteArreter: 'Arrêter', carteSur: '{n} sur {m}', carteDeplier: 'Voir le détail', carteReessaie: 'Réessayer reprend la même carte.', carteEnTemps: '{s} s',
     enregistrement: 'Enregistrement…',
     enregistre: 'Enregistré.',
     nonEnregistre: 'Non enregistré.',
@@ -3561,7 +3561,10 @@
   }
   function donnerAvis(b) {
     const r = b.closest('.blue-rep'), e = r && LIGNE_DE.get(r), n = +b.dataset.avis, deja = b.getAttribute('aria-pressed') === 'true';
-    r.querySelectorAll('.blue-avis').forEach(x => x.setAttribute('aria-pressed', String(!deja && x === b)));
+    r.querySelectorAll('.blue-avis').forEach(x => { x.setAttribute('aria-pressed', String(!deja && x === b)); x.classList.remove('blue-rebond'); });
+    /* (08/12/2026, le propriétaire : « animation des boutons au clic 👍👎 ») l'avis donné rebondit un quart de seconde ;
+       retiré, rien ne bouge. Le style le coupe sous « réduire les animations » */
+    if (!deja) { void b.offsetWidth; b.classList.add('blue-rebond'); }
     if (e) { if (deja) delete e.av; else e.av = n; sauver(); }
     emettre('avis', { note: deja ? 'aucune' : n > 0 ? 'bonne' : 'mauvaise', source: r.dataset.prov || null });
   }
@@ -6025,7 +6028,11 @@
         const l = '<label class="blue-coche' + (x.desactive ? ' desactive' : '') + (groupe ? ' blue-groupe' : '') + '"><input type="checkbox" data-i="' + i + '"' + (x.desactive ? ' disabled' : x.coche === false ? '' : ' checked') + '><span><b' + (/[./\\][\w-]/.test(String(x.titre)) ? ' class="blue-mono"' : '') + '>' + E(x.titre) + '</b> ' + E(x.detail || '') + (x.note ? '<em>' + E(x.note) + '</em>' : '') + '</span>' + compte + (groupe ? '<button type="button" class="blue-deplier" data-deplier="' + i + '" aria-expanded="false" aria-label="' + E(T.carteDeplier) + '" title="' + E(T.carteDeplier) + '">' + I_CHEVRON + '</button>' : '') + '</label>';
         return l + (groupe ? '<div class="blue-sous-l" data-sous="' + i + '" hidden>' + x.sous.map((y, j) => '<label class="blue-coche blue-sous-c"><input type="checkbox" data-s="' + i + ':' + j + '"' + (x.coche === false || y.coche === false ? '' : ' checked') + '><span>' + E(y.titre) + (y.detail ? ' ' + E(y.detail) : '') + (y.note ? '<em>' + E(y.note) + '</em>' : '') + '</span></label>').join('') + '</div>' : '');
       };
-      d.innerHTML = tete + '<div class="blue-carte-l">' + (op.items || []).map(ligne).join('') + '</div>'
+      /* (08/12/2026, le propriétaire : « certains messages génériques trop longs ») ce qui se lit seulement si on le veut :
+         une phrase ou une liste, repliée sous « Détails » (ou `detailTitre`), avant les boutons ; du texte, jamais du HTML */
+      const plus = (Array.isArray(op.detail) ? op.detail : op.detail ? [op.detail] : []).map(x => String(x == null ? '' : x).trim().slice(0, 300)).filter(Boolean).slice(0, 8);
+      const detail = plus.length ? '<details class="blue-carte-d"><summary>' + E(String(op.detailTitre || T.carteDetail).slice(0, 60)) + '</summary>' + (plus.length > 1 ? '<ul>' + plus.map(x => '<li>' + E(x) + '</li>').join('') + '</ul>' : '<p>' + E(plus[0]) + '</p>') + '</details>' : '';
+      d.innerHTML = tete + '<div class="blue-carte-l">' + (op.items || []).map(ligne).join('') + '</div>' + detail
         + '<div class="blue-row blue-options" role="group" aria-label="' + E(T.reponseCarte) + '">' + (op.annulable || op.plan ? '<span class="blue-carte-n' + (op.plan ? ' blue-carte-np' : '') + '">' + E(op.plan ? T.planDefera : T.carteAnnulable) + '</span>' : '') + '<button type="button" class="blue-btn blue-sec blue-opt" data-non="' + k + '">' + E(op.annuler || T.annuler) + '</button><button type="button" class="blue-btn blue-pri blue-opt" data-ok="' + k + '">' + E(typeof op.ok === 'string' && !/\{n\}/.test(op.ok) ? op.ok : T.confirmer) + '</button></div>';
       r.appendChild(d); majCarte(d, op); R.log.scrollTop = R.log.scrollHeight;
       /* (l'idée 26, 02/12/2026, d'après la carte d'accord de Coucou) pendant 0,6 s après sa pose, « Confirmer » s'allume et

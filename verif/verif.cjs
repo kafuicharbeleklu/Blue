@@ -351,6 +351,20 @@ const chk = (c, lb, d) => { if (c) { ok++; console.log('  ✔ ' + lb); } else { 
     await essai.waitForFunction(() => /^Ce texte/.test(([...document.querySelectorAll('#blueIle .blue-rep')].pop() || {}).textContent || ''), null, { timeout: 8000 }).catch(() => {}); await essai.waitForTimeout(600);
     const explique = await essai.evaluate(() => ([...document.querySelectorAll('#blueIle .blue-rep')].pop() || {}).textContent || '');
     chk(/Je l'envoie/.test(x.rep) && avantEnvoyer === envois0 && envois.length === envois0 + 1 && /un texte confié/.test(envois[envois.length - 1] || '') && explique === 'Ce texte vous est confié.', 'après « Envoyer », le texte de la carte part, une fois ; la phrase à quatre chiffres de la réponse est retirée', { carte: x.rep, envois: envois.length - envois0, explique });
+    /* (08/12/2026, le propriétaire : « certains messages génériques trop longs ») le détail d'une carte, replié : fermé à
+       sa pose, son titre, du texte (jamais du HTML), avant les boutons ; Entrée sur le repli l'ouvre sans rien confirmer */
+    await poser('Montre une carte détaillée');
+    await essai.waitForSelector('#blueIle .blue-carte details.blue-carte-d', { timeout: 5000 }).catch(() => {});
+    const detC = await essai.evaluate(() => { const c = [...document.querySelectorAll('#blueIle .blue-carte')].pop(), d = c && c.querySelector('details.blue-carte-d'), row = c && c.querySelector('.blue-row');
+      return d ? { ouvert: d.open, titre: d.querySelector('summary').textContent, lignes: [...d.querySelectorAll('li')].map(l => l.textContent), balises: d.querySelectorAll('b').length, avantBoutons: !!(row && (d.compareDocumentPosition(row) & Node.DOCUMENT_POSITION_FOLLOWING)) } : null; });
+    await essai.waitForTimeout(700);
+    await essai.evaluate(() => { const s = [...document.querySelectorAll('#blueIle .blue-carte details.blue-carte-d summary')].pop(); if (s) s.focus(); });
+    await essai.keyboard.press('Enter'); await essai.waitForTimeout(300);
+    const detE = await essai.evaluate(() => { const d = [...document.querySelectorAll('#blueIle .blue-carte details.blue-carte-d')].pop(), c = [...document.querySelectorAll('#blueIle .blue-carte')].pop(); return { ouvert: d ? d.open : null, range: window.__range || 0, ok: !!(c && c.querySelector('[data-ok]:not(:disabled)')) }; });
+    await essai.keyboard.press('Escape'); await essai.waitForTimeout(300);
+    chk(!!detC && detC.ouvert === false && detC.titre === 'Ce que je ferai' && JSON.stringify(detC.lignes) === JSON.stringify(['Je déplace le fichier.', '<b>rien</b> de plus']) && detC.balises === 0 && detC.avantBoutons
+      && detE.ouvert === true && detE.range === 0 && detE.ok,
+      'une carte peut replier son détail (« detail », « detailTitre ») : fermé à sa pose, du texte et jamais du HTML, avant les boutons ; Entrée sur le repli l\'ouvre sans rien confirmer', { detC, detE });
     await essai.context().close();
 
     console.log('═══ LE COUCOU, LE CLAVIER, LE MOUVEMENT RÉDUIT');
@@ -3399,11 +3413,21 @@ const chk = (c, lb, d) => { if (c) { ok++; console.log('  ✔ ' + lb); } else { 
         const n0 = partisRf.length;
         const derRep = () => rf.evaluate(() => { const r = [...document.querySelectorAll('#blueIle .blue-rep')].pop(), a = r && r.querySelector('.blue-actions'); return r ? { boutons: a ? [...a.querySelectorAll('button')].map(b => b.getAttribute('aria-label')) : [], vue: a ? getComputedStyle(a).opacity : '', presse: a ? [...a.querySelectorAll('.blue-avis')].map(b => b.getAttribute('aria-pressed')).join() : '', barreTexte: a ? a.textContent : null, txt: (r.querySelector('.blue-txt') || {}).textContent, police: getComputedStyle(r.querySelector('.blue-txt')).fontFamily, bulles: document.querySelectorAll('#blueIle .blue-bulle').length, reps: [...document.querySelectorAll('#blueIle .blue-rep')].map(x => (x.querySelector('.blue-txt') || {}).textContent).join('|') } : {}; });
         const barre = await derRep();
-        await rf.evaluate(() => [...document.querySelectorAll('#blueIle .blue-rep')].pop().querySelector('[data-avis="1"]').click());
+        /* (08/12/2026, le propriétaire : « animation des boutons au clic ») l'avis donné rebondit (son icône, un quart de
+           seconde) ; sous « réduire les animations », il change seulement de couleur */
+        const rebond = await rf.evaluate((() => { const b = [...document.querySelectorAll('#blueIle .blue-rep')].pop().querySelector('[data-avis="1"]'); b.click(); return { classe: b.classList.contains('blue-rebond'), anim: getComputedStyle(b.querySelector('svg')).animationName }; }));
         const bon = await derRep();
         await rf.evaluate(() => [...document.querySelectorAll('#blueIle .blue-rep')].pop().querySelector('[data-avis="-1"]').click());
         const mauvais = await derRep();
         const avis = await rf.evaluate(() => (window.__avis || []).map(a => [a.note, a.source, Object.keys(a).sort().join()]));
+        await rf.emulateMedia({ reducedMotion: 'reduce' });
+        await rf.evaluate(() => [...document.querySelectorAll('#blueIle .blue-rep')].pop().querySelector('[data-avis="-1"]').click());
+        const rebondCalme = await rf.evaluate((() => { const b = [...document.querySelectorAll('#blueIle .blue-rep')].pop().querySelector('[data-avis="1"]'); b.click(); return { classe: b.classList.contains('blue-rebond'), anim: getComputedStyle(b.querySelector('svg')).animationName }; }));
+        await rf.evaluate(() => [...document.querySelectorAll('#blueIle .blue-rep')].pop().querySelector('[data-avis="1"]').click());
+        await rf.evaluate(() => [...document.querySelectorAll('#blueIle .blue-rep')].pop().querySelector('[data-avis="-1"]').click());
+        await rf.emulateMedia({ reducedMotion: 'no-preference' });
+        chk(rebond.classe && rebond.anim === 'blue-rebond' && rebondCalme.classe && rebondCalme.anim === 'none',
+          'un avis donné rebondit un quart de seconde (son icône seule) ; sous « réduire les animations », rien ne bouge', { rebond, rebondCalme });
         repRf = 'Rangez **par saison** : le reste au fond.';
         await rf.evaluate(() => [...document.querySelectorAll('#blueIle .blue-rep')].pop().querySelector('.blue-refaire').click());
         await rf.waitForFunction(() => /par saison/.test(([...document.querySelectorAll('#blueIle .blue-rep')].pop() || {}).textContent || '') && !window.blue.ile.engine.parle, null, { polling: 100, timeout: 8000 }).catch(() => {});
@@ -3456,6 +3480,12 @@ const chk = (c, lb, d) => { if (c) { ok++; console.log('  ✔ ' + lb); } else { 
         const menu = await etat();
         await e2.evaluate(() => { window.blue.etats.pinned = false; }); await e2.keyboard.press('Escape'); await e2.waitForTimeout(250);
         const ferme = await etat(); await e2.evaluate(() => { window.blue.etats.pinned = true; });
+        /* (08/12/2026, le propriétaire : « le titre de la discussion est trop collé à lui ») l'air entre le bord droit de Blue
+           (ses ressorts posés sur leur cible ; son corps fait 0,6 de sa boîte de dessin, `bs`) et le début du texte du titre : 12 px au moins */
+        const air = await e2.evaluate(() => { const I = window.blue.ile, b = document.getElementById('blueIle').getBoundingClientRect(), bord = I.bx.target + I.bs.target * .3;
+          const de = s => { const el = document.querySelector('#blueIle ' + s); return el && el.offsetParent !== null ? Math.round((el.getBoundingClientRect().left - b.left - bord) * 10) / 10 : null; };
+          return { titre: de('[data-r="titreFilTxt"]'), etat: de('[data-r="etat"]') }; });
+        chk(air.titre !== null && air.titre >= 12 && air.titre <= 20, 'le titre de la discussion a de l\'air à côté de Blue : 12 px au moins entre son bord droit et le texte du titre (5 px jusqu\'au 08/12/2026)', air);
         chk(avant.titre === null && avant.nom && apres.titre === 'Que me conseillez-vous pour organiser ma semaine ?' && !apres.nom
           && JSON.stringify(menu.menu) === JSON.stringify(['Renommer', 'Épingler', 'Supprimer']) && menu.focus === 'neuf'
           && ferme.menu === null && ferme.mode === 'expanded' && ferme.focus === 'titreFil',

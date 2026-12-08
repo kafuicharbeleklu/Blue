@@ -42,6 +42,7 @@
 'use strict';
 const { desktopCapturer, screen, nativeImage } = require('electron');
 const { spawn } = require('child_process');
+const fs = require('fs');
 const { performance } = require('perf_hooks');
 
 const MAX_L = 1280, MAX_H = 800, QUALITE = 85;
@@ -115,9 +116,31 @@ async function source(w, h) {
   return s.thumbnail;
 }
 
+/* ---- le curseur de Windows devient celui de Blue (08/12/2026) ----
+   Le propriétaire : « retire le halo stp, établis le curseur de Blue, fais comme Claude le fait », puis son choix parmi
+   trois (ses mots du 03/12 : deux curseurs qui se chevauchent, « évite ça ») : « Le curseur devient le sien ». À l'écran, tant
+   que Blue tient la souris, le curseur de Windows est sa flèche : un seul curseur, jamais deux ; celui de la personne
+   revient à la pause, à une demande d'accord, à l'arrêt et à la fin. Trois filets pour qu'elle le retrouve toujours :
+   la remise demandée ; le processus d'aide, qui le rend de lui-même à la fin de son entrée (Blue arrêté d'un coup) ; et
+   `marque`, un fichier posé tant que le curseur est le sien, que le processus principal relit à son démarrage. */
+const marquer = (f, oui) => { if (!f) return; try { if (oui) fs.writeFileSync(f, String(Date.now())); else fs.unlinkSync(f); } catch (e) { } };
+/* sans processus d'aide (il est mort, ou Blue redémarre après un arrêt brutal) : une commande de PowerShell, seule */
+const RENDRE_CURSEUR = 'Add-Type -Namespace Blue -Name Rendu -MemberDefinition \'[DllImport("user32.dll")] public static extern bool SystemParametersInfo(uint a, uint b, IntPtr c, uint d);\'; if ([Blue.Rendu]::SystemParametersInfo(0x57, 0, [IntPtr]::Zero, 0)) { exit 0 } else { exit 1 }';
+function rendreCurseur(marque) {
+  if (process.platform !== 'win32') return Promise.resolve(false);
+  return new Promise(ok => {
+    let a; try { a = spawn('powershell.exe', ['-NoProfile', '-NonInteractive', '-ExecutionPolicy', 'Bypass', '-EncodedCommand', Buffer.from(RENDRE_CURSEUR, 'utf16le').toString('base64')], { stdio: 'ignore', windowsHide: true }); } catch (e) { return ok(false); }
+    const t = setTimeout(() => { try { a.kill(); } catch (e) { } }, 15000);
+    a.on('error', () => { clearTimeout(t); ok(false); });
+    a.on('exit', c => { clearTimeout(t); if (c === 0) marquer(marque, false); ok(c === 0); });
+  });
+}
+
 class Ecran {
   constructor(op) {
     op = op || {};
+    /* le curseur de Windows devenu celui de Blue : `curseurDu`, tant que celui de la personne n'est pas rendu */
+    this.marque = op.marque || null; this.curseurPose = false; this.curseurDu = false;
     /* essai : les entrées ne partent pas, elles sont notées (BLUE_BUREAU_ESSAI sans affichage utilisable) */
     this.noter = op.noter || null; this.aide = null; this.attente = []; this.tampon = '';
     this.vue = null; /* la dernière capture : sa taille, pour ramener les coordonnées */
@@ -243,7 +266,7 @@ class Ecran {
     a.stdout.setEncoding('utf8');
     a.stdout.on('data', d => { this.tampon += d; let i; while ((i = this.tampon.indexOf('\n')) >= 0) { const l = this.tampon.slice(0, i).trim(); this.tampon = this.tampon.slice(i + 1); if (l) this.recevoir(l); } });
     a.stderr.on('data', d => { erreurs = (erreurs + d).slice(-2000); });
-    const mort = msg => { const e = new Error(msg); this.aide = null; this.uiaPret = null; this.vuePrete = false; this.vueChauffe = null; if (this.surEchec) this.surEchec(e); this.attente.splice(0).forEach(x => x.ko(e)); };
+    const mort = msg => { if (this.aide && this.aide !== a) return; const e = new Error(msg); if (this.aide === a && this.curseurDu) { this.curseurDu = this.curseurPose = false; rendreCurseur(this.marque); } this.aide = null; this.uiaPret = null; this.vuePrete = false; this.vueChauffe = null; if (this.surEchec) this.surEchec(e); this.attente.splice(0).forEach(x => x.ko(e)); };
     a.on('error', () => mort(p === 'linux' ? 'il faut python3 sur ce poste' : 'le processus d\'aide ne démarre pas'));
     a.on('exit', () => mort('le processus d\'aide s\'est arrêté' + (erreurs.trim() ? ' : ' + erreurs.trim().split('\n').pop() : '')));
   }
@@ -268,7 +291,33 @@ class Ecran {
       this.aide.stdin.write(JSON.stringify(c).replace(/[\u007f-￿]/g, ch => '\\u' + ch.charCodeAt(0).toString(16).padStart(4, '0')) + '\n');
     });
   }
-  arreter() { this.uiaPret = null; this.vuePrete = false; this.vueChauffe = null; if (this.aide) { try { this.aide.stdin.end(); this.aide.kill(); } catch (e) { } this.aide = null; } }
+  /* (08/12/2026) le curseur de Windows devient celui de Blue (`oui`, à l'échelle `k` de l'écran), ou redevient celui de la
+     personne. Windows seulement ; quand les entrées sont notées (l'essai), rien. Les commandes se suivent dans l'ordre :
+     une pause juste après la pose rend bien le curseur. */
+  async curseurSysteme(oui, k) {
+    if (this.noter || process.platform !== 'win32') return false;
+    if (!oui && !this.curseurDu) return false;
+    this.curseurPose = !!oui;
+    if (oui) { this.curseurDu = true; marquer(this.marque, true); }
+    try {
+      const r = await this.envoyer({ f: 'curseur', poser: !!oui, k: +k > 0 ? +k : 1 });
+      /* rendu, ou refusé par Windows (rien n'a changé) : plus rien n'est dû, sauf si une pose a suivi */
+      if (!oui || !(r && r.n > 0)) { if (!this.curseurPose || oui) { this.curseurDu = this.curseurPose = false; marquer(this.marque, false); } }
+      return !!oui && !!(r && r.n > 0);
+    } catch (e) { return false; }
+  }
+  arreter() {
+    this.uiaPret = null; this.vuePrete = false; this.vueChauffe = null;
+    const a = this.aide; if (!a) return; this.aide = null;
+    try { a.stdin.end(); } catch (e) { }
+    /* son curseur encore posé (ou sa remise en route) : le processus d'aide rend d'abord celui de la personne, à la fin de
+       son entrée, puis s'arrête de lui-même ; 3 s au plus, et sinon la remise sans lui */
+    if (this.curseurDu) {
+      this.curseurDu = this.curseurPose = false; const marque = this.marque;
+      const t = setTimeout(() => { try { a.kill(); } catch (e) { } }, 3000); if (t.unref) t.unref();
+      a.once('exit', c => { clearTimeout(t); if (c === 0) marquer(marque, false); else rendreCurseur(marque); });
+    } else { try { a.kill(); } catch (e) { } }
+  }
 
   /* ---- le pilotage en arrière-plan : l'accessibilité de Windows (UI Automation) ----
      Une commande au processus d'aide, bornée (`ms`) et arrêtable ; la première compile et charge l'accessibilité
@@ -1083,9 +1132,67 @@ public static class BlueVue {
     }
   }
 }
+/* (08/12/2026) le curseur de Windows devient celui de Blue tant qu'il tient la souris : sa flèche (celle de halo.html : 30 px,
+   son bleu, bordée de blanc), à l'échelle de l'écran, à la place de la flèche, de la barre de texte, de la main, de la flèche
+   au sablier et du sablier. « Rendre » recharge les curseurs de la personne (ceux de son thème, relus par Windows). */
+public static class BlueCurseur {
+  [StructLayout(LayoutKind.Sequential)] public struct ICONINFO { public bool fIcon; public int xHotspot; public int yHotspot; public IntPtr hbmMask; public IntPtr hbmColor; }
+  [DllImport("user32.dll")] static extern bool GetIconInfo(IntPtr h, out ICONINFO i);
+  [DllImport("user32.dll")] static extern IntPtr CreateIconIndirect(ref ICONINFO i);
+  [DllImport("user32.dll")] static extern bool DestroyIcon(IntPtr h);
+  [DllImport("user32.dll")] static extern bool DestroyCursor(IntPtr h);
+  [DllImport("user32.dll")] static extern bool SetSystemCursor(IntPtr h, uint id);
+  [DllImport("user32.dll")] static extern bool SystemParametersInfo(uint a, uint b, IntPtr c, uint d);
+  [DllImport("gdi32.dll")] static extern bool DeleteObject(IntPtr o);
+  static readonly uint[] SORTES = { 32512, 32513, 32649, 32650, 32514 };
+  /* une unité du dessin (le tracé tient dans 24 unités), pour une échelle d'écran de 1 à 4 */
+  static float Unite(double k) { return (float)(1.25 * Math.Max(1.0, Math.Min(4.0, k))); }
+  static Bitmap Dessin(double k) {
+    float u = Unite(k); int c = (int)Math.Ceiling(24 * u) + 2;
+    Bitmap b = new Bitmap(c, c, PixelFormat.Format32bppArgb);
+    using (Graphics g = Graphics.FromImage(b)) using (GraphicsPath p = new GraphicsPath()) {
+      g.SmoothingMode = SmoothingMode.AntiAlias; g.PixelOffsetMode = PixelOffsetMode.HighQuality; g.Clear(Color.Transparent);
+      p.AddPolygon(new PointF[] { new PointF(4 * u, 2 * u), new PointF(19 * u, 11 * u), new PointF(12.5f * u, 12.6f * u), new PointF(9.8f * u, 19 * u) });
+      /* une ombre légère sous lui, puis son bleu, puis son bord blanc */
+      using (GraphicsPath o = (GraphicsPath)p.Clone()) using (Matrix m = new Matrix()) using (Pen po = new Pen(Color.FromArgb(38, 0, 0, 0), 2.6f * u)) { po.LineJoin = LineJoin.Round; m.Translate(0, 1.0f * u); o.Transform(m); g.DrawPath(po, o); }
+      using (SolidBrush fond = new SolidBrush(Color.FromArgb(0x1D, 0x5B, 0xE0))) using (Pen bord = new Pen(Color.White, 1.8f * u)) { bord.LineJoin = LineJoin.Round; g.FillPath(fond, p); g.DrawPath(bord, p); }
+    }
+    return b;
+  }
+  /* un curseur de Windows fait de ce dessin, sa pointe au bout de la flèche */
+  static IntPtr Fleche(double k) {
+    float u = Unite(k);
+    using (Bitmap b = Dessin(k)) {
+      IntPtr hi = b.GetHicon(); ICONINFO ii;
+      try {
+        if (!GetIconInfo(hi, out ii)) throw new Exception("le curseur ne se lit pas");
+        try { ii.fIcon = false; ii.xHotspot = (int)Math.Round(4 * u); ii.yHotspot = (int)Math.Round(2 * u); IntPtr cur = CreateIconIndirect(ref ii); if (cur == IntPtr.Zero) throw new Exception("le curseur ne se crée pas"); return cur; }
+        finally { if (ii.hbmMask != IntPtr.Zero) DeleteObject(ii.hbmMask); if (ii.hbmColor != IntPtr.Zero) DeleteObject(ii.hbmColor); }
+      } finally { DestroyIcon(hi); }
+    }
+  }
+  /* posé : combien de curseurs sont devenus le sien (0 : Windows a refusé, rien n'a changé) */
+  public static int Poser(double k) {
+    int n = 0;
+    foreach (uint id in SORTES) { IntPtr cur = Fleche(k); if (SetSystemCursor(cur, id)) n++; else DestroyCursor(cur); }
+    return n;
+  }
+  public static bool Rendre() { return SystemParametersInfo(0x0057, 0, IntPtr.Zero, 0); }
+  /* l'essai : le curseur dessiné et créé, jamais posé (rien ne change dans Windows) ; sa taille, sa pointe, un coin (vide)
+     et son cœur (son bleu) */
+  public static string Essai(double k) {
+    float u = Unite(k); int n = 0;
+    for (int i = 0; i < SORTES.Length; i++) { IntPtr cur = Fleche(k); if (cur != IntPtr.Zero) { n++; DestroyCursor(cur); } }
+    using (Bitmap b = Dessin(k)) {
+      Color coin = b.GetPixel(b.Width - 1, b.Height - 1), coeur = b.GetPixel((int)Math.Round(10.5 * u), (int)Math.Round(9.5 * u));
+      return "{\"ok\":true,\"n\":" + n + ",\"l\":" + b.Width + ",\"h\":" + b.Height + ",\"x\":" + (int)Math.Round(4 * u) + ",\"y\":" + (int)Math.Round(2 * u) + ",\"coin\":" + coin.A + ",\"coeur\":\"" + coeur.R.ToString("X2") + coeur.G.ToString("X2") + coeur.B.ToString("X2") + "\"}";
+    }
+  }
+}
 '@
 $uiaPret = $false
 $vuePret = $false
+$curseurPose = $false
 [BlueEntrees]::Conscient()
 [Console]::Out.WriteLine('{"pret":true}')
 while ($null -ne ($l = [Console]::In.ReadLine())) {
@@ -1114,6 +1221,14 @@ while ($null -ne ($l = [Console]::In.ReadLine())) {
         if ($c.f -eq 'capture') { $r = '{"ok":true,"d":"' + [BlueVue]::Capture([int]$c.x, [int]$c.y, [int]$c.w, [int]$c.h, [int]$c.lc, [int]$c.hc, [int]$c.q) + '"}' }
         elseif ($c.f -eq 'empreinte') { $r = '{"ok":true,"d":"' + [BlueVue]::Empreinte([int]$c.x, [int]$c.y, [int]$c.w, [int]$c.h, [int]$c.lc, [int]$c.hc) + '"}' }
       }
+      # (08/12/2026) le curseur de Windows devient celui de Blue (poser), ou redevient celui de la personne ; « essai » le
+      # dessine et le crée sans rien poser
+      'curseur' {
+        if (-not $vuePret) { Add-Type -ReferencedAssemblies System.Drawing -TypeDefinition $VUE; $vuePret = $true }
+        if ($c.essai) { $r = [BlueCurseur]::Essai([double]$c.k) }
+        elseif ($c.poser) { $n = [BlueCurseur]::Poser([double]$c.k); if ($n -gt 0) { $curseurPose = $true }; $r = '{"ok":true,"n":' + $n + '}' }
+        else { [void][BlueCurseur]::Rendre(); $curseurPose = $false }
+      }
       # le pilotage en arrière-plan : chaque commande répond elle-même, bornée (2 s pour lire, 5 s pour agir)
       'uia' {
         if (-not $uiaPret) { Add-Type -AssemblyName UIAutomationClient, UIAutomationTypes, WindowsBase; Add-Type -ReferencedAssemblies UIAutomationClient, UIAutomationTypes, WindowsBase -TypeDefinition $UIA; $uiaPret = $true }
@@ -1126,6 +1241,8 @@ while ($null -ne ($l = [Console]::In.ReadLine())) {
   } catch { $r = '{"ok":false,"erreur":' + (ConvertTo-Json -Compress ([string]$_.Exception.Message)) + '}' }
   [Console]::Out.WriteLine($r)
 }
+# la fin de l'entrée (la tâche finie, ou Blue arrêté) : le curseur de la personne, toujours rendu
+if ($curseurPose) { try { [void][BlueCurseur]::Rendre() } catch { } }
 `;
 /* Linux (X11) : XTest par ctypes ; un caractère sans touche sur ce clavier (un « é » sur un clavier anglais) est posé
    sur une touche libre, et il y reste jusqu'à la fin de la tâche (rendre) : les caractères d'un texte sont posés d'un
@@ -1459,4 +1576,4 @@ for (;;) {
 }
 `;
 
-module.exports = { Ecran, geometrie, nomTouche, morceaux, VK, KVK, MAX_L, MAX_H, UIA, UIA_ACTIONS, PAS_ICI, chemin, PAS_GLISSE, DUREE_GLISSE, RYTHME, BORNE_FRAPPE };
+module.exports = { Ecran, rendreCurseur, geometrie, nomTouche, morceaux, VK, KVK, MAX_L, MAX_H, UIA, UIA_ACTIONS, PAS_ICI, chemin, PAS_GLISSE, DUREE_GLISSE, RYTHME, BORNE_FRAPPE };

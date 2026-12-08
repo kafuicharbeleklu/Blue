@@ -320,6 +320,9 @@
   .blue-actions button:hover{background:var(--blue-survol);color:var(--blue-texte-fort)}
   .blue-ile .blue-actions button:focus-visible{outline:1.5px solid var(--blue-focus);outline-offset:0}
   .blue-actions .blue-avis[aria-pressed="true"]{color:var(--blue-texte-fort)}
+  /* (08/12/2026) l'avis donné rebondit : son icône seule, un quart de seconde, sans couleur ajoutée */
+  @media (prefers-reduced-motion:no-preference){.blue-actions .blue-avis.blue-rebond svg{animation:blue-rebond .28s cubic-bezier(.3,1.6,.5,1)}}
+  @keyframes blue-rebond{0%{transform:scale(.75)}60%{transform:scale(1.22)}100%{transform:scale(1)}}
   .blue-actions .blue-copier.fait{color:var(--blue-texte-fort)}
   .blue-actions .blue-copier.rate{color:var(--blue-rouge-doux)}
   .blue-actions .blue-refaire{display:inline-flex;gap:6px;width:auto;padding:0 9px 0 7px;font:500 var(--blue-t12)/1 var(--blue-police)}
@@ -487,6 +490,18 @@
   .blue-coche[data-etat="fait"] em{color:var(--blue-texte-discret)}
   .blue-coche[data-etat="rate"] em{color:var(--blue-rouge-doux)}
   .blue-carte-n{margin-right:auto;font-size:var(--blue-t12);color:var(--blue-texte-discret)}
+  /* (08/12/2026) le détail replié d'une carte : un repli gris, une ligne icône et mot, rien de coloré */
+  .blue-carte-d{padding:2px 14px 8px;font-size:var(--blue-t12);color:var(--blue-texte-discret)}
+  .blue-carte-d summary{display:inline-flex;align-items:center;gap:6px;min-height:24px;cursor:pointer;color:var(--blue-texte);list-style:none;border-radius:6px}
+  .blue-carte-d summary::-webkit-details-marker{display:none}
+  .blue-carte-d summary::before{content:"";width:5px;height:5px;border-right:1.5px solid currentColor;border-bottom:1.5px solid currentColor;transform:rotate(-45deg);transition:transform var(--blue-d150)}
+  .blue-carte-d[open] summary::before{transform:rotate(45deg)}
+  .blue-carte-d summary:hover{color:var(--blue-texte-fort)}
+  .blue-carte-d summary:focus-visible{outline:1.5px solid var(--blue-focus);outline-offset:2px}
+  .blue-carte-d ul{margin:4px 0 0;padding-left:16px}
+  .blue-carte-d li{margin:2px 0}
+  .blue-carte-d p{margin:4px 0 0}
+  @media (prefers-reduced-motion:reduce){.blue-carte-d summary::before{transition:none}}
   .blue-carte-m[data-d]::after{content:attr(data-d);color:var(--blue-texte);font-weight:400}
   .blue-carte-m[data-t]{position:relative;padding-right:64px}
   .blue-carte-m[data-t]::after{content:attr(data-t);position:absolute;right:14px;top:50%;transform:translateY(-50%);font-family:var(--blue-police-mono);font-size:var(--blue-t11);color:var(--blue-texte-discret)}
@@ -1295,7 +1310,9 @@
   .blue-indice-ic svg{width:15px;height:15px}
   /* l'en-tête d'une discussion en cours : 36 px, Blue en 22 px à gauche, son titre en 12,5 px gris, des icônes grises */
   .blue-head .blue-x{color:var(--blue-texte-discret)}
-  .blue-ile.en-discussion:not(.fil-vide) .blue-head{height:36px;padding-left:40px;padding-right:6px}
+  /* (08/12/2026, le propriétaire : « le titre de la discussion est trop collé à lui ») Blue, 22 px centrés à 24 px, finit à
+     35 px : le titre et l'état commencent à 47 px, 12 px d'air (ils commençaient à 40 px, 5 px) */
+  .blue-ile.en-discussion:not(.fil-vide) .blue-head{height:36px;padding-left:47px;padding-right:6px}
   .blue-ile.en-discussion:not(.fil-vide) .blue-head .blue-x{width:28px;height:28px}
   .blue-ile.en-discussion:not(.fil-vide) .blue-content{top:36px}
   .blue-ile.encoche.en-discussion:not(.fil-vide) .blue-content{top:calc(36px + var(--blue-haut,0px))}

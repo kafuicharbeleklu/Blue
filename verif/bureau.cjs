@@ -1070,6 +1070,42 @@ while True:
       chk(aideM && auMoins(aideM.aide, 1) && (process.platform !== 'win32' || auMoins(aideM.vue, aideM.aide)),
         'le processus d\'aide dit le temps qu\'il a mis à être prêt' + (process.platform === 'win32' ? ', puis sa capture (compilée, rien de pris)' : ''), aideM);
       console.log('    (mesuré ici : le processus d\'aide prêt en ' + (aideM && aideM.aide) + ' ms' + (aideM && aideM.vue ? ', sa capture en ' + aideM.vue + ' ms' : '') + ')');
+      /* (08/12/2026 ; le propriétaire : « retire le halo stp, établis le curseur de Blue, fais comme Claude le fait », puis son choix :
+         « Le curseur devient le sien ») le curseur de Windows devient celui de Blue tant qu'il tient la souris (ecran.cjs,
+         curseurSysteme). Ici, sans rien changer dans Windows : la commande qui part et la marque posée puis retirée (un
+         processus d'aide simulé) ; rien sous un autre système, rien quand les entrées sont notées ; à l'arrêt, le processus
+         d'aide qui doit encore rendre le curseur n'est pas tué d'un coup ; et, sous Windows, le vrai processus d'aide
+         dessine et crée le curseur sans le poser (« essai ») */
+      let cur = null;
+      try {
+        const Em = require(path.join(__dirname, '..', 'bureau', 'ecran.cjs')), src = fs.readFileSync(path.join(__dirname, '..', 'bureau', 'ecran.cjs'), 'utf8');
+        const marqueF = path.join(require('os').tmpdir(), 'blue-curseur-' + process.pid + '.pose'), pf = Object.getOwnPropertyDescriptor(process, 'platform');
+        const fait = async plat => {
+          Object.defineProperty(process, 'platform', { value: plat, configurable: true });
+          try {
+            const e = new Em.Ecran({ marque: marqueF }), envois = []; e.envoyer = async c => { envois.push(c); return { ok: true, n: c.poser ? 5 : 0 }; };
+            const pose = await e.curseurSysteme(true, 1.5), marqueePose = fs.existsSync(marqueF), rendu = await e.curseurSysteme(false), marqueeRendu = fs.existsSync(marqueF), rien = await e.curseurSysteme(false);
+            return { pose, marqueePose, rendu, marqueeRendu, rien, envois };
+          } finally { Object.defineProperty(process, 'platform', pf); try { fs.unlinkSync(marqueF); } catch (x) { } }
+        };
+        const w = await fait('win32'), l = await fait('linux');
+        const notes = [], en = new Em.Ecran({ noter: c => notes.push(c), marque: marqueF }); let note;
+        Object.defineProperty(process, 'platform', { value: 'win32', configurable: true });
+        try { note = await en.curseurSysteme(true, 1); } finally { Object.defineProperty(process, 'platform', pf); }
+        const faux = () => { const ev = new (require('events'))(); ev.tues = 0; ev.fins = 0; ev.stdin = { end: () => { ev.fins++; }, write: () => {} }; ev.kill = () => { ev.tues++; }; return ev; };
+        const eA = new Em.Ecran({ marque: marqueF }), a1 = faux(); eA.aide = a1; eA.curseurDu = true; fs.writeFileSync(marqueF, '1'); eA.arreter();
+        const du = { fins: a1.fins, tues: a1.tues, lache: eA.aide === null }; a1.emit('exit', 0); du.marque = fs.existsSync(marqueF);
+        const eB = new Em.Ecran({}), a2 = faux(); eB.aide = a2; eB.arreter(); const sans = { fins: a2.fins, tues: a2.tues };
+        cur = { w, l, note, notes: notes.length, du, sans,
+          source: /SetSystemCursor\(cur, id\)/.test(src) && /SystemParametersInfo\(0x0057, 0, IntPtr\.Zero, 0\)/.test(src) && /if \(\$curseurPose\) \{ try \{ \[void\]\[BlueCurseur\]::Rendre\(\) \} catch \{ \} \}/.test(src) && typeof Em.rendreCurseur === 'function' };
+        if (process.platform === 'win32') { const E2 = new Em.Ecran(); try { cur.vrai = await borneEssai(E2.envoyer({ f: 'curseur', essai: true, k: 1.5 }), 40000); } finally { E2.arreter(); } }
+      } catch (e) { cur = { erreur: String(e && e.message || e) }; }
+      chk(cur && !cur.erreur && cur.source && cur.w.pose === true && cur.w.marqueePose === true && cur.w.rendu === false && cur.w.marqueeRendu === false && cur.w.rien === false
+        && cur.w.envois.length === 2 && cur.w.envois[0].f === 'curseur' && cur.w.envois[0].poser === true && cur.w.envois[0].k === 1.5 && cur.w.envois[1].poser === false
+        && cur.l.pose === false && cur.l.envois.length === 0 && cur.note === false && cur.notes === 0
+        && cur.du.fins === 1 && cur.du.tues === 0 && cur.du.lache && cur.du.marque === false && cur.sans.fins === 1 && cur.sans.tues === 1
+        && (process.platform !== 'win32' || (!!cur.vrai && cur.vrai.n === 5 && cur.vrai.l === 47 && cur.vrai.x === 8 && cur.vrai.y === 4 && cur.vrai.coin === 0 && cur.vrai.coeur === '1D5BE0')),
+        'le curseur de Windows devient celui de Blue : la commande part et une marque reste tant qu\'il est le sien (retirée quand celui de la personne est rendu) ; rien sous un autre système ni quand les entrées sont notées ; à l\'arrêt, le processus d\'aide qui doit encore le rendre n\'est pas tué d\'un coup (il le rend à la fin de son entrée)' + (process.platform === 'win32' ? ' ; le vrai processus d\'aide dessine et crée sa flèche (cinq formes, 47 px à 150 %, son bleu, les coins vides) sans rien poser' : ''), cur);
     }
     claude.requetes.length = 0;
   }
@@ -3483,6 +3519,14 @@ while True:
       };
       r = await dire('Prends la main et remplis le formulaire de la fenêtre d\'essai');
       const carteP = /Je prends la main sur votre écran/.test(r) && /captures d'écran partent vers Claude/.test(r) && /Échap/.test(r), avantCommencer = claude.requetes.length;
+      /* (08/12/2026, le propriétaire : « certains messages génériques trop longs, exemple du message … pour que l'user valide
+         la prise de main ») la carte du pilotage, courte : sa phrase dit la question, où partent les captures et comment
+         reprendre la main (40 mots au plus) ; ce qu'il redemande est replié, fermé à sa pose, et toujours dans la carte */
+      const courte = await page.evaluate(() => { const rep = [...document.querySelectorAll('#blueIle .blue-rep')].pop(), t = rep && rep.querySelector('.blue-txt'), d = rep && rep.querySelector('.blue-carte details.blue-carte-d');
+        const txt = t ? t.textContent.replace(/\s+/g, ' ').trim() : ''; return { mots: txt ? txt.split(' ').length : 0, txt: txt.slice(0, 300), titre: d ? d.querySelector('summary').textContent : null, ouvert: d ? d.open : null, plus: d ? [...d.querySelectorAll('li')].map(l => l.textContent) : [] }; });
+      chk(courte.mots > 0 && courte.mots <= 40 && /^Je prends la main sur votre écran pour cette tâche \? Les captures d'écran partent vers Claude/.test(courte.txt) && /Échap pour arrêter\.$/.test(courte.txt)
+        && courte.titre === 'Ce que je verrai et redemanderai' && courte.ouvert === false && courte.plus.some(l => /^Je vous redemanderai avant d'envoyer, d'acheter, de supprimer ou de publier\.$/.test(l)) && courte.plus.some(l => /un gestionnaire de mots de passe/.test(l)),
+        'la carte du pilotage est courte : la question, où partent les captures et comment reprendre la main (40 mots au plus, 95 jusqu\'au 08/12/2026) ; ce que Blue redemande se replie sous « Ce que je verrai et redemanderai »', courte);
       const ok = await page.waitForSelector('#blueIle .blue-log > div:last-child .blue-carte [data-ok]', { timeout: 8000 }).catch(() => null);
       if (ok) await ok.evaluate(b => b.click());
       /* pendant la tâche : le halo plein écran, Blue hors des captures, sans le clavier ; puis la carte de l'accord */
@@ -4154,6 +4198,34 @@ while True:
         && pageS.discret === false && /^En pause · vous avez repris la souris/.test(pageS.direct) && clicPause === false && entreesPause === 0 && echapS === true && arretS.arrets[0] === 'echap' && arretS.halo === false && fo3.requetes.length === 2,
         'à l\'écran (l\'idée 3) : la souris qui bouge met la tâche en pause au lieu de l\'arrêter (le halo le dit, « Échap pour arrêter ») ; Blue revient avec la bande « En pause · vous avez repris la souris » et la dernière capture en vignette ; Blue se clique (ses clics ne traversent plus vers la fenêtre de dessous) ; la frappe décidée pendant ce temps ne part pas ; Échap arrête toujours, même en pause', { avantSouris, pauseS, etatS, pageS, clicPause, entreesPause, echapS, arretS, entreesVues, n: fo3.requetes.length });
       fo3.fermer();
+      /* (08/12/2026, « retire le halo stp, établis le curseur de Blue », puis son choix : « Le curseur devient le sien ») à l'écran,
+         le curseur de Windows est celui de Blue tant qu'il tient la souris, et celui de la personne dès qu'elle l'a : posé
+         au début, rendu à la pause, reposé à « Reprendre », rendu à la fin (noté en essai : rien ne change dans Windows) ;
+         la carte le dit, repliée */
+      let lacherCu = null; const porteCu = new Promise(r => { lacherCu = r; });
+      const foCu = await lent(tour => [[appelO('c1', 'cliquer', { x: 400, y: 300 })], porteCu.then(() => [appelO('c2', 'terminer', { resume: 'Fini après la reprise.' })])][Math.min(tour, 1)]);
+      reglage({ ia: { service: 'gemini', url: foCu.url, dabord: false }, pilote: {} });
+      const suiteCu = () => app.evaluate(() => (global.blueEtat.pilote.curseurSysteme || []).map(x => (x.pose ? 'pose' : 'rendu') + ':' + x.pourquoi).join(' '));
+      await app.evaluate(() => { global.blueEtat.pilote.curseurSysteme = []; });
+      const repsCu = (await reps()).length;
+      await dire('Prends la main et clique dans la note de frais');
+      const okCu = await page.waitForSelector('#blueIle .blue-log > div:last-child .blue-carte [data-ok]', { timeout: 8000 }).catch(() => null);
+      const detailCu = okCu ? await page.evaluate(() => [...document.querySelectorAll('#blueIle .blue-log > div:last-child details.blue-carte-d li')].map(x => x.textContent)) : [];
+      if (okCu) await okCu.evaluate(b => b.click());
+      const tCu = Date.now(); while (Date.now() - tCu < 15000 && foCu.requetes.length < 2) await attendre(150);
+      await attendre(1700);
+      const debutCu = await suiteCu();
+      const pauseCu = await app.evaluate(() => global.blueEtat.pilote.souris ? global.blueEtat.pilote.souris({ x: 5, y: 5 }) : 'absent');
+      const enPauseCu = await suiteCu();
+      const repriseCu = await page.evaluate(() => window.bureau.pilote.reprendre()).catch(e => String(e && e.message || e));
+      const repriCu = await suiteCu();
+      lacherCu();
+      await page.waitForFunction(n => [...document.querySelectorAll('#blueIle .blue-rep')].slice(n).some(x => /Fini après la reprise/.test(x.textContent)), repsCu, { polling: 100, timeout: 20000 }).catch(() => {});
+      const finCu = await suiteCu();
+      foCu.fermer();
+      chk(!!okCu && detailCu.some(x => /le curseur prend ma forme tant que je tiens la souris ; il redevient le vôtre à la pause et à la fin/.test(x))
+        && debutCu === 'pose:debut' && pauseCu === true && enPauseCu === 'pose:debut rendu:pause' && repriseCu === true && repriCu === 'pose:debut rendu:pause pose:reprise' && finCu === 'pose:debut rendu:pause pose:reprise rendu:fin',
+        'à l\'écran, le curseur de Windows est celui de Blue tant qu\'il tient la souris : posé au début, rendu dès que la personne reprend la souris (la pause), reposé à « Reprendre », rendu à la fin ; la carte du pilotage le dit, repliée', { detailCu, debutCu, pauseCu, enPauseCu, repriseCu, repriCu, finCu });
       await app.evaluate(() => { delete global.blueEtat.pilote.ecranEssai; });
       /* le chef de tâche (l'idée 4) : remplir la note (une application : l'accessibilité) puis un rappel (un outil du poste) ;
          une carte, chaque morceau avec son canal ; rien ne part avant « Commencer » ; puis chacun par le sien */
@@ -5919,6 +5991,8 @@ customElements.define('sp-form', SpForm); customElements.define('sp-app', SpApp)
       const lancesD = await app.evaluate((e, n) => (global.blueEtat.lances || []).slice(n), l0);
       /* la demande de chaque envoi : celle du dernier message de la personne (la consigne du système nomme aussi <demande>) */
       const demandes = recus.slice(r0).map(b => { try { const m = JSON.parse(b).messages || []; return (/<demande>([\s\S]*?)<\/demande>/.exec((m.filter(x => x.role === 'user').pop() || {}).content || '') || [])[1] || ''; } catch (e) { return '?'; } });
+      /* (08/12/2026) un passage sur trois n'a vu partir aucune de ces demandes : ce que la page gardait alors, pour le dire */
+      const etatIA = await page.evaluate(() => ({ preferences: localStorage.getItem('blue.bureau.preferences'), accord: localStorage.getItem('blue.bureau.ia.accord') })).catch(() => null);
       /* (02/12/2026, son essai : « J'ouvre YouTube sur « gta - » ») l'IA d'abord rend sa recherche abîmée : quand sa phrase à elle
          dit déjà le site et ce qu'elle y cherche, ce sont ses mots qui valent, et sans carte (c'est elle qui demande) */
       const sysG = await app.evaluate(() => global.blueEtat.navigateur.systeme.length);
@@ -5938,7 +6012,7 @@ customElements.define('sp-form', SpForm); customElements.define('sp-app', SpApp)
         && !relus.includes('Google Chrome') && !appsApres.includes('Google Chrome')
         && /J'ouvre cette application/.test(panneD) && /Calculatrice/.test(cartePanne) && !/IA|service|joindre/i.test(panneD),
         'ses mots exacts, l\'IA d\'abord : chaque demande part vers elle, puis passe par les outils du poste (« ouvre youtube sur mon navigateur chrome » : YouTube ; « ouvre chrome » : Google Chrome, ajouté une fois aux applications d\'un blue.json d\'avant ; « ouvre la calculatrice », réécrite par elle : sa carte) ; Chrome retiré par la personne ne revient pas ; l\'IA injoignable laisse la demande aux règles du poste, sans dire sa panne',
-        { appsD, marque, yt, ouvertsD, ch, carteCh: carteCh.slice(0, 160), calc, lancesD, demandes, relus, appsApres, panneD, cartePanne: cartePanne.slice(0, 160) });
+        { etatIA, appsD, marque, yt, ouvertsD, ch, carteCh: carteCh.slice(0, 160), calc, lancesD, demandes, relus, appsApres, panneD, cartePanne: cartePanne.slice(0, 160) });
       reglage();
       await Promise.all([page.waitForEvent('load'), app.evaluate(({ BrowserWindow }) => BrowserWindow.getAllWindows().find(w => /page\.html/.test(w.webContents.getURL())).webContents.reload())]);
       await page.waitForFunction(() => window.blue && document.getElementById('blueIle'), null, { timeout: 15000 });
@@ -7130,7 +7204,8 @@ customElements.define('sp-form', SpForm); customElements.define('sp-app', SpApp)
          celui de Claude »). La section s'appelle « Accès » ; « + » montre le menu Démarrer (simulé : blueEtat.startApps),
          sans terminal, un interrupteur chacune ; mis, l'application entre dans blue.json par son identifiant ; coupé, elle
          en sort et Blue ne l'ouvre plus, même après une carte. À l'écran, Blue mène le vrai curseur : son nom seul, sans
-         seconde flèche ; en arrière-plan, sa flèche, plus large (30 px). */
+         seconde flèche dessinée (08/12/2026 : sous Windows, ce vrai curseur devient sa flèche) ; en arrière-plan, sa flèche,
+         plus large (30 px). */
       const lu = () => { try { return JSON.parse(fs.readFileSync(path.join(donnees, 'blue.json'), 'utf8')); } catch (e) { return {}; } };
       reglage();
       await app.evaluate(() => { global.blueEtat.startApps = [{ Name: 'Spotify', AppID: 'SpotifyAB.SpotifyMusic_x!Spotify' }, { Name: 'Calculatrice', AppID: 'Microsoft.WindowsCalculator_8wekyb3d8bbwe!App' }, { Name: 'Paint', AppID: 'Microsoft.Paint_8wekyb3d8bbwe!App' }, { Name: 'Windows PowerShell', AppID: 'ps!App' }]; });
@@ -7164,7 +7239,7 @@ customElements.define('sp-form', SpForm); customElements.define('sp-app', SpApp)
       const cleI = path.join(tmp, '.blue', 'ia.cle'), cleP = path.join(tmp, '.blue', 'pilote.cle'), avaitP = fs.existsSync(cleP) ? fs.readFileSync(cleP) : null;
       try { fs.unlinkSync(cleP); } catch (e) { }
       fs.mkdirSync(path.join(tmp, '.blue'), { recursive: true }); fs.writeFileSync(cleI, 'AQ.Ab-fausse-cle-de-google-secrete\n');
-      await app.evaluate(() => { global.blueEtat.pilote.curseur = []; });
+      await app.evaluate(() => { global.blueEtat.pilote.curseur = []; global.blueEtat.pilote.curseurSysteme = []; });
       const foE = await fauxOuvert(tour => tour === 0 ? [appelO('k1', 'cliquer', { x: 500, y: 500 })] : [appelO('k2', 'terminer', { resume: 'Cliqué à l\'écran.' })]);
       reglage({ ia: { service: 'gemini', url: foE.url, dabord: false }, pilote: {} });
       const nE = (await reps()).length;
@@ -7173,6 +7248,7 @@ customElements.define('sp-form', SpForm); customElements.define('sp-app', SpApp)
       if (okE) await okE.evaluate(b => b.click());
       await page.waitForFunction(n => [...document.querySelectorAll('#blueIle .blue-rep')].slice(n).some(x => /Cliqué à l'écran/.test(x.textContent)), nE, { polling: 100, timeout: 20000 }).catch(() => {});
       const cE = await app.evaluate(() => (global.blueEtat.pilote.curseur || []).filter(x => x.mode === 'ecran'));
+      const cSE = await app.evaluate(() => (global.blueEtat.pilote.curseurSysteme || []).map(x => (x.pose ? 'pose' : 'rendu') + ':' + x.pourquoi));
       foE.fermer();
       const fiche = { id: 101, titre: 'Fiche client - Gestion', app: { nom: 'gestion', classe: 'WindowsForms10' }, elements: [{ n: 1, type: 'Text', nom: 'Nom' }, { n: 2, type: 'Edit', nom: 'Nom', p: 'v', v: '', r: [200, 300, 240, 24] }, { n: 3, type: 'CheckBox', nom: 'Recevoir les nouvelles', p: 't', c: 'non', r: [200, 340, 200, 20] }, { n: 4, type: 'Button', nom: 'Aide', p: 'i', r: [200, 380, 80, 28] }] };
       await app.evaluate((x, o) => { const p = (x && x.fenetres ? x : o); global.blueEtat.pilote.fond = p; global.blueEtat.pilote.uia = []; }, { fenetres: [{ id: fiche.id, titre: fiche.titre, app: fiche.app }], arbres: { 101: fiche } });
@@ -7184,13 +7260,19 @@ customElements.define('sp-form', SpForm); customElements.define('sp-app', SpApp)
       if (okF) await okF.evaluate(b => b.click());
       await page.waitForFunction(n => [...document.querySelectorAll('#blueIle .blue-rep')].slice(n).some(x => /Aide ouverte, en arrière-plan/.test(x.textContent)), nF, { polling: 100, timeout: 20000 }).catch(() => {});
       const cF = await app.evaluate(() => (global.blueEtat.pilote.curseur || []).filter(x => x.mode === 'arriere'));
+      const cSF = await app.evaluate(() => (global.blueEtat.pilote.curseurSysteme || []).length);
       foF.fermer();
       await app.evaluate(() => { delete global.blueEtat.pilote.fond; });
       const halo = fs.readFileSync(path.join(__dirname, '..', 'bureau', 'halo.html'), 'utf8');
-      chk(cE.length >= 1 && cE.every(x => x.fleche === false) && cF.length >= 1 && cF.every(x => x.fleche === true)
-        && /\.bc\.ecran svg \{ display: none; \}/.test(halo) && /width="30" height="30"/.test(halo) && !/blue-point/.test(halo),
-        'le curseur de Blue : à l\'écran, il mène le vrai curseur et ne dessine pas de seconde flèche (son nom seul, à côté) ; en arrière-plan, sa flèche, de 30 px, comme celle de Claude ; le bandeau du pilotage n\'a plus de point de couleur',
-        { cE: cE.slice(0, 3), cF: cF.slice(0, 3) });
+      /* (08/12/2026, le propriétaire : « je ne vois plus le curseur de blue quand il pilote », puis « retire le halo stp, établis
+         le curseur de Blue, fais comme Claude le fait » et son choix : « Le curseur devient le sien ») à l'écran, le curseur de
+         Windows est sa flèche tant qu'il tient la souris (posé au début, rendu à la fin), son nom à côté ; ni halo, ni
+         seconde flèche dessinée ; en arrière-plan, sa flèche dessinée, et le curseur de la personne n'est jamais touché */
+      chk(cE.length >= 1 && cE.every(x => x.fleche === false && x.sien === true && !('anneau' in x) && x.nom && x.nom.x === x.x + 29 && x.nom.y === x.y + 20) && cF.length >= 1 && cF.every(x => x.fleche === true && x.sien === false && !('anneau' in x))
+        && cSE.join(' ') === 'pose:debut rendu:fin' && cSF === cSE.length
+        && !/anneau|souffle/.test(halo) && /\.bc\.ecran svg \{ display: none; \}/.test(halo) && /width="30" height="30"/.test(halo) && !/blue-point/.test(halo),
+        'le curseur de Blue : à l\'écran, le curseur de Windows devient le sien tant qu\'il tient la souris (posé au début, rendu à la fin), son nom à côté, sans halo ni seconde flèche dessinée ; en arrière-plan, sa flèche dessinée, de 30 px, comme celle de Claude, et le curseur de la personne n\'est jamais touché ; le bandeau du pilotage n\'a plus de point de couleur',
+        { cE: cE.slice(0, 3), cF: cF.slice(0, 3), cSE, cSF });
       try { fs.unlinkSync(cleI); } catch (e) { } if (avaitP) fs.writeFileSync(cleP, avaitP);
       reglage();
     }

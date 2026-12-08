@@ -26,7 +26,8 @@
   .bc[hidden] { display: none; }
   .bc svg { flex: none; }
   .bc span { margin-top: 22px; max-width: 360px; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; padding: 3px 8px; border-radius: 6px; background: var(--blue-action, #1D5BE0); color: #FFFFFF; font: 600 11.5px/1.35 system-ui, -apple-system, "Segoe UI", sans-serif; }
-  /* (03/12/2026, le propriétaire : « le curseur de Blue apparaît en dessous de celui de l'ordinateur et les deux se chevauchent ») à l'écran, Blue mène le vrai curseur : pas de seconde flèche, seulement son nom, à côté du curseur, jamais dessus */
+  /* (03/12/2026, le propriétaire : « le curseur de Blue apparaît en dessous de celui de l'ordinateur et les deux se chevauchent ») à l'écran, Blue mène le vrai curseur : pas de seconde flèche, seulement son nom, à côté du curseur, jamais dessus.
+     (08/12/2026, « retire le halo stp, établis le curseur de Blue ») sous Windows, le vrai curseur devient sa flèche tant qu'il tient la souris (ecran.cjs, BlueCurseur) : un seul curseur, le sien, et son nom ici ; aucun halo autour */
   .bc.ecran svg { display: none; }
   .bc.ecran span { margin-top: 0; }
   .onde { position: fixed; left: -100px; top: -100px; width: 28px; height: 28px; margin: -14px 0 0 -14px; border-radius: 50%; border: 2px solid rgba(101, 223, 255, .85); opacity: 0; pointer-events: none; box-sizing: border-box; }

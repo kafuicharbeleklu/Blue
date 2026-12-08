@@ -3648,6 +3648,9 @@
      Windows, Edge, Chrome), ce que lisent leurs outils ; rien d'autre */
   /* qui reçoit la tâche : Claude, ou l'IA d'NVIDIA ou de Google (le propriétaire, 19/11/2026 : « je n'ai pas encore claude ») */
   const versQui = e => e && IA_NOM[e.ia] || 'Claude';
+  /* (08/12/2026) qui reçoit, et par où : « Claude (Amazon Bedrock, eu-west-3) » ; un service qui se nomme déjà par lui
+     (« Claude (Anthropic) ») n'est pas redit : plus de « Claude (Claude (Anthropic)) » */
+  const versOu = e => { const q = versQui(e), s = String(e && e.service || ''); return s.indexOf(q + ' ') === 0 ? s : q + (s ? ' (' + s + ')' : ''); };
   /* la relève (03/12/2026) : les autres services qui voient l'écran, si celui-ci ne répond pas */
   const releve = e => e && Array.isArray(e.releve) && e.releve.length ? ', ou à défaut ' + e.releve.join(', ').replace(/, ([^,]*)$/, ' ou $1') : '';
   /* sans aucune clé : celle d'NVIDIA ou de Google d'abord (elle sert aussi à la discussion ; le propriétaire, 23/11/2026, n'a pas Claude), celle de Claude ensuite */
@@ -3768,9 +3771,16 @@
        dans la tâche la décoche (le geste qui suit une fenêtre qui ne se décrit pas) */
     const fondDefaut = !!e.fondDefaut && !/ a l ecran /.test(' ' + plat(tache) + ' ');
     return ctx.carte({
-      texte: 'Je prends la main sur votre écran pour cette tâche ? Je verrai l\'écran et j\'utiliserai la souris et le clavier. Pendant la tâche, les captures d\'écran partent vers ' + versQui(e) + ' (' + e.service + ')' + releve(e) + avecMcp(e) + '. Bougez la souris pour mettre en pause, ou appuyez sur Échap pour arrêter ; je vous redemanderai avant d\'envoyer, d\'acheter, de supprimer ou de publier, et toujours avant d\'ouvrir une invite de commande, d\'écrire une adresse que vous n\'avez pas donnée, ou d\'agir dans un terminal, un gestionnaire de mots de passe ou les réglages du système.'
-        + (e.fond ? ' En arrière-plan, je lis les fenêtres au lieu de l\'écran, sans prendre votre souris : leurs titres, leurs éléments et leur contenu partent, jamais un mot de passe.' : ''),
-      items: [{ id: 't', titre: o.titre || tache, detail: '', coche: true }].concat(e.fond ? [{ id: 'f', titre: 'En arrière-plan, sans prendre votre souris', detail: '', coche: fondDefaut }] : []),
+      /* (08/12/2026, le propriétaire : « certains messages génériques trop longs, exemple du message qui vient pour que l'user
+         valide la prise de main ») : la question, où partent les captures (ce qui quitte le poste reste lisible sans rien
+         déplier) et comment reprendre la main ; ce que Blue redemande, replié sous « Ce que je verrai et redemanderai » */
+      texte: 'Je prends la main sur votre écran pour cette tâche ? Les captures d\'écran partent vers ' + versOu(e) + releve(e) + avecMcp(e) + '. Bougez la souris pour une pause, ou appuyez sur Échap pour arrêter.',
+      detailTitre: 'Ce que je verrai et redemanderai',
+      detail: ['Je verrai l\'écran et j\'utiliserai la souris et le clavier.', 'Je vous redemanderai avant d\'envoyer, d\'acheter, de supprimer ou de publier.', 'Et toujours avant d\'ouvrir une invite de commande, d\'écrire une adresse que vous n\'avez pas donnée, ou d\'agir dans un terminal, un gestionnaire de mots de passe ou les réglages du système.']
+        /* (08/12/2026) le curseur de Windows devient le sien tant qu'il tient la souris : la personne en est prévenue */
+        .concat(e.curseur ? ['À l\'écran, le curseur prend ma forme tant que je tiens la souris ; il redevient le vôtre à la pause et à la fin.'] : [])
+        .concat(e.fond ? ['En arrière-plan, je lis les fenêtres au lieu de l\'écran, sans prendre votre souris : leurs titres, leurs éléments et leur contenu partent, jamais un mot de passe.'] : []),
+      items: [{ id: 't', titre: o.titre || tache, detail: '', coche: true }].concat(e.fond ? [{ id: 'f', titre: 'En arrière-plan, sans prendre votre souris', detail: '', note: 'le contenu des fenêtres part à la place des captures', coche: fondDefaut }] : []),
       ok: 'Commencer', enCours: 'Lancement…', fait: 'Commencé.', rate: 'Non commencé.', resume: 'le pilotage de l\'écran : ' + tache,
       /* la tâche court d'elle-même, bornée par ses garde-fous (40 tours au plus ; Échap, la souris ou Ctrl+Alt+B rendent la
          main) : la carte ne l'attend pas (sa borne, delaiOutil, lui couperait la parole), et sa fin se dit par le contexte de

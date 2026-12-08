@@ -1,0 +1,68 @@
+# La recette : ce qui attend un essai sur un vrai poste
+
+Les sessions de travail ne touchent ni un vrai bureau Windows, ni vos comptes, ni votre portail : chaque règle de `DECISIONS.md` finit par ce qui reste à essayer. Ce fichier rassemble ces essais, dans l'ordre, une case par essai. Il se tient à jour à chaque lot (08/12/2026, la suggestion S6 de `PLAN.md`).
+
+**Comment s'en servir.** Cochez ce qui marche. Pour ce qui ne marche pas, notez en une ligne ce que vous avez demandé, ce que Blue a dit et ce que vous avez vu. Deux aides existent déjà : « diagnostique ce formulaire » (pour une page que Blue remplit mal : il décrit ses champs, sans aucune valeur) et le fichier `pilotage-mesures.json` (dans le dossier de données de Blue, à côté de `blue.json` : des durées et des comptes, jamais ce que vous avez demandé).
+
+## La demi-heure
+
+Dans cet ordre : du plus simple au plus engageant. Blue ne fait rien sans une carte ; « Annuler » ou Échap l'arrêtent toujours.
+
+### 1. Blue sur le bureau (5 min)
+
+- [ ] **Le démarrage.** Blue démarre en haut de l'écran, même s'il avait été posé ailleurs avant la mise à jour. Les clics passent à travers sa fenêtre partout où il n'est pas.
+- [ ] **La bande.** La date et l'heure, puis la météo de votre ville (« ma ville est … » la règle, par une carte), la batterie sur un portable, le prochain rendez-vous. Les icônes sont grises, sans point de couleur.
+- [ ] **Ouvrir et replier.** L'animation part du haut de l'écran et y retourne, sans saut ni image figée ; aussi avec l'île détachée du bord (c'est là que vous aviez vu des défauts).
+- [ ] **Le fil.** Une question, une réponse : un fil sobre, la bulle de la question plus sombre, les lignes de la réponse lisibles dans l'île de 600 px.
+- [ ] **Le dépôt.** Un fichier glissé sur Blue : la zone « Déposez ici », puis « … est prêt. » ; un fichier refusé le dit en rouge doux.
+- [ ] **La musique.** Une vraie musique en cours : son titre dans la bande ; un clic ouvre sa carte et ses trois boutons en icônes ; aucun cadre de focus sur « Pause » à la souris.
+
+### 2. Le chantier 9, une fois installé (3 min)
+
+- [ ] **Le titre.** Dans une discussion, le titre n'est plus collé à Blue (12 px d'air).
+- [ ] **Les pouces.** Un clic sur 👍 ou 👎 sous une réponse : l'icône rebondit un quart de seconde.
+- [ ] **La carte du pilotage.** « Prends la main et … » : une carte courte, qui dit où partent les captures et comment reprendre la main ; « Ce que je verrai et redemanderai » se déplie.
+
+### 3. Le pilotage (10 min)
+
+Choisissez des tâches sans conséquence (le Bloc-notes, la Calculatrice).
+
+- [ ] **À l'écran.** « Prends la main et écris bonjour dans le Bloc-notes » : après « Commencer », votre curseur devient la flèche bleue de Blue, plus large, son nom à côté (un seul curseur, jamais deux) ; une ligne lumineuse fait le tour de l'écran. Blue lui-même n'apparaît pas dans ce qu'il voit.
+- [ ] **La pause.** Bougez la souris pendant la tâche : elle se met en pause (elle ne s'arrête pas) et votre curseur normal revient aussitôt ; « Reprendre » (le curseur redevient le sien) et « Arrêter » se cliquent. Échap l'arrête. À la fin, votre curseur normal est là.
+- [ ] **Son curseur, de près.** Sa taille à côté de celle de votre curseur habituel ; sur un champ de texte et sur un lien, c'est toujours sa flèche ; une application qui dessine son propre curseur (un jeu, un logiciel de dessin) garde le sien.
+- [ ] **Blue fermé en pleine tâche.** Quittez Blue par son icône pendant une tâche à l'écran : votre curseur normal revient en une ou deux secondes. S'il restait bleu, relancez Blue : il le rend au démarrage.
+- [ ] **En arrière-plan.** La même tâche, la case « En arrière-plan, sans prendre votre souris » cochée : votre souris reste libre, Blue dit ce qu'il fait dans l'en-tête, « arrête » l'arrête.
+- [ ] **Dans le navigateur.** L'extension rechargée (0.4.1, puis « Relier ») ; « joue … sur YouTube » : Blue ouvre YouTube, tape la recherche et lance la première vidéo.
+- [ ] **Les mesures.** Après ces trois tâches, donnez `pilotage-mesures.json` : ce sont les vrais chiffres du chantier 5.
+
+### 4. Votre portail et vos formulaires (7 min)
+
+- [ ] **Le ticket.** Votre demande de ticket sur votre portail, l'extension rechargée : Blue ne demande que ce qui manque, remplit, et n'envoie jamais lui-même.
+- [ ] **« Annuler ».** Après « C'est fait : N champs remplis », « Annuler · 30 s » rend les champs d'avant. (Dans les essais automatiques, il a laissé les champs remplis une fois sur quatre : dites-le si vous le voyez.)
+- [ ] **Deux fois la même tâche.** La seconde va plus droit ; « qu'as-tu appris ? » dit ce qu'il a retenu du site, « oublie … » l'efface par une carte.
+
+### 5. Windows lui-même (5 min)
+
+- [ ] **Les réglages.** « Mets le mode sombre », « augmente le volume », « mets la luminosité à 50 % » : une carte chacune, puis le résultat relu.
+- [ ] **Les applications.** « Ouvre la Calculatrice » : Blue dit « est à l'écran » quand sa fenêtre est là. Dans « Accès », un interrupteur coupé : Blue refuse de l'ouvrir, même après une carte.
+- [ ] **Les raccourcis.** Ctrl+Alt+B ouvre Blue ; avec une carte en attente, Ctrl+Alt+O la confirme et Ctrl+Alt+N l'annule.
+
+## Quand vous avez le compte ou le matériel
+
+- [ ] **La recherche.** « Renseigne-toi sur … » : une carte avant de chercher ; le moteur peut demander de prouver qu'on n'est pas un robot. Outlook reconnecté, pour enregistrer un contact.
+- [ ] **Un brouillon de courriel.** Dans votre Outlook : le brouillon s'ouvre prêt à envoyer (le nouvel Outlook peut le montrer en lecture seule).
+- [ ] **Microsoft 365.** L'application enregistrée dans votre locataire, puis le vrai calendrier et une réunion Teams.
+- [ ] **La voix.** Un appui long sur le micro : il faut la reconnaissance vocale française de Windows installée.
+- [ ] **D'autres IA au pilotage.** Une clé de Google (qui commence par « AQ. »), NVIDIA sur un vrai bureau, Claude par Amazon Bedrock (la région et l'accès au modèle dans la console AWS).
+- [ ] **Les connecteurs.** Jira, Salesforce, Microsoft 365 : leur connexion, puis une lecture et une écriture, chacune demandée d'abord.
+- [ ] **Les serveurs MCP.** Windows-MCP et Playwright MCP, installés sur le poste.
+- [ ] **Firefox.** L'extension reliée par son code à six chiffres ; elle se relie encore après trente secondes de repos.
+- [ ] **Une installation.** « Installe … » par winget, sur un logiciel sans conséquence.
+
+## Loin du poste
+
+- [ ] **La suite du bureau avec la vraie souris** (`npm run verif:bureau`, environ 45 minutes) : elle déplace le curseur, et une dizaine de contrôles ne tournent que comme ça.
+
+## Ce qui viendra s'ajouter
+
+Les notifications par l'île d'abord (chantier 10), « fais un diagnostic » (S7), l'annuaire des liens (chantier 13) : leurs essais entreront ici quand ils seront écrits.
