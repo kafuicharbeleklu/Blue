@@ -2361,13 +2361,16 @@ while True:
        se voit, donc elle garde les clics dès que le curseur y est (un clic l'ouvre), sans attendre que la bande sorte ;
        ailleurs en haut de l'écran, les clics restent à l'application de dessous */
     await page.evaluate(() => { window.blue.etats.forceHidden(); window.blue.regler({ repos: 'lui' }); }); await attendre(900);
-    const reposB = await page.evaluate(() => { const i = window.blue.ile, r = document.getElementById('blueIle').getBoundingClientRect(); return { mode: i.mode, cible: Math.round(i.w.target) + '×' + Math.round(i.h.target), rect: Math.round(r.width) + '×' + Math.round(r.height), choix: [...document.querySelectorAll('#blueIle [data-regle="repos"]')].map(b => b.getAttribute('aria-label')).join('|') }; });
+    const reposB = await page.evaluate(() => { const i = window.blue.ile, r = document.getElementById('blueIle').getBoundingClientRect(); return { mode: i.mode, cible: Math.round(i.w.target) + '×' + Math.round(i.h.target), rect: Math.round(r.width) + '×' + Math.round(r.height) }; });
     const surPetite = await page.evaluate(() => { const i = window.blue.ile; window.blue.curseur(innerWidth / 2, 12); const a = { sur: !!i.surRepos, dedans: !!i.inside, mode: i.mode }; window.blue.curseur(innerWidth / 2 + 200, 12); a.aCote = !!i.surRepos; window.blue.curseur(-1e4, -1e4); return a; });
     const prisR = await viser({ x: W / 2, y: 12 }, false);
     const loinR = await viser({ x: -1e4, y: -1e4 }, true);
     await page.evaluate(() => { window.blue.regler({ repos: 'rien' }); window.blue.etats.forceHidden(); }); await attendre(600);
     const sansRepos = await page.evaluate(() => { const i = window.blue.ile; return Math.round(i.w.target) + '×' + Math.round(i.h.target); });
-    chk(reposB.mode === 'hidden' && reposB.cible === '80×24' && reposB.rect === '80×24' && reposB.choix === 'Rien|Lui seul|L\'heure|Prochain rendez-vous|Sa bande, toujours' && surPetite.sur && !surPetite.dedans && surPetite.mode === 'hidden' && !surPetite.aCote
+    /* les choix « Au repos » : dans l'onglet Thème de Personnaliser, au panneau des réglages depuis le 03/12/2026 (plus
+       dans l'île) ; « Bande fixée » est le nom de la bande toujours là */
+    reposB.choix = await page.evaluate(() => { window.blue.panneau('apparence'); const o = document.querySelector('.blue-panneau [data-onglet="theme"]'); if (o) o.click(); const l = [...document.querySelectorAll('.blue-panneau [data-regle="repos"]')].map(b => b.getAttribute('aria-label')).join('|'); window.blue.panneau(false); return l; });
+    chk(reposB.mode === 'hidden' && reposB.cible === '80×24' && reposB.rect === '80×24' && reposB.choix === 'Rien|Lui seul|L\'heure|Prochain rendez-vous|Bande fixée' && surPetite.sur && !surPetite.dedans && surPetite.mode === 'hidden' && !surPetite.aCote
       && prisR === false && loinR === true && sansRepos === '176×0',
       'au repos, si on le choisit (« lui seul »), une toute petite île de 80 × 24 reste en haut : elle garde les clics dès que le curseur y est, pas à côté ; « rien » la retire', { reposB, surPetite, prisR, loinR, sansRepos });
     /* son bouton dans la barre des tâches (le propriétaire, 27/11/2026 : « quand j'ouvre WhatsApp … il est bien sur la barre
@@ -3301,7 +3304,7 @@ while True:
         await page.evaluate(() => { window.blue.fermer(); window.blue.etats.forceHidden(); window.blue.regler({ repos: 'hote' }); }); await attendre(900);
         const ileRdv = await page.evaluate(() => { const i = window.blue.ile, r = window.blue.repos ? window.blue.repos() : null, t = document.querySelector('#blueIle .blue-repos'); return { mode: i.mode, repos: r, texte: t ? t.textContent : null, point: !!(t && t.classList.contains('point')), cible: Math.round(i.w.target) + '×' + Math.round(i.h.target) }; });
         await page.evaluate(() => { window.blue.regler({ repos: 'rien' }); }); await attendre(300);
-        chk(rdv === attendu && ileRdv.mode === 'hidden' && ileRdv.repos && ileRdv.repos.mode === 'hote' && (attendu ? ileRdv.texte === attendu && ileRdv.point && ileRdv.repos.largeur > 80 : /^\d\d:\d\d$/.test(ileRdv.texte || '')) && ileRdv.cible === ileRdv.repos.largeur + '×24' && recus.length === avantRdv,
+        chk(rdv === attendu && ileRdv.mode === 'hidden' && ileRdv.repos && ileRdv.repos.mode === 'hote' && (attendu ? ileRdv.texte === attendu && !ileRdv.point /* sans point de couleur (04/12/2026, la sobriété) */ && ileRdv.repos.largeur > 80 : /^\d\d:\d\d$/.test(ileRdv.texte || '')) && ileRdv.cible === ileRdv.repos.largeur + '×24' && recus.length === avantRdv,
           'au repos, « Prochain rendez-vous » : la petite île fermée dit l\'heure et le titre du prochain rendez-vous d\'aujourd\'hui, lus sur le poste (sans rendez-vous, l\'heure) ; rien ne part vers l\'IA', { attendu, rdv, ileRdv });
       }
       /* une seconde vérification ne le redit pas */
@@ -3815,7 +3818,7 @@ while True:
       await attendre(300);
       const finN = (await reps()).slice(repsN).filter(t => /J'ai écrit dans le champ/.test(t)).pop() || '';
       const vuN = await app.evaluate(async () => global.essaiNvidia.webContents.executeJavaScript('({ vu: window.vu, valeur: document.getElementById("champ").value })'));
-      const entreesN = await app.evaluate(n => global.blueEtat.pilote.entrees.slice(n), avantN).catch(() => []);
+      const entreesN = await app.evaluate((e, n) => global.blueEtat.pilote.entrees.slice(n), avantN).catch(() => []);
       const q0N = (fo.requetes[0] || {}).corps || {}, pageSaitN = await page.evaluate(async () => { try { return JSON.stringify([await window.bureau.config(), await window.bureau.pilote.etat()]); } catch (e) { return 'absent'; } });
       chk(etatN.ia === 'NVIDIA' && etatN.cle === true && /^NVIDIA, nemotron/.test(etatN.service)
         && /Je prends la main sur votre écran/.test(carteN) && /captures d'écran partent vers l'IA d'NVIDIA \(NVIDIA, nemotron/.test(carteN) && avantCommencerN === 0
@@ -4073,13 +4076,15 @@ while True:
       const clicPause = await app.evaluate(() => global.blueEtat.traverse);
       await page.evaluate(() => window.bureau.traverser(true)).catch(() => {});
       lacher3(); await attendre(1200);
-      const entreesPause = await app.evaluate(n => global.blueEtat.pilote.entrees.slice(n).filter(c => c.f === 'texte').length, entreesS);
+      const entreesPause = await app.evaluate((e, n) => global.blueEtat.pilote.entrees.slice(n).filter(c => c.f === 'texte').length, entreesS);
+      /* (08/12/2026) ce qui a été noté depuis le début de cette tâche, pour le dire si une frappe passe pendant la pause */
+      const entreesVues = await app.evaluate((e, n) => global.blueEtat.pilote.entrees.slice(n).map(c => c.f + (c.t ? ' « ' + String(c.t).slice(0, 30) + ' »' : '')), entreesS);
       const echapS = await app.evaluate(() => global.blueEtat.pilote.echap ? (global.blueEtat.pilote.echap(), true) : false);
       await page.waitForFunction(n => [...document.querySelectorAll('#blueIle .blue-rep')].slice(n).some(x => /j'arrête/.test(x.textContent)), repsS, { polling: 100, timeout: 15000 }).catch(() => {});
       const arretS = await app.evaluate(() => ({ arrets: global.blueEtat.pilote.arrets.slice(-1), halo: !!global.blueEtat.pilote.halo }));
       chk(avantSouris.pause === null && avantSouris.halo === true && pauseS === true && etatS.pause === 'souris' && etatS.pastille && etatS.pastille.quoi === 'En pause · vous avez repris la souris' && etatS.pastille.aide === 'Échap pour arrêter' && etatS.vignette > 0
         && pageS.discret === false && /^En pause · vous avez repris la souris/.test(pageS.direct) && clicPause === false && entreesPause === 0 && echapS === true && arretS.arrets[0] === 'echap' && arretS.halo === false && fo3.requetes.length === 2,
-        'à l\'écran (l\'idée 3) : la souris qui bouge met la tâche en pause au lieu de l\'arrêter (le halo le dit, « Échap pour arrêter ») ; Blue revient avec la bande « En pause · vous avez repris la souris » et la dernière capture en vignette ; Blue se clique (ses clics ne traversent plus vers la fenêtre de dessous) ; la frappe décidée pendant ce temps ne part pas ; Échap arrête toujours, même en pause', { avantSouris, pauseS, etatS, pageS, clicPause, entreesPause, echapS, arretS, n: fo3.requetes.length });
+        'à l\'écran (l\'idée 3) : la souris qui bouge met la tâche en pause au lieu de l\'arrêter (le halo le dit, « Échap pour arrêter ») ; Blue revient avec la bande « En pause · vous avez repris la souris » et la dernière capture en vignette ; Blue se clique (ses clics ne traversent plus vers la fenêtre de dessous) ; la frappe décidée pendant ce temps ne part pas ; Échap arrête toujours, même en pause', { avantSouris, pauseS, etatS, pageS, clicPause, entreesPause, echapS, arretS, entreesVues, n: fo3.requetes.length });
       fo3.fermer();
       await app.evaluate(() => { delete global.blueEtat.pilote.ecranEssai; });
       /* le chef de tâche (l'idée 4) : remplir la note (une application : l'accessibilité) puis un rappel (un outil du poste) ;
@@ -4095,12 +4100,17 @@ while True:
       await page.waitForFunction(n => [...document.querySelectorAll('#blueIle .blue-rep')].slice(n).some(x => /Les 2 étapes sont faites|je me suis arrêté/.test(x.textContent)), repsC, { polling: 100, timeout: 45000 }).catch(() => {});
       const chef = await page.evaluate(() => JSON.parse(JSON.stringify((window.blueChef || []).slice(-1)[0] || null)));
       const rappelsApres = await page.evaluate(async () => (await window.bureau.rappels.lister()).filter(r => /vérifier la note/.test(r.texte)).length);
+      /* (08/12/2026) lues une fois que Blue a fini d'écrire (10 s au plus) : sur un poste chargé, la première était encore à moitié écrite */
+      await page.waitForFunction(() => !window.blue.ile.engine.parle && !document.getElementById('blueQ').disabled, null, { polling: 100, timeout: 10000 }).catch(() => {});
       const repsCfin = (await reps()).slice(repsC);
       chk(/^Je fais cette tâche en 2 étapes, chacune par le moyen qui lui va \?/.test(carteC) && itemsC.length === 2 && /^1\. remplis la note de frais avec 30 pour le parking.*par l'accessibilité, en arrière-plan/.test(itemsC[0]) && /^2\. rappelle-moi de vérifier la note dans 10 minutes.*par un outil de cet ordinateur/.test(itemsC[1])
         && avantC === 0 && fo4.requetes.length === 3 && chef && JSON.stringify(chef.etapes.map(s => s.canal + ':' + s.issue)) === JSON.stringify(['fond:faite', 'poste:faite']) && rappelsApres === 1
         && repsCfin.some(t => /La note de frais est remplie/.test(t)) && repsCfin.some(t => /Les 2 étapes sont faites/.test(t)),
         'un chef de tâche (l\'idée 4) : une tâche en deux morceaux qui vont à deux canaux se montre sur une carte, chacun avec le sien (l\'accessibilité en arrière-plan, un outil de cet ordinateur) ; rien ne part avant « Commencer » ; puis le premier par l\'accessibilité, le second par l\'outil des rappels, dans l\'ordre', { carteC: carteC.slice(0, 200), itemsC, avantC, n: fo4.requetes.length, chef, rappelsAvant, rappelsApres, fin: repsCfin.slice(-3).map(t => t.slice(0, 100)) });
       fo4.fermer();
+      /* (08/12/2026) le rappel de la tâche retiré : laissé, il sonnait dix minutes plus tard au milieu d'une autre partie
+         (une phrase lue était le rappel, une carte n'était plus la dernière du fil) */
+      await page.evaluate(async () => { for (const r of await window.bureau.rappels.lister()) if (/vérifier la note/.test(r.texte)) { try { await window.bureau.rappels.annuler(r.id); } catch (e) { } } });
       await app.evaluate(() => { delete global.blueEtat.pilote.fond; delete global.blueEtat.pilote.premierPlan; if (global.essaiFrais) global.essaiFrais.destroy(); });
       try { fs.unlinkSync(cleI); } catch (e) { } if (avaitP) fs.writeFileSync(cleP, avaitP);
       reglage();
@@ -4946,12 +4956,16 @@ while True:
          IA qui voit l'écran, il propose de le faire à la place de la personne : la carte du pilotage, sur ses mots ; de même
          pour ce qui ne se fait qu'à l'écran (le son, le wifi, un texte en gras) ; rien ne commence avant « Commencer » */
       fs.mkdirSync(path.dirname(cleP19), { recursive: true }); fs.writeFileSync(cleP19, avaitP19 || 'cle-pilote-essai\n');
-      const carteDe19 = () => page.evaluate(() => ((document.querySelector('#blueIle .blue-log > div:last-child .blue-carte') || {}).textContent || '').replace(/\s+/g, ' '));
+      /* (08/12/2026) la carte se pose juste après sa phrase : on l'attend (5 s au plus), comme confirmer() */
+      const carteDe19 = () => page.waitForSelector('#blueIle .blue-log > div:last-child .blue-carte [data-ok]', { timeout: 5000 }).catch(() => null)
+        .then(() => page.evaluate(() => ((document.querySelector('#blueIle .blue-log > div:last-child .blue-carte') || {}).textContent || '').replace(/\s+/g, ' ')));
       const nonCarte19 = () => page.evaluate(() => { const b = document.querySelector('#blueIle .blue-log > div:last-child .blue-carte [data-non]'); if (b) b.click(); }).then(() => attendre(500));
       const tachesAvant19 = await app.evaluate(() => ((global.blueEtat.pilote || {}).taches || []).length).catch(() => 0);
-      const fermeP = await dire('ferme teams'), carteFerme = await carteDe19(); await nonCarte19();
+      /* (08/12/2026) les trois derniers éléments du fil, pour dire ce qui suit la carte si elle n'est pas la dernière */
+      const fil19 = () => page.evaluate(() => [...document.querySelectorAll('#blueIle .blue-log > div')].slice(-3).map(d => d.className + (d.querySelector('.blue-carte') ? ' [carte]' : '') + ' : ' + d.textContent.replace(/\s+/g, ' ').slice(0, 60)));
+      const fermeP = await dire('ferme teams'), carteFerme = await carteDe19(), filFerme = carteFerme ? null : await fil19(); await nonCarte19();
       const volume = await dire('Augmente le volume'), carteVolume = await carteDe19(); await nonCarte19();
-      const gras = await dire('Peux-tu mettre le titre en gras ?'), carteGras = await carteDe19(); await nonCarte19();
+      const gras = await dire('Peux-tu mettre le titre en gras ?'), carteGras = await carteDe19(), filGras = carteGras ? null : await fil19(); await nonCarte19();
       const sansSuite19 = await app.evaluate(() => ((global.blueEtat.pilote || {}).taches || []).length).catch(() => 0);
       if (!avaitP19) fs.unlinkSync(cleP19);
       chk(/^Je ne ferme pas les applications moi-même : fermez Teams de votre côté\. Pour que je le fasse à votre place, il me faut une IA qui voie l'écran\./.test(ferme)
@@ -4959,7 +4973,7 @@ while True:
         && /^Je monte le son d'environ 10 %/.test(volume) && /Le son/.test(carteVolume)
         && /^Je prends la main sur votre écran pour cette tâche \?/.test(gras) && /mettre le titre en gras|Mets le titre en gras/.test(carteGras) && sansSuite19 === tachesAvant19,
         'ce qui ne se fait qu\'à l\'écran (« ferme teams », « augmente le volume », « mets le titre en gras ») : avec une IA qui voit l\'écran, il propose de le faire à la place de la personne (la carte du pilotage, sur ses mots, rien avant « Commencer ») ; sans elle, il dit ce qu\'il lui faudrait',
-        { ferme: ferme.slice(0, 200), fermeP: fermeP.slice(0, 80), carteFerme: carteFerme.slice(-80), volume: volume.slice(0, 80), carteVolume: carteVolume.slice(-80), gras: gras.slice(0, 80), carteGras: carteGras.slice(-80), tachesAvant19, sansSuite19 });
+        { ferme: ferme.slice(0, 200), fermeP: fermeP.slice(0, 80), carteFerme: carteFerme.slice(-80), volume: volume.slice(0, 80), carteVolume: carteVolume.slice(-80), gras: gras.slice(0, 80), carteGras: carteGras.slice(-80), tachesAvant19, sansSuite19, filFerme, filGras });
       await dire('Planifie une réunion Teams demain à 16h avec paul@exemple.fr et lucie'); const carteZoe = await lireFin(/prochaine fois|Teams/);
       await page.evaluate(() => { const b = [...document.querySelectorAll('#blueIle .blue-log > div:last-child .blue-carte button')].find(x => !x.hasAttribute('data-ok')); if (b) b.click(); }); await attendre(600);
       chk(/^Il est \d{1,2} h \d\d, nous sommes le /.test(heure) && /je lis et modifie seulement les fichiers de Documents/.test(acces) && /Je ne vois votre écran que pendant une tâche/.test(acces)
@@ -5118,8 +5132,9 @@ while True:
         await formNv.waitForFunction(() => document.getElementById('p').value === 'Awa', null, { timeout: 5000 }).catch(() => {});
         const remplies = await valeurs();
         const annule = await cliquerAnnuler();
-        await formNv.waitForFunction(() => document.getElementById('p').value === '', null, { timeout: 5000 }).catch(() => {});
-        const defaites = await valeurs();
+        /* (08/12/2026) 10 s au plus, et ce que Blue a dit de l'annulation (un passage sur quatre, les champs restaient remplis) */
+        await formNv.waitForFunction(() => document.getElementById('p').value === '', null, { timeout: 10000 }).catch(() => {});
+        const defaites = await valeurs(), ditAnnule = await page.evaluate(() => ((document.querySelector('#blueIle .blue-log > div:last-child .blue-rep') || {}).textContent || '').slice(0, 160));
         /* un champ nommé ; un mot de passe, jamais */
         r = await dire('Mets Bonjour à tous dans le champ Message'); await confirmer();
         await formNv.waitForFunction(() => document.getElementById('x').value === 'Bonjour à tous', null, { timeout: 5000 }).catch(() => {});
@@ -5141,7 +5156,7 @@ while True:
         chk(profilNv.prenom === 'Awa' && profilNv.ville === 'Lomé' && lignesRemplir.length === 5 && !lignesRemplir.some(l => /Mot de passe|utilisateur/.test(l)) && /Je remplis ces 5 champs/.test(carteRemplir) && /Je n'envoie pas le formulaire/.test(carteRemplir)
           && /^C'est fait : 5 champs remplis/.test(finRemplir) && remplies.join('|') === 'Awa|Koffi|awa@exemple.fr|0612345678|Lomé||Secret-1234|' && /Annuler/.test(annule || '') && defaites.join('|') === '||||||Secret-1234|'
           && !recusNv.includes('Secret-1234'),
-          'ses coordonnées gardées sur le poste ; « remplis ce formulaire avec mes coordonnées » : une carte des cinq champs (ni le mot de passe, ni le nom d\'utilisateur), puis la page remplie, son mot de passe intact et jamais lu par Blue ; « Annuler » rend les champs d\'avant', { profilNv, lignesRemplir, finRemplir, remplies, annule, defaites, secretLu: recusNv.includes('Secret-1234') });
+          'ses coordonnées gardées sur le poste ; « remplis ce formulaire avec mes coordonnées » : une carte des cinq champs (ni le mot de passe, ni le nom d\'utilisateur), puis la page remplie, son mot de passe intact et jamais lu par Blue ; « Annuler » rend les champs d\'avant', { ditAnnule, profilNv, lignesRemplir, finRemplir, remplies, annule, defaites, secretLu: recusNv.includes('Secret-1234') });
         chk(message === 'Bonjour à tous' && /mot de passe/.test(pasDeSecret) && /tapez-le vous-même/.test(pasDeSecret) && bas > 100 && haut < 5 && /Je clique sur « Suivant » \?/.test(carteClic) && clique === 1
           && /Inscription à l'atelier/.test(lue) && /Vos coordonnées/.test(lue) && /Prénom/.test(champsDits) && /Mot de passe \(un secret/.test(champsDits) && /deux\.html$/.test(ailleurs) && !/deux\.html/.test(revenu) && recus.length === avantNv,
           'un champ nommé se remplit (après sa carte), un mot de passe jamais ; « descends » et « tout en haut » font défiler ; « clique sur Suivant » : une carte, puis le clic ; « que dit cette page ? » et « quels champs a ce formulaire ? » se lisent sur le poste ; « va sur … » et « page précédente » ; rien ne part vers l\'IA',
@@ -5627,8 +5642,13 @@ customElements.define('sp-form', SpForm); customElements.define('sp-app', SpApp)
       const avantV = recus.length, avantC = claude.requetes.length, vuesL = () => app.evaluate(() => (global.blueEtat.vues || []).slice());
       const lireL = (id, code) => app.evaluate((e, a) => global.blueEtat.lireVue ? global.blueEtat.lireVue(a.id, a.code) : null, { id: id, code: code }).catch(x => ({ erreur: x.message }));
       const auj = new Date(), jj = auj.getFullYear() + String(auj.getMonth() + 1).padStart(2, '0') + String(auj.getDate()).padStart(2, '0');
-      const ics = plus => 'BEGIN:VCALENDAR\r\nVERSION:2.0\r\nPRODID:-//Essai//FR\r\nBEGIN:VEVENT\r\nUID:vue-1@essai\r\nDTSTAMP:20261118T000000Z\r\nDTSTART:' + jj + 'T100000\r\nDTEND:' + jj + 'T110000\r\nSUMMARY:Revue des vues <b>\r\nLOCATION:Salle Est\r\nEND:VEVENT\r\n'
-        + (plus ? 'BEGIN:VEVENT\r\nUID:vue-2@essai\r\nDTSTAMP:20261118T000000Z\r\nDTSTART:' + jj + 'T140000\r\nDTEND:' + jj + 'T150000\r\nSUMMARY:Ajoutée après\r\nEND:VEVENT\r\n' : '') + 'END:VCALENDAR\r\n';
+      /* (08/12/2026) les deux rendez-vous à des heures loin de celle du passage (au moins trois heures avant leur début, ou
+         finis depuis une heure) : à 10:00 et 14:00 fixes, un passage vers 13:59 recevait « Dans 1 minute : Ajoutée après »,
+         qui se posait au milieu des parties suivantes */
+      const hV = (() => { const m = auj.getHours() * 60 + auj.getMinutes(), l = []; for (let h = 0; h <= 22; h++) if (h * 60 >= m + 180 || h * 60 + 60 <= m - 60) l.push(h); const fut = l.filter(h => h * 60 >= m + 180); return (fut.length >= 2 ? fut : l).slice(0, 2); })();
+      const hh = h => String(h).padStart(2, '0');
+      const ics = plus => 'BEGIN:VCALENDAR\r\nVERSION:2.0\r\nPRODID:-//Essai//FR\r\nBEGIN:VEVENT\r\nUID:vue-1@essai\r\nDTSTAMP:20261118T000000Z\r\nDTSTART:' + jj + 'T' + hh(hV[0]) + '0000\r\nDTEND:' + jj + 'T' + hh(hV[0] + 1) + '0000\r\nSUMMARY:Revue des vues <b>\r\nLOCATION:Salle Est\r\nEND:VEVENT\r\n'
+        + (plus ? 'BEGIN:VEVENT\r\nUID:vue-2@essai\r\nDTSTAMP:20261118T000000Z\r\nDTSTART:' + jj + 'T' + hh(hV[1]) + '0000\r\nDTEND:' + jj + 'T' + hh(hV[1] + 1) + '0000\r\nSUMMARY:Ajoutée après\r\nEND:VEVENT\r\n' : '') + 'END:VCALENDAR\r\n';
       fs.writeFileSync(f('vues-agenda.ics'), ics(false));
       const nL0 = (await vuesL()).length;
       const repA = await dire('Fais une vue de mon agenda de la semaine');
@@ -5638,7 +5658,7 @@ customElements.define('sp-form', SpForm); customElements.define('sp-app', SpApp)
       const repC = await dire('Fais une vue de mon carnet de bord'); await attendre(1200);
       const vC = (await vuesL())[nL0 + 1] || {}, dansC = vC.id ? await lireL(vC.id, 'document.body.innerText') : null;
       chk(/^Voici la vue : Agenda : Du \S+ \d+ \S+ au \S+ \d+ \S+\. Elle est faite ici, sans IA : rien n'est parti\./.test(repA) && /^Agenda : /.test(vA.titre || '') && vA.ia === false
-        && !!dansA && /Revue des vues <b>/.test(dansA.t) && /Salle Est/.test(dansA.t) && /10:00 à 11:00/.test(dansA.t) && dansA.b === false && dansA.s === 0 && dansA.csp
+        && !!dansA && /Revue des vues <b>/.test(dansA.t) && /Salle Est/.test(dansA.t) && new RegExp(hh(hV[0]) + ':00 à ' + hh(hV[0] + 1) + ':00').test(dansA.t) && dansA.b === false && dansA.s === 0 && dansA.csp
         && /^Voici la vue : Carnet de bord : /.test(repC) && typeof dansC === 'string' && /Essai des vues/.test(dansC) && /Par dossier/.test(dansC) && recus.length === avantV && claude.requetes.length === avantC,
         'une vue de l\'agenda de la semaine et une du carnet de bord : faites sur le poste, sans IA (rien ne part), chaque valeur échappée (un titre qui contient du HTML reste du texte), sans script, dans la fenêtre des vues',
         { repA, vA, dansA: dansA && { t: String(dansA.t || '').slice(0, 300), b: dansA.b, s: dansA.s, csp: dansA.csp }, repC, dansC: String(dansC || '').slice(0, 200) });
@@ -5651,7 +5671,8 @@ customElements.define('sp-form', SpForm); customElements.define('sp-app', SpApp)
       const pdfs = () => fs.readdirSync(docs).filter(n => /^Agenda .*\.(pdf|html)$/.test(n));
       const carteP = await dire('Enregistre la vue en PDF'), rienP = pdfs().length === 0;
       const finP = await confirmer(), nomP = pdfs().find(n => /\.pdf$/.test(n)) || '', debutP = nomP ? fs.readFileSync(path.join(docs, nomP)).slice(0, 5).toString() : '';
-      const annP = await cliquerAnnuler(); await attendre(500); const resteP = !!nomP && fs.existsSync(path.join(docs, nomP));
+      /* (08/12/2026) la corbeille, attendue 5 s au plus (500 ms ne suffisaient pas sur un poste chargé) */
+      const annP = await cliquerAnnuler(); let resteP = !!nomP && fs.existsSync(path.join(docs, nomP)); for (let i = 0; resteP && i < 50; i++) { await attendre(100); resteP = fs.existsSync(path.join(docs, nomP)); }
       await dire('Enregistre cette vue en HTML'); const finH = await confirmer(), nomH = pdfs().find(n => /\.html$/.test(n)) || '', html = nomH ? fs.readFileSync(path.join(docs, nomH), 'utf8') : '';
       const forgeV = await page.evaluate(async id => { const essai = async g => { try { await g(); return 'accepté'; } catch (e) { return 'refusé'; } }; return [await essai(() => window.bureau.vue.enregistrer(987654, 'pdf')), await essai(() => window.bureau.vue.enregistrer(id, 'exe'))]; }, vR.id || 0);
       chk(typeof dansR === 'string' && /Ajoutée après/.test(dansR) && /J'enregistre la vue « Agenda : [^»]+ » en PDF, dans Documents \?/.test(carteP) && rienP && /C'est fait : « Agenda Du [^»]+\.pdf » est dans Documents\./.test(finP) && debutP === '%PDF-'
@@ -6118,13 +6139,14 @@ customElements.define('sp-form', SpForm); customElements.define('sp-app', SpApp)
       const icone = { x: wa.x + 80, y: wa.y + wa.height - 60 };
       await app.evaluate((e, p) => { global.blueEtat.curseurSimule = p; global.blueEtat.genies = []; }, icone);
       await app.evaluate(({ app }) => app.emit('second-instance', {}, [], process.cwd()));
-      const vu = await page.waitForFunction(() => { const c = document.querySelector('.blue-genie'); return c ? { bandes: c.querySelectorAll('.blue-genie-b').length } : null; }, null, { polling: 10, timeout: 4000 }).then(h => h.jsonValue()).catch(() => null);
+      /* (08/12/2026) le génie se dessine sur une toile depuis le 03/12/2026, rangée par rangée : ses rangées se lisent sur le moteur */
+      const vu = await page.waitForFunction(() => { const c = document.querySelector('.blue-genie'), g = window.blue.ile.genie && window.blue.ile.genie(); return c ? { toile: c.tagName === 'CANVAS', bandes: g ? g.bandes : 0 } : null; }, null, { polling: 10, timeout: 4000 }).then(h => h.jsonValue()).catch(() => null);
       await page.waitForFunction(() => !document.querySelector('.blue-genie') && window.blue.ile.mode === 'expanded', null, { polling: 50, timeout: 6000 }).catch(() => {});
       const apres = await page.evaluate(() => ({ mode: window.blue.ile.mode, couche: !!document.querySelector('.blue-genie'), opacite: getComputedStyle(document.getElementById('blueIle')).opacity }));
       const envoye = await app.evaluate(({ BrowserWindow }) => { const w = BrowserWindow.getAllWindows().find(x => /page\.html/.test(x.webContents.getURL())); return { genies: global.blueEtat.genies, b: w.getBounds() }; });
       await app.evaluate(() => { global.blueEtat.curseurSimule = null; });
       const d = (envoye.genies || [])[0];
-      chk(vu && vu.bandes >= 14 && apres.mode === 'expanded' && !apres.couche && apres.opacite === '1' && d && d.x === icone.x - envoye.b.x && d.y === icone.y - envoye.b.y,
+      chk(vu && vu.toile && vu.bandes >= 14 && apres.mode === 'expanded' && !apres.couche && apres.opacite === '1' && d && d.x === icone.x - envoye.b.x && d.y === icone.y - envoye.b.y,
         'le raccourci du bureau cliqué pendant que Blue tourne l\'ouvre avec le génie de macOS : il sort du point cliqué (le curseur, ramené dans la page) comme un voile, puis se pose', { vu, apres, envoye: envoye.genies, icone });
       await page.evaluate(() => window.blue.fermer()); await attendre(600);
     }
@@ -7221,6 +7243,8 @@ customElements.define('sp-form', SpForm); customElements.define('sp-app', SpApp)
       const W = await app.evaluate(({ screen }) => screen.getPrimaryDisplay().workArea);
       await app.evaluate((e, w) => { global.blueEtat.ecrans = [{ id: 1, label: '', bounds: w, workArea: w, primary: true }, { id: 2, label: 'DELL Essai', bounds: { x: w.x + w.width, y: 0, width: 3840, height: 2160 }, workArea: { x: w.x + w.width, y: 0, width: 3840, height: 2160 } }]; }, W);
       await section('ile');
+      /* (08/12/2026) la liste vient du processus principal, sans attendre : sur un poste chargé, elle n'était pas encore dessinée */
+      await page.waitForFunction(s => document.querySelectorAll(s + ' .blue-pn-ecran').length >= 2, ligne('ecrans'), { polling: 100, timeout: 5000 }).catch(() => {});
       const ecrans = await page.evaluate(s => [...document.querySelectorAll(s + ' .blue-pn-ecran')].map(b => ({ t: b.textContent, x: parseFloat(b.style.left), l: parseFloat(b.style.width), choisi: b.getAttribute('aria-checked') })), ligne('ecrans')).catch(() => []);
       await capture('panneau-ile-ecrans');
       await page.evaluate(s => { const b = [...document.querySelectorAll(s + ' .blue-pn-ecran')].find(x => /DELL/.test(x.textContent)); if (b) b.click(); }, ligne('ecrans')).catch(() => {});
@@ -7315,7 +7339,7 @@ customElements.define('sp-form', SpForm); customElements.define('sp-app', SpApp)
       await capture('etagere', '#blueIle');
       const nO = await app.evaluate(() => global.blueEtat.ouverts.length);
       await page.evaluate(() => { const b = [...document.querySelectorAll('#blueIle .blue-rep')].pop().querySelector('.blue-fichier[data-nom="compte-sobre.md"] button.blue-fichier-o'); if (b) b.click(); }).catch(() => {}); await attendre(900);
-      const ouvS = await app.evaluate(n => global.blueEtat.ouverts.slice(n), nO);
+      const ouvS = await app.evaluate((e, n) => global.blueEtat.ouverts.slice(n), nO);
       const menuDe = async nom => { await page.evaluate(n => { const b = [...document.querySelectorAll('#blueIle .blue-rep')].pop().querySelector('.blue-fichier[data-nom="' + n + '"] .blue-fichier-plus'); if (b) b.click(); }, nom).catch(() => {}); await attendre(400); return page.evaluate(() => [...document.querySelectorAll('#blueIle .blue-fichier-menu [role="menuitem"]')].map(b => b.textContent.trim())).catch(() => []); };
       const menuF = await menuDe('facture-sobre.pdf'); await page.keyboard.press('Escape').catch(() => {}); await attendre(300);
       const menuM = await menuDe('compte-sobre.md');
