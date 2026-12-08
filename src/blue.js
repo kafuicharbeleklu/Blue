@@ -939,6 +939,7 @@
      les deux boutons de la carte dans l'alerte et « Voir » */
   const I_ACT = { ouvrir: IC16('<path d="M7 17 17 7M9 7h8v8"/>'), video: IC16('<rect x="3" y="6" width="12" height="12" rx="2"/><path d="m15 10 6-3.5v11L15 14"/>'),
     /* (03/12/2026, le pilotage en direct) mettre en pause, reprendre, reprendre la main, arrêter */
+    prec: IC16('<path d="M5 5v14"/><path d="m19 5-10 7 10 7z"/>'), suiv: IC16('<path d="M19 5v14"/><path d="m5 5 10 7-10 7z"/>'),
     pause: IC16('<path d="M9 5v14M15 5v14"/>'), lecture: IC16('<path d="M8 5.5v13l10-6.5z"/>'), stop: IC16('<rect x="6" y="6" width="12" height="12" rx="2"/>'),
     main: IC16('<path d="M8 13V5.5a1.5 1.5 0 0 1 3 0V12M11 11V4.5a1.5 1.5 0 0 1 3 0V12M14 11.5V6a1.5 1.5 0 0 1 3 0v8a7 7 0 0 1-7 7h-.5a6 6 0 0 1-4.6-2.2L3.5 16.6a1.6 1.6 0 0 1 2.4-2.1L8 16.5"/>') };
   const I_OUI = IC16('<path d="m5 12 5 5 9-10"/>'), I_NON = IC16('<path d="M18 6 6 18M6 6l12 12"/>'), I_VOIR = IC16('<path d="M2.5 12S6 5.5 12 5.5 21.5 12 21.5 12 18 18.5 12 18.5 2.5 12 2.5 12z"/><circle cx="12" cy="12" r="2.8"/>');
@@ -1971,6 +1972,7 @@
       else if (st === 'petit') { this.mode = 'compact'; this.engine.setMorph(0); }
       else if (st === 'home') { this.mode = 'expanded'; if (this.view === 'greeting') this.view = 'overview'; }
       else if (st === 'coucou') { this.mode = 'expanded'; this.view = 'greeting'; this.startGreeting(); }
+      ile.classList.toggle('now-playing-ouvert', this.mode === 'expanded' && this.view === 'apercu' && DIRECT.some(a => a.id === APERCU_D && a.media));
       if (st !== 'coucou' && this.greeting) this.finCoucou();
       this.updateTargets(); this.render(); majLisere();
     },
@@ -2288,7 +2290,7 @@
   const batterieDP = (n, charge) => SVG_DP('<rect x="3" y="7.5" width="16" height="9" rx="2"/><path d="M21 10.5v3"/><rect x="5" y="9.5" width="' + (Math.max(.08, Math.min(1, n)) * 12).toFixed(1) + '" height="5" rx="1" fill="currentColor" stroke="none"/>'
     + (charge ? '<path d="M11.6 8.6l-1.9 3.4h2.6l-1.9 3.4" stroke="var(--blue-fond, #262624)" stroke-width="1.3"/>' : ''));
   let DIAPOS = [];
-  const DP = { i: 0, n: 0, sig: '', survol: false, molette: 0, depuis: 0 };
+  const DP = { i: 0, n: 0, sig: '', survol: false, souris: false, clavier: false, molette: 0, depuis: 0 };
   const dateCourte = d => { try { return new Intl.DateTimeFormat('fr-FR', { weekday: 'short', day: 'numeric', month: 'short' }).format(d); } catch (e) { return d.toLocaleDateString(); } };
   const heureCourte = d => String(d.getHours()).padStart(2, '0') + ':' + String(d.getMinutes()).padStart(2, '0');
   function normDiapos(l) {
@@ -2343,18 +2345,33 @@
     if (REG.bandeDit !== 'heure' || DP.n < 2) return;
     DP.i = ((DP.i + pas) % DP.n + DP.n) % DP.n; DP.depuis = Date.now(); marquerDiapo(DP.i);
   }
+  /* (08/12/2026, le propriétaire : « je pense qu'il faut retirer le ‖ ») pas de bouton de pause dans la bande : elle s'arrête
+     au survol et au focus clavier, et ne tourne pas sous « mouvement réduit » */
   const diaposVues = () => REG.bandeDit === 'heure' && island.mode === 'compact' && !R.compact.classList.contains('vivant') && !ENCOCHE;
   chaque(() => { if (REG.bandeDit === 'heure') majBandeDit(); }, 5000);
   /* chaque seconde : la diapo montrée depuis assez longtemps (12 s la date, 7 s les autres) laisse sa place ; rien au survol */
   chaque(() => {
     /* le temps ne compte que bande visible et sans survol : la bande qui paraît montre sa diapo en entier */
-    if (!diaposVues() || DP.survol || document.visibilityState === 'hidden' || DP.n < 2) { DP.depuis = Date.now(); return; }
+    if (!diaposVues() || DP.survol || DP.souris || DP.clavier || calme() || document.visibilityState === 'hidden' || DP.n < 2) { DP.depuis = Date.now(); return; }
     const d = diapoCourante(); if (Date.now() - (DP.depuis || 0) >= (d && d.id === 'date' ? DUREE_DATE : DUREE_DIAPO)) avancerDiapo(1);
   }, 1000);
   if (R.compact) {
-    ecoute(R.compact, 'mouseenter', () => { DP.survol = true; });
-    ecoute(R.compact, 'mouseleave', () => { DP.survol = false; DP.depuis = Date.now(); });
-    ecoute(R.compact, 'wheel', e => { if (!diaposVues() || DP.n < 2) return; e.preventDefault(); const t = performance.now(); if (t - DP.molette < 350) return; DP.molette = t; avancerDiapo(e.deltaY > 0 ? 1 : -1); }, { passive: false });
+    ecoute(R.compact, 'mouseenter', () => { DP.souris = true; DP.survol = true; });
+    ecoute(R.compact, 'mouseleave', () => { DP.souris = false; DP.survol = DP.clavier; DP.depuis = Date.now(); });
+    const focusClavier = el => { try { return !!(el && el.matches(':focus-visible')); } catch (e) { return false; } };
+    ecoute(R.compact, 'focusin', e => { DP.clavier = focusClavier(e.target); DP.survol = DP.souris || DP.clavier; });
+    ecoute(R.compact, 'focusout', e => {
+      if (!R.compact.contains(e.relatedTarget)) { DP.clavier = false; DP.survol = DP.souris; DP.depuis = Date.now(); }
+      else { DP.clavier = focusClavier(e.relatedTarget); DP.survol = DP.souris || DP.clavier; }
+    });
+    /* (08/12/2026, le propriétaire : « ne rien faire ») la molette et les flèches sur la bande de la musique ne changent pas
+       de morceau (un morceau sauté par mégarde) : on le change par les boutons de sa carte */
+    ecoute(R.compact, 'wheel', e => { if (!e.deltaY) return; const pas = e.deltaY > 0 ? 1 : -1; if (!diaposVues() || DP.n < 2) return; e.preventDefault(); const t = performance.now(); if (t - DP.molette < 350) return; DP.molette = t; avancerDiapo(pas); }, { passive: false });
+    ecoute(R.compact, 'keydown', e => {
+      if (e.key !== 'ArrowLeft' && e.key !== 'ArrowRight') return;
+      const pas = e.key === 'ArrowRight' ? 1 : -1;
+      if (diaposVues() && DP.n > 1) { e.preventDefault(); avancerDiapo(pas); }
+    });
   }
 
   /* ---- ce que l'île montre ----
@@ -2651,7 +2668,7 @@
   }, true);
   R.compactO.addEventListener('keydown', e => {
     /* ce qui dure : Entrée l'ouvre à son endroit, la flèche du bas donne son aperçu */
-    if (island.mode === 'compact' && directVisibles().length && /^(Enter| |ArrowDown)$/.test(e.key)) { e.preventDefault(); if (e.key === 'ArrowDown') { montrerApercu(directVisibles()[0]); setTimeout(() => { if (island.view === 'apercu') R.apOuvrir.focus(); }, 80); } else ouvrirDirect(directVisibles()[0]); return; }
+    if (island.mode === 'compact' && directVisibles().length && /^(Enter| |ArrowDown)$/.test(e.key)) { e.preventDefault(); if (e.key === 'ArrowDown') { montrerApercu(directVisibles()[0]); setTimeout(() => { if (island.view === 'apercu') R.apOuvrir.focus(); }, 80); } else ouvrirDirect(directVisibles()[0], true); return; }
     if ((e.key !== 'Enter' && e.key !== ' ') || island.mode !== 'compact') return;
     e.preventDefault(); ouvrirDuHaut();
     setTimeout(() => { const x = island.view === 'prompt' && !R.input.disabled ? R.input : R.content.querySelector('.blue-v.on :is(button, input, textarea):not([disabled])'); if (x) x.focus(); }, 300);
@@ -3046,9 +3063,11 @@
     majDirect(); return true;
   }
   /* un clic : la chose s'ouvre à son endroit (ce que l'hôte a dit ; sinon la discussion, où est son travail) */
-  function ouvrirDirect(a) {
+  /* (08/12/2026) ouverte au clavier, la carte de la musique donne le focus à « Pause » ; à la souris, aucun anneau ni infobulle
+     ne s'y pose (l'anneau est pour le clavier seul) */
+  function ouvrirDirect(a, clavier) {
     FSM.userInteracted(); survolDirect(false);
-    if (a && a.media) { montrerApercu(a, true); const b = R.apActs.querySelector('[data-media-action="bascule"]'); if (b && island.mode === 'expanded') b.focus({ preventScroll: true }); return; }
+    if (a && a.media) { montrerApercu(a, true); const b = R.apActs.querySelector('[data-media-action="bascule"]'); if (clavier && b && island.mode === 'expanded') b.focus({ preventScroll: true }); return; }
     if (a && a.ouvrir) { try { a.ouvrir(); } catch (e) { } return; }
     island.expand('prompt'); setTimeout(() => { if (island.view === 'prompt' && island.mode === 'expanded' && !R.input.disabled) R.input.focus(); }, 300);
   }
@@ -3064,8 +3083,8 @@
     if (dedans) survolT = setTimeout(() => { const v = directVisibles(); if (island.inside && island.mode === 'compact' && v.length) montrerApercu(v[0]); }, 900);
   };
   R.pastille.addEventListener('mousedown', e => { if (e.button !== 0) return; e.stopPropagation(); FSM.userInteracted(); const b = directVisibles()[1]; if (b) appuiDirect(e, b); });
-  R.pastille.addEventListener('click', e => { if (e.detail !== 0) return; const b = directVisibles()[1]; if (b) ouvrirDirect(b); });
-  R.pastille.addEventListener('keydown', e => { const b = directVisibles()[1]; if (!b) return; if (e.key === 'ArrowDown') { e.preventDefault(); montrerApercu(b); } else if (b.media && /^(Enter| )$/.test(e.key)) { e.preventDefault(); ouvrirDirect(b); } });
+  R.pastille.addEventListener('click', e => { if (e.detail !== 0) return; const b = directVisibles()[1]; if (b) ouvrirDirect(b, true); });
+  R.pastille.addEventListener('keydown', e => { const b = directVisibles()[1]; if (!b) return; if (e.key === 'ArrowDown') { e.preventDefault(); montrerApercu(b); } else if (b.media && /^(Enter| )$/.test(e.key)) { e.preventDefault(); ouvrirDirect(b, true); } });
   /* l'aperçu : la chose en plus grand, sans en-tête ; il se replie quand le curseur s'en va, à Échap, ou à « Ouvrir » */
   function montrerApercu(a, epingle) {
     if (!a || DETRUIT) return;
@@ -3081,13 +3100,19 @@
     if (media) {
       const titre = media.titre || media.app || 'En lecture', etat = media.etat === 'pause' ? 'En pause' : 'En lecture';
       const meta = [media.app, etat].filter(Boolean).join(' · '), artiste = media.artiste || '', change = R.apT.textContent !== titre || R.apMeta.textContent !== meta || R.apD.textContent !== artiste;
-      if (change) { R.apBref.classList.add('media-update'); requestAnimationFrame(() => R.apBref.classList.remove('media-update')); }
+      if (change && !calme()) { R.apBref.classList.add('media-update'); requestAnimationFrame(() => R.apBref.classList.remove('media-update')); }
+      else R.apBref.classList.remove('media-update');
       R.apMeta.textContent = meta; R.apT.textContent = titre; R.apD.textContent = artiste;
       R.apBarre.hidden = true; R.apArret.hidden = true; R.apAct.hidden = true; R.apOuvrir.hidden = true;
       R.apActB.classList.add('blue-media-act'); R.apActB.classList.toggle('avec-acts', true);
-      if (!R.apActs.querySelector('[data-media-action="precedent"]')) R.apActs.innerHTML = '<button type="button" class="blue-btn blue-sec" data-media-action="precedent"><span>Précédent</span></button><button type="button" class="blue-btn blue-pri" data-media-action="bascule"><span></span></button><button type="button" class="blue-btn blue-sec" data-media-action="suivant"><span>Suivant</span></button>';
-      const pause = R.apActs.querySelector('[data-media-action="bascule"] span'); if (pause) pause.textContent = media.etat === 'pause' ? 'Reprendre' : 'Pause';
-      const controles = R.apActs.querySelectorAll('[data-media-action]'); controles.forEach((b, i) => { const ac = a.actions && a.actions[i]; b.setAttribute('aria-label', ac ? ac.libelle : b.textContent); });
+      if (!R.apActs.querySelector('[data-media-action="precedent"]')) R.apActs.innerHTML = '<button type="button" class="blue-btn blue-sec" data-media-action="precedent"></button><button type="button" class="blue-btn blue-pri" data-media-action="bascule"></button><button type="button" class="blue-btn blue-sec" data-media-action="suivant"></button>';
+      const controles = R.apActs.querySelectorAll('[data-media-action]'); controles.forEach((b, i) => {
+        const ac = a.actions && a.actions[i], icone = ac && I_ACT[ac.icone] ? ac.icone : ({ precedent: 'prec', bascule: media.etat === 'pause' ? 'lecture' : 'pause', suivant: 'suiv' })[b.dataset.mediaAction];
+        if (icone && b.dataset.icone !== icone) { b.innerHTML = I_ACT[icone]; b.dataset.icone = icone; }
+        const nom = ac ? ac.libelle : b.dataset.mediaAction;
+        if (b.getAttribute('aria-label') !== nom) b.setAttribute('aria-label', nom);
+        b.setAttribute('title', nom);
+      });
       R.apActB.classList.toggle('avec-acts', true); R.apBref.classList.remove('avec-vign'); R.apVign.hidden = true;
       const hv = 184; if (VIEWS.apercu.h !== hv) { VIEWS.apercu.h = hv; if (island.mode === 'expanded' && island.view === 'apercu') island.updateTargets(); }
       return;
@@ -3113,6 +3138,12 @@
     R.apOuvrir.hidden = !!acts; R.apOuvrir.classList.toggle('blue-pri', !a.action); R.apOuvrir.classList.toggle('blue-sec', !!a.action);
   }
   R.apActs.addEventListener('click', e => { const b = e.target.closest('[data-media-action]'), a = DIRECT.find(x => x.id === APERCU_D); if (b && a && a.media) { const i = ({ precedent: 0, bascule: 1, suivant: 2 })[b.dataset.mediaAction], act = a.actions && a.actions[i]; if (act) { FSM.userInteracted(); faireAction(act); } return; } const g = e.target.closest('[data-i]'); if (!g || !a || !a.actions) return; FSM.userInteracted(); FSM.set('petit'); faireAction(a.actions[+g.dataset.i]); });
+  R.apActs.addEventListener('keydown', e => {
+    if (e.key !== 'ArrowLeft' && e.key !== 'ArrowRight') return;
+    const b = e.target.closest('[data-media-action]'); if (!b) return;
+    const l = [...R.apActs.querySelectorAll('[data-media-action]')], i = l.indexOf(b); if (i < 0 || !l.length) return;
+    e.preventDefault(); l[(i + (e.key === 'ArrowRight' ? 1 : -1) + l.length) % l.length].focus();
+  });
   function fermerApercuDirect() { ile.classList.remove('now-playing-ouvert'); const a = DIRECT.find(x => x.id === APERCU_D); if (a && a.media && a.media.fermer) { try { a.media.fermer(); } catch (e) { } } }
   R.apFermer.addEventListener('click', e => { e.stopPropagation(); fermerApercuDirect(); APERCU_EPINGLE = false; FSM.set('petit'); if (e.detail === 0) R.compactO.focus(); });
   /* l'action d'une chose qui dure, appelée chez l'hôte : bornée comme un outil (delaiOutil) ; une erreur va à la console */
@@ -3161,7 +3192,7 @@
     if (oui && (c.classList.contains('garde') || (ALERTE_CARTE === c && R.alerte.classList.contains('garde') && island.view === 'alerte' && island.mode === 'expanded'))) return false;
     FSM.userInteracted(); b.click(); return true;
   }
-  R.apOuvrir.addEventListener('click', () => { const a = DIRECT.find(x => x.id === APERCU_D); FSM.set('petit'); ouvrirDirect(a); });
+  R.apOuvrir.addEventListener('click', e => { const a = DIRECT.find(x => x.id === APERCU_D); FSM.set('petit'); ouvrirDirect(a, e.detail === 0); });
   R.apArret.addEventListener('click', () => {
     const a = DIRECT.find(x => x.id === APERCU_D); FSM.userInteracted();
     if (a && a.interne === 'annuler') { FSM.set('petit'); annuler('bouton'); return; }

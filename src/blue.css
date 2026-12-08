@@ -1007,8 +1007,8 @@
   .blue-bref.now-playing-card .blue-bref-t b,.blue-bref.now-playing-card .blue-bref-t b:has(+ span:not(:empty)){display:block;-webkit-line-clamp:unset;max-height:72px;overflow-y:auto;overscroll-behavior:contain;scrollbar-width:thin;white-space:normal}
   .blue-bref.now-playing-card .blue-bref-t span{display:block;-webkit-line-clamp:unset;max-height:36px;overflow-y:auto;overscroll-behavior:contain;scrollbar-width:thin}
   .blue-bref-act.blue-media-act.avec-acts{margin-left:0;flex-wrap:nowrap;justify-content:flex-start;gap:8px}
-  .blue-bref-act.blue-media-act .blue-btn{height:30px}
-  .blue-bref-act.blue-media-act .blue-pri{min-width:90px}
+  .blue-bref-act.blue-media-act .blue-btn{flex:0 0 34px;width:34px;min-width:34px;height:30px;padding:0;display:grid;place-items:center}
+  .blue-bref-act.blue-media-act .blue-btn svg{display:block;width:16px;height:16px}
   .blue-bref-barre{height:5px;border-radius:3px;background:rgba(var(--blue-voile),.1);overflow:hidden}
   .blue-bref-barre[hidden]{display:none}
   .blue-bref-barre i{display:block;height:100%;width:0;border-radius:3px;background:var(--blue-texte);transition:width .4s}
@@ -1017,7 +1017,7 @@
   .blue-bref-act .blue-btn[hidden]{display:none}
   .blue-bref-act .blue-exemples{display:contents}
   @media (max-width:323px){.blue-ile.now-playing-ouvert .blue-fx{display:none}.blue-ile.now-playing-ouvert .blue-bref{padding-left:18px}}
-  @media (prefers-reduced-motion:reduce){.blue-bref.now-playing-card .blue-bref-t{transition:none}}
+  @media (prefers-reduced-motion:reduce){.blue-bref.now-playing-card .blue-bref-t{transition:none!important;animation:none!important}}
   /* (03/12/2026, le pilotage en direct) la vignette de ce que Blue regarde, à gauche du texte ; ses actions (Pause,
      Reprendre la main, Arrêter), sous Blue et le texte, sur toute la largeur, au gabarit compact */
   .blue-bref-vign{display:block;width:120px;height:76px;object-fit:cover;object-position:top left;border-radius:8px;background:rgba(var(--blue-voile),.08);box-shadow:0 0 0 1px rgba(var(--blue-voile),.14)}

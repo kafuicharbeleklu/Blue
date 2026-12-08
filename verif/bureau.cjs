@@ -42,7 +42,7 @@
 const path = require('path');
 const fs = require('fs');
 const os = require('os');
-const ONLY_0A2 = process.argv.includes('--only-0a2'), ONLY_0A3 = process.argv.includes('--only-0a3'), ONLY_0B = process.argv.includes('--only-0b'), ONLY_1A = process.argv.includes('--only-1a'), ONLY_1B = process.argv.includes('--only-1b');
+const ONLY_0A2 = process.argv.includes('--only-0a2'), ONLY_0A3 = process.argv.includes('--only-0a3'), ONLY_0B = process.argv.includes('--only-0b'), ONLY_1A = process.argv.includes('--only-1a'), ONLY_1B = process.argv.includes('--only-1b'), ONLY_1C = process.argv.includes('--only-1c');
 let pw;
 try { pw = require('playwright'); } catch (e) { try { pw = require(process.env.BLUE_PLAYWRIGHT || 'playwright-core'); } catch (x) { console.error('Playwright est absent : npm install.'); process.exit(2); } }
 let electron;
@@ -118,9 +118,9 @@ const MARKDOWN_ESSAI = ['# Compte rendu du comité', '', 'Réunion du 13 novembr
    fermée (`coupee`) ; sans cela, elle répond au bout de 20 s, pour que rien n'attende toujours */
 let tenue = null;
 const proposer = d => {
-  if (/^je cherche ie delmas\s*[?.!]*$/i.test(String(d || '').trim())) {
+  if (/^je cherche ie navalis\s*[?.!]*$/i.test(String(d || '').trim())) {
     reecritChercheIE = true;
-    return { demande: 'Prends la main et cherche IE DELMAS' };
+    return { demande: 'Prends la main et cherche IE NAVALIS' };
   }
   if (/donner/.test(d)) return { nom: 'renommer_fichier', arguments: { fichier: 'FICHIER_1', nouveau_nom: 'FICHIER_2' } };
   if (/factures/.test(d)) return { nom: 'ranger_par_motif', arguments: { motif: 'facture', nouveau_dossier: 'Mars' } };
@@ -341,7 +341,7 @@ while True:
   await new Promise(r => fauxClaude.listen(0, '127.0.0.1', r));
   await new Promise(r => fauxMicrosoft.listen(0, '127.0.0.1', r));
   await new Promise(r => serveurFuite.listen(0, '127.0.0.1', r)); fuiteVue = 'http://127.0.0.1:' + serveurFuite.address().port + '/fuite';
-  if (!ONLY_0A3 && !ONLY_0B && !ONLY_1A && !ONLY_1B) {
+  if (!ONLY_0A3 && !ONLY_0B && !ONLY_1A && !ONLY_1B && !ONLY_1C) {
   console.log('═══ L\'AGENDA : LE LECTEUR .ICS (dans Node seul)');
   var A = null; try { A = require(path.join(__dirname, '..', 'bureau', 'agenda.cjs')); } catch (e) { }
   if (!A) chk(false, 'le lecteur .ics (bureau/agenda.cjs) est là');
@@ -1949,7 +1949,7 @@ while True:
   }
   const tmp = fs.mkdtempSync(path.join(os.tmpdir(), 'blue-bureau-')), donnees = path.join(tmp, 'donnees'), docs = path.join(tmp, 'Documents'), bureauEssai = path.join(tmp, 'Bureau');
   fs.mkdirSync(donnees); fs.mkdirSync(docs);
-  if (ONLY_0A2 || ONLY_0A3) { fs.mkdirSync(path.join(bureauEssai, 'Archives'), { recursive: true }); fs.writeFileSync(path.join(bureauEssai, 'IE DELMAS.lnk'), 'raccourci factice'); }
+  if (ONLY_0A2 || ONLY_0A3) { fs.mkdirSync(path.join(bureauEssai, 'Archives'), { recursive: true }); fs.writeFileSync(path.join(bureauEssai, 'IE NAVALIS.lnk'), 'raccourci factice'); }
   /* le mot d'accueil du premier lancement est déjà passé (la vérification le provoque à la demande) */
   fs.writeFileSync(path.join(donnees, 'accueilli'), 'essai');
   /* les navigateurs offerts une fois aux blue.json d'avant (le 23/11/2026) : déjà fait, sauf dans la partie qui le vérifie */
@@ -2102,9 +2102,109 @@ while True:
       console.log('\n' + ok + ' succès · ' + ko + ' échec(s)');
       return;
     }
-    if (ONLY_1A || ONLY_1B) {
+    if (ONLY_1A || ONLY_1B || ONLY_1C) {
       ok = 0; ko = 0;
       await page.waitForFunction(() => window.blueBureau && typeof window.blueBureau.diapos === 'function', null, { timeout: 12000 });
+      if (ONLY_1C) {
+        await page.waitForTimeout(3300); // laisse passer le rafraîchissement initial des diapos hôte avant de poser le fixture 1c
+        await app.evaluate(() => { global.blueEtat.media = []; global.blueEtat.windows = []; });
+        await page.emulateMedia({ reducedMotion: 'no-preference' });
+        await page.evaluate(async () => {
+          for (const r of await window.bureau.rappels.lister()) { try { await window.bureau.rappels.annuler(r.id); } catch (e) {} }
+          await window.blueBureau.sansRdv();
+          await window.blue.regler({ bandeDit: 'heure' });
+          window.blue.diapos([{ id: 'slide-a-1c', texte: 'Diapo A', detail: 'Premiere' }, { id: 'slide-b-1c', texte: 'Diapo B', detail: 'Deuxieme' }]);
+          window.blue.etats.pinned = true; window.blue.etats.forcePetit();
+        });
+        await page.waitForFunction(() => window.blue.ile.mode === 'compact' && window.blue.ile.diapo().n >= 2, null, { timeout: 6000 });
+        const roulette1C = await page.evaluate(() => { const c = document.querySelector('#blueIle [data-r="compact"]'), avant = window.blue.ile.diapo().i, e = new WheelEvent('wheel', { deltaY: 120, bubbles: true, cancelable: true }); c.dispatchEvent(e); return { avant, apres: window.blue.ile.diapo(), prevenue: e.defaultPrevented, compact: c.className }; });
+        chk(roulette1C.prevenue && roulette1C.apres.i !== roulette1C.avant && roulette1C.apres.n >= 2, '1c.1 : la molette continue de passer aux diapos quand Now Playing est absent', roulette1C);
+
+        await page.focus('#blueIle [data-r="compactO"]');
+        const iClavier1C = await page.evaluate(() => window.blue.ile.diapo().i);
+        await page.keyboard.press('ArrowRight');
+        const clavierDiapo1C = await page.evaluate(() => window.blue.ile.diapo().i);
+        chk(clavierDiapo1C !== iClavier1C, '1c.2 : les fleches gauche/droite naviguent les diapos au clavier', { avant: iClavier1C, apres: clavierDiapo1C });
+
+        await page.waitForTimeout(1200);
+        /* (08/12/2026, le propriétaire : « je pense qu'il faut retirer le ‖ ») pas de bouton de pause dans la bande, ni au repos
+           ni au survol ni au focus clavier : elle s'arrête au survol et au focus (1c.7), et ne tourne pas sous « mouvement réduit » (1c.8) */
+        const sansPause1C = [];
+        sansPause1C.push(await page.evaluate(() => document.querySelectorAll('#blueIle [data-r="dpPause"], #blueIle .blue-dp-pause').length));
+        await page.evaluate(() => document.querySelector('#blueIle [data-r="compact"]').dispatchEvent(new MouseEvent('mouseenter'))); await page.waitForTimeout(300);
+        sansPause1C.push(await page.evaluate(() => document.querySelectorAll('#blueIle [data-r="dpPause"], #blueIle .blue-dp-pause').length));
+        const tabBande1C = await page.evaluate(() => [...document.querySelectorAll('#blueIle .blue-compact button:not([hidden])')].map(x => x.getAttribute('aria-label') || x.className));
+        await page.evaluate(() => document.querySelector('#blueIle [data-r="compact"]').dispatchEvent(new MouseEvent('mouseleave')));
+        chk(sansPause1C.every(n => n === 0) && !tabBande1C.some(x => /rotation|pause/i.test(x)), '1c.3 : la bande n\'a pas de bouton de pause, ni au repos ni au survol (08/12/2026, le propriétaire : « retirer le ‖ »)', { sansPause1C, tabBande1C });
+
+        await page.focus('#blueIle [data-r="compactO"]'); await page.keyboard.press('ArrowRight');
+        const indexFocus1C = await page.evaluate(() => window.blue.ile.diapo().i);
+        await page.evaluate(() => document.querySelector('#blueIle [data-r="compact"]').dispatchEvent(new MouseEvent('mouseleave'))); await page.waitForTimeout(7600);
+        const focusPause1C = await page.evaluate(() => ({ i: window.blue.ile.diapo().i, dans: document.activeElement === document.querySelector('#blueIle [data-r="compactO"]') }));
+        chk(focusPause1C.dans && focusPause1C.i === indexFocus1C, '1c.7 : le focus clavier met la rotation automatique en pause', focusPause1C);
+        await page.evaluate(() => document.activeElement.blur());
+
+        await page.emulateMedia({ reducedMotion: 'reduce' });
+        const avantMouvementReduit1C = await page.evaluate(() => ({ i: window.blue.ile.diapo().i, reduce: matchMedia('(prefers-reduced-motion: reduce)').matches }));
+        await page.waitForTimeout(7600);
+        const apresMouvementReduit1C = await page.evaluate(() => window.blue.ile.diapo());
+        chk(avantMouvementReduit1C.reduce && apresMouvementReduit1C.i === avantMouvementReduit1C.i,
+          '1c.8 : prefers-reduced-motion suspend le minuteur de rotation', { avant: avantMouvementReduit1C, apres: apresMouvementReduit1C });
+        await page.emulateMedia({ reducedMotion: 'no-preference' });
+
+        await app.evaluate(() => { global.blueEtat.media = [{ app: 'Spotify', titre: 'Track 1c-A', artiste: 'Artiste A', etat: 'Playing', courante: true, suite: ['Track 1c-B', 'Track 1c-C', 'Track 1c-D'] }]; global.blueEtat.windows = []; });
+        await page.evaluate(() => { window.blue.etats.forceHidden(); window.blueBureau.diapos(); });
+        await page.waitForFunction(() => document.querySelector('#blueIle').classList.contains('now-playing') && /Track 1c-A/.test(document.querySelector('#blueIle .blue-direct-t')?.textContent || ''), null, { timeout: 35000 });
+        const indexAvantMedia1C = await page.evaluate(() => window.blue.ile.diapo().i);
+        const molettePrevenue1C = await page.evaluate(() => { const c = document.querySelector('#blueIle [data-r="compact"]'), e = new WheelEvent('wheel', { deltaY: 120, bubbles: true, cancelable: true }); c.dispatchEvent(e); return e.defaultPrevented; }); await attendre(400);
+        const mediaMolette1C = await app.evaluate(() => ({ windows: global.blueEtat.windows.slice(), titres: global.blueEtat.media.map(x => x.titre) }));
+        const indexApresMedia1C = await page.evaluate(() => window.blue.ile.diapo().i);
+        chk(!molettePrevenue1C && !mediaMolette1C.windows.some(x => x[0] === 'media') && indexApresMedia1C === indexAvantMedia1C && mediaMolette1C.titres[0] === 'Track 1c-A',
+          '1c.9 : la molette sur la bande de la musique ne change pas de morceau ni de diapo (08/12/2026, le propriétaire : « ne rien faire »)', { prevenue: molettePrevenue1C, media: mediaMolette1C, indexAvant: indexAvantMedia1C, indexApres: indexApresMedia1C });
+
+        await page.focus('#blueIle [data-r="compactO"]'); await page.keyboard.press('ArrowRight'); await attendre(350);
+        const clavierMedia1C = await app.evaluate(() => ({ windows: global.blueEtat.windows.slice(), titre: global.blueEtat.media[0]?.titre }));
+        chk(!clavierMedia1C.windows.some(x => x[0] === 'media') && clavierMedia1C.titre === 'Track 1c-A',
+          '1c.10 : la flèche droite sur la bande de la musique ne change pas de morceau (08/12/2026)', clavierMedia1C);
+
+        /* la carte ouverte au clavier : le focus va sur « Pause » (à la souris, il ne s'y pose pas : verif.cjs) */
+        await page.focus('#blueIle [data-r="compactO"]'); await page.keyboard.press('Enter');
+        await page.waitForFunction(() => window.blue.ile.mode === 'expanded' && window.blue.ile.view === 'apercu', null, { timeout: 5000 });
+        const icones1C = await page.evaluate(() => [...document.querySelectorAll('#blueIle [data-media-action]')].map(b => ({ action: b.dataset.mediaAction, texte: b.textContent.trim(), svg: !!b.querySelector('svg'), label: b.getAttribute('aria-label'), title: b.title, bulle: b.dataset.bulle || '' })));
+        chk(icones1C.length === 3 && icones1C.every(x => !x.texte && x.svg && x.label && (x.title === x.label || x.bulle === x.label)), '1c.11 : les commandes sont des icones seules, avec aria-label et infobulle', icones1C);
+
+        await page.keyboard.press('Tab');
+        const focusSuivant1C = await page.evaluate(() => document.activeElement?.dataset?.mediaAction || '');
+        await page.keyboard.press('Space');
+        await page.waitForFunction(() => /Track 1c-B/.test(document.querySelector('#blueIle [data-r="apT"]')?.textContent || ''), null, { timeout: 5000 });
+        const focusApres1C = await page.evaluate(() => ({ action: document.activeElement?.dataset?.mediaAction || '', nom: document.activeElement?.getAttribute('aria-label') || '', title: document.activeElement?.title || document.activeElement?.dataset?.bulle || '' }));
+        chk(focusSuivant1C === 'suivant' && focusApres1C.action === 'suivant' && focusApres1C.nom === 'Suivant' && focusApres1C.title === 'Suivant',
+          '1c.12 : Tab puis Espace activent la commande; le bouton garde focus et nom apres mise a jour', { tab: focusSuivant1C, apres: focusApres1C });
+        await page.keyboard.press('ArrowLeft');
+        const flecheCarte1C = await page.evaluate(() => document.activeElement?.dataset?.mediaAction || '');
+        await page.keyboard.press('Enter'); await page.waitForFunction(() => document.querySelector('#blueIle [data-media-action="bascule"]')?.getAttribute('aria-label') === 'Reprendre', null, { timeout: 5000 });
+        const entreeCarte1C = await page.evaluate(() => ({ action: document.activeElement?.dataset?.mediaAction || '', nom: document.activeElement?.getAttribute('aria-label') || '' }));
+        await page.keyboard.press('Enter'); await page.waitForFunction(() => document.querySelector('#blueIle [data-media-action="bascule"]')?.getAttribute('aria-label') === 'Pause', null, { timeout: 5000 });
+        await page.keyboard.press('Escape');
+        const echap1C = await page.evaluate(() => ({ ferme: window.blue.ile.mode === 'compact', classe: document.querySelector('#blueIle').classList.contains('now-playing-ouvert'), focus: document.activeElement === document.querySelector('#blueIle [data-r="compactO"]') }));
+        chk(flecheCarte1C === 'bascule' && entreeCarte1C.action === 'bascule' && entreeCarte1C.nom === 'Reprendre' && echap1C.ferme && !echap1C.classe && echap1C.focus, '1c.13 : fleches, Entree et Echap gardent ou rendent le focus attendu', { fleche: flecheCarte1C, entree: entreeCarte1C, echap: echap1C });
+
+        await page.emulateMedia({ reducedMotion: 'reduce' });
+        await app.evaluate(() => { global.blueEtat.media[0].titre = 'Track 1c reduced'; });
+        await page.click('#blueIle [data-r="compactO"]');
+        await page.waitForFunction(() => window.blue.ile.view === 'apercu', null, { timeout: 5000 });
+        await page.waitForFunction(() => /Track 1c reduced/.test(document.querySelector('#blueIle [data-r="apT"]')?.textContent || ''), null, { timeout: 5000 });
+        const mouvementReduit1C = await page.evaluate(() => ({ transition: getComputedStyle(document.querySelector('#blueIle .now-playing-card .blue-bref-t')).transitionDuration, classe: document.querySelector('#blueIle .now-playing-card').classList.contains('media-update') }));
+        chk(mouvementReduit1C.transition === '0s' && !mouvementReduit1C.classe, '1c.14 : prefers-reduced-motion supprime le fondu de la carte Now Playing', mouvementReduit1C);
+        await page.evaluate(() => window.blue.ile.expand('overview'));
+        const gardeClasse1C = await page.evaluate(() => ({ mode: window.blue.ile.mode, vue: window.blue.ile.view, classe: document.querySelector('#blueIle').classList.contains('now-playing-ouvert') }));
+        chk(gardeClasse1C.mode === 'expanded' && gardeClasse1C.vue === 'overview' && !gardeClasse1C.classe, '1c.15 : le changement de vue retire la classe Now Playing ouverte', gardeClasse1C);
+        await page.evaluate(() => { window.blue.etats.pinned = false; window.blue.fermer(); });
+        chk(!errs.length, 'aucune erreur de script dans --only-1c', errs);
+        console.log('erreurs :', errs);
+        console.log('\n' + ok + ' succes · ' + ko + ' echec(s)');
+        return;
+      }
       if (ONLY_1B) {
         const Wi = require('../bureau/windows.cjs');
         const sessions1B = Wi.mediaDe(JSON.stringify([
@@ -2189,10 +2289,10 @@ while True:
       const suivant1A = await page.evaluate(() => ({ memeNoeud: document.activeElement === window.__focusSuivant1A && window.__focusSuivant1A.isConnected, view: window.blue.ile.view, log: document.querySelectorAll('#blueIle .blue-log > .blue-rep').length, artiste: document.querySelector('#blueIle [data-r="apD"]')?.textContent || '' }));
       const memePause1A = await page.evaluate(() => { const b = document.querySelector('#blueIle [data-media-action="bascule"]'); b.focus(); window.__focusPause1A = b; return !!b; });
       await page.keyboard.press('Enter');
-      await page.waitForFunction(() => /En pause/.test(document.querySelector('#blueIle [data-r="apMeta"]')?.textContent || '') && document.querySelector('#blueIle [data-media-action="bascule"] span')?.textContent === 'Reprendre', null, { timeout: 7000 });
-      const pause1A = await page.evaluate(() => ({ memeNoeud: document.activeElement === window.__focusPause1A && window.__focusPause1A.isConnected, view: window.blue.ile.view, log: document.querySelectorAll('#blueIle .blue-log > .blue-rep').length, meta: document.querySelector('#blueIle [data-r="apMeta"]')?.textContent || '', action: document.querySelector('#blueIle [data-media-action="bascule"] span')?.textContent || '' }));
+      await page.waitForFunction(() => /En pause/.test(document.querySelector('#blueIle [data-r="apMeta"]')?.textContent || '') && document.querySelector('#blueIle [data-media-action="bascule"]')?.getAttribute('aria-label') === 'Reprendre', null, { timeout: 7000 });
+      const pause1A = await page.evaluate(() => ({ memeNoeud: document.activeElement === window.__focusPause1A && window.__focusPause1A.isConnected, view: window.blue.ile.view, log: document.querySelectorAll('#blueIle .blue-log > .blue-rep').length, meta: document.querySelector('#blueIle [data-r="apMeta"]')?.textContent || '', action: document.querySelector('#blueIle [data-media-action="bascule"]')?.getAttribute('aria-label') || '', icone: document.querySelector('#blueIle [data-media-action="bascule"]')?.dataset.icone || '' }));
       chk(memeSuivant1A && suivant1A.memeNoeud && suivant1A.view === 'apercu' && /Artiste Premier/.test(suivant1A.artiste)
-        && memePause1A && pause1A.memeNoeud && pause1A.view === 'apercu' && /En pause/.test(pause1A.meta) && pause1A.action === 'Reprendre' && pause1A.log === logAvant1A,
+        && memePause1A && pause1A.memeNoeud && pause1A.view === 'apercu' && /En pause/.test(pause1A.meta) && pause1A.action === 'Reprendre' && pause1A.icone === 'lecture' && pause1A.log === logAvant1A,
         '1a.4 : Suivant et Pause mettent à jour les métadonnées en place, sans fermer ni perdre le focus', { suivant: suivant1A, pause: pause1A });
       await page.click('#blueIle [data-r="apFermer"]');
       await page.waitForFunction(() => window.blue.ile.mode === 'compact', null, { timeout: 5000 });
@@ -2208,7 +2308,7 @@ while True:
       console.log('\n' + ok + ' succès · ' + ko + ' échec(s)');
       return;
     }
-    if (!ONLY_0A3 && !ONLY_0B && !ONLY_1A && !ONLY_1B) {
+    if (!ONLY_0A3 && !ONLY_0B && !ONLY_1A && !ONLY_1B && !ONLY_1C) {
     await page.evaluate(() => { sessionStorage.setItem('blue.bureau.coucou', '1'); /* l'accord pour l'IA se donne par une carte dans l'île depuis le 02/12/2026 : donné d'avance, comme le font les vérifications web ; LE CONSENTEMENT DANS L'ÎLE le vérifie à part */ localStorage.setItem('blue.bureau.ia.accord', '1'); });
     /* les notifications du système qu'il a montrées (et de quoi en cliquer une), notées en essai */
     var notes = () => app.evaluate(() => (global.blueEtat.notifications || []).slice());
@@ -2462,9 +2562,9 @@ while True:
         ['Pour prendre une note, ouvre OBS', 'OBS'],
         ['Ouvre Visual Studio afin d’ouvrir Note', 'Visual Studio'],
         ['Bonjour Blue peux tu lancer mon application spotify', 'Spotify - Music and Podcasts'],
-        ['Bonjour Blue peux tu ouvrir tout de suite mon raccourci nomme ie', 'IE DELMAS']
+        ['Bonjour Blue peux tu ouvrir tout de suite mon raccourci nomme ie', 'IE NAVALIS']
       ];
-      const catalogueScore02 = catalogue02.concat({ nom: 'IE DELMAS', id: 'ie-delmas' });
+      const catalogueScore02 = catalogue02.concat({ nom: 'IE NAVALIS', id: 'ie-navalis' });
       for (const [phrase, nomAttendu] of casScore02) {
         const trouvee02 = W02.appTrouvee(catalogueScore02, phrase);
         chk(trouvee02 && trouvee02.nom === nomAttendu, '0A.2a : le score choisit « ' + nomAttendu + ' » pour « ' + phrase + ' »', trouvee02);
@@ -2473,11 +2573,11 @@ while True:
       chk(!ambigu02, '0A.2a : un sigle qui désigne deux applications au même rang reste ambigu', ambigu02);
       const generique02 = W02.appTrouvee([{ nom: 'Portail RH', id: 'rh-portail' }], 'Ouvre le portail');
       chk(!generique02, '0A.2a : un qualificatif générique seul ne désigne pas une application précise', generique02);
-      const alias02 = W02.appTrouvee([{ nom: 'IE DELMAS', id: 'ie-delmas' }], 'IE');
-      chk(alias02 && alias02.nom === 'IE DELMAS', '0A.2a : le sigle entier « IE » retrouve « IE DELMAS »', alias02);
-      await app.evaluate((e, o) => { global.blueEtat.startApps = o.apps; global.blueEtat.raccourcisBureau = [{ Name: 'IE DELMAS', Path: o.raccourci, Target: 'C:\\Apps\\ie-delmas.exe' }]; }, {
-        apps: catalogue02.filter(a => a.nom !== 'IE DELMAS').map(a => ({ Name: a.nom, AppID: a.id })),
-        raccourci: path.join(bureauEssai, 'IE DELMAS.lnk')
+      const alias02 = W02.appTrouvee([{ nom: 'IE NAVALIS', id: 'ie-navalis' }], 'IE');
+      chk(alias02 && alias02.nom === 'IE NAVALIS', '0A.2a : le sigle entier « IE » retrouve « IE NAVALIS »', alias02);
+      await app.evaluate((e, o) => { global.blueEtat.startApps = o.apps; global.blueEtat.raccourcisBureau = [{ Name: 'IE NAVALIS', Path: o.raccourci, Target: 'C:\\Apps\\ie-navalis.exe' }]; }, {
+        apps: catalogue02.filter(a => a.nom !== 'IE NAVALIS').map(a => ({ Name: a.nom, AppID: a.id })),
+        raccourci: path.join(bureauEssai, 'IE NAVALIS.lnk')
       });
       const derniere02 = () => page.evaluate(() => {
         const r = [...document.querySelectorAll('#blueIle .blue-rep')].pop(), c = r && r.querySelector('.blue-carte');
@@ -2515,13 +2615,13 @@ while True:
       await page.reload(); await page.waitForFunction(() => !!window.blue && !!window.bureau, null, { timeout: 10000 }).catch(() => {});
       await page.evaluate(() => { window.blue.etats.pinned = true; window.blue.ouvrir(); }); await attendre(400);
 
-      r02 = await dire('Où est IE DELMAS ?'); vue02 = await derniere02();
-      chk(/IE DELMAS\.lnk/.test(vue02.texte) && vue02.gestes.some(g => /Ouvrir IE DELMAS/.test(g)), '0A.2b/d : « Où est IE DELMAS ? » trouve le raccourci et garde son geste Ouvrir sans préciser application ou Bureau', { r02: r02.slice(0, 180), vue02, permis02 });
-      r02 = await dire('Trouve IE DELMAS sur mon bureau'); vue02 = await derniere02();
-      chk(/IE DELMAS\.lnk/.test(vue02.texte) && vue02.gestes.some(g => /Ouvrir IE DELMAS/.test(g)), '0A.2b : le résultat de IE DELMAS.lnk conserve aussi « Ouvrir IE DELMAS » quand le Bureau est permis', { r02: r02.slice(0, 180), vue02 });
+      r02 = await dire('Où est IE NAVALIS ?'); vue02 = await derniere02();
+      chk(/IE NAVALIS\.lnk/.test(vue02.texte) && vue02.gestes.some(g => /Ouvrir IE NAVALIS/.test(g)), '0A.2b/d : « Où est IE NAVALIS ? » trouve le raccourci et garde son geste Ouvrir sans préciser application ou Bureau', { r02: r02.slice(0, 180), vue02, permis02 });
+      r02 = await dire('Trouve IE NAVALIS sur mon bureau'); vue02 = await derniere02();
+      chk(/IE NAVALIS\.lnk/.test(vue02.texte) && vue02.gestes.some(g => /Ouvrir IE NAVALIS/.test(g)), '0A.2b : le résultat de IE NAVALIS.lnk conserve aussi « Ouvrir IE NAVALIS » quand le Bureau est permis', { r02: r02.slice(0, 180), vue02 });
       await page.evaluate(() => { window.__routes02 = []; document.addEventListener('blue:route', e => window.__routes02.push(e.detail.outil || e.detail.route)); });
-      r02 = await dire('Ouvre IE DELMAS'); vue02 = await derniere02();
-      chk(/IE DELMAS/.test(vue02.carte) && /du Bureau/.test(vue02.carte), '0A.2c : la carte d’ouverture annonce « du Bureau » pour le raccourci', { r02: r02.slice(0, 180), vue02 });
+      r02 = await dire('Ouvre IE NAVALIS'); vue02 = await derniere02();
+      chk(/IE NAVALIS/.test(vue02.carte) && /du Bureau/.test(vue02.carte), '0A.2c : la carte d’ouverture annonce « du Bureau » pour le raccourci', { r02: r02.slice(0, 180), vue02 });
       await annuler02();
 
       reglage({ bureau: true, ia: Object.assign({}, BASE.ia, { dabord: true }) });
@@ -2529,14 +2629,14 @@ while True:
       await page.evaluate(() => { window.blue.etats.pinned = true; window.blue.ouvrir(); }); await attendre(400);
       await ecouterRoutes02();
       const avantIA02 = recus.length; reecritChercheIE = false;
-      r02 = await dire('Je cherche IE DELMAS'); vue02 = await derniere02();
+      r02 = await dire('Je cherche IE NAVALIS'); vue02 = await derniere02();
       const routes02 = await page.evaluate(() => (window.__routes02 || []).slice(-8));
-      chk(reecritChercheIE && recus.length > avantIA02 && /IE DELMAS\.lnk/.test(vue02.texte) && vue02.gestes.some(g => /Ouvrir IE DELMAS/.test(g)) && !/Je prends la main sur votre écran/.test(vue02.carte) && routes02.includes('trouver') && !routes02.includes('piloter'), '0A.2d : si l’IA réécrit une recherche couverte par trouver en « Prends la main et cherche… », le pilotage cède au résultat local', { reecritChercheIE, appelsIA: recus.length - avantIA02, r02: r02.slice(0, 180), vue02, routes02 });
+      chk(reecritChercheIE && recus.length > avantIA02 && /IE NAVALIS\.lnk/.test(vue02.texte) && vue02.gestes.some(g => /Ouvrir IE NAVALIS/.test(g)) && !/Je prends la main sur votre écran/.test(vue02.carte) && routes02.includes('trouver') && !routes02.includes('piloter'), '0A.2d : si l’IA réécrit une recherche couverte par trouver en « Prends la main et cherche… », le pilotage cède au résultat local', { reecritChercheIE, appelsIA: recus.length - avantIA02, r02: r02.slice(0, 180), vue02, routes02 });
       reglage({ ia: Object.assign({}, BASE.ia, { dabord: false }) });
       await page.reload(); await page.waitForFunction(() => !!window.blue && !!window.bureau, null, { timeout: 10000 }).catch(() => {});
       await page.evaluate(() => { window.blue.etats.pinned = true; window.blue.ouvrir(); }); await attendre(400);
       await ecouterRoutes02();
-      r02 = await dire('Prends la main et cherche IE DELMAS');
+      r02 = await dire('Prends la main et cherche IE NAVALIS');
       const routesExplicites02 = await page.evaluate(() => (window.__routes02 || []).slice(-8));
       chk(routesExplicites02.includes('piloter'), '0A.2d : une demande explicite « Prends la main… » reste sur le pilotage', { r02: r02.slice(0, 180), routesExplicites02 });
       console.log('erreurs :', errs);
@@ -7275,14 +7375,14 @@ customElements.define('sp-form', SpForm); customElements.define('sp-app', SpApp)
     erreurFatale = true;
     throw e;
   } finally {
-    if (ONLY_0A2 || ONLY_0A3 || ONLY_0B || ONLY_1A || ONLY_1B) {
+    if (ONLY_0A2 || ONLY_0A3 || ONLY_0B || ONLY_1A || ONLY_1B || ONLY_1C) {
       const ferme = app.close().catch(() => {});
       await Promise.race([ferme, new Promise(resolve => setTimeout(resolve, 3000))]);
       try { app.process().kill(); } catch (e) { }
     } else await app.close();
     faux.close(); fauxClaude.close(); fauxMicrosoft.close(); try { fs.rmSync(tmp, { recursive: true, force: true }); } catch (e) { }
     /* Le mode ciblé retourne depuis le bloc try : terminer après avoir fermé Electron et les faux serveurs. */
-    if ((ONLY_0A2 || ONLY_0A3 || ONLY_0B || ONLY_1A || ONLY_1B) && !erreurFatale) process.exit(ko ? 1 : 0);
+    if ((ONLY_0A2 || ONLY_0A3 || ONLY_0B || ONLY_1A || ONLY_1B || ONLY_1C) && !erreurFatale) process.exit(ko ? 1 : 0);
   }
   console.log('\n' + ok + ' succès · ' + ko + ' échec(s)');
   process.exit(ko ? 1 : 0);

@@ -147,6 +147,24 @@ const chk = (c, lb, d) => { if (c) { ok++; console.log('  ✔ ' + lb); } else { 
       c.remove(); return r;
     });
     chk(!!deCote && deCote.montre && deCote.rep <= 0 && deCote.fil <= 0, '« Sur cet ordinateur » au-dessus d\'une réponse ne fait plus défiler la discussion de côté (04/12/2026)', deCote);
+    /* (08/12/2026, le sous-lot 1c repris) la carte de la musique ouverte à la souris ne pose ni anneau ni infobulle sur
+       « Pause » (l'anneau est pour le clavier seul) ; ouverte au clavier, le focus va sur « Pause » */
+    {
+      const np = await (await browser.newContext({ viewport: { width: 1440, height: 900 } })).newPage(); np.setDefaultTimeout(8000);
+      await np.addInitScript(() => { try { sessionStorage.setItem('atelier.blue.coucou', '1'); sessionStorage.removeItem('atelier.blue.ile'); } catch (e) { } });
+      await np.goto(BASE + 'demo/', { waitUntil: 'load' }); await np.waitForFunction(() => window.blue && document.getElementById('blueIle'));
+      await np.evaluate(() => { window.blue.etats.pinned = true; window.blue.etats.forcePetit(); window.blue.enDirect({ id: 'now-playing', rang: 100, texte: 'Sur ces os · Artiste et Amie', media: { titre: 'Sur ces os', artiste: 'Artiste et Amie', app: 'Lecteur', etat: 'lecture' }, actions: [{ libelle: 'Précédent', icone: 'prec', faire: () => {} }, { libelle: 'Pause', icone: 'pause', principal: true, faire: () => {} }, { libelle: 'Suivant', icone: 'suiv', faire: () => {} }] }); });
+      await np.waitForFunction(() => window.blue.ile.mode === 'compact', null, { polling: 100, timeout: 6000 }).catch(() => {}); await np.waitForTimeout(800);
+      const focusNp = () => np.evaluate(() => { const a = document.activeElement, i = document.getElementById('blueIle'), dans = !!(a && i.contains(a)); return { vue: window.blue.ile.view, nom: dans ? a.getAttribute('aria-label') || a.className : '', anneau: dans && a.matches(':focus-visible') }; });
+      await np.click('#blueIle [data-r="compactO"]'); await np.waitForTimeout(700);
+      const souris = await focusNp();
+      await np.keyboard.press('Escape'); await np.waitForTimeout(700);
+      await np.focus('#blueIle [data-r="compactO"]'); await np.keyboard.press('Enter'); await np.waitForTimeout(700);
+      const clavier = await focusNp();
+      chk(souris.vue === 'apercu' && !souris.anneau && clavier.vue === 'apercu' && clavier.nom === 'Pause' && clavier.anneau,
+        'la carte de la musique : ouverte à la souris, aucun anneau ni infobulle sur « Pause » ; ouverte au clavier, le focus y va (08/12/2026)', { souris, clavier });
+      await np.context().close();
+    }
     r = await dire('c\'est quoi la valeur ?');
     chk(/prix d'achat/.test(r), 'l\'aide de l\'hôte répond à une définition', r);
     r = await dire('Bonjour');

@@ -4588,7 +4588,7 @@
   const phraseMeteo = m => { const l = METEO_DE(m.code, m.jour)[1]; return 'À ' + m.ville + ' : ' + Math.round(m.temperature) + '°, ' + l + (isFinite(m.min) && isFinite(m.max) && m.min !== null && m.max !== null ? ' ; aujourd\'hui de ' + Math.round(m.min) + ' à ' + Math.round(m.max) + '°.' : '.'); };
   const courtD = (t, n) => { t = String(t || '').replace(/\s+/g, ' ').trim(); return t.length <= n ? t : t.slice(0, n - 1).replace(/\s+\S*$/, '') + '…'; };
   const heureD = ms => { const d = new Date(ms); return d.getHours() + ':' + String(d.getMinutes()).padStart(2, '0'); };
-  let BATT = null, DIRECT_MUSIQUE = null; const MEDIA_D = { t: 0, v: null }, MEDIA_CACHE_MS = 14000;
+  let BATT = null, DIRECT_MUSIQUE = null, MEDIA_EN_COURS = false; const MEDIA_D = { t: 0, v: null }, MEDIA_CACHE_MS = 14000;
   const choisirMedia = l => (Array.isArray(l) ? l : []).find(x => x && x.etat === 'lecture') || (Array.isArray(l) ? l : []).find(x => x && x.etat === 'pause') || null;
   async function musiqueD(force) {
     if (!force && Date.now() - MEDIA_D.t < MEDIA_CACHE_MS) return MEDIA_D.v;
@@ -4602,6 +4602,8 @@
     await majNowPlaying(false);
   }
   async function majNowPlaying(force) {
+    if (MEDIA_EN_COURS) return;
+    MEDIA_EN_COURS = true;
     try {
       if (typeof blue === 'undefined' || !blue || typeof blue.enDirect !== 'function') return;
       const r = await lireR();
@@ -4615,12 +4617,13 @@
       } };
       const actions = [
         { libelle: 'Précédent', icone: 'prec', faire: () => commandeMusique('precedent') },
-        { libelle: v.etat === 'pause' ? 'Reprendre' : 'Pause', icone: 'ouvrir', principal: true, faire: () => commandeMusique('bascule') },
+        { libelle: v.etat === 'pause' ? 'Reprendre' : 'Pause', icone: v.etat === 'pause' ? 'lecture' : 'pause', principal: true, faire: () => commandeMusique('bascule') },
         { libelle: 'Suivant', icone: 'suiv', faire: () => commandeMusique('suivant') }
       ];
       const option = { id: 'now-playing', rang: 100, texte: [media.titre || media.app, media.artiste].filter(Boolean).join(' · '), detail: '', media: media, actions: actions };
       if (!DIRECT_MUSIQUE) DIRECT_MUSIQUE = blue.enDirect(option); else DIRECT_MUSIQUE.maj(option);
     } catch (e) { }
+    finally { MEDIA_EN_COURS = false; }
   }
   async function majDiapos() {
     if (typeof blue === 'undefined' || !blue || typeof blue.diapos !== 'function') return;
