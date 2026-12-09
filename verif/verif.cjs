@@ -1891,6 +1891,32 @@ const chk = (c, lb, d) => { if (c) { ok++; console.log('  ✔ ' + lb); } else { 
           && !!finLf && finLf.alles.join('|') === '#f2|#dossier-1' && finLf.menus === 0 && finLf.mode === 'expanded',
           'dans une réponse, le nom d\'un fichier est le lien qui l\'ouvre (le texte de la réponse inchangé, plus de bouton « Ouvrir » sur sa ligne) ; « … », au bout de la ligne, garde le reste dans un menu qu\'Échap referme seul ; un nom absent de la réponse garde son bouton', { vuLf, menuLf, finLf });
         await lf.close();
+        /* (09/12/2026, G4 ; le propriétaire : « continue, je valide », l'option recommandée de la maquette) au-delà de dix
+           secondes, un fil gris sous la ligne « en cours » avance vers la limite de l'attente ; avant, rien ; ensuite, il part avec la ligne */
+        const gf = await neuve('verif/essai.html');
+        await gf.evaluate(() => {
+          window.blue.detruire();
+          window.blue = Blue.monter({ assets: '../assets/', cle: 'fil.blue', coucou: false, application: 'une page d\'essai', delaiOutil: 15000,
+            outils: [{ nom: 'long', aide: { titre: 'Un outil long', exemples: ['fais le long calcul'] }, essayer: async (t, ctx) => { if (!/long calcul/.test(t)) return false; await new Promise(ok => setTimeout(ok, 12500)); ctx.repondre('Le long calcul est fini.'); return true; } }] });
+        });
+        await gf.waitForTimeout(400);
+        await gf.evaluate(() => window.blue.ouvrir()); await gf.waitForFunction(() => window.blue.ile.mode === 'expanded' && window.blue.ile.view === 'prompt', null, { polling: 50, timeout: 5000 }).catch(() => {});
+        await gf.fill('#blueQ', 'fais le long calcul'); await gf.press('#blueQ', 'Enter');
+        const lireGf = () => gf.evaluate(() => {
+          const l = document.querySelector('#blueIle .blue-encours'), f = l && l.querySelector('.blue-encours-f');
+          if (!l || !l.isConnected) return { ligne: false };
+          const vu = !!f && !f.hidden && f.getBoundingClientRect().width > 0, i = f && f.firstChild, m = i ? /scaleX\(([\d.]+)\)/.exec(i.style.transform) : null;
+          const coul = x => { const c = getComputedStyle(x).backgroundColor.match(/\d+(\.\d+)?/g).map(Number); return Math.max(c[0], c[1], c[2]) - Math.min(c[0], c[1], c[2]); };
+          return { ligne: true, vu, part: m ? +m[1] : null, chiffres: /\d/.test(l.textContent), gris: vu ? coul(f) <= 30 && coul(i) <= 30 : null, sous: vu ? f.getBoundingClientRect().top >= l.querySelector('.blue-encours-t').getBoundingClientRect().bottom - 1 : null };
+        });
+        await gf.waitForTimeout(8500); const a8 = await lireGf();
+        await gf.waitForTimeout(2600); const a11 = await lireGf();
+        await gf.waitForTimeout(1000); const a12 = await lireGf();
+        await gf.waitForFunction(() => [...document.querySelectorAll('#blueIle .blue-rep')].some(x => /long calcul est fini/.test(x.textContent)), null, { polling: 100, timeout: 6000 }).catch(() => {});
+        const fin = await lireGf();
+        chk(a8.ligne && !a8.vu && a11.ligne && a11.vu && a11.part > 0.7 && a11.part < 0.86 && a11.gris && a11.sous && !a11.chiffres && a12.vu && a12.part > a11.part && !fin.ligne,
+          'au-delà de dix secondes, un fil gris, sans chiffre, sous la ligne « en cours », avance vers la limite de l\'attente (15 s pour un outil) ; avant, rien ; la réponse venue, il part avec la ligne (G4)', { a8, a11, a12, fin });
+        await gf.close();
       }
       /* (09/12/2026, A2, seconde moitié ; le propriétaire : « je valide tout ») appliquée sans échec, la carte se replie
          sur sa ligne de résultat (0,2 s) : ses lignes ne se voient plus, le mot et le bilan restent. Le chevron la rouvre

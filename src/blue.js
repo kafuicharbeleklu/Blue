@@ -337,7 +337,9 @@
     const ecoute = (cible, type, fn, op) => { cible.addEventListener(type, fn, op); NETTOYER.push(() => cible.removeEventListener(type, fn, op)); };
     const chaque = (fn, ms) => { const id = setInterval(fn, ms); NETTOYER.push(() => clearInterval(id)); };
     /* une attente bornée : la promesse, ou une erreur marquée `delai` au bout de `ms` (0 : sans limite) */
-    const borne = (p, ms) => { if (!(ms > 0)) return Promise.resolve(p); let t; return Promise.race([Promise.resolve(p), new Promise((ok, ko) => { t = setTimeout(() => ko(Object.assign(new Error('délai dépassé'), { delai: true })), ms); })]).finally(() => clearTimeout(t)); };
+    /* (09/12/2026, G4) chaque attente bornée en cours, son début et sa limite : la ligne « en cours » en tire son fil */
+    const ATTENTES = new Set();
+    const borne = (p, ms) => { if (!(ms > 0)) return Promise.resolve(p); const a = { t0: performance.now(), ms: ms }; ATTENTES.add(a); let t; return Promise.race([Promise.resolve(p), new Promise((ok, ko) => { t = setTimeout(() => ko(Object.assign(new Error('délai dépassé'), { delai: true })), ms); })]).finally(() => { clearTimeout(t); ATTENTES.delete(a); }); };
 
   const clamp = (v, a, b) => Math.max(a, Math.min(b, v));
   /* Les couleurs de l'interface viennent des jetons ; celles du personnage sont
@@ -561,7 +563,7 @@
      03/12/2026 ; 60 px avant, Blue en 34 px) */
   const SALUT_D = 44, SALUT_W = 64, TETE_VIDE = 60, TETE_FIL = 36, CARTE_H = 60, ACCUEIL_CX = 46, ACCUEIL_CY = 98; let SALUT_CX = L.EXPANDED_W / 2;
   /* la ligne « en cours » au bas du fil (montrerEnCours) */
-  let ENCOURS = null, encoursT = 0;
+  let ENCOURS = null, encoursT = 0, ENCOURS_T0 = 0; const FIL_APRES = 10000;
   /* le titre de la discussion dans l'en-tête (posé plus bas, appelé par render()) */
   let majTitre = () => {};
   /* (l'idée 27) la nature de ce qu'il attend, pour sa lueur : déclarée tôt, `render()` l'appelle dès le montage */
@@ -4472,8 +4474,9 @@
   function montrerEnCours() {
     if (!ENCOURS) {
       ENCOURS = document.createElement('div'); ENCOURS.className = 'blue-encours'; ENCOURS.setAttribute('aria-hidden', 'true');
-      ENCOURS.innerHTML = '<span class="blue-encours-t"></span>';
+      ENCOURS.innerHTML = '<span class="blue-encours-t"></span><i class="blue-encours-f" hidden><i></i></i>';
     }
+    if (!ENCOURS.isConnected) ENCOURS_T0 = performance.now();
     R.log.appendChild(ENCOURS); majEnCours(); clearInterval(encoursT); encoursT = setInterval(majEnCours, 1000); suivre();
   }
   function cacherEnCours() { clearInterval(encoursT); encoursT = 0; if (ENCOURS && ENCOURS.isConnected) ENCOURS.remove(); }
@@ -4481,6 +4484,13 @@
     if (!ENCOURS || !ENCOURS.isConnected) return;
     const t = (R.etat.textContent || '').trim();
     ENCOURS.firstChild.textContent = t ? t.charAt(0).toUpperCase() + t.slice(1) : T.travaille;
+    /* (09/12/2026, G4 ; le propriétaire devant la maquette, « continue, je valide », l'option recommandée) au-delà de dix
+       secondes, un fil gris sous la ligne avance vers la limite de l'attente en cours (la plus récente : l'outil, l'IA,
+       l'écriture d'une carte), sans chiffre : on voit qu'il reste du temps, et quand Blue rendra la main. */
+    const f = ENCOURS.querySelector('.blue-encours-f'), now = performance.now(), a = [...ATTENTES].pop();
+    const voir = !!a && now - ENCOURS_T0 >= FIL_APRES;
+    if (f.hidden === voir) { f.hidden = !voir; ENCOURS.classList.toggle('avec-fil', voir); }
+    if (voir) f.firstChild.style.transform = 'scaleX(' + Math.min(1, Math.max(0, (now - a.t0 + 400) / a.ms)).toFixed(3) + ')';
   }
   NETTOYER.push(() => clearInterval(encoursT));
   /* ---- ce qu'il fait, étape par étape (la même refonte : « je veux toute l'expérience ») ----

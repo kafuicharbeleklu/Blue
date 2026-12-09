@@ -60,6 +60,7 @@ Choisissez des tâches sans conséquence (le Bloc-notes, la Calculatrice).
 - [ ] **Les mesures.** Après ces trois tâches, donnez `pilotage-mesures.json` : ce sont les vrais chiffres du chantier 5.
 - [ ] **Les mesures de la discussion.** Avec les clés de plusieurs fournisseurs, après une journée de questions, donnez aussi `ia-mesures.json` (le même dossier) : des durées et des issues par modèle, rien de vos questions. Blue doit essayer d'abord le fournisseur qui vous répond le plus vite.
 - [ ] **Le rythme.** « Quelle heure est-il ? », « que sais-tu faire ? », « ouvre la calculatrice » : la réponse commence tout de suite (moins d'un quart de seconde), sans paraître brusque. Dites si ce rythme vous va, ou si Blue doit reprendre son souffle d'avant.
+- [ ] **Une attente qui dure.** Demandez quelque chose de long à l'IA (un long résumé) : passé dix secondes, un fil gris avance sous « Encore un instant… », sans chiffre, et la réponse venue il disparaît. Dites s'il se lit bien.
 
 ### 4. Votre portail et vos formulaires (7 min)
 

@@ -572,6 +572,13 @@
   /* la ligne « en cours », comme dans Claude Desktop (21/11/2026) : une petite roue grise qui tourne, puis ce qu'il fait,
      qui miroite (03/12/2026, le propriétaire : « retire les icônes étoiles IA » ; avant, une étincelle à ses couleurs) */
   .blue-encours{display:flex;align-items:center;gap:9px;min-height:24px;font-size:var(--blue-t13)}
+  /* (09/12/2026, G4) au-delà de dix secondes, le fil qui avance vers la limite : gris, sans chiffre ; il avance chaque
+     seconde, en 0,4 s (le budget de mouvement, G5 ; rien sous « animations réduites ») */
+  .blue-encours{position:relative}
+  .blue-encours.avec-fil{padding-bottom:6px}
+  .blue-encours-f{position:absolute;left:26px;bottom:0;width:calc(168px*var(--blue-corps,1));height:2px;border-radius:2px;background:var(--blue-gris-trait);overflow:hidden}
+  .blue-encours-f[hidden]{display:none}
+  .blue-encours-f > i{display:block;height:100%;border-radius:2px;background:var(--blue-texte-sourd);transform:scaleX(0);transform-origin:left center;transition:transform var(--blue-d400) linear}
   .blue-encours::before{content:"";order:-1;flex:none;width:13px;height:13px;margin:0 2px;box-sizing:border-box;border:2px solid var(--blue-gris-trait);border-top-color:var(--blue-texte-fort);border-radius:50%;animation:blueTourne .8s linear infinite}
   .blue-encours-t{font-weight:500;color:transparent;background:linear-gradient(90deg,var(--blue-texte-discret) 0 40%,var(--blue-texte-fort) 50%,var(--blue-texte-discret) 60% 100%);background-size:200% 100%;-webkit-background-clip:text;background-clip:text;animation:blueMiroite 2.2s linear infinite}
   /* ce qu'il fait, étape par étape : ouvert pendant le travail, replié en une ligne ensuite, en gris (le menthe de « sur cet
