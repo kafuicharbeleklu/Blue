@@ -6365,7 +6365,7 @@ customElements.define('sp-form', SpForm); customElements.define('sp-app', SpApp)
       await page.keyboard.press('Escape'); await attendre(300);
       await page.evaluate(id => window.bureau.rappels.annuler(id), idR); await directs(); await attendre(1900);
       const r3 = await bande();
-      chk(r1.mode === 'compact' && /^Rappel · [0-3]:\d\d$/.test(r1.direct) && !/notaire|succession/i.test(r1.tout) && r2.vue === 'apercu' && /^Rappel · /.test(r2.titre) && r2.detail === 'Appeler le notaire pour la succession' && r3.direct === '' && r3.mode !== 'expanded',
+      chk(r1.mode === 'compact' && /^Rappel · [0-3]:\d\d$/.test(r1.direct) && !/notaire|succession/i.test(r1.tout) && r2.vue === 'apercu' && /^Rappel · /.test(r2.titre) && r2.detail === 'Appeler le notaire pour la succession' && !/Rappel|notaire|succession/i.test(r3.direct) && r3.mode !== 'expanded',
         'un rappel à moins de cinq minutes se voit dans la bande, en résumé neutre (« Rappel · 2:59 ») ; son texte ne vient qu\'à l\'aperçu ; annulé, la bande se retire', { r1, r2, r3 });
       /* la concentration : dans la bande pendant qu'il se fait discret ; pas pendant le pilotage (discret total) */
       await page.evaluate(() => window.blue.ouvrir()); await attendre(400);

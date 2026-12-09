@@ -4938,7 +4938,10 @@
     if (n.length >= 2) {
       APPS.filter(a => prefixes(n, a.nom)).slice(0, 2).forEach(a => ajouter({ libelle: a.nom, detail: 'Application', icone: 'app', demander: 'Ouvre ' + a.nom }));
       apps.filter(a => prefixes(n, a.nom)).slice(0, 3).forEach(a => { if (r.length < 3) ajouter({ libelle: a.nom, detail: 'Application', icone: 'app', demander: 'Ouvre ' + a.nom }); });
-      noms.filter(f => prefixes(n, f.nom)).sort((a, b) => b.modifie - a.modifie).slice(0, 3).forEach(f => ajouter({ libelle: f.nom, detail: 'Fichier', icone: 'fichier', demander: 'Ouvre « ' + f.nom + ' »' }));
+      /* (09/12/2026) un fichier enregistré depuis la dernière lecture (gardée une minute) : quand aucun nom ne répond, les
+         noms se relisent, au plus toutes les cinq secondes (le fichier qu'on vient d'enregistrer se trouve par son nom) */
+      const nomsVus = noms.some(f => prefixes(n, f.nom)) ? noms : await lireLanceur('noms', 5e3, () => B.fichiers.noms());
+      nomsVus.filter(f => prefixes(n, f.nom)).sort((a, b) => b.modifie - a.modifie).slice(0, 3).forEach(f => ajouter({ libelle: f.nom, detail: 'Fichier', icone: 'fichier', demander: 'Ouvre « ' + f.nom + ' »' }));
       dossiers.filter(d => prefixes(n, d.nom)).slice(0, 2).forEach(d => ajouter({ libelle: d.nom, detail: 'Dossier', icone: 'fichier', demander: 'Que contient le dossier « ' + d.nom + ' » ?' }));
     }
     if (avecW()) {
