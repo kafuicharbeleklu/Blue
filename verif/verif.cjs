@@ -1623,14 +1623,69 @@ const chk = (c, lb, d) => { if (c) { ok++; console.log('  ✔ ' + lb); } else { 
         await hm.keyboard.press('Enter'); await hm.waitForTimeout(200);
         await toucherH('.blue-hp-liste .blue-hp-t', 'focus'); await hm.keyboard.press('Delete'); await hm.waitForTimeout(200);
         const p2 = await hm.evaluate(() => ({ q: (document.querySelector('.blue-hp-liste .blue-hp-q') || {}).textContent || '', non: !!document.activeElement && document.activeElement.matches('[data-hpa="supNon"]'), lignes: document.querySelectorAll('.blue-hp-liste .blue-hp-ligne').length }));
-        chk(menuL === 'Épingler|Renommer|Exporter|Supprimer' && menuT === menuL && menuP === menuL
+        chk(menuL === 'Épingler|Renommer|Exporter|Supprimer' && menuT === 'Épingler|Renommer|Exporter|Ne pas garder|Supprimer' && menuP === menuL
           && /^\[\["quel jour sommes-nous \?",2,"personne"\]\]$/.test(expL.recu) && expL.pied === 'Exportée dans Documents.' && expL.dedans && !expL.menu && apresExp.quoi === 'menu' && apresExp.rang === 0
           && expT.n === 2 && expT.titre === 'quel jour sommes-nous ?' && expT.ferme && expT.dit === 'Exportée dans Documents.',
-          'le même menu partout (H2) : une ligne de la liste de l\'île, le titre de la discussion et le panneau offrent Épingler, Renommer, Exporter, Supprimer ; l\'export de l\'île donne à l\'hôte le titre et les messages, son résultat se lit au pied de la liste, dans l\'île', { menuL, menuT, menuP, expL, apresExp, expT });
+          'le même menu partout (H2) : une ligne de la liste de l\'île, le titre de la discussion et le panneau offrent Épingler, Renommer, Exporter, Supprimer (le titre y ajoute « Ne pas garder », pour la discussion en cours) ; l\'export de l\'île donne à l\'hôte le titre et les messages, son résultat se lit au pied de la liste, dans l\'île', { menuL, menuT, menuP, expL, apresExp, expT });
         chk(k1.n === 2 && k1.quoi === 'ligne' && k1.rang === 1 && k2.rang === 0 && k3.rang === 1 && k4.quoi === 'champ' && k4.rang === 1 && !k5.sup && k5.quoi === 'champ' && /Mon titre/.test(k6.titres[1] || '') && k6.quoi === 'menu' && k6.rang === 1
           && k7.sup && k7.quoi === 'non' && /Mon titre/.test(k7.supTexte) && !k8.sup && k8.n === 2 && vueK === 'expanded:historique' && p1 && p2.q === 'Supprimer la discussion ?' && p2.non && p2.lignes === 2,
           'le clavier dans la liste (H4) : ↑ et ↓ d\'une discussion à l\'autre (en boucle), F2 ouvre le champ du titre, où Suppr n\'efface qu\'une lettre, Entrée l\'enregistre ; Suppr sur une ligne demande à supprimer, le focus sur « Annuler », Échap y renonce sans replier l\'île ; dans le panneau, F2 et Suppr font de même', { k1, k2, k3, k4, k5, k6, k7, k8, vueK, p1, p2 });
         await hm.close();
+      }
+      /* (09/12/2026, H3, H5 et H6 ; le propriétaire : « je valide tout ») ce qui est gardé se dit : une ligne grise sous la
+         liste, dans l'île et dans le panneau, et le jour où la place a manqué elle le dit ; « Ne pas garder », dans le menu
+         du titre : rien de la discussion en cours n'est gardé et elle n'entre pas dans la liste ; « Tout supprimer », au bas
+         du panneau, après une confirmation qui dit le nombre : les épinglées restent. L'hôte n'apprend que des nombres. */
+      {
+        const hg = await neuve('verif/essai.html');
+        await hg.evaluate(() => {
+          window.EVD = []; document.addEventListener('blue:discussion', e => window.EVD.push(JSON.stringify(e.detail || {})));
+          window.blue.detruire(); window.blue = Blue.monter({ cle: 'essai.h356', assets: '../assets/', coucou: false, historique: { jours: 30 } });
+        });
+        const toucherG = (sel, quoi) => hg.evaluate(([x, q]) => { const b = document.querySelector(x); if (b) b[q](); return !!b; }, [sel, quoi]);
+        const poserG = async q => {
+          await hg.evaluate(() => window.blue.ouvrir()); await hg.waitForFunction(() => window.blue.ile.mode === 'expanded' && window.blue.ile.view === 'prompt', null, { polling: 50, timeout: 5000 }).catch(() => {});
+          const n = await hg.evaluate(() => document.querySelectorAll('#blueIle .blue-rep').length);
+          await hg.fill('#blueQ', q); await hg.press('#blueQ', 'Enter');
+          await hg.waitForFunction(k => document.querySelectorAll('#blueIle .blue-rep').length > k && !document.querySelector('#blueIle [data-r="send"]').classList.contains('arret'), n, { polling: 100, timeout: 8000 }).catch(() => {}); await hg.waitForTimeout(300);
+        };
+        const listeG = async () => { await hg.evaluate(() => { if (window.blue.ile.view !== 'historique') { const b = document.querySelector('#blueIle [data-r="discussions"]'); if (b) b.click(); } }); await hg.waitForFunction(() => window.blue.ile.view === 'historique', null, { polling: 50, timeout: 5000 }).catch(() => {}); await hg.waitForTimeout(450);
+          return hg.evaluate(() => { const l = document.querySelector('#blueIle [data-r="histListe"]'); l.scrollTop = l.scrollHeight; const p = l.querySelector('.blue-hist-garde'), r = p && p.getBoundingClientRect(), i = document.getElementById('blueIle').getBoundingClientRect();
+            return { titres: [...document.querySelectorAll('#blueIle .blue-hist-ligne strong')].map(x => x.textContent), pied: p ? p.textContent : '', dedans: !!r && r.height > 0 && r.bottom <= i.bottom + 1 && r.left >= i.left && r.right <= i.right + 1 }; }); };
+        const gardeG = () => hg.evaluate(() => { const k = Object.keys(localStorage).find(x => /h356/.test(x) && /discussions$/.test(x)), m = k ? JSON.parse(localStorage.getItem(k) || 'null') : null; return m ? { liste: (m.liste || []).length, fil: (m.fil && m.fil.log || []).length, ephemere: !!(m.fil && m.fil.ephemere), texte: /quel jour sommes-nous/.test(JSON.stringify(m.fil || {})) } : null; });
+        const PHRASE = '30 discussions au plus, gardées 30 jours sur cet ordinateur. Les épinglées restent.';
+        await poserG('quelle heure est-il ?'); await hg.evaluate(() => window.blue.nouvelle()); await poserG('que sais-tu faire ?'); await hg.evaluate(() => window.blue.nouvelle()); await poserG('quel jour sommes-nous ?');
+        /* H3 : la ligne grise, puis le jour où la place manque */
+        const g1 = await listeG(), avantCoupe = await gardeG();
+        await hg.evaluate(() => { const vrai = Storage.prototype.setItem; window.__vraiSet = vrai; Storage.prototype.setItem = function (k, v) { if (/discussions$/.test(k) && (JSON.parse(v).liste || []).length > 1) throw new DOMException('plein', 'QuotaExceededError'); return vrai.call(this, k, v); }; });
+        await toucherG('#blueIle .blue-hist-ligne:nth-of-type(2) [data-hist-op="menu"]', 'click'); await hg.waitForTimeout(300); await toucherG('#blueIle .blue-hist-menu [data-hist-op="epingler"]', 'click'); await hg.waitForTimeout(300);
+        const g2 = await listeG(), apresCoupe = await gardeG();
+        await hg.evaluate(() => { Storage.prototype.setItem = window.__vraiSet; });
+        /* H6 : « Ne pas garder », dans le menu du titre de la discussion en cours */
+        await toucherG('#blueIle .blue-hist-item[aria-current="true"]', 'click'); await hg.waitForFunction(() => window.blue.ile.view === 'prompt', null, { polling: 50, timeout: 5000 }).catch(() => {}); await hg.waitForTimeout(400);
+        const menuG = async () => { await toucherG('#blueIle [data-r="titreFil"]', 'click'); await hg.waitForTimeout(300); return hg.evaluate(() => [...document.querySelectorAll('#blueIle [data-r="menuFil"] > button')].filter(b => !b.hidden).map(b => b.textContent).join('|')); };
+        const m1 = await menuG(), avantNe = await gardeG(); await toucherG('#blueIle [data-fil="garder"]', 'click'); await hg.waitForTimeout(300);
+        const apresNe = await gardeG(), ditNe = await hg.evaluate(() => document.querySelector('#blueIle [data-r="dire"]').textContent), m2 = await menuG(); await hg.keyboard.press('Escape'); await hg.waitForTimeout(200);
+        const g3 = await listeG();
+        await hg.evaluate(() => window.blue.nouvelle()); await hg.waitForTimeout(300); const g4 = await listeG(), apresSuivante = await gardeG();
+        /* H5 : « Tout supprimer », au bas du panneau ; une épinglée reste */
+        await poserG('quelle heure est-il ?');
+        await hg.evaluate(() => window.blue.panneau('discussions')); await hg.waitForSelector('.blue-hp-liste .blue-hp-t', { timeout: 5000 }).catch(() => {}); await hg.waitForTimeout(300);
+        const basG = () => hg.evaluate(() => { const a = document.activeElement; return { lignes: document.querySelectorAll('.blue-hp-liste .blue-hp-ligne').length, garde: (document.querySelector('.blue-hp-liste .blue-hp-garde') || {}).textContent || '', bouton: (document.querySelector('.blue-hp-liste [data-hpt="demander"]') || {}).textContent || '',
+          q: (document.querySelector('.blue-hp-tout .blue-hp-q') || {}).textContent || '', reste: (document.querySelector('.blue-hp-tout .blue-hp-reste') || {}).textContent || '', focus: a && a.dataset ? a.dataset.hpt || '' : '', msg: (document.querySelector('.blue-hp-liste > .blue-pn-m') || {}).textContent || '' }; });
+        const b1 = await basG(); await toucherG('.blue-hp-liste [data-hpt="demander"]', 'click'); await hg.waitForTimeout(200);
+        const b2 = await basG(); await toucherG('.blue-hp-liste [data-hpt="non"]', 'click'); await hg.waitForTimeout(200);
+        const b3 = await basG(); await toucherG('.blue-hp-liste [data-hpt="demander"]', 'click'); await hg.waitForTimeout(200); await toucherG('.blue-hp-liste [data-hpt="oui"]', 'click'); await hg.waitForTimeout(400);
+        const b4 = await basG(), apresTout = await gardeG(), filVide = await hg.evaluate(() => document.querySelectorAll('#blueIle .blue-log > *').length), evts = await hg.evaluate(() => window.EVD);
+        chk(g1.titres.length === 3 && g1.pied === PHRASE && g1.dedans && avantCoupe.liste === 2 && apresCoupe.liste === 1 && g2.pied === PHRASE + ' Faute de place, les plus anciennes ne sont plus gardées.' && g2.dedans && b1.garde.indexOf(PHRASE) === 0,
+          'ce qui est gardé se dit (H3) : sous la liste, dans l\'île et dans le panneau, une ligne grise (« 30 discussions au plus, gardées 30 jours sur cet ordinateur. Les épinglées restent. ») ; le jour où la place manque et que la fin de la liste n\'a pas pu être gardée, elle le dit', { g1, g2, avantCoupe, apresCoupe, garde: b1.garde });
+        chk(m1 === 'Épingler|Renommer|Ne pas garder|Supprimer' && m2 === 'Épingler|Renommer|Garder|Supprimer' && avantNe.fil === 2 && avantNe.texte && apresNe.fil === 0 && apresNe.ephemere && !apresNe.texte && ditNe === 'Cette discussion ne sera pas gardée.'
+          && g3.titres.join('|') === 'que sais-tu faire ?|quelle heure est-il ?' && g4.titres.join('|') === g3.titres.join('|') && !apresSuivante.ephemere && evts.some(e => /"quoi":"ephemere"/.test(e)) && !evts.some(e => /quel jour/.test(e)),
+          '« Ne pas garder » (H6), dans le menu du titre : rien de la discussion en cours ne reste dans ce qui est gardé, elle quitte la liste et, à la suivante, n\'y entre pas ; le menu offre alors « Garder » ; l\'hôte l\'apprend sans aucun texte', { m1, m2, avantNe, apresNe, ditNe, g3, g4, apresSuivante, evts: evts.slice(-6) });
+        chk(b1.lignes === 3 && b1.bouton === 'Tout supprimer' && !b1.q && b2.q === 'Supprimer 2 discussions ?' && b2.reste === 'L\'épinglée reste.' && b2.focus === 'non' && b3.bouton === 'Tout supprimer' && !b3.q && b3.focus === 'demander' && b3.lignes === 3
+          && b4.lignes === 1 && b4.msg === '2 discussions supprimées.' && !b4.bouton && apresTout.liste === 1 && apresTout.fil === 0 && filVide === 0 && evts.some(e => /"quoi":"supprimees"/.test(e) && /"nombre":2/.test(e)),
+          '« Tout supprimer » (H5), au bas du panneau : la confirmation dit le nombre et que l\'épinglée reste, le focus sur « Annuler » ; « Annuler » n\'efface rien ; « Supprimer » retire les deux autres, celle en cours comprise, et l\'hôte apprend le nombre', { b1, b2, b3, b4, apresTout, filVide, evts: evts.slice(-4) });
+        await hg.close();
       }
     }
     console.log('═══ LE GÉNIE DE MACOS : IL SORT DE L\'ICÔNE CLIQUÉE COMME UN VOILE (02/12/2026)');
@@ -3613,9 +3668,9 @@ const chk = (c, lb, d) => { if (c) { ok++; console.log('  ✔ ' + lb); } else { 
           return { titre: de('[data-r="titreFilTxt"]'), etat: de('[data-r="etat"]') }; });
         chk(air.titre !== null && air.titre >= 12 && air.titre <= 20, 'le titre de la discussion a de l\'air à côté de Blue : 12 px au moins entre son bord droit et le texte du titre (5 px jusqu\'au 08/12/2026)', air);
         chk(avant.titre === null && avant.nom && apres.titre === 'Que me conseillez-vous pour organiser ma semaine ?' && !apres.nom
-          && JSON.stringify(menu.menu) === JSON.stringify(['Épingler', 'Renommer', 'Supprimer']) && menu.focus === 'neuf'
+          && JSON.stringify(menu.menu) === JSON.stringify(['Épingler', 'Renommer', 'Ne pas garder', 'Supprimer']) && menu.focus === 'neuf'
           && ferme.menu === null && ferme.mode === 'expanded' && ferme.focus === 'titreFil',
-          'comme dans Claude Desktop, le titre de la discussion (sa première question) prend la place du nom dans l\'en-tête ; son menu (Nouvelle discussion, puis Épingler, Renommer, Supprimer) prend le focus ; Échap le referme sans replier l\'île', { avant, apres, menu, ferme });
+          'comme dans Claude Desktop, le titre de la discussion (sa première question) prend la place du nom dans l\'en-tête ; son menu (Nouvelle discussion, puis Épingler, Renommer, Ne pas garder, Supprimer) prend le focus ; Échap le referme sans replier l\'île', { avant, apres, menu, ferme });
         /* renommer, épingler : les gestes de l'historique, sur la discussion en cours */
         await e2.click('#blueIle [data-r="titreFil"]'); await e2.click('#blueIle [data-fil="renommer"]');
         const champ = await e2.evaluate(() => { const i = document.querySelector('#blueIle [data-r="titreInput"]'); return { vu: i.offsetParent !== null, valeur: i.value, focus: document.activeElement === i }; });

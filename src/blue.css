@@ -264,8 +264,9 @@
   .blue-hist-nom input:focus{outline:1px solid var(--blue-focus);outline-offset:-1px}
   .blue-hist-vide{margin:8px 6px 12px;font-size:var(--blue-t13);color:var(--blue-texte)}
   /* (09/12/2026, H2) le pied de la liste : ce qu'un geste vient de donner, en gris ; un échec en rouge doux */
-  .blue-hist-pied{flex:none;margin:6px 6px 0;font-size:var(--blue-t12);line-height:16px;color:var(--blue-texte-discret);overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+  .blue-hist-pied{flex:none;margin:6px 6px 0;font-size:var(--blue-t12);line-height:16px;color:var(--blue-texte-discret)}
   .blue-hist-pied[hidden]{display:none}
+  .blue-hist-garde{margin:10px 0 2px;font-size:var(--blue-t12);line-height:16px;color:var(--blue-texte-discret)}
   .blue-hist-pied.echec{color:var(--blue-rouge-doux)}
   /* « Supprimer la discussion ? » : la boîte de Valkyie, posée dans l'île (Blue vit sur la page d'un autre, et en bande sur le bureau) */
   .blue-hist-sup{flex:none;margin:8px 6px 0;padding:16px 18px;border:1px solid color-mix(in srgb,var(--blue-texte) 26%,transparent);border-radius:7px;background:color-mix(in srgb,var(--blue-texte-fort) 4%,var(--blue-fond));box-shadow:0 16px 40px rgba(0,0,0,calc(.38 * var(--blue-ombre-k)));color:var(--blue-texte-fort);font-size:var(--blue-t13)}
@@ -758,6 +759,13 @@
   .blue-hp-liste > .blue-pn-m{display:block;max-width:none;margin:8px 2px 0;text-align:left}
   .blue-hp-g{margin:10px 8px 4px;font:500 10.5px/1.2 var(--blue-police-mono);letter-spacing:.06em;text-transform:uppercase;color:var(--blue-texte-sourd)}
   .blue-hp-vide{margin:12px 8px;font-size:var(--blue-t13);color:var(--blue-texte-discret)}
+  /* (09/12/2026, H3 et H5) sous la liste : ce qui est gardé, en gris, et « Tout supprimer » ; sa confirmation dit le nombre */
+  .blue-hp-bas{display:flex;flex-wrap:wrap;align-items:center;justify-content:space-between;gap:10px 16px;margin:16px 2px 0}
+  .blue-hp-garde{flex:1 1 240px;min-width:0;margin:0;font-size:var(--blue-t12);line-height:16px;color:var(--blue-texte-discret)}
+  .blue-hp-tout{flex:1 1 100%;display:flex;flex-wrap:wrap;align-items:center;gap:6px 12px;padding:12px 14px;border-radius:8px;background:var(--blue-surface)}
+  .blue-hp-tout .blue-hp-q{flex:none;font-size:var(--blue-t13);font-weight:500;color:var(--blue-texte-fort)}
+  .blue-hp-tout .blue-hp-reste{flex:1 1 auto;font-size:var(--blue-t12);color:var(--blue-texte-discret)}
+  .blue-hp-tout .blue-hp-sup-b{margin-left:auto}
   .blue-hp-frise{display:flex;flex-direction:column;padding:4px 14px 10px;border-radius:var(--blue-rayon,8px);background:var(--blue-surface);overflow-y:auto}
   .blue-hp-frise .blue-hp-g{margin:12px 0 4px}
   .blue-hp-act{display:flex;align-items:center;gap:12px;min-height:40px;padding:6px 0;border-top:1px solid var(--blue-filet-doux)}

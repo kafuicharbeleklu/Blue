@@ -52,7 +52,12 @@
     /* l'historique des discussions, comme chez Valkyie (14/11/2026) */
     discussions: 'Discussions', histSession: 'Cette session', histVide: 'Vos discussions apparaîtront ici.', sansTitre: 'Discussion',
     histEpinglees: 'Épinglées', histRecentes: 'Récentes', histGerer: 'Gérer la discussion « {titre} »',
-    histExportRatee: 'L\'export n\'a pas abouti.', histGestion: 'Gestion de la discussion', histRenommer: 'Renommer', histEpingler: 'Épingler', histDesepingler: 'Désépingler',
+    histExportRatee: 'L\'export n\'a pas abouti.',
+    /* (09/12/2026, H3, H5, H6) ce qui est gardé, tout supprimer, ne pas garder celle-ci */
+    histGarde: '{n} discussions au plus, gardées {duree} sur cet ordinateur. Les épinglées restent.', histGardeSession: '{n} discussions au plus, le temps de cette session.', histJours: '{j} jours', histUnJour: 'un jour',
+    histCoupee: 'Faute de place, les plus anciennes ne sont plus gardées.', histToutSupprimer: 'Tout supprimer', histToutQ: 'Supprimer {n} discussions ?', histToutReste: 'Les {n} épinglées restent.', histToutReste1: 'L\'épinglée reste.', histToutFait: '{n} discussions supprimées.',
+    filNePasGarder: 'Ne pas garder', filGarder: 'Garder', filEphemere: 'Cette discussion ne sera pas gardée.', filGardee: 'Cette discussion sera gardée.',
+    histGestion: 'Gestion de la discussion', histRenommer: 'Renommer', histEpingler: 'Épingler', histDesepingler: 'Désépingler',
     histSupprimer: 'Supprimer', histTitre: 'Titre de la discussion', histEnregistrer: 'Enregistrer le titre', histAnnulerNom: 'Annuler le renommage',
     histTitreVide: 'Écrivez un titre pour la discussion.', histRenommee: 'Discussion renommée.', histSupprimerQ: 'Supprimer la discussion ?',
     /* l'étape 2 du chat comme Claude Desktop (23/11/2026) : le titre de la discussion et son menu, revenir en bas, modifier une question */
@@ -946,6 +951,7 @@
   const I_OUI = IC16('<path d="m5 12 5 5 9-10"/>'), I_NON = IC16('<path d="M18 6 6 18M6 6l12 12"/>'), I_VOIR = IC16('<path d="M2.5 12S6 5.5 12 5.5 21.5 12 21.5 12 18 18.5 12 18.5 2.5 12 2.5 12z"/><circle cx="12" cy="12" r="2.8"/>');
   /* (03/12/2026, « Les menus de Blue, plus petits ») une icône avant chaque libellé de ses menus : épingler, supprimer, une
      discussion, toutes les discussions, le bouclier d'un modèle de l'IA ; « … » de l'en-tête étroit */
+  const I_NEPAS = IC16('<circle cx="12" cy="12" r="8.5"/><path d="M6 6l12 12"/>');
   const I_EXPORTER = IC16('<path d="M14 3H7a2 2 0 0 0-2 2v14a2 2 0 0 0 2 2h10a2 2 0 0 0 2-2V8z"/><path d="M14 3v5h5M9 13h6M9 17h4"/>');
   const I_EPINGLE = IC16('<path d="M9 3h6l-1 6.5 3.5 3.5h-11L10 9.5z"/><path d="M12 16v5"/>'), I_CORBEILLE = IC16('<path d="M4 7h16M10 3.5h4M6 7l1 13h10l1-13M10 11v5M14 11v5"/>');
   const I_BULLE = IC16('<path d="M4 5h16v11H10l-5 4v-4H4z"/>'), I_LISTE = IC16('<path d="M9 6h11M9 12h11M9 18h11M4.5 6h.01M4.5 12h.01M4.5 18h.01"/>'), I_BOUCLIER = IC16('<path d="M12 3 4 6v6c0 5 3.5 8 8 9 4.5-1 8-4 8-9V6z"/>');
@@ -1008,7 +1014,7 @@
     + '<div class="blue-head" data-r="head"><button type="button" class="blue-x" data-r="retour" aria-label="' + E(T.revenir) + '" hidden>' + I_RETOUR + '</button><span class="blue-nom"><b data-r="titreIle">' + E(C.nom) + '</b>' + (C.historique !== false ? '<button type="button" class="blue-titre-fil" data-r="titreFil" aria-haspopup="menu" aria-expanded="false" hidden><span data-r="titreFilTxt"></span>' + I_CHEVRON + '</button><form class="blue-titre-form" data-r="titreForm" hidden><input data-r="titreInput" maxlength="100" autocomplete="off" spellcheck="false" aria-label="' + E(T.histTitre) + '"></form>' : '') + '<span class="blue-etat-l"><i class="blue-point" aria-hidden="true"></i><span class="blue-etat" data-r="etat"></span></span></span>'
     + '<button type="button" class="blue-x" data-r="neuf" aria-label="' + E(T.nouvelle) + '" title="' + E(T.nouvelle) + '" hidden>' + I_NEUF + '</button>' + (C.historique !== false ? '<button type="button" class="blue-x" data-r="discussions" aria-label="' + E(T.discussions) + '" title="' + E(T.discussions) + '" aria-pressed="false">' + I_HISTO + '</button>' : '') + '<button type="button" class="blue-x" data-r="reglages" aria-label="' + E(T.rrTitre) + '" title="' + E(T.rrTitre) + '" aria-pressed="false">' + I_REGL + '</button>' + (libre('sons') ? '<button type="button" class="blue-x" data-r="son" aria-pressed="false">' + I_SON_COUPE + '</button>' : '') + '<button type="button" class="blue-x" data-r="plusTete" aria-haspopup="menu" aria-expanded="false" aria-label="' + E(T.plusActions) + '" title="' + E(T.plusActions) + '">' + I_PLUS_TETE + '</button><i class="blue-sep" aria-hidden="true"></i><button type="button" class="blue-x" data-r="fermer" aria-label="' + E(T.replier) + '" title="' + E(T.replier) + '">' + I_FERMER + '</button></div>'
     /* le menu du titre de la discussion (23/11/2026), comme dans Claude Desktop : Renommer, Épingler, Supprimer (confirmé) */
-    + (C.historique !== false ? '<div class="blue-menu-fil" data-r="menuFil" role="menu" aria-label="' + E(T.histGestion) + '" hidden><div class="blue-menu-recents" data-r="menuRecents" role="group" aria-label="' + E(T.filRecentes) + '"></div><button type="button" role="menuitem" data-fil="epingler">' + I_EPINGLE + '<span>' + E(T.histEpingler) + '</span></button><button type="button" role="menuitem" data-fil="renommer">' + I_MODIFIER + '<span>' + E(T.histRenommer) + '</span></button>' + (typeof C.exporterDiscussion === 'function' ? '<button type="button" role="menuitem" data-fil="exporter">' + I_EXPORTER + '<span>' + E(T.hpExporter) + '</span></button>' : '') + '<i class="blue-menu-sep" aria-hidden="true"></i><button type="button" role="menuitem" class="blue-rouge" data-fil="supprimer">' + I_CORBEILLE + '<span>' + E(T.histSupprimer) + '</span></button>'
+    + (C.historique !== false ? '<div class="blue-menu-fil" data-r="menuFil" role="menu" aria-label="' + E(T.histGestion) + '" hidden><div class="blue-menu-recents" data-r="menuRecents" role="group" aria-label="' + E(T.filRecentes) + '"></div><button type="button" role="menuitem" data-fil="epingler">' + I_EPINGLE + '<span>' + E(T.histEpingler) + '</span></button><button type="button" role="menuitem" data-fil="renommer">' + I_MODIFIER + '<span>' + E(T.histRenommer) + '</span></button>' + (typeof C.exporterDiscussion === 'function' ? '<button type="button" role="menuitem" data-fil="exporter">' + I_EXPORTER + '<span>' + E(T.hpExporter) + '</span></button>' : '') + '<button type="button" role="menuitem" data-fil="garder">' + I_NEPAS + '<span>' + E(T.filNePasGarder) + '</span></button><i class="blue-menu-sep" aria-hidden="true"></i><button type="button" role="menuitem" class="blue-rouge" data-fil="supprimer">' + I_CORBEILLE + '<span>' + E(T.histSupprimer) + '</span></button>'
       + '<div class="blue-menu-sup" data-r="menuSup" role="group" aria-labelledby="blueMenuSupQ" hidden><b id="blueMenuSupQ">' + E(T.histSupprimerQ) + '</b><p data-r="menuSupTexte"></p><div><button type="button" class="blue-hist-non" data-fil="non" data-r="menuNon">' + E(T.annuler) + '</button><button type="button" class="blue-hist-oui" data-fil="oui">' + E(T.histSupprimer) + '</button></div></div></div>' : '')
     /* (03/12/2026, une île qui s'adapte) sous 520 px de large, les boutons de l'en-tête se rangent dans ce menu */
     + '<div class="blue-menu-tete" data-r="menuTete" role="menu" aria-label="' + E(T.plusActions) + '" hidden></div>'
@@ -1037,7 +1043,7 @@
     + '<div class="blue-v" data-v="alerte"><div class="blue-bref blue-alerte" data-r="alerte"><button type="button" class="blue-bref-t blue-al-ouvrir" data-r="alOuvrir" aria-label="' + E(T.alerteOuvrir) + '"><b data-r="alT"></b><span data-r="alD"></span></button><div class="blue-bref-act" data-r="alAct"></div><div class="blue-al-lot" data-r="alLot" hidden><span class="blue-al-rang" data-r="alRang"></span><button type="button" class="blue-al-suite" data-r="alSuite" data-alerte="suite" aria-label="' + E(T.alerteSuite) + '" title="' + E(T.alerteSuite) + '">' + I_SUITE + '</button><span class="blue-al-points" data-r="alPoints" aria-hidden="true"></span></div><svg class="blue-al-compte" viewBox="0 0 20 20" aria-hidden="true"><circle cx="10" cy="10" r="7"/><circle class="v" cx="10" cy="10" r="7" pathLength="100"/></svg></div></div>'
     /* « Quoi de neuf » après une mise à jour (l'idée 28) : sans en-tête, Blue à gauche, la version et ses nouveautés */
     + '<div class="blue-v" data-v="nouveau"><div class="blue-nouveau" data-r="nouv" role="group" aria-labelledby="blue-nouv-t"><b class="blue-nouv-t" id="blue-nouv-t">' + E(T.nouveautes) + '</b><span class="blue-nouv-v" data-r="nouvV"></span><button type="button" class="blue-x blue-nouv-x" data-r="nouvX" aria-label="' + E(T.replier) + '" title="' + E(T.replier) + '">' + I_FERMER + '</button><ul class="blue-nouv-l" data-r="nouvL"></ul><div class="blue-nouv-act"><button type="button" class="blue-neuf blue-nouv-ok" data-r="nouvOk">' + E(T.nouveautesOk) + '</button></div></div></div>'
-    + '<div class="blue-v" data-v="historique"><div class="blue-hist" data-r="hist"><div class="blue-hist-tete"><span>' + E(C.historique && C.historique.jours > 0 ? T.histGardees : T.histSession) + '</span><button type="button" class="blue-neuf" data-act="histNeuf" data-r="histNeuf">' + E(T.nouvelle) + '</button></div>' + (C.historique && C.historique.jours > 0 ? '<input type="search" class="blue-hist-chercher" data-r="histChercher" maxlength="80" autocomplete="off" spellcheck="false" placeholder="' + E(T.histChercher) + '" aria-label="' + E(T.histChercher) + '">' : '') + '<div class="blue-hist-liste" data-r="histListe"></div><p class="blue-hist-vide" data-r="histVide">' + E(T.histVide) + '</p><p class="blue-hist-pied" data-r="histPied" role="status" hidden></p>'
+    + '<div class="blue-v" data-v="historique"><div class="blue-hist" data-r="hist"><div class="blue-hist-tete"><span>' + E(C.historique && C.historique.jours > 0 ? T.histGardees : T.histSession) + '</span><button type="button" class="blue-neuf" data-act="histNeuf" data-r="histNeuf">' + E(T.nouvelle) + '</button></div>' + (C.historique && C.historique.jours > 0 ? '<input type="search" class="blue-hist-chercher" data-r="histChercher" maxlength="80" autocomplete="off" spellcheck="false" placeholder="' + E(T.histChercher) + '" aria-label="' + E(T.histChercher) + '">' : '') + '<div class="blue-hist-liste" data-r="histListe"></div><p class="blue-hist-vide" data-r="histVide">' + E(T.histVide) + '</p><p class="blue-hist-pied" data-r="histPied" hidden></p>'
     + '<div class="blue-hist-sup" data-r="histSup" role="group" aria-labelledby="blueHistSupQ" hidden><b id="blueHistSupQ">' + E(T.histSupprimerQ) + '</b><p data-r="histSupTexte"></p><div class="blue-hist-sup-b"><button type="button" class="blue-hist-non" data-act="histNon" data-r="histNon">' + E(T.annuler) + '</button><button type="button" class="blue-hist-oui" data-act="histOui">' + E(T.histSupprimer) + '</button></div></div></div></div>'
     /* (03/12/2026, l'idée 4 des réglages) les réglages rapides : six tuiles (une icône et un libellé), et « Réglages » (le panneau,
        Ctrl+, ; « Personnaliser » à côté est parti le jour même : il faisait la même chose) ; l'orbite de Personnaliser (D3) est partie, son éditeur est dans le panneau des réglages */
@@ -3650,21 +3656,33 @@
   const joursDepuis = t => Math.round((debutJour(Date.now()) - debutJour(t || Date.now())) / 86400000);
   const quandDe = t => { const j = joursDepuis(t), d = new Date(t || Date.now()); return j <= 0 ? heureDe(t) : j === 1 ? T.jourHier.toLowerCase() : j < 7 ? JOURS[d.getDay()] : String(d.getDate()).padStart(2, '0') + '/' + String(d.getMonth() + 1).padStart(2, '0'); };
   const ligneValide = e => e && (e.k === 'u' || e.k === 'a') && typeof e.t === 'string';
+  /* (09/12/2026, H3) la place a manqué : la fin de la liste n'a pas pu être gardée ; la liste le dit ce jour-là */
+  let HIST_COUPE = 0;
   function garderHisto() {
     if (!HISTORIQUE) return;
-    const fil = Object.assign({}, FIL, { t: Date.now(), log: JOURNAL.filter(ligneValide).slice(-PLAFOND_LIGNES) });
-    for (let n = DISCUSSIONS.length; n >= 0; n--) { try { stockHisto().setItem(cle('discussions'), JSON.stringify({ fil: fil, liste: DISCUSSIONS.slice(0, n) })); return; } catch (e) { } }
+    /* (H6) une discussion à ne pas garder : rien d'elle n'entre dans ce qui est gardé, que son drapeau */
+    const fil = Object.assign({}, FIL, { t: Date.now(), log: FIL.ephemere ? [] : JOURNAL.filter(ligneValide).slice(-PLAFOND_LIGNES) });
+    for (let n = DISCUSSIONS.length; n >= 0; n--) {
+      const coupe = n < DISCUSSIONS.length ? Date.now() : HIST_COUPE;
+      try { stockHisto().setItem(cle('discussions'), JSON.stringify({ fil: fil, liste: DISCUSSIONS.slice(0, n), coupe: coupe || undefined })); HIST_COUPE = coupe; return; } catch (e) { }
+    }
+  }
+  function phraseGarde() {
+    const base = GARDER ? T.histGarde.replace('{n}', PLAFOND_DISCUSSIONS).replace('{duree}', GARDER > 1 ? T.histJours.replace('{j}', GARDER) : T.histUnJour) : T.histGardeSession.replace('{n}', PLAFOND_DISCUSSIONS);
+    return HIST_COUPE && joursDepuis(HIST_COUPE) <= 0 ? base + ' ' + T.histCoupee : base;
   }
   function lireHisto() {
     if (!HISTORIQUE) return null;
     let m = null; try { m = JSON.parse(stockHisto().getItem(cle('discussions')) || 'null'); } catch (e) { }
     if (!m || typeof m !== 'object') return null;
+    HIST_COUPE = +m.coupe || 0;
     DISCUSSIONS = (Array.isArray(m.liste) ? m.liste : []).filter(d => d && typeof d.id === 'string' && Array.isArray(d.log) && recente(d)).map(d => ({ id: d.id, titre: String(d.titre || '').slice(0, 100), epingle: !!d.epingle, t: +d.t || Date.now(), log: d.log.filter(ligneValide).slice(-PLAFOND_LIGNES) }));
     return m.fil && typeof m.fil.id === 'string' && recente(m.fil) ? m.fil : null;
   }
   /* la discussion en cours entre dans la liste, la première ; au-delà de huit, les plus anciennes non épinglées partent */
   function archiver() {
-    if (!HISTORIQUE || !parle()) return false;
+    /* (09/12/2026, H6) « Ne pas garder » : à la suivante elle disparaît, sans entrer dans la liste */
+    if (!HISTORIQUE || !parle() || FIL.ephemere) return false;
     DISCUSSIONS = [{ id: FIL.id, titre: FIL.titre, epingle: FIL.epingle, t: Date.now(), log: JOURNAL.filter(ligneValide).slice(-PLAFOND_LIGNES).map(e => Object.assign({}, e)) }].concat(DISCUSSIONS.filter(d => d.id !== FIL.id));
     let n = 0; DISCUSSIONS = DISCUSSIONS.filter(d => d.epingle || n++ < PLAFOND_DISCUSSIONS);
     emettre('discussion', { quoi: 'rangee', discussions: DISCUSSIONS.length });
@@ -3691,22 +3709,31 @@
     else DISCUSSIONS = DISCUSSIONS.filter(x => x.id !== id);
     HIST_SUP = null; emettre('discussion', { quoi: 'supprimee', discussions: DISCUSSIONS.length }); garderHisto(); renderHisto(); R.dire.textContent = T.histSupprimee;
   }
+  /* (09/12/2026, H5) tout supprimer d'un geste : les épinglées restent ; celle en cours part aussi si elle est dans la liste */
+  function toutSupprimer() {
+    const n = lesDiscussions().filter(d => !d.epingle).length; if (!n) return 0;
+    DISCUSSIONS = DISCUSSIONS.filter(d => d.epingle);
+    if (parle() && !FIL.epingle && !FIL.ephemere) { FIL = nouveauFil(); poserFil([]); }
+    HIST_MENU = HIST_NOM = HIST_SUP = null; emettre('discussion', { quoi: 'supprimees', nombre: n, discussions: DISCUSSIONS.length }); garderHisto(); renderHisto();
+    R.dire.textContent = n > 1 ? T.histToutFait.replace('{n}', n) : T.histSupprimee;
+    return n;
+  }
   /* la liste : celle en cours d'abord (si l'on y a parlé), les épinglées devant */
-  function lesDiscussions() { return (parle() ? [Object.assign({ courante: true, t: Date.now(), log: JOURNAL }, FIL)] : []).concat(DISCUSSIONS); }
+  function lesDiscussions() { return (parle() && !FIL.ephemere ? [Object.assign({ courante: true, t: Date.now(), log: JOURNAL }, FIL)] : []).concat(DISCUSSIONS); }
   /* (09/12/2026, H2) le même menu partout (une ligne de la liste, le titre de la discussion, le panneau) : Épingler,
      Renommer, Exporter si l'hôte le permet (`exporterDiscussion`), Supprimer ; un seul export, borné par `delaiOutil` */
   function exportable() { return typeof C.exporterDiscussion === 'function'; }
   function exporterD(id) {
-    const src = lesDiscussions().find(x => x.id === id); if (!src) return Promise.reject(new Error('discussion introuvable'));
+    const src = id === FIL.id ? Object.assign({ log: JOURNAL }, FIL) : DISCUSSIONS.find(x => x.id === id); if (!src) return Promise.reject(new Error('discussion introuvable'));
     const donnees = { titre: titreDe(src), messages: (src.log || []).filter(x => x && typeof x.t === 'string' && (x.k === 'u' || x.k === 'a')).map(x => ({ qui: x.k === 'u' ? 'personne' : 'blue', texte: x.t })) };
     return pnAppel(C.exporterDiscussion, [donnees]).then(x => typeof x === 'string' && x ? x : T.hpExportee);
   }
-  /* le pied de la liste : ce qu'un geste vient de donner (« Exportée. »), six secondes */
-  let HIST_PIED_T = 0; NETTOYER.push(() => clearTimeout(HIST_PIED_T));
+  /* le pied de la liste : ce qu'un geste vient de donner (« Exportée. »), six secondes, dit aussi à qui n'y voit pas ;
+     ce qui est gardé (H3) se lit à la fin de la liste elle-même */
+  let HIST_PIED_T = 0, HIST_MSG = null; NETTOYER.push(() => clearTimeout(HIST_PIED_T));
   function histDire(texte, echec) {
-    if (!R.histPied) return; clearTimeout(HIST_PIED_T);
-    R.histPied.textContent = texte || ''; R.histPied.hidden = !texte; R.histPied.classList.toggle('echec', !!(texte && echec));
-    if (texte) HIST_PIED_T = setTimeout(() => histDire(''), 6000);
+    clearTimeout(HIST_PIED_T); HIST_MSG = texte ? { t: String(texte), echec: !!echec } : null;
+    if (texte) { R.dire.textContent = texte; HIST_PIED_T = setTimeout(() => histDire(''), 6000); }
     renderHisto();
   }
   let HIST_H = 176;
@@ -3727,19 +3754,22 @@
             + '<button type="button" class="blue-x" data-hist-op="menu" aria-expanded="' + menu + '" aria-label="' + E(T.histGerer.replace('{titre}', titre)) + '" title="' + E(T.histGerer.replace('{titre}', titre)) + '">' + POINTS + '</button>')
         + (menu && !nom ? '<div class="blue-hist-actions"><div class="blue-hist-menu" role="menu" aria-label="' + E(T.histGestion) + '"><button type="button" role="menuitem" data-hist-op="epingler">' + I_EPINGLE + '<span>' + E(d.epingle ? T.histDesepingler : T.histEpingler) + '</span></button><button type="button" role="menuitem" data-hist-op="renommer">' + I_MODIFIER + '<span>' + E(T.histRenommer) + '</span></button>' + (exportable() ? '<button type="button" role="menuitem" data-hist-op="exporter">' + I_EXPORTER + '<span>' + E(T.hpExporter) + '</span></button>' : '') + '<i class="blue-menu-sep" aria-hidden="true"></i><button type="button" role="menuitem" class="blue-hist-rouge" data-hist-op="supprimer">' + I_CORBEILLE + '<span>' + E(T.histSupprimer) + '</span></button></div></div>' : '')
         + '</div>';
-    }).join('')).join('');
+    }).join('')).join('')
+      /* (09/12/2026, H3) ce qui est gardé, en gris, à la fin de la liste : elle défile avec elle */
+      + (items.length ? '<p class="blue-hist-garde">' + E(phraseGarde()) + '</p>' : '');
     R.histVide.hidden = items.length > 0; R.histVide.textContent = q ? T.histAucune.replace('{mot}', HIST_Q.trim()) : T.histVide;
     const s = HIST_SUP && tous.find(d => d.id === HIST_SUP);
     R.histSup.hidden = !s; if (s) R.histSupTexte.textContent = (GARDER ? T.histSupprimerTexteG : T.histSupprimerTexte).replace('{titre}', titreDe(s));
     /* sa hauteur suit son contenu, comme chez Valkyie (au plus 330, la liste défile au-delà) ; gardées, la recherche et
        l'extrait sous chaque titre l'allongent (au plus 390) */
+    if (R.histPied) { const t = HIST_MSG ? HIST_MSG.t : ''; if (R.histPied.textContent !== t) R.histPied.textContent = t; R.histPied.hidden = !t; R.histPied.classList.toggle('echec', !!(HIST_MSG && HIST_MSG.echec)); }
     const lignes = items.length + (HIST_MENU ? 1 : 0), titres = groupes.filter(g => g[0].length && g[1]).length;
-    HIST_H = Math.max(176, Math.min(L.EXPANDED_H, 76 + (GARDER ? 40 : 0) + Math.max(1, lignes) * (GARDER ? 52 : 36) + (HIST_MENU ? 126 + (exportable() ? 32 : 0) : 0) + (R.histPied && !R.histPied.hidden ? 24 : 0) + titres * 28 + 18 + (s ? (R.histSup.offsetHeight || 143) + 8 : 0)));
+    HIST_H = Math.max(176, Math.min(L.EXPANDED_H, 76 + (GARDER ? 40 : 0) + Math.max(1, lignes) * (GARDER ? 52 : 36) + (HIST_MENU ? 126 + (exportable() ? 32 : 0) : 0) + (items.length ? 44 : 0) + (R.histPied && !R.histPied.hidden ? (R.histPied.offsetHeight || 16) + 6 : 0) + titres * 28 + 18 + (s ? (R.histSup.offsetHeight || 143) + 8 : 0)));
     if (island.view === 'historique') island.updateTargets();
     if (idFocus && idFocus.hist) { const r = R.histListe.querySelector('[data-hist="' + idFocus.hist + '"]'); const b = r && (r.querySelector('input') || r.querySelector('[data-hist-op="' + (focus.dataset.histOp === 'ouvrir' ? 'ouvrir' : 'menu') + '"]')); if (b) b.focus({ preventScroll: true }); }
     if (HIST_NOM) { const i = R.histListe.querySelector('[data-hist-form] input'); if (i && document.activeElement !== i) { i.focus(); i.select(); } }
   }
-  function ouvrirHisto() { if (island.view !== 'historique') avantHisto = island.view === 'overview' ? 'overview' : 'prompt'; HIST_MENU = HIST_NOM = HIST_SUP = null; if (R.histPied) { clearTimeout(HIST_PIED_T); R.histPied.hidden = true; R.histPied.textContent = ''; } if (R.histChercher) { HIST_Q = ''; R.histChercher.value = ''; } renderHisto(); island.expand('historique'); }
+  function ouvrirHisto() { if (island.view !== 'historique') avantHisto = island.view === 'overview' ? 'overview' : 'prompt'; HIST_MENU = HIST_NOM = HIST_SUP = null; clearTimeout(HIST_PIED_T); HIST_MSG = null; if (R.histChercher) { HIST_Q = ''; R.histChercher.value = ''; } renderHisto(); island.expand('historique'); }
   /* la recherche (l'idée 15) : sans accents ni capitales, dans le titre et chaque ligne ; l'extrait montre le mot trouvé */
   const sansAccents = t => String(t || '').normalize('NFD').replace(/[\u0300-\u036f]/g, '').toLowerCase();
   const lignePlate = t => String(t || '').replace(/[*_`#>|~]+/g, ' ').replace(/\s+/g, ' ').trim();
@@ -3828,6 +3858,7 @@
   function ouvrirMenuFil() {
     MENU_FIL = true; R.menuSup.hidden = true; R.menuRecents.hidden = false; recentesMenu(); R.menuFil.querySelectorAll(':scope > button, :scope > .blue-menu-sep').forEach(b => { b.hidden = false; });
     R.menuFil.querySelector('[data-fil="epingler"] span').textContent = FIL.epingle ? T.histDesepingler : T.histEpingler;
+    R.menuFil.querySelector('[data-fil="garder"] span').textContent = FIL.ephemere ? T.filGarder : T.filNePasGarder;
     R.menuFil.hidden = false; R.titreFil.setAttribute('aria-expanded', 'true'); R.menuFil.querySelector('[data-fil]').focus(); majHautChat();
   }
   function fermerMenuFil(rendre) {
@@ -3852,7 +3883,10 @@
       const op = b.dataset.fil;
       if (op === 'renommer') renommerFil();
       else if (op === 'exporter') { fermerMenuFil(true); exporterD(FIL.id).then(t => { R.dire.textContent = t; }, x => { R.dire.textContent = x && x.delai ? T.pnDelai : T.histExportRatee; }); }
-      else if (op === 'epingler') { FIL.epingle = !FIL.epingle; emettre('discussion', { quoi: FIL.epingle ? 'epinglee' : 'desepinglee', discussions: DISCUSSIONS.length }); garderHisto(); R.dire.textContent = FIL.epingle ? T.filEpinglee : T.filDesepinglee; fermerMenuFil(true); }
+      /* (09/12/2026, H6) « Ne pas garder » : la discussion en cours ne rejoindra pas la liste, et rien d'elle n'est gardé ;
+         « Garder » y renonce ; épingler, c'est garder */
+      else if (op === 'garder') { FIL.ephemere = !FIL.ephemere; if (FIL.ephemere) FIL.epingle = false; emettre('discussion', { quoi: FIL.ephemere ? 'ephemere' : 'gardee', discussions: DISCUSSIONS.length }); garderHisto(); renderHisto(); R.dire.textContent = FIL.ephemere ? T.filEphemere : T.filGardee; fermerMenuFil(true); }
+      else if (op === 'epingler') { FIL.epingle = !FIL.epingle; if (FIL.epingle) FIL.ephemere = false; emettre('discussion', { quoi: FIL.epingle ? 'epinglee' : 'desepinglee', discussions: DISCUSSIONS.length }); garderHisto(); R.dire.textContent = FIL.epingle ? T.filEpinglee : T.filDesepinglee; fermerMenuFil(true); }
       else if (op === 'supprimer') { R.menuSupTexte.textContent = T.histSupprimerTexte.replace('{titre}', titreCourant()); R.menuFil.querySelectorAll(':scope > button, :scope > .blue-menu-sep').forEach(x => { x.hidden = true; }); R.menuRecents.hidden = true; R.menuSup.hidden = false; R.menuNon.focus(); }
       else if (op === 'neuf') { fermerMenuFil(false); nouvelle(); }
       else if (op === 'courante') fermerMenuFil(true);
@@ -6775,7 +6809,7 @@
      écrit « caché » par-dessus ce que l'écran précédent avait gardé. */
   const filGarde = lireHisto(), retrouve = restaurer();
   if (filGarde) {
-    if (retrouve) FIL = { id: filGarde.id, titre: String(filGarde.titre || '').slice(0, 100), epingle: !!filGarde.epingle };
+    if (retrouve) FIL = { id: filGarde.id, titre: String(filGarde.titre || '').slice(0, 100), epingle: !!filGarde.epingle, ephemere: !!filGarde.ephemere };
     else if (Array.isArray(filGarde.log) && filGarde.log.some(e => e && e.k === 'u') && !DISCUSSIONS.some(d => d.id === filGarde.id)) { DISCUSSIONS.unshift({ id: filGarde.id, titre: String(filGarde.titre || '').slice(0, 100), epingle: !!filGarde.epingle, t: +filGarde.t || Date.now(), log: filGarde.log.filter(ligneValide).slice(-PLAFOND_LIGNES) }); let n = 0; DISCUSSIONS = DISCUSSIONS.filter(d => d.epingle || n++ < PLAFOND_DISCUSSIONS); }
     garderHisto();
   }
@@ -7049,7 +7083,7 @@
   /* une icône par son nom : celles du panneau, puis celles de Personnaliser (README.md, « Les icônes ») */
   const IP = n => PN_IC[n] || ICONES[n] || '';
   const PNC = C.panneau && typeof C.panneau === 'object' ? C.panneau : {};
-  const PN = { section: 'general', inertes: [], focus: null, capture: null, onglet: 'liste', menu: null, nom: null, sup: false, avant: null, souris: null, msgs: new Map(), ed: null };
+  const PN = { section: 'general', inertes: [], focus: null, capture: null, onglet: 'liste', menu: null, nom: null, sup: false, tout: false, avant: null, souris: null, msgs: new Map(), ed: null };
   const pnEl = (tag, cls, txt) => { const x = document.createElement(tag); if (cls) x.className = cls; if (txt != null) x.textContent = txt; return x; };
   const pnBouton = (cls, icone, libelle) => { const b = pnEl('button', cls); b.type = 'button'; b.innerHTML = (icone ? IP(icone) : '') + '<span></span>'; b.lastChild.textContent = libelle || ''; return b; };
   const voileP = pnEl('div', 'blue-voile-p'); voileP.hidden = true; voileP.setAttribute('data-blue', '');
@@ -7278,7 +7312,7 @@
     if (section === false) { pnFermer(); return false; }
     const ids = pnSections().map(s => s.id);
     if (typeof section === 'string' && ids.indexOf(section) >= 0) PN.section = section; else if (!PANNEAU) PN.section = ids[0];
-    PN.menu = PN.nom = null; PN.sup = false;
+    PN.menu = PN.nom = null; PN.sup = false; PN.tout = false;
     pnOuvrir(); pnRendre();
     setTimeout(() => {
       if (!PANNEAU) return;
@@ -7330,7 +7364,7 @@
     page.scrollTop = 0;
   }
   function pnAllerSection(id, focus) {
-    PN.section = id; PN.menu = PN.nom = null; PN.sup = false; pnRendre();
+    PN.section = id; PN.menu = PN.nom = null; PN.sup = false; PN.tout = false; pnRendre();
     if (focus) { const b = PNR.sections.querySelector('[data-section="' + id + '"]'); if (b) b.focus(); }
     emettre('panneau', { quoi: 'section', section: id });
   }
@@ -7462,8 +7496,29 @@
       zone.appendChild(ul);
     });
     if (!tous.length) zone.appendChild(pnEl('p', 'blue-hp-vide', T.histVide));
+    /* (09/12/2026, H3 et H5) sous la liste : ce qui est gardé, en gris ; et « Tout supprimer », après une confirmation
+       qui dit le nombre (les épinglées restent) */
+    if (tous.length) {
+      const libresN = tous.filter(d => !d.epingle).length, epN = tous.length - libresN, bas = pnEl('div', 'blue-hp-bas');
+      bas.appendChild(pnEl('p', 'blue-hp-garde', phraseGarde()));
+      if (PN.tout && libresN) {
+        const q = pnEl('div', 'blue-hp-tout'); q.setAttribute('role', 'group'); q.setAttribute('aria-label', T.histToutSupprimer);
+        q.appendChild(pnEl('b', 'blue-hp-q', libresN > 1 ? T.histToutQ.replace('{n}', libresN) : T.histSupprimerQ));
+        if (epN) q.appendChild(pnEl('span', 'blue-hp-reste', epN > 1 ? T.histToutReste.replace('{n}', epN) : T.histToutReste1));
+        const r = pnEl('span', 'blue-hp-sup-b'), non = pnBouton('blue-pn-btn', '', T.annuler), oui = pnBouton('blue-pn-btn blue-pn-danger', 'corbeille', T.histSupprimer); non.dataset.hpt = 'non'; oui.dataset.hpt = 'oui'; r.append(non, oui); q.appendChild(r); bas.appendChild(q);
+      } else if (libresN) { const b = pnBouton('blue-pn-btn blue-hp-toutb', 'corbeille', T.histToutSupprimer); b.dataset.hpt = 'demander'; bas.appendChild(b); }
+      zone.appendChild(bas);
+    }
     zone.appendChild(msg);
     zone.addEventListener('click', e => {
+      const tt = e.target.closest('[data-hpt]');
+      if (tt && !tt.disabled) {
+        const quoi = tt.dataset.hpt, viser = sel => { const x = PNR.page.querySelector(sel); if (x) x.focus(); };
+        if (quoi === 'demander') { PN.tout = true; PN.menu = PN.nom = null; PN.sup = false; pnRendre(); viser('[data-hpt="non"]'); }
+        else if (quoi === 'non') { PN.tout = false; pnRendre(); viser('[data-hpt="demander"]'); }
+        else if (quoi === 'oui') { PN.tout = false; const n = toutSupprimer(); pnRendre(); pnDire(PNR.page.querySelector('.blue-hp-liste > .blue-pn-m'), n > 1 ? T.histToutFait.replace('{n}', n) : n ? T.histSupprimee : ''); viser('.blue-hp-t, .blue-pn-nav button[aria-current="page"], .blue-pn-x'); }
+        return;
+      }
       const b = e.target.closest('[data-hpa]'); if (!b || b.disabled) return; const li = b.closest('[data-hist]'), id = li && li.dataset.hist, op = b.dataset.hpa; if (!id) return;
       const d = id === FIL.id ? FIL : DISCUSSIONS.find(x => x.id === id); if (!d) return;
       if (op === 'ouvrir') { pnFermer(true); rouvrir(id); return; }

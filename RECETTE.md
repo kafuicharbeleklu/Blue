@@ -28,6 +28,9 @@ Dans cet ordre : du plus simple au plus engageant. Blue ne fait rien sans une ca
 - [ ] **Les reports d'un rappel.** « Rappelle-moi dans une minute de boire de l'eau », l'île ouverte : sous le rappel, « Dans 10 minutes », « Dans une heure », « Demain à 9h » sont trois boutons gris sur une ligne, sans icône ni contour ; l'un d'eux ouvre bien la carte du rappel.
 - [ ] **Le même menu partout.** Dans la liste des discussions de l'île, « … » d'une ligne : Épingler, Renommer, Exporter, Supprimer, comme dans « Réglages », « Discussions ». « Exporter » depuis l'île : la carte du Word arrive dans la discussion. Le titre de la discussion en cours offre le même menu.
 - [ ] **Le clavier dans la liste.** ↑ et ↓ d'une discussion à l'autre, Entrée l'ouvre, F2 la renomme, Suppr demande à la supprimer (« Annuler » a le focus, Échap y renonce).
+- [ ] **Ce qui est gardé.** Au bout de la liste des discussions, dans l'île, et sous celle des réglages : « 30 discussions au plus, gardées 30 jours sur cet ordinateur. Les épinglées restent. »
+- [ ] **« Ne pas garder ».** Dans le menu du titre d'une discussion où vous avez parlé : elle quitte la liste ; « Nouvelle discussion », puis la liste : elle n'y est pas. Fermez et rouvrez Blue : rien d'elle ne revient.
+- [ ] **« Tout supprimer ».** Réglages, « Discussions », épinglez-en une, puis « Tout supprimer » : la question dit le nombre et que l'épinglée reste ; « Supprimer » ne laisse qu'elle.
 - [ ] **L'icône dit son état.** Pendant « Prends la main et … », survolez l'icône de Blue près de l'horloge : « Blue · une tâche en cours ». Clic droit : « Mettre en pause », puis « Reprendre », puis « Arrêter la tâche » font ce qu'ils disent ; la tâche finie, l'info-bulle redit « Blue ».
 - [ ] **La carte du pilotage.** « Prends la main et … » : une carte courte, qui dit où partent les captures et comment reprendre la main ; « Ce que je verrai et redemanderai » se déplie.
 
