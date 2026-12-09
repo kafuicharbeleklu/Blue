@@ -4526,7 +4526,7 @@ while True:
       /* (08/12/2026) lues une fois que Blue a fini d'écrire (10 s au plus) : sur un poste chargé, la première était encore à moitié écrite */
       await page.waitForFunction(() => !window.blue.ile.engine.parle && !document.getElementById('blueQ').disabled, null, { polling: 100, timeout: 10000 }).catch(() => {});
       const repsCfin = (await reps()).slice(repsC);
-      chk(/^Je fais cette tâche en 2 étapes, chacune par le moyen qui lui va \?/.test(carteC) && itemsC.length === 2 && /^1\. remplis la note de frais avec 30 pour le parking.*par l'accessibilité, en arrière-plan/.test(itemsC[0]) && /^2\. rappelle-moi de vérifier la note dans 10 minutes.*par un outil de cet ordinateur/.test(itemsC[1])
+      chk(/^Je fais cette tâche en 2 étapes, dans l'ordre \?/.test(carteC) && /Chaque étape passe par le moyen qui lui va/.test(carteC) && itemsC.length === 2 && /^1\. remplis la note de frais avec 30 pour le parking.*par l'accessibilité, en arrière-plan/.test(itemsC[0]) && /^2\. rappelle-moi de vérifier la note dans 10 minutes.*par un outil de cet ordinateur/.test(itemsC[1])
         && avantC === 0 && fo4.requetes.length === 3 && chef && JSON.stringify(chef.etapes.map(s => s.canal + ':' + s.issue)) === JSON.stringify(['fond:faite', 'poste:faite']) && rappelsApres === 1
         && repsCfin.some(t => /La note de frais est remplie/.test(t)) && repsCfin.some(t => /Les 2 étapes sont faites/.test(t)),
         'un chef de tâche (l\'idée 4) : une tâche en deux morceaux qui vont à deux canaux se montre sur une carte, chacun avec le sien (l\'accessibilité en arrière-plan, un outil de cet ordinateur) ; rien ne part avant « Commencer » ; puis le premier par l\'accessibilité, le second par l\'outil des rappels, dans l\'ordre', { carteC: carteC.slice(0, 200), itemsC, avantC, n: fo4.requetes.length, chef, rappelsAvant, rappelsApres, fin: repsCfin.slice(-3).map(t => t.slice(0, 100)) });
@@ -4686,7 +4686,7 @@ while True:
       const finCo = await page.evaluate(() => ([...document.querySelectorAll('#blueIle .blue-rep')].pop() || {}).textContent || '');
       chk(/Vous êtes déjà connecté à Jira\./.test(dejaJ) && /Je vous déconnecte de Jira \?/.test(carteD) && /je ne suis plus connecté à Jira/.test(finD)
         && Array.isArray(etatD.connecteurs) && etatD.connecteurs.length === 1 && etatD.connecteurs[0].connecte === false && /votre navigateur s'ouvre pour vous connecter à Jira/.test(carteJ2)
-        && /Je vous connecte à Jira \? Votre navigateur s'ouvre sur sa page de connexion : je ne vois pas votre mot de passe\./.test(carteCo) && !!adresseCo
+        && /Je vous connecte à Jira \? Ensuite, vos demandes à Jira partiront vers /.test(carteCo) && /Votre navigateur s'ouvre sur sa page de connexion : je ne vois pas votre mot de passe\./.test(carteCo) && !!adresseCo
         && /C'est fait : je suis connecté à Jira \(4 outils, dont 2 qui ne font que lire\)\./.test(finCo) && (etatD.garde || /jusqu'à ce que Blue se ferme/.test(finCo)),
         'connecté, « connecte-moi à Jira » le dit ; « déconnecte-moi de Jira », après sa carte, oublie l\'accès gardé : la demande suivante repasse par la connexion ; « connecte-moi à Jira », après sa carte, ouvre la page de connexion et dit ses outils (et, si le système ne chiffre pas, que la connexion dure la session)', { dejaJ, carteD: carteD.slice(0, 160), finD, etatD, carteJ2: carteJ2.slice(0, 300), carteCo: carteCo.slice(0, 200), adresseCo: adresseCo.slice(0, 80), finCo });
       if (fd) await fd.fermer();
@@ -5959,7 +5959,7 @@ customElements.define('sp-form', SpForm); customElements.define('sp-app', SpApp)
           /* une tâche dans le navigateur, dite comme on la dit : la carte de l'agent (puis « Défaire ») */
           r = await dire('Dans mon navigateur, abonne-moi à la lettre du site de la bibliothèque'); carteG = r;
           await page.evaluate(() => { const b = document.querySelector('#blueIle .blue-log > div:last-child .blue-carte [data-non]'); if (b) b.click(); }); await attendre(800);
-          chk(/Je prépare ce ticket dans Servix Nuage \? L'IA d'NVIDIA \(NVIDIA, nemotron/.test(carteA) && /jamais un mot de passe/.test(carteA) && /Je ne l'enregistre pas/.test(carteA) && avantA === 0
+          chk(/Je prépare ce ticket dans Servix Nuage \? Il part vers l'IA d'NVIDIA \(NVIDIA, nemotron/.test(carteA) && /jamais un mot de passe/.test(carteA) && /Je ne l'enregistre pas/.test(carteA) && avantA === 0
             && outils.includes('page__lire') && outils.includes('page__choisir') && /navigateur de la personne/.test(sys) && /Servix Nuage/.test(dem) && /Outlook ne s'ouvre plus depuis ce matin/.test(dem) && /Ne clique pas le bouton qui enregistre/.test(dem)
             && /\[\d+\] champ « Titre »/.test(tout) && /\[\d+\] cliquable « Signaler un incident »/.test(tout) && !/change_history/.test(tout) && /« Utilisateur » = \\"\\" \(message : \\"Le champ doit être renseigné\\"\)/.test(tout) && /« Code d'accès » \(secret/.test(tout) && !/motdepasse-secret/.test(tout) && /Non cliqué : « Enregistrer »/.test(apresEnr)
             && !!etatA && etatA.ouvert === 1 && etatA.titre === 'Outlook ne s\'ouvre plus' && etatA.categorie === 'Logiciel' && /depuis ce matin/.test(etatA.details) && etatA.priorite === 'Haute' && etatA.utilisateur === 'Awa Koffi' && etatA.enregistre === 0

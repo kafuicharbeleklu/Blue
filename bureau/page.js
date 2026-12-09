@@ -2882,7 +2882,8 @@
   function carteTicketAvec(ctx, T, k, agent) {
     const sujet = sujetDe(k), description = descriptionDe(T, k), cat = k.categorie ? k.categorie.chemin.join(' > ') : '', critique = k.urgence === T.niveaux[T.niveaux.length - 1];
     return ctx.carte({
-      outil: 'tickets', titre: 'Ticket pour ' + T.nom, texte: 'Je prépare ce ticket dans ' + T.nom + ' ? ' + (agent ? majuscule(versQui(agent)) + ' (' + agent.service + ') ouvre le portail dans votre navigateur, trouve son formulaire et le remplit : ce ticket et ce qu\'elle lit des pages (leurs champs, leurs boutons, leur texte ; jamais un mot de passe) partent vers elle. ' : 'J\'ouvre son formulaire dans votre navigateur et je le remplis. ') + 'Je ne l\'enregistre pas : vous relisez, puis vous l\'envoyez.' + (critique && T.telephone ? ' Pour un incident critique, appelez aussi le support : ' + T.telephone + '.' : ''),
+      outil: 'tickets', titre: 'Ticket pour ' + T.nom, texte: 'Je prépare ce ticket dans ' + T.nom + ' ? ' + (agent ? 'Il part vers ' + versQui(agent) + ' (' + agent.service + '), avec ce qu\'elle lit du portail. ' : '') + 'Vous l\'envoyez vous-même.' + (critique && T.telephone ? ' Pour un incident critique, appelez aussi le support : ' + T.telephone + '.' : ''),
+      detail: (agent ? majuscule(versQui(agent)) + ' ouvre le portail dans votre navigateur, trouve son formulaire et le remplit ; elle lit les champs, les boutons et le texte des pages, jamais un mot de passe. ' : 'J\'ouvre son formulaire dans votre navigateur et je le remplis. ') + 'Je ne l\'enregistre pas : vous relisez, puis vous l\'envoyez.',
       ok: 'Préparer', enCours: agent ? 'Lancement…' : 'Préparation…', fait: agent ? 'Commencé.' : 'Préparé.', rate: 'Non préparé.', resume: 'ticket préparé : ' + sujet,
       items: [{ id: 'sujet', titre: 'Sujet', detail: sujet, coche: true }].concat(cat ? [{ id: 'categorie', titre: 'Catégorie', detail: cat, coche: true }] : [], [{ id: 'impact', titre: 'Impact', detail: k.impact, coche: true }, { id: 'urgence', titre: 'Urgence', detail: k.urgence, coche: true }, { id: 'description', titre: 'Description', detail: description.replace(/\n/g, ' · ').slice(0, 300), coche: true }]),
       appliquer: (ids, c2) => {
@@ -3008,7 +3009,7 @@
         ctx.prive();
         if (!BROUILLON || Date.now() - BROUILLON.t > 30 * 60000) return ctx.repondre('Je n\'ai pas de ticket en cours. Dites par exemple « crée un ticket : mon imprimante n\'imprime plus ».', { prive: true, ton: 'neutre' });
         const b = BROUILLON, a = await agentPret().catch(() => ({})), agent = a.ok && a.relie ? a.e : null;
-        return ctx.carte({ texte: 'Je remplis le formulaire ouvert dans votre navigateur avec ce ticket ? ' + (agent ? majuscule(versQui(agent)) + ' (' + agent.service + ') lit la page et la remplit : ce ticket et ce qu\'elle lit de la page partent vers elle. ' : '') + 'Je ne l\'enregistre pas.', ok: 'Remplir', enCours: agent ? 'Lancement…' : 'Remplissage…', fait: agent ? 'Commencé.' : 'Rempli.', rate: 'Non rempli.', resume: 'ticket préparé : ' + b.sujet,
+        return ctx.carte({ texte: 'Je remplis le formulaire ouvert avec ce ticket ? ' + (agent ? 'Il part vers ' + versQui(agent) + ' (' + agent.service + '), avec ce qu\'elle lit de la page. ' : '') + 'Je ne l\'enregistre pas.', detail: agent ? majuscule(versQui(agent)) + ' lit la page ouverte dans votre navigateur et la remplit, jamais un mot de passe.' : 'Je remplis la page ouverte dans votre navigateur.', ok: 'Remplir', enCours: agent ? 'Lancement…' : 'Remplissage…', fait: agent ? 'Commencé.' : 'Rempli.', rate: 'Non rempli.', resume: 'ticket préparé : ' + b.sujet,
           items: [{ id: 't', titre: b.sujet, detail: b.T.nom, coche: true }], appliquer: (ids, c2) => { if (agent) { agentTicket(c2, b, false); return; } return preparerTicket(c2, b, false); } });
       }
       if (!TICKET.test(P)) return false;
@@ -3584,7 +3585,8 @@
       if (!e.regle) return ctx.repondre(MS_A_REGLER, { prive: true, ton: 'neutre' });
       if (e.connecte) return ctx.repondre('Vous êtes déjà connecté à Microsoft 365' + qui + '.', { prive: true, ton: 'neutre' });
       return ctx.carte({
-        texte: 'Je vous connecte à Microsoft 365 ? Votre navigateur s\'ouvre sur la page de connexion de Microsoft : je ne vois pas votre mot de passe. Ensuite je pourrai lire votre calendrier, créer vos réunions Teams et poser vos brouillons dans Outlook, toujours après une carte. Rien de votre compte ne part vers l\'IA.',
+        texte: 'Je vous connecte à Microsoft 365 ? Rien de votre compte ne part vers l\'IA.',
+        detail: ['Votre navigateur s\'ouvre sur la page de connexion de Microsoft : je ne vois pas votre mot de passe.', 'Ensuite je pourrai lire votre calendrier, créer vos réunions Teams et poser vos brouillons dans Outlook, toujours après une carte.'],
         ok: 'Se connecter', enCours: 'Ouverture…', fait: 'Ouvert dans le navigateur.', rate: 'Non ouvert.', resume: 'Connexion à Microsoft 365 demandée',
         items: [{ id: 'c', titre: 'Microsoft 365', detail: 'votre calendrier, vos réunions, vos brouillons de courriel', coche: true }],
         /* la carte n'attend pas la connexion (la personne tape son mot de passe chez Microsoft) : sa fin arrive par un signal */
@@ -3725,9 +3727,10 @@
   function proposerChef(ctx, tache, etapes, e) {
     const lit = etapes.some(s => s.canal !== 'poste');
     return ctx.carte({
-      texte: 'Je fais cette tâche en ' + etapes.length + ' étapes, chacune par le moyen qui lui va ? Je les fais dans l\'ordre ; la première qui échoue arrête la suite.'
-        + (lit ? ' Ce que lisent les étapes d\'une application ou d\'une page part vers ' + versQui(e) + ' (' + e.service + ')' + releve(e) + ', jamais un mot de passe ; je vous redemande avant d\'envoyer, d\'acheter, de supprimer ou de publier.' : '')
+      texte: 'Je fais cette tâche en ' + etapes.length + ' étapes, dans l\'ordre ?'
+        + (lit ? ' Ce que lisent les étapes d\'une application ou d\'une page part vers ' + versQui(e) + ' (' + e.service + ')' + releve(e) + '.' : '')
         + (etapes.some(s => s.canal === 'ecran') ? ' À l\'écran, bougez la souris pour mettre en pause, ou appuyez sur Échap pour arrêter.' : ''),
+      detail: ['Chaque étape passe par le moyen qui lui va ; la première qui échoue arrête la suite.'].concat(lit ? ['Jamais un mot de passe ; je vous redemande avant d\'envoyer, d\'acheter, de supprimer ou de publier.'] : []),
       items: etapes.map((s, i) => ({ id: String(i), titre: (i + 1) + '. ' + s.texte, detail: CANAUX_CHEF[s.canal], coche: true })),
       ok: 'Commencer', enCours: 'Lancement…', fait: 'Commencé.', rate: 'Non commencé.', resume: 'une tâche en étapes : ' + tache,
       appliquer: (ids, c2) => {
@@ -4190,7 +4193,8 @@
     if (!a.relie) return carteRelier(ctx, 'Pour agir dans votre navigateur, il doit être relié à Blue. ', tache);
     const e = a.e;
     return ctx.carte({
-      texte: 'Je fais cette tâche dans votre navigateur avec ' + versQui(e) + ' (' + e.service + ') ? Elle lit les pages (leurs champs, leurs boutons, leur texte ; jamais un mot de passe) et y agit à votre place : votre demande et ce qu\'elle lit partent vers elle. Avant d\'enregistrer, d\'envoyer, de valider ou de supprimer quoi que ce soit, je vous demande votre accord. Dites « arrête » pour l\'arrêter.',
+      texte: 'Je fais cette tâche dans votre navigateur avec ' + versQui(e) + ' (' + e.service + ') ? Votre demande et ce qu\'elle lit partent vers elle. Dites « arrête » pour l\'arrêter.',
+      detail: ['Elle lit les pages (leurs champs, leurs boutons, leur texte ; jamais un mot de passe) et y agit à votre place.', 'Avant d\'enregistrer, d\'envoyer, de valider ou de supprimer quoi que ce soit, je vous demande votre accord.'],
       items: [{ id: 't', titre: tache, detail: 'dans votre navigateur', coche: true }],
       ok: 'Commencer', enCours: 'Lancement…', fait: 'Commencé.', rate: 'Non commencé.', resume: 'une tâche dans le navigateur : ' + tache,
       appliquer: (ids, c2) => { agentAvec(c2, tache, { ecran: { tache: /^prends la main/i.test(tache) ? tache : 'Prends la main et ' + tache.charAt(0).toLowerCase() + tache.slice(1) } }).catch(x => { PILOTE = null; ACCORDS.clear(); blue.agir(''); c2.repondre('Je n\'ai pas pu le faire dans votre navigateur : ' + propre(x) + '.', { prive: true, ton: 'echec' }); }); }
@@ -4254,7 +4258,8 @@
         }
         if (deja) return ctx.repondre('Vous êtes déjà connecté à ' + c.libelle + '.', { prive: true, ton: 'neutre' });
         return ctx.carte({
-          texte: 'Je vous connecte à ' + c.libelle + ' ? Votre navigateur s\'ouvre sur sa page de connexion : je ne vois pas votre mot de passe. Ensuite, vos demandes à ' + c.libelle + ' partiront vers ' + IA_PILOTE + ' avec ce qu\'il lui renverra, toujours après une carte.',
+          texte: 'Je vous connecte à ' + c.libelle + ' ? Ensuite, vos demandes à ' + c.libelle + ' partiront vers ' + IA_PILOTE + ' avec ce qu\'il lui renverra.',
+          detail: ['Votre navigateur s\'ouvre sur sa page de connexion : je ne vois pas votre mot de passe.', 'Chaque demande partira toujours après une carte.'],
           items: [{ id: 'c', titre: c.libelle, detail: 'dans votre navigateur', coche: true }],
           ok: 'Se connecter', enCours: 'Ouverture…', fait: 'Ouvert dans le navigateur.', rate: 'Non ouvert.', resume: 'Connexion à ' + c.libelle + ' demandée',
           /* la connexion ne retient pas la carte (cinq minutes au plus dans le navigateur) : sa fin se dit ensuite */
@@ -4711,7 +4716,8 @@
         const m2 = /^(?:.*\s)?(?:est|c'est|à|a|de|pour|en)\s+(.+?)[.!?\s]*$/i.exec(String(t).trim()), nom = (m2 ? m2[1] : v[1]).trim().slice(0, 60);
         ctx.prive();
         return ctx.carte({
-          texte: 'Je garde cette ville pour la météo ? Son nom part une fois vers Open-Meteo pour trouver sa position, puis seule sa position (arrondie au kilomètre) part, une fois par demi-heure au plus.',
+          texte: 'Je garde cette ville pour la météo ? Son nom part une fois vers Open-Meteo, puis seule sa position arrondie, une fois par demi-heure au plus.',
+          detail: 'Son nom sert à trouver sa position, arrondie au kilomètre.',
           items: [{ id: 'v', titre: nom, detail: '', coche: true }], ok: 'Garder', enCours: 'Je cherche…', fait: 'Gardée.', rate: 'Non gardée.', resume: 'la ville de la météo',
           appliquer: async (ids, c2) => {
             let x; try { x = await B.meteo.ville(nom); } catch (e) { return c2.repondre('Je n\'ai pas pu la garder : ' + propre(e) + '.', { prive: true, ton: 'echec' }); }
@@ -5074,7 +5080,7 @@
       }
       ctx.prive();
       const cle = m[1], service = /^sk-ant-/.test(cle) ? 'Claude (Anthropic)' : /^nvapi-/.test(cle) ? 'NVIDIA' : 'Gemini (Google)';
-      return ctx.carte({ outil: 'cle', texte: 'Je garde cette clé sur cet ordinateur ? Elle ne part que vers son service, à chaque demande qui a besoin de l\'IA ; je ne la montre plus.', ok: 'Garder', enCours: 'Un instant…', fait: 'Gardée.', rate: 'Non gardée.', resume: 'clé d\'IA gardée', sansJournal: true,
+      return ctx.carte({ outil: 'cle', texte: 'Je garde cette clé sur cet ordinateur ? Elle ne part que vers son service, pour chaque demande à l\'IA ; je ne la montre plus.', ok: 'Garder', enCours: 'Un instant…', fait: 'Gardée.', rate: 'Non gardée.', resume: 'clé d\'IA gardée', sansJournal: true,
         items: [{ id: 'c', titre: service, detail: cle.slice(0, 6) + '…' + cle.slice(-4), coche: true }],
         appliquer: async (ids, c2) => {
           let r; try { r = await B.ia.garderCle(cle); } catch (e) { return echec(c2, e); }
