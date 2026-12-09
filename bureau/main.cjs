@@ -1972,7 +1972,7 @@ function pauserTache(pourquoi, texte, main) {
   curseurDeBlue(t, false, 'pause');
   majHalo(t);
   if (win) win.webContents.send('pilote', { type: 'pause', texte: texte, pourquoi: pourquoi, main: !!main, etapes: t.etapes });
-  vignettePilote(t, true);
+  vignettePilote(t, true); majTray();
   return true;
 }
 function reprendreTache() {
@@ -1983,7 +1983,7 @@ function reprendreTache() {
   curseurDeBlue(t, true, 'reprise');
   t.reveils.splice(0).forEach(f => f());
   majHalo(t);
-  if (win) win.webContents.send('pilote', { type: 'reprise', etapes: t.etapes });
+  if (win) win.webContents.send('pilote', { type: 'reprise', etapes: t.etapes }); majTray();
   return true;
 }
 /* en arrière-plan (l'idée 3) : la personne qui met devant la fenêtre où Blue travaille met la tâche en pause ; ailleurs, elle
@@ -2102,7 +2102,7 @@ function repris(p, essai) {
   if (Math.hypot(p.x - a.x, p.y - a.y) > 16) { (etat.pilote.reprises = etat.pilote.reprises || []).push({ curseur: { x: p.x, y: p.y }, attendu: a, physique: tache.attendu, t: Date.now() }); pauserTache('souris', 'En pause · vous avez repris la souris'); }
 }
 if (ESSAI) { etat.pilote.souris = p => { repris(p, true); return !!(tache && tache.pause); }; etat.pilote.echap = () => echap(); }
-function arreterTache(pourquoi) { if (!tache || tache.ctrl.signal.aborted) return; tache.pourquoi = pourquoi; etat.pilote.arrets.push(pourquoi); tache.ctrl.abort(); }
+function arreterTache(pourquoi) { if (!tache || tache.ctrl.signal.aborted) return; tache.pourquoi = pourquoi; etat.pilote.arrets.push(pourquoi); tache.ctrl.abort(); majTray(); }
 /* pendant une carte d'accord, Échap répond « Non » à la carte (la tâche continue sans ce geste) au lieu d'arrêter toute la
    tâche (02/12/2026, la revue du pilotage) ; la carte n'a pas le focus (deCote), Échap reste donc global */
 function echap() {
@@ -2153,7 +2153,7 @@ repondre('pilote:lancer', async (e, texte, reprendre, op) => {
   if (arr && !fondPossible()) throw new Error('le travail en arrière-plan n\'existe que sous Windows');
   /* (03/12/2026) `pause`, `nPauses`, `reveils` : la pause (l'idée 3) ; `cible` : la fenêtre où il travaille en arrière-plan ;
      `vise` : là où est son curseur (l'idée 2) */
-  const t = tache = { ctrl: new AbortController(), accords: new Map(), n: 0, enAccord: false, attendu: null, repit: Date.now() + 1500, echapLibre: 0, note: note, etapes: 0, debut: Date.now(), quoi: '', arriere: arr, pause: null, nPauses: 0, reveils: [], cible: null, vise: null };
+  const t = tache = { ctrl: new AbortController(), accords: new Map(), n: 0, enAccord: false, attendu: null, repit: Date.now() + 1500, echapLibre: 0, note: note, etapes: 0, debut: Date.now(), quoi: '', arriere: arr, pause: null, nPauses: 0, reveils: [], cible: null, vise: null }; majTray();
   etat.pilote.taches.push(texte); etat.pilote.pause = null;
   /* la pastille du halo : ses secondes avancent d'elles-mêmes (l'idée 2) */
   t.horloge = setInterval(() => majHalo(t), 1000);
@@ -2246,7 +2246,7 @@ repondre('pilote:lancer', async (e, texte, reprendre, op) => {
     clearInterval(t.horloge); clearInterval(t.veille); clearTimeout(t.vignetteSuite); clearTimeout(t.pauseT);
     /* le curseur de la personne, rendu avant l'arrêt du processus d'aide (qui le rend aussi de lui-même, à la fin de son entrée) */
     curseurDeBlue(t, false, 'fin');
-    t.ecran.arreter(); tache = null; majTouchesCarte();
+    t.ecran.arreter(); tache = null; majTouchesCarte(); majTray();
     clearTimeout(MCP_T); MCP_T = SERVEURS_MCP.size ? setTimeout(() => arreterMcp(), 10 * 60000) : null;
     try { globalShortcut.unregister('Escape'); } catch (x) { }
     if (t.halo && !t.halo.isDestroyed()) t.halo.destroy(); etat.pilote.halo = false; etat.pilote.curseurFenetre = false; etat.pilote.pause = null;
@@ -2283,7 +2283,7 @@ repondre('connecteurs:lancer', async (e, texte, noms) => {
   if (r.bedrock && !r.bedrock.region && !r.bedrock.url) throw new Error('aucune région pour Amazon Bedrock (« region », à la ligne « pilote » ou « bedrock » des réglages)');
   if (!identitePilote(r)) throw new Error(sansIdentite(r));
   if (!r.permise) throw new Error('l\'adresse du service est refusée (https, ou http seulement sur ce poste)');
-  const t = tache = { ctrl: new AbortController(), accords: new Map(), n: 0, enAccord: false, attendu: null, repit: 0, echapLibre: 0, sansEcran: true };
+  const t = tache = { ctrl: new AbortController(), accords: new Map(), n: 0, enAccord: false, attendu: null, repit: 0, echapLibre: 0, sansEcran: true }; majTray();
   etat.pilote.taches.push(texte);
   clearTimeout(DISTANTS_T); DISTANTS_T = null;
   const vide = { actions: 0, captures: 0, jetons: { entree: 0, ecriture: 0, lecture: 0, sortie: 0 }, fait: [] };
@@ -2305,7 +2305,7 @@ repondre('connecteurs:lancer', async (e, texte, noms) => {
     if (etat.pilote.bilans.length > 50) etat.pilote.bilans.shift();
     return res;
   } finally {
-    tache = null;
+    tache = null; majTray();
     clearTimeout(DISTANTS_T); DISTANTS_T = DISTANTS.size ? setTimeout(fermerDistants, 10 * 60000) : null;
   }
 });
@@ -2491,7 +2491,7 @@ repondre('agent:lancer', async (e, texte, o) => {
     const avant = v && v.split('.').map(Number).reduce((s, n, i) => s + (i < 3 ? n * [1e6, 1e3, 1][i] : 0), 0) < 4000;
     if (avant) return { fin: 'vieille', version: v, actions: 0, captures: 0, fait: [] };
     try { await lienNav().commande('voir', {}, 8000); } catch (x) { if (vieille(x)) return { fin: 'vieille', version: v, actions: 0, captures: 0, fait: [] }; } }
-  const t = tache = { ctrl: new AbortController(), accords: new Map(), n: 0, enAccord: false, attendu: null, repit: 0, echapLibre: 0, sansEcran: true, refs: new Map(), engages: 0, trace: [], vus: new Set(), indices: new Set(), url: '' };
+  const t = tache = { ctrl: new AbortController(), accords: new Map(), n: 0, enAccord: false, attendu: null, repit: 0, echapLibre: 0, sansEcran: true, refs: new Map(), engages: 0, trace: [], vus: new Set(), indices: new Set(), url: '' }; majTray();
   etat.pilote.taches.push(texte);
   try {
     /* (le lot 3) l'attente de la personne devant les cartes de la tâche, celles de la page comprises (Entrée qui engage) */
@@ -2512,7 +2512,7 @@ repondre('agent:lancer', async (e, texte, o) => {
     etat.pilote.bilans.push({ fin: res.fin, actions: res.actions, captures: res.captures, jetons: res.jetons, cout: res.cout });
     if (etat.pilote.bilans.length > 50) etat.pilote.bilans.shift();
     return res;
-  } finally { tache = null; }
+  } finally { tache = null; majTray(); }
 });
 
 /* ---- les fichiers, dans les dossiers permis ---- */
@@ -3454,12 +3454,28 @@ function rafraichirDemarrage() {
 }
 
 /* ---- l'icône dans la barre du système ---- */
+/* (08/12/2026, U5) elle dit son état : son info-bulle (« Blue · une tâche en cours », « Blue · en pause ») et, tant qu'une
+   tâche dure, sous « Ouvrir Blue », « Mettre en pause » (ou « Reprendre ») et « Arrêter la tâche ». Hors d'une tâche, rien de plus. */
+const tacheVive = () => tache && !tache.ctrl.signal.aborted ? tache : null;
+function gestesTray() {
+  const t = tacheVive(); if (!t) return [];
+  /* la pause n'existe que pour une tâche à l'écran ou en arrière-plan : une tâche qui ne sait pas attendre ne la propose pas */
+  return (t.sansEcran ? [] : [t.pause ? { label: 'Reprendre', click: () => { reprendreTache(); } } : { label: 'Mettre en pause', click: () => { pauserTache('bouton', 'En pause'); } }])
+    .concat([{ label: 'Arrêter la tâche', click: () => { arreterTache('arreter'); } }]);
+}
+function majTray() {
+  const t = tacheVive(), bulle = !t ? 'Blue' : t.pause ? 'Blue · en pause' : 'Blue · une tâche en cours';
+  etat.tray = { bulle: bulle, gestes: gestesTray().map(g => g.label) };
+  try { if (tray && !tray.isDestroyed()) { tray.setToolTip(bulle); refaireMenu(); } } catch (e) { }
+}
+if (ESSAI) etat.trayGeste = nom => { const g = gestesTray().find(x => x.label === nom); if (!g) return false; g.click(); return true; };
 function icone() {
   let im = nativeImage.createFromPath(path.join(RACINE, 'assets', 'corps.png'));
   if (!im.isEmpty()) im = im.crop({ x: 274, y: 228, width: 780, height: 780 }).resize({ width: 22, height: 22 });
   tray = new Tray(im); tray.setToolTip('Blue');
   const menu = () => Menu.buildFromTemplate([
     { label: 'Ouvrir Blue', click: () => montrer() },
+    ...gestesTray(),
     { label: 'Nouvelle discussion', click: () => { montrer(); if (win) win.webContents.send('nouvelle'); } },
     { type: 'separator' },
     { label: 'Lancer au démarrage', type: 'checkbox', checked: !!config().demarrage, click: m => { demarrage(m.checked); tray.setContextMenu(menu()); } },
@@ -3477,7 +3493,7 @@ function icone() {
     { type: 'separator' },
     { label: 'Quitter', click: () => app.quit() }
   ]);
-  tray.setContextMenu(menu()); refaireMenu = () => tray.setContextMenu(menu());
+  tray.setContextMenu(menu()); refaireMenu = () => tray.setContextMenu(menu()); majTray();
   tray.on('click', () => montrer());
 }
 /* Le génie de macOS (02/12/2026, le propriétaire : « implémente l'animation de macOS quand une fenêtre s'ouvre comme un voile

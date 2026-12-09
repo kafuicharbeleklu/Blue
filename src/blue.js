@@ -56,7 +56,7 @@
     histSupprimer: 'Supprimer', histTitre: 'Titre de la discussion', histEnregistrer: 'Enregistrer le titre', histAnnulerNom: 'Annuler le renommage',
     histTitreVide: 'Écrivez un titre pour la discussion.', histRenommee: 'Discussion renommée.', histSupprimerQ: 'Supprimer la discussion ?',
     /* l'étape 2 du chat comme Claude Desktop (23/11/2026) : le titre de la discussion et son menu, revenir en bas, modifier une question */
-    filEpinglee: 'Discussion épinglée.', filDesepinglee: 'Discussion désépinglée.', descendre: 'Revenir en bas', copierQ: 'Copier la question', modifierQ: 'Modifier la question', actionsQuestion: 'Actions sur la question',
+    filEpinglee: 'Discussion épinglée.', filDesepinglee: 'Discussion désépinglée.', descendre: 'Revenir en bas', nouveauBas: 'Nouveau', nouveauBasNom: 'Du nouveau : revenir en bas', copierQ: 'Copier la question', modifierQ: 'Modifier la question', actionsQuestion: 'Actions sur la question',
     histSupprimerTexte: 'La discussion « {titre} » sera retirée de cette session.', histSupprimee: 'Discussion supprimée.',
     /* gardées d'un jour à l'autre (l'idée 15, 30/11/2026) */
     histGardees: 'Sur cet ordinateur', histSupprimerTexteG: 'La discussion « {titre} » sera supprimée de cet ordinateur.',
@@ -1013,7 +1013,7 @@
     + '<div class="blue-content" data-r="content">'
     + '<div class="blue-v" data-v="overview"><div class="blue-card blue-card-ov"><div class="blue-hd" data-r="ovHd"></div><div class="blue-title" data-r="ovTitle"></div><div class="blue-sub" data-r="ovSub"></div><div class="blue-row" data-r="ovRow"><button type="button" class="blue-btn blue-pri" data-go="prompt">' + E(T.demander) + '</button></div></div><div class="blue-pills" data-r="pills"></div></div>'
     + '<div class="blue-v" data-v="prompt"><div class="blue-chat"><div class="blue-chips" data-r="chips"></div><div class="blue-log" data-r="log"></div>'
-    + '<form class="blue-bar" data-r="form"><button type="button" class="blue-descendre" data-r="descendre" aria-label="' + E(T.descendre) + '" title="' + E(T.descendre) + '" hidden>' + I_BAS + '</button><span class="blue-indice-ic" data-r="indiceIc" aria-hidden="true" hidden></span><textarea class="blue-input" id="blueQ" rows="1" autocomplete="off" spellcheck="false" placeholder="' + E(T.placeholder) + '" aria-label="' + E(T.message) + '"></textarea>'
+    + '<form class="blue-bar" data-r="form"><button type="button" class="blue-descendre" data-r="descendre" aria-label="' + E(T.descendre) + '" title="' + E(T.descendre) + '" hidden>' + I_BAS + '<span>' + E(T.nouveauBas) + '</span></button><span class="blue-indice-ic" data-r="indiceIc" aria-hidden="true" hidden></span><textarea class="blue-input" id="blueQ" rows="1" autocomplete="off" spellcheck="false" placeholder="' + E(T.placeholder) + '" aria-label="' + E(T.message) + '"></textarea>'
     + '<div class="blue-bar-o">'
     /* (l'idée 8, 03/12/2026) le micro, seulement quand l'hôte sait dicter (`dicter`) : à gauche du service */
     /* (l'idée 7 des agents du bureau) ou parler avec lui (`converser`) : un appui long sur le micro */
@@ -3332,6 +3332,15 @@
     e.preventDefault(); e.stopPropagation(); const f = e.dataTransfer.files[0]; if (!f) { island.fileDragLeave(); return; }
     prendreFichier(f, e.clientX, e.clientY);
   });
+  /* (08/12/2026, U4) coller comme on dépose : Ctrl+V d'un fichier ou d'une image dans le champ vaut un dépôt (la même
+     pastille, les mêmes règles : `accepte`, `droit`). Un texte collé reste un texte, même accompagné d'une image (des
+     cellules d'un tableur) ; le nom seul du fichier copié (macOS le joint) n'est pas un texte. Sans `depot`, rien ne change. */
+  ecoute(R.input, 'paste', e => {
+    const c = e.clipboardData, l = D && c && c.files ? [...c.files] : []; if (!l.length) return;
+    const t = String(c.getData('text/plain') || '').trim(), noms = l.map(x => x.name);
+    if (t && !t.split(/\r?\n/).every(x => noms.includes(x.trim()))) return;
+    e.preventDefault(); porte = 0; island.fileDragEnter(); prendreFichier(l[0]);
+  });
   function prendreFichier(f, x, y) {
     let refus = ''; try { refus = D.accepte ? (D.accepte(f) || '') : ''; } catch (err) { refus = String(err.message || err); }
     if (!refus && D.droit && !peut(D.droit)) refus = D.refusDroit || 'Votre rôle ne permet pas d\'importer ce fichier.';
@@ -3421,7 +3430,7 @@
     return String(T.demandeIA || TEXTES.demandeIA).replace(/\{ia\}/g, () => nom);
   }
   /* une ligne de Blue posée sans être écrite mot à mot, gardée hors des échanges envoyés */
-  function ligne(t) { const e = { k: 'a', t: t, g: [], p: 1 }; reponseDom(t, null, e); R.dire.textContent = texteLu(t); JOURNAL.push(e); R.log.scrollTop = R.log.scrollHeight; island.updateTargets(); majRefaire(); sauver(); }
+  function ligne(t) { const e = { k: 'a', t: t, g: [], p: 1 }; reponseDom(t, null, e); R.dire.textContent = texteLu(t); JOURNAL.push(e); suivre(); island.updateTargets(); majRefaire(); sauver(); }
   /* « Arrêter » pendant qu'une carte s'applique (hors de l'appel au modèle d'une explication, que l'arrêt interrompt
      vraiment) : ce qu'il a commencé peut encore aboutir, il le dit */
   function arreter() { const carte = !!APPLIQUE && APPLIQUE === TOUR && !ENVOI; couper(); ligne(carte ? T.arreteCarte : T.arrete); }
@@ -3436,7 +3445,7 @@
     const a = document.createElement('div'); a.className = 'blue-u-actions'; a.setAttribute('role', 'group'); a.setAttribute('aria-label', T.actionsQuestion);
     a.innerHTML = (C.copier === false ? '' : '<button type="button" class="blue-copier" data-l="' + E(T.copier) + '" aria-label="' + E(T.copierQ) + '" title="' + E(T.copier) + '">' + I_COPIER + '</button>')
       + '<button type="button" class="blue-modifier" aria-label="' + E(T.modifierQ) + '" title="' + E(T.modifierQ) + '">' + I_MODIFIER + '</button>';
-    row.appendChild(a); R.log.appendChild(row); R.log.scrollTop = R.log.scrollHeight;
+    row.appendChild(a); R.log.appendChild(row); suivre(true);
     const e = muet ? null : p ? { k: 'u', t: t, p: 1 } : { k: 'u', t: t };
     /* son heure (l'idée 18) : une date sépare les échanges éloignés */
     if (e) { e.h = Date.now(); LIGNE_DE.set(row, e); JOURNAL.push(e); datesFil(); island.updateTargets(); }
@@ -3651,7 +3660,7 @@
     couper(); JOURNAL.length = 0; NOTES.length = 0; R.log.innerHTML = ''; ATTENTE = null; CARTES.clear();
     (log || []).forEach(e => { const x = Object.assign({}, e); if (x.k === 'u') { bulle(x.t, true); LIGNE_DE.set(R.log.lastElementChild, x); } else reponseDom(x.t, x.g, x); JOURNAL.push(x); });
     datesFil(); if (plier) plierFil();
-    R.log.scrollTop = R.log.scrollHeight; majNeuf(); island.updateTargets(); sauver();
+    suivre(true); majNeuf(); island.updateTargets(); sauver();
   }
   function rouvrir(id) {
     if (id === FIL.id) { island.expand('prompt'); setTimeout(() => R.input.focus(), 300); return; }
@@ -3961,12 +3970,30 @@
   { const mo = new MutationObserver(demanderHaut); mo.observe(R.log, { childList: true, subtree: true, characterData: true, attributes: true, attributeFilter: ['hidden', 'class'] }); NETTOYER.push(() => { mo.disconnect(); cancelAnimationFrame(hautT); }); }
   R.input.addEventListener('input', demanderHaut);
   /* revenir en bas du fil : un bouton rond au-dessus du champ, dès qu'on est remonté de plus de 80 px */
-  function majDescendre() { R.descendre.hidden = !(R.log.scrollHeight - R.log.scrollTop - R.log.clientHeight > 80); }
+  /* (08/12/2026, U7 ; le propriétaire devant la maquette : « je valide ») le fil ne saute pas pendant qu'on relit : il ne
+     suit ce qui arrive que si la personne est en bas. Remontée de sa main (la molette, le doigt, le clavier, l'ascenseur),
+     ce qui arrive ne la ramène plus : « Revenir en bas » dit « Nouveau ». Sa propre question et un fil rouvert suivent
+     toujours. Seul un geste de la personne arrête le suivi : l'île qui change de taille ne compte pas. */
+  var SUIT = true, GESTE_FIL = -1e9, TIENT_FIL = false;
+  function neufBas(oui) { R.descendre.classList.toggle('neuf', !!oui); R.descendre.setAttribute('aria-label', oui ? T.nouveauBasNom : T.descendre); R.descendre.title = oui ? T.nouveauBasNom : T.descendre; }
+  function suivre(force) {
+    if (force) SUIT = true;
+    if (SUIT !== false) { R.log.scrollTop = R.log.scrollHeight; return; }
+    if (R.log.scrollHeight - R.log.scrollTop - R.log.clientHeight > 80) { R.descendre.hidden = false; neufBas(true); }
+  }
+  function majDescendre() {
+    const loin = R.log.scrollHeight - R.log.scrollTop - R.log.clientHeight > 80;
+    if (!loin) { SUIT = true; neufBas(false); } else if (TIENT_FIL || performance.now() - GESTE_FIL < 1500) SUIT = false;
+    R.descendre.hidden = !loin;
+  }
   R.log.addEventListener('scroll', majDescendre, { passive: true });
+  for (const t of ['wheel', 'touchmove', 'keydown']) R.log.addEventListener(t, () => { GESTE_FIL = performance.now(); }, { passive: true });
+  R.log.addEventListener('pointerdown', () => { TIENT_FIL = true; GESTE_FIL = performance.now(); }, { passive: true });
+  for (const t of ['pointerup', 'pointercancel', 'pointerleave']) R.log.addEventListener(t, () => { if (TIENT_FIL) { TIENT_FIL = false; GESTE_FIL = performance.now(); } }, { passive: true });
   /* l'île grandit avec le fil (l'idée 11) : le fil change de taille sans défiler ; « Revenir en bas » et la question collée
      se relisent alors (le bouton restait affiché alors que tout tenait) */
   if (typeof ResizeObserver === 'function') { const ro = new ResizeObserver(() => { majDescendre(); }); ro.observe(R.log); NETTOYER.push(() => ro.disconnect()); }
-  R.descendre.addEventListener('click', () => { FSM.userInteracted(); R.log.scrollTo({ top: R.log.scrollHeight, behavior: calme() ? 'auto' : 'smooth' }); R.descendre.hidden = true; });
+  R.descendre.addEventListener('click', () => { FSM.userInteracted(); SUIT = true; neufBas(false); R.log.scrollTo({ top: R.log.scrollHeight, behavior: calme() ? 'auto' : 'smooth' }); R.descendre.hidden = true; });
   /* modifier une question déjà envoyée, comme dans Claude Desktop : sa bulle devient un champ ; envoyée, ce qui la suivait
      s'efface (réponses, cartes, entrées du fil : rien n'en repart) et la question modifiée repasse par le même chemin, comme
      une question tapée ; Échap ou « Annuler » rendent la bulle. Pas pendant qu'il travaille. */
@@ -4246,7 +4273,7 @@
     if (!m || !m.t || Date.now() - m.t > 600000 || !/^(petit|home)$/.test(m.etat)) return false;
     (m.log || []).forEach(e => { if (e.k === 'u') { bulle(e.t, true); LIGNE_DE.set(R.log.lastElementChild, e); } else reponseDom(e.t, e.g, e); JOURNAL.push(e); });
     datesFil(); majRefaire();
-    R.log.scrollTop = R.log.scrollHeight;
+    suivre(true);
     island.view = /^(overview|prompt|finished)$/.test(m.vue) ? m.vue : 'overview';
     FSM.state = m.etat; island.applyState();
     [island.w, island.h, island.r, island.bx, island.by, island.bs].forEach(s => s.set(s.target));
@@ -4296,7 +4323,7 @@
       ENCOURS = document.createElement('div'); ENCOURS.className = 'blue-encours'; ENCOURS.setAttribute('aria-hidden', 'true');
       ENCOURS.innerHTML = '<span class="blue-encours-t"></span>';
     }
-    R.log.appendChild(ENCOURS); majEnCours(); clearInterval(encoursT); encoursT = setInterval(majEnCours, 1000); R.log.scrollTop = R.log.scrollHeight;
+    R.log.appendChild(ENCOURS); majEnCours(); clearInterval(encoursT); encoursT = setInterval(majEnCours, 1000); suivre();
   }
   function cacherEnCours() { clearInterval(encoursT); encoursT = 0; if (ENCOURS && ENCOURS.isConnected) ENCOURS.remove(); }
   function majEnCours() {
@@ -4329,7 +4356,7 @@
     const t0 = performance.now(); if (!enCours) c.textContent = duree(t0 - w.t0);
     w.liste.appendChild(li);
     const pas = { li: li, fin: ok => { if (li.dataset.etat !== 'cours') return; li.dataset.etat = ok === false ? 'rate' : 'fait'; c.textContent = duree(performance.now() - t0); } };
-    w.etapes.push(pas); R.log.scrollTop = R.log.scrollHeight; return pas;
+    w.etapes.push(pas); suivre(); return pas;
   }
   function finirTravail(tour) {
     const w = TRAVAIL; if (!w || w.fini || (tour != null && w.tour !== tour)) return; w.fini = true;
@@ -4367,6 +4394,8 @@
     else if (ton === 'salut') e.emote('joie');
     else if (ton !== 'neutre') e.emote('happy');
   }
+  var ECRIT_TOUT = null;
+  ile.addEventListener('keydown', e => { if (e.key === ' ' && ECRIT_TOUT && !(e.target && e.target.closest && e.target.closest('input, textarea, button, select, a, summary, [contenteditable]'))) { e.preventDefault(); ECRIT_TOUT(); } });
   function repondre(text, gestes, apres, attente, prive, ton, fichiers) {
     ton = ton || (/\?\s*$/.test(text) ? 'question' : 'ok');
     /* `alerte` : une réponse à la question de la personne, posée hors d'un signal (le signal a sa propre alerte) */
@@ -4382,19 +4411,22 @@
       /* une longue réponse s'écrit plus vite : quelques secondes au plus, quelle que soit sa longueur (« que sais-tu faire ? »
          sur le bureau, plus de 2 000 caractères, prenait plus de dix secondes) */
       const pas = Math.max(1, Math.round(mots.length / 100));
+      /* (08/12/2026, U6 ; le propriétaire devant la maquette : « je valide ») tout écrire d'un coup : un clic sur la
+         réponse qui s'écrit, ou Espace hors d'un champ, pose le reste tout de suite */
+      let tout = false; const finir = () => { tout = true; }; r.addEventListener('click', finir); ECRIT_TOUT = finir;
       island.engine.parle = true; island.engine.state = 'idle'; island.engine.badge = null; if (ton !== 'echec' && ton !== 'neutre') { island.engine.emote('idee'); son('bulle'); }
       const suite = () => {
-        if (!vivant()) { r.remove(); return; }
-        for (let k = (1 + Math.floor(Math.random() * 2)) * pas; k > 0 && i < mots.length; k--, i++) { const m = mots[i]; m.n.data += m.t; m.l.hidden = false; }
-        R.log.scrollTop = R.log.scrollHeight; island.engine.syllabe = island.engine.now();
+        if (!vivant()) { r.remove(); if (ECRIT_TOUT === finir) ECRIT_TOUT = null; return; }
+        for (let k = tout ? mots.length : (1 + Math.floor(Math.random() * 2)) * pas; k > 0 && i < mots.length; k--, i++) { const m = mots[i]; m.n.data += m.t; m.l.hidden = false; }
+        suivre(); island.engine.syllabe = island.engine.now();
         if (i < mots.length) { setTimeout(suite, calme() ? 5 : 28 + Math.random() * 40); return; }
-        island.engine.parle = false;
+        island.engine.parle = false; r.removeEventListener('click', finir); if (ECRIT_TOUT === finir) ECRIT_TOUT = null;
         /* ses gestes se posent sous le texte, et restent en vue */
         const e = prive ? { k: 'a', t: text, g: gestes || [], p: 1 } : { k: 'a', t: text, g: gestes || [] }; if (rq) e.rq = 1;
         /* (03/12/2026) ses fichiers, en pastilles sobres sous le texte (la pièce jointe du contrat, §2) */
         if (fichiers && fichiers.length) { f.boite.after(fichiersDom(fichiers)); e.f = fichiersGardes(fichiers); }
         /* la barre sous la réponse (copier, l'avis, réessayer) ; pas sous une carte ou un choix, qui se posent ensuite */
-        poserGestes(r, gestes); if (apres) LIGNE_DE.set(r, e); else poserActions(r, e); R.log.scrollTop = R.log.scrollHeight;
+        poserGestes(r, gestes); if (apres) LIGNE_DE.set(r, e); else poserActions(r, e); suivre();
         JOURNAL.push(e); penser(false); island.updateTargets(); exprimer(ton); const lu = f.boite.textContent; R.dire.textContent = lu; lire(lu); majNeuf();
         /* l'île repliée pendant qu'il travaillait (l'idée 14, 30/11/2026) : la réponse à la question s'annonce en alerte, à
            sa taille, puis redevient la bande si l'on n'y touche pas ; une carte, comme « À confirmer ». Pas s'il se fait
@@ -4862,7 +4894,7 @@
       repondre(String(o.titre || ''), null, r => {
         const d = document.createElement('div'); d.className = 'blue-carte blue-accord garde';
         d.innerHTML = '<div class="blue-carte-l"><p class="blue-accord-c">' + E(String(o.corps || '').replace(/<[^>]+>/g, '')) + '</p></div><div class="blue-row blue-options" role="group" aria-label="' + E(String(o.titre || '')) + '"><button type="button" class="blue-btn blue-sec blue-opt" data-accord="non">' + E(o.annuler || T.annuler) + '</button><button type="button" class="blue-btn blue-pri blue-opt" data-accord="oui" aria-disabled="true">' + E(o.ok || T.confirmer) + '</button></div>';
-        r.appendChild(d); R.log.scrollTop = R.log.scrollHeight;
+        r.appendChild(d); suivre();
         const oui = d.querySelector('[data-accord="oui"]'), non = d.querySelector('[data-accord="non"]');
         setTimeout(() => { d.classList.remove('garde'); if (!oui.disabled) oui.removeAttribute('aria-disabled'); }, GARDE_CARTE);
         const repondu = v => {
@@ -5974,7 +6006,7 @@
         const ids = op.ids || [];
         if (!C.rafraichir) { agit(op.agit || T.agit, { ids: ids }); location.reload(); return; }
         agit(op.agit || T.agit);
-        const ensuite = () => { const n = NOTES.splice(0); n.forEach(x => reponseDom(x[0], x[1])); if (n.length) R.dire.textContent = texteLu(n[n.length - 1][0]); R.log.scrollTop = R.log.scrollHeight; island.updateTargets(); eclairer(ids); exprimer('fait'); montrerAnnuler(); };
+        const ensuite = () => { const n = NOTES.splice(0); n.forEach(x => reponseDom(x[0], x[1])); if (n.length) R.dire.textContent = texteLu(n[n.length - 1][0]); suivre(); island.updateTargets(); eclairer(ids); exprimer('fait'); montrerAnnuler(); };
         Promise.resolve().then(() => C.rafraichir()).then(ensuite, err => { if (racine.console) console.warn('[Blue] rafraichir a échoué :', err); ensuite(); });
       },
       definition: async () => (await trouver(t)).voc || null,
@@ -5989,7 +6021,7 @@
     repondre(op.texte, null, r => {
       const d = document.createElement('div'); d.className = 'blue-choix';
       d.innerHTML = (op.options || []).map((x, i) => '<button type="button" class="blue-go" data-choix="' + k + ':' + i + '">' + E(x) + '</button>').join('');
-      r.appendChild(d); R.log.scrollTop = R.log.scrollHeight;
+      r.appendChild(d); suivre();
     }, op.attente || 260, op.prive !== false, 'question');
     return true;
   }
@@ -6034,7 +6066,7 @@
       const detail = plus.length ? '<details class="blue-carte-d"><summary>' + E(String(op.detailTitre || T.carteDetail).slice(0, 60)) + '</summary>' + (plus.length > 1 ? '<ul>' + plus.map(x => '<li>' + E(x) + '</li>').join('') + '</ul>' : '<p>' + E(plus[0]) + '</p>') + '</details>' : '';
       d.innerHTML = tete + '<div class="blue-carte-l">' + (op.items || []).map(ligne).join('') + '</div>' + detail
         + '<div class="blue-row blue-options" role="group" aria-label="' + E(T.reponseCarte) + '">' + (op.annulable || op.plan ? '<span class="blue-carte-n' + (op.plan ? ' blue-carte-np' : '') + '">' + E(op.plan ? T.planDefera : T.carteAnnulable) + '</span>' : '') + '<button type="button" class="blue-btn blue-sec blue-opt" data-non="' + k + '">' + E(op.annuler || T.annuler) + '</button><button type="button" class="blue-btn blue-pri blue-opt" data-ok="' + k + '">' + E(typeof op.ok === 'string' && !/\{n\}/.test(op.ok) ? op.ok : T.confirmer) + '</button></div>';
-      r.appendChild(d); majCarte(d, op); R.log.scrollTop = R.log.scrollHeight;
+      r.appendChild(d); majCarte(d, op); suivre();
       /* (l'idée 26, 02/12/2026, d'après la carte d'accord de Coucou) pendant 0,6 s après sa pose, « Confirmer » s'allume et
          ne prend ni un clic ni Entrée de la personne : un clic parti ailleurs au même instant, un double Entrée sur la
          question, n'approuvent rien qu'on n'a pas vu. « Annuler » et Échap répondent tout de suite. */
@@ -6131,7 +6163,7 @@
        un portail qui met dix secondes à s'ouvrir, puis son formulaire à remplir, ne sont pas une écriture en panne */
     c2.avance = (n, m) => { n = Math.max(0, Math.round(+n) || 0); m = Math.max(n, Math.round(+m) || 0); const borne = BORNES.get(c2); if (borne && vivant()) borne(false); const p = pied(); if (!p || p.dataset.etat !== 'cours') return;
       p.dataset.d = T.carteAvance.replace('{n}', n).replace('{m}', m); AVANCE_DIRECT = [n, m, String(enCours).replace(/[….\s]+$/, '')]; majDirect();
-      if (!boite.querySelector('.blue-carte-a')) { const z = document.createElement('div'); z.className = 'blue-carte-a'; z.innerHTML = '<span>' + E(T.carteReste) + '</span><button type="button" class="blue-btn blue-sec" data-arret="1">' + E(T.carteArreter) + '</button>'; p.after(z); demanderHaut(); R.log.scrollTop = R.log.scrollHeight; } };
+      if (!boite.querySelector('.blue-carte-a')) { const z = document.createElement('div'); z.className = 'blue-carte-a'; z.innerHTML = '<span>' + E(T.carteReste) + '</span><button type="button" class="blue-btn blue-sec" data-arret="1">' + E(T.carteArreter) + '</button>'; p.after(z); demanderHaut(); suivre(); } };
     c2.ligne = (id, e2, note) => { const i = (op.items || []).findIndex(x => x.id === id), l = i >= 0 ? boite.querySelector('input[data-i="' + i + '"]') : null, lab = l && l.closest('.blue-coche'); if (!lab) return; lab.dataset.etat = /^(cours|fait|rate)$/.test(e2) ? e2 : ''; if (note != null) { let em = lab.querySelector('em'); if (!em) { em = document.createElement('em'); lab.querySelector('span').appendChild(em); } em.textContent = String(note).slice(0, 80); } };
     c2.bilan = t => { suivi.bilan = String(t || '').slice(0, 160); };
     /* le mot de la fin, quand l'écriture a eu lieu sans faire encore ce que dit `fait` (02/12/2026 : la carte « Relier »

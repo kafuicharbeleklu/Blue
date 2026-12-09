@@ -878,6 +878,11 @@
   /* revenir en bas du fil : un bouton rond au-dessus du champ (23/11/2026) */
   .blue-descendre{position:absolute;top:-46px;left:50%;z-index:5;display:grid;place-items:center;width:34px;height:34px;margin-left:-17px;padding:0;border:0;border-radius:50%;background:var(--blue-surface);box-shadow:0 8px 20px -8px rgba(0,0,0,calc(.7 * var(--blue-ombre-k))),inset 0 0 0 1px var(--blue-filet);color:var(--blue-texte-fort);cursor:pointer}
   .blue-descendre[hidden]{display:none}
+  /* (U7) du nouveau plus bas pendant qu'on relit : le même bouton, avec son mot */
+  .blue-descendre span{display:none;font-size:var(--blue-t12,12px);font-weight:500;line-height:1}
+  .blue-descendre.neuf{display:inline-flex;align-items:center;gap:6px;width:auto;margin-left:0;padding:0 12px 0 9px;transform:translateX(-50%)}
+  .blue-descendre.neuf span{display:inline}
+  .blue-descendre.neuf[hidden]{display:none}
   .blue-descendre:hover{background:var(--blue-survol)}
   .blue-ile .blue-descendre:focus-visible{outline:1.5px solid var(--blue-focus);outline-offset:2px}
   .blue-model-b{flex:0 1 auto;min-width:0;margin-left:auto;margin-right:4px;display:inline-flex;align-items:center;gap:6px;overflow:hidden;white-space:nowrap;color:var(--blue-texte-sourd);font-size:var(--blue-t12);font-weight:400;line-height:1}
@@ -1325,3 +1330,13 @@
   .blue-ile.en-discussion:not(.fil-vide) .blue-menu-tete{top:34px}
 }
 @media screen and (prefers-reduced-motion:reduce){.blue-ile,.blue-ile *,.blue-infobulle{transition:none!important;animation:none!important}.blue-ile .blue-encours-t{background:none;color:var(--blue-texte)}.blue-ile .blue-trouve{box-shadow:0 0 0 3px rgba(var(--blue-ambiance,101,223,255),.9)!important}}
+/* (08/12/2026, U2 ; le propriétaire devant la maquette : « je valide ») les thèmes à contraste élevé de Windows
+   (« Thèmes de contraste ») : le navigateur y remplace les couleurs, et ce qui n'était dessiné que par son fond (l'île, une
+   carte, le champ, un bouton) n'a plus de forme : un bouton n'est plus qu'un texte. Dans ce mode seulement, un trait aux
+   couleurs du système (un contour : aucune taille ne change), l'état actif et le focus aussi. Rien ne change ailleurs. */
+@media screen and (forced-colors:active){
+  .blue-ile,.blue-volet,.blue-panneau,.blue-carte,.blue-card,.blue-bar,.blue-bulle,.blue-u .blue-txt,.blue-pn-groupe,.blue-rr-tuile,.blue-fichier,.blue-menu-fil,.blue-menu-modele,.blue-fichier-menu,.blue-hp-menu,.blue-lanceur,.blue-drop,.blue-u-edit{outline:1px solid CanvasText;outline-offset:-1px}
+  .blue-ile button,.blue-volet button,.blue-panneau button{outline:1px solid ButtonBorder;outline-offset:-1px}
+  .blue-ile [aria-pressed="true"],.blue-ile [aria-current="true"],.blue-ile [aria-checked="true"],.blue-panneau [aria-pressed="true"],.blue-panneau [aria-current="true"],.blue-panneau [aria-checked="true"],.blue-panneau [aria-selected="true"]{outline:2px solid Highlight;outline-offset:-2px}
+  .blue-ile :focus-visible,.blue-volet :focus-visible,.blue-panneau :focus-visible{outline:2px solid Highlight;outline-offset:1px}
+}

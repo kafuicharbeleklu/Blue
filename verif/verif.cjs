@@ -365,6 +365,21 @@ const chk = (c, lb, d) => { if (c) { ok++; console.log('  ✔ ' + lb); } else { 
     chk(!!detC && detC.ouvert === false && detC.titre === 'Ce que je ferai' && JSON.stringify(detC.lignes) === JSON.stringify(['Je déplace le fichier.', '<b>rien</b> de plus']) && detC.balises === 0 && detC.avantBoutons
       && detE.ouvert === true && detE.range === 0 && detE.ok,
       'une carte peut replier son détail (« detail », « detailTitre ») : fermé à sa pose, du texte et jamais du HTML, avant les boutons ; Entrée sur le repli l\'ouvre sans rien confirmer', { detC, detE });
+    /* (08/12/2026, U2) sous un thème à contraste élevé, ce qui n'était dessiné que par son fond prend un trait : un bouton
+       d'une carte, la carte, le champ ; hors de ce mode, aucun trait (rien ne change ailleurs). Un moteur qui ne sait pas
+       imiter ce mode le dit, et le contrôle ne juge alors que l'absence de trait. */
+    await poser('Montre une carte détaillée');
+    await essai.waitForSelector('#blueIle .blue-carte [data-ok]', { timeout: 5000 }).catch(() => {});
+    const traits = () => essai.evaluate(() => { const c = [...document.querySelectorAll('#blueIle .blue-carte')].pop(), t = el => el ? getComputedStyle(el).outlineStyle + ' ' + getComputedStyle(el).outlineWidth : 'absent';
+      /* le bouton lu n'a pas le focus : au clavier, celui qui l'a porte son anneau, dans tous les modes */
+      return { mode: matchMedia('(forced-colors: active)').matches, bouton: t(c && [...c.querySelectorAll('[data-ok],[data-non]')].find(b => b !== document.activeElement)), carte: t(c), champ: t(document.querySelector('#blueIle .blue-bar')) }; });
+    const sansHC = await traits();
+    await essai.emulateMedia({ forcedColors: 'active' }).catch(() => {});
+    const avecHC = await traits();
+    await essai.emulateMedia({ forcedColors: 'none' }).catch(() => {});
+    await essai.keyboard.press('Escape'); await essai.waitForTimeout(300);
+    chk(!sansHC.mode && [sansHC.bouton, sansHC.carte, sansHC.champ].every(x => /^none /.test(x)) && (!avecHC.mode || [avecHC.bouton, avecHC.carte, avecHC.champ].every(x => /^solid /.test(x) && !/ 0px$/.test(x))),
+      'sous un thème à contraste élevé (U2), un bouton, une carte et le champ prennent un trait aux couleurs du système ; hors de ce mode, aucun' + (avecHC.mode ? '' : ' (ce moteur n\'imite pas ce mode : seule l\'absence est jugée)'), { sansHC, avecHC });
     await essai.context().close();
 
     console.log('═══ LE COUCOU, LE CLAVIER, LE MOUVEMENT RÉDUIT');
@@ -1506,6 +1521,26 @@ const chk = (c, lb, d) => { if (c) { ok++; console.log('  ✔ ' + lb); } else { 
         && pret.vue === 'choose' && pret.nom === 'ventes.csv' && pret.d === garde.d && pret.bx === garde.bx && pret.signe,
         'le dépôt sans repas : le fichier traîné, une zone (une icône, « Déposez ici ») ; Blue le regarde sans le suivre, la bouche fermée ; lâché, ni page qui vole ni miettes : la pastille du fichier (son type, « CSV · 7 o ») glisse dans la zone avec sa fine barre, Blue à sa place ; puis « … est prêt. » à la même place, et un petit signe de tête', { zone, suit, lache, garde, pret });
       await dp.close();
+      /* (08/12/2026, U4) coller comme on dépose : Ctrl+V d'un fichier dans le champ vaut un dépôt (la même pastille, puis
+         « … est prêt. ») ; un fichier que l'hôte refuse est refusé par la zone ; un texte collé reste un texte, même
+         accompagné d'une image (des cellules d'un tableur) */
+      const co = await neuve('demo/');
+      await co.evaluate(() => { window.blue.ouvrir(); }); await co.waitForFunction(() => window.blue.ile.mode === 'expanded' && window.blue.ile.view === 'prompt', null, { polling: 50, timeout: 5000 }).catch(() => {});
+      const coller = (fichiers, texte) => co.evaluate(a => { const q = document.getElementById('blueQ'), d = new DataTransfer(); (a.f || []).forEach(x => d.items.add(new File(['a;b'], x[0], { type: x[1] }))); if (a.t) d.setData('text/plain', a.t);
+        const e = new Event('paste', { bubbles: true, cancelable: true }); Object.defineProperty(e, 'clipboardData', { value: d }); q.focus(); const libre = q.dispatchEvent(e); return { pris: !libre, vue: window.blue.ile.view }; }, { f: fichiers, t: texte || '' });
+      const texteU4 = await coller([], 'un texte collé'), cellulesU4 = await coller([['image.png', 'image/png']], 'Écran\t12');
+      const refusU4 = await coller([['photo.bmp', 'image/bmp']]);
+      await co.waitForFunction(() => !!document.querySelector('#blueIle .blue-drop.refus, #blueIle [data-r="drop"].refus, #blueIle .refus'), null, { polling: 50, timeout: 3000 }).catch(() => {});
+      const ditU4 = await co.evaluate(() => document.querySelector('#blueIle [data-r="drop"]').textContent);
+      await co.waitForFunction(() => window.blue.ile.view === 'prompt', null, { polling: 100, timeout: 6000 }).catch(() => {});
+      const revenuU4 = await co.evaluate(() => window.blue.ile.view);
+      const fichierU4 = await coller([['stock.csv', 'text/csv']], 'stock.csv');
+      await co.waitForFunction(() => window.blue.ile.view === 'choose', null, { polling: 50, timeout: 6000 }).catch(() => {}); await co.waitForTimeout(300);
+      const pretU4 = await co.evaluate(() => ({ vue: window.blue.ile.view, nom: document.querySelector('#blueIle [data-r="chName"]').textContent, pastille: (document.querySelector('#blueIle [data-r="upPastille"] .blue-fichier') || { dataset: {} }).dataset.nom || null }));
+      chk(texteU4.pris === false && texteU4.vue === 'prompt' && cellulesU4.pris === false && cellulesU4.vue === 'prompt' && refusU4.pris === true && /Seul un fichier \.csv ou \.xlsx se dépose ici/.test(ditU4) && revenuU4 === 'prompt'
+        && fichierU4.pris === true && fichierU4.vue === 'uploading' && pretU4.vue === 'choose' && pretU4.nom === 'stock.csv' && pretU4.pastille === 'stock.csv',
+        'coller comme on dépose (U4) : Ctrl+V d\'un fichier dans le champ vaut un dépôt (la même pastille, puis « … est prêt. »), même quand son nom l\'accompagne ; un fichier que l\'hôte refuse est refusé par la zone, puis la discussion revient ; un texte collé reste un texte, même accompagné d\'une image', { texteU4, cellulesU4, refusU4, ditU4, revenuU4, fichierU4, pretU4 });
+      await co.close();
     }
     console.log('═══ LE GÉNIE DE MACOS : IL SORT DE L\'ICÔNE CLIQUÉE COMME UN VOILE (02/12/2026)');
     {
@@ -3511,6 +3546,41 @@ const chk = (c, lb, d) => { if (c) { ok++; console.log('  ✔ ' + lb); } else { 
         const bas = await e2.evaluate(() => { const l = document.querySelector('#blueIle .blue-log'); return { reste: Math.round(l.scrollHeight - l.scrollTop - l.clientHeight), vu: document.querySelector('#blueIle [data-r="descendre"]').offsetParent !== null }; });
         chk(!basAvant && haut.vu && haut.auDessus && haut.nom === 'Revenir en bas' && bas.reste < 5 && !bas.vu,
           'remonté dans le fil, un bouton rond « Revenir en bas » paraît au-dessus du champ ; un clic redescend et il s\'efface', { basAvant, haut, bas });
+        /* (08/12/2026, U7) le fil ne saute pas pendant qu'on relit : remontée à la molette, une réponse qui arrive ne la
+           ramène pas en bas, le bouton dit « Nouveau » ; un clic redescend, et le fil suit de nouveau ce qui arrive */
+        const filU7 = () => e2.evaluate(() => { const l = document.querySelector('#blueIle .blue-log'), b = document.querySelector('#blueIle [data-r="descendre"]'); return { haut: Math.round(l.scrollTop), reste: Math.round(l.scrollHeight - l.scrollTop - l.clientHeight), vu: b.offsetParent !== null, neuf: b.classList.contains('neuf'), mot: b.offsetParent !== null ? b.innerText.trim() : '', nom: b.getAttribute('aria-label') }; });
+        { const r = await e2.evaluate(() => { const x = document.querySelector('#blueIle .blue-log').getBoundingClientRect(); return { x: x.left + x.width / 2, y: x.top + x.height / 2 }; }); await e2.mouse.move(r.x, r.y); }
+        await e2.mouse.wheel(0, -900); await e2.waitForTimeout(400);
+        const monteU7 = await filU7();
+        await e2.evaluate(() => window.blue.dire('Une réponse arrivée pendant la relecture.'));
+        await e2.waitForFunction(() => !window.blue.ile.engine.parle && /pendant la relecture/.test(document.querySelector('#blueIle .blue-log').textContent), null, { polling: 100, timeout: 10000 }).catch(() => {}); await e2.waitForTimeout(200);
+        const resteU7 = await filU7();
+        await e2.click('#blueIle [data-r="descendre"]'); await e2.waitForTimeout(900);
+        const basU7 = await filU7();
+        await e2.evaluate(() => window.blue.dire('Et celle-ci est suivie.'));
+        await e2.waitForFunction(() => !window.blue.ile.engine.parle && /celle-ci est suivie/.test(document.querySelector('#blueIle .blue-log').textContent), null, { polling: 100, timeout: 10000 }).catch(() => {}); await e2.waitForTimeout(300);
+        const suiviU7 = await filU7();
+        chk(monteU7.reste > 80 && monteU7.vu && !monteU7.neuf && Math.abs(resteU7.haut - monteU7.haut) <= 2 && resteU7.reste > monteU7.reste && resteU7.vu && resteU7.neuf && resteU7.mot === 'Nouveau' && resteU7.nom === 'Du nouveau : revenir en bas'
+          && basU7.reste < 5 && !basU7.vu && !basU7.neuf && suiviU7.reste < 5 && !suiviU7.vu,
+          'le fil ne saute pas pendant qu\'on relit (U7) : remontée à la molette, une réponse qui arrive ne ramène pas en bas et le bouton dit « Nouveau » ; un clic redescend, et le fil suit de nouveau', { monteU7, resteU7, basU7, suiviU7 });
+        /* (08/12/2026, U6) tout écrire d'un coup : un clic sur la réponse qui s'écrit pose le reste tout de suite ; Espace
+           aussi, hors d'un champ ; dans le champ, Espace reste une espace */
+        const longU6 = n => Array.from({ length: 700 }, (_, i) => 'mot' + i).join(' ') + ' fin-' + n + '.';
+        const etatU6 = n => e2.evaluate(n => ({ parle: !!window.blue.ile.engine.parle, fini: new RegExp('fin-' + n).test(([...document.querySelectorAll('#blueIle .blue-rep')].pop() || {}).textContent || '') }), n);
+        const debutU6 = n => e2.waitForFunction(n => window.blue.ile.engine.parle && new RegExp('mot5 ').test(([...document.querySelectorAll('#blueIle .blue-rep')].pop() || {}).textContent || ''), n, { polling: 50, timeout: 8000 }).catch(() => {});
+        await e2.evaluate(t => window.blue.dire(t), longU6('clic')); await debutU6('clic');
+        const avantClic = await etatU6('clic');
+        await e2.evaluate(() => [...document.querySelectorAll('#blueIle .blue-rep')].pop().click());
+        await e2.waitForFunction(() => !window.blue.ile.engine.parle, null, { polling: 50, timeout: 1500 }).catch(() => {});
+        const apresClic = await etatU6('clic');
+        await e2.evaluate(t => window.blue.dire(t), longU6('champ')); await debutU6('champ');
+        await e2.evaluate(() => document.getElementById('blueQ').dispatchEvent(new KeyboardEvent('keydown', { key: ' ', bubbles: true, cancelable: true })));
+        await e2.waitForTimeout(300); const dansChamp = await etatU6('champ');
+        await e2.evaluate(() => document.querySelector('#blueIle .blue-log').dispatchEvent(new KeyboardEvent('keydown', { key: ' ', bubbles: true, cancelable: true })));
+        await e2.waitForFunction(() => !window.blue.ile.engine.parle, null, { polling: 50, timeout: 1500 }).catch(() => {});
+        const apresEspace = await etatU6('champ');
+        chk(avantClic.parle && !avantClic.fini && !apresClic.parle && apresClic.fini && dansChamp.parle && !dansChamp.fini && !apresEspace.parle && apresEspace.fini,
+          'tout écrire d\'un coup (U6) : un clic sur la réponse qui s\'écrit pose le reste tout de suite ; Espace aussi hors d\'un champ, et dans le champ Espace reste une espace', { avantClic, apresClic, dansChamp, apresEspace });
         /* modifier une question : la suite s'efface et la question modifiée repart à sa place ; rien de l'ancienne suite ne part */
         await e2.evaluate(() => { window.blue.nouvelle(); }); await e2.waitForTimeout(200);
         await direE2('Comment préparer la réunion du lundi ?');

@@ -21,6 +21,11 @@ Dans cet ordre : du plus simple au plus engageant. Blue ne fait rien sans une ca
 
 - [ ] **Le titre.** Dans une discussion, le titre n'est plus collé à Blue (12 px d'air).
 - [ ] **Les pouces.** Un clic sur 👍 ou 👎 sous une réponse : l'icône rebondit un quart de seconde.
+- [ ] **Relire sans sauter.** Dans une longue discussion, remontez à la molette puis posez une question depuis le champ : votre question vous ramène en bas ; remontez pendant que Blue répond : rien ne saute, « Nouveau » paraît au-dessus du champ.
+- [ ] **Tout d'un coup.** Pendant qu'une longue réponse s'écrit, cliquez dessus : elle est là en entier.
+- [ ] **Contraste élevé.** Paramètres de Windows, Accessibilité, Thèmes de contraste : les boutons, les cartes et le champ de Blue gardent une forme.
+- [ ] **Coller comme on dépose.** Faites une capture (Win+Maj+S), cliquez dans le champ de Blue, Ctrl+V : la pastille du fichier arrive, puis « … est prêt. ». Copiez un fichier dans l'Explorateur et collez-le de même. Un texte collé reste un texte.
+- [ ] **L'icône dit son état.** Pendant « Prends la main et … », survolez l'icône de Blue près de l'horloge : « Blue · une tâche en cours ». Clic droit : « Mettre en pause », puis « Reprendre », puis « Arrêter la tâche » font ce qu'ils disent ; la tâche finie, l'info-bulle redit « Blue ».
 - [ ] **La carte du pilotage.** « Prends la main et … » : une carte courte, qui dit où partent les captures et comment reprendre la main ; « Ce que je verrai et redemanderai » se déplie.
 
 ### 2 bis. Les notifications, l'île d'abord (3 min)

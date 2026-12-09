@@ -2086,6 +2086,27 @@ while True:
        temps ») des parties qui se lancent seules : `node verif/bureau.cjs --partie=u1` lance l'application, cette partie, et
        s'arrête (une minute au lieu de quarante-cinq). Un nouveau contrôle s'écrit ici quand il tient tout seul ; la suite
        complète l'appelle à sa place, et passe une fois avant un envoi. */
+    var reps = () => page.evaluate(() => [...document.querySelectorAll('#blueIle .blue-rep')].map(x => x.textContent));
+    var dire = async q => {
+      /* la personne ouvre d'abord la discussion si elle ne l'est pas : depuis le 29/11/2026, un signal reçu l'île repliée
+         s'ouvre en alerte, qui se replie seule (avant, il laissait la discussion ouverte) */
+      await page.evaluate(() => { const i = window.blue.ile; if (i.mode !== 'expanded' || i.view !== 'prompt') window.blue.ouvrir(); });
+      const n = await page.evaluate(() => document.querySelectorAll('#blueIle .blue-rep').length);
+      await page.fill('#blueQ', q); await page.press('#blueQ', 'Enter');
+      await page.waitForFunction(n => document.querySelectorAll('#blueIle .blue-rep').length > n && !document.getElementById('blueQ').disabled, n, { timeout: 10000 }).catch(() => {});
+      await attendre(700);
+      /* la réponse se lit une fois écrite : le champ revient dès qu'elle commence, et sous Windows, en CI (14/11/2026), une
+         phrase longue s'écrivait encore 0,7 s plus tard (le carnet de bord, lu à moitié) ; on attend qu'il ait fini, 15 s au plus */
+      await page.waitForFunction(() => !window.blue.ile.engine.parle && !document.getElementById('blueQ').disabled, null, { polling: 100, timeout: 15000 }).catch(() => {});
+      return page.evaluate(() => ([...document.querySelectorAll('#blueIle .blue-rep')].pop() || {}).textContent || '');
+    };
+    /* la carte de la dernière réponse : ses boutons n'arrivent qu'une fois sa phrase écrite ; on les attend, puis on clique
+       l'élément lui-même (un clic à des coordonnées tombait parfois à côté pendant que l'île grandissait, en CI sous Linux) */
+    var confirmer = async () => { const ok = await page.waitForSelector('#blueIle .blue-log > div:last-child .blue-carte [data-ok]', { timeout: 8000 }).catch(() => null); if (ok) await ok.evaluate(b => b.click()); await attendre(1500);
+      /* la réponse se lit une fois écrite : sous Windows, en CI (13/11/2026), la corbeille a pris plus que cette seconde et demie,
+         et « C'est » a été lu au milieu de sa frappe ; tant que la carte écrit ou que Blue parle, on attend, six secondes au plus */
+      await page.waitForFunction(() => { const q = document.getElementById('blueQ'), b = window.blue; return !!q && !q.disabled && !(b && b.ile && b.ile.engine.parle); }, null, { polling: 100, timeout: 6000 }).catch(() => {});
+      return page.evaluate(() => ([...document.querySelectorAll('#blueIle .blue-rep')].pop() || {}).textContent || ''); };
     const PARTIES = {};
     const protU1 = () => app.evaluate(e => { const w = e.BrowserWindow.getAllWindows().filter(x => typeof x.isContentProtected === 'function' && !/halo/.test(x.webContents.getURL()) && !/vue|curseur/.test(x.webContents.getURL())), lui = w.find(x => x.webContents.getURL().indexOf('/page.html') > 0) || null; return { dit: global.blueEtat.protege === true, fenetre: lui ? lui.isContentProtected() : null, adresses: lui ? undefined : e.BrowserWindow.getAllWindows().map(x => x.webContents.getURL().slice(0, 60)) }; });
     /* (08/12/2026, U1) invisible dans les partages d'écran : un réglage, que la fenêtre de Blue suit aussitôt (hors des
@@ -2098,6 +2119,54 @@ while True:
       const ditNonU1 = await changeU1(false), nonU1 = await protU1();
       chk(avantU1.dit === false && avantU1.fenetre !== true && ditOuiU1 === true && ouiU1.dit === true && ouiU1.fenetre !== false && imageU1 > 0 && jsonU1 === true && ditNonU1 === false && nonU1.dit === false && nonU1.fenetre !== true,
         'invisible dans les partages d\'écran (U1) : le réglage met la fenêtre de Blue hors des captures et s\'écrit dans blue.json, l\'image du génie vient toujours ; éteint, elle redevient visible', { avantU1, ditOuiU1, ouiU1, imageU1, jsonU1, ditNonU1, nonU1 });
+    };
+    /* (08/12/2026, U5) l'icône près de l'horloge dit son état : « Blue · une tâche en cours », « Blue · en pause », et tant
+       qu'une tâche dure « Mettre en pause » (ou « Reprendre ») et « Arrêter la tâche » dans son menu ; hors d'une tâche, « Blue »
+       et rien de plus. L'écran est une image d'essai, jamais celui de la personne. */
+    PARTIES.u5 = async () => {
+      const httpU5 = require('http'), cleU5 = path.join(tmp, '.blue', 'ia.cle'), avaitU5 = fs.existsSync(cleU5) ? fs.readFileSync(cleU5) : null, jsonU5 = fs.readFileSync(path.join(donnees, 'blue.json'));
+      fs.mkdirSync(path.join(tmp, '.blue'), { recursive: true }); if (!avaitU5) fs.writeFileSync(cleU5, 'AQ.Ab-fausse-cle-de-google-secrete\n');
+      let lacherU5 = null; const porteU5 = new Promise(r => { lacherU5 = r; }), vusU5 = [];
+      const srvU5 = httpU5.createServer((rq, rs) => { let b = ''; rq.on('data', c => b += c); rq.on('end', async () => {
+        let j = {}; try { j = JSON.parse(b); } catch (e) { }
+        const dit = m => { if (rs.destroyed) return; rs.writeHead(200, { 'Content-Type': 'application/json' }); rs.end(JSON.stringify({ choices: [{ message: m, finish_reason: m.tool_calls ? 'tool_calls' : 'stop' }], usage: { prompt_tokens: 100, completion_tokens: 10 } })); };
+        if (!Array.isArray(j.tools)) return dit({ role: 'assistant', content: JSON.stringify({ reponse: 'D\'accord.', choix: 0 }) });
+        const tour = vusU5.length; vusU5.push(1);
+        if (tour === 0) return dit({ role: 'assistant', content: null, tool_calls: [appelO('u1', 'cliquer', { x: 400, y: 300 })] });
+        await porteU5; dit({ role: 'assistant', content: null, tool_calls: [appelO('u2', 'terminer', { resume: 'Ne doit pas venir.' })] }); }); });
+      await new Promise(r => srvU5.listen(0, '127.0.0.1', r));
+      const trayU5 = () => app.evaluate(() => { const t = global.blueEtat.tray; return t ? t.bulle + ' | ' + t.gestes.join(', ') : 'absent'; });
+      const gesteU5 = nom => app.evaluate((e, n) => typeof global.blueEtat.trayGeste === 'function' ? global.blueEtat.trayGeste(n) : 'absent', nom);
+      const pauseU5 = () => app.evaluate(() => global.blueEtat.pilote.pause || null);
+      try {
+        await app.evaluate(async ({ BrowserWindow }) => {
+          const w = new BrowserWindow({ width: 420, height: 300, show: false, webPreferences: { contextIsolation: true } });
+          await w.loadURL('data:text/html;charset=utf-8,' + encodeURIComponent('<!doctype html><title>Essai</title><body style="margin:0;background:#f4f5f8;font:14px sans-serif"><p style="padding:20px">Une fenêtre d\'essai</p></body>'));
+          await new Promise(r => setTimeout(r, 300));
+          global.blueEtat.pilote.ecranEssai = (await w.webContents.capturePage(undefined, { stayHidden: true })).toDataURL(); w.destroy(); delete global.blueEtat.pilote.premierPlan;
+        });
+        reglage({ ia: { service: 'gemini', url: 'http://127.0.0.1:' + srvU5.address().port + '/v1/chat/completions', dabord: false }, pilote: {} });
+        const avantU5 = await trayU5(), sansU5 = await gesteU5('Arrêter la tâche'), repsU5 = (await reps()).length;
+        await dire('Prends la main et clique dans la fenêtre d\'essai');
+        const okU5 = await page.waitForSelector('#blueIle .blue-log > div:last-child .blue-carte [data-ok]', { timeout: 8000 }).catch(() => null);
+        if (okU5) await okU5.evaluate(b => b.click());
+        const tU5 = Date.now(); while (Date.now() - tU5 < 15000 && vusU5.length < 2) await attendre(150);
+        await attendre(1700);
+        const enCoursU5 = await trayU5();
+        const sourisU5 = await gesteU5('Mettre en pause'), raisonU5 = await pauseU5();
+        const enPauseU5 = await trayU5();
+        const reprendU5 = await gesteU5('Reprendre'), apresU5 = await trayU5(), pauseApresU5 = await pauseU5();
+        const arreteU5 = await gesteU5('Arrêter la tâche');
+        await page.waitForFunction(n => [...document.querySelectorAll('#blueIle .blue-rep')].slice(n).some(x => /j'arrête/.test(x.textContent)), repsU5, { polling: 100, timeout: 15000 }).catch(() => {});
+        const tF = Date.now(); let finU5 = await trayU5(); while (finU5 !== 'Blue | ' && Date.now() - tF < 5000) { await attendre(150); finU5 = await trayU5(); }
+        const arretsU5 = await app.evaluate(() => global.blueEtat.pilote.arrets.slice(-1)[0] || null);
+        chk(avantU5 === 'Blue | ' && sansU5 === false && !!okU5 && enCoursU5 === 'Blue · une tâche en cours | Mettre en pause, Arrêter la tâche' && sourisU5 === true && raisonU5 === 'bouton' && enPauseU5 === 'Blue · en pause | Reprendre, Arrêter la tâche'
+          && reprendU5 === true && apresU5 === 'Blue · une tâche en cours | Mettre en pause, Arrêter la tâche' && pauseApresU5 === null && arreteU5 === true && arretsU5 === 'arreter' && finU5 === 'Blue | ' && vusU5.length === 2,
+          'l\'icône près de l\'horloge dit son état (U5) : « Blue » hors d\'une tâche, sans geste ; « Blue · une tâche en cours » avec « Mettre en pause », qui met en pause, et « Arrêter la tâche » ; « Blue · en pause » avec « Reprendre », qui reprend ; « Arrêter la tâche » l\'arrête, et l\'icône redit « Blue »', { avantU5, sansU5, carte: !!okU5, enCoursU5, sourisU5, raisonU5, enPauseU5, reprendU5, apresU5, pauseApresU5, arreteU5, arretsU5, finU5, tours: vusU5.length });
+      } finally {
+        lacherU5(); srvU5.close(); await app.evaluate(() => { delete global.blueEtat.pilote.ecranEssai; }).catch(() => {});
+        fs.writeFileSync(path.join(donnees, 'blue.json'), jsonU5); if (!avaitU5) { try { fs.unlinkSync(cleU5); } catch (e) { } }
+      }
     };
     if (PARTIE) {
       ok = 0; ko = 0;
@@ -2431,7 +2500,6 @@ while True:
     await page.evaluate(() => { sessionStorage.setItem('blue.bureau.coucou', '1'); /* l'accord pour l'IA se donne par une carte dans l'île depuis le 02/12/2026 : donné d'avance, comme le font les vérifications web ; LE CONSENTEMENT DANS L'ÎLE le vérifie à part */ localStorage.setItem('blue.bureau.ia.accord', '1'); });
     /* les notifications du système qu'il a montrées (et de quoi en cliquer une), notées en essai */
     var notes = () => app.evaluate(() => (global.blueEtat.notifications || []).slice());
-    var reps = () => page.evaluate(() => [...document.querySelectorAll('#blueIle .blue-rep')].map(x => x.textContent));
     /* la phrase dite en entier, et Blue de nouveau à l'écoute (le champ rendu) */
     var ditEnEntier = async re => { await page.waitForFunction(s => [...document.querySelectorAll('#blueIle .blue-rep')].some(x => new RegExp(s).test(x.textContent)), re.source, { timeout: 10000 }).catch(() => {}); await page.waitForFunction(() => !document.getElementById('blueQ').disabled && !window.blue.ile.engine.parle, null, { timeout: 8000 }).catch(() => {}); await attendre(400); };
 
@@ -2535,26 +2603,6 @@ while True:
 
     console.log('═══ LES FICHIERS, APRÈS LEUR CARTE');
     await page.evaluate(() => { window.blue.etats.pinned = true; window.blue.ouvrir(); }); await attendre(600);
-    var dire = async q => {
-      /* la personne ouvre d'abord la discussion si elle ne l'est pas : depuis le 29/11/2026, un signal reçu l'île repliée
-         s'ouvre en alerte, qui se replie seule (avant, il laissait la discussion ouverte) */
-      await page.evaluate(() => { const i = window.blue.ile; if (i.mode !== 'expanded' || i.view !== 'prompt') window.blue.ouvrir(); });
-      const n = await page.evaluate(() => document.querySelectorAll('#blueIle .blue-rep').length);
-      await page.fill('#blueQ', q); await page.press('#blueQ', 'Enter');
-      await page.waitForFunction(n => document.querySelectorAll('#blueIle .blue-rep').length > n && !document.getElementById('blueQ').disabled, n, { timeout: 10000 }).catch(() => {});
-      await attendre(700);
-      /* la réponse se lit une fois écrite : le champ revient dès qu'elle commence, et sous Windows, en CI (14/11/2026), une
-         phrase longue s'écrivait encore 0,7 s plus tard (le carnet de bord, lu à moitié) ; on attend qu'il ait fini, 15 s au plus */
-      await page.waitForFunction(() => !window.blue.ile.engine.parle && !document.getElementById('blueQ').disabled, null, { polling: 100, timeout: 15000 }).catch(() => {});
-      return page.evaluate(() => ([...document.querySelectorAll('#blueIle .blue-rep')].pop() || {}).textContent || '');
-    };
-    /* la carte de la dernière réponse : ses boutons n'arrivent qu'une fois sa phrase écrite ; on les attend, puis on clique
-       l'élément lui-même (un clic à des coordonnées tombait parfois à côté pendant que l'île grandissait, en CI sous Linux) */
-    var confirmer = async () => { const ok = await page.waitForSelector('#blueIle .blue-log > div:last-child .blue-carte [data-ok]', { timeout: 8000 }).catch(() => null); if (ok) await ok.evaluate(b => b.click()); await attendre(1500);
-      /* la réponse se lit une fois écrite : sous Windows, en CI (13/11/2026), la corbeille a pris plus que cette seconde et demie,
-         et « C'est » a été lu au milieu de sa frappe ; tant que la carte écrit ou que Blue parle, on attend, six secondes au plus */
-      await page.waitForFunction(() => { const q = document.getElementById('blueQ'), b = window.blue; return !!q && !q.disabled && !(b && b.ile && b.ile.engine.parle); }, null, { polling: 100, timeout: 6000 }).catch(() => {});
-      return page.evaluate(() => ([...document.querySelectorAll('#blueIle .blue-rep')].pop() || {}).textContent || ''); };
     }
     if (ONLY_0A3) {
       ok = 0; ko = 0;
@@ -4277,6 +4325,7 @@ while True:
         && debutCu === 'pose:debut' && pauseCu === true && enPauseCu === 'pose:debut rendu:pause' && repriseCu === true && repriCu === 'pose:debut rendu:pause pose:reprise' && finCu === 'pose:debut rendu:pause pose:reprise rendu:fin',
         'à l\'écran, le curseur de Windows est celui de Blue tant qu\'il tient la souris : posé au début, rendu dès que la personne reprend la souris (la pause), reposé à « Reprendre », rendu à la fin ; la carte du pilotage le dit, repliée', { detailCu, debutCu, pauseCu, enPauseCu, repriseCu, repriCu, finCu });
       await app.evaluate(() => { delete global.blueEtat.pilote.ecranEssai; });
+      await PARTIES.u5();
       /* le chef de tâche (l'idée 4) : remplir la note (une application : l'accessibilité) puis un rappel (un outil du poste) ;
          une carte, chaque morceau avec son canal ; rien ne part avant « Commencer » ; puis chacun par le sien */
       const fo4 = await lent(tour => [[appelO('c0', 'lire_fenetre', { fenetre: geoF.id })], [appelO('c1', 'ecrire_element', { n: 2, texte: '30' })], [appelO('c2', 'terminer', { resume: 'La note de frais est remplie.' })]][Math.min(tour, 2)]);
