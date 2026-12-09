@@ -6380,7 +6380,8 @@
       /* la dernière réponse du fil (la ligne « en cours » ne compte pas : elle part dès qu'il rend la parole) */
       let der = R.log.lastElementChild; if (der && der === ENCOURS) der = der.previousElementSibling; if (der && !der.classList.contains('blue-rep')) der = null;
       if (der && aCarte(der)) { let p = der.previousElementSibling; while (p && !(p.classList.contains('blue-rep') && !aCarte(p))) p = p.previousElementSibling; if (p) der = p; else { if (b) b.remove(); b = null; der = null; } }
-      if (der && (!b || b.parentElement !== der)) { if (b) b.remove(); b = document.createElement('button'); b.type = 'button'; b.className = 'blue-go blue-annuler'; b.dataset.annuler = '1'; der.appendChild(b); }
+      /* (09/12/2026) le même bouton, déplacé : recréé, un clic parti à cet instant tombait sur un bouton sorti de la page */
+      if (der && (!b || b.parentElement !== der)) { if (!b) { b = document.createElement('button'); b.type = 'button'; b.className = 'blue-go blue-annuler'; b.dataset.annuler = '1'; } der.appendChild(b); }
       /* posé sous une réponse sans carte d'une autre action : il y reste (le sauter sous une carte, plus haut, reste vrai) */
       if (b && der && der.classList.contains('blue-rep')) ANCRE_ANNULER = der;
       if (b) { b.textContent = T.annulerReste.replace('{s}', Math.ceil((a.fin - Date.now()) / 1000)); b.style.setProperty('--reste', Math.max(0, Math.min(1, (a.fin - Date.now()) / DUREE_ANNULER)).toFixed(3)); }

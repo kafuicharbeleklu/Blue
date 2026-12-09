@@ -1779,6 +1779,29 @@ const chk = (c, lb, d) => { if (c) { ok++; console.log('  ✔ ' + lb); } else { 
           'la liste ne saute plus (A1) : épinglée, la deuxième discussion passe devant et les lignes glissent de leur place d\'avant à la nouvelle (0,2 s)', { glisse });
         await an.close();
       }
+      /* (09/12/2026) « Défaire · N s » reste le même bouton quand il suit la réponse de son action : jusque-là, à la seconde
+         suivante, il était retiré puis recréé sous la nouvelle réponse, et un clic parti à cet instant tombait sur un bouton
+         qui n'était plus dans la page (la suite du bureau l'a montré une fois, sur un poste chargé : rien n'était défait) */
+      {
+        const dn = await neuve('verif/essai.html');
+        await dn.evaluate(() => { window.blue.etats.pinned = true; window.blue.ouvrir(); });
+        await dn.waitForFunction(() => window.blue.ile.view === 'prompt' && window.blue.ile.mode === 'expanded', null, { polling: 50, timeout: 4000 }).catch(() => {});
+        await dn.fill('#blueQ', 'range le lot'); await dn.press('#blueQ', 'Enter');
+        await dn.waitForSelector('#blueIle .blue-carte [data-ok]', { timeout: 8000 }).catch(() => {}); await dn.waitForTimeout(800);
+        await dn.evaluate(() => { const b = [...document.querySelectorAll('#blueIle .blue-carte [data-ok]')].pop(); if (b) b.click(); });
+        const bouton = await dn.waitForSelector('#blueIle [data-annuler]', { timeout: 10000 }).catch(() => null);
+        const pose = bouton ? await bouton.evaluate(b => { b.dataset.essai = '1'; return (b.parentElement.querySelector('.blue-txt') || {}).textContent || ''; }) : null;
+        /* deux secondes : sa réponse (« C'est rangé. ») est venue, il s'est posé sous elle */
+        await dn.waitForTimeout(2200);
+        const apres = await dn.evaluate(() => { const b = document.querySelector('#blueIle [data-annuler]'); return b ? { meme: b.dataset.essai === '1', sous: (b.parentElement.querySelector('.blue-txt') || {}).textContent || '', derniere: b.parentElement === [...document.querySelectorAll('#blueIle .blue-log > .blue-rep')].pop() } : null; });
+        const tenu = bouton ? await bouton.evaluate(b => b.isConnected) : false;
+        if (bouton) await bouton.evaluate(b => b.click());
+        await dn.waitForFunction(() => /Défait|rien à défaire/.test(([...document.querySelectorAll('#blueIle .blue-rep')].pop() || {}).textContent || ''), null, { polling: 100, timeout: 8000 }).catch(() => {});
+        const dit = await dn.evaluate(() => (([...document.querySelectorAll('#blueIle .blue-rep')].pop() || {}).textContent || '').slice(0, 120));
+        chk(!!bouton && !!apres && apres.meme && apres.derniere && tenu && /Défait/.test(dit),
+          '« Défaire · N s » reste le même bouton quand il suit la réponse de son action : un clic parti pendant qu\'il se replace défait quand même', { pose, apres, tenu, dit });
+        await dn.close();
+      }
       /* (09/12/2026, A2, seconde moitié ; le propriétaire : « je valide tout ») appliquée sans échec, la carte se replie
          sur sa ligne de résultat (0,2 s) : ses lignes ne se voient plus, le mot et le bilan restent. Le chevron la rouvre
          telle qu'elle était (les lignes et ce que chacune a donné) et la replie ; un clic sur la ligne d'une carte repliée
