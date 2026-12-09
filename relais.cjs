@@ -217,6 +217,59 @@ function reglerReserve() {
   BEDROCK = null; SERVICE = new URL(FOURNISSEURS[presents[0]].url); LOCAL = false; MODELES = RESERVE.map(p => p.id); fermes.clear(); GOOGLE = false; NOM = ''; DELAI = 60000;
   return etat();
 }
+/* ---- le chat mesuré comme le pilotage (S11, 09/12/2026 ; le propriétaire : « je valide tout ») ----
+   Chaque tentative d'un modèle laisse sa durée et son issue, rien d'autre (ni la demande, ni la réponse, ni une clé, ni
+   une adresse) : les 20 dernières par modèle, en mémoire ; sur le bureau, dans ia-mesures.json (le dossier de données de
+   Blue), que garderMesures(fichier) relit au lancement. La réserve s'essaie alors dans l'ordre mesuré, le plus rapide
+   d'abord : chaque fournisseur vaut la médiane (p50) de son premier modèle dès trois réponses, et jusque-là sa place
+   d'origine (ORDRE_RESERVE), comptée une seconde par rang ; ses modèles gardent leur ordre entre eux. Un modèle qui
+   vient d'échouer passe derrière les autres pendant dix minutes, puis retrouve sa place. Une mesure compte un jour : un
+   fournisseur lent un jour est réessayé le lendemain. Le modèle choisi dans la page reste essayé seul, et la liste
+   offerte au choix garde son ordre. Une demande arrêtée par la personne, ou refusée pour son contenu (400), ne compte pas. */
+const MESURES = new Map(), MES_GARDEES = 20, MES_JOUR = 86400000, MES_RETRAIT = 600000;
+let F_MESURES = '', ORDRE_DIT = '';
+/* le centile au rang le plus proche, comme le pilotage : p50 la médiane, p95 ce que 95 mesures sur 100 ne dépassent pas */
+const centile = (t, q) => t.length ? t[Math.max(0, Math.ceil(q * t.length) - 1)] : null;
+function mesure(id, t) {
+  const l = (MESURES.get(id) || []).filter(x => Math.abs(t - x.t) < MES_JOUR), d = l.filter(x => x.ok).map(x => x.ms).sort((a, b) => a - b), der = l[l.length - 1];
+  return { id: id, n: d.length, echecs: l.length - d.length, p50: centile(d, 0.5), p95: centile(d, 0.95), retrait: !!der && !der.ok && Math.abs(t - der.t) < MES_RETRAIT };
+}
+/* ce qui est mesuré, par modèle : des nombres seulement */
+const mesures = () => { const t = Date.now(); return [...MESURES.keys()].map(id => mesure(id, t)).filter(m => m.n + m.echecs > 0); };
+function noter(id, ms, ok) {
+  const l = MESURES.get(id) || []; l.push({ t: Date.now(), ms: Math.max(0, Math.round(ms)), ok: !!ok }); if (l.length > MES_GARDEES) l.splice(0, l.length - MES_GARDEES);
+  MESURES.set(id, l);
+  if (F_MESURES) { try { const p = {}; for (const [k, v] of MESURES) p[k] = v.map(x => [x.t, x.ms, x.ok ? 1 : 0]); fs.writeFileSync(F_MESURES, JSON.stringify({ v: 1, paires: p })); } catch (e) { } }
+}
+/* où les garder (le bureau : son dossier de données) ; sans fichier, la mémoire seule. Ce qui se relit est vérifié : un
+   identifiant de modèle, des triplets de nombres, rien d'autre */
+function garderMesures(fichier) {
+  F_MESURES = typeof fichier === 'string' ? fichier : ''; MESURES.clear(); ORDRE_DIT = '';
+  if (!F_MESURES) return;
+  try {
+    const o = JSON.parse(fs.readFileSync(F_MESURES, 'utf8'));
+    for (const [id, l] of Object.entries((o && o.paires) || {})) {
+      if (!/^[\w.:\/@-]{1,120}$/.test(id) || !Array.isArray(l)) continue;
+      const bons = l.filter(x => Array.isArray(x) && x.length === 3 && x.every(n => typeof n === 'number' && isFinite(n) && n >= 0)).slice(-MES_GARDEES).map(x => ({ t: x[0], ms: Math.round(x[1]), ok: x[2] === 1 }));
+      if (bons.length) MESURES.set(id, bons);
+    }
+  } catch (e) { }
+}
+/* l'ordre d'essai de la réserve, pour une demande : les modèles qui ne viennent pas d'échouer d'abord, les fournisseurs
+   du plus rapide au plus lent, à égalité l'ordre d'origine */
+function ordonner(ids) {
+  if (!RESERVE || ids.length < 2) return ids;
+  const t = Date.now(), m = new Map(ids.map(id => [id, mesure(id, t)])), fDe = new Map(RESERVE.map(p => [p.id, p.f])), rang = new Map(ids.map((id, i) => [id, i])), attendu = {};
+  for (const id of ids) {
+    const f = fDe.get(id); if (attendu[f] !== undefined) continue;
+    const x = m.get(ids.find(y => fDe.get(y) === f && !m.get(y).retrait) || id);
+    attendu[f] = x.n >= 3 ? x.p50 : (ORDRE_RESERVE.indexOf(f) + 1) * 1000;
+  }
+  const o = ids.slice().sort((a, b) => (m.get(a).retrait - m.get(b).retrait) || (attendu[fDe.get(a)] - attendu[fDe.get(b)]) || (rang.get(a) - rang.get(b)));
+  const dit = [...new Set(o.map(id => FOURNISSEURS[fDe.get(id)].nom))].join(', ');
+  if (dit !== ORDRE_DIT) { if (ORDRE_DIT) console.log('[Blue] relais, la réserve dans l\'ordre mesuré : ' + dit); ORDRE_DIT = dit; }
+  return o;
+}
 /* prêt : une clé, ou un service du poste avec ses modèles */
 const pret = () => BEDROCK ? !!BEDROCK.sdk && MODELES.length > 0 && identiteAWS(BEDROCK.profil) : MODELES.length > 0 && (LOCAL || !!cleIA());
 /* les noms lisibles des modèles connus, pour le bouton du choix ; un autre garde son identifiant, sans son chemin
@@ -269,22 +322,24 @@ function relais(texte, fini, abandon, op) {
   if (fermes.size >= MODELES.length) fermes.clear();
   /* le modèle choisi dans la page, s'il est de la liste : lui seul ; sinon la liste, dans son ordre */
   const voulu = d && typeof d.modele === 'string' && MODELES.includes(d.modele) ? d.modele : '';
-  const essais = voulu ? [voulu] : MODELES.filter(m => !fermes.has(m));
+  /* (S11) la réserve dans l'ordre mesuré, le plus rapide d'abord */
+  const essais = voulu ? [voulu] : ordonner(MODELES.filter(m => !fermes.has(m)));
   if (BEDROCK) return versBedrock(msgs, essais, rendre, a => { appel = a; }, () => rendu, long);
   /* la réserve : les clés de chaque fournisseur, lues une fois pour cette demande */
   const parF = RESERVE ? clesParFournisseur() : null;
-  /* `k` : combien de clés ce modèle a déjà essayées (la première est la dernière qui a répondu) */
-  const essayer = (i, k = 0) => {
+  /* `k` : combien de clés ce modèle a déjà essayées (la première est la dernière qui a répondu) ; `ta` : le début de la
+     tentative de ce modèle, toutes ses clés comprises (S11 : sa durée et son issue sont mesurées) */
+  const essayer = (i, k = 0, ta = Date.now()) => {
     if (rendu) return;
     const paire = RESERVE ? RESERVE.find(p => p.id === essais[i]) : null, F = paire ? FOURNISSEURS[paire.f] : null;
     const sesCles = paire ? (parF[paire.f] || []) : cles, dep = paire ? ((BONNES[paire.f] || 0) < sesCles.length ? (BONNES[paire.f] || 0) : 0) : depart;
-    const n = (dep + k) % Math.max(1, sesCles.length), cle = sesCles[n] || '', autreCle = () => k + 1 < sesCles.length ? (essayer(i, k + 1), true) : false;
+    const n = (dep + k) % Math.max(1, sesCles.length), cle = sesCles[n] || '', autreCle = () => k + 1 < sesCles.length ? (essayer(i, k + 1, ta), true) : false;
     const id = essais[i], modele = paire ? paire.modele : id, google = paire ? !!F.google : GOOGLE, cible = paire ? new URL(F.url) : SERVICE;
     const demande = { model: modele, temperature: 0.1, max_tokens: long ? 8000 : 3000, messages: msgs };
     /* Gemini : une réflexion courte ; son JSON se lit dans la réponse (Blue l'extrait), sans response_format */
     if (google) demande.reasoning_effort = 'low';
     else if (d.json) demande.response_format = { type: 'json_object' };
-    const corps = JSON.stringify(demande), suivant = (c, o) => i + 1 < essais.length ? essayer(i + 1) : rendre(c, o);
+    const corps = JSON.stringify(demande), suivant = (c, o) => { if (!rendu) noter(id, Date.now() - ta, false); return i + 1 < essais.length ? essayer(i + 1) : rendre(c, o); };
     /* la clé ne part que si elle existe : un service du poste n'en demande pas */
     const entetes = { 'Content-Type': 'application/json', 'Content-Length': Buffer.byteLength(corps) }; if (cle) entetes.Authorization = 'Bearer ' + cle;
     appel = (cible.protocol === 'https:' ? https : http).request(cible, { method: 'POST', timeout: DELAI, headers: entetes }, rp => {
@@ -293,10 +348,10 @@ function relais(texte, fini, abandon, op) {
         let o = null; try { o = JSON.parse(Buffer.concat(b).toString('utf8')); } catch (e) { }
         const s = rp.statusCode;
         /* un modèle qui réfléchit sans rien écrire (sa réflexion seule, coupée) laisse la place au suivant */
-        if (s === 200 && o && o.choices && o.choices[0] && o.choices[0].message) { if (cle) { if (paire) BONNES[paire.f] = n; else CLE_BONNE = n; } if (!String(o.choices[0].message.content || '').trim()) return suivant(502, { erreur: 'réponse vide' }); DERNIER = { modele: id, ms: Date.now() - t0, t: Date.now() }; return rendre(200, { ok: true, texte: String(o.choices[0].message.content), modele: id }); }
+        if (s === 200 && o && o.choices && o.choices[0] && o.choices[0].message) { if (cle) { if (paire) BONNES[paire.f] = n; else CLE_BONNE = n; } if (!String(o.choices[0].message.content || '').trim()) return suivant(502, { erreur: 'réponse vide' }); DERNIER = { modele: id, ms: Date.now() - t0, t: Date.now() }; if (!rendu) noter(id, Date.now() - ta, true); return rendre(200, { ok: true, texte: String(o.choices[0].message.content), modele: id }); }
         /* une clé refusée ou à bout de quota : la suivante, pour le même modèle ; toutes : comme avant (dans la réserve, le
            fournisseur suivant) ; un crédit épuisé (402) : le suivant */
-        if (s === 401 || s === 403) return autreCle() || (paire ? suivant(401, { erreur: 'clé refusée' }) : rendre(401, { erreur: 'clé refusée' }));
+        if (s === 401 || s === 403) return autreCle() || (paire ? suivant(401, { erreur: 'clé refusée' }) : (rendu || noter(id, Date.now() - ta, false), rendre(401, { erreur: 'clé refusée' })));
         if (s === 402) return autreCle() || suivant(429, { erreur: 'crédit épuisé' });
         if (s === 429) { if (autreCle()) return; if (String(rp.headers['x-ratelimit-limit-req-minute']) === '0') fermes.add(id); return suivant(429, { erreur: 'quota atteint' }); }
         if (s >= 500) return suivant(502, { erreur: 'service en panne (' + s + ')' });
@@ -324,14 +379,14 @@ function versBedrock(msgs, essais, rendre, poser, rendu, long) {
   const ctrl = new AbortController(); poser({ destroy: () => ctrl.abort() });
   const essayer = async i => {
     if (rendu()) return;
-    const modele = essais[i], suivant = (c, o) => i + 1 < essais.length ? essayer(i + 1) : rendre(c, o);
+    const modele = essais[i], ta = Date.now(), suivant = (c, o) => { if (!rendu()) noter(modele, Date.now() - ta, false); return i + 1 < essais.length ? essayer(i + 1) : rendre(c, o); };
     try {
       const r = await client.messages.create(Object.assign({ model: modele, max_tokens: long ? 8192 : 4096, output_config: { effort: effort }, messages: demandes },
         systeme ? { system: [{ type: 'text', text: systeme, cache_control: { type: 'ephemeral' } }] } : {}), { signal: ctrl.signal });
       if (r.stop_reason === 'refusal') return suivant(502, { erreur: 'demande refusée par le modèle' });
       const texte = r.content.filter(b => b.type === 'text').map(b => b.text).join('');
       if (!texte) return suivant(502, { erreur: 'réponse illisible (' + (r.stop_reason || 'vide') + ')' });
-      DERNIER = { modele: modele, ms: Date.now() - t0, t: Date.now() };
+      DERNIER = { modele: modele, ms: Date.now() - t0, t: Date.now() }; if (!rendu()) noter(modele, Date.now() - ta, true);
       rendre(200, { ok: true, texte: texte, modele: modele });
     } catch (e) {
       if (rendu() || e instanceof A.APIUserAbortError) return;
@@ -350,4 +405,4 @@ function versBedrock(msgs, essais, rendre, poser, rendu, long) {
   essayer(0);
 }
 
-module.exports = { relais, cleIA, pret, etat, regler, jetonBedrock, modeleBedrock, identiteAWS, NVIDIA, GEMINI, cleGoogle, nomModele, FOURNISSEURS, ORDRE_RESERVE, clesParFournisseur };
+module.exports = { relais, cleIA, pret, etat, regler, jetonBedrock, modeleBedrock, identiteAWS, NVIDIA, GEMINI, cleGoogle, nomModele, FOURNISSEURS, ORDRE_RESERVE, clesParFournisseur, mesures, garderMesures };

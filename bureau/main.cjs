@@ -62,7 +62,7 @@ const path = require('path');
 const fs = require('fs');
 const os = require('os');
 const { execFile, spawn } = require('child_process');
-const { relais, pret, regler: reglerIA, jetonBedrock, modeleBedrock, identiteAWS, cleIA, cleGoogle, etat: etatIA, NVIDIA, GEMINI, FOURNISSEURS, clesParFournisseur } = require('../relais.cjs');
+const { relais, pret, regler: reglerIA, jetonBedrock, modeleBedrock, identiteAWS, cleIA, cleGoogle, etat: etatIA, NVIDIA, GEMINI, FOURNISSEURS, clesParFournisseur, garderMesures: garderMesuresIA } = require('../relais.cjs');
 const agenda = require('./agenda.cjs');
 const reunion = require('./reunion.js');
 const office = require('./office.cjs');
@@ -440,6 +440,10 @@ repondre('stockage:reprise', async () => {
    poste, comme Ollama, n'a pas besoin de clé) ; relu à chaque demande, il suit
    une modification du fichier sans redémarrer. Sans « ia », l'environnement. */
 let iaVue = null;
+/* (S11, 09/12/2026) le temps de réponse de chaque modèle de la discussion, gardé sur le poste seulement, dans le dossier
+   de données de Blue (ia-mesures.json : des durées et des issues, ni question ni réponse) ; le relais le relit une fois,
+   au premier réglage, et y range la réserve du plus rapide au plus lent */
+let mesuresIA = false;
 /* Claude sur Amazon Bedrock (« ia »: { « service »: « bedrock », « region », « modeles », « effort », « profil » }) :
    le relais y va par le SDK officiel, que le bureau apporte (chargé seulement s'il sert). La région et le profil
    peuvent se donner une fois pour la discussion et le pilotage (« bedrock »: { « region », « profil » }). Le jeton,
@@ -449,6 +453,7 @@ const sdkBedrock = () => { if (!sdkB) { try { sdkB = { AnthropicBedrockMantle: r
 const reglageBedrock = () => { const b = config().bedrock; return b && typeof b === 'object' ? { region: b.region ? String(b.region) : '', profil: b.profil ? String(b.profil) : '' } : { region: '', profil: '' }; };
 const dit = v => typeof v === 'string' ? v.trim().toLowerCase() : '';
 function iaReglee() {
+  if (!mesuresIA) { mesuresIA = true; try { garderMesuresIA(path.join(DONNEES(), 'ia-mesures.json')); } catch (e) { } }
   /* une clé d'NVIDIA posée seule (« nvapi-… » dans ~/.blue/ia.cle) suffit : le relais la reconnaît ; posée ou retirée
      pendant que Blue tourne, elle se relit ici */
   const o = config().ia || null, b = reglageBedrock(), cle = JSON.stringify([o, b, /^nvapi-/.test(cleIA()), cleGoogle(cleIA())]);

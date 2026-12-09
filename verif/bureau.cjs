@@ -1772,6 +1772,71 @@ while True:
         'la réserve : des clés de plusieurs fournisseurs font une liste, dans son ordre (Groq, DeepSeek, Gemini) ; chacun sa clé ; un quota passe au modèle puis au fournisseur suivant ; Gemini a sa réflexion courte ; un modèle choisi est essayé seul ; une ligne qui n\'est pas une IA ne part jamais',
         { modeles: e1 && e1.modeles, choix0: e1 && e1.choix && e1.choix[0], rep1, rep2, A: A.requetes.map(q => [q.cle.slice(0, 16), q.corps.model]), B: B.requetes.map(q => [q.cle.slice(0, 16), q.corps.model]), G: G.requetes.length });
 
+      /* (09/12/2026, S11 ; le propriétaire : « je valide tout ») le chat mesuré comme le pilotage : chaque tentative d'un
+         modèle laisse sa durée et son issue, et la réserve s'essaie dans l'ordre mesuré. Rien de mesuré : l'ordre
+         d'origine. Un fournisseur à bout de quota passe derrière pendant dix minutes (la demande suivante ne repasse pas
+         par lui), sauf le modèle choisi, toujours essayé seul. Un fichier de mesures relu : le plus rapide d'abord, et ce
+         qui n'a pas la forme d'une mesure n'est pas repris. Un échec de plus de dix minutes ne compte plus, une durée de
+         plus d'un jour non plus. Le fichier ne garde que des nombres ; la liste offerte au choix garde son ordre. Trois
+         faux services, dont un qui prend 120 ms ; rien ne sort du poste. */
+      {
+        const ordreS = [];
+        const fauxMesure = (nom, ms, code) => new Promise(ok => { const srv = http.createServer((rq, rs) => { rq.resume(); rq.on('end', () => {
+          ordreS.push(nom); const c = code();
+          setTimeout(() => { rs.writeHead(c, { 'Content-Type': 'application/json' }); rs.end(JSON.stringify(c === 200 ? { choices: [{ message: { content: '{"reponse":"Bonjour de ' + nom + '."}' } }] } : { error: { message: 'refusé (' + c + ')' } })); }, ms); }); });
+          srv.listen(0, '127.0.0.1', () => ok({ url: 'http://127.0.0.1:' + srv.address().port + '/v1/chat/completions', fermer: () => srv.close() })); });
+        let codeGroq = 200, codeGoogle = 200;
+        const SA = await fauxMesure('groq', 120, () => codeGroq), SB = await fauxMesure('deepseek', 10, () => 200), SG = await fauxMesure('google', 10, () => codeGoogle);
+        const avantS = { cle: process.env.BLUE_IA_CLE, service: process.env.BLUE_IA_SERVICE, url: process.env.BLUE_IA_URL, modeles: process.env.BLUE_IA_MODELES }, urlsS = { groq: R.FOURNISSEURS.groq.url, deepseek: R.FOURNISSEURS.deepseek.url, google: R.FOURNISSEURS.google.url };
+        const dossierS = fs.mkdtempSync(path.join(os.tmpdir(), 'blue-mesures-')), fichierS = path.join(dossierS, 'ia-mesures.json'), garder = f => { if (typeof R.garderMesures === 'function') R.garderMesures(f); }, lues = () => typeof R.mesures === 'function' ? R.mesures() : [];
+        const s = {};
+        try {
+          delete process.env.BLUE_IA_SERVICE; delete process.env.BLUE_IA_URL; delete process.env.BLUE_IA_MODELES;
+          process.env.BLUE_IA_CLE = 'GROQ_API_KEY=gsk_essai_aaaaaaaaaaaaaaaa\nDEEPSEEK_API_KEY=sk-essai-bbbbbbbbbbbbbbbb\nAIzaEssaiCccccccccccccccccccc';
+          R.FOURNISSEURS.groq.url = SA.url; R.FOURNISSEURS.deepseek.url = SB.url; R.FOURNISSEURS.google.url = SG.url;
+          garder(''); R.regler({});
+          const tour = o => new Promise(ok => { ordreS.length = 0; R.relais(JSON.stringify(Object.assign({ json: true, messages: [{ role: 'system', content: 'Réponds en JSON.' }, { role: 'user', content: '<demande>bonjour, une question de la personne</demande>' }] }, o || {})), (c, x) => ok({ code: c, modele: x && x.modele, ordre: ordreS.join() }), () => {}); });
+          /* rien de mesuré : l'ordre d'origine ; la durée du premier est notée */
+          s.a = await tour(); s.ma = lues();
+          /* Groq à bout de quota : ses deux modèles, puis DeepSeek ; la demande suivante ne repasse pas par lui */
+          codeGroq = 429; s.b1 = await tour(); s.b2 = await tour(); s.mb = lues();
+          /* le modèle choisi dans la page : lui seul, même s'il vient d'échouer */
+          codeGroq = 200; s.b3 = await tour({ modele: 'groq:openai/gpt-oss-120b' });
+          /* un fichier relu : Gemini répond en 0,3 s, Groq en 0,9 s, DeepSeek en 2,5 s ; ce qui n'est pas une mesure n'est pas repris */
+          const t = Date.now(), serie = (ms, n, age, ok) => Array.from({ length: n }, (x, i) => [t - age - i * 1000, ms, ok === 0 ? 0 : 1]);
+          fs.writeFileSync(fichierS, JSON.stringify({ v: 1, paires: { 'google:gemini-flash-lite-latest': serie(300, 3, 60000), 'groq:openai/gpt-oss-120b': serie(900, 3, 60000), 'deepseek:deepseek-flash': serie(2500, 3, 60000), 'une question de la personne': serie(5, 3, 60000), 'groq:openai/gpt-oss-20b': [['un texte', 1, 1], [1, 2]] } }));
+          garder(fichierS); codeGoogle = 500; s.c = await tour();
+          s.fichier = fs.existsSync(fichierS) ? fs.readFileSync(fichierS, 'utf8') : '';
+          /* l'oubli : un échec de onze minutes ne compte plus, une durée de vingt-cinq heures non plus ; à cinq minutes, il compte */
+          codeGoogle = 200;
+          fs.writeFileSync(fichierS, JSON.stringify({ v: 1, paires: { 'groq:openai/gpt-oss-120b': serie(200, 1, 11 * 60000, 0), 'groq:openai/gpt-oss-20b': serie(200, 1, 11 * 60000, 0), 'deepseek:deepseek-flash': serie(100, 3, 25 * 3600000) } }));
+          garder(fichierS); s.d1 = await tour();
+          fs.writeFileSync(fichierS, JSON.stringify({ v: 1, paires: { 'groq:openai/gpt-oss-120b': serie(200, 1, 5 * 60000, 0), 'groq:openai/gpt-oss-20b': serie(200, 1, 5 * 60000, 0) } }));
+          garder(fichierS); s.d2 = await tour();
+          s.modeles = (R.etat().modeles || []).join();
+        } catch (x) { s.erreur = String(x && x.message || x); }
+        finally {
+          Object.assign(R.FOURNISSEURS.groq, { url: urlsS.groq }); Object.assign(R.FOURNISSEURS.deepseek, { url: urlsS.deepseek }); Object.assign(R.FOURNISSEURS.google, { url: urlsS.google });
+          for (const [k, v] of [['BLUE_IA_CLE', avantS.cle], ['BLUE_IA_SERVICE', avantS.service], ['BLUE_IA_URL', avantS.url], ['BLUE_IA_MODELES', avantS.modeles]]) { if (v === undefined) delete process.env[k]; else process.env[k] = v; }
+          SA.fermer(); SB.fermer(); SG.fermer(); garder('');
+          try { fs.rmSync(dossierS, { recursive: true, force: true }); } catch (x) { }
+        }
+        const de = (l, id) => (l || []).find(m => m.id === id) || {}, G120 = 'groq:openai/gpt-oss-120b';
+        let gardeS = null; try { gardeS = JSON.parse(s.fichier || 'null'); } catch (x) { }
+        const paires = (gardeS && gardeS.paires) || {};
+        const nombresSeuls = !!gardeS && Object.keys(gardeS).join() === 'v,paires' && Object.keys(paires).length >= 3 && Object.keys(paires).every(id => /^[a-z]+:[\w.\/-]+$/.test(id))
+          && Object.values(paires).every(l => Array.isArray(l) && l.length > 0 && l.every(x => Array.isArray(x) && x.length === 3 && x.every(n => typeof n === 'number')))
+          && !/bonjour|personne|gsk_|sk-essai|AIzaEssai|Réponds|http|texte/i.test(s.fichier);
+        chk(!s.erreur && s.a && s.a.ordre === 'groq' && s.a.modele === G120 && de(s.ma, G120).n === 1 && de(s.ma, G120).echecs === 0 && de(s.ma, G120).p50 >= 100 && de(s.ma, G120).p50 < 5000 && de(s.ma, G120).p95 === de(s.ma, G120).p50
+          && s.b1 && s.b1.ordre === 'groq,groq,deepseek' && s.b1.modele === 'deepseek:deepseek-flash' && s.b2 && s.b2.ordre === 'deepseek'
+          && de(s.mb, G120).echecs === 1 && de(s.mb, G120).retrait === true && de(s.mb, G120).n === 1 && de(s.mb, 'deepseek:deepseek-flash').n === 2
+          && s.b3 && s.b3.ordre === 'groq' && s.b3.code === 200
+          && s.c && s.c.ordre === 'google,google,google,groq' && s.c.modele === G120 && nombresSeuls && (paires[G120] || []).length === 4 && !paires['groq:openai/gpt-oss-20b']
+          && s.d1 && s.d1.ordre === 'groq' && s.d2 && s.d2.ordre === 'deepseek'
+          && s.modeles === 'groq:openai/gpt-oss-120b,groq:openai/gpt-oss-20b,deepseek:deepseek-flash,google:gemini-flash-lite-latest,google:gemini-flash-latest,google:gemini-3-flash-preview',
+          'le chat mesuré (S11) : chaque tentative laisse sa durée et son issue, des nombres seulement ; la réserve s\'essaie du plus rapide au plus lent ; un fournisseur qui vient d\'échouer passe derrière dix minutes, sauf le modèle choisi ; une mesure d\'hier ne compte plus ; la liste offerte au choix garde son ordre',
+          { erreur: s.erreur, a: s.a, ma: de(s.ma, G120), b1: s.b1, b2: s.b2, mb: de(s.mb, G120), b3: s.b3, c: s.c, nombresSeuls, fichier: String(s.fichier || '').slice(0, 200), d1: s.d1, d2: s.d2, modeles: s.modeles });
+      }
       /* la relève du pilotage : le premier service n'a plus de crédit (402), le suivant fait la tâche ; puis un 400 ne passe pas */
       const fen = [{ id: 101, titre: 'Fiche client - Gestion', app: { nom: 'gestion', classe: 'WindowsForms10' } }];
       const arbreF = { id: 101, titre: 'Fiche client - Gestion', app: fen[0].app, elements: [{ n: 1, type: 'Text', nom: 'Nom' }, { n: 2, type: 'Edit', nom: 'Nom', p: 'v', v: '' }, { n: 3, type: 'CheckBox', nom: 'Recevoir les nouvelles', p: 't', c: 'non' }, { n: 4, type: 'Button', nom: 'Aide', p: 'i' }] };
@@ -2189,6 +2254,25 @@ while True:
     /* (08/12/2026, U5) l'icône près de l'horloge dit son état : « Blue · une tâche en cours », « Blue · en pause », et tant
        qu'une tâche dure « Mettre en pause » (ou « Reprendre ») et « Arrêter la tâche » dans son menu ; hors d'une tâche, « Blue »
        et rien de plus. L'écran est une image d'essai, jamais celui de la personne. */
+    /* (09/12/2026, S11) sur l'application : une question partie vers l'IA laisse sa mesure dans le dossier de données de
+       Blue (ia-mesures.json), que le processus principal donne au relais à son premier réglage : le modèle, une durée,
+       une issue, et rien de la question ni de la réponse */
+    PARTIES.s11 = async () => {
+      const fM = path.join(donnees, 'ia-mesures.json'), n0 = recus.length, question = 'Raconte-moi en une phrase la légende du phare de Kpémé';
+      try { fs.unlinkSync(fM); } catch (e) { }
+      /* l'accord pour l'IA, donné d'avance comme dans la suite entière (seule, la partie ne l'a pas) ; rendu à la fin */
+      const accordS = await page.evaluate(() => { const a = localStorage.getItem('blue.bureau.ia.accord'); localStorage.setItem('blue.bureau.ia.accord', '1'); window.blue.nouvelle(); window.blue.etats.pinned = true; window.blue.ouvrir(); return a; }); await attendre(400);
+      await dire(question);
+      const t0 = Date.now(); while (Date.now() - t0 < 15000 && (recus.length === n0 || !fs.existsSync(fM))) await attendre(100);
+      const parti = recus.length - n0, brut = fs.existsSync(fM) ? fs.readFileSync(fM, 'utf8') : '';
+      let o = null; try { o = JSON.parse(brut); } catch (e) { }
+      const p = (o && o.paires) || {}, l = p['llama3.2'] || [], der = l[l.length - 1] || [];
+      chk(parti === 1 && !!o && Object.keys(o).join() === 'v,paires' && Object.keys(p).every(id => /^[\w.:\/@-]+$/.test(id)) && Object.values(p).every(x => Array.isArray(x) && x.every(m => Array.isArray(m) && m.length === 3 && m.every(n => typeof n === 'number')))
+        && l.length >= 1 && der[2] === 1 && der[1] >= 0 && der[1] < 15000 && Math.abs(Date.now() - der[0]) < 60000 && !/phare|Kpémé|légende|Raconte|accord|http|127\.0\.0\.1/i.test(brut),
+        'le chat mesuré (S11), sur l\'application : une question partie vers l\'IA laisse dans le dossier de données de Blue le modèle, sa durée et son issue, des nombres seulement ; ni la question, ni la réponse, ni une adresse',
+        { parti, fichier: brut.slice(0, 300), dit: String((await reps()).slice(-1)[0] || '').slice(0, 200) });
+      if (accordS === null) await page.evaluate(() => localStorage.removeItem('blue.bureau.ia.accord'));
+    };
     PARTIES.u5 = async () => {
       const httpU5 = require('http'), cleU5 = path.join(tmp, '.blue', 'ia.cle'), avaitU5 = fs.existsSync(cleU5) ? fs.readFileSync(cleU5) : null, jsonU5 = fs.readFileSync(path.join(donnees, 'blue.json'));
       fs.mkdirSync(path.join(tmp, '.blue'), { recursive: true }); if (!avaitU5) fs.writeFileSync(cleU5, 'AQ.Ab-fausse-cle-de-google-secrete\n');
@@ -7231,6 +7315,8 @@ customElements.define('sp-form', SpForm); customElements.define('sp-app', SpApp)
       }
       /* 4. une application lancée (G1) : tout de suite, sa fenêtre attendue avant de rien dire, « Défaire » pour ce qu'il a ouvert */
       await PARTIES.g1();
+      /* le chat mesuré, sur l'application (S11) */
+      await PARTIES.s11();
     }
 
     console.log('═══ SE RENSEIGNER EN LIGNE, PUIS L\'ENREGISTRER (04/12/2026)');
