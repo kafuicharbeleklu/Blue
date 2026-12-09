@@ -1887,6 +1887,40 @@ const chk = (c, lb, d) => { if (c) { ok++; console.log('  ✔ ' + lb); } else { 
           'une carte ratée ou annulée reste ouverte, sans chevron ; sous « mouvement réduit », la carte appliquée est repliée et se rouvre d\'un coup, sans animation', { ratee, annulee, calmeR, animeC, calmeO });
         await cr.close();
       }
+      /* (09/12/2026, U3 ; validé par le propriétaire le 09/12, le choix des trois crans étant de Claude) la taille du texte :
+         13 px, 14,5 (« Grande ») ou 16 (« Très grande »), dans « Thème » de l'éditeur. Ce qui se lit grandit (la réponse,
+         la question, le champ, le titre), la discussion s'élargit d'autant (600, 670, 740) sans déborder, la bande garde
+         sa taille ; le choix est gardé sur le poste, et une valeur inconnue ne change rien. */
+      {
+        const u3 = await neuve('demo/?garder'); await u3.setViewportSize({ width: 1280, height: 860 });
+        await u3.evaluate(() => { localStorage.clear(); window.blue.etats.pinned = true; window.blue.ouvrir(); });
+        const ouverte = () => u3.waitForFunction(() => window.blue.ile.view === 'prompt' && window.blue.ile.mode === 'expanded', null, { polling: 50, timeout: 4000 }).catch(() => {});
+        await ouverte();
+        await u3.fill('#blueQ', 'Que me conseillez-vous pour organiser ma semaine ?'); await u3.press('#blueQ', 'Enter');
+        await u3.waitForFunction(() => document.querySelectorAll('#blueIle .blue-rep').length > 0 && !window.blue.ile.engine.parle && !document.getElementById('blueQ').disabled, null, { polling: 100, timeout: 12000 }).catch(() => {}); await u3.waitForTimeout(300);
+        const lire = () => u3.evaluate(() => {
+          const q = s => document.querySelector('#blueIle ' + s), px = s => { const e = q(s); return e ? Math.round(parseFloat(getComputedStyle(e).fontSize) * 10) / 10 : null; };
+          return { reponse: px('.blue-rep .blue-txt'), bulle: px('.blue-bulle'), champ: px('.blue-input'), titre: px('[data-r="titreFilTxt"]'), bande: px('.blue-compact'), ile: window.blue.ile.w.target,
+            chat: Math.round(q('.blue-chat').getBoundingClientRect().width), deborde: q('.blue-log').scrollWidth - q('.blue-log').clientWidth, reglage: (window.blue.reglages() || {}).texte || null };
+        });
+        const poser = async c => { await u3.evaluate(c => { window.blue.regler({ texte: c }); }, c); await u3.waitForTimeout(250); return lire(); };
+        const normal = await lire(), grand = await poser('grand'), tres = await poser('tresGrand'), inconnu = await poser('immense');
+        await u3.reload({ waitUntil: 'load' }); await u3.evaluate(() => { window.blue.etats.pinned = true; window.blue.ouvrir(); }); await ouverte(); await u3.waitForTimeout(400);
+        const relu = await lire();
+        /* dans l'éditeur : trois tuiles sous « Taille du texte », celle du moment marquée ; « Normale » remet 13 px et 600 */
+        await u3.evaluate(() => window.blue.panneau('apparence')); await u3.waitForSelector('[data-onglet="theme"]', { timeout: 4000 }).catch(() => {});
+        await u3.evaluate(() => { const o = document.querySelector('[data-onglet="theme"]'); if (o) o.click(); }); await u3.waitForTimeout(300);
+        const tuiles = await u3.evaluate(() => [...document.querySelectorAll('[data-grille="texte"] [data-regle="texte"]')].map(b => b.textContent.trim() + (b.getAttribute('aria-pressed') === 'true' ? '*' : '')));
+        await u3.evaluate(() => { const b = document.querySelector('[data-grille="texte"] [data-val="normal"]'); if (b) b.click(); }); await u3.waitForTimeout(300);
+        const remis = await lire();
+        const cran = (m, t, w) => !!m && m.reponse === t && m.bulle === t && m.champ === t && m.ile === w && m.chat === w - 32 && m.deborde <= 0 && m.bande === 13;
+        chk(cran(normal, 13, 600) && normal.reglage === 'normal' && cran(grand, 14.5, 670) && grand.titre > normal.titre && cran(tres, 16, 740) && tres.titre > grand.titre
+          && cran(inconnu, 16, 740) && inconnu.reglage === 'tresGrand' && cran(relu, 16, 740) && relu.reglage === 'tresGrand'
+          && JSON.stringify(tuiles) === JSON.stringify(['Normale', 'Grande', 'Très grande*']) && cran(remis, 13, 600) && remis.reglage === 'normal',
+          'la taille du texte (U3), trois crans : 13, 14,5 et 16 px pour ce qui se lit (la réponse, la question, le champ, le titre), la discussion large de 600, 670 et 740 sans déborder, la bande inchangée ; une valeur inconnue ne change rien ; le choix est gardé après un rechargement ; l\'éditeur l\'offre sous « Thème », et « Normale » remet tout',
+          { normal, grand, tres, inconnu, relu, tuiles, remis });
+        await u3.close();
+      }
     }
     console.log('═══ LE GÉNIE DE MACOS : IL SORT DE L\'ICÔNE CLIQUÉE COMME UN VOILE (02/12/2026)');
     {
@@ -4078,7 +4112,7 @@ const chk = (c, lb, d) => { if (c) { ok++; console.log('  ✔ ' + lb); } else { 
           if (!S || !N || !H || !O || !L) return null;
           return { defautHautDroite: S.right - N.right < 24 && N.top - S.top < 40, histoHautGauche: H.left - S.left < 24 && H.top - S.top < 40, ongletsSous: O.top >= S.bottom, sansChevauchement: O.bottom <= L.top + 1 && L.bottom <= P.bottom + 1 }; })() };
     });
-    chk(menu.bouton && menu.vue === 'reglages' && menu.lien && menu.section === 'apparence' && menu.onglets.join() === 'compagnon,couleur,tete,effet,saisons,voix,theme' && menu.icones && menu.choisi === 'compagnon' && menu.planches === 'compagnon' && menu.presses.join() === 'bleu,petales,jaune,aucun,carillon,sombre,collee,nom,rien' && menu.compagnons === 'aqua,nova,flora,sol,frost,shadow,bloom,pixel|aqua' && menu.tons === 'bleu,jaune,rouge,vert,orange,violet,rose,glace,nuit|bleu,jaune,rouge,vert,rose,violet,ciel,noir' && !menu.retires.length
+    chk(menu.bouton && menu.vue === 'reglages' && menu.lien && menu.section === 'apparence' && menu.onglets.join() === 'compagnon,couleur,tete,effet,saisons,voix,theme' && menu.icones && menu.choisi === 'compagnon' && menu.planches === 'compagnon' && menu.presses.join() === 'bleu,petales,jaune,aucun,carillon,sombre,normal,collee,nom,rien' && menu.compagnons === 'aqua,nova,flora,sol,frost,shadow,bloom,pixel|aqua' && menu.tons === 'bleu,jaune,rouge,vert,orange,violet,rose,glace,nuit|bleu,jaune,rouge,vert,rose,violet,ciel,noir' && !menu.retires.length
       && menu.vignettes.length === 37 && menu.vignettes.every(n => n > 400) && menu.bord && menu.bord.choisie !== menu.bord.autre && menu.bord.cadre === '0px' && menu.histo === 'true,true'
       && menu.scene && menu.scene.blueAuMilieu && menu.scene.grand && menu.scene.choisiSous && menu.scene.nom === 'Aqua' && menu.scene.attendu === 'Aqua'
       && menu.coins && menu.coins.defautHautDroite && menu.coins.histoHautGauche && menu.coins.ongletsSous && menu.coins.sansChevauchement,
@@ -4128,7 +4162,7 @@ const chk = (c, lb, d) => { if (c) { ok++; console.log('  ✔ ' + lb); } else { 
       out.presses = [...document.querySelectorAll('.blue-panneau .blue-tuile[data-regle][aria-pressed="true"]:not([data-regle="voix"])')].map(x => x.dataset.val).join();
       return out;
     }).catch(e => ({ erreur: String(e && e.message).slice(0, 160) }));
-    chk(menuGestes.tete === 'tete' && menuGestes.fleche === 'effet:effet' && menuGestes.retour === 'couleur' && menuGestes.rouge === 'rouge false,true' && menuGestes.noir === 'noir' && menuGestes.prec1 === 'rouge,jaune false,false' && menuGestes.prec2 === 'bleu,jaune true,false' && menuGestes.suiv === 'rouge,jaune false,false' && menuGestes.defaut === 'bleu,jaune false,true' && menuGestes.presses === 'bleu,petales,jaune,aucun,carillon,sombre,collee,nom,rien',
+    chk(menuGestes.tete === 'tete' && menuGestes.fleche === 'effet:effet' && menuGestes.retour === 'couleur' && menuGestes.rouge === 'rouge false,true' && menuGestes.noir === 'noir' && menuGestes.prec1 === 'rouge,jaune false,false' && menuGestes.prec2 === 'bleu,jaune true,false' && menuGestes.suiv === 'rouge,jaune false,false' && menuGestes.defaut === 'bleu,jaune false,true' && menuGestes.presses === 'bleu,petales,jaune,aucun,carillon,sombre,normal,collee,nom,rien',
       'les boutons de l\'éditeur changent de planche (au clic, aux flèches du clavier) ; « revenir » et « refaire » rejouent les choix faits depuis l\'ouverture, un nouveau choix efface ce qui était à refaire', menuGestes);
     /* dessiné grand, d'un coup, dans une pose figée (ni clignement, ni rebond, ni souffle, ni nageoire qui bat) :
        chaque mesure ne diffère que par le choix (un clignement attrapé pendant une mesure faussait la forme des yeux) */
@@ -4270,7 +4304,7 @@ const chk = (c, lb, d) => { if (c) { ok++; console.log('  ✔ ' + lb); } else { 
     /* le choix reste sur le poste : après un rechargement, il est là, et le menu le montre */
     await perso.reload({ waitUntil: 'load' }); await perso.evaluate(() => { window.blue.etats.pinned = true; window.blue.ouvrir(); }); await perso.waitForTimeout(400);
     const garde = await perso.evaluate(() => { window.blue.panneau('apparence'); return { reg: window.blue.reglages ? window.blue.reglages() : null, presses: [...document.querySelectorAll('.blue-panneau [data-regle]:not([data-regle="voix"])[aria-pressed="true"]')].map(x => x.dataset.val) }; });
-    chk(garde.reg && garde.reg.couleur === 'vert' && garde.reg.petales === 'noir' && garde.presses.join() === 'vert,petales,noir,aucun,carillon,sombre,collee,nom,rien', 'le choix reste sur le poste : rechargé, Blue le garde et le menu le montre', garde);
+    chk(garde.reg && garde.reg.couleur === 'vert' && garde.reg.petales === 'noir' && garde.presses.join() === 'vert,petales,noir,aucun,carillon,sombre,normal,collee,nom,rien', 'le choix reste sur le poste : rechargé, Blue le garde et le menu le montre', garde);
     /* « Par défaut » rend le Blue de l'image ; l'hôte peut fermer le menu, ou fixer une valeur */
     const hote = await perso.evaluate(() => {
       const b = document.querySelector('.blue-panneau [data-act="parDefaut"]'); if (b) b.click(); const defaut = window.blue.reglages ? window.blue.reglages() : null;

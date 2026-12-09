@@ -225,7 +225,7 @@
     pnTouche: 'Appuyez sur une combinaison…', pnToucheNon: 'Ce raccourci n\'a pas pu se poser.', pnToucheMod: 'Ajoutez Ctrl, Alt ou Maj.', pnConflit: 'Déjà pris par une autre application.',
     pnColler: 'Coller une clé', pnRetirer: 'Retirer {titre}', pnAjouter: 'Ajouter', pnVide: 'Rien pour le moment.', pnPrincipal: 'principal',
     edCompagnons: 'Compagnons', edCouleur: 'Couleur', edTete: 'Sur sa tête', edEffet: 'Effet', edSaisons: 'Saisons', edVoix: 'Voix', edTheme: 'Thème',
-    edForme: 'Sa forme', edTeinte: 'Sa couleur', edAnnonce: 'Son annonce', edSaVoix: 'Sa voix', edBande: 'Sa bande', edBandeDit: 'Dans la bande', edRepos: 'Au repos',
+    edForme: 'Sa forme', edTeinte: 'Sa couleur', edAnnonce: 'Son annonce', edSaVoix: 'Sa voix', edBande: 'Sa bande', edBandeDit: 'Dans la bande', edRepos: 'Au repos', edTexte: 'Taille du texte',
     edSaison: 'Rien de saison en ce moment.', edAvant: 'Avant', edApres: 'Après', edAnnuler: 'Annuler', edGarder: 'Garder', edFichier: 'Choisir un son', edChoisir: 'Choisir',
     rgIaDabord: 'L\'IA d\'abord', rgDiscret: 'Discret', rgGarder: 'Garder les discussions', rgJours: '{n} jours', rgAn: '1 an',
     rgSons: 'Sons', rgAnnonce: 'Son des annonces', rgVoix: 'Lire ses réponses à voix haute', rgVersion: 'Version', rgMeca: 'Ses mouvements', rgMecaT: 'Ceux de Mochi (Coucou, licence MIT)',
@@ -242,7 +242,8 @@
       repos: 'Au repos', rien: 'Rien', lui: 'Lui seul', heure: 'L\'heure', hote: 'Mon application', fixee: 'Bande fixée',
       bande: 'Sa bande', collee: 'Collée', flottante: 'Détachée',
       bandeDit: 'Dans la bande', nom: 'Son nom',
-      theme: 'Thème', sombre: 'Sombre', clair: 'Clair', systeme: 'Système'
+      theme: 'Thème', sombre: 'Sombre', clair: 'Clair', systeme: 'Système',
+      normal: 'Normale', grand: 'Grande', tresGrand: 'Très grande'
     }
   };
   const DEFAUTS = {
@@ -614,7 +615,15 @@
   const MQ_CLAIR = (() => { try { return window.matchMedia ? window.matchMedia('(prefers-color-scheme: light)') : null; } catch (e) { return null; } })();
   const THEMES_EL = [];
   const themeClair = () => !ENCOCHE && (REG.theme === 'clair' || (REG.theme === 'systeme' && !!(MQ_CLAIR && MQ_CLAIR.matches)));
-  function poserTheme() { const c = themeClair(); THEMES_EL.forEach(el => el.classList.toggle('blue-clair', c)); }
+  /* (09/12/2026, U3) la taille du texte : un facteur (--blue-corps, dans blue.css) posé par une classe, et la discussion
+     qui s'élargit et monte d'autant (600 × 300, 670 × 336, 740 × 370), la liste des discussions aussi (420, 470, 520),
+     jamais plus que la fenêtre (largeurMax) */
+  const CORPS = { normal: [600, 300, 420], grand: [670, 336, 470], tresGrand: [740, 370, 520] };
+  function poserTheme() {
+    const c = themeClair(), t = CORPS[REG.texte] ? REG.texte : 'normal';
+    THEMES_EL.forEach(el => { el.classList.toggle('blue-clair', c); el.classList.toggle('blue-corps-grand', t === 'grand'); el.classList.toggle('blue-corps-tres-grand', t === 'tresGrand'); });
+    L.EXPANDED_W = CORPS[t][0]; L.EXPANDED_H = CORPS[t][1]; L.HIST_W = CORPS[t][2]; VIEWS.historique.cx = Math.round(L.HIST_W / 2);
+  }
   /* la bande détachée du bord (au choix, d'après le style flottant d'Oleo) : repliée ou au repos, à 6 px du haut */
   const detachee = () => !ENCOCHE && REG.bande === 'flottante';
   function islandSize(mode, view) {
@@ -623,7 +632,7 @@
     if (ENCOCHE && mode === 'hidden') return { w: ENCOCHE.largeur, h: ENCOCHE.hauteur };
     if (ENCOCHE && mode === 'compact') return { w: ENCOCHE.largeur + ENCOCHE_COTE * 2, h: Math.max(40, ENCOCHE.hauteur + 8) };
     if (mode === 'hidden') return auRepos() ? { w: REPOS_L, h: REPOS_H } : { w: CACHE_W, h: 0 }; if (mode === 'compact') { const media = directVisibles()[0]; return { w: Math.min(media && media.id === 'now-playing' ? 320 : L.COMPACT_W, largeurMax()), h: L.NOTCH_H }; }
-    const s = view === 'nouveau' ? { w: L.AUX_W, h: NOUV_H } : view === 'prompt' ? { w: L.EXPANDED_W, h: HAUT_CHAT } : view === 'overview' ? { w: L.AUX_W, h: RACCOURCIS ? 210 : VIEWS.overview.h } : view === 'historique' ? { w: L.AUX_W, h: HIST_H } : { w: L.AUX_W, h: VIEWS[view].h };
+    const s = view === 'nouveau' ? { w: L.AUX_W, h: NOUV_H } : view === 'prompt' ? { w: L.EXPANDED_W, h: HAUT_CHAT } : view === 'overview' ? { w: L.AUX_W, h: RACCOURCIS ? 210 : VIEWS.overview.h } : view === 'historique' ? { w: L.HIST_W || L.AUX_W, h: HIST_H } : { w: L.AUX_W, h: VIEWS[view].h };
     /* (03/12/2026) jamais plus large que la fenêtre moins 12 px de chaque côté (la discussion 600, les autres vues 420) */
     s.w = Math.min(s.w, largeurMax());
     s.h += haut(); return s;
@@ -711,13 +720,16 @@
     bandeDit: { nom: 0, heure: 1 },
     /* le thème de l'île (02/12/2026, le propriétaire : « implémente thème sombre, clair, système ») : sombre par défaut, celui
        de Claude ; clair ; ou comme le système, qui suit le poste quand il change */
-    theme: { sombre: 0, clair: 1, systeme: 1 }
+    theme: { sombre: 0, clair: 1, systeme: 1 },
+    /* (09/12/2026, U3) la taille du texte de ce qui se lit (la discussion, ses menus, la liste des discussions, le panneau) :
+       13 px, 14,5 ou 16 ; la discussion s'élargit d'autant. Ce n'est pas la taille du personnage, retirée */
+    texte: { normal: 0, grand: 1, tresGrand: 1 }
   };
   /* les réglages qui se voient sur lui : leurs vignettes le montrent dans chaque choix */
   const PASTILLES = { couleur: true, tete: true, petales: true, effet: true };
   const PERSO = C.personnaliser !== false, FIXE = PERSO && C.personnaliser && typeof C.personnaliser === 'object' ? C.personnaliser : {};
   const choixPermis = (k, v) => !!CHOIX[k] && typeof v === 'string' && Object.prototype.hasOwnProperty.call(CHOIX[k], v);
-  const REG_DEFAUT = { couleur: 'bleu', tete: 'petales', petales: 'jaune', effet: 'aucun', sons: 'coupes', annonce: 'carillon', voix: 'muette', accessoire: 'porte', repos: 'rien', bande: 'collee', bandeDit: 'nom', theme: 'sombre' }, REG = Object.assign({}, REG_DEFAUT);
+  const REG_DEFAUT = { couleur: 'bleu', tete: 'petales', petales: 'jaune', effet: 'aucun', sons: 'coupes', annonce: 'carillon', voix: 'muette', accessoire: 'porte', repos: 'rien', bande: 'collee', bandeDit: 'nom', theme: 'sombre', texte: 'normal' }, REG = Object.assign({}, REG_DEFAUT);
   if (PERSO) { let m = null; try { m = JSON.parse(localStorage.getItem(cle('reglages')) || 'null'); } catch (e) { } if (m) for (const k in REG) if (choixPermis(k, m[k])) REG[k] = m[k]; }
   for (const k in REG) if (choixPermis(k, FIXE[k])) REG[k] = FIXE[k];
   /* (03/12/2026, l'idée 6 des agents qui manient le bureau, validée : « une présence choisie, jamais envahissante »)
@@ -1001,6 +1013,10 @@
     sombre: SVG('<path d="M19.200 14.600A7.800 7.800 0 0 1 9.400 4.800a7.800 7.800 0 1 0 9.800 9.800z"/>'),
     clair: SVG('<circle cx="12" cy="12" r="3.800"/><path d="M12 3v2.200M12 18.800V21M3 12h2.200M18.800 12H21M5.600 5.600l1.600 1.600M16.800 16.800l1.600 1.600M5.600 18.400l1.600-1.600M16.800 7.200l1.600-1.600"/>'),
     systeme: SVG('<rect x="3.500" y="4.500" width="17" height="11.500" rx="2"/><path d="M9 20h6M12 16v4"/>'),
+    /* la taille du texte : la même lettre, de plus en plus grande */
+    normal: SVG('<path d="M8.500 16.500 12 8.500l3.500 8M9.800 13.800h4.400"/>'),
+    grand: SVG('<path d="M7.200 17.500 12 6.800l4.800 10.700M9 13.800h6"/>'),
+    tresGrand: SVG('<path d="M5.800 18.500 12 5l6.200 13.500M8 14h8"/>'),
     prec: SVG('<path d="M9 7.5 5 11.5l4 4"/><path d="M5.5 11.5h8.2a4.8 4.8 0 0 1 0 9.6H11"/>'),
     suiv: SVG('<path d="M15 7.5l4 4-4 4"/><path d="M18.5 11.5h-8.2a4.8 4.8 0 0 0 0 9.6H13"/>')
   };
@@ -2447,9 +2463,9 @@
     { id: 'effet', nom: 'edEffet', icone: 'effet', cles: ['effet'] },
     { id: 'saisons', nom: 'edSaisons', icone: 'accessoire', cles: ['accessoire'] },
     { id: 'voix', nom: 'edVoix', icone: 'voix', cles: ['voix', 'annonce'] },
-    { id: 'theme', nom: 'edTheme', icone: 'theme', cles: ['theme', 'bande', 'bandeDit', 'repos'] }
+    { id: 'theme', nom: 'edTheme', icone: 'theme', cles: ['theme', 'texte', 'bande', 'bandeDit', 'repos'] }
   ];
-  const SOUS_TITRES = { tete: 'edForme', petales: 'edTeinte', voix: 'edSaVoix', annonce: 'edAnnonce', theme: 'edTheme', bande: 'edBande', bandeDit: 'edBandeDit', repos: 'edRepos' };
+  const SOUS_TITRES = { tete: 'edForme', petales: 'edTeinte', voix: 'edSaVoix', annonce: 'edAnnonce', theme: 'edTheme', texte: 'edTexte', bande: 'edBande', bandeDit: 'edBandeDit', repos: 'edRepos' };
   function construireReglages() {
     const avecCompagnons = CLES_COMPAGNON.every(libre); VOIX_LOCALE = !!voixLocale();
     /* ce que chaque catégorie offre ici : rien de ce que l'hôte a fixé ; la voix seulement si le poste en a une ;
@@ -2561,6 +2577,8 @@
       try { localStorage.setItem(cle('reglages'), JSON.stringify(REG)); } catch (e) { }
       ile.classList.toggle('detachee', detachee() && island.mode !== 'expanded'); majRepos(); majBandeDit(); poserTheme(); majPresence(); SURVOL = null;
       if (fixee() && FSM.state === 'hidden') FSM.set('petit'); else if (!fixee() && FSM.state === 'petit' && !island.inside && document.activeElement !== R.compactO) FSM.after(FSM.petitToHidden, 'hidden');
+      /* le texte a changé de taille : le salut se replace, la discussion se remesure */
+      if (o && typeof o.texte === 'string') { try { if (FIL_VIDE) placerSalut(); } catch (e) { } demanderHaut(); majDescendre(); }
       marquerReglages(); island.updateTargets(); island.reveiller(); majLisere();
       if (island.mode !== 'hidden') island.engine.emote('happy');
       /* activer les sons, ou changer l'annonce, au menu, se fait entendre aussitôt */

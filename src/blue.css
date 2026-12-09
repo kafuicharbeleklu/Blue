@@ -72,7 +72,7 @@
 @property --blue-halo-a{syntax:'<angle>';inherits:false;initial-value:0deg}
 @media screen{
   .blue-wake{position:fixed;top:0;left:calc(var(--blue-decalage) + (100vw - var(--blue-decalage)) / 2);width:240px;height:6px;transform:translateX(-50%);z-index:69}
-  .blue-ile{position:fixed;top:0;left:calc(var(--blue-decalage) + (100vw - var(--blue-decalage)) / 2);transform:translateX(calc(-50% + var(--blue-recentre,0px)));z-index:70;width:184px;height:0;overflow:visible;background:var(--blue-fond);color:var(--blue-texte-fort);font-family:var(--blue-police);font-size:var(--blue-t13);line-height:18px}
+  .blue-ile{position:fixed;top:0;left:calc(var(--blue-decalage) + (100vw - var(--blue-decalage)) / 2);transform:translateX(calc(-50% + var(--blue-recentre,0px)));z-index:70;width:184px;height:0;overflow:visible;background:var(--blue-fond);color:var(--blue-texte-fort);font-family:var(--blue-police);font-size:var(--blue-t13);line-height:calc(18px*var(--blue-corps,1))}
   .blue-clip{position:absolute;inset:0;overflow:hidden;overflow:clip;border-radius:inherit}
   .blue-ile.ouverte{box-shadow:var(--blue-ombre-ile)}
   /* (l'idée 27) sa lueur dit ce qu'il attend ; l'alerte la porte aussi, derrière lui. Depuis le 03/12/2026 (« je déteste
@@ -110,7 +110,7 @@
      d'elle, coulent depuis l'icône cliquée */
   .blue-ile.en-genie{opacity:0!important;pointer-events:none}
   .blue-genie{position:fixed;left:0;top:0;width:0;height:0;z-index:70;pointer-events:none;contain:layout style}
-  .blue-infobulle{position:fixed;left:0;top:0;z-index:2147483000;max-width:260px;padding:5px 9px;box-sizing:border-box;border-radius:7px;background:rgba(20,20,19,.96);color:#FAF9F5;font:500 12px/16px var(--blue-police);letter-spacing:.01em;white-space:normal;box-shadow:0 0 0 1px rgba(255,255,255,.09),0 10px 24px -10px rgba(0,0,0,.65);pointer-events:none;opacity:0;transform:translateY(-2px);transition:opacity .12s ease,transform .12s ease;-webkit-font-smoothing:antialiased}
+  .blue-infobulle{position:fixed;left:0;top:0;z-index:2147483000;max-width:260px;padding:5px 9px;box-sizing:border-box;border-radius:7px;background:rgba(20,20,19,.96);color:#FAF9F5;font:500 calc(12px*var(--blue-corps,1))/calc(16px*var(--blue-corps,1)) var(--blue-police);letter-spacing:.01em;white-space:normal;box-shadow:0 0 0 1px rgba(255,255,255,.09),0 10px 24px -10px rgba(0,0,0,.65);pointer-events:none;opacity:0;transform:translateY(-2px);transition:opacity .12s ease,transform .12s ease;-webkit-font-smoothing:antialiased}
   .blue-infobulle.on{opacity:1;transform:none}
   .blue-compact{position:absolute;inset:0;display:flex;align-items:center;gap:4px;padding:0 4px 0 0;opacity:0;transition:opacity var(--blue-d200)}
   .blue-compact-o{flex:1 1 auto;min-width:0;height:100%;display:flex;align-items:center;gap:8px;padding:0 14px 0 50px;border:0;background:none;color:var(--blue-texte);font-family:inherit;font-size:var(--blue-t12);font-weight:500;line-height:1;white-space:nowrap;overflow:hidden;cursor:pointer}
@@ -172,17 +172,17 @@
   .blue-head [data-r="retour"]{margin:0 4px 0 -8px}
   /* dans la discussion, Blue est en tête de l'île, son nom à sa droite, et le fil prend toute la largeur */
   .blue-ile.en-discussion .blue-head{height:60px;padding-left:72px}
-  .blue-ile.en-discussion .blue-nom b{font-size:15px}
+  .blue-ile.en-discussion .blue-nom b{font-size:calc(15px*var(--blue-corps,1))}
   /* le titre de la discussion à la place de son nom, et son menu (23/11/2026, comme dans Claude Desktop) */
   .blue-ile.avec-titre .blue-nom > b{display:none}
-  .blue-titre-fil{align-self:flex-start;max-width:100%;display:inline-flex;align-items:center;gap:6px;height:30px;margin-left:-8px;padding:0 8px;border:0;border-radius:8px;background:transparent;color:var(--blue-texte-fort);font:600 15px/1 var(--blue-police);letter-spacing:-.01em;cursor:pointer}
+  .blue-titre-fil{align-self:flex-start;max-width:100%;display:inline-flex;align-items:center;gap:6px;height:30px;margin-left:-8px;padding:0 8px;border:0;border-radius:8px;background:transparent;color:var(--blue-texte-fort);font:600 calc(15px*var(--blue-corps,1))/1 var(--blue-police);letter-spacing:-.01em;cursor:pointer}
   .blue-titre-fil[hidden],.blue-titre-form[hidden]{display:none}
   .blue-titre-fil span{min-width:0;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
   .blue-titre-fil svg{flex:none;width:14px;height:14px;color:var(--blue-texte-discret)}
   .blue-titre-fil:hover,.blue-titre-fil[aria-expanded="true"]{background:var(--blue-survol)}
   .blue-ile .blue-titre-fil:focus-visible{outline:1.5px solid var(--blue-focus);outline-offset:2px}
   .blue-titre-form{margin-left:-8px;width:min(340px,100%)}
-  .blue-titre-form input{width:100%;height:30px;padding:0 8px;box-sizing:border-box;border:1px solid color-mix(in srgb,var(--blue-focus) 70%,transparent);border-radius:8px;background:var(--blue-surface);color:var(--blue-texte-fort);font:600 15px var(--blue-police);outline:none}
+  .blue-titre-form input{width:100%;height:30px;padding:0 8px;box-sizing:border-box;border:1px solid color-mix(in srgb,var(--blue-focus) 70%,transparent);border-radius:8px;background:var(--blue-surface);color:var(--blue-texte-fort);font:600 calc(15px*var(--blue-corps,1)) var(--blue-police);outline:none}
   .blue-menu-fil{position:absolute;top:56px;left:64px;z-index:40;display:flex;flex-direction:column;min-width:200px;max-width:300px;max-height:calc(100% - 64px);overflow-y:auto;overscroll-behavior:contain;scrollbar-width:thin;padding:6px;border-radius:8px;background:var(--blue-surface);box-shadow:0 14px 32px -10px rgba(0,0,0,calc(.7 * var(--blue-ombre-k))),inset 0 0 0 1px var(--blue-filet)}
   .blue-menu-fil[hidden],.blue-menu-fil [hidden]{display:none}
   /* (02/12/2026) l'île à 300 de haut : le menu défile dans l'île plutôt que de passer sous son bord (« Supprimer » n'y était plus) */
@@ -200,7 +200,7 @@
   .blue-menu-recents > button > svg{flex:none;color:var(--blue-texte)}
   .blue-menu-g{display:block;padding:8px 12px 3px;font-size:var(--blue-t12);font-weight:400;color:var(--blue-texte-discret)}
   .blue-menu-sup{display:flex;flex-direction:column;gap:8px;padding:8px}
-  .blue-menu-sup b{font-size:14px;font-weight:600;color:var(--blue-texte-fort)}
+  .blue-menu-sup b{font-size:calc(14px*var(--blue-corps,1));font-weight:600;color:var(--blue-texte-fort)}
   .blue-menu-sup p{margin:0;font-size:var(--blue-t12);line-height:17px;color:var(--blue-texte)}
   .blue-menu-sup div{display:flex;justify-content:flex-end;gap:8px}
   .blue-ile.en-discussion .blue-content{top:60px}
@@ -220,9 +220,9 @@
   .blue-rose{--blue-wash:transparent;padding-left:128px}
   .blue-note{padding-left:98px}
   .blue-hd{font-size:var(--blue-t11);font-weight:600;line-height:1;letter-spacing:.02em;color:var(--blue-texte)}
-  .blue-title{font-size:var(--blue-t16);font-weight:600;line-height:20px;color:var(--blue-texte-fort)}
+  .blue-title{font-size:var(--blue-t16);font-weight:600;line-height:calc(20px*var(--blue-corps,1));color:var(--blue-texte-fort)}
   .blue-title b{font-weight:600}
-  .blue-sub{font-size:var(--blue-t13);line-height:17px;color:var(--blue-texte)}
+  .blue-sub{font-size:var(--blue-t13);line-height:calc(17px*var(--blue-corps,1));color:var(--blue-texte)}
   .blue-row{display:flex;gap:8px;margin-top:6px;flex-wrap:wrap}
   .blue-btn{display:inline-flex;align-items:center;gap:8px;height:32px;padding:0 12px;border:0;border-radius:var(--blue-rayon);font-family:inherit;font-size:var(--blue-t13);font-weight:500;line-height:1;cursor:pointer;transition:transform var(--blue-d50),background var(--blue-d100)}
   .blue-btn:active{transform:scale(.96)}
@@ -264,9 +264,9 @@
   .blue-hist-nom input:focus{outline:1px solid var(--blue-focus);outline-offset:-1px}
   .blue-hist-vide{margin:8px 6px 12px;font-size:var(--blue-t13);color:var(--blue-texte)}
   /* (09/12/2026, H2) le pied de la liste : ce qu'un geste vient de donner, en gris ; un échec en rouge doux */
-  .blue-hist-pied{flex:none;margin:6px 6px 0;font-size:var(--blue-t12);line-height:16px;color:var(--blue-texte-discret)}
+  .blue-hist-pied{flex:none;margin:6px 6px 0;font-size:var(--blue-t12);line-height:calc(16px*var(--blue-corps,1));color:var(--blue-texte-discret)}
   .blue-hist-pied[hidden]{display:none}
-  .blue-hist-garde{margin:10px 0 2px;font-size:var(--blue-t12);line-height:16px;color:var(--blue-texte-discret)}
+  .blue-hist-garde{margin:10px 0 2px;font-size:var(--blue-t12);line-height:calc(16px*var(--blue-corps,1));color:var(--blue-texte-discret)}
   .blue-hist-pied.echec{color:var(--blue-rouge-doux)}
   /* « Supprimer la discussion ? » : la boîte de Valkyie, posée dans l'île (Blue vit sur la page d'un autre, et en bande sur le bureau) */
   .blue-hist-sup{flex:none;margin:8px 6px 0;padding:16px 18px;border:1px solid color-mix(in srgb,var(--blue-texte) 26%,transparent);border-radius:7px;background:color-mix(in srgb,var(--blue-texte-fort) 4%,var(--blue-fond));box-shadow:0 16px 40px rgba(0,0,0,calc(.38 * var(--blue-ombre-k)));color:var(--blue-texte-fort);font-size:var(--blue-t13)}
@@ -289,6 +289,17 @@
   .blue-pill span{flex:1 1 auto;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
   /* la discussion */
   .blue-chat{position:absolute;top:0;bottom:10px;left:16px;width:568px;width:min(568px,calc(100vw - 56px));display:flex;flex-direction:column}
+/* (09/12/2026, U3) la taille du texte, trois crans : 13 px, 14,5 (« Grande ») et 16 (« Très grande »). Un facteur,
+   --blue-corps, multiplie chaque taille et chaque interligne de ce qui se lit : la discussion (le fil, les cartes, le champ),
+   son en-tête et ses menus, la liste des discussions, le panneau des réglages et le volet. La bande, le salut, les alertes
+   et les réglages rapides gardent leur taille : leur place est comptée au pixel autour de Blue. La discussion s'élargit
+   d'autant (600, 670, 740 : L.EXPANDED_W dans blue.js), pour garder la même longueur de ligne. */
+.blue-ile.blue-corps-grand :is(.blue-chat,.blue-hist,.blue-menu-fil,.blue-menu-sup,.blue-menu-tete),.blue-ile.blue-corps-grand:is(.en-discussion,.en-historique) .blue-head,:is(.blue-volet,.blue-voile-p).blue-corps-grand{--blue-corps:1.1154}
+.blue-ile.blue-corps-tres-grand :is(.blue-chat,.blue-hist,.blue-menu-fil,.blue-menu-sup,.blue-menu-tete),.blue-ile.blue-corps-tres-grand:is(.en-discussion,.en-historique) .blue-head,:is(.blue-volet,.blue-voile-p).blue-corps-tres-grand{--blue-corps:1.2308}
+.blue-ile:is(.blue-corps-grand,.blue-corps-tres-grand) :is(.blue-chat,.blue-hist,.blue-menu-fil,.blue-menu-sup,.blue-menu-tete),.blue-ile:is(.blue-corps-grand,.blue-corps-tres-grand):is(.en-discussion,.en-historique) .blue-head,:is(.blue-volet,.blue-voile-p):is(.blue-corps-grand,.blue-corps-tres-grand){--blue-t11:calc(11px*var(--blue-corps));--blue-t12:calc(12px*var(--blue-corps));--blue-t13:calc(13px*var(--blue-corps));--blue-t14:calc(14px*var(--blue-corps));--blue-t16:calc(16px*var(--blue-corps))}
+.blue-ile:is(.blue-corps-grand,.blue-corps-tres-grand) :is(.blue-chat,.blue-hist){font-size:var(--blue-t13);line-height:calc(18px*var(--blue-corps))}
+.blue-ile.blue-corps-grand .blue-chat{width:min(638px,calc(100vw - 56px))}
+.blue-ile.blue-corps-tres-grand .blue-chat{width:min(708px,calc(100vw - 56px))}
   .blue-chips{padding:0 0 6px}
   .blue-chips:empty{display:none}
   .blue-log{flex:1 1 auto;min-height:0;overflow:auto;display:flex;flex-direction:column;gap:12px;padding:8px 8px 8px;-webkit-mask-image:linear-gradient(to bottom,transparent 0,#000 12px);mask-image:linear-gradient(to bottom,transparent 0,#000 12px)}
@@ -305,18 +316,18 @@
   .blue-u.en-edition{align-items:stretch}
   .blue-u.en-edition > .blue-bulle,.blue-u.en-edition > .blue-u-actions{display:none}
   .blue-u-edit{display:flex;flex-direction:column;gap:8px;padding:10px 12px;border:1px solid color-mix(in srgb,var(--blue-focus) 60%,transparent);border-radius:10px;background:var(--blue-surface)}
-  .blue-u-edit textarea{display:block;width:100%;min-height:22px;max-height:116px;margin:0;padding:0;box-sizing:border-box;border:0;resize:none;background:transparent;outline:none;color:var(--blue-texte-fort);font:13.5px/20px var(--blue-police)}
+  .blue-u-edit textarea{display:block;width:100%;min-height:22px;max-height:116px;margin:0;padding:0;box-sizing:border-box;border:0;resize:none;background:transparent;outline:none;color:var(--blue-texte-fort);font:calc(13.5px*var(--blue-corps,1))/calc(20px*var(--blue-corps,1)) var(--blue-police)}
   .blue-u-edit-b{display:flex;justify-content:flex-end;gap:8px}
   .blue-u-edit-b .blue-btn{height:30px;padding:0 12px;border-radius:8px;font-size:var(--blue-t13);font-weight:500}
   .blue-u-edit-b .blue-pri{background:var(--blue-action);color:#FFFFFF}
   .blue-u-edit-b .blue-sec{background:transparent;box-shadow:inset 0 0 0 1px var(--blue-filet);color:var(--blue-texte-fort)}
   /* comme dans Claude Desktop (21/11/2026) : la question dans une bulle arrondie, sans filet ; la réponse à même l'île, à
      empattements, sur toute la largeur, et sa barre d'actions dessous */
-  .blue-bulle{max-width:80%;padding:9px 15px;border-radius:12px;background:var(--blue-bulle-fond);color:var(--blue-texte-fort);font-size:13.5px;line-height:20px;white-space:pre-wrap;overflow-wrap:anywhere}
-  .blue-rep{display:flex;flex-direction:column;gap:6px;max-width:100%;padding-right:8px;color:var(--blue-texte);font-size:var(--blue-t14);line-height:22px}
+  .blue-bulle{max-width:80%;padding:9px 15px;border-radius:12px;background:var(--blue-bulle-fond);color:var(--blue-texte-fort);font-size:calc(13.5px*var(--blue-corps,1));line-height:calc(20px*var(--blue-corps,1));white-space:pre-wrap;overflow-wrap:anywhere}
+  .blue-rep{display:flex;flex-direction:column;gap:6px;max-width:100%;padding-right:8px;color:var(--blue-texte);font-size:var(--blue-t14);line-height:calc(22px*var(--blue-corps,1))}
   /* le texte de la discussion, un peu plus petit (le propriétaire, 27/11/2026 : « revoir la taille de police ») : la réponse
      en 14 px, la question en 13,5 px ; plus de texte tient dans l'île de 600 × 390 */
-  .blue-rep .blue-txt{font-family:var(--blue-police-reponse);font-size:14px;line-height:22px}
+  .blue-rep .blue-txt{font-family:var(--blue-police-reponse);font-size:calc(14px*var(--blue-corps,1));line-height:calc(22px*var(--blue-corps,1))}
   .blue-rep .blue-txt :is(.blue-code,.blue-bloc,.blue-tableau){font-family:var(--blue-police-mono)}
   .blue-rep .blue-txt .blue-tableau{font-family:var(--blue-police)}
   .blue-actions{display:flex;align-items:center;gap:2px;height:28px;margin:-4px 0 0 -6px;opacity:0;transition:opacity var(--blue-d150)}
@@ -333,7 +344,7 @@
   .blue-actions .blue-refaire{display:inline-flex;gap:6px;width:auto;padding:0 9px 0 7px;font:500 var(--blue-t12)/1 var(--blue-police)}
   .blue-actions .blue-refaire::after{content:attr(data-l)}
   /* d'où vient la réponse : une icône et un mot, sans pastille (la refonte, 19/11/2026) ; hors du texte de la réponse */
-  .blue-rep[data-prov]::before{content:attr(data-prov-l);display:block;padding-left:19px;font-size:11.5px;font-weight:500;line-height:16px;background:no-repeat 0 50%/13px 13px}
+  .blue-rep[data-prov]::before{content:attr(data-prov-l);display:block;padding-left:19px;font-size:calc(11.5px*var(--blue-corps,1));font-weight:500;line-height:calc(16px*var(--blue-corps,1));background:no-repeat 0 50%/13px 13px}
   /* (03/12/2026, le propriétaire : « retire le bouclier et la mention Avec l'IA ») « Sur cet ordinateur » en gris, sa petite
      icône grise ; ce qui est parti vers l'IA ne se dit plus que par ce qui a été masqué (« 2 éléments masqués »), en gris,
      sans icône ; rien de masqué, rien ne s'écrit (du 19/11 au 03/12/2026 : le menthe, et le bouclier violet d'« Avec l'IA ») */
@@ -344,7 +355,7 @@
   .blue-rep[data-prov][data-prov-l=""]::before{display:none}
   /* la réponse mise en forme (14/11/2026) : un texte plus clair que le gris d'avant, des lignes, des paragraphes,
      des listes à puce ou à numéro qui s'alignent sous leur texte, et le gras en blanc */
-  .blue-txt{color:var(--blue-texte-reponse);line-height:22px;overflow-wrap:anywhere}
+  .blue-txt{color:var(--blue-texte-reponse);line-height:calc(22px*var(--blue-corps,1));overflow-wrap:anywhere}
   .blue-l{display:block}
   .blue-l[hidden]{display:none}
   .blue-para{margin-top:8px}
@@ -353,15 +364,15 @@
   .blue-puce{display:inline-block;min-width:1.4em;text-indent:0;color:var(--blue-texte-discret);font-weight:600}
   .blue-txt strong{color:var(--blue-texte-fort);font-weight:600}
   /* un titre court d'une longue réponse, et le code en ligne (19/11/2026) */
-  .blue-titre{margin-top:12px;color:var(--blue-texte-fort);font-size:15px;font-weight:600;line-height:22px;letter-spacing:0}
+  .blue-titre{margin-top:12px;color:var(--blue-texte-fort);font-size:calc(15px*var(--blue-corps,1));font-weight:600;line-height:calc(22px*var(--blue-corps,1));letter-spacing:0}
   .blue-titre:first-child{margin-top:0}
   .blue-code{padding:1px 5px;border-radius:5px;background:var(--blue-code-fond);color:var(--blue-code-texte);font-family:var(--blue-police-mono);font-size:.88em}
   /* le Markdown d'une réponse, à la manière de Claude Code (19/11/2026) : trois niveaux de titres, des listes imbriquées
      et des cases, la citation, le séparateur, l'italique, le barré, le texte d'un lien (jamais suivi), le bloc de code
      (son langage et « Copier » dessinés ici) et le tableau, qui défilent de côté s'ils sont larges */
-  .blue-h1{margin-top:14px;font-size:18px;line-height:26px}
-  .blue-h2{margin-top:12px;font-size:16px;line-height:24px}
-  .blue-h3{font-size:15px;line-height:22px}
+  .blue-h1{margin-top:14px;font-size:calc(18px*var(--blue-corps,1));line-height:calc(26px*var(--blue-corps,1))}
+  .blue-h2{margin-top:12px;font-size:calc(16px*var(--blue-corps,1));line-height:calc(24px*var(--blue-corps,1))}
+  .blue-h3{font-size:calc(15px*var(--blue-corps,1));line-height:calc(22px*var(--blue-corps,1))}
   .blue-titre:first-child{margin-top:0}
   .blue-li.blue-niv1{padding-left:2.8em}
   .blue-li.blue-niv2{padding-left:4.2em}
@@ -376,9 +387,9 @@
   .blue-lien{color:var(--blue-lien);text-decoration:underline;text-decoration-color:color-mix(in srgb,var(--blue-lien) 40%,transparent);text-underline-offset:3px}
   .blue-bloc{position:relative;margin-top:8px;border:1px solid var(--blue-filet);border-radius:10px;background:var(--blue-bloc-fond);overflow:hidden}
   .blue-bloc[hidden]{display:none}
-  .blue-bloc::before{content:attr(data-l);display:block;height:30px;padding:0 12px;border-bottom:1px solid var(--blue-filet-doux);background:rgba(var(--blue-voile),.02);font:500 11.5px/30px var(--blue-police-mono);color:var(--blue-texte-sourd)}
-  .blue-bloc pre{margin:0;padding:10px 12px;overflow-x:auto;font:12.5px/20px var(--blue-police-mono);color:var(--blue-code-texte);white-space:pre;tab-size:2}
-  .blue-bloc-copier{position:absolute;top:3px;right:6px;height:24px;padding:0 8px;border:0;border-radius:6px;background:transparent;color:var(--blue-texte-sourd);font-family:var(--blue-police);font-size:11.5px;font-weight:500;line-height:1;cursor:pointer}
+  .blue-bloc::before{content:attr(data-l);display:block;height:30px;padding:0 12px;border-bottom:1px solid var(--blue-filet-doux);background:rgba(var(--blue-voile),.02);font:500 calc(11.5px*var(--blue-corps,1))/30px var(--blue-police-mono);color:var(--blue-texte-sourd)}
+  .blue-bloc pre{margin:0;padding:10px 12px;overflow-x:auto;font:calc(12.5px*var(--blue-corps,1))/calc(20px*var(--blue-corps,1)) var(--blue-police-mono);color:var(--blue-code-texte);white-space:pre;tab-size:2}
+  .blue-bloc-copier{position:absolute;top:3px;right:6px;height:24px;padding:0 8px;border:0;border-radius:6px;background:transparent;color:var(--blue-texte-sourd);font-family:var(--blue-police);font-size:calc(11.5px*var(--blue-corps,1));font-weight:500;line-height:1;cursor:pointer}
   .blue-bloc-copier::before{content:attr(data-l)}
   .blue-bloc-copier:hover{background:var(--blue-survol);color:var(--blue-texte-fort)}
   .blue-bloc-copier:focus-visible{outline:1.5px solid var(--blue-focus);outline-offset:1px}
@@ -390,7 +401,7 @@
   .blue-agrandir-t{flex:none;height:28px}
   .blue-agrandir-t::before{content:attr(data-l)}
   .blue-tableau{margin-top:8px;overflow-x:auto;border:1px solid var(--blue-filet);border-radius:10px}
-  .blue-tableau table{width:100%;margin:0;border:0;border-collapse:collapse;border-radius:0;overflow:visible;background:transparent;font-size:13px;line-height:18px}
+  .blue-tableau table{width:100%;margin:0;border:0;border-collapse:collapse;border-radius:0;overflow:visible;background:transparent;font-size:calc(13px*var(--blue-corps,1));line-height:calc(18px*var(--blue-corps,1))}
   .blue-tableau th,.blue-tableau td{width:auto;padding:7px 12px;border:0;border-bottom:1px solid var(--blue-filet-doux);background:transparent;color:inherit;font-size:inherit;font-weight:400;text-align:left;vertical-align:top}
   .blue-tableau th{background:rgba(var(--blue-voile),.03);color:var(--blue-texte-fort);font-weight:600}
   .blue-tableau tbody tr:last-child td{border-bottom:0}
@@ -404,10 +415,10 @@
   .blue-volet{position:fixed;z-index:71;top:var(--blue-volet-haut);right:var(--blue-volet-cote);bottom:var(--blue-volet-bas);width:min(var(--blue-volet-largeur),calc(100vw - 2 * var(--blue-volet-cote)));display:flex;flex-direction:column;background:var(--blue-fond);color:var(--blue-texte-fort);font-family:var(--blue-police);font-size:var(--blue-t13);border-radius:var(--blue-volet-rayon);box-shadow:var(--blue-volet-ombre);overflow:hidden}
   .blue-volet[hidden]{display:none}
   .blue-volet-tete{display:flex;align-items:center;gap:6px;padding:12px 10px 12px 18px}
-  .blue-volet-titre{flex:1;margin:0;font-size:15px;font-weight:600;letter-spacing:-.01em;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+  .blue-volet-titre{flex:1;margin:0;font-size:calc(15px*var(--blue-corps,1));font-weight:600;letter-spacing:-.01em;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
   .blue-volet-b{height:28px;padding:0 10px;border:0;border-radius:var(--blue-rayon);background:transparent;color:var(--blue-texte);font:inherit;cursor:pointer}
   .blue-volet-b:hover,.blue-volet-b:focus-visible{background:var(--blue-ligne);color:var(--blue-texte-fort)}
-  .blue-volet-x{width:28px;padding:0;font-size:18px;line-height:28px}
+  .blue-volet-x{width:28px;padding:0;font-size:calc(18px*var(--blue-corps,1));line-height:calc(28px*var(--blue-corps,1))}
   .blue-volet-bandeau{margin:0 18px 10px;font-size:var(--blue-t12);color:var(--blue-texte-discret)}
   .blue-volet-pied{margin:-4px 18px 12px;font-size:var(--blue-t12);color:var(--blue-texte-discret)}
   .blue-volet-cadre{flex:1;width:auto;margin:0 12px 12px;border:0;border-radius:10px;background:var(--blue-volet-fond-cadre)}
@@ -477,10 +488,10 @@
      ligne ; une ligne qui se déplie sur ses sous-lignes, sa case « en partie » ; « Annulable pendant 30 s » avant de
      confirmer ; pendant l'écriture, l'avancée, ce qui reste vrai si l'on arrête, et « Arrêter » ; à la fin, le bilan et le temps */
   .blue-carte-t{display:flex;flex-direction:column;gap:2px;padding:12px 14px 10px}
-  .blue-carte-t b{font-size:var(--blue-t14);line-height:20px;font-weight:600;color:var(--blue-texte-fort)}
-  .blue-carte-t span{font-size:var(--blue-t12);line-height:16px;color:var(--blue-texte)}
+  .blue-carte-t b{font-size:var(--blue-t14);line-height:calc(20px*var(--blue-corps,1));font-weight:600;color:var(--blue-texte-fort)}
+  .blue-carte-t span{font-size:var(--blue-t12);line-height:calc(16px*var(--blue-corps,1));color:var(--blue-texte)}
   .blue-carte-t span:empty{display:none}
-  .blue-compte{flex:none;margin-left:auto;align-self:center;min-width:20px;padding:0 7px;height:20px;border-radius:10px;background:rgba(var(--blue-trait),.12);color:var(--blue-texte);font-style:normal;font-size:var(--blue-t11);line-height:20px;font-weight:500;text-align:center;font-variant-numeric:tabular-nums;white-space:nowrap}
+  .blue-compte{flex:none;margin-left:auto;align-self:center;min-width:20px;padding:0 7px;height:20px;border-radius:10px;background:rgba(var(--blue-trait),.12);color:var(--blue-texte);font-style:normal;font-size:var(--blue-t11);line-height:calc(20px*var(--blue-corps,1));font-weight:500;text-align:center;font-variant-numeric:tabular-nums;white-space:nowrap}
   .blue-deplier{flex:none;align-self:center;display:grid;place-items:center;width:24px;height:24px;padding:0;border:0;border-radius:6px;background:none;color:var(--blue-texte);cursor:pointer;transition:transform var(--blue-d150)}
   .blue-deplier:hover{background:var(--blue-survol);color:var(--blue-texte-fort)}
   .blue-deplier[aria-expanded="true"]{transform:rotate(180deg)}
@@ -513,10 +524,10 @@
   .blue-carte-m[data-t][data-d]::after{content:attr(data-d) "  ·  " attr(data-t);position:static;transform:none;font-family:inherit;font-size:inherit;color:var(--blue-texte)}
   .blue-carte-m[data-t][data-d]{padding-right:14px}
   .blue-carte-np{color:var(--blue-texte-discret)}
-  .blue-plan .blue-coche[data-t]::after{content:attr(data-t);flex:none;margin-left:auto;align-self:flex-start;font:500 11.5px/18px var(--blue-police-mono);color:var(--blue-texte-sourd)}
+  .blue-plan .blue-coche[data-t]::after{content:attr(data-t);flex:none;margin-left:auto;align-self:flex-start;font:500 calc(11.5px*var(--blue-corps,1))/calc(18px*var(--blue-corps,1)) var(--blue-police-mono);color:var(--blue-texte-sourd)}
   /* ce qui est parti vers l'IA, et ce qui est resté : sous l'étape « Demandé à l'IA » */
   .blue-pas{flex-wrap:wrap}
-  .blue-pas-plus{flex:0 0 100%;display:flex;flex-direction:column;gap:1px;margin:2px 0 4px 26px;font-size:var(--blue-t12);line-height:17px;color:var(--blue-texte)}
+  .blue-pas-plus{flex:0 0 100%;display:flex;flex-direction:column;gap:1px;margin:2px 0 4px 26px;font-size:var(--blue-t12);line-height:calc(17px*var(--blue-corps,1));color:var(--blue-texte)}
   .blue-pas-plus{font-weight:400;color:var(--blue-texte-discret)}
   .blue-pas-plus span:first-child{color:var(--blue-texte)}
   .blue-carte-a{display:flex;align-items:center;gap:10px;padding:8px 12px 10px 14px;font-size:var(--blue-t12);color:var(--blue-texte)}
@@ -524,11 +535,11 @@
   .blue-carte-a .blue-btn{flex:none;height:28px}
   /* l'échec d'une écriture, dans le prolongement de sa carte : la raison, et « Réessayer » qui reprend la même carte */
   .blue-rep.blue-suite-carte{position:relative;margin-top:-4px;padding:10px 12px;gap:8px;border:1px solid rgba(248,155,149,.3);border-radius:var(--blue-rayon-carte);background:radial-gradient(90% 140% at 0% 0%,rgba(248,155,149,.08),transparent 62%),var(--blue-surface)}
-  .blue-rep.blue-suite-carte .blue-txt{font-size:var(--blue-t13);line-height:20px}
+  .blue-rep.blue-suite-carte .blue-txt{font-size:var(--blue-t13);line-height:calc(20px*var(--blue-corps,1))}
   .blue-rep.blue-suite-carte > .blue-go[data-reessayer]{align-self:flex-end}
   .blue-rep.blue-suite-carte .blue-actions{display:none}
   .blue-rep.blue-suite-carte[data-prov]::before{display:none}
-  .blue-rep.blue-suite-carte[data-suite]::after{content:attr(data-suite);position:absolute;left:12px;bottom:18px;max-width:calc(100% - 150px);font-size:var(--blue-t12);line-height:16px;color:var(--blue-texte-discret);pointer-events:none}
+  .blue-rep.blue-suite-carte[data-suite]::after{content:attr(data-suite);position:absolute;left:12px;bottom:18px;max-width:calc(100% - 150px);font-size:var(--blue-t12);line-height:calc(16px*var(--blue-corps,1));color:var(--blue-texte-discret);pointer-events:none}
   .blue-carte-m{display:flex;align-items:center;gap:8px;padding:10px 14px;border-top:1px solid var(--blue-filet);background:rgba(var(--blue-voile),.015);color:var(--blue-texte);font-size:var(--blue-t13)}
   .blue-carte-m::before{content:"";flex:none;width:16px;height:16px;background:no-repeat center/16px 16px}
   /* (03/12/2026) son pied dit son état par une icône grise et un mot : la roue grise pendant l'écriture, la coche grise
@@ -565,7 +576,7 @@
   .blue-act[data-ouvert="0"] .blue-act-t::before{transform:rotate(-90deg)}
   .blue-act-t:hover{color:var(--blue-texte-fort)}
   .blue-act-t:focus-visible{outline:1.5px solid var(--blue-focus);outline-offset:2px}
-  .blue-act-d{font:500 11.5px/1 var(--blue-police-mono);color:var(--blue-texte-sourd)}
+  .blue-act-d{font:500 calc(11.5px*var(--blue-corps,1))/1 var(--blue-police-mono);color:var(--blue-texte-sourd)}
   .blue-act-l{list-style:none;display:flex;flex-direction:column;gap:2px;margin:2px 0 0 6px;padding:0 0 0 14px;border-left:1px solid var(--blue-filet)}
   .blue-act[data-ouvert="0"] .blue-act-l{display:none}
   .blue-pas{display:flex;align-items:center;gap:10px;min-height:24px;font-size:var(--blue-t13);color:var(--blue-texte-reponse)}
@@ -576,9 +587,9 @@
   .blue-pas[data-etat="cours"]::before{width:13px;height:13px;margin:0 1px;border:2px solid var(--blue-gris-trait);border-top-color:var(--blue-texte-fort);border-radius:50%;animation:blueTourne .8s linear infinite}
   .blue-pas[data-etat="cours"] .blue-pas-t{color:var(--blue-texte-fort)}
   .blue-pas-t{flex:none;max-width:60%;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
-  .blue-pas-x{flex:1 1 0;min-width:0;overflow:hidden;text-overflow:ellipsis;white-space:nowrap;color:var(--blue-texte-sourd);font-family:var(--blue-police-mono);font-size:12px}
+  .blue-pas-x{flex:1 1 0;min-width:0;overflow:hidden;text-overflow:ellipsis;white-space:nowrap;color:var(--blue-texte-sourd);font-family:var(--blue-police-mono);font-size:calc(12px*var(--blue-corps,1))}
   .blue-pas-x:empty{display:none}
-  .blue-pas-d{flex:none;margin-left:auto;font:500 11.5px/1 var(--blue-police-mono);color:var(--blue-texte-sourd)}
+  .blue-pas-d{flex:none;margin-left:auto;font:500 calc(11.5px*var(--blue-corps,1))/1 var(--blue-police-mono);color:var(--blue-texte-sourd)}
   /* sous ses étapes, la réponse ne redit pas d'où elle vient */
   .blue-act + .blue-rep[data-prov]::before{display:none}
   /* « Annuler · N s » (03/12/2026, le chat sobre) : une petite flèche grise qui revient et le mot, sans cadre, comme les
@@ -653,7 +664,7 @@
   .blue-pn-opt:hover{color:var(--blue-texte-fort)}
   .blue-pn-opt[aria-checked="true"]{background:var(--blue-survol);color:var(--blue-texte-fort);font-weight:500}
   .blue-pn-curseur{display:flex;align-items:center;gap:10px}
-  .blue-pn-borne{font:500 11px/1 var(--blue-police-mono);color:var(--blue-texte-discret)}
+  .blue-pn-borne{font:500 calc(11px*var(--blue-corps,1))/1 var(--blue-police-mono);color:var(--blue-texte-discret)}
   .blue-pn-glisse{position:relative;display:block;width:180px;height:24px;border-radius:6px}
   .blue-pn-glisse input{position:absolute;inset:0;z-index:1;width:100%;height:100%;margin:0;background:transparent;-webkit-appearance:none;appearance:none;cursor:pointer;outline:none}
   .blue-pn-glisse input::-webkit-slider-runnable-track{height:2px;background:transparent}
@@ -665,9 +676,9 @@
   .blue-pn-crans::before{content:"";position:absolute;left:0;right:0;top:50%;height:2px;margin-top:-1px;border-radius:1px;background:var(--blue-gris-trait)}
   .blue-pn-crans i{position:relative;width:2px;height:10px;border-radius:1px;background:var(--blue-gris-trait)}
   .blue-pn-crans i.ici{background:var(--blue-texte-fort)}
-  .blue-pn-touche{min-width:96px;height:30px;padding:0 10px;border:1px solid var(--blue-filet);border-radius:var(--blue-rayon-coin,6px);background:rgba(var(--blue-voile),.04);color:var(--blue-texte-fort);font:600 12px/1 var(--blue-police-mono);cursor:pointer}
+  .blue-pn-touche{min-width:96px;height:30px;padding:0 10px;border:1px solid var(--blue-filet);border-radius:var(--blue-rayon-coin,6px);background:rgba(var(--blue-voile),.04);color:var(--blue-texte-fort);font:600 calc(12px*var(--blue-corps,1))/1 var(--blue-police-mono);cursor:pointer}
   .blue-pn-touche.capte{background:var(--blue-survol);color:var(--blue-texte-discret);font-weight:500}
-  .blue-pn-btn{display:inline-flex;align-items:center;gap:6px;flex:none;height:30px;padding:0 12px;border:1px solid var(--blue-filet);border-radius:var(--blue-rayon-coin,6px);background:transparent;color:var(--blue-texte-fort);font:inherit;font-size:12.5px;font-weight:500;white-space:nowrap;cursor:pointer}
+  .blue-pn-btn{display:inline-flex;align-items:center;gap:6px;flex:none;height:30px;padding:0 12px;border:1px solid var(--blue-filet);border-radius:var(--blue-rayon-coin,6px);background:transparent;color:var(--blue-texte-fort);font:inherit;font-size:calc(12.5px*var(--blue-corps,1));font-weight:500;white-space:nowrap;cursor:pointer}
   .blue-pn-btn svg{width:15px;height:15px;flex:none}
   .blue-pn-btn span:empty{display:none}
   .blue-pn-btn:hover:not(:disabled){background:var(--blue-survol)}
@@ -716,7 +727,7 @@
   .blue-ed-avant figcaption{margin:0;font-size:var(--blue-t12);color:var(--blue-texte-discret)}
   .blue-regl{display:flex;flex-direction:column;gap:12px;color:var(--blue-texte-fort)}
   .blue-onglets{display:flex;flex-wrap:wrap;gap:6px;flex:none;padding:2px}
-  .blue-onglet{display:inline-flex;align-items:center;gap:7px;flex:none;height:32px;padding:0 12px 0 10px;border:1px solid var(--blue-filet);border-radius:var(--blue-rayon-coin,6px);background:transparent;color:var(--blue-texte-fort);font:inherit;font-size:12.5px;font-weight:500;white-space:nowrap;cursor:pointer}
+  .blue-onglet{display:inline-flex;align-items:center;gap:7px;flex:none;height:32px;padding:0 12px 0 10px;border:1px solid var(--blue-filet);border-radius:var(--blue-rayon-coin,6px);background:transparent;color:var(--blue-texte-fort);font:inherit;font-size:calc(12.5px*var(--blue-corps,1));font-weight:500;white-space:nowrap;cursor:pointer}
   .blue-onglet svg{width:15px;height:15px;flex:none}
   .blue-onglet:hover{background:var(--blue-survol);color:var(--blue-texte-fort)}
   .blue-onglet[aria-selected="true"]{border-color:transparent;background:var(--blue-texte-fort);color:var(--blue-fond)}
@@ -740,7 +751,7 @@
   /* l'historique en panneau : deux onglets ; deux colonnes (la liste, la discussion lue en entier) ; « Ce qu'il a fait » en frise */
   .blue-hp{display:flex;flex:1;flex-direction:column;gap:12px;min-height:0}
   .blue-hp-onglets{display:flex;gap:6px;flex:none}
-  .blue-hp-onglet{display:inline-flex;align-items:center;gap:7px;height:32px;padding:0 12px 0 10px;border:1px solid var(--blue-filet);border-radius:var(--blue-rayon-coin,6px);background:transparent;color:var(--blue-texte-fort);font:inherit;font-size:12.5px;font-weight:500;cursor:pointer}
+  .blue-hp-onglet{display:inline-flex;align-items:center;gap:7px;height:32px;padding:0 12px 0 10px;border:1px solid var(--blue-filet);border-radius:var(--blue-rayon-coin,6px);background:transparent;color:var(--blue-texte-fort);font:inherit;font-size:calc(12.5px*var(--blue-corps,1));font-weight:500;cursor:pointer}
   .blue-hp-onglet svg{width:15px;height:15px}
   .blue-hp-onglet:hover{background:var(--blue-survol);color:var(--blue-texte-fort)}
   .blue-hp-onglet[aria-selected="true"]{border-color:transparent;background:var(--blue-texte-fort);color:var(--blue-fond)}
@@ -767,11 +778,11 @@
   .blue-hp-nom input{flex:1;min-width:0;height:32px;padding:0 8px;border:1px solid var(--blue-filet);border-radius:var(--blue-rayon-coin,6px);background:var(--blue-fond);color:var(--blue-texte-fort);font:inherit;font-size:var(--blue-t13);outline:none}
   .blue-hp-nom input:focus-visible{box-shadow:0 0 0 2px var(--blue-focus)}
   .blue-hp-liste > .blue-pn-m{display:block;max-width:none;margin:8px 2px 0;text-align:left}
-  .blue-hp-g{margin:10px 8px 4px;font:500 10.5px/1.2 var(--blue-police-mono);letter-spacing:.06em;text-transform:uppercase;color:var(--blue-texte-sourd)}
+  .blue-hp-g{margin:10px 8px 4px;font:500 calc(10.5px*var(--blue-corps,1))/1.2 var(--blue-police-mono);letter-spacing:.06em;text-transform:uppercase;color:var(--blue-texte-sourd)}
   .blue-hp-vide{margin:12px 8px;font-size:var(--blue-t13);color:var(--blue-texte-discret)}
   /* (09/12/2026, H3 et H5) sous la liste : ce qui est gardé, en gris, et « Tout supprimer » ; sa confirmation dit le nombre */
   .blue-hp-bas{display:flex;flex-wrap:wrap;align-items:center;justify-content:space-between;gap:10px 16px;margin:16px 2px 0}
-  .blue-hp-garde{flex:1 1 240px;min-width:0;margin:0;font-size:var(--blue-t12);line-height:16px;color:var(--blue-texte-discret)}
+  .blue-hp-garde{flex:1 1 240px;min-width:0;margin:0;font-size:var(--blue-t12);line-height:calc(16px*var(--blue-corps,1));color:var(--blue-texte-discret)}
   .blue-hp-tout{flex:1 1 100%;display:flex;flex-wrap:wrap;align-items:center;gap:6px 12px;padding:12px 14px;border-radius:8px;background:var(--blue-surface)}
   .blue-hp-tout .blue-hp-q{flex:none;font-size:var(--blue-t13);font-weight:500;color:var(--blue-texte-fort)}
   .blue-hp-tout .blue-hp-reste{flex:1 1 auto;font-size:var(--blue-t12);color:var(--blue-texte-discret)}
@@ -780,12 +791,12 @@
   .blue-hp-frise .blue-hp-g{margin:12px 0 4px}
   .blue-hp-act{display:flex;align-items:center;gap:12px;min-height:40px;padding:6px 0;border-top:1px solid var(--blue-filet-doux)}
   .blue-hp-g + .blue-hp-act{border-top:0}
-  .blue-hp-act time{flex:none;width:44px;font:500 11.5px/1 var(--blue-police-mono);color:var(--blue-texte-sourd)}
+  .blue-hp-act time{flex:none;width:44px;font:500 calc(11.5px*var(--blue-corps,1))/1 var(--blue-police-mono);color:var(--blue-texte-sourd)}
   .blue-hp-act span{flex:1;min-width:0;font-size:var(--blue-t13);color:var(--blue-texte-fort)}
   /* les réglages rapides, dans l'île : six tuiles (une icône et un libellé), « Personnaliser » et « Tous les réglages » */
   .blue-rapides{display:flex;flex-direction:column;gap:10px;height:100%;padding:8px 12px 12px;box-sizing:border-box}
   .blue-rr-grille{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:6px}
-  .blue-rr-tuile{display:flex;align-items:center;gap:7px;min-width:0;height:42px;padding:0 8px 0 10px;box-sizing:border-box;border:0;border-radius:var(--blue-rayon,8px);background:var(--blue-surface);color:var(--blue-texte);font:inherit;font-size:12.5px;font-weight:500;text-align:left;cursor:pointer}
+  .blue-rr-tuile{display:flex;align-items:center;gap:7px;min-width:0;height:42px;padding:0 8px 0 10px;box-sizing:border-box;border:0;border-radius:var(--blue-rayon,8px);background:var(--blue-surface);color:var(--blue-texte);font:inherit;font-size:calc(12.5px*var(--blue-corps,1));font-weight:500;text-align:left;cursor:pointer}
   .blue-rr-tuile svg{width:16px;height:16px;flex:none}
   .blue-rr-tuile span{overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
   .blue-rr-tuile:hover:not(:disabled){background:var(--blue-survol);color:var(--blue-texte-fort)}
@@ -796,7 +807,7 @@
   .blue-rr-lien svg{width:15px;height:15px;flex:none}
   .blue-rr-lien:hover{background:var(--blue-survol);color:var(--blue-texte-fort)}
   .blue-rr-tous{margin-left:auto}
-  .blue-rr-lien kbd{font:500 10.5px/1 var(--blue-police-mono);color:var(--blue-texte-sourd)}
+  .blue-rr-lien kbd{font:500 calc(10.5px*var(--blue-corps,1))/1 var(--blue-police-mono);color:var(--blue-texte-sourd)}
   .blue-ile :is(.blue-rr-tuile,.blue-rr-lien):focus-visible{outline:1.5px solid var(--blue-focus);outline-offset:2px}
   /* une fenêtre étroite : la barre latérale passe en haut, en icônes ; l'historique montre la liste, puis la discussion ;
      dans l'éditeur, Blue au-dessus de ses boutons */
@@ -835,7 +846,7 @@
   :is(.blue-log,.blue-carte-l,.blue-regl):hover::-webkit-scrollbar-thumb,:is(.blue-log,.blue-carte-l,.blue-regl)::-webkit-scrollbar-thumb:hover{background:var(--blue-defile-survol);background-clip:padding-box}
   :is(.blue-log,.blue-carte-l,.blue-regl)::-webkit-scrollbar-corner{background:transparent}
   :is(.blue-log,.blue-carte-l,.blue-regl)::-webkit-scrollbar-button{display:none;width:0;height:0}
-  .blue-coche{display:flex;align-items:flex-start;gap:12px;min-height:24px;padding:10px 14px;border-top:1px solid var(--blue-filet-doux);color:var(--blue-texte-fort);font-size:13.5px;line-height:18px;cursor:pointer}
+  .blue-coche{display:flex;align-items:flex-start;gap:12px;min-height:24px;padding:10px 14px;border-top:1px solid var(--blue-filet-doux);color:var(--blue-texte-fort);font-size:calc(13.5px*var(--blue-corps,1));line-height:calc(18px*var(--blue-corps,1));cursor:pointer}
   .blue-coche:first-child{border-top:0}
   .blue-coche:hover{background:rgba(var(--blue-voile),.02)}
   /* une case dessinée, sur la vraie case du navigateur (son clavier, sa lecture) */
@@ -845,7 +856,7 @@
   .blue-coche input:focus-visible{outline:1.5px solid var(--blue-focus);outline-offset:2px}
   .blue-coche b{font-weight:600}
   /* un nom de fichier ou un chemin garde la police à chasse fixe ; une application, une personne, un réglage, non */
-  .blue-coche b.blue-mono{font-family:var(--blue-police-mono);font-size:12.5px;font-weight:500}
+  .blue-coche b.blue-mono{font-family:var(--blue-police-mono);font-size:calc(12.5px*var(--blue-corps,1));font-weight:500}
   .blue-coche em{display:block;margin-top:2px;font-style:normal;font-size:var(--blue-t12);color:var(--blue-texte-discret)}
   .blue-coche:has(input:disabled){cursor:default}
   .blue-coche.desactive{opacity:var(--blue-desactive)}
@@ -923,7 +934,7 @@
   .blue-menu-modele{position:absolute;right:0;bottom:calc(100% + 6px);z-index:40;display:flex;flex-direction:column;width:264px;max-width:calc(100% - 16px);padding:4px;box-sizing:border-box;overflow-y:auto;border-radius:8px;background:var(--blue-surface);box-shadow:0 14px 32px -10px rgba(0,0,0,calc(.7 * var(--blue-ombre-k))),inset 0 0 0 1px var(--blue-filet)}
   .blue-menu-modele.en-bas{top:calc(100% + 6px);bottom:auto}
   .blue-menu-modele[hidden]{display:none}
-  .blue-menu-modele > button{position:relative;flex:none;display:flex;flex-direction:column;align-items:flex-start;gap:1px;padding:5px 34px 5px 10px;border:0;border-radius:6px;background:transparent;color:var(--blue-texte-fort);font:500 var(--blue-t13)/17px var(--blue-police);text-align:left;cursor:pointer}
+  .blue-menu-modele > button{position:relative;flex:none;display:flex;flex-direction:column;align-items:flex-start;gap:1px;padding:5px 34px 5px 10px;border:0;border-radius:6px;background:transparent;color:var(--blue-texte-fort);font:500 var(--blue-t13)/calc(17px*var(--blue-corps,1)) var(--blue-police);text-align:left;cursor:pointer}
   .blue-menu-modele > button:hover,.blue-menu-modele > button:focus-visible{background:var(--blue-survol);outline:none}
   .blue-mm-d{color:var(--blue-texte-discret);font-size:var(--blue-t12);font-weight:400;line-height:15px}
   /* la coche du modèle choisi, grise (03/12/2026 ; de ciel avant) */
@@ -931,7 +942,7 @@
   /* pas d'anneau autour du champ (le propriétaire, 17/10/2026 : le curseur qui clignote suffit) : son filet s'éclaire seulement,
      du bleu du focus (03/12/2026 ; de ciel avant) */
   .blue-bar:focus-within{border-color:color-mix(in srgb,var(--blue-focus) 55%,transparent)}
-  .blue-input{display:block;width:100%;min-width:0;height:22px;max-height:116px;margin:0;padding:0 8px 0 0;box-sizing:border-box;border:0;resize:none;background:transparent;outline:none;overflow-y:auto;color:var(--blue-texte-fort);font-family:inherit;font-size:var(--blue-t14);line-height:22px}
+  .blue-input{display:block;width:100%;min-width:0;height:22px;max-height:116px;margin:0;padding:0 8px 0 0;box-sizing:border-box;border:0;resize:none;background:transparent;outline:none;overflow-y:auto;color:var(--blue-texte-fort);font-family:inherit;font-size:var(--blue-t14);line-height:calc(22px*var(--blue-corps,1))}
   .blue-input::placeholder{color:var(--blue-texte-discret)}
   .blue-input:disabled{opacity:.6}
   /* (02/12/2026, le propriétaire : « remplace le bouton par un bouton plus sobre, comme Claude, sans conteneur ») : la flèche
@@ -955,7 +966,7 @@
   .blue-drop-c{flex:1 1 auto;min-width:0;display:flex;flex-direction:column;align-items:center;gap:4px;text-align:center}
   .blue-drop-ic{display:grid;place-items:center;width:30px;height:30px;margin-bottom:2px;color:var(--blue-icone)}
   .blue-drop-ic svg{width:22px;height:22px}
-  .blue-drop .blue-title{font-size:15px;line-height:20px}
+  .blue-drop .blue-title{font-size:calc(15px*var(--blue-corps,1));line-height:calc(20px*var(--blue-corps,1))}
   .blue-drop .blue-sub:empty{display:none}
   .blue-drop.refus .blue-title{color:var(--blue-rouge-doux);font-size:var(--blue-t14);font-weight:500}
   .blue-drop.refus .blue-drop-ic{color:var(--blue-rouge-doux)}
@@ -1033,13 +1044,13 @@
   .blue-ile.en-nouveau .blue-content{top:var(--blue-haut,0px)}
   /* (02/12/2026) elle remplit sa vue : la liste défile au-delà de 300 px, « Compris » reste en bas ; une croix en haut à droite */
   .blue-nouveau{position:absolute;left:0;right:0;top:0;bottom:0;display:flex;flex-direction:column;gap:2px;padding:16px 18px 14px 92px;box-sizing:border-box}
-  .blue-nouv-t{font-size:15px;line-height:20px;font-weight:600;color:var(--blue-texte-fort);padding-right:30px}
-  .blue-nouv-v{font-size:var(--blue-t12);line-height:16px;color:var(--blue-texte-discret)}
+  .blue-nouv-t{font-size:calc(15px*var(--blue-corps,1));line-height:calc(20px*var(--blue-corps,1));font-weight:600;color:var(--blue-texte-fort);padding-right:30px}
+  .blue-nouv-v{font-size:var(--blue-t12);line-height:calc(16px*var(--blue-corps,1));color:var(--blue-texte-discret)}
   .blue-ile .blue-nouv-x{position:absolute;top:8px;right:8px;width:30px;height:30px;color:var(--blue-icone)}
   .blue-ile .blue-nouv-x:hover{color:var(--blue-texte-fort)}
   .blue-nouv-l{flex:0 1 auto;min-height:0;overflow-y:auto;overscroll-behavior:contain;scrollbar-width:thin;margin:8px 0 0;padding:0 4px 0 0;list-style:none;display:flex;flex-direction:column;gap:5px}
   .blue-nouv-l li{flex:none}
-  .blue-nouv-l li{position:relative;padding-left:14px;font-size:var(--blue-t13);line-height:18px;color:var(--blue-texte-reponse)}
+  .blue-nouv-l li{position:relative;padding-left:14px;font-size:var(--blue-t13);line-height:calc(18px*var(--blue-corps,1));color:var(--blue-texte-reponse)}
   .blue-nouv-l li::before{content:"";position:absolute;left:2px;top:7px;width:5px;height:5px;border-radius:50%;background:var(--blue-texte-discret)}
   .blue-nouv-act{flex:none;display:flex;justify-content:flex-end;margin-top:auto;padding-top:10px}
   .blue-ile .blue-nouv-ok{margin:0;height:30px;padding:0 14px;border-radius:8px;background:var(--blue-action);color:#fff;font-size:var(--blue-t13);font-weight:600}
@@ -1047,17 +1058,17 @@
   .blue-ile .blue-nouv-ok:focus-visible{outline:1.5px solid var(--blue-focus);outline-offset:2px}
   .blue-ile.en-bref .blue-content{top:var(--blue-haut,0px)}
   .blue-bref{position:absolute;inset:0;display:flex;flex-direction:column;justify-content:center;gap:10px;padding:14px 18px 14px 92px;box-sizing:border-box}
-  .blue-bref-fermer{position:absolute;z-index:2;top:8px;right:8px;width:24px;height:24px;padding:0;border:0;border-radius:6px;background:transparent;color:var(--blue-texte-discret);font:400 21px/22px var(--blue-police);cursor:pointer}
+  .blue-bref-fermer{position:absolute;z-index:2;top:8px;right:8px;width:24px;height:24px;padding:0;border:0;border-radius:6px;background:transparent;color:var(--blue-texte-discret);font:400 calc(21px*var(--blue-corps,1))/calc(22px*var(--blue-corps,1)) var(--blue-police);cursor:pointer}
   .blue-bref-fermer:hover{background:rgba(var(--blue-voile),.07);color:var(--blue-texte-fort)}
   .blue-ile .blue-bref-fermer:focus-visible{outline:1.5px solid var(--blue-focus);outline-offset:1px}
   .blue-bref-t{display:flex;flex-direction:column;gap:3px;min-width:0;padding:0;margin:0;border:0;background:none;color:inherit;font:inherit;text-align:left}
   .blue-al-ouvrir{cursor:pointer;border-radius:var(--blue-rayon)}
   .blue-al-ouvrir:focus-visible{outline:1.5px solid var(--blue-focus);outline-offset:3px}
-  .blue-bref-t b{font-size:15px;line-height:20px;font-weight:600;color:var(--blue-texte-fort);display:-webkit-box;-webkit-line-clamp:2;-webkit-box-orient:vertical;overflow:hidden}
+  .blue-bref-t b{font-size:calc(15px*var(--blue-corps,1));line-height:calc(20px*var(--blue-corps,1));font-weight:600;color:var(--blue-texte-fort);display:-webkit-box;-webkit-line-clamp:2;-webkit-box-orient:vertical;overflow:hidden}
   .blue-bref-t b:has(+ span:not(:empty)){-webkit-line-clamp:1}
-  .blue-bref-t span{font-size:var(--blue-t13);line-height:18px;color:var(--blue-texte);display:-webkit-box;-webkit-line-clamp:2;-webkit-box-orient:vertical;overflow:hidden}
+  .blue-bref-t span{font-size:var(--blue-t13);line-height:calc(18px*var(--blue-corps,1));color:var(--blue-texte);display:-webkit-box;-webkit-line-clamp:2;-webkit-box-orient:vertical;overflow:hidden}
   .blue-bref-t span:empty{display:none}
-  .blue-now-meta{font-size:var(--blue-t11);line-height:14px;font-weight:500;color:var(--blue-texte-discret)}
+  .blue-now-meta{font-size:var(--blue-t11);line-height:calc(14px*var(--blue-corps,1));font-weight:500;color:var(--blue-texte-discret)}
   .blue-bref.now-playing-card .blue-bref-t{padding-right:26px;transition:opacity .16s ease}
   .blue-bref.now-playing-card.media-update .blue-bref-t{opacity:.55}
   .blue-bref.now-playing-card .blue-bref-t b,.blue-bref.now-playing-card .blue-bref-t b:has(+ span:not(:empty)){display:block;-webkit-line-clamp:unset;max-height:72px;overflow-y:auto;overscroll-behavior:contain;scrollbar-width:thin;white-space:normal}
@@ -1087,10 +1098,10 @@
   .blue-bref.avec-vign .blue-bref-act{grid-column:1 / -1;grid-row:3;align-self:end}
   .blue-bref-acts{display:contents}
   .blue-bref-act.avec-acts{margin-left:-74px;flex-wrap:nowrap;gap:6px}
-  .blue-bref-act.avec-acts .blue-btn{height:28px;gap:5px;padding:0 10px 0 8px;font-size:12.5px;white-space:nowrap}
+  .blue-bref-act.avec-acts .blue-btn{height:28px;gap:5px;padding:0 10px 0 8px;font-size:calc(12.5px*var(--blue-corps,1));white-space:nowrap}
   .blue-bref-act.avec-acts .blue-btn svg{flex:none;width:14px;height:14px}
-  .blue-alerte .blue-go{height:28px;font-size:12.5px}
-  .blue-al-tard{margin-right:auto;height:28px;padding:0 6px;border:0;border-radius:6px;background:none;color:var(--blue-texte);font:inherit;font-size:12.5px;cursor:pointer}
+  .blue-alerte .blue-go{height:28px;font-size:calc(12.5px*var(--blue-corps,1))}
+  .blue-al-tard{margin-right:auto;height:28px;padding:0 6px;border:0;border-radius:6px;background:none;color:var(--blue-texte);font:inherit;font-size:calc(12.5px*var(--blue-corps,1));cursor:pointer}
   .blue-al-tard:hover{color:var(--blue-texte-fort)}
   .blue-ile .blue-al-tard:focus-visible{outline:1.5px solid var(--blue-focus);outline-offset:1px}
   .blue-alerte .blue-bref-act .blue-go:first-child{background:var(--blue-action);color:#FFFFFF;box-shadow:none}
@@ -1102,7 +1113,7 @@
   @keyframes blueAlerte{to{stroke-dashoffset:100}}
   /* plusieurs alertes, chacune son tour : son rang en haut à droite (« 1 sur 3 »), « Alerte suivante », et des points en bas */
   .blue-al-lot[hidden]{display:none}
-  .blue-al-rang{position:absolute;right:62px;top:12px;height:16px;line-height:16px;font-size:var(--blue-t11);font-weight:500;font-variant-numeric:tabular-nums;color:var(--blue-texte-discret);white-space:nowrap}
+  .blue-al-rang{position:absolute;right:62px;top:12px;height:16px;line-height:calc(16px*var(--blue-corps,1));font-size:var(--blue-t11);font-weight:500;font-variant-numeric:tabular-nums;color:var(--blue-texte-discret);white-space:nowrap}
   .blue-al-suite{position:absolute;right:34px;top:8px;width:24px;height:24px;display:grid;place-items:center;padding:0;border:0;border-radius:6px;background:none;color:var(--blue-texte);cursor:pointer}
   .blue-al-suite[hidden]{display:none}
   .blue-al-suite svg{width:16px;height:16px}
@@ -1155,7 +1166,7 @@
   .blue-ile.repliee.travaille .blue-bot{transform-origin:50% 62%;animation:blueBalance 1.8s ease-in-out infinite}
   @keyframes blueBalance{0%,100%{transform:rotate(-6deg)}50%{transform:rotate(6deg) translateY(-.5px)}}
   /* (l'idée 10) l'action de ce qui dure, à droite de la bande (« Rejoindre ») : le texte se resserre devant elle */
-  .blue-direct-act{flex:none;align-self:center;display:inline-flex;align-items:center;gap:4px;height:22px;max-width:100px;margin-right:2px;padding:0 9px 0 7px;border:0;border-radius:11px;background:var(--blue-action);color:#FFFFFF;font:500 11.5px/22px var(--blue-police);white-space:nowrap;cursor:pointer}
+  .blue-direct-act{flex:none;align-self:center;display:inline-flex;align-items:center;gap:4px;height:22px;max-width:100px;margin-right:2px;padding:0 9px 0 7px;border:0;border-radius:11px;background:var(--blue-action);color:#FFFFFF;font:500 calc(11.5px*var(--blue-corps,1))/22px var(--blue-police);white-space:nowrap;cursor:pointer}
   .blue-direct-act svg{flex:none;width:12px;height:12px}
   .blue-direct-act span{min-width:0;overflow:hidden;text-overflow:ellipsis}
   .blue-direct-act[hidden]{display:none}
@@ -1168,7 +1179,7 @@
   /* (l'idée 1) la carte qui attend, répondue depuis l'alerte : « Plus tard », « Voir », puis ses deux boutons ; « Confirmer »
      s'allume au bout de sa garde de 0,6 s */
   .blue-bref-act.carte{flex-wrap:nowrap;align-items:center;gap:6px}
-  .blue-bref-act.carte .blue-btn{height:28px;gap:5px;padding:0 10px 0 8px;font-size:12.5px;white-space:nowrap}
+  .blue-bref-act.carte .blue-btn{height:28px;gap:5px;padding:0 10px 0 8px;font-size:calc(12.5px*var(--blue-corps,1));white-space:nowrap}
   .blue-bref-act.carte .blue-btn svg{flex:none;width:14px;height:14px}
   .blue-bref-act.carte .blue-btn span{min-width:0;overflow:hidden;text-overflow:ellipsis}
   .blue-bref-act.carte .blue-pri{max-width:150px;transition:opacity .4s ease-out,background var(--blue-d100)}
@@ -1178,7 +1189,7 @@
   .blue-lanceur{position:absolute;left:0;right:0;bottom:calc(100% + 6px);z-index:40;display:flex;flex-direction:column;padding:4px;box-sizing:border-box;overflow-y:auto;overscroll-behavior:contain;scrollbar-width:thin;border-radius:8px;background:var(--blue-surface);box-shadow:0 14px 32px -10px rgba(0,0,0,calc(.7 * var(--blue-ombre-k))),inset 0 0 0 1px var(--blue-filet)}
   .blue-lanceur.en-bas{top:calc(100% + 6px);bottom:auto}
   .blue-lanceur[hidden]{display:none}
-  .blue-lance{flex:none;display:flex;align-items:center;gap:10px;min-height:34px;padding:0 10px;box-sizing:border-box;border-radius:6px;color:var(--blue-texte-fort);font-size:var(--blue-t13);line-height:18px;cursor:pointer}
+  .blue-lance{flex:none;display:flex;align-items:center;gap:10px;min-height:34px;padding:0 10px;box-sizing:border-box;border-radius:6px;color:var(--blue-texte-fort);font-size:var(--blue-t13);line-height:calc(18px*var(--blue-corps,1));cursor:pointer}
   .blue-lance:hover{background:var(--blue-survol)}
   .blue-lance[aria-selected="true"]{background:var(--blue-survol)}
   .blue-lance-ic{flex:none;display:grid;place-items:center;width:18px;color:var(--blue-icone)}
@@ -1202,7 +1213,7 @@
      10, une icône au trait avant chaque libellé, des filets fins ; « Supprimer » seul en rouge */
   .blue-ile :is(.blue-menu-fil,.blue-menu-modele,.blue-menu-tete,.blue-hist-menu){display:flex;flex-direction:column;width:max-content;min-width:196px;max-width:220px;padding:5px;border-radius:10px;box-sizing:border-box;overflow-y:auto;overscroll-behavior:contain;scrollbar-width:thin;background:var(--blue-surface);box-shadow:0 14px 32px -10px rgba(0,0,0,calc(.7 * var(--blue-ombre-k))),inset 0 0 0 1px var(--blue-filet)}
   .blue-ile :is(.blue-menu-fil,.blue-menu-modele,.blue-menu-tete)[hidden],.blue-ile :is(.blue-menu-fil,.blue-menu-recents,.blue-menu-modele,.blue-menu-tete,.blue-hist-menu) [hidden]{display:none}
-  .blue-ile :is(.blue-menu-fil,.blue-menu-recents,.blue-menu-modele,.blue-menu-tete,.blue-hist-menu) > button{position:relative;flex:none;display:flex;flex-direction:row;align-items:center;gap:9px;width:100%;height:32px;min-width:0;margin:0;padding:0 9px;border:0;border-radius:6px;background:transparent;box-shadow:none;color:var(--blue-texte-fort);font:400 13px/1 var(--blue-police);text-align:left;white-space:nowrap;cursor:pointer}
+  .blue-ile :is(.blue-menu-fil,.blue-menu-recents,.blue-menu-modele,.blue-menu-tete,.blue-hist-menu) > button{position:relative;flex:none;display:flex;flex-direction:row;align-items:center;gap:9px;width:100%;height:32px;min-width:0;margin:0;padding:0 9px;border:0;border-radius:6px;background:transparent;box-shadow:none;color:var(--blue-texte-fort);font:400 calc(13px*var(--blue-corps,1))/1 var(--blue-police);text-align:left;white-space:nowrap;cursor:pointer}
   .blue-ile :is(.blue-menu-fil,.blue-menu-recents,.blue-menu-modele,.blue-menu-tete,.blue-hist-menu) > button:is(:hover,:focus-visible){background:var(--blue-survol);color:var(--blue-texte-fort);outline:none}
   .blue-ile :is(.blue-menu-fil,.blue-menu-recents,.blue-menu-modele,.blue-menu-tete,.blue-hist-menu) > button > svg{flex:none;width:15px;height:15px;color:var(--blue-icone)}
   .blue-ile :is(.blue-menu-fil,.blue-menu-recents,.blue-menu-modele,.blue-menu-tete,.blue-hist-menu) > button > span{flex:1 1 auto;min-width:0;overflow:hidden;text-overflow:ellipsis;line-height:16px}
@@ -1241,8 +1252,8 @@
   .blue-fichier-ic{flex:none;display:grid;place-items:center;width:32px;height:32px;border-radius:6px;background:rgba(var(--blue-voile),.06);color:var(--blue-icone)}
   .blue-fichier-ic svg{width:17px;height:17px}
   .blue-fichier-t{flex:1 1 auto;min-width:0;display:flex;flex-direction:column;gap:2px}
-  .blue-fichier-t b{display:block;overflow:hidden;text-overflow:ellipsis;white-space:nowrap;font-size:var(--blue-t13);font-weight:500;line-height:17px;color:var(--blue-texte-fort)}
-  .blue-fichier-t small{display:block;overflow:hidden;text-overflow:ellipsis;white-space:nowrap;font-size:var(--blue-t12);line-height:15px;color:var(--blue-texte-discret)}
+  .blue-fichier-t b{display:block;overflow:hidden;text-overflow:ellipsis;white-space:nowrap;font-size:var(--blue-t13);font-weight:500;line-height:calc(17px*var(--blue-corps,1));color:var(--blue-texte-fort)}
+  .blue-fichier-t small{display:block;overflow:hidden;text-overflow:ellipsis;white-space:nowrap;font-size:var(--blue-t12);line-height:calc(15px*var(--blue-corps,1));color:var(--blue-texte-discret)}
   .blue-fichier-plus{flex:none;display:grid;place-items:center;width:28px;height:28px;margin:0 7px 0 -4px;padding:0;border:0;border-radius:6px;background:transparent;color:var(--blue-texte-sourd);cursor:pointer}
   .blue-fichier-plus svg{width:16px;height:16px}
   .blue-fichier-plus:hover,.blue-fichier-plus[aria-expanded="true"]{background:var(--blue-survol);color:var(--blue-texte-fort)}
@@ -1253,7 +1264,7 @@
   /* son menu « … » : le gabarit des menus de Blue, sous la pastille, à droite (au-dessus quand la place manque) */
   .blue-fichier-menu{position:absolute;top:calc(100% + 4px);right:0;z-index:30;display:flex;flex-direction:column;width:max-content;min-width:196px;max-width:220px;padding:5px;border-radius:8px;box-sizing:border-box;background:var(--blue-surface);box-shadow:0 14px 32px -10px rgba(0,0,0,calc(.7 * var(--blue-ombre-k))),inset 0 0 0 1px var(--blue-filet)}
   .blue-fichier-menu.en-haut{top:auto;bottom:calc(100% + 4px)}
-  .blue-fichier-menu > button{display:flex;align-items:center;gap:9px;width:100%;height:32px;min-width:0;margin:0;padding:0 9px;border:0;border-radius:6px;background:transparent;color:var(--blue-texte-fort);font:400 13px/1 var(--blue-police);text-align:left;white-space:nowrap;cursor:pointer}
+  .blue-fichier-menu > button{display:flex;align-items:center;gap:9px;width:100%;height:32px;min-width:0;margin:0;padding:0 9px;border:0;border-radius:6px;background:transparent;color:var(--blue-texte-fort);font:400 calc(13px*var(--blue-corps,1))/1 var(--blue-police);text-align:left;white-space:nowrap;cursor:pointer}
   .blue-fichier-menu > button:is(:hover,:focus-visible){background:var(--blue-survol);outline:none}
   .blue-fichier-menu > button > svg{flex:none;width:15px;height:15px;color:var(--blue-icone)}
   .blue-fichier-menu > button > span{flex:1 1 auto;min-width:0;overflow:hidden;text-overflow:ellipsis;line-height:16px}
@@ -1273,16 +1284,16 @@
      et le libellé, 12,5 px) ; la carte #30302E, rayon 12, sans filets dedans, ses cases de 16 px ; d'où vient la réponse
      et les étapes en 12 px gris ; le champ #30302E, rayon 12, l'envoi rond de 26 px, un contour bleu de 1,5 px quand il
      est actif ; l'en-tête d'une discussion en cours, 36 px, Blue en 22 px, son titre en 12,5 px gris. */
-  .blue-rep{font-size:13px;line-height:1.5;flex-direction:row;flex-wrap:wrap;align-items:flex-start;column-gap:8px;row-gap:6px}
+  .blue-rep{font-size:calc(13px*var(--blue-corps,1));line-height:1.5;flex-direction:row;flex-wrap:wrap;align-items:flex-start;column-gap:8px;row-gap:6px}
   .blue-rep > :not(.blue-go),.blue-rep::before{flex:0 0 100%;min-width:0}
   /* (04/12/2026, le propriétaire : « évite cette barre de défilement horizontal qui apparaît dans le chat ») d'où vient la
      réponse, à 100 % plus les 19 px de son icône, dépassait de 11 px : la discussion défilait de côté */
   .blue-rep::before{box-sizing:border-box}
   .blue-rep > .blue-go{flex:none;max-width:100%}
   .blue-rep.blue-suite-carte > .blue-go[data-reessayer]{margin-left:auto}
-  .blue-rep .blue-txt,.blue-txt{font-family:var(--blue-police);font-size:13px;line-height:19.5px}
+  .blue-rep .blue-txt,.blue-txt{font-family:var(--blue-police);font-size:calc(13px*var(--blue-corps,1));line-height:calc(19.5px*var(--blue-corps,1))}
   .blue-rep .blue-txt > .blue-l{max-width:52ch}
-  .blue-bulle{max-width:70%;padding:7px 12px;border-radius:10px;font-size:13px;line-height:19.5px}
+  .blue-bulle{max-width:70%;padding:7px 12px;border-radius:10px;font-size:calc(13px*var(--blue-corps,1));line-height:calc(19.5px*var(--blue-corps,1))}
   /* (03/12/2026, le propriétaire : « les bordures sont trop arrondies ») des coins plus fins : boutons et gestes 6 px (plus
      de pilules), cartes 8, la bulle de la personne 10, le champ 8, les menus 8, les cases 3 ; l'île garde ses 16 (une règle
      du propriétaire). Et (« évite les surbordures sur les boutons actifs ») un bouton choisi, pressé ou survolé se dit par
@@ -1294,7 +1305,7 @@
   /* (03/12/2026, le propriétaire : « le bouton auto ne peut pas être dans la zone de saisie, mets-le dehors, au-dessus de la
      zone de saisie ») le choix du modèle, ou le nom du service, au-dessus du champ, à droite : un texte de 12 px gris, sans
      icône ni bordure ; son menu s'ouvre de là ; le champ lui laisse sa ligne au-dessus de lui */
-  .blue-ile .blue-bar .blue-model-b{position:absolute;right:0;bottom:calc(100% + 3px);height:22px;margin:0;padding:0 6px;border:0;border-radius:6px;background:transparent;color:var(--blue-texte-discret);font:400 12px/22px var(--blue-police)}
+  .blue-ile .blue-bar .blue-model-b{position:absolute;right:0;bottom:calc(100% + 3px);height:22px;margin:0;padding:0 6px;border:0;border-radius:6px;background:transparent;color:var(--blue-texte-discret);font:400 calc(12px*var(--blue-corps,1))/22px var(--blue-police)}
   .blue-ile .blue-bar .blue-model-b::before{display:none}
   .blue-ile .blue-bar .blue-modele:hover,.blue-ile .blue-bar .blue-modele[aria-expanded="true"]{background:var(--blue-survol);color:var(--blue-texte-fort)}
   .blue-ile .blue-bar:has(> .blue-bar-o > .blue-model-b:not([hidden]):not(.vide)){margin-top:28px}
@@ -1303,13 +1314,13 @@
   .blue-ile.fil-vide .blue-bar:has(> .blue-bar-o > .blue-modele:not([hidden])){margin-top:28px}
   .blue-ile.fil-vide .blue-bar:not(:has(> .blue-bar-o > .blue-modele:not([hidden]))){margin-top:8px}
   /* les gestes, en pilules */
-  :is(.blue-rep > .blue-go:not(.blue-annuler),.blue-exemples .blue-go,.blue-choix .blue-go,.blue-bref-act .blue-go){display:inline-flex;align-items:center;gap:7px;height:auto;min-height:28px;padding:5px 12px 5px 10px;box-sizing:border-box;border-radius:6px;box-shadow:inset 0 0 0 1px var(--blue-filet);color:var(--blue-texte-fort);font-size:12.5px;font-weight:500;line-height:16px}
+  :is(.blue-rep > .blue-go:not(.blue-annuler),.blue-exemples .blue-go,.blue-choix .blue-go,.blue-bref-act .blue-go){display:inline-flex;align-items:center;gap:7px;height:auto;min-height:28px;padding:5px 12px 5px 10px;box-sizing:border-box;border-radius:6px;box-shadow:inset 0 0 0 1px var(--blue-filet);color:var(--blue-texte-fort);font-size:calc(12.5px*var(--blue-corps,1));font-weight:500;line-height:calc(16px*var(--blue-corps,1))}
   .blue-go-ic{flex:none;display:grid;place-items:center;width:15px;height:15px;color:var(--blue-texte)}
   .blue-go-ic svg{width:15px;height:15px;stroke-width:1.7}
   .blue-go-fl{font-size:0}
   /* (09/12/2026, lot 11) des gestes sobres, sur une ligne (les reports d'un rappel) : le fond des cartes, ni icône, ni contour */
   .blue-gos{display:flex;flex-wrap:wrap;gap:6px;max-width:100%}
-  .blue-gos .blue-go{display:inline-flex;align-items:center;flex:none;max-width:100%;height:auto;min-height:28px;padding:5px 12px;box-sizing:border-box;border-radius:6px;background:var(--blue-surface);box-shadow:none;color:var(--blue-texte-fort);font-size:12.5px;font-weight:500;line-height:16px}
+  .blue-gos .blue-go{display:inline-flex;align-items:center;flex:none;max-width:100%;height:auto;min-height:28px;padding:5px 12px;box-sizing:border-box;border-radius:6px;background:var(--blue-surface);box-shadow:none;color:var(--blue-texte-fort);font-size:calc(12.5px*var(--blue-corps,1));font-weight:500;line-height:calc(16px*var(--blue-corps,1))}
   .blue-gos .blue-go:hover{background:var(--blue-survol)}
   .blue-alerte .blue-bref-act .blue-go:first-child .blue-go-ic{color:inherit}
   /* la carte */
@@ -1324,25 +1335,25 @@
   .blue-up .blue-fichier{background:rgba(var(--blue-voile),.06)}
   .blue-carte-t{padding:12px 14px 4px}
   .blue-carte-t b{font-size:var(--blue-t13)}
-  .blue-carte .blue-coche{gap:10px;padding:6px 14px;border-top:0;font-size:var(--blue-t13);line-height:18px}
+  .blue-carte .blue-coche{gap:10px;padding:6px 14px;border-top:0;font-size:var(--blue-t13);line-height:calc(18px*var(--blue-corps,1))}
   .blue-carte .blue-coche:first-child{padding-top:10px}
   .blue-carte-t + .blue-carte-l .blue-coche:first-child{padding-top:6px}
   .blue-coche input{width:16px;height:16px;margin-top:1px;border:1.5px solid var(--blue-texte-discret);border-radius:3px;background-size:11px 11px}
   .blue-carte .blue-options{padding:8px 14px 12px;border-top:0}
-  .blue-carte .blue-opt{height:auto;min-height:28px;padding:6px 12px;border-radius:6px;font-size:12.5px;font-weight:500;line-height:16px}
+  .blue-carte .blue-opt{height:auto;min-height:28px;padding:6px 12px;border-radius:6px;font-size:calc(12.5px*var(--blue-corps,1));font-weight:500;line-height:calc(16px*var(--blue-corps,1))}
   /* d'où vient la réponse, ce qu'il fait : 12 px gris, une petite icône grise */
-  .blue-rep[data-prov]::before{font-size:12px;font-weight:400}
-  .blue-act-t{font-size:12px;font-weight:400;color:var(--blue-texte-discret)}
+  .blue-rep[data-prov]::before{font-size:calc(12px*var(--blue-corps,1));font-weight:400}
+  .blue-act-t{font-size:calc(12px*var(--blue-corps,1));font-weight:400;color:var(--blue-texte-discret)}
   .blue-act-t::before{width:13px;height:13px;background-size:13px 13px}
-  .blue-pas{font-size:12px;color:var(--blue-texte)}
-  .blue-encours{font-size:12px}
+  .blue-pas{font-size:calc(12px*var(--blue-corps,1));color:var(--blue-texte)}
+  .blue-encours{font-size:calc(12px*var(--blue-corps,1))}
   /* le champ, et l'envoi rond */
   .blue-ile .blue-bar,.blue-ile.fil-vide .blue-bar{min-height:44px;padding:8px 8px 8px 12px;border-color:transparent;border-radius:8px;background:var(--blue-surface);box-shadow:none}
   .blue-ile .blue-bar-o,.blue-ile.fil-vide .blue-bar-o{min-height:26px}
   .blue-ile .blue-modele{height:26px}
   .blue-ile .blue-dicter{width:26px;height:26px}
   .blue-ile .blue-bar:focus-within{border-color:transparent;outline:1.5px solid var(--blue-action);outline-offset:0}
-  .blue-input{font-size:13px}
+  .blue-input{font-size:calc(13px*var(--blue-corps,1))}
   .blue-send{width:26px;height:26px;border-radius:6px;background:var(--blue-envoi);color:#FFFFFF}
   .blue-send svg{width:14px;height:14px}
   .blue-bar:not(:has(.blue-input:placeholder-shown)) .blue-send:not(.arret){background:var(--blue-action);color:#FFFFFF}
@@ -1361,9 +1372,9 @@
   .blue-ile.en-discussion:not(.fil-vide) .blue-head .blue-x{width:28px;height:28px}
   .blue-ile.en-discussion:not(.fil-vide) .blue-content{top:36px}
   .blue-ile.encoche.en-discussion:not(.fil-vide) .blue-content{top:calc(36px + var(--blue-haut,0px))}
-  .blue-ile.en-discussion .blue-nom b{font-size:12.5px;font-weight:500;color:var(--blue-texte)}
-  .blue-ile.en-discussion .blue-titre-fil{height:26px;margin-left:-6px;padding:0 6px;color:var(--blue-texte);font:500 12.5px/1 var(--blue-police)}
-  .blue-ile.en-discussion .blue-titre-form input{height:26px;font:500 12.5px var(--blue-police)}
+  .blue-ile.en-discussion .blue-nom b{font-size:calc(12.5px*var(--blue-corps,1));font-weight:500;color:var(--blue-texte)}
+  .blue-ile.en-discussion .blue-titre-fil{height:26px;margin-left:-6px;padding:0 6px;color:var(--blue-texte);font:500 calc(12.5px*var(--blue-corps,1))/1 var(--blue-police)}
+  .blue-ile.en-discussion .blue-titre-form input{height:26px;font:500 calc(12.5px*var(--blue-corps,1)) var(--blue-police)}
   .blue-ile.en-discussion:not(.fil-vide) .blue-clip::before{left:-37px;top:-37px;width:120px;height:110px}
   .blue-ile.encoche.en-discussion:not(.fil-vide) .blue-clip::before{top:calc(-37px + var(--blue-haut,0px))}
   .blue-ile.en-discussion .blue-menu-fil{top:calc(34px + var(--blue-haut,0px));left:30px}
