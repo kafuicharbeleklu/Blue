@@ -698,6 +698,8 @@
   }
   /* la dernière application ouverte par lui (quinze minutes) : « écris un truc dedans » la vise */
   let DERNIERE_APP = null;
+  /* (09/12/2026) comme le dernier site : une autre discussion ne sait plus de quelle application « dedans » parlait */
+  document.addEventListener('blue:discussion', e => { if (e.detail && /^(?:rangee|rouverte|supprimee)$/.test(e.detail.quoi)) DERNIERE_APP = null; });
   const lesApps = () => APPS.map(a => a.nom).join(', ');
   /* « ouvre le Bloc-notes et écris bonjour » (le 02/12/2026) : ouvrir, puis y écrire, c'est une tâche à l'écran, l'affaire
      de la prise de main ; sans IA qui voie l'écran, il ouvre l'application et dit ce qu'il lui manque */
@@ -725,7 +727,8 @@
   async function defaireApp(d, ctx) {
     if (!d || d.type !== 'app') return false;
     ctx.agir('referme ' + d.nom + '…');
-    try { await B.applications.refermer(d.pids); ctx.repondre('Défait : j\'ai refermé ' + d.nom + '.', { prive: true, ton: 'fait' }); } catch (e) { echec(ctx, e); }
+    /* refermée, elle n'est plus celle que « dedans » vise */
+    try { await B.applications.refermer(d.pids); if (DERNIERE_APP && DERNIERE_APP.nom === d.nom) DERNIERE_APP = null; ctx.repondre('Défait : j\'ai refermé ' + d.nom + '.', { prive: true, ton: 'fait' }); } catch (e) { echec(ctx, e); }
     ctx.agir(''); return true;
   }
   const applications = {

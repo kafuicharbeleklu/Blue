@@ -2169,6 +2169,19 @@ while True:
         const defaitS = await attendreG(n, /Défait : |Ce n'a pas été fait/, 8000), e5 = await etatG();
         chk(carte4 === 0 && e5.lances === e4.lances + 1 && /Spotify est à l'écran\./.test(vueS) && d6.libelle === 'Spotify ouvert' && /Spotify ouvert/.test(carteS) && /Défait : j'ai refermé Spotify\./.test(defaitS) && e5.gestes.slice(e4.gestes.length).join() === 'refermer:Spotify' && e5.fenetres === '',
           'une application du menu Démarrer s\'ouvre de la même façon (sans carte, « Défaire » offert) ; « annule » tapé la referme après sa carte', { carte4, vueS: vueS.slice(0, 120), d6, carteS: carteS.slice(0, 160), defaitS: defaitS.slice(0, 200), gestes: e5.gestes.slice(e4.gestes.length), fenetres: e5.fenetres });
+        /* 5. (09/12/2026) « dedans » vise l'application qu'il vient d'ouvrir : plus une fois refermée par « Défaire » (Spotify,
+           à l'instant), ni depuis une autre discussion ; dans la même discussion, elle reste la cible (la tâche part vers la prise de main, ou vers ce qu'il lui manque) */
+        const annulerG = async () => { await page.evaluate(() => { const b = [...document.querySelectorAll('#blueIle .blue-log .blue-carte button:not([data-ok]):not(:disabled)')].pop(); if (b) b.click(); }); await attendre(900); };
+        const dedansG = async () => { const m = await poserG('Écris bonjour dedans'); const dit = await attendreG(m, /Dans quelle application|prends la main|Pour agir dans une application/, 8000); const carte = await page.evaluate(() => ((document.querySelector('#blueIle .blue-log > div:last-child .blue-carte') || {}).textContent || '').replace(/\s+/g, ' ').slice(0, 200)); await annulerG(); return dit + ' ¦ ' + carte; };
+        const apresDefaire = await dedansG();
+        await app.evaluate(() => { delete global.blueEtat.attenteApp; global.blueEtat.fenetres = []; });
+        n = await poserG('Ouvre la calculatrice'); await attendreG(n, /s'ouvre/, 8000);
+        const memeFil = await dedansG();
+        await page.evaluate(() => { window.blue.nouvelle(); window.blue.etats.pinned = true; window.blue.ouvrir(); }); await attendre(400);
+        const autreFil = await dedansG();
+        chk(/Dans quelle application \?/.test(apresDefaire) && !/Spotify/.test(apresDefaire) && /prends la main|Pour agir dans une application/.test(memeFil) && !/Dans quelle application/.test(memeFil) && /Dans quelle application \?/.test(autreFil) && !/Calculatrice/.test(autreFil.replace(/Bloc-notes|par exemple[^.]*\./g, '')),
+          '« dedans » vise l\'application que Blue vient d\'ouvrir, dans la même discussion ; refermée par « Défaire », ou depuis une autre discussion, il demande « Dans quelle application ? »',
+          { apresDefaire: apresDefaire.slice(0, 200), memeFil: memeFil.slice(0, 200), autreFil: autreFil.slice(0, 200) });
       } finally {
         await app.evaluate((e, g) => { if (g.attente === undefined) delete global.blueEtat.attenteApp; else global.blueEtat.attenteApp = g.attente; global.blueEtat.fenetres = g.fenetres || []; global.blueEtat.startApps = g.start; }, gardeG).catch(() => {});
       }
