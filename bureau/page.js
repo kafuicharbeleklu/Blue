@@ -20,8 +20,8 @@
    - l'agenda du poste (des fichiers .ics) : « qu'est-ce que j'ai demain ? »,
      « ma prochaine réunion », « suis-je libre à 15h ? », lu sur le poste ; il
      prévient avant chaque rendez-vous (« prevenir » dans les réglages) ;
-   - ouvrir les applications permises (« ouvre la calculatrice »), après une
-     carte ;
+   - ouvrir les applications permises (« ouvre la calculatrice ») : tout de
+     suite, avec « Défaire » (G1, 09/12/2026) ;
    - piloter l'écran avec Claude (« dans Excel, fais la somme de la colonne
      B ») : une carte par tâche, Blue se met de côté, Échap ou la souris rend
      la main, et il redemande avant ce qui engage ;
@@ -667,7 +667,7 @@
 
   /* ---- les applications du poste ----
      « ouvre la calculatrice », « lance Word » : seulement celles des réglages (blue.json, « applications » ; une
-     liste est offerte d'office, selon le système), après une carte ; le processus principal les lance lui-même, et
+     liste est offerte d'office, selon le système), tout de suite (G1) ; le processus principal les lance lui-même, et
      la page ne lui envoie que leur numéro et leur nom. « Quelles applications peux-tu ouvrir ? » les dit. */
   const APPS = cfg.applications || [];
   const VERBE_OUVRIR = /^ (ouvre|ouvrir|ouvres|lance|lancer|lances|demarre|demarrer) /;
@@ -702,21 +702,35 @@
   /* « ouvre le Bloc-notes et écris bonjour » (le 02/12/2026) : ouvrir, puis y écrire, c'est une tâche à l'écran, l'affaire
      de la prise de main ; sans IA qui voie l'écran, il ouvre l'application et dit ce qu'il lui manque */
   const PUIS_ECRIRE = / (?:et|puis|pour)(?: y| ensuite| lui)? (?:ecris|ecrit|ecrire|saisis|saisir|tape|taper|note|noter|redige|rediger|mets|mettre|colle|coller|dessine|dessiner) /;
-  function carteApp(ctx, i, sansIA) {
-    const a = APPS[i];
-    return ctx.carte({
-      texte: 'J\'ouvre cette application ?', ok: 'Ouvrir', enCours: 'Ouverture…', fait: 'Ouvert.', rate: 'Non ouvert.', resume: a.nom + ' ouvert',
-      items: [{ id: 'a', titre: a.nom, detail: 'Une application de votre ordinateur, permise dans vos réglages.', coche: true }],
-      appliquer: async (ids, c2) => {
-        c2.agir('ouvre ' + a.nom + '…');
-        try { const r = await B.applications.lancer(i, a.nom); DERNIERE_APP = { nom: a.nom, t: Date.now() }; if (r && r.fenetre === false) c2.mot('Lancé.'); c2.repondre((r && r.fenetre === true ? a.nom + ' est à l\'écran.' : r && r.fenetre === false ? 'J\'ai lancé ' + a.nom + ', mais sa fenêtre n\'est pas encore apparue : elle s\'ouvre peut-être encore.' : 'C\'est fait : ' + a.nom + ' s\'ouvre.') + (sansIA ? ' Pour y écrire à votre place, il me faut une IA qui voie l\'écran : ' + CLES_IA + '. En attendant, écrivez-y vous-même.' : ''), { ton: 'fait' }); } catch (e) { echec(c2, e); }
-        setTimeout(() => c2.agir(''), 1200);
-      }
-    });
+  /* (09/12/2026, G1 ; le propriétaire, le 08/12 devant l'aperçu : la carte tombe à l'ouverture d'une application) ouvrir
+     ne change rien et se défait d'un geste : l'application s'ouvre tout de suite, sans carte. « Défaire · 30 s » referme
+     la fenêtre que Blue vient d'ouvrir (main ne referme que celles qu'il a vues naître) ; il n'est pas offert quand
+     l'application tournait déjà (on ne ferme pas le travail de la personne), ni quand sa fenêtre ne se lit pas. Ce qui
+     écrit, envoie, supprime, installe ou règle garde sa carte. Sa fenêtre est attendue avant de rien dire (03/12/2026) :
+     à l'écran (vue), pas encore apparue (12 s sans elle), ou lancée sans moyen de le voir. */
+  async function ouvrirApp(ctx, nom, lancer, sansIA, source) {
+    /* un raccourci du Bureau se dit tel (ce que sa carte disait avant, 0A.2c) : « IE NAVALIS (du Bureau) » */
+    const dit = nom + (source ? ' (' + source + ')' : '');
+    ctx.agir('ouvre ' + nom + '…');
+    try {
+      const r = await lancer(); DERNIERE_APP = { nom: nom, t: Date.now() };
+      const neuves = r && Array.isArray(r.nouvelles) ? r.nouvelles.filter(n => Number.isInteger(n)).slice(0, 10) : [];
+      ctx.repondre((r && r.fenetre === true ? dit + ' est à l\'écran.' : r && r.fenetre === false ? 'J\'ai lancé ' + dit + ', mais sa fenêtre n\'est pas encore apparue : elle s\'ouvre peut-être encore.' : 'C\'est fait : ' + dit + ' s\'ouvre.')
+        + (sansIA ? ' Pour y écrire à votre place, il me faut une IA qui voie l\'écran : ' + CLES_IA + '. En attendant, écrivez-y vous-même.' : ''), { prive: true, ton: r && r.fenetre === false ? 'neutre' : 'fait' });
+      /* après la réponse : « Défaire » se pose sous elle tout de suite (offert avant, il attendait la seconde suivante) */
+      if (neuves.length) ctx.annulable({ type: 'app', nom: nom, pids: neuves }, nom + ' ouvert');
+    } catch (e) { echec(ctx, e); }
+    setTimeout(() => ctx.agir(''), 1200); return true;
+  }
+  async function defaireApp(d, ctx) {
+    if (!d || d.type !== 'app') return false;
+    ctx.agir('referme ' + d.nom + '…');
+    try { await B.applications.refermer(d.pids); ctx.repondre('Défait : j\'ai refermé ' + d.nom + '.', { prive: true, ton: 'fait' }); } catch (e) { echec(ctx, e); }
+    ctx.agir(''); return true;
   }
   const applications = {
-    nom: 'applications',
-    aide: APPS.length ? { titre: 'ouvrir les applications permises (' + et(APPS.map(a => a.nom)) + '), après votre accord', exemples: ['Quelles applications peux-tu ouvrir ?'] }
+    nom: 'applications', defaire: defaireApp,
+    aide: APPS.length ? { titre: 'ouvrir les applications permises (' + et(APPS.map(a => a.nom)) + ')', exemples: ['Quelles applications peux-tu ouvrir ?'] }
       : { titre: 'ouvrir les applications que vous permettez', dispo: () => 'ajoutez-les dans les réglages, à la ligne « applications »' },
     async essayer(t, ctx) {
       const P = plat(t);
@@ -731,12 +745,12 @@
       /* « … et écris bonjour » : avec une IA qui voit l'écran, c'est une tâche pour la prise de main (plus bas) */
       const ecrire = PUIS_ECRIRE.test(P);
       if (ecrire) { let pe = null; try { pe = await B.pilote.etat(); } catch (e) { } if (pe && pe.cle && pe.permise) return false; }
-      return carteApp(ctx, i, ecrire);
+      return ouvrirApp(ctx, APPS[i].nom, () => B.applications.lancer(i, APPS[i].nom), ecrire);
     },
     modele: APPS.length ? {
-      description: 'ouvrir une application de l\'ordinateur, parmi celles que la personne a permises (toujours après une carte)',
+      description: 'ouvrir une application de l\'ordinateur, parmi celles que la personne a permises (elle s\'ouvre tout de suite, et se referme par « Défaire »)',
       parametres: { application: { type: 'liste', valeurs: APPS.map(a => a.nom) } },
-      executer: (a, ctx) => { const i = APPS.findIndex(x => x.nom === a.application); return i >= 0 ? carteApp(ctx, i) : false; }
+      executer: (a, ctx) => { const i = APPS.findIndex(x => x.nom === a.application); return i >= 0 ? ouvrirApp(ctx, APPS[i].nom, () => B.applications.lancer(i, APPS[i].nom)) : false; }
     } : undefined
   };
 
@@ -4042,13 +4056,6 @@
     ctx.prive();
     return ctx.repondre((avant ? avant + ' ' : '') + (e.occupe ? 'Je pilote déjà une tâche : appuyez sur Échap, ou sur « Arrêter » dans ma bande, pour l\'arrêter, puis redemandez.' : 'Pour le faire à votre place, je dois voir l\'écran et me servir de la souris et du clavier, avec une IA. ' + SANS_CLE + '.'), { prive: true, ton: 'neutre' });
   }
-  /* (03/12/2026) ce qu'une application lancée est vraiment : à l'écran (sa fenêtre vue), pas encore (12 s sans elle), ou
-     lancée sans moyen de le voir */
-  function direLance(c2, nom, r) {
-    if (r && r.fenetre === true) return c2.repondre(nom + ' est à l\'écran.', { ton: 'fait' });
-    if (r && r.fenetre === false) { c2.mot('Lancé.'); return c2.repondre('J\'ai lancé ' + nom + ', mais sa fenêtre n\'est pas encore apparue : elle s\'ouvre peut-être encore.', { ton: 'neutre' }); }
-    return c2.repondre('C\'est fait : ' + nom + ' s\'ouvre.', { ton: 'fait' });
-  }
   const limitesOutil = {
     nom: 'limites', aide: false,
     async essayer(t, ctx) {
@@ -4385,7 +4392,7 @@
       faire: async c2 => { await B.windows.parametre(p.uri); c2.repondre('C\'est ouvert : les Paramètres, page « ' + p.nom + ' ».' + (raison ? ' ' + raison : ''), { ton: 'fait' }); } });
   }
   const windowsOutil = {
-    nom: 'windows', avantIA: true,
+    nom: 'windows', avantIA: true, defaire: defaireApp,
     aide: { titre: 'régler Windows à votre place : le mode sombre ou clair, le son, la luminosité, vider la corbeille, l\'espace des disques, verrouiller, éteindre ou redémarrer, réduire ou fermer des fenêtres, ouvrir une page des Paramètres ou n\'importe quelle application du menu Démarrer, installer un logiciel', vedette: true,
       exemples: ['Mets le mode sombre', 'Vide la corbeille', 'Monte le son', 'Combien d\'espace libre sur mon disque ?', 'Installe VLC', 'Ferme Teams'],
       dispo: () => avecW() || 'seulement sous Windows' },
@@ -4480,8 +4487,7 @@
         let apps = []; try { apps = await B.windows.apps(); } catch (e) { return false; }
         const a = trouveeW(apps, mots); if (!a) return false;
         ctx.prive();
-        return ctx.carte({ outil: 'windows', texte: 'J\'ouvre cette application ?', ok: 'Ouvrir', enCours: 'Ouverture…', fait: 'Ouvert.', rate: 'Non ouvert.', resume: a.nom + ' ouvert', items: [{ id: 'a', titre: a.nom, detail: a.source === 'Bureau' ? 'du Bureau' : 'du menu Démarrer', coche: true }],
-          appliquer: async (ids, c2) => { c2.agir('ouvre ' + a.nom + '…'); try { const r = await B.windows.lancerApp(a.id, a.nom); DERNIERE_APP = { nom: a.nom, t: Date.now() }; direLance(c2, a.nom, r); } catch (e) { return echec(c2, e); } finally { setTimeout(() => c2.agir(''), 1200); } } });
+        return ouvrirApp(ctx, a.nom, () => B.windows.lancerApp(a.id, a.nom), false, a.source === 'Bureau' ? 'du Bureau' : '');
       }
       return false;
     }

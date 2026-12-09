@@ -66,7 +66,7 @@ Choisissez des tâches sans conséquence (le Bloc-notes, la Calculatrice).
 ### 5. Windows lui-même (5 min)
 
 - [ ] **Les réglages.** « Mets le mode sombre », « augmente le volume », « mets la luminosité à 50 % » : une carte chacune, puis le résultat relu.
-- [ ] **Les applications.** « Ouvre la Calculatrice » : Blue dit « est à l'écran » quand sa fenêtre est là. Dans « Accès », un interrupteur coupé : Blue refuse de l'ouvrir, même après une carte.
+- [ ] **Les applications.** « Ouvre la Calculatrice » : elle s'ouvre tout de suite, sans carte, et Blue dit « est à l'écran » quand sa fenêtre est là ; « Défaire » la referme (essayer aussi avec Word, Spotify, une application du Store). Déjà ouverte avant la demande : pas de « Défaire ». Dans « Accès », un interrupteur coupé : Blue refuse de l'ouvrir.
 - [ ] **Les raccourcis.** Ctrl+Alt+B ouvre Blue ; avec une carte en attente, Ctrl+Alt+O la confirme et Ctrl+Alt+N l'annule.
 
 ## Quand vous avez le compte ou le matériel

@@ -2120,6 +2120,59 @@ while True:
       chk(avantU1.dit === false && avantU1.fenetre !== true && ditOuiU1 === true && ouiU1.dit === true && ouiU1.fenetre !== false && imageU1 > 0 && jsonU1 === true && ditNonU1 === false && nonU1.dit === false && nonU1.fenetre !== true,
         'invisible dans les partages d\'écran (U1) : le réglage met la fenêtre de Blue hors des captures et s\'écrit dans blue.json, l\'image du génie vient toujours ; éteint, elle redevient visible', { avantU1, ditOuiU1, ouiU1, imageU1, jsonU1, ditNonU1, nonU1 });
     };
+    /* (09/12/2026, G1 ; le propriétaire, le 08/12 devant l'aperçu : la carte tombe à l'ouverture d'une application) ouvrir
+       ne change rien : l'application s'ouvre tout de suite, sans carte, et Blue attend sa fenêtre avant de rien dire.
+       « Défaire · 30 s » referme la fenêtre qu'il vient d'ouvrir, elle seule ; il n'est pas offert quand l'application
+       tournait déjà, ni quand sa fenêtre ne vient pas ou ne se lit pas ; et le pont ne referme rien qu'il n'a ouvert. */
+    PARTIES.g1 = async () => {
+      const repsG = () => page.evaluate(() => document.querySelectorAll('#blueIle .blue-rep').length);
+      const depuisG = n => page.evaluate(n => [...document.querySelectorAll('#blueIle .blue-rep')].slice(n).map(x => x.textContent).join(' | '), n);
+      const attendreG = async (n, re, ms) => { await page.waitForFunction(([n, s]) => [...document.querySelectorAll('#blueIle .blue-rep')].slice(n).some(x => new RegExp(s).test(x.textContent)) && !window.blue.ile.engine.parle, [n, re.source], { polling: 150, timeout: ms || 12000 }).catch(() => {}); await attendre(400); return depuisG(n); };
+      const poserG = async q => { await page.evaluate(() => { const i = window.blue.ile; if (i.mode !== 'expanded' || i.view !== 'prompt') window.blue.ouvrir(); }); await attendre(300); const n = await repsG(); await page.fill('#blueQ', q); await page.press('#blueQ', 'Enter'); return n; };
+      const etatG = () => app.evaluate(() => ({ lances: (global.blueEtat.lances || []).length, gestes: (global.blueEtat.windows || []).filter(x => x[0] === 'refermer' || x[0] === 'fermer').map(x => x[0] + ':' + [].concat(x[1]).join('+')), fenetres: (global.blueEtat.fenetres || []).map(x => x.Id).join() }));
+      const defaireG = () => page.evaluate(() => { const b = document.querySelector('#blueIle [data-annuler]'); let a = null; try { a = JSON.parse(sessionStorage.getItem('blue.bureau.annuler') || 'null'); } catch (e) { } return { bouton: b ? b.textContent.trim().replace(/\d+/, 'N') : null, libelle: a && a.fin > Date.now() ? a.libelle : null }; });
+      const cartesG = () => page.evaluate(() => document.querySelectorAll('#blueIle .blue-log .blue-carte [data-ok]:not(:disabled)').length);
+      const cliquerG = async re => { const n = await repsG(); await page.evaluate(() => { const b = document.querySelector('#blueIle [data-annuler]'); if (b) b.click(); }); return attendreG(n, re, 8000); };
+      const gardeG = await app.evaluate(() => ({ attente: global.blueEtat.attenteApp, fenetres: global.blueEtat.fenetres, start: global.blueEtat.startApps }));
+      await page.evaluate(() => { window.blue.nouvelle(); window.blue.etats.pinned = true; window.blue.ouvrir(); }); await attendre(400);
+      try {
+        /* 1. une application permise : lancée tout de suite, rien n'est dit avant sa fenêtre ; neuve, « Défaire » la referme, elle seule */
+        await app.evaluate(() => { global.blueEtat.attenteApp = 4000; global.blueEtat.fenetres = [{ Id: 111, ProcessName: 'WINWORD', MainWindowTitle: 'Lettre - Word' }]; });
+        const e0 = await etatG(); let n = await poserG('Ouvre la calculatrice'); await attendre(1200);
+        const avantFen = await depuisG(n), carte1 = await cartesG(), e1 = await etatG();
+        await app.evaluate(() => { global.blueEtat.fenetres = global.blueEtat.fenetres.concat([{ Id: 4242, ProcessName: 'CalculatorApp', MainWindowTitle: 'Calculatrice' }]); });
+        const vue = await attendreG(n, /à l'écran/, 10000); await page.waitForSelector('#blueIle [data-annuler]', { timeout: 2500 }).catch(() => {}); const d1 = await defaireG();
+        const defait = await cliquerG(/Défait : |Ce n'a pas été fait/), e2 = await etatG(), d2 = await defaireG();
+        chk(!/à l'écran|s'ouvre|lancé/.test(avantFen) && carte1 === 0 && e1.lances === e0.lances + 1 && /Calculatrice est à l'écran\./.test(vue) && d1.bouton === 'Défaire · N s' && d1.libelle === 'Calculatrice ouvert'
+          && /Défait : j'ai refermé Calculatrice\./.test(defait) && e2.gestes.slice(e0.gestes.length).join() === 'refermer:CalculatorApp' && e2.fenetres === '111' && d2.libelle === null,
+          'ouvrir une application (G1) : lancée tout de suite, sans carte ; Blue attend sa fenêtre avant de dire « Calculatrice est à l\'écran » ; « Défaire · 30 s » referme la fenêtre qu\'il vient d\'ouvrir, et elle seule (Word reste)',
+          { avantFen: avantFen.slice(0, 120), carte1, lances: [e0.lances, e1.lances], vue: vue.slice(0, 160), d1, defait: defait.slice(0, 160), gestes: e2.gestes.slice(e0.gestes.length), fenetres: e2.fenetres, d2 });
+        /* 2. elle tournait déjà : rien de neuf, pas de « Défaire » ; et le pont ne referme pas ce que Blue n'a pas ouvert */
+        await app.evaluate(() => { global.blueEtat.attenteApp = 1500; global.blueEtat.fenetres = [{ Id: 4343, ProcessName: 'CalculatorApp', MainWindowTitle: 'Calculatrice' }]; });
+        n = await poserG('Ouvre la calculatrice'); const deja = await attendreG(n, /à l'écran/, 8000), d3 = await defaireG();
+        const pontG = await page.evaluate(async () => { try { await window.bureau.applications.refermer([4343]); return 'refermée'; } catch (e) { return 'refus'; } }), e3 = await etatG();
+        /* 3. jamais venue : il le dit ; sans moyen de la voir : « s'ouvre » ; ni l'une ni l'autre n'offre « Défaire » */
+        await app.evaluate(() => { global.blueEtat.attenteApp = 1200; global.blueEtat.fenetres = []; });
+        n = await poserG('Ouvre la calculatrice'); const pasVue = await attendreG(n, /pas encore apparue/, 8000), d4 = await defaireG();
+        await app.evaluate(() => { delete global.blueEtat.attenteApp; global.blueEtat.fenetres = []; });
+        n = await poserG('Ouvre la calculatrice'); const sansVoir = await attendreG(n, /s'ouvre/, 8000), d5 = await defaireG();
+        chk(/Calculatrice est à l'écran\./.test(deja) && d3.libelle === null && d3.bouton === null && pontG === 'refus' && e3.fenetres === '4343'
+          && /J'ai lancé Calculatrice, mais sa fenêtre n'est pas encore apparue/.test(pasVue) && d4.libelle === null && /C'est fait : Calculatrice s'ouvre\./.test(sansVoir) && d5.libelle === null,
+          'pas de « Défaire » quand il n\'a rien ouvert de neuf : l\'application tournait déjà (on ne ferme pas le travail de la personne, et le pont refuse de refermer sa fenêtre), sa fenêtre n\'est jamais venue (il le dit), ou elle ne se lit pas (« s\'ouvre »)',
+          { deja: deja.slice(0, 120), d3, pontG, fenetres: e3.fenetres, pasVue: pasVue.slice(0, 160), d4, sansVoir: sansVoir.slice(0, 120), d5 });
+        /* 4. une application du menu Démarrer (l'outil de Windows) : la même règle, et « annule » tapé passe par sa carte */
+        await app.evaluate(() => { global.blueEtat.startApps = [{ Name: 'Spotify', AppID: 'SpotifyAB.SpotifyMusic_x!Spotify' }]; global.blueEtat.attenteApp = 4000; global.blueEtat.fenetres = []; });
+        const e4 = await etatG(); n = await poserG('Ouvre Spotify'); await attendre(900); const carte4 = await cartesG();
+        await app.evaluate(() => { global.blueEtat.fenetres = [{ Id: 5151, ProcessName: 'Spotify', MainWindowTitle: 'Spotify Premium' }]; });
+        const vueS = await attendreG(n, /à l'écran/, 10000); await page.waitForSelector('#blueIle [data-annuler]', { timeout: 2500 }).catch(() => {}); const d6 = await defaireG();
+        n = await poserG('annule'); const okS = await page.waitForSelector('#blueIle .blue-log > div:last-child .blue-carte [data-ok]', { timeout: 8000 }).catch(() => null), carteS = await depuisG(n); await attendre(700); if (okS) await okS.evaluate(b => b.click());
+        const defaitS = await attendreG(n, /Défait : |Ce n'a pas été fait/, 8000), e5 = await etatG();
+        chk(carte4 === 0 && e5.lances === e4.lances + 1 && /Spotify est à l'écran\./.test(vueS) && d6.libelle === 'Spotify ouvert' && /Spotify ouvert/.test(carteS) && /Défait : j'ai refermé Spotify\./.test(defaitS) && e5.gestes.slice(e4.gestes.length).join() === 'refermer:Spotify' && e5.fenetres === '',
+          'une application du menu Démarrer s\'ouvre de la même façon (sans carte, « Défaire » offert) ; « annule » tapé la referme après sa carte', { carte4, vueS: vueS.slice(0, 120), d6, carteS: carteS.slice(0, 160), defaitS: defaitS.slice(0, 200), gestes: e5.gestes.slice(e4.gestes.length), fenetres: e5.fenetres });
+      } finally {
+        await app.evaluate((e, g) => { if (g.attente === undefined) delete global.blueEtat.attenteApp; else global.blueEtat.attenteApp = g.attente; global.blueEtat.fenetres = g.fenetres || []; global.blueEtat.startApps = g.start; }, gardeG).catch(() => {});
+      }
+    };
     /* (08/12/2026, U5) l'icône près de l'horloge dit son état : « Blue · une tâche en cours », « Blue · en pause », et tant
        qu'une tâche dure « Mettre en pause » (ou « Reprendre ») et « Arrêter la tâche » dans son menu ; hors d'une tâche, « Blue »
        et rien de plus. L'écran est une image d'essai, jamais celui de la personne. */
@@ -2757,8 +2810,7 @@ while True:
       const annuler02 = async () => { const b = await page.waitForSelector('#blueIle .blue-log > div:last-child .blue-carte [data-non]', { timeout: 1800 }).catch(() => null); if (b) await b.evaluate(x => x.click()); await attendre(450); };
       await page.evaluate(() => { window.blue.etats.pinned = true; window.blue.ouvrir(); }); await attendre(400);
       let r02 = await dire('Ouvre Excel pour prendre une note'); let vue02 = await derniere02();
-      chk(/Microsoft Excel/.test(vue02.carte) && !/\bNote\b/.test(vue02.carte), '0A.2a : la recherche Windows choisit Microsoft Excel dans la carte, pas Note', { r02: r02.slice(0, 180), vue02 });
-      await annuler02();
+      chk(/Microsoft Excel s'ouvre/.test(vue02.texte) && !vue02.carte && !/\bNote\b/.test(vue02.texte), '0A.2a : la recherche Windows choisit Microsoft Excel, pas Note (G1 : ouverte tout de suite, sa réponse la nomme)', { r02: r02.slice(0, 180), vue02 });
       for (const [phrase, nomAttendu] of [
         ['Ouvre VLC pour prendre une note', 'VLC media player'],
         ['Ouvre Spotify pour consulter mon mail', 'Spotify - Music and Podcasts'],
@@ -2774,8 +2826,7 @@ while True:
         ['Ouvre Visual Studio afin d’ouvrir Note', 'Visual Studio']
       ]) {
         r02 = await dire(phrase); vue02 = await derniere02();
-        chk(vue02.carte.includes(nomAttendu), '0A.2a : le routage Windows choisit « ' + nomAttendu + ' » pour une demande réaliste', { phrase, r02: r02.slice(0, 140), carte: vue02.carte });
-        await annuler02();
+        chk(vue02.texte.includes(nomAttendu + ' s\'ouvre') && !vue02.carte, '0A.2a : le routage Windows choisit « ' + nomAttendu + ' » pour une demande réaliste', { phrase, r02: r02.slice(0, 140), carte: vue02.carte });
       }
 
       r02 = await dire('Trouve le dossier Archives sur mon bureau'); vue02 = await derniere02();
@@ -2791,8 +2842,7 @@ while True:
       chk(/IE NAVALIS\.lnk/.test(vue02.texte) && vue02.gestes.some(g => /Ouvrir IE NAVALIS/.test(g)), '0A.2b : le résultat de IE NAVALIS.lnk conserve aussi « Ouvrir IE NAVALIS » quand le Bureau est permis', { r02: r02.slice(0, 180), vue02 });
       await page.evaluate(() => { window.__routes02 = []; document.addEventListener('blue:route', e => window.__routes02.push(e.detail.outil || e.detail.route)); });
       r02 = await dire('Ouvre IE NAVALIS'); vue02 = await derniere02();
-      chk(/IE NAVALIS/.test(vue02.carte) && /du Bureau/.test(vue02.carte), '0A.2c : la carte d’ouverture annonce « du Bureau » pour le raccourci', { r02: r02.slice(0, 180), vue02 });
-      await annuler02();
+      chk(/IE NAVALIS \(du Bureau\) s'ouvre/.test(vue02.texte) && !vue02.carte, '0A.2c : l’ouverture d’un raccourci dit « du Bureau » (G1 : sans carte, dans sa réponse)', { r02: r02.slice(0, 180), vue02 });
 
       reglage({ bureau: true, ia: Object.assign({}, BASE.ia, { dabord: true }) });
       await page.reload(); await page.waitForFunction(() => !!window.blue && !!window.bureau, null, { timeout: 10000 }).catch(() => {});
@@ -3530,17 +3580,19 @@ while True:
     }
 
     console.log('═══ LES APPLICATIONS PERMISES');
-    const rApp = await dire('Ouvre la calculatrice');
+    /* (09/12/2026, G1) ouvrir ne change rien : elle s'ouvre tout de suite, sans carte ; sans fenêtre lisible (l'essai, sans
+       blueEtat.attenteApp), rien n'est à refermer, donc « Défaire » n'est pas offert */
     const avantLancer = await app.evaluate(() => (global.blueEtat.lances || []).slice());
-    const carteApp = await page.evaluate(() => { const c = [...document.querySelectorAll('#blueIle .blue-carte')].pop(); return c ? c.textContent : ''; });
-    r = await confirmer();
+    const rApp = await dire('Ouvre la calculatrice');
+    const carteApp = await page.evaluate(() => document.querySelectorAll('#blueIle .blue-log > div:last-child .blue-carte').length);
     const lancees = await app.evaluate(() => (global.blueEtat.lances || []).slice());
-    chk(/J'ouvre cette application/.test(rApp) && /Calculatrice/.test(carteApp) && !avantLancer.length && lancees.join() === 'Calculatrice' && /Calculatrice s'ouvre/.test(r), '« ouvre la calculatrice » : une carte d\'abord, rien n\'est lancé ; après « Ouvrir », le processus principal la lance', { rApp, carteApp, avantLancer, lancees, r });
+    const defaireApp = await page.evaluate(() => { try { const a = JSON.parse(sessionStorage.getItem('blue.bureau.annuler') || 'null'); return a && a.fin > Date.now() ? a.libelle : null; } catch (e) { return '?'; } });
+    chk(/^C'est fait : Calculatrice s'ouvre\./.test(rApp) && carteApp === 0 && !avantLancer.length && lancees.join() === 'Calculatrice' && !/Calculatrice/.test(defaireApp || ''), '« ouvre la calculatrice » (G1) : pas de carte, le processus principal la lance tout de suite ; sans fenêtre lisible, pas de « Défaire »', { rApp, carteApp, avantLancer, lancees, defaireApp });
     /* une application que la liste n'a pas : avec l'IA réglée de la suite, elle essaie d'abord (le 21/11/2026 : « le logiciel
        des mails » est Outlook) ; rien n'est lancé sans carte */
     const liste = await dire('Quelles applications peux-tu ouvrir ?'), avantApp = recus.length, lancesApp = await app.evaluate(() => (global.blueEtat.lances || []).length), autreApp = await dire('Lance l\'application Photoshop');
     const apresApp = await app.evaluate((e, n) => (global.blueEtat.lances || []).slice(n), lancesApp);
-    chk(/Je peux ouvrir : Calculatrice, Word/.test(liste) && recus.length === avantApp + 1 && /<demande>Lance l'application Photoshop<\/demande>/.test(recus[recus.length - 1] || '') && !apresApp.length && !/J'ouvre cette application/.test(autreApp),
+    chk(/Je peux ouvrir : Calculatrice, Word/.test(liste) && recus.length === avantApp + 1 && /<demande>Lance l'application Photoshop<\/demande>/.test(recus[recus.length - 1] || '') && !apresApp.length && !/s'ouvre|à l'écran/.test(autreApp),
       'il dit les applications permises ; une autre, avec l\'IA, lui est demandée d\'abord, et rien n\'est lancé', { liste, autreApp, apresApp, envois: recus.length - avantApp });
     const pont = await page.evaluate(async () => { const out = []; for (const [i, nom] of [[0, 'Word'], [7, 'Calculatrice'], [0, 'notepad']]) { try { await window.bureau.applications.lancer(i, nom); out.push('accepté'); } catch (e) { out.push('refusé'); } } return out; });
     const toujours = await app.evaluate(() => (global.blueEtat.lances || []).slice());
@@ -5251,7 +5303,7 @@ while True:
       const trouve = await dire('Peux tu trouver wonda?'), rien = await dire('trouve zorglub');
       const google = await page.evaluate(() => [...[...document.querySelectorAll('#blueIle .blue-rep')].pop().querySelectorAll('.blue-go')].map(b => b.textContent));
       const lance0 = await app.evaluate(() => (global.blueEtat.lances || []).length);
-      const bloc = await dire('ouvre le bloc note'); await confirmer();
+      const bloc = await dire('ouvre le bloc note');
       const lancees = await app.evaluate((e, n) => (global.blueEtat.lances || []).slice(n), lance0);
       const dedans = await dire('ecris un truc dedans');
       const tacheD = await page.evaluate(() => ([...document.querySelectorAll('#blueIle .blue-log > div:last-child .blue-carte .blue-carte-t, #blueIle .blue-log > div:last-child .blue-carte label')].map(x => x.textContent).join(' | ')));
@@ -5270,9 +5322,7 @@ while True:
          bloc-note ») : le verbe et le nom à une lettre près, la carte du Bloc-notes, rien vers l'IA ; puis un nom que rien ne
          porte : avec une IA réglée, c'est elle qui essaie d'abord (« note pad », « l'éditeur de texte » peuvent être le
          Bloc-notes) ; sans IA, le corpus du bureau garde la réponse du poste */
-      const fautes = await dire('ouve notpad'); const carteFautes = await page.evaluate(() => ((document.querySelector('#blueIle .blue-log > div:last-child .blue-carte') || {}).textContent || '').replace(/\s+/g, ' '));
-      const nAvant3 = await page.evaluate(() => document.querySelectorAll('#blueIle .blue-rep').length);
-      await annulerCarte(); await page.waitForFunction(n => document.querySelectorAll('#blueIle .blue-rep').length > n && !window.blue.ile.engine.parle, nAvant3, { polling: 100, timeout: 6000 }).catch(() => {}); await attendre(400);
+      const lanceF = await app.evaluate(() => (global.blueEtat.lances || []).length), fautes = await dire('ouve notpad'), lanceesF = await app.evaluate((e, n) => (global.blueEtat.lances || []).slice(n), lanceF);
       const avantW = recus.length;
       const inconnue = await dire('ouvre wonda');
       chk(/^Bonjour ! Que puis-je faire pour vous \?/.test(salut) && salut.length < 260
@@ -5280,14 +5330,14 @@ while True:
         && dossiers.lastIndexOf('• le dossier') < dossiers.indexOf('• Chrome') && gestesD.includes('Ouvrir : liste-courses.txt') && !gestesD.some(g => /Chrome|\.lnk|\.exe/.test(g))
         && /^J'ai trouvé « wonda » :\n/.test(trouve) && /le dossier « Wonda », dans Bureau/.test(trouve) && /wonda-notes\.txt, dans Documents/.test(trouve) && /appels-essai\.txt, ligne 1 : « appeler Wonda lundi »/.test(trouve)
         && /^Je ne trouve « zorglub » ni dans le nom de vos fichiers et dossiers/.test(rien) && google.some(g => /^Chercher sur Google/.test(g))
-        && /J'ouvre cette application/.test(bloc) && lancees.join() === 'Bloc-notes'
+        && /^C'est fait : Bloc-notes s'ouvre\./.test(bloc) && lancees.join() === 'Bloc-notes'
         && /Je prends la main sur votre écran pour cette tâche/.test(dedans) && /ecris un truc dans Bloc-notes/.test(tacheD)
         && /Je prends la main sur votre écran pour cette tâche/.test(notepad) && /ecris dans le notepad/.test(tacheN)
         && /^J'ouvre YouTube sur « GTA 6 »/.test(youtube) && ouverts.join() === 'https://www.youtube.com/results?search_query=GTA%206'
-        && /J'ouvre cette application/.test(fautes) && /Bloc-notes/.test(carteFautes)
+        && /^C'est fait : Bloc-notes s'ouvre\./.test(fautes) && lanceesF.join() === 'Bloc-notes'
         && avantW === avantIA && recus.length === avantW + 1 && /<demande>ouvre (?:wonda|DOSSIER_\d+)<\/demande>/.test(recus[recus.length - 1] || ''),
         'ses mots exacts : « Hello », un salut court ; « quels sont les dossiers que j\'au sur mon bureau? », ses dossiers puis ses fichiers (« Ouvrir » au bout d\'un document, jamais d\'un raccourci), après la carte qui permet le bureau ; « trouve wonda », le nom des fichiers et dossiers, leur contenu ; rien de trouvé, il le dit, avec « Chercher sur Google » ; « ouvre le bloc note » au singulier ouvre Bloc-notes ; « ecris un truc dedans », puis « ecris dans le notepad » : la carte du pilotage, sur cette application ; « vas sur mon youtube cherche GTA 6 » : la recherche de YouTube ; « ouve notpad » : le Bloc-notes, à une lettre près ; rien ne part vers l\'IA, sauf « ouvre wonda », qu\'aucun nom ne porte : l\'IA réglée essaie d\'abord',
-        { salut, permettre, dossiers, gestesD, trouve, rien, google, bloc, lancees, dedans: dedans.slice(0, 80), tacheD, notepad: notepad.slice(0, 80), tacheN, youtube, ouverts, fautes, carteFautes, inconnue, envois: recus.length - avantIA });
+        { salut, permettre, dossiers, gestesD, trouve, rien, google, bloc, lancees, dedans: dedans.slice(0, 80), tacheD, notepad: notepad.slice(0, 80), tacheN, youtube, ouverts, fautes, lanceesF, inconnue, envois: recus.length - avantIA });
       ['Projets', 'Wonda'].forEach(d => { try { fs.rmSync(path.join(bur, d), { recursive: true, force: true }); } catch (e) { } });
       ['liste-courses.txt', 'Chrome.lnk'].forEach(n => { try { fs.unlinkSync(path.join(bur, n)); } catch (e) { } });
       ['wonda-notes.txt', 'appels-essai.txt'].forEach(n => { try { fs.unlinkSync(path.join(docs, n)); } catch (e) { } });
@@ -6101,18 +6151,17 @@ customElements.define('sp-form', SpForm); customElements.define('sp-app', SpApp)
       await page.evaluate(() => { window.blue.nouvelle(); window.blue.etats.pinned = true; window.blue.ouvrir(); }); await attendre(500);
       const lireCfg = () => { try { return JSON.parse(fs.readFileSync(path.join(donnees, 'blue.json'), 'utf8')); } catch (e) { return {}; } };
       const carteD = () => page.evaluate(() => ((document.querySelector('#blueIle .blue-log > div:last-child .blue-carte') || {}).textContent || '').replace(/\s+/g, ' '));
-      const annulerD = async () => { const n = await page.evaluate(() => document.querySelectorAll('#blueIle .blue-rep').length); await page.evaluate(() => { const b = [...document.querySelectorAll('#blueIle .blue-log > div:last-child .blue-carte button')].find(x => !x.hasAttribute('data-ok')); if (b) b.click(); }); await page.waitForFunction(n => document.querySelectorAll('#blueIle .blue-rep').length > n && !window.blue.ile.engine.parle, n, { polling: 100, timeout: 6000 }).catch(() => {}); await attendre(400); };
       const appsD = (lireCfg().applications || []).map(a => a.nom), marque = fs.existsSync(path.join(donnees, 'navigateurs-offerts'));
       const r0 = recus.length, sys0 = await app.evaluate(() => global.blueEtat.navigateur.systeme.length), l0 = await app.evaluate(() => (global.blueEtat.lances || []).length);
       const yt = await dire('ouvre youtube sur mon navigateur chrome');
       const ouvertsD = await app.evaluate((e, n) => global.blueEtat.navigateur.systeme.slice(n), sys0);
-      const ch = await dire('ouvre chrome'), carteCh = await carteD(); await confirmer();
-      const calc = await dire('ouvre la calculatrice'), carteCalc = await carteD(); await confirmer();
+      const ch = await dire('ouvre chrome'), carteCh = await carteD();
+      const calc = await dire('ouvre la calculatrice'), carteCalc = await carteD();
       const lancesD = await app.evaluate((e, n) => (global.blueEtat.lances || []).slice(n), l0);
       /* la demande de chaque envoi : celle du dernier message de la personne (la consigne du système nomme aussi <demande>) */
       const demandes = recus.slice(r0).map(b => { try { const m = JSON.parse(b).messages || []; return (/<demande>([\s\S]*?)<\/demande>/.exec((m.filter(x => x.role === 'user').pop() || {}).content || '') || [])[1] || ''; } catch (e) { return '?'; } });
       /* (08/12/2026) un passage sur trois n'a vu partir aucune de ces demandes : ce que la page gardait alors, pour le dire */
-      const etatIA = await page.evaluate(() => ({ preferences: localStorage.getItem('blue.bureau.preferences'), accord: localStorage.getItem('blue.bureau.ia.accord') })).catch(() => null);
+      const etatIA = await page.evaluate(() => ({ preferences: localStorage.getItem('blue.bureau.preferences'), accord: localStorage.getItem('blue.bureau.ia.accord'), ia: (document.querySelector('#blueIle [data-ia]') || { dataset: {} }).dataset.ia || null, privees: [...document.querySelectorAll('#blueIle .blue-log > .blue-u')].map(x => x.className).join(' | ') })).catch(() => null);
       /* (02/12/2026, son essai : « J'ouvre YouTube sur « gta - » ») l'IA d'abord rend sa recherche abîmée : quand sa phrase à elle
          dit déjà le site et ce qu'elle y cherche, ce sont ses mots qui valent, et sans carte (c'est elle qui demande) */
       const sysG = await app.evaluate(() => global.blueEtat.navigateur.systeme.length);
@@ -6124,14 +6173,14 @@ customElements.define('sp-form', SpForm); customElements.define('sp-app', SpApp)
       const relus = await page.evaluate(async () => (await window.bureau.config()).applications.map(a => a.nom)), appsApres = (lireCfg().applications || []).map(a => a.nom);
       /* l'IA injoignable : la demande va aux règles du poste, sans dire la panne */
       const g = lireCfg(); g.ia = { url: 'http://127.0.0.1:9/v1/chat/completions', modeles: ['llama3.2'] }; fs.writeFileSync(path.join(donnees, 'blue.json'), JSON.stringify(g));
-      const panneD = await dire('ouvre la calculatrice'), cartePanne = await carteD(); await annulerD();
+      const panneD = await dire('ouvre la calculatrice'), cartePanne = await carteD();
       chk(marque && ['Calculatrice', 'Word', 'Bloc-notes'].every(n => appsD.includes(n)) && appsD.includes('Google Chrome') && appsD.length > 3
         && /^J'ouvre YouTube/.test(yt) && ouvertsD.join() === 'https://www.youtube.com/'
-        && /J'ouvre cette application/.test(ch) && /Google Chrome/.test(carteCh) && /J'ouvre cette application/.test(calc) && /Calculatrice/.test(carteCalc) && lancesD.join() === 'Google Chrome,Calculatrice'
+        && /^C'est fait : Google Chrome s'ouvre\./.test(ch) && !carteCh && /^C'est fait : Calculatrice s'ouvre\./.test(calc) && !carteCalc && lancesD.join() === 'Google Chrome,Calculatrice'
         && demandes.length === 3 && /^ouvre youtube sur mon navigateur chrome$/.test(demandes[0]) && /^ouvre chrome$/.test(demandes[1]) && /^ouvre la calculatrice$/.test(demandes[2])
         && !relus.includes('Google Chrome') && !appsApres.includes('Google Chrome')
-        && /J'ouvre cette application/.test(panneD) && /Calculatrice/.test(cartePanne) && !/IA|service|joindre/i.test(panneD),
-        'ses mots exacts, l\'IA d\'abord : chaque demande part vers elle, puis passe par les outils du poste (« ouvre youtube sur mon navigateur chrome » : YouTube ; « ouvre chrome » : Google Chrome, ajouté une fois aux applications d\'un blue.json d\'avant ; « ouvre la calculatrice », réécrite par elle : sa carte) ; Chrome retiré par la personne ne revient pas ; l\'IA injoignable laisse la demande aux règles du poste, sans dire sa panne',
+        && /^C'est fait : Calculatrice s'ouvre\./.test(panneD) && !cartePanne && !/\bIA\b|service|joindre/i.test(panneD),
+        'ses mots exacts, l\'IA d\'abord : chaque demande part vers elle, puis passe par les outils du poste (« ouvre youtube sur mon navigateur chrome » : YouTube ; « ouvre chrome » : Google Chrome, ajouté une fois aux applications d\'un blue.json d\'avant ; « ouvre la calculatrice », réécrite par elle : elle s\'ouvre, sans carte depuis G1) ; Chrome retiré par la personne ne revient pas ; l\'IA injoignable laisse la demande aux règles du poste, sans dire sa panne',
         { etatIA, appsD, marque, yt, ouvertsD, ch, carteCh: carteCh.slice(0, 160), calc, lancesD, demandes, relus, appsApres, panneD, cartePanne: cartePanne.slice(0, 160) });
       reglage();
       await Promise.all([page.waitForEvent('load'), app.evaluate(({ BrowserWindow }) => BrowserWindow.getAllWindows().find(w => /page\.html/.test(w.webContents.getURL())).webContents.reload())]);
@@ -6439,10 +6488,10 @@ customElements.define('sp-form', SpForm); customElements.define('sp-app', SpApp)
       chk(carteC && /la corbeille est vide/.test(r) && (await etatW()).corbeille[0] === 0 && /C: : 40,0 Go libres sur 476,0 Go \(8 %\)/.test(disque),
         '« vide la corbeille » : la carte dit ce qu\'elle contient et que c\'est définitif, puis la corbeille relue vide ; l\'espace des disques se lit sans carte', { r, disque });
       r = await dire('Monte le son'); r = await confirmer(); const son = (await etatW()).w.find(x => x[0] === 'volume');
-      r = await dire('Ouvre Spotify'); const carteS = /J'ouvre cette application/.test(r); r = await confirmer(); const spot = await etatW();
+      r = await dire('Ouvre Spotify'); const carteS = await page.evaluate(() => document.querySelectorAll('#blueIle .blue-log > div:last-child .blue-carte').length); const spot = await etatW();
       const ps = await dire('Ouvre PowerShell'), sansPs = !(await etatW()).w.some(x => x[0] === 'lancer' && /powershell/i.test(x[1]));
-      chk(son && son[1] === 5 && carteS && /Spotify s'ouvre/.test(r) && spot.w.some(x => x[0] === 'lancer' && x[1] === 'Spotify') && sansPs,
-        '« monte le son » (+10 %, après sa carte) ; « ouvre Spotify », qui n\'est pas dans blue.json, s\'ouvre depuis le menu Démarrer ; PowerShell, jamais', { son, r, spot: spot.w, ps: ps.slice(0, 160) });
+      chk(son && son[1] === 5 && carteS === 0 && /Spotify s'ouvre/.test(r) && spot.w.some(x => x[0] === 'lancer' && x[1] === 'Spotify') && sansPs,
+        '« monte le son » (+10 %, après sa carte) ; « ouvre Spotify », qui n\'est pas dans blue.json, s\'ouvre tout de suite depuis le menu Démarrer, sans carte (G1) ; PowerShell, jamais', { son, r, spot: spot.w, ps: ps.slice(0, 160) });
       r = await dire('Ferme Teams'); const carteF = await page.evaluate(() => /Chat \| Microsoft Teams/.test(([...document.querySelectorAll('#blueIle .blue-carte')].pop() || {}).textContent || '')); r = await confirmer();
       const ferme = (await etatW()).w.find(x => x[0] === 'fermer');
       r = await dire('Ouvre les paramètres Wi-Fi'); r = await confirmer(); const wifi = (await etatW()).w.find(x => x[0] === 'parametre');
@@ -6563,11 +6612,11 @@ customElements.define('sp-form', SpForm); customElements.define('sp-app', SpApp)
         const s1 = await sug('spo'), s2 = await sug('rapport-il'), s3 = await sug('wifi'), s4 = await sug('mode sombre'), s5 = await sug('powershell');
         const ok3 = Array.isArray(s3) && s3.find(x => x.icone === 'reglage');
         let carteL = '';
-        if (Array.isArray(s1) && s1[0]) { const n = (await reps()).length; await page.evaluate(d => window.blue.demander(d), s1[0].demander); await page.waitForFunction(n => document.querySelectorAll('#blueIle .blue-rep').length > n && !window.blue.ile.engine.parle, n, { timeout: 8000, polling: 100 }).catch(() => {}); await attendre(400); carteL = ((await reps()).pop() || ''); await page.evaluate(() => { const b = [...document.querySelectorAll('#blueIle .blue-carte [data-non]')].pop(); if (b) b.click(); }); await attendre(800); }
-        chk(Array.isArray(s1) && s1[0] && s1[0].libelle === 'Spotify' && s1[0].icone === 'app' && s1[0].demander === 'Ouvre Spotify' && /J'ouvre cette application/.test(carteL)
+        if (Array.isArray(s1) && s1[0]) { const n = (await reps()).length; await page.evaluate(d => window.blue.demander(d), s1[0].demander); await page.waitForFunction(n => document.querySelectorAll('#blueIle .blue-rep').length > n && !window.blue.ile.engine.parle, n, { timeout: 8000, polling: 100 }).catch(() => {}); await attendre(400); carteL = ((await reps()).pop() || ''); }
+        chk(Array.isArray(s1) && s1[0] && s1[0].libelle === 'Spotify' && s1[0].icone === 'app' && s1[0].demander === 'Ouvre Spotify' && /Spotify s'ouvre/.test(carteL)
           && Array.isArray(s2) && s2.some(x => x.icone === 'fichier' && x.demander === 'Ouvre « rapport-iles.docx »') && ok3 && /^Ouvre les paramètres /.test(ok3.demander)
           && Array.isArray(s4) && s4.some(x => x.icone === 'action' && x.demander === 'Mets le mode sombre') && Array.isArray(s5) && !s5.some(x => /PowerShell/.test(x.libelle)),
-          'le lanceur : « spo » propose Spotify (sa demande pose la carte de l\'outil de Windows), « rapport-il » le fichier, « wifi » sa page des Paramètres, « mode sombre » l\'action ; jamais PowerShell', { s1, s2, s3, s4, s5, carteL: carteL.slice(0, 80) });
+          'le lanceur : « spo » propose Spotify (sa demande l\'ouvre par l\'outil de Windows), « rapport-il » le fichier, « wifi » sa page des Paramètres, « mode sombre » l\'action ; jamais PowerShell', { s1, s2, s3, s4, s5, carteL: carteL.slice(0, 80) });
       }
 
       /* (4) ce qui joue, ses touches (sans carte), et le son d'une seule application (après sa carte, relu) */
@@ -7167,22 +7216,8 @@ customElements.define('sp-form', SpForm); customElements.define('sp-app', SpApp)
         if (temporaire) { try { fs.rmSync(MUS, { recursive: true, force: true }); } catch (e) { } }
         await page.reload().catch(() => {}); await page.waitForFunction(() => window.blue && window.blue.ile && document.getElementById('blueQ'), null, { timeout: 20000, polling: 200 }).catch(() => {}); await attendre(1500);
       }
-      /* 4. une application lancée : sa fenêtre attendue ; là, « … est à l'écran » ; jamais venue, il le dit */
-      await app.evaluate(() => { global.blueEtat.attenteApp = 4000; global.blueEtat.fenetres = []; });
-      let nA = await repsF(); await dire('Ouvre la calculatrice');
-      const okA = await page.waitForSelector('#blueIle .blue-log > div:last-child .blue-carte [data-ok]', { timeout: 8000 }).catch(() => null); if (okA) await okA.evaluate(b => b.click());
-      await attendre(1200); const avantFen = await page.evaluate(n => [...document.querySelectorAll('#blueIle .blue-rep')].slice(n).map(x => x.textContent).join(' | '), nA);
-      await app.evaluate(() => { global.blueEtat.fenetres = [{ Id: 4242, ProcessName: 'CalculatorApp', MainWindowTitle: 'Calculatrice' }]; });
-      const vueA = await attendreRep(nA, /à l'écran/, 10000);
-      await app.evaluate(() => { global.blueEtat.attenteApp = 1500; global.blueEtat.fenetres = []; });
-      nA = await repsF(); await dire('Ouvre la calculatrice');
-      const okB = await page.waitForSelector('#blueIle .blue-log > div:last-child .blue-carte [data-ok]', { timeout: 8000 }).catch(() => null); if (okB) await okB.evaluate(b => b.click());
-      const pasVue = await attendreRep(nA, /pas encore apparue/, 10000);
-      const motB = await page.evaluate(() => { const c = [...document.querySelectorAll('#blueIle .blue-carte')].pop(); return c ? c.textContent.replace(/\s+/g, ' ') : ''; });
-      await app.evaluate(() => { delete global.blueEtat.attenteApp; global.blueEtat.fenetres = []; });
-      chk(!/à l'écran|s'ouvre/.test(avantFen) && /Calculatrice est à l'écran\./.test(vueA) && /J'ai lancé Calculatrice, mais sa fenêtre n'est pas encore apparue/.test(pasVue) && /Lancé\./.test(motB) && !/Ouvert\./.test(motB),
-        'une application lancée : Blue attend sa fenêtre avant de dire « Calculatrice est à l\'écran » ; jamais venue (le délai passé), il dit qu\'il l\'a lancée mais qu\'elle n\'est pas encore apparue, et sa carte dit « Lancé. »',
-        { avantFen: avantFen.slice(0, 160), vueA: vueA.slice(0, 200), pasVue: pasVue.slice(0, 200), motB: motB.slice(0, 160) });
+      /* 4. une application lancée (G1) : tout de suite, sa fenêtre attendue avant de rien dire, « Défaire » pour ce qu'il a ouvert */
+      await PARTIES.g1();
     }
 
     console.log('═══ SE RENSEIGNER EN LIGNE, PUIS L\'ENREGISTRER (04/12/2026)');
@@ -7323,7 +7358,7 @@ customElements.define('sp-form', SpForm); customElements.define('sp-app', SpApp)
          dessous de celui de l'ordinateur et les deux se chevauchent ; évite ça ; il devrait être un peu plus large, comme
          celui de Claude »). La section s'appelle « Accès » ; « + » montre le menu Démarrer (simulé : blueEtat.startApps),
          sans terminal, un interrupteur chacune ; mis, l'application entre dans blue.json par son identifiant ; coupé, elle
-         en sort et Blue ne l'ouvre plus, même après une carte. À l'écran, Blue mène le vrai curseur : son nom seul, sans
+         en sort et Blue ne l'ouvre plus. À l'écran, Blue mène le vrai curseur : son nom seul, sans
          seconde flèche dessinée (08/12/2026 : sous Windows, ce vrai curseur devient sa flèche) ; en arrière-plan, sa flèche,
          plus large (30 px). */
       const lu = () => { try { return JSON.parse(fs.readFileSync(path.join(donnees, 'blue.json'), 'utf8')); } catch (e) { return {}; } };
@@ -7352,7 +7387,7 @@ customElements.define('sp-form', SpForm); customElements.define('sp-app', SpApp)
         && !!calc && calc.nom === 'Paint' && permisesVues.includes('Paint') && permisesVues.includes('Calculatrice')
         && off && off.refuse === true && (apres2.applicationsRefusees || []).includes('SpotifyAB.SpotifyMusic_x!Spotify') && !(apres2.applications || []).some(a => a && a.appId === 'SpotifyAB.SpotifyMusic_x!Spotify')
         && /retiré l'accès à « Spotify »/.test(refus) && lances1 === lances0,
-        'la section « Accès » (dossiers, applications, sites) : « + » montre toutes les applications du menu Démarrer (ni terminal ni registre), un interrupteur chacune ; mis, l\'application entre dans blue.json par son identifiant et dans la liste ; coupé, Blue ne l\'ouvre plus, même après une carte',
+        'la section « Accès » (dossiers, applications, sites) : « + » montre toutes les applications du menu Démarrer (ni terminal ni registre), un interrupteur chacune ; mis, l\'application entre dans blue.json par son identifiant et dans la liste ; coupé, Blue ne l\'ouvre plus',
         { titreS, cat0, inter, permisesVues, calc, off, refusees: apres2.applicationsRefusees, refus, lances0, lances1 });
 
       /* le curseur : une tâche à l'écran (la boucle ouverte, un faux service) puis une en arrière-plan (les fenêtres simulées) */

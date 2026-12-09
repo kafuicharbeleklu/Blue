@@ -171,7 +171,7 @@ function config() {
      (appId), lancée par l'explorateur comme le menu Démarrer ; 200 au plus */
   const idApp = v => typeof v === 'string' && v.length > 0 && v.length <= 300 && !/[\r\n"<>|]/.test(v);
   c.applications = (Array.isArray(c.applications) ? c.applications : []).filter(a => a && a.nom && (a.lancer || a.commande || idApp(a.appId))).slice(0, 200).map(a => Object.assign({ nom: String(a.nom), mots: a.mots ? String(a.mots) : '', lancer: a.lancer ? String(a.lancer) : '', commande: a.commande ? String(a.commande) : '', arguments: Array.isArray(a.arguments) ? a.arguments.map(String) : [] }, idApp(a.appId) ? { appId: a.appId } : {}));
-  /* celles dont la personne a coupé l'interrupteur : Blue ne les ouvre plus, même après une carte */
+  /* celles dont la personne a coupé l'interrupteur : Blue ne les ouvre plus */
   c.applicationsRefusees = (Array.isArray(c.applicationsRefusees) ? c.applicationsRefusees : []).filter(idApp).slice(0, 600);
   /* une application d'office gardée dans blue.json par une version d'avant (écrite au premier lancement) prend les mots
      que Blue a appris depuis (le Bloc-notes : « bloc de notes », « éditeur de texte », le 21/11/2026) ; rien n'est écrit */
@@ -754,8 +754,8 @@ repondre('applications:lister', () => config().applications.map(a => ({ nom: a.n
    Le catalogue : les applications du menu Démarrer (Get-StartApps, sans ce qui exécute des commandes ni le registre :
    SENSIBLES de windows.cjs). Un interrupteur mis : l'application entre dans blue.json (applications, par son appId),
    et sort des refusées ; coupé : elle sort de la liste et entre dans applicationsRefusees, que windows:lancerApp
-   refuse ensuite, même après une carte. Une application jamais touchée garde le chemin d'avant : une carte, puis elle
-   s'ouvre. La page n'envoie qu'un identifiant du catalogue : rien d'autre ne s'écrit. */
+   refuse ensuite. Une application jamais touchée garde le chemin d'avant : elle s'ouvre à la demande (sans carte
+   depuis G1, 09/12/2026). La page n'envoie qu'un identifiant du catalogue : rien d'autre ne s'écrit. */
 const memeApp = (a, x) => (a.appId && a.appId === x.id) || String(a.nom || '').toLowerCase() === String(x.nom || '').toLowerCase();
 repondre('applications:catalogue', async () => {
   surWindows(); const c = config(), refus = new Set(c.applicationsRefusees);
@@ -1150,7 +1150,7 @@ async function attendreFenetre(nom, options) {
   const fin = Date.now() + (ESSAI ? etat.attenteApp : 12000);
   for (;;) {
     let l = []; try { l = W.fenetresNommees(await fenetres(), nom); } catch (e) { }
-    if (l.length) return { fenetre: true };
+    if (l.length) return { fenetre: true, vues: l };
     if (Date.now() >= fin) return { fenetre: false };
     await new Promise(r => setTimeout(r, 600));
   }
@@ -1173,7 +1173,35 @@ function lancer(a) {
     const l = a.lancer.split(/\s+/).filter(Boolean); detacher(l[0], l.slice(1).concat(a.arguments));
   });
 }
-repondre('applications:lancer', (e, i, nom) => { const a = config().applications[i]; if (!a || a.nom !== nom) throw new Error('application inconnue'); return lancer(a).then(() => attendreFenetre(a.nom)); });
+/* (09/12/2026, G1 ; le propriétaire, le 08/12 : la carte tombe à l'ouverture d'une application) une application s'ouvre
+   tout de suite, et « Défaire » referme ce que Blue vient d'ouvrir : seulement les fenêtres qu'il a vues naître. Celles
+   de l'application sont lues en même temps que le lancement (rien n'attend cette lecture) ; celles qui paraissent ensuite
+   et n'y étaient pas sont neuves, notées deux minutes avec leur processus (OUVERTES). Une application qui tournait déjà
+   n'a rien de neuf (on ne ferme pas le travail de la personne), une lecture qui échoue non plus. La page ne reçoit que
+   { fenetre, nouvelles } : des numéros. */
+const OUVERTES = new Map();
+async function lancerEtVoir(nom, lancement, options) {
+  const lisible = !(options && options.raccourci) && (ESSAI ? etat.attenteApp > 0 : process.platform === 'win32');
+  const avant = lisible ? fenetres().then(l => W.fenetresNommees(l, nom).map(x => x.pid), () => null) : Promise.resolve(null);
+  await lancement();
+  const r = await attendreFenetre(nom, options), a = await avant, t = Date.now();
+  const neuves = r.fenetre === true && a ? (r.vues || []).filter(x => !a.includes(x.pid)) : [];
+  for (const [k, v] of OUVERTES) if (t - v.t > 120000) OUVERTES.delete(k);
+  neuves.forEach(x => OUVERTES.set(x.pid, { processus: x.processus, t: t }));
+  return { fenetre: r.fenetre, nouvelles: neuves.map(x => x.pid) };
+}
+repondre('applications:lancer', (e, i, nom) => { const a = config().applications[i]; if (!a || a.nom !== nom) throw new Error('application inconnue'); return lancerEtVoir(a.nom, () => lancer(a)); });
+/* « Défaire » d'une ouverture : jamais une autre fenêtre que celles que Blue a ouvertes lui-même dans les deux minutes, et
+   encore au même processus (un numéro repris par une autre application ne ferme rien) ; fermée poliment (l'application
+   peut demander d'enregistrer) */
+repondre('applications:refermer', async (e, pids) => {
+  surWindows(); const voulus = [].concat(pids || []).map(Number), t = Date.now();
+  const pris = (await fenetres()).filter(x => { const o = OUVERTES.get(x.pid); return voulus.includes(x.pid) && !!o && o.processus === x.processus && t - o.t <= 120000; });
+  if (!pris.length) throw new Error('cette fenêtre n\'est plus ouverte');
+  etat.windows.push(['refermer', pris.map(x => x.processus)]); pris.forEach(x => OUVERTES.delete(x.pid));
+  if (ESSAI) { etat.fenetres = (etat.fenetres || []).filter(x => !pris.some(y => y.pid === x.Id)); return pris.map(x => x.titre); }
+  await executer(W.commandes('fermer', pris.map(x => x.pid))[0], 15000); return pris.map(x => x.titre);
+});
 
 /* ---- les actions natives de Windows (02/12/2026, windows.cjs) ----
    ce qui se fait en une commande de Windows : un réglage (le mode sombre, le son, la luminosité), la corbeille, l'espace
@@ -1255,11 +1283,11 @@ repondre('windows:lancerApp', async (e, id, nom) => {
   const cheminRaccourci = a.chemin ? await cheminRaccourciBureau(a) : null;
   etat.windows.push(['lancer', a.nom]); etat.lances.push(a.nom);
   /* explorer.exe rend 1 même quand l'application s'ouvre : son code ne dit rien ; sa fenêtre, si */
-  if (!ESSAI) {
+  return lancerEtVoir(a.nom, async () => {
+    if (ESSAI) return;
     if (cheminRaccourci) await executer({ cmd: 'explorer.exe', args: [cheminRaccourci] }, 15000).catch(() => {});
     else await executer(W.commandes('lancer', a.id)[0], 15000).catch(() => {});
-  }
-  return attendreFenetre(a.nom, { raccourci: !!a.chemin });
+  }, { raccourci: !!a.chemin });
 });
 const FAIRE = ['theme', 'volume', 'muet', 'luminosite', 'corbeille', 'verrouiller', 'eteindre', 'redemarrer', 'annuler-arret', 'bureau', 'fenetres-retour'];
 repondre('windows:faire', async (e, action, v) => {

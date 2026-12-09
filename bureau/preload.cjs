@@ -35,7 +35,7 @@ contextBridge.exposeInMainWorld('bureau', {
   vue: { ouvrir: v => appel('vue:ouvrir', v), derniere: () => appel('vue:derniere'), enregistrer: (id, format) => appel('vue:enregistrer', id, format) },
   ouvrir: cible => appel('ouvrir', cible),
   /* une application de la configuration : son numéro et son nom, rien d'autre */
-  applications: { lancer: (i, nom) => appel('applications:lancer', i, nom), lister: () => appel('applications:lister'), retirer: nom => appel('applications:retirer', String(nom || '').slice(0, 120)),
+  applications: { lancer: (i, nom) => appel('applications:lancer', i, nom), refermer: pids => appel('applications:refermer', [].concat(pids || []).slice(0, 10).map(Number)), lister: () => appel('applications:lister'), retirer: nom => appel('applications:retirer', String(nom || '').slice(0, 120)),
     /* (03/12/2026) le catalogue du menu Démarrer et l'interrupteur d'accès de chacune (Réglages, Accès) */
     catalogue: () => appel('applications:catalogue'), acces: (id, oui) => appel('applications:acces', String(id || '').slice(0, 300), oui === true) },
   /* (03/12/2026) les raccourcis de Blue : les lire, en changer un (réenregistré par le processus principal ; un conflit est dit) */
