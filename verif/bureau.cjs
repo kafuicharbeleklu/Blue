@@ -2308,6 +2308,32 @@ while True:
         'les noms de fichiers en liens (lot 11b), sur l\'application : le nom ouvre le sien, « … » ouvre son dossier ou copie son emplacement par le processus principal (un chemin forgé est refusé), plus de bouton « Ouvrir », rien vers l\'IA',
         { vuL, apresL, gestesL, ditL, forgeL, seulL, envois: recus.length - nIA });
     };
+    PARTIES.vuefuite = async () => {
+      /* (09/12/2026, la revue des règles des vues) les scripts d'une vue tournent sur le bureau, sa fenêtre sans réseau : le
+         filtre des requêtes arrête une requête, pas une pré-connexion (un socket ouvert sans requête) ni WebRTC (des paquets
+         STUN qui ne passent pas par lui). Un faux serveur TCP et un faux serveur STUN (UDP), sur la boucle locale, comptent ce
+         qui leur arrive ; une vue tente les trois, et une requête ordinaire pour témoin */
+      const net = require('net'), dgram = require('dgram');
+      let tcp = 0, udp = 0; const srvT = net.createServer(c => { tcp++; c.destroy(); }), srvU = dgram.createSocket('udp4');
+      srvU.on('message', () => { udp++; });
+      await new Promise(ok => srvT.listen(0, '127.0.0.1', ok)); await new Promise(ok => srvU.bind(0, '127.0.0.1', ok));
+      const pT = srvT.address().port, pU = srvU.address().port;
+      const html = '<h1 id="t">Fuite</h1><script>(async () => { const u = "http://127.0.0.1:' + pT + '";'
+        + 'const l = document.createElement("link"); l.rel = "preconnect"; l.href = u; document.head.appendChild(l);'
+        + 'try { fetch(u + "/f").catch(() => {}); } catch (e) {} const i = new Image(); i.src = u + "/i.png";'
+        + 'try { const pc = new RTCPeerConnection({ iceServers: [{ urls: "stun:127.0.0.1:' + pU + '" }] }); pc.createDataChannel("x"); await pc.setLocalDescription(await pc.createOffer()); document.body.dataset.rtc = "1"; } catch (e) { document.body.dataset.rtc = "refus " + e.name; }'
+        + '})();</script>';
+      const nV0 = await app.evaluate(() => (global.blueEtat.vues || []).length);
+      await page.evaluate(h => window.bureau.vue.ouvrir({ titre: 'Fuite', html: h }), html).catch(() => {});
+      await attendre(5000);
+      const vueF = (await app.evaluate(() => (global.blueEtat.vues || []).slice()))[nV0] || {};
+      const rtcF = vueF.id ? await app.evaluate((e, id) => global.blueEtat.lireVue ? global.blueEtat.lireVue(id, 'document.body.dataset.rtc || ""') : null, vueF.id).catch(() => null) : null;
+      if (vueF.id) await app.evaluate(({ BrowserWindow }, id) => { const w = BrowserWindow.fromId(id); if (w && !w.isDestroyed()) w.close(); }, vueF.id).catch(() => {});
+      srvT.close(); srvU.close();
+      chk(!!vueF.id && tcp === 0 && udp === 0,
+        'une vue du bureau ne fait rien sortir, même sans requête : ni pré-connexion, ni requête, ni WebRTC vers un serveur STUN (sa fenêtre passe par un mandataire mort, WebRTC sans UDP direct)',
+        { vue: !!vueF.id, tcp, udp, rtc: rtcF });
+    };
     PARTIES.u5 = async () => {
       const httpU5 = require('http'), cleU5 = path.join(tmp, '.blue', 'ia.cle'), avaitU5 = fs.existsSync(cleU5) ? fs.readFileSync(cleU5) : null, jsonU5 = fs.readFileSync(path.join(donnees, 'blue.json'));
       fs.mkdirSync(path.join(tmp, '.blue'), { recursive: true }); if (!avaitU5) fs.writeFileSync(cleU5, 'AQ.Ab-fausse-cle-de-google-secrete\n');
@@ -7361,6 +7387,7 @@ customElements.define('sp-form', SpForm); customElements.define('sp-app', SpApp)
       /* le chat mesuré, sur l'application (S11) */
       await PARTIES.s11();
       await PARTIES.l11b();
+      await PARTIES.vuefuite();
     }
 
     console.log('═══ SE RENSEIGNER EN LIGNE, PUIS L\'ENREGISTRER (04/12/2026)');
