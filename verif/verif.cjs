@@ -3755,7 +3755,7 @@ const chk = (c, lb, d) => { if (c) { ok++; console.log('  ✔ ' + lb); } else { 
         await e2.click('#blueIle [data-r="titreFil"]'); await e2.click('#blueIle [data-fil="epingler"]'); await e2.waitForTimeout(200);
         await e2.click('#blueIle [data-r="titreFil"]'); const menu2 = await etat(); await e2.keyboard.press('Escape');
         const garde = await e2.evaluate(() => { const m = JSON.parse(sessionStorage.getItem('atelier.blue.discussions') || 'null'); return m && m.fil ? [m.fil.titre, m.fil.epingle] : null; });
-        chk(champ.vu && champ.valeur === 'Que me conseillez-vous pour organiser ma semaine ?' && champ.focus && renomme.titre === 'Ma semaine' && JSON.stringify(menu2.menu) === JSON.stringify(['Renommer', 'Désépingler', 'Supprimer'])
+        chk(champ.vu && champ.valeur === 'Que me conseillez-vous pour organiser ma semaine ?' && champ.focus && renomme.titre === 'Ma semaine' && JSON.stringify(menu2.menu) === JSON.stringify(['Désépingler', 'Renommer', 'Ne pas garder', 'Supprimer'])
           && JSON.stringify(garde) === JSON.stringify(['Ma semaine', true]) && (await e2.evaluate(() => window.__disc.join())) === 'renommee,epinglee',
           'Renommer change le titre en champ (Entrée l\'enregistre), Épingler l\'épingle : gardés avec la discussion, dits à l\'hôte (blue:discussion) sans texte', { champ, renomme, menu2, garde });
         /* revenir en bas : remonté dans un long fil, un bouton rond au-dessus du champ ; un clic redescend */
