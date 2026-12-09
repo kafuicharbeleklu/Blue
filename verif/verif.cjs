@@ -403,7 +403,8 @@ const chk = (c, lb, d) => { if (c) { ok++; console.log('  ✔ ' + lb); } else { 
     coucou.on('pageerror', e => errs.push(String(e.message).slice(0, 200)));
     coucou.setDefaultTimeout(8000);
     await coucou.goto(BASE + 'demo/', { waitUntil: 'load' });
-    await coucou.waitForTimeout(900 + 3000);
+    /* le coucou attendu, plutôt qu'un délai fixe (09/12/2026 : à 3,9 s, une fois, il était déjà fini) */
+    await coucou.waitForFunction(() => window.blue && window.blue.etats && window.blue.etats.state === 'coucou', null, { polling: 50, timeout: 6000 }).catch(() => {});
     const pendantCoucou = await coucou.evaluate(() => window.blue.etats.state);
     await coucou.keyboard.press('Escape'); await coucou.waitForTimeout(4000);
     const apresCoucou = await coucou.evaluate(() => { const e = window.blue.ile.engine; return { etat: window.blue.etats.state, badge: e.badge, teinte: e.tintT, oy: +e.oy.toFixed(3) }; });
@@ -3854,7 +3855,7 @@ const chk = (c, lb, d) => { if (c) { ok++; console.log('  ✔ ' + lb); } else { 
         await rf.fill('#blueQ', 'Que me conseillez-vous pour ranger la réserve ?'); await rf.press('#blueQ', 'Enter');
         await rf.waitForFunction(() => { const e = document.querySelector('#blueIle .blue-encours'); return e && /Demande à l'IA/.test(e.textContent); }, null, { polling: 100, timeout: 4000 }).catch(() => {});
         await rf.waitForTimeout(1300);
-        const enCours = await rf.evaluate(() => { const e = document.querySelector('#blueIle .blue-encours'); return e ? { t: e.children[0].textContent, n: e.children.length, texte: e.textContent, etincelle: getComputedStyle(e, '::before').animationName, masque: getComputedStyle(e, '::before').maskImage || getComputedStyle(e, '::before').webkitMaskImage || 'none', dernier: e === document.querySelector('#blueIle .blue-log').lastElementChild, pas: [...document.querySelectorAll('#blueIle .blue-act')].pop().querySelector('.blue-pas:last-child').dataset.etat, entete: document.querySelector('#blueIle .blue-etat-l').offsetParent === null, etat: document.querySelector('#blueIle [data-r="etat"]').textContent } : null; });
+        const enCours = await rf.evaluate(() => { const e = document.querySelector('#blueIle .blue-encours'); return e ? { t: e.children[0].textContent, n: [...e.children].filter(x => !x.hidden).length, texte: e.textContent, etincelle: getComputedStyle(e, '::before').animationName, masque: getComputedStyle(e, '::before').maskImage || getComputedStyle(e, '::before').webkitMaskImage || 'none', dernier: e === document.querySelector('#blueIle .blue-log').lastElementChild, pas: [...document.querySelectorAll('#blueIle .blue-act')].pop().querySelector('.blue-pas:last-child').dataset.etat, entete: document.querySelector('#blueIle .blue-etat-l').offsetParent === null, etat: document.querySelector('#blueIle [data-r="etat"]').textContent } : null; });
         await rf.keyboard.press('Escape'); await rf.waitForTimeout(500);
         const arrete = await rf.evaluate(() => ({ mode: window.blue.ile.mode, encours: !!document.querySelector('#blueIle .blue-encours'), fin: ([...document.querySelectorAll('#blueIle .blue-rep')].pop() || {}).textContent || '', pas: [...document.querySelectorAll('#blueIle .blue-act')].pop().querySelector('.blue-pas:last-child').dataset.etat }));
         retardRf = 0;
