@@ -32,6 +32,7 @@ Dans cet ordre : du plus simple au plus engageant. Blue ne fait rien sans une ca
 - [ ] **Ce qui est gardé.** Au bout de la liste des discussions, dans l'île, et sous celle des réglages : « 30 discussions au plus, gardées 30 jours sur cet ordinateur. Les épinglées restent. »
 - [ ] **« Ne pas garder ».** Dans le menu du titre d'une discussion où vous avez parlé : elle quitte la liste ; « Nouvelle discussion », puis la liste : elle n'y est pas. Fermez et rouvrez Blue : rien d'elle ne revient.
 - [ ] **« Tout supprimer ».** Réglages, « Discussions », épinglez-en une, puis « Tout supprimer » : la question dit le nombre et que l'épinglée reste ; « Supprimer » ne laisse qu'elle.
+- [ ] **Les arrivées.** Une carte monte en fondu ; « … » et le menu du titre sortent de leur bouton ; la question envoyée monte du champ ; épingler une discussion la fait glisser à sa place. Avec « Réduire les animations » de Windows : rien ne bouge.
 - [ ] **L'icône dit son état.** Pendant « Prends la main et … », survolez l'icône de Blue près de l'horloge : « Blue · une tâche en cours ». Clic droit : « Mettre en pause », puis « Reprendre », puis « Arrêter la tâche » font ce qu'ils disent ; la tâche finie, l'info-bulle redit « Blue ».
 - [ ] **La carte du pilotage.** « Prends la main et … » : une carte courte, qui dit où partent les captures et comment reprendre la main ; « Ce que je verrai et redemanderai » se déplie.
 

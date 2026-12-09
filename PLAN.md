@@ -909,10 +909,10 @@ Onze suggestions de plus, chacune vérifiée dans le code. Rien de visible n'est
 
 | N° | Quoi | Ce que le code montre | Ce qu'on propose |
 |---|---|---|---|
-| A1 | La liste ne saute plus | Épingler, renommer ou supprimer redessine toute la liste d'un coup (`innerHTML`) | La ligne épinglée glisse à sa place (0,2 s) ; la ligne supprimée se replie (0,15 s) |
-| A2 | Une carte arrive | Une carte apparaît d'un coup, dans l'île comme dans la bande | Elle monte de 6 px en fondu (0,2 s) ; appliquée, elle se replie sur sa ligne de résultat |
-| A3 | Les menus sortent de leur bouton | « … », le choix du modèle et les menus du panneau apparaissent d'un coup ; seule l'info-bulle a un fondu (0,12 s) | Le même fondu de 0,12 s, depuis leur bouton |
-| A4 | La question part du champ | La bulle de la question apparaît d'un coup en haut du fil | Elle monte du champ (0,18 s) |
+| A1 | La liste ne saute plus | Épingler, renommer ou supprimer redessine toute la liste d'un coup (`innerHTML`) | La ligne épinglée glisse à sa place (0,2 s) ; la ligne supprimée se replie (0,15 s). *Écrit le 09/12 : les lignes glissent de leur place d'avant à la nouvelle (0,2 s), pour épingler comme pour supprimer, où celles du dessous remontent* |
+| A2 | Une carte arrive | Une carte apparaît d'un coup, dans l'île comme dans la bande | Elle monte de 6 px en fondu (0,2 s) ; appliquée, elle se replie sur sa ligne de résultat. *L'arrivée est écrite le 09/12. Le repli de la carte appliquée reste à écrire, à part : il cache les lignes d'une carte, que la personne relit parfois (ce qui a été rangé, la ligne qui a échoué) et que les contrôles des deux suites lisent ; à faire avec une façon de la rouvrir, et jamais après un échec* |
+| A3 | Les menus sortent de leur bouton | « … », le choix du modèle et les menus du panneau apparaissent d'un coup ; seule l'info-bulle a un fondu (0,12 s) | Le même fondu de 0,12 s, depuis leur bouton. *Écrit le 09/12 : « … » d'une ligne, le menu du titre, le choix du modèle, les menus du panneau* |
+| A4 | La question part du champ | La bulle de la question apparaît d'un coup en haut du fil | Elle monte du champ (0,18 s). *Écrit le 09/12 ; les questions d'une discussion rouverte ne bougent pas* |
 
 **La règle**
 

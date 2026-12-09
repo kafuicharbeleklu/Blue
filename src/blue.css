@@ -34,7 +34,7 @@
   --blue-t11:11px;--blue-t12:12px;--blue-t13:13px;--blue-t14:14px;--blue-t16:16px;
   --blue-actif:#2A3958;--blue-sur-actif:#DCEBFF;--blue-texte-reponse:#ECEAE2;--blue-rouge-doux:#F89B95;--blue-rouge-sombre:#9B3738;
   --blue-rayon:8px;--blue-rayon-fin:2px;--blue-rayon-carte:10px;--blue-rayon-champ:12px;--blue-rayon-coin:6px;--blue-rond:999px;
-  --blue-d50:50ms;--blue-d100:100ms;--blue-d150:150ms;--blue-d200:200ms;--blue-d300:300ms;--blue-d400:400ms;
+  --blue-d50:50ms;--blue-d100:100ms;--blue-d120:120ms;--blue-d150:150ms;--blue-d180:180ms;--blue-d200:200ms;--blue-d300:300ms;--blue-d400:400ms;
   --blue-courbe-sortie:cubic-bezier(0.05,0.7,0.1,1);--blue-courbe-accent:cubic-bezier(0.2,0,0,1);
   --blue-desactive:.38;--blue-jauge:6px;--blue-decalage:0px;
   --blue-defile:color-mix(in srgb,var(--blue-texte) 22%,transparent);--blue-defile-survol:color-mix(in srgb,var(--blue-ciel) 55%,transparent);
@@ -986,6 +986,17 @@
   /* l'idée 18 : une date entre deux échanges éloignés ; les anciens échanges repliés sous « Plus tôt » */
   .blue-date{align-self:center;font-size:var(--blue-t12);color:var(--blue-texte-discret);letter-spacing:.01em}
   .blue-log > .blue-plie{display:none}
+  /* (09/12/2026, A2 à A4 ; le propriétaire : « je valide tout ») trois arrivées courtes : une carte monte de 6 px en fondu
+     (0,2 s), un menu sort de son bouton (le fondu de l'info-bulle, 0,12 s), la question envoyée monte du champ (0,18 s).
+     Jamais sous « mouvement réduit » : la règle générale de l'île et celle du panneau coupent toute animation. */
+  @keyframes blueCarteArrive{from{opacity:0;transform:translateY(6px)}to{opacity:1;transform:none}}
+  @keyframes blueMenuSort{from{opacity:0;transform:translateY(-4px)}to{opacity:1;transform:none}}
+  @keyframes blueMenuMonte{from{opacity:0;transform:translateY(4px)}to{opacity:1;transform:none}}
+  @keyframes blueQuestionPart{from{opacity:0;transform:translateY(14px)}to{opacity:1;transform:none}}
+  .blue-ile .blue-carte{animation:blueCarteArrive var(--blue-d200) var(--blue-courbe-sortie,ease-out)}
+  .blue-ile :is(.blue-menu-fil,.blue-menu-tete,.blue-hist-menu),.blue-hp-menu{animation:blueMenuSort var(--blue-d120) ease}
+  .blue-menu-modele{animation:blueMenuMonte var(--blue-d120) ease}
+  .blue-log > .blue-u.blue-part{animation:blueQuestionPart var(--blue-d180) var(--blue-courbe-sortie,ease-out)}
   /* (09/12/2026, H1) le passage trouvé par la recherche : le mot en gris, deux secondes (le gris de l'extrait de la liste) */
   .blue-log mark.blue-passage{padding:0 2px;border-radius:3px;background:rgba(var(--blue-voile),.2);color:inherit}
   .blue-log > .blue-passage-l .blue-txt{border-radius:4px;background:rgba(var(--blue-voile),.12)}

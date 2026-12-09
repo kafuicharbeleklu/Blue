@@ -1720,6 +1720,49 @@ const chk = (c, lb, d) => { if (c) { ok++; console.log('  ✔ ' + lb); } else { 
           'rouverte depuis la recherche (H1), une discussion s\'ouvre sur le passage trouvé : ses anciens échanges dépliés, la ligne dans le fil et non sa fin (« Revenir en bas » est là), le mot surligné, puis rendu tel quel après deux secondes ; rouverte sans recherche, elle s\'ouvre à sa fin, repliée', { trouvees, r1, r2, r3 });
         await hr.close();
       }
+      /* (09/12/2026, A1 à A4 ; le propriétaire : « je valide tout ») des arrivées courtes : une carte monte en fondu (0,2 s),
+         un menu sort de son bouton (0,12 s : « … » d'une ligne, le titre, le choix du modèle, le panneau), la question
+         envoyée monte du champ (0,18 s ; pas celles d'une discussion rouverte), et la liste glisse quand on épingle (0,2 s)
+         au lieu de sauter. Sous « mouvement réduit », aucune. */
+      {
+        const an = await neuve('demo/?garder');
+        const toucherN = (sel, quoi) => an.evaluate(([x, q]) => { const b = document.querySelector(x); if (b) b[q](); return !!b; }, [sel, quoi]);
+        const anim = sel => an.evaluate(x => { const e = [...document.querySelectorAll(x)].pop(); if (!e) return 'absent'; const c = getComputedStyle(e); return c.animationName + ' ' + c.animationDuration; }, sel);
+        const poserN = async (q, attendre) => {
+          await an.evaluate(() => window.blue.ouvrir()); await an.waitForFunction(() => window.blue.ile.mode === 'expanded' && window.blue.ile.view === 'prompt', null, { polling: 50, timeout: 5000 }).catch(() => {});
+          await an.fill('#blueQ', q); await an.press('#blueQ', 'Enter'); await an.waitForSelector(attendre, { timeout: 8000 }).catch(() => {});
+        };
+        await poserN('déplace PC-02 vers la réserve', '#blueIle .blue-log .blue-carte');
+        const carte = await anim('#blueIle .blue-log .blue-carte'), question = await anim('#blueIle .blue-log > .blue-u'), part = await an.evaluate(() => document.querySelectorAll('#blueIle .blue-log > .blue-u.blue-part').length);
+        await an.waitForTimeout(800); await toucherN('#blueIle .blue-carte [data-non]', 'click'); await an.waitForTimeout(500);
+        const modele = await an.evaluate(() => { const m = document.createElement('div'); m.className = 'blue-menu-modele'; document.getElementById('blueIle').appendChild(m); const c = getComputedStyle(m), t = c.animationName + ' ' + c.animationDuration; m.remove(); return t; });
+        await toucherN('#blueIle [data-r="titreFil"]', 'click'); await an.waitForTimeout(60); const menuTitre = await anim('#blueIle [data-r="menuFil"]'); await an.keyboard.press('Escape'); await an.waitForTimeout(200);
+        await an.evaluate(() => window.blue.nouvelle()); await poserN('quelle heure est-il ?', '#blueIle .blue-log > .blue-rep'); await an.waitForTimeout(600);
+        const ouvrirN = async () => { await an.evaluate(() => { if (window.blue.ile.view !== 'historique') { const b = document.querySelector('#blueIle [data-r="discussions"]'); if (b) b.click(); } }); await an.waitForFunction(() => window.blue.ile.view === 'historique', null, { polling: 50, timeout: 5000 }).catch(() => {}); await an.waitForTimeout(500); };
+        await ouvrirN(); await toucherN('#blueIle .blue-hist-ligne:nth-of-type(2) [data-hist-op="menu"]', 'click'); await an.waitForTimeout(40); const menuLigne = await anim('#blueIle .blue-hist-menu'); await an.waitForTimeout(400);
+        /* épingler la deuxième : elle passe devant, et les lignes glissent de leur place d'avant */
+        const epingler = () => an.evaluate(() => { const b = document.querySelector('#blueIle .blue-hist-menu [data-hist-op="epingler"]'); if (!b) return null; const avant = [...document.querySelectorAll('#blueIle .blue-hist-ligne strong')].map(x => x.textContent); b.click();
+          const l = [...document.querySelectorAll('#blueIle .blue-hist-ligne')]; return { avant: avant, apres: l.map(x => x.querySelector('strong').textContent), glissent: l.map(x => x.getAnimations().filter(a => a.effect && a.effect.getTiming().duration === 200).length) }; });
+        const glisse = await epingler(); await an.waitForTimeout(500);
+        /* une discussion rouverte : ses questions ne « partent » pas */
+        await an.evaluate(() => { const l = [...document.querySelectorAll('#blueIle .blue-hist-ligne')].find(x => /déplace/.test(x.textContent)), b = l && l.querySelector('.blue-hist-item'); if (b) b.click(); }); await an.waitForFunction(() => window.blue.ile.view === 'prompt', null, { polling: 50, timeout: 5000 }).catch(() => {}); await an.waitForTimeout(500);
+        const rouverte = await an.evaluate(() => ({ questions: document.querySelectorAll('#blueIle .blue-log > .blue-u').length, partent: document.querySelectorAll('#blueIle .blue-log > .blue-u.blue-part').length }));
+        await an.evaluate(() => window.blue.panneau('discussions')); await an.waitForSelector('.blue-hp-liste .blue-hp-plus', { timeout: 5000 }).catch(() => {}); await an.waitForTimeout(300);
+        await toucherN('.blue-hp-liste .blue-hp-plus', 'click'); await an.waitForTimeout(40); const menuPanneau = await anim('.blue-hp-liste .blue-hp-menu');
+        await an.evaluate(() => window.blue.panneau(false)); await an.waitForTimeout(400);
+        /* sous « mouvement réduit » : rien */
+        await an.emulateMedia({ reducedMotion: 'reduce' }); await an.waitForTimeout(100);
+        await an.evaluate(() => window.blue.nouvelle()); await poserN('déplace PC-03 vers la réserve', '#blueIle .blue-log .blue-carte');
+        const carteR = await anim('#blueIle .blue-log .blue-carte'), questionR = await anim('#blueIle .blue-log > .blue-u'); await an.waitForTimeout(800); await toucherN('#blueIle .blue-carte [data-non]', 'click'); await an.waitForTimeout(400);
+        await ouvrirN(); await an.evaluate(() => { const l = [...document.querySelectorAll('#blueIle .blue-hist-ligne')].filter(x => !/déplace PC-02/.test(x.textContent))[1], b = l && l.querySelector('[data-hist-op="menu"]'); if (b) b.click(); }); await an.waitForTimeout(60);
+        const menuR = await anim('#blueIle .blue-hist-menu'), glisseR = await epingler();
+        chk(carte === 'blueCarteArrive 0.2s' && question === 'blueQuestionPart 0.18s' && part === 1 && menuLigne === 'blueMenuSort 0.12s' && menuTitre === 'blueMenuSort 0.12s' && menuPanneau === 'blueMenuSort 0.12s' && modele === 'blueMenuMonte 0.12s' && rouverte.questions >= 1 && rouverte.partent === 0
+          && carteR === 'none 0s' && questionR === 'none 0s' && menuR === 'none 0s' && !!glisseR && glisseR.glissent.every(n => n === 0),
+          'des arrivées courtes (A2 à A4) : une carte monte en fondu (0,2 s), les menus sortent de leur bouton (0,12 s : « … » d\'une ligne, le titre, le modèle, le panneau), la question envoyée monte du champ (0,18 s) et celles d\'une discussion rouverte ne bougent pas ; sous « mouvement réduit », aucune (ni la carte, ni la question, ni le menu, ni la liste)', { carte, question, part, menuLigne, menuTitre, menuPanneau, modele, rouverte, carteR, questionR, menuR, glisseR });
+        chk(!!glisse && glisse.avant.length >= 2 && glisse.apres[0] === glisse.avant[1] && glisse.glissent.filter(n => n === 1).length >= 2,
+          'la liste ne saute plus (A1) : épinglée, la deuxième discussion passe devant et les lignes glissent de leur place d\'avant à la nouvelle (0,2 s)', { glisse });
+        await an.close();
+      }
     }
     console.log('═══ LE GÉNIE DE MACOS : IL SORT DE L\'ICÔNE CLIQUÉE COMME UN VOILE (02/12/2026)');
     {

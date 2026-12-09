@@ -2635,7 +2635,7 @@
       if (op === 'menu') HIST_MENU = HIST_MENU === id ? null : id;
       else if (op === 'renommer') { HIST_MENU = null; HIST_NOM = id; }
       else if (op === 'annulerNom') HIST_NOM = null;
-      else if (op === 'epingler') { d.epingle = !d.epingle; HIST_MENU = null; emettre('discussion', { quoi: d.epingle ? 'epinglee' : 'desepinglee', discussions: DISCUSSIONS.length }); garderHisto(); }
+      else if (op === 'epingler') { d.epingle = !d.epingle; HIST_MENU = null; HIST_GLISSE = true; emettre('discussion', { quoi: d.epingle ? 'epinglee' : 'desepinglee', discussions: DISCUSSIONS.length }); garderHisto(); }
       else if (op === 'supprimer') { HIST_MENU = null; HIST_SUP = id; }
       else if (op === 'exporter') { HIST_MENU = null; exporterD(id).then(t => histDire(t), x => histDire(x && x.delai ? T.pnDelai : T.histExportRatee, true)); }
       renderHisto();
@@ -3462,7 +3462,7 @@
     /* (03/12/2026, la bienvenue dans l'île) un secret tapé ou collé (une clé, une carte, un IBAN) ne s'écrit jamais en clair
        dans le fil ni dans ce qui se garde (« AIza•••• ») ; la question entière va aux outils du poste (`traiter`) */
     t = voiler(t);
-    const row = document.createElement('div'); row.className = 'blue-u'; const b = document.createElement('div'); b.className = 'blue-bulle'; b.textContent = t; row.appendChild(b);
+    const row = document.createElement('div'); row.className = muet ? 'blue-u' : 'blue-u blue-part'; const b = document.createElement('div'); b.className = 'blue-bulle'; b.textContent = t; row.appendChild(b);
     /* sous la question, au survol : la copier, la modifier (23/11/2026, comme dans Claude Desktop) ; des icônes, hors de son texte */
     const a = document.createElement('div'); a.className = 'blue-u-actions'; a.setAttribute('role', 'group'); a.setAttribute('aria-label', T.actionsQuestion);
     a.innerHTML = (C.copier === false ? '' : '<button type="button" class="blue-copier" data-l="' + E(T.copier) + '" aria-label="' + E(T.copierQ) + '" title="' + E(T.copier) + '">' + I_COPIER + '</button>')
@@ -3734,7 +3734,7 @@
   function supprimer(id) {
     if (id === FIL.id) { FIL = nouveauFil(); poserFil([]); }
     else DISCUSSIONS = DISCUSSIONS.filter(x => x.id !== id);
-    HIST_SUP = null; emettre('discussion', { quoi: 'supprimee', discussions: DISCUSSIONS.length }); garderHisto(); renderHisto(); R.dire.textContent = T.histSupprimee;
+    HIST_SUP = null; HIST_GLISSE = true; emettre('discussion', { quoi: 'supprimee', discussions: DISCUSSIONS.length }); garderHisto(); renderHisto(); R.dire.textContent = T.histSupprimee;
   }
   /* (09/12/2026, H5) tout supprimer d'un geste : les épinglées restent ; celle en cours part aussi si elle est dans la liste */
   function toutSupprimer() {
@@ -3763,6 +3763,9 @@
     if (texte) { R.dire.textContent = texte; HIST_PIED_T = setTimeout(() => histDire(''), 6000); }
     renderHisto();
   }
+  /* (09/12/2026, A1) la liste ne saute plus : après « Épingler », « Désépingler » ou « Supprimer », chaque ligne glisse
+     de sa place d'avant à la nouvelle (0,2 s) ; jamais sous « mouvement réduit », ni pour une recherche ou un menu */
+  let HIST_GLISSE = false;
   let HIST_H = 176;
   function renderHisto() {
     if (!HISTORIQUE || !R.histListe) return;
@@ -3773,6 +3776,7 @@
     const jour = d => { const j = joursDepuis(d.t); return j <= 0 ? 0 : j === 1 ? 1 : j < 7 ? 2 : 3; }, NOMS_J = [T.jourAujourdhui, T.jourHier, T.histSemaine, T.histAvant];
     const libres = items.filter(d => !d.epingle);
     const groupes = [[items.filter(d => d.epingle), T.histEpinglees]].concat(GARDER ? [0, 1, 2, 3].map(j => [libres.filter(d => jour(d) === j), NOMS_J[j]]) : [[libres, items.some(d => d.epingle) ? T.histRecentes : '']]);
+    const places = HIST_GLISSE && !calme() && island.view === 'historique' ? new Map([...R.histListe.querySelectorAll('.blue-hist-ligne')].map(x => [x.dataset.hist, x.getBoundingClientRect().top])) : null; HIST_GLISSE = false;
     R.histListe.innerHTML = groupes.map(([l, nom]) => !l.length ? '' : (nom ? '<h3 class="blue-hist-groupe">' + E(nom) + '</h3>' : '') + l.map(d => {
       const titre = titreDe(d), etat = GARDER ? quandDe(d.t) : heureDe(d.t), menu = HIST_MENU === d.id, nom = HIST_NOM === d.id, ex = GARDER ? extraits.get(d.id) || E(derniereReponse(d)) : '';
       return '<div class="blue-hist-ligne" data-hist="' + E(d.id) + '"' + (menu ? ' data-menu' : '') + '>'
@@ -3784,6 +3788,7 @@
     }).join('')).join('')
       /* (09/12/2026, H3) ce qui est gardé, en gris, à la fin de la liste : elle défile avec elle */
       + (items.length ? '<p class="blue-hist-garde">' + E(phraseGarde()) + '</p>' : '');
+    if (places) R.histListe.querySelectorAll('.blue-hist-ligne').forEach(x => { const a = places.get(x.dataset.hist); if (a == null || !x.animate) return; const d = a - x.getBoundingClientRect().top; if (Math.abs(d) > 1) x.animate([{ transform: 'translateY(' + d + 'px)' }, { transform: 'none' }], { duration: 200, easing: 'cubic-bezier(.2,.8,.2,1)' }); });
     R.histVide.hidden = items.length > 0; R.histVide.textContent = q ? T.histAucune.replace('{mot}', HIST_Q.trim()) : T.histVide;
     const s = HIST_SUP && tous.find(d => d.id === HIST_SUP);
     R.histSup.hidden = !s; if (s) R.histSupTexte.textContent = (GARDER ? T.histSupprimerTexteG : T.histSupprimerTexte).replace('{titre}', titreDe(s));
