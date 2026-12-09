@@ -885,3 +885,35 @@ Onze suggestions, chacune vérifiée dans le code. Tout ce qui se voit passe par
 **Où elles entrent :** U6 et U7 avec le lot 11 (les boutons et le fil) ; U1 avec le lot 10 (les notifications) ; U2 et U3 ensemble, avant toute distribution ; U4 et U5 quand le propriétaire les veut ; G2 et G3 tout de suite après le chantier 10 (petits, sans rien de visible) ; G1 et G4 dès que le propriétaire a dit oui.
 
 **Validé par le propriétaire le 08/12/2026 au soir, devant l'aperçu (« pousse la branche. je valide vas y ») :** G1 (la carte tombe à l'ouverture d'une application : elle s'ouvre tout de suite, avec « Annuler »), G3 et les maquettes de U1 à U7 telles que montrées. Lecture de Claude, à corriger si ce n'est pas cela : pour G3, le mot de la maquette, « Défaire », pour revenir en arrière après coup ; « Annuler » ne sert plus qu'avant, sur une carte.
+
+## L'historique, les animations, une règle de mouvement (08/12/2026 ; le propriétaire : « s'il y a des choses UI/UX, règles, la page historique des discussions, animations que j'ai oubliées… fais-le et qu'on mette à jour le plan avec »)
+
+Onze suggestions de plus, chacune vérifiée dans le code. Rien de visible n'est écrit avant votre mot devant l'aperçu. Rien ne ramène ce que vous avez retiré (la recherche du panneau, le détail dans la liste).
+
+**L'historique des discussions**
+
+| N° | Quoi | Ce que le code montre | Ce qu'on propose |
+|---|---|---|---|
+| H1 | Rouvrir au bon endroit | Une discussion trouvée par la recherche se rouvre à sa fin, ses anciens échanges repliés sous « Plus tôt » (`rouvrir`, `poserFil`) : le passage trouvé peut rester caché | Elle s'ouvre sur le passage trouvé, déplié, le mot surligné en gris deux secondes |
+| H2 | Le même menu des deux côtés | Dans l'île : Renommer, Épingler, Supprimer ; dans le panneau : Épingler, Renommer, Exporter, Supprimer | Un seul ordre et les mêmes gestes partout : Épingler, Renommer, Exporter (si l'hôte le permet), Supprimer |
+| H3 | Dire ce qui est gardé | 8 discussions par session, 30 quand elles sont gardées sur l'ordinateur, 120 lignes chacune ; au-delà, les plus anciennes partent sans un mot, et quand la place manque la fin de la liste est coupée sans un mot (`garderHisto`) | Une ligne grise sous la liste (« 30 discussions au plus, gardées 30 jours sur cet ordinateur. Les épinglées restent. ») ; et une ligne le jour où une est partie faute de place |
+| H4 | Le clavier dans la liste | Tab seulement, d'un bouton à l'autre ; ni flèches, ni Suppr, ni F2 | Flèches haut et bas d'une ligne à l'autre, Entrée ouvre, F2 renomme, Suppr demande à supprimer |
+| H5 | Tout supprimer | Une discussion à la fois ; rien pour tout effacer d'un geste | « Tout supprimer » au bas du panneau, après une confirmation qui dit le nombre ; les épinglées restent |
+| H6 | Ne pas garder celle-ci | Toute discussion où l'on a parlé entre dans la liste (`archiver`) | Dans le menu « … » de la discussion en cours : « Ne pas garder » ; à la suivante elle disparaît, sans entrer dans la liste |
+
+**Les animations** (aucune sous « mouvement réduit »)
+
+| N° | Quoi | Ce que le code montre | Ce qu'on propose |
+|---|---|---|---|
+| A1 | La liste ne saute plus | Épingler, renommer ou supprimer redessine toute la liste d'un coup (`innerHTML`) | La ligne épinglée glisse à sa place (0,2 s) ; la ligne supprimée se replie (0,15 s) |
+| A2 | Une carte arrive | Une carte apparaît d'un coup, dans l'île comme dans la bande | Elle monte de 6 px en fondu (0,2 s) ; appliquée, elle se replie sur sa ligne de résultat |
+| A3 | Les menus sortent de leur bouton | « … », le choix du modèle et les menus du panneau apparaissent d'un coup ; seule l'info-bulle a un fondu (0,12 s) | Le même fondu de 0,12 s, depuis leur bouton |
+| A4 | La question part du champ | La bulle de la question apparaît d'un coup en haut du fil | Elle monte du champ (0,18 s) |
+
+**La règle**
+
+| N° | Quoi | Ce qu'on voit aujourd'hui | Ce qu'on propose |
+|---|---|---|---|
+| G5 | Un budget de mouvement | Des durées en variables (`--blue-d50` à `--blue-d400`) et d'autres écrites en dur dans `blue.css` (0,8 s, 0,55 s, 0,4 s, 0,16 s, 0,12 s, 90 ms) | Une échelle écrite : 0,1 à 0,15 s pour un état, 0,2 à 0,3 s pour un élément, 0,6 s pour l'île, rien au-delà de 0,8 s ; `npm run textes` refuse une durée hors variable, sauf une liste connue qui ne peut que rétrécir. Rien de visible ne change |
+
+**Où elles entrent :** H2, H4 et G5 dès votre oui (petits, sans maquette à trancher) ; H1, H3, H5, H6 et A1 à A4 après votre mot devant l'aperçu ; les animations ensemble, avec `verif/mesures.cjs` avant et après.
