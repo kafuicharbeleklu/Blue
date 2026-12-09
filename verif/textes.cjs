@@ -10,7 +10,13 @@
      une variable (`--blue-d50` à `--blue-d400`) ; celles écrites en dur ce jour-là (les boucles d'ambiance, la
      météo, quelques transitions) sont comptées dans `textes-durees.json`, qui ne peut que rétrécir : une de plus
      fait échouer, une de moins doit quitter le fichier. `--durees` montre celles trouvées. Les durées du moteur
-     (`blue.js` : les ressorts, le génie) ne sont pas relues ici. */
+     (`blue.js` : les ressorts, le génie) ne sont pas relues ici.
+   - (09/12/2026, R3 ; le propriétaire : « je valide tout », le plan du 08/12) la phrase d'une carte tient en 25 mots, le
+     détail replié dessous (`detail`). Elle est lue là où une carte s'ouvre (`carte({ texte: … })`), ses morceaux fixes
+     joints à travers les « + », chaque valeur entre eux comptée pour un mot ; une phrase écrite par une condition ou
+     une variable (`texte: x ? … : …`) n'est pas lue. Celles qui dépassaient ce jour-là sont dans
+     `textes-cartes.json` (le fichier, et le début de la phrase) : une de plus fait échouer, une raccourcie doit en sortir.
+     `--cartes` les montre, avec leur nombre de mots. */
 'use strict';
 const fs = require('fs'), path = require('path');
 const RACINE = path.join(__dirname, '..');
@@ -43,7 +49,7 @@ function chaines(src) {
       if (c === '\'' || c === '"') {
         let t = '', l0 = ligne; const debut0 = i; avance(1);
         while (i < n && src[i] !== c) { if (src[i] === '\\') { t += src[i + 1] === 'n' ? '\n' : src[i + 1] || ''; avance(2); } else { if (src[i] === '\n') break; t += src[i]; avance(1); } }
-        const debut = debut0; avance(1); out.push({ t: t, ligne: l0, avant: src.slice(Math.max(0, debut - 40), debut), apres: src.slice(i, i + 70) }); dernier = 'v'; continue;
+        const debut = debut0; avance(1); out.push({ t: t, ligne: l0, avant: src.slice(Math.max(0, debut - 120), debut), apres: src.slice(i, i + 70) }); dernier = 'v'; continue;
       }
       if (c === '`') { avance(1); gabarit(); dernier = 'v'; continue; }
       if (c === '/') {
@@ -74,18 +80,34 @@ const OK = /(?:^|[\s{,(])ok ?: ?$/, LIBELLE = /(?:^|[\s{,(])libelle ?: ?$/, GEST
 const bouton = s => OK.test(s.avant) || (LIBELLE.test(s.avant) && GESTE.test(s.apres || ''));
 /* les boutons de plus de deux mots présents le 08/12/2026 : chacun attend le mot du propriétaire (PLAN.md, G2) */
 const CONNUS = new Set(JSON.parse(fs.readFileSync(path.join(__dirname, 'textes-connus.json'), 'utf8')));
+/* (R3) la phrase d'une carte : 25 mots au plus ; celles qui dépassaient le 09/12/2026 attendent d'être raccourcies */
+const CARTE = /carte\(\{[^;{}()]*?\btexte ?: ?$/, MOTS_CARTE = 25;
+const CARTES_CONNUES = new Set(JSON.parse(fs.readFileSync(path.join(__dirname, 'textes-cartes.json'), 'utf8')));
+/* la phrase entière d'une carte, depuis son premier morceau : les morceaux suivants tant que « + » les joint ; une
+   valeur entre deux morceaux compte pour un mot */
+function phraseCarte(l, k) {
+  let t = l[k].t, j = k, trous = 0;
+  while (j + 1 < l.length && /^\s*\+/.test(l[j].apres || '')) {
+    const nx = l[j + 1]; if (nx.g || nx.avant == null || !/\+\s*$/.test(nx.avant)) break;
+    if (!/^\s*\+\s*['"]/.test(l[j].apres)) trous++;
+    t += ' ' + nx.t; j++;
+  }
+  if (/^\s*\+\s*[\w$(]/.test(l[j].apres || '')) trous++;
+  return { t: t, n: mots(t) + trous };
+}
 
 function relire(fichiers, lireFichier) {
-  const ecarts = [], longs = [], vus = new Set(); let total = 0;
+  const ecarts = [], longs = [], vus = new Set(), cartes = [], cartesVues = new Set(); let total = 0;
   for (const f of fichiers) {
     let src; try { src = lireFichier(f); } catch (e) { continue; }
     const l = chaines(src); total += l.length;
-    for (const s of l) {
+    l.forEach((s, k) => {
+      if (!s.g && s.avant != null && CARTE.test(s.avant)) { const p = phraseCarte(l, k); if (p.n > MOTS_CARTE) { const cle = f + ' | ' + s.t.slice(0, 60); cartes.push({ cle: cle, mots: p.n }); cartesVues.add(cle); if (!CARTES_CONNUES.has(cle)) ecarts.push(f + ':' + s.ligne + ' : une carte de ' + p.n + ' mots, « ' + p.t.slice(0, 80) + '… » (25 au plus ; le reste dans son détail replié)'); } }
       for (const [x, nom] of INTERDITS) if (s.t.includes(x) && !HORS.some(h => h.f === f && h.re.test(src.split('\n')[s.ligne - 1] || ''))) ecarts.push(f + ':' + s.ligne + ' : ' + nom + ' dans « ' + s.t.slice(0, 60) + ' »');
       if (!s.g && s.avant != null && bouton(s) && mots(s.t) > 2) { const cle = f + ' | ' + s.t; longs.push(cle); vus.add(cle); if (!CONNUS.has(cle)) ecarts.push(f + ':' + s.ligne + ' : un bouton de ' + mots(s.t) + ' mots, « ' + s.t + ' » (un ou deux mots ; le détail dans l\'info-bulle)'); }
-    }
+    });
   }
-  return { ecarts, longs, vus, total };
+  return { ecarts, longs, vus, total, cartes, cartesVues };
 }
 
 /* les durées écrites en dur dans une feuille de style : chaque déclaration « transition » ou « animation » qui porte un
@@ -109,12 +131,20 @@ if (require.main === module) {
   chk(rE.textes.join(' | ') === 'Mettre tout à la corbeille | Annuler | Fait — vraiment | Avec l\'IA  | ✨ |  fin | après la division'
     && eE.ecarts.length === 4 && /bouton de 5 mots/.test(eE.ecarts.join('\n')) && /tiret long/.test(eE.ecarts.join('\n')) && /étincelle/.test(eE.ecarts.join('\n')) && /Avec l'IA/.test(eE.ecarts.join('\n')),
     'le relecteur lit les chaînes et elles seules (ni les commentaires, ni les expressions régulières, ni le code d\'un gabarit), et voit un tiret long, une étincelle, « Avec l\'IA » et un bouton de cinq mots', { rE, ecarts: eE.ecarts });
+  /* (R3) une carte de 30 mots, coupée par deux valeurs, est vue ; une de 12 ne l'est pas ; un « texte » hors d'une carte non plus */
+  const essaiC = 'ctx.carte({ texte: \'Je range les \' + n + \' fiches du dossier « \' + d.nom + \' » dans la réserve du fond, puis je vous dis ce qui a bougé et ce qui reste à faire ensuite, pour vous.\', ok: \'Ranger\' });\nctx.carte({ titre: \'Ranger\', sous: s,\n  texte: \'Je supprime « \' + f.nom + \' » ? Il part à la corbeille.\', ok: \'Supprimer\' });\nctx.carte({ titre: t, outil: \'ranger\', texte: \'Je déplace les fiches choisies vers la réserve du fond, puis je vous dis ce qui a bougé, ce qui reste, et ce qui n\\\'a pas pu partir, pour que vous puissiez reprendre.\' });\nconst m = { texte: \'Un message qui n\\\'est pas une carte et qui parle longtemps de beaucoup de choses différentes sans jamais se taire vraiment du tout.\' };';
+  const eC = relire(['essai.js'], () => essaiC);
+  chk(eC.cartes.length === 2 && eC.cartes[0].mots >= 28 && eC.cartes[0].mots <= 32 && eC.cartes[1].mots > 25 && eC.ecarts.length === 2 && eC.ecarts.every(e => /une carte de \d+ mots/.test(e)),
+    'le relecteur des cartes (R3) voit la phrase entière d\'une carte, à travers les « + » et ses valeurs, au-delà de 25 mots, même après son titre ; ni une carte courte, ni un texte hors d\'une carte', { cartes: eC.cartes, ecarts: eC.ecarts });
   const r = relire(FICHIERS, f => fs.readFileSync(path.join(RACINE, f), 'utf8'));
+  if (process.argv.includes('--cartes')) { console.log(JSON.stringify(r.cartes.map(c => c.mots + ' · ' + c.cle), null, 1)); process.exit(0); }
   if (process.argv.includes('--liste')) { console.log(JSON.stringify([...new Set(r.longs)].sort(), null, 1)); process.exit(0); }
   chk(r.total > 5000, 'les chaînes du produit sont relues (' + r.total + ' dans ' + FICHIERS.length + ' fichiers)', { total: r.total });
-  chk(r.ecarts.length === 0, 'aucun tiret long, aucune étincelle, aucun « Avec l\'IA », aucun « Annuler » dit après coup (le lexique : « Défaire »), aucun nouveau bouton de plus de deux mots dans ce que la personne lit', r.ecarts.slice(0, 12));
+  chk(r.ecarts.length === 0, 'aucun tiret long, aucune étincelle, aucun « Avec l\'IA », aucun « Annuler » dit après coup (le lexique : « Défaire »), aucun nouveau bouton de plus de deux mots, aucune nouvelle carte de plus de 25 mots dans ce que la personne lit', r.ecarts.slice(0, 12));
   const partis = [...CONNUS].filter(c => !r.vus.has(c));
   chk(partis.length === 0, 'la liste des boutons longs connus ne garde que ceux qui existent encore (elle ne peut que diminuer)', partis.slice(0, 8));
+  const cartesParties = [...CARTES_CONNUES].filter(c => !r.cartesVues.has(c));
+  chk(cartesParties.length === 0, 'la liste des cartes trop longues connues (R3) ne garde que celles qui dépassent encore 25 mots (elle ne peut que rétrécir)', cartesParties.slice(0, 8));
   /* ---- le budget de mouvement (G5) ---- */
   const dE = durees('.a{transition:opacity .2s}/* .z{transition:all 9s} */.b{transition:opacity var(--blue-d200),color var(--blue-d100, .1s)}.c{animation:tourne 1.2s linear infinite;animation-delay:0s}.d{transition:none}:root{--blue-d200:200ms;--blue-d900:900ms}');
   chk(JSON.stringify(dE.vus) === '{"transition:opacity .2s":1,"animation:tourne 1.2s linear infinite":1}' && dE.variables['--blue-d200'] === 200 && dE.variables['--blue-d900'] === 900,

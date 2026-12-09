@@ -18,7 +18,7 @@ UI text, comments and identifiers are in **French**; Blue always says *vous*, in
 node serveur.js                # http://localhost:8094/demo/ ; zero dependency; relays /__blue/ia if a key exists
 npm ci ; npm run verif         # Playwright 1.64.1 (pinned by package-lock.json) + installed Chrome: the demo, verif/essai.html, the relay
 npm run corpus                 # verif/corpus.json (107 questions, expected route): fails under 90 % or on a masking false positive
-npm run textes                 # verif/textes.cjs: no em dash, no button over two words, no hard-coded duration in blue.css (known lists only shrink)
+npm run textes                 # verif/textes.cjs: no em dash, no button over two words nor card over 25, no hard-coded duration (known lists only shrink)
 npm run corpus:bureau          # verif/corpus-bureau.json (337 desktop phrases) on the real app, test mode, no AI: threshold 100 % (xvfb-run -a on Linux)
 node verif/mesures.cjs [dir]   # cost (hidden idle, drawing) and a frozen render to compare versions
 npm run bureau ; xvfb-run -a npm run verif:bureau   # the desktop app and its suite (verif/bureau.cjs)
@@ -33,12 +33,12 @@ node verif/bureau.cjs --partie=u1                  # one part alone on the launc
 ### CI (`.github/workflows/`)
 
 - `verif.yml` (`npm run verif`, then `npm run corpus`; Chromium, Firefox, WebKit) and `bureau.yml` (`verif/bureau.cjs`, then `verif/paquet.cjs`; Linux, Windows, macOS; then the installers) run only when their paths change: **a new file that a check loads must join its workflow's paths**. A docs-only commit runs nothing.
-- To save minutes: a pull request runs Chromium and the desktop under Linux only; Firefox, WebKit and Windows run on `main`, on demand, or with the label `complet`; macOS only on `main`, a `bureau-v*` tag, on demand (input `macos`: `oui` or `non`) or with the label `macos`. Timeouts: verif 15 min; desktop 40 (Linux) and 60 (Windows, macOS); installers 20. Job names stay as they are (`verif (chromium)`, `bureau (ubuntu-latest)`, `installateurs (…)`).
-- A tag push is refused from Claude's cloud session (403): installers are built on demand (« Run workflow »), and the owner pushes `bureau-v*` tags.
+- To save minutes: a pull request runs Chromium and the desktop under Linux only; Firefox, WebKit and Windows run on `main`, on demand, or with the label `complet`; macOS only on `main`, a `bureau-v*` tag, on demand (input `macos`: `oui` or `non`) or with the label `macos`. Timeouts: verif 15 min (25 in the local workflow commit); desktop 40 (Linux) and 60 (Windows, macOS); installers 20. Job names stay as they are.
+- A tag push is refused from Claude's session (403): installers are built on demand, and the owner pushes `bureau-v*` tags.
 
 ### Writing a check
 
-- **Targeted checks per change, then the push; the full suites run in CI** (the owner, 09/12/2026): `gh workflow run verif.yml` and `gh workflow run bureau.yml -f macos=non` on the branch; a failure is fixed next. Write a new desktop check as a part (`PARTIES.nom`) when it stands alone; the full suite calls it at its place.
+- **Targeted checks per change, then the push; the full suites run in CI** (the owner, 09/12/2026): `gh workflow run verif.yml` and `gh workflow run bureau.yml -f macos=non` on the branch; a failure is fixed next. While CI is red (since 02/12), they run here in the background after the push. Write a new desktop check as a part (`PARTIES.nom`) when it stands alone; the full suite calls it at its place.
 - **Each new check must fail on the code before the fix** (run it against the previous commit in a copy) and must end in a ✘, never hang: pages get `setDefaultTimeout`, every wait is bounded.
 - WebKit in CI may draw two frames a second: wait in milliseconds (`polling`), never frame by frame; step the engine yourself, its clock with it (`t0 -= 1 / 60`, then `update(1 / 60)`), or set the island's springs on their target before measuring a layout; close each part's page when it ends. To reproduce on Chromium, an init script that lets `requestAnimationFrame` fire twice a second.
 - A check that reads his face stubs `blink`; one that counts what twinkles (`effet`) draws at eight fixed engine times and keeps the brightest; one that reads his gaze must not depend on where the cursor is.
