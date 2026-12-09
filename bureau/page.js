@@ -146,7 +146,7 @@
       else if (d.type === 'dossier') await B.fichiers.retirerDossier(d.d);
       else if (d.type === 'ecrire') await B.fichiers.ecrire(d.id, d.avant);
       else return false;
-      ecrit(ctx, 'Annulé : ' + d.dit + '.');
+      ecrit(ctx, 'Défait : ' + d.dit + '.');
     } catch (e) { echec(ctx, e); }
     return true;
   }
@@ -1776,9 +1776,9 @@
     aide: { titre: 'changer mes réglages sur cet ordinateur (« mes réglages » : ma journée chaque matin, vous prévenir avant un rendez-vous, Teams ou l\'agenda, le mode réunion, combien de temps vos discussions restent, le lancement, l\'écran où je vis, me cacher devant un plein écran ou sous les fenêtres)' },
     async defaire(d, ctx) {
       /* un dossier permis ajouté : il est retiré */
-      if (d && d.chemin) { try { const r = await B.racines.retirer(d.chemin); cfg.racines = r.racines; ctx.repondre('Annulé : « ' + d.nom + ' » n\'est plus un dossier permis.', { prive: true, ton: 'fait' }); } catch (e) { echec(ctx, e); } return true; }
+      if (d && d.chemin) { try { const r = await B.racines.retirer(d.chemin); cfg.racines = r.racines; ctx.repondre('Défait : « ' + d.nom + ' » n\'est plus un dossier permis.', { prive: true, ton: 'fait' }); } catch (e) { echec(ctx, e); } return true; }
       if (!d || !d.cle) return false;
-      try { const n = await B.reglages.changer(d.cle, d.avant); if (d.cle === 'discussions') blue.garder(n[d.cle]); ctx.repondre('Annulé : ' + REGLAGE_NOMS[d.cle].toLowerCase() + ', ' + reglageDit(d.cle, n[d.cle]) + ', comme avant.', { prive: true, ton: 'fait' }); }
+      try { const n = await B.reglages.changer(d.cle, d.avant); if (d.cle === 'discussions') blue.garder(n[d.cle]); ctx.repondre('Défait : ' + REGLAGE_NOMS[d.cle].toLowerCase() + ', ' + reglageDit(d.cle, n[d.cle]) + ', comme avant.', { prive: true, ton: 'fait' }); }
       catch (e) { echec(ctx, e); }
       return true;
     },
@@ -2172,7 +2172,7 @@
       let r; try { r = await B.navigateur.commande('remplir', { champs: d.champs }); } catch (e) { throw new Error(propre(e)); }
       const n = d.champs.length, faits = ((r && r.faits) || []).length, reste = n - faits;
       if (!faits) throw new Error(r && typeof r.erreur === 'string' ? propre(r.erreur) : r && r.coupe ? 'la frappe a été arrêtée, les champs sont restés remplis' : 'la page a changé depuis, les champs sont restés remplis');
-      ctx.repondre(reste ? 'Annulé en partie : ' + nb(faits, 'champ a retrouvé sa valeur', 'champs ont retrouvé leur valeur') + ' d\'avant, ' + nb(reste, 'autre est resté rempli', 'autres sont restés remplis') + '.' : 'Annulé : les champs ont retrouvé leur valeur d\'avant.', { prive: true, ton: reste ? 'echec' : 'fait' });
+      ctx.repondre(reste ? 'Défait en partie : ' + nb(faits, 'champ a retrouvé sa valeur', 'champs ont retrouvé leur valeur') + ' d\'avant, ' + nb(reste, 'autre est resté rempli', 'autres sont restés remplis') + '.' : 'Défait : les champs ont retrouvé leur valeur d\'avant.', { prive: true, ton: reste ? 'echec' : 'fait' });
       return true;
     },
     async essayer(t, ctx) {
@@ -2419,7 +2419,7 @@
       try {
         const r = d.type === 'site' ? await B.sites.oublier(d.libelle) : await B.sites.retenir(d.libelle, d.cible);
         DEST.splice(0, DEST.length, ...r.destinations);
-        ctx.repondre(d.type === 'site' ? 'Annulé : j\'ai oublié « ' + d.libelle + ' ».' : 'Annulé : « ' + d.libelle + ' » est de nouveau parmi vos sites.', { prive: true, ton: 'fait' });
+        ctx.repondre(d.type === 'site' ? 'Défait : j\'ai oublié « ' + d.libelle + ' ».' : 'Défait : « ' + d.libelle + ' » est de nouveau parmi vos sites.', { prive: true, ton: 'fait' });
       } catch (e) { echec(ctx, e); }
       return true;
     },
@@ -3405,7 +3405,7 @@
       if (d && d.type === 'creer') return defaireFichiers(d, ctx);
       if (!d || d.type !== 'ligne') return false;
       ctx.agir('défait…');
-      try { await B.tableur.remettre(d.id, d.avant); ecrit(ctx, 'Annulé : ' + d.dit + '.'); } catch (e) { echec(ctx, e); }
+      try { await B.tableur.remettre(d.id, d.avant); ecrit(ctx, 'Défait : ' + d.dit + '.'); } catch (e) { echec(ctx, e); }
       return true;
     },
     aide: { titre: 'lire vos tableaux (.xlsx, .csv) et y calculer un total ou une moyenne, en fabriquer un, les compléter d\'une ligne', exemples: [['Le total d\'une colonne', 'Quel est le total de la colonne  de '], ['Un classeur depuis un .csv', 'Transforme  en classeur']] },
@@ -3581,7 +3581,7 @@
     async defaire(d, ctx) {
       if (!d || d.type !== 'reunion') return false;
       ctx.agir('défait…');
-      try { await B.reunion.retirer(d.id); ecrit(ctx, 'Annulé : ' + d.dit + '.'); } catch (e) { echec(ctx, e); }
+      try { await B.reunion.retirer(d.id); ecrit(ctx, 'Défait : ' + d.dit + '.'); } catch (e) { echec(ctx, e); }
       return true;
     },
     aide: { titre: 'préparer une réunion Teams ou un rendez-vous dans votre agenda : l\'application s\'ouvre dessus, déjà remplie, et vous validez', exemples: [['Planifier une réunion Teams', 'Planifie une réunion Teams demain à 15h avec '], ['Ajouter à mon agenda', 'Ajoute à mon agenda : ']] },
@@ -4274,7 +4274,7 @@
     nom: 'taches',
     async defaire(d, ctx) {
       ctx.agir('défait…');
-      try { if (d.type === 'cree') await B.taches.retirer(d.id); else await B.taches.terminer(d.id, false); ecrit(ctx, 'Annulé : ' + d.dit + '.'); } catch (e) { echec(ctx, e); }
+      try { if (d.type === 'cree') await B.taches.retirer(d.id); else await B.taches.terminer(d.id, false); ecrit(ctx, 'Défait : ' + d.dit + '.'); } catch (e) { echec(ctx, e); }
       return true;
     },
     async essayer(t, ctx) {

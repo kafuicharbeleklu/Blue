@@ -52,7 +52,7 @@ Choisissez des tâches sans conséquence (le Bloc-notes, la Calculatrice).
 ### 4. Votre portail et vos formulaires (7 min)
 
 - [ ] **Le ticket.** Votre demande de ticket sur votre portail, l'extension rechargée : Blue ne demande que ce qui manque, remplit, et n'envoie jamais lui-même.
-- [ ] **« Annuler ».** Après « C'est fait : N champs remplis », « Annuler · 30 s » rend les champs d'avant et Blue dit « Annulé ». S'il ne peut pas (la page a changé entre-temps), il le dit : « Ce n'a pas été fait : la page a changé depuis, les champs sont restés remplis. » Notez sur quelle page cela arrive.
+- [ ] **« Défaire ».** Après « C'est fait : N champs remplis », « Défaire · 30 s » rend les champs d'avant et Blue dit « Défait ». S'il ne peut pas (la page a changé entre-temps), il le dit : « Ce n'a pas été fait : la page a changé depuis, les champs sont restés remplis. » Notez sur quelle page cela arrive.
 - [ ] **Deux fois la même tâche.** La seconde va plus droit ; « qu'as-tu appris ? » dit ce qu'il a retenu du site, « oublie … » l'efface par une carte.
 
 ### 5. Windows lui-même (5 min)

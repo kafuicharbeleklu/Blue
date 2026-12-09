@@ -32,5 +32,5 @@ Un mot par geste : la personne ne doit jamais se demander ce qu'un bouton va fai
 
 ## Ce qui reste à aligner
 
-- « Annuler · N s » (après coup) devient « Défaire · N s », et ses phrases avec (« Annulé : … » devient « Défait : … ») : le sous-lot G3b, avec les contrôles des deux suites. Tant qu'il n'est pas fait, le produit dit encore « Annuler » dans les deux sens.
+- Fait le 09/12/2026 (G3b) : après coup, le bouton dit « Défaire · N s » et ses phrases « Défait : … » ; la carte dit « Se défait pendant 30 s ». « annule » tapé est toujours entendu, comme « défais ». Le contrôle des textes refuse « Annuler · » et « Annulable » dans une phrase du produit.
 - Trois boutons de plus de deux mots attendent leur mot court (`verif/textes-connus.json`) : « Faire le compte rendu », « Reprendre la main », et dans la démo « Le ranger à la réserve ».

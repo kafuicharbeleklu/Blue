@@ -2832,16 +2832,16 @@ while True:
     r = await confirmer();
     chk(avantConfirmer && (!fs.existsSync(f('existant.txt')) && /corbeille/.test(r) || /n'a pas été fait/.test(r) && fs.existsSync(f('existant.txt'))), 'supprimer : à la corbeille après la carte (ou un refus net si le système n\'a pas de corbeille), jamais effacé avant', { avantConfirmer, apres: fs.existsSync(f('existant.txt')), r });
     /* un dossier (le propriétaire, 12/11/2026 : « je lui ai demandé de créer un dossier, il n'a pas pu ») : une carte,
-       puis il existe ; dans un dossier nommé aussi ; « Annuler » retire le dernier, vide */
+       puis il existe ; dans un dossier nommé aussi ; « Défaire » retire le dernier, vide */
     r = await dire('Crée un dossier Factures 2026');
     const dossierAvant = fs.existsSync(f('Factures 2026'));
     const rDossier = await confirmer();
     r = await dire('Crée le dossier Devis dans « Factures 2026 »'); const rDevis = await confirmer();
     const devisCree = fs.existsSync(path.join(f('Factures 2026'), 'Devis')) && fs.statSync(path.join(f('Factures 2026'), 'Devis')).isDirectory();
     const annuler = await page.waitForSelector('#blueIle [data-annuler]', { timeout: 5000 }).catch(() => null); if (annuler) await annuler.evaluate(b => b.click());
-    await page.waitForFunction(() => /Annulé/.test(([...document.querySelectorAll('#blueIle .blue-rep')].pop() || {}).textContent || ''), null, { timeout: 8000 }).catch(() => {});
+    await page.waitForFunction(() => /Défait/.test(([...document.querySelectorAll('#blueIle .blue-rep')].pop() || {}).textContent || ''), null, { timeout: 8000 }).catch(() => {});
     chk(!dossierAvant && fs.existsSync(f('Factures 2026')) && fs.statSync(f('Factures 2026')).isDirectory() && /C'est fait : le dossier « Factures 2026 »/.test(rDossier) && devisCree && /dans « Factures 2026 »/.test(rDevis) && !fs.existsSync(path.join(f('Factures 2026'), 'Devis')) && fs.existsSync(f('Factures 2026')),
-      'créer un dossier : une carte, puis il existe ; un autre dans un dossier nommé ; « Annuler » retire le dernier créé', { dossierAvant, rDossier, rDevis, devisCree, reste: fs.existsSync(path.join(f('Factures 2026'), 'Devis')) });
+      'créer un dossier : une carte, puis il existe ; un autre dans un dossier nommé ; « Défaire » retire le dernier créé', { dossierAvant, rDossier, rDevis, devisCree, reste: fs.existsSync(path.join(f('Factures 2026'), 'Devis')) });
     /* le fil lumineux de « il agit » au bord de tout l'écran, pas autour de sa fenêtre (le propriétaire, 12/11/2026 : « les
        voyants ne sont pas à la bordure de l'écran mais à quelques centimètres autour de l'île ») */
     await page.evaluate(() => window.blue.agir('essaie…'));
@@ -2936,7 +2936,7 @@ while True:
     const arretVu = await page.evaluate(() => { const b = document.querySelector('#blueIle [data-r="send"]'), a = !!b && b.classList.contains('arret'); if (a) b.click(); return a; });
     const tArret = Date.now();
     for (let i = 0; i < 30 && tenue && !tenue.coupee; i++) await attendre(100);
-    /* les phrases seules, sans le bouton « Annuler · N s » qui suit la dernière réponse */
+    /* les phrases seules, sans le bouton « Défaire · N s » qui suit la dernière réponse */
     const phrasesDepuis = n => page.evaluate(n => [...document.querySelectorAll('#blueIle .blue-rep')].slice(n).map(r => ((r.querySelector('.blue-txt') || {}).textContent || '')), n);
     for (let i = 0; i < 50 && !(await phrasesDepuis(nArret)).length; i++) await attendre(100);
     await attendre(500);
@@ -2955,9 +2955,9 @@ while True:
     chk(!!tenue && pontIA.inconnu === false && pontIA.mal === false && pontIA.vu === true && pontIA.encore === false && !!reponsePont && reponsePont.interrompu === true && coupeePont !== null && coupeePont < 1500,
       'le pont : un appel interrompu par son numéro (ia.arreter) se règle aussitôt, sa requête au service fermée ; un numéro inconnu, mal formé ou déjà servi n\'interrompt rien', { recue: !!tenue, pont: pontIA, reponsePont, coupeePont });
 
-    console.log('═══ ANNULER (D5)');
-    /* « Annuler », offert 30 s sous « C'est fait » : renommer à l'envers, remettre un fichier rangé à sa place */
-    /* « Annuler » : on attend la fin réelle de ce qui se défait (l'événement blue:annule, que le cœur émet à la fin, bornée par
+    console.log('═══ DÉFAIRE (D5)');
+    /* « Défaire », offert 30 s sous « C'est fait » : renommer à l'envers, remettre un fichier rangé à sa place */
+    /* « Défaire » : on attend la fin réelle de ce qui se défait (l'événement blue:annule, que le cœur émet à la fin, bornée par
        delaiOutil), puis on laisse la réponse s'écrire. Sous Windows, en CI (13/11/2026), la corbeille a pris plus que la seconde
        et demie fixe d'avant, et le dossier d'une réunion préparée était encore là quand on l'a cherché */
     const cliquerAnnuler = async () => { const b = await page.waitForSelector('#blueIle [data-annuler]', { timeout: 4000 }).catch(() => null); const t = b ? await b.evaluate(x => x.textContent) : null;
@@ -2966,11 +2966,11 @@ while True:
     fs.writeFileSync(f('lettre.txt'), 'bonjour\n');
     r = await dire('Renomme lettre.txt en courrier.txt'); r = await confirmer();
     const renomme = fs.existsSync(f('courrier.txt')) && !fs.existsSync(f('lettre.txt')), boutonRenommer = await cliquerAnnuler();
-    chk(renomme && /^Annuler/.test(boutonRenommer || '') && fs.existsSync(f('lettre.txt')) && !fs.existsSync(f('courrier.txt')) && fs.readFileSync(f('lettre.txt'), 'utf8') === 'bonjour\n', 'renommer, puis « Annuler » : le fichier reprend son nom, son contenu intact', { renomme, boutonRenommer, lettre: fs.existsSync(f('lettre.txt')) });
+    chk(renomme && /^Défaire/.test(boutonRenommer || '') && fs.existsSync(f('lettre.txt')) && !fs.existsSync(f('courrier.txt')) && fs.readFileSync(f('lettre.txt'), 'utf8') === 'bonjour\n', 'renommer, puis « Défaire » : le fichier reprend son nom, son contenu intact', { renomme, boutonRenommer, lettre: fs.existsSync(f('lettre.txt')) });
     r = await dire('Range lettre.txt dans Archives'); r = await confirmer();
     const range = fs.existsSync(path.join(docs, 'Archives', 'lettre.txt')), boutonRanger = await cliquerAnnuler();
     const horsRacine = await page.evaluate(async () => { try { await window.bureau.fichiers.deplacer({ r: 0, p: 'lettre.txt' }, { r: 7, p: '' }, false); return 'accepté'; } catch (x) { return 'refusé'; } });
-    chk(range && /^Annuler/.test(boutonRanger || '') && fs.existsSync(f('lettre.txt')) && !fs.existsSync(path.join(docs, 'Archives', 'lettre.txt')) && horsRacine === 'refusé', 'ranger, puis « Annuler » : le fichier revient à sa place, à la racine du dossier permis (une racine inconnue reste refusée)', { range, boutonRanger, revenu: fs.existsSync(f('lettre.txt')), horsRacine });
+    chk(range && /^Défaire/.test(boutonRanger || '') && fs.existsSync(f('lettre.txt')) && !fs.existsSync(path.join(docs, 'Archives', 'lettre.txt')) && horsRacine === 'refusé', 'ranger, puis « Défaire » : le fichier revient à sa place, à la racine du dossier permis (une racine inconnue reste refusée)', { range, boutonRanger, revenu: fs.existsSync(f('lettre.txt')), horsRacine });
 
     console.log('═══ LES ERREURS DITES SIMPLEMENT, ET « RÉESSAYER » (I56)');
     {
@@ -4515,7 +4515,7 @@ while True:
     console.log('═══ UN WORD, UN POWERPOINT, UN COURRIEL AVEC PIÈCE JOINTE');
     {
       /* le propriétaire, 13/11/2026. Le fichier se fabrique sur le poste, après sa carte, à côté de sa source, sans rien
-         écraser ; « Annuler » le met à la corbeille. Le courriel se prépare : la messagerie s'ouvre sur le brouillon, la
+         écraser ; « Défaire » le met à la corbeille. Le courriel se prépare : la messagerie s'ouvre sur le brouillon, la
          pièce jointe en place ; le processus principal revoit tout, et rien ne part vers l'IA */
       const avantO = recus.length, courriels = () => app.evaluate(() => (global.blueEtat.courriels || []).slice());
       fs.writeFileSync(f('notes-reunion.md'), MARKDOWN_ESSAI);
@@ -4531,9 +4531,9 @@ while True:
       r = await dire('Fais une présentation de notes-reunion.md');
       const carteP = r; await confirmer(); r = await lireFin(/est créé dans Documents\./);
       let diapo = null; try { diapo = await xmlOk(fs.readFileSync(f('notes-reunion.pptx'))); } catch (e) { }
-      chk(/^Annuler/.test(offertW || '') && parti && /Je crée cette présentation PowerPoint dans Documents/.test(carteP) && /4 diapositives : « Compte rendu du comité », puis « Décisions », « Prochaines étapes », « Budget »/.test(carteP) && /« notes-reunion\.pptx » est créé/.test(r)
+      chk(/^Défaire/.test(offertW || '') && parti && /Je crée cette présentation PowerPoint dans Documents/.test(carteP) && /4 diapositives : « Compte rendu du comité », puis « Décisions », « Prochaines étapes », « Budget »/.test(carteP) && /« notes-reunion\.pptx » est créé/.test(r)
         && !!diapo && diapo.pieces.filter(k => /^ppt\/slides\/slide\d+\.xml$/.test(k)).length === 4 && !diapo.casse.length && /<a:t>Décisions<\/a:t>/.test(diapo.z['ppt/slides/slide2.xml'] || ''),
-        '« Annuler » met le document à la corbeille ; « fais une présentation de notes-reunion.md » : la carte dit ses diapositives, puis un vrai .pptx (une diapositive par titre, toutes ses pièces lisibles)', { offertW, parti, carteP, r, diapo: diapo && { n: diapo.pieces.length, casse: diapo.casse } });
+        '« Défaire » met le document à la corbeille ; « fais une présentation de notes-reunion.md » : la carte dit ses diapositives, puis un vrai .pptx (une diapositive par titre, toutes ses pièces lisibles)', { offertW, parti, carteP, r, diapo: diapo && { n: diapo.pieces.length, casse: diapo.casse } });
       r = await dire('Crée un document Word « Compte rendu » avec : budget validé ; recrutement en janvier');
       const carteD = r; await page.evaluate(() => { const n = [...document.querySelectorAll('#blueIle .blue-carte [data-non]')].pop(); if (n) n.click(); }); await attendre(400);
       const sansContenu = await dire('Crée un document Word');
@@ -4616,10 +4616,10 @@ while True:
       const carteCR = r; await confirmer(); r = await lireFin(/est dans « Réunions\/.* Point budget »\./);
       const nomCR = 'Compte rendu Point budget ' + iso(d0) + '.docx'; let cr = null; try { cr = dezip(fs.readFileSync(f(dos0 + '/' + nomCR))); } catch (e) { }
       const gCR = await gestesFil(), xCR = cr ? cr['word/document.xml'] : '';
-      chk(/^Annuler/.test(offertF || '') && retire && /Je rédige le compte rendu de « Point budget » en Word/.test(carteCR) && carteCR.includes(nomCR) && /depuis ce que vous avez copié · 2 actions à suivre/.test(carteCR)
+      chk(/^Défaire/.test(offertF || '') && retire && /Je rédige le compte rendu de « Point budget » en Word/.test(carteCR) && carteCR.includes(nomCR) && /depuis ce que vous avez copié · 2 actions à suivre/.test(carteCR)
         && /Compte rendu : Point budget/.test(xCR) && /Participants : awa@exemple\.fr\./.test(xCR) && /Le budget est validé\./.test(xCR) && /Réserver la salle/.test(xCR) && !/Divers/.test(xCR)
         && gCR.length === 3 && gCR[0][1] === 'lien' && /^Envoie un mail à awa@exemple\.fr avec « Compte rendu Point budget [\d-]+\.docx » en pièce jointe : objet Compte rendu Point budget, message Bonjour, /.test(gCR[1][2]) && /^Rappelle-moi (demain|lundi) à 9h : Envoyer le devis à Paul ; Réserver la salle$/.test(gCR[2][2]),
-        '« Annuler » retire la réunion préparée (ses fichiers à la corbeille, son dossier) ; « fais le compte rendu de ma dernière réunion avec ce que j\'ai copié » : un Word dans le dossier de la réunion (ses participants, les notes, sans les parties vides), puis de quoi l\'envoyer aux participants et se rappeler ses deux actions', { offertF, retire, carteCR, r, gCR, cr: !!cr });
+        '« Défaire » retire la réunion préparée (ses fichiers à la corbeille, son dossier) ; « fais le compte rendu de ma dernière réunion avec ce que j\'ai copié » : un Word dans le dossier de la réunion (ses participants, les notes, sans les parties vides), puis de quoi l\'envoyer aux participants et se rappeler ses deux actions', { offertF, retire, carteCR, r, gCR, cr: !!cr });
       const nC = (await app.evaluate(() => (global.blueEtat.courriels || []).length)), nRap = lesRappels().length;
       await cliquer('L\'envoyer aux participants');
       const carteEnv = await carteVenue(); await confirmer(); await lireFin(/puis envoyez-le\./);
@@ -4697,7 +4697,7 @@ while True:
     {
       /* le propriétaire, 13/11/2026 : « organiser mon bureau ». Le dossier Bureau n'est pas permis d'office : une carte le
          demande, et le processus principal n'ajoute que ce dossier-là ; puis une seule carte, un type par ligne ; rien
-         n'est écrasé, les raccourcis et les programmes restent, « Annuler » remet tout à sa place ; rien ne part */
+         n'est écrasé, les raccourcis et les programmes restent, « Défaire » remet tout à sa place ; rien ne part */
       const bur = path.join(tmp, 'Bureau'), b = n => path.join(bur, n), la = n => fs.existsSync(b(n));
       fs.mkdirSync(b('Projets'), { recursive: true }); fs.mkdirSync(b('Images'));
       [['rapport.docx', 'r'], ['notes.txt', 'n'], ['budget.xlsx', 'b'], ['photo.png', 'la nouvelle'], ['vacances.JPG', 'v'], ['contrat.pdf', 'c'], ['archive.zip', 'z'], ['Blue.lnk', 'l'], ['outil.exe', 'x'], ['.cache', 'h'], ['Projets/plan.pdf', 'p'], ['Images/photo.png', 'celle d\'avant']].forEach(([n, c]) => fs.writeFileSync(b(n), c));
@@ -4716,8 +4716,8 @@ while True:
       chk(/Je n'ai pas encore accès à votre bureau/.test(demande) && !permisAvant && racinesAvant === 1 && reglages().bureau === true && racinesApres.length === 2 && racinesApres[1] === bur
         && /Je range ces 7 fichiers de Bureau par type/.test(carteR) && /2 autres restent en place \(raccourcis, programmes, types que je ne classe pas\)/.test(carteR)
         && types.length === 5 && /^Documents \(2\)/.test(types[0]) && types.some(x => /^Images \(2\)/.test(x) && /photo\.png/.test(x) && /vacances\.JPG/.test(x)) && types.some(x => /^PDF \(1\)/.test(x)) && types.some(x => /^Tableurs \(1\)/.test(x)) && types.some(x => /^Archives \(1\)/.test(x)) && intact
-        && teteR.titre === 'Ranger Bureau' && teteR.sous === '7 fichiers, chacun dans le dossier de son type' && teteR.ok === 'Ranger 7 fichiers' && teteR.note === 'Annulable pendant 30 s',
-        '« range mon bureau » : d\'abord la carte qui permet le dossier Bureau (lui seul s\'ajoute aux dossiers permis), puis une seule carte, un type par ligne, avec ce qui reste en place ; rien ne bouge avant « Confirmer » ; depuis le 01/12/2026 la carte a son en-tête (« Ranger Bureau », combien), un compte par type, un bouton qui compte (« Ranger 7 fichiers ») et « Annulable pendant 30 s »', { demande, carteR, types, teteR, racinesApres, intact });
+        && teteR.titre === 'Ranger Bureau' && teteR.sous === '7 fichiers, chacun dans le dossier de son type' && teteR.ok === 'Ranger 7 fichiers' && teteR.note === 'Se défait pendant 30 s',
+        '« range mon bureau » : d\'abord la carte qui permet le dossier Bureau (lui seul s\'ajoute aux dossiers permis), puis une seule carte, un type par ligne, avec ce qui reste en place ; rien ne bouge avant « Confirmer » ; depuis le 01/12/2026 la carte a son en-tête (« Ranger Bureau », combien), un compte par type, un bouton qui compte (« Ranger 7 fichiers ») et « Se défait pendant 30 s »', { demande, carteR, types, teteR, racinesApres, intact });
       await confirmer(); r = await lireFin(/pu l'être : .+\./);
       const range = la('Documents/rapport.docx') && la('Documents/notes.txt') && la('Tableurs/budget.xlsx') && la('Images/vacances.JPG') && la('PDF/contrat.pdf') && la('Archives/archive.zip') && !['rapport.docx', 'notes.txt', 'budget.xlsx', 'vacances.JPG', 'contrat.pdf', 'archive.zip'].some(la);
       const garde = la('photo.png') && fs.readFileSync(b('Images/photo.png'), 'utf8') === 'celle d\'avant' && la('Blue.lnk') && la('outil.exe') && la('.cache') && la('Projets/plan.pdf') && !la('PDF/plan.pdf');
@@ -4725,8 +4725,8 @@ while True:
         'après « Confirmer » : chaque fichier dans le dossier de son type ; une image du même nom déjà rangée n\'est pas écrasée (la nouvelle reste, et il le dit) ; le raccourci, le programme, le fichier caché et ce qui est dans un sous-dossier ne bougent pas', { r, range, garde, bureau: fs.readdirSync(bur) });
       const offert = await cliquerAnnuler(), revenu = racine.every(la) && !la('Documents') && !la('Tableurs') && !la('PDF') && !la('Archives') && la('Images/photo.png') && !la('Images/vacances.JPG');
       r = await dire('Range mes documents');
-      chk(/^Annuler/.test(offert || '') && revenu && /de Documents par type/.test(r) && !/accès à votre bureau/.test(r) && recus.length === avantR,
-        '« Annuler » remet les six fichiers à leur place et retire les dossiers créés pour eux (pas celui qui existait) ; « range mes documents » : un dossier déjà permis se range sans autre carte ; rien n\'est parti vers l\'IA', { offert, revenu, r, bureau: fs.readdirSync(bur), envois: recus.length - avantR });
+      chk(/^Défaire/.test(offert || '') && revenu && /de Documents par type/.test(r) && !/accès à votre bureau/.test(r) && recus.length === avantR,
+        '« Défaire » remet les six fichiers à leur place et retire les dossiers créés pour eux (pas celui qui existait) ; « range mes documents » : un dossier déjà permis se range sans autre carte ; rien n\'est parti vers l\'IA', { offert, revenu, r, bureau: fs.readdirSync(bur), envois: recus.length - avantR });
       await page.evaluate(() => { const n = [...document.querySelectorAll('#blueIle .blue-carte [data-non]')].pop(); if (n) n.click(); }); await attendre(400);
       /* (01/12/2026, la carte telle que dessinée) un type se déplie sur ses fichiers : on en décoche un, il reste où il est ;
          le bouton et l'en-tête le comptent ; à la fin, le pied dit le bilan et son temps, chaque ligne ce qu'elle a rangé */
@@ -4743,8 +4743,8 @@ while True:
         const offertG = await cliquerAnnuler(), revenuG = racine.every(la) && !la('Documents');
         chk(sousD.length === 2 && iNotes >= 0 && teteG.sous === '6 sur 7 fichiers, chacun dans le dossier de son type' && teteG.ok === 'Ranger 6 fichiers' && /^Documents \(1 sur 2\)/.test(typesG[0] || '') && partielG && resteG
           && /C'est fait : 5 fichiers rangés dans « Documents », /.test(r) && piedG.mot === 'Rangé.' && piedG.bilan === '5 fichiers dans 5 dossiers' && /^\d+,\d s$/.test(piedG.temps || '') && /^Documents:fait:1 rangé\|/.test(piedG.lignes) && /Images:rate:1 rangé sur 2/.test(piedG.lignes)
-          && /^Annuler/.test(offertG || '') && revenuG && recus.length === avantR,
-          'la carte du rangement telle que dessinée : un type se déplie sur ses fichiers, un fichier décoché reste où il est (« 1 sur 2 », la case « en partie », « Ranger 6 fichiers ») ; à la fin, son pied dit le bilan et le temps, chaque ligne ce qu\'elle a rangé ; « Annuler » remet tout ; rien ne part', { sousD, teteG, typesG, partielG, r, piedG, resteG, offertG, revenuG, bureau: fs.readdirSync(bur) });
+          && /^Défaire/.test(offertG || '') && revenuG && recus.length === avantR,
+          'la carte du rangement telle que dessinée : un type se déplie sur ses fichiers, un fichier décoché reste où il est (« 1 sur 2 », la case « en partie », « Ranger 6 fichiers ») ; à la fin, son pied dit le bilan et le temps, chaque ligne ce qu\'elle a rangé ; « Défaire » remet tout ; rien ne part', { sousD, teteG, typesG, partielG, r, piedG, resteG, offertG, revenuG, bureau: fs.readdirSync(bur) });
       }
       /* un poste dont le dossier Bureau ne se trouve pas : app.getPath('desktop') y lève (la machine Windows de la CI, le
          13/11/2026 : la page ne recevait plus ses réglages, et Blue ne se montait plus dans le paquet). Blue répond quand
@@ -4811,20 +4811,20 @@ while True:
         && /J'ouvre « Revue de projet » \(teams\.microsoft\.com\)/.test(rejoint) && ouvertR === 'https://teams.microsoft.com/l/meetup-join/revue' && recus.length === avantIA,
         'connecté, « qu\'est-ce que j\'ai demain ? » lit le vrai calendrier chez Microsoft (ses rendez-vous, un jour entier, sans la réunion annulée), et « rejoins ma réunion » ouvre son lien Teams ; rien ne part vers l\'IA',
         { demain, vue: { jeton: vue.jeton === jetonC, prefer: vue.prefer, requete: (vue.requete || '').slice(0, 120) }, rejoint, ouvertR });
-      /* une réunion Teams : après la même carte, elle est créée dans le calendrier ; « Annuler » la retire */
+      /* une réunion Teams : après la même carte, elle est créée dans le calendrier ; « Défaire » la retire */
       const avantCree = ms.demandes.length;
       const carteR = await dire('Planifie une réunion Teams demain à 9h avec paul@exemple.fr sur le budget'), rienAvant = !ms.demandes.slice(avantCree).some(x => x.methode !== 'GET');
       await confirmer(); const faite = await lireFin(/est dans votre calendrier/);
       const cp = (ms.demandes.find(x => x.methode === 'POST' && x.chemin === '/me/events') || { corps: {} }).corps || {}, idCree = (ms.crees[0] || {}).id;
       const d9 = new Date(); d9.setDate(d9.getDate() + 1); d9.setHours(9, 0, 0, 0);
       await cliquerGeste('La voir dans Outlook'); await attendre(500); const ouvertO = (await ouverts()).pop();
-      const boutonA = await cliquerAnnuler(), annulee = await lireFin(/Annulé : /), sup = ms.demandes.find(x => x.methode === 'DELETE') || {};
+      const boutonA = await cliquerAnnuler(), annulee = await lireFin(/Défait : /), sup = ms.demandes.find(x => x.methode === 'DELETE') || {};
       const forge = await page.evaluate(async () => { const essai = async g => { try { await g(); return 'accepté'; } catch (e) { return 'refusé'; } }; return [await essai(() => window.bureau.reunion.retirer('evt-inconnu')), await essai(() => window.bureau.microsoft.ouvrir('evt-inconnu', 'lien'))]; });
       chk(/Je crée cette réunion Teams dans votre calendrier Microsoft 365 \? L'invité recevra l'invitation, avec son lien\./.test(carteR) && rienAvant && /C'est fait : la réunion Teams est dans votre calendrier, et l'invitation est partie\./.test(faite)
         && !!cp.start && cp.start.dateTime === d9.toISOString().slice(0, 19) && cp.start.timeZone === 'UTC' && cp.end.dateTime === new Date(d9.getTime() + 36e5).toISOString().slice(0, 19) && cp.isOnlineMeeting === true && cp.onlineMeetingProvider === 'teamsForBusiness'
         && JSON.stringify(cp.attendees) === JSON.stringify([{ emailAddress: { address: 'paul@exemple.fr' }, type: 'required' }]) && /budget/i.test(cp.subject || '') && !!idCree && ouvertO === 'https://outlook.office365.com/owa/?itemid=' + idCree
-        && !!boutonA && /Annulé : la réunion « .+ » est retirée de votre calendrier, et les invités en sont prévenus\./.test(annulee) && ms.crees.length === 0 && sup.chemin === '/me/events/' + idCree && forge.every(x => x === 'refusé') && recus.length === avantIA,
-        'connecté, « planifie une réunion Teams … » : la même carte, rien avant « Créer » ; puis la réunion est créée dans le calendrier (en ligne, en UTC, son invité), et se voit dans Outlook ; « Annuler » la retire ; le processus principal ne retire et n\'ouvre que ce qu\'il vient de créer',
+        && !!boutonA && /Défait : la réunion « .+ » est retirée de votre calendrier, et les invités en sont prévenus\./.test(annulee) && ms.crees.length === 0 && sup.chemin === '/me/events/' + idCree && forge.every(x => x === 'refusé') && recus.length === avantIA,
+        'connecté, « planifie une réunion Teams … » : la même carte, rien avant « Créer » ; puis la réunion est créée dans le calendrier (en ligne, en UTC, son invité), et se voit dans Outlook ; « Défaire » la retire ; le processus principal ne retire et n\'ouvre que ce qu\'il vient de créer',
         { carteR, rienAvant, faite, cp, idCree, ouvertO, boutonA, annulee, restent: ms.crees.length, sup: sup.chemin, forge });
       /* un courriel : le brouillon se pose dans la boîte, pièce jointe comprise, et s'ouvre ; jamais envoyé. Le jeton
          d'accès, refusé entre-temps, est renouvelé sans rien demander. Une pièce de plus de 3 Mo (18/11/2026) : par une
@@ -4847,21 +4847,21 @@ while True:
         && ms.envois.length === 3 && ms.envois.every(x => x.auth === '') && ms.envois[0].plage === 'bytes 0-3276799/7000000' && ms.envois[2].plage === 'bytes 6553600-6999999/7000000' && recus.length === avantIA,
         'connecté, un courriel : après la carte, le brouillon se pose dans la boîte Outlook avec sa pièce jointe et s\'ouvre ; rien n\'est envoyé ; un jeton d\'accès refusé est renouvelé sans rien demander ; une pièce de plus de 3 Mo passe par une session de téléversement, en trois morceaux, sans le jeton de Blue, et arrive entière',
         { carteM, avantM, pose, message: br.message, pieces: br.pieces.map(x => x.name), ouvertB, renouveles, lourd, dernierC: dernierC.ou, brouillons: ms.brouillons.length, grosP, session: sessionP.corps, envois: ms.envois });
-      /* To Do (18/11/2026) : « mes tâches », « ajoute à mes tâches : … » (une carte ; « Annuler » la retire), « marque la
+      /* To Do (18/11/2026) : « mes tâches », « ajoute à mes tâches : … » (une carte ; « Défaire » la retire), « marque la
          tâche « … » comme faite » (une carte) ; le processus principal ne coche que ce qu'il a montré */
       const dmT = new Date(); dmT.setDate(dmT.getDate() + 1); const jourT = dmT.getFullYear() + '-' + String(dmT.getMonth() + 1).padStart(2, '0') + '-' + String(dmT.getDate()).padStart(2, '0');
       ms.taches = [{ id: 'tache-a', title: 'Relire le contrat', status: 'notStarted', importance: 'high', dueDateTime: { dateTime: jourT + 'T00:00:00.0000000', timeZone: 'UTC' } }, { id: 'tache-b', title: 'Commander des cartouches', status: 'notStarted', importance: 'normal' }, { id: 'tache-c', title: 'Déjà faite', status: 'completed' }];
       const mesT = await dire('Mes tâches'), gestesT = await page.evaluate(() => [...document.querySelectorAll('#blueIle .blue-rep')].pop().querySelectorAll('[data-demander]').length);
       const avantAj = ms.taches.length, carteAj = await dire('Ajoute à mes tâches : appeler le notaire demain'), rienAj = ms.taches.length === avantAj;
       const finAj = await confirmer(), creeT = ms.taches.find(x => x.title === 'Appeler le notaire') || {};
-      const annAj = await cliquerAnnuler(); await lireFin(/Annulé : /);
+      const annAj = await cliquerAnnuler(); await lireFin(/Défait : /);
       const carteF = await dire('Marque la tâche « Relire le contrat » comme faite'); const finF = await confirmer();
       const forgeT = await page.evaluate(async () => { const essai = async g => { try { await g(); return 'accepté'; } catch (e) { return 'refusé'; } }; return [await essai(() => window.bureau.taches.terminer('tache-zz')), await essai(() => window.bureau.taches.retirer('tache-b'))]; });
       chk(/Vos tâches :[^]*Relire le contrat, pour demain \(importante\)[^]*Commander des cartouches/.test(mesT) && !/Déjà faite/.test(mesT) && gestesT === 2
         && /J'ajoute cette tâche à To Do \?/.test(carteAj) && /pour /.test(carteAj) && rienAj && /C'est fait : « Appeler le notaire » est dans vos tâches \(Tâches\)\./.test(finAj) && !!creeT.dueDateTime && creeT.dueDateTime.dateTime === jourT + 'T00:00:00'
         && !!annAj && !ms.taches.some(x => x.title === 'Appeler le notaire')
         && /Je coche cette tâche comme faite dans To Do \?/.test(carteF) && /C'est fait : « Relire le contrat » est cochée\./.test(finF) && (ms.taches.find(x => x.id === 'tache-a') || {}).status === 'completed' && forgeT.every(x => x === 'refusé') && recus.length === avantIA,
-        'connecté, To Do : « mes tâches » lit les tâches en cours (l\'échéance, l\'importance, « Fait » au bout de chaque ligne) ; « ajoute à mes tâches : … demain » montre une carte, puis la crée avec son échéance, et « Annuler » la retire ; « marque la tâche « … » comme faite » la coche après sa carte ; le processus principal refuse une tâche qu\'il n\'a pas montrée ou pas créée ; rien ne part vers l\'IA',
+        'connecté, To Do : « mes tâches » lit les tâches en cours (l\'échéance, l\'importance, « Fait » au bout de chaque ligne) ; « ajoute à mes tâches : … demain » montre une carte, puis la crée avec son échéance, et « Défaire » la retire ; « marque la tâche « … » comme faite » la coche après sa carte ; le processus principal refuse une tâche qu\'il n\'a pas montrée ou pas créée ; rien ne part vers l\'IA',
         { mesT, gestesT, carteAj, rienAj, finAj, creeT, annAj, carteF, finF, taches: ms.taches.map(x => [x.title, x.status]), forgeT });
       /* les disponibilités : un jour de semaine à venir ; Paul est pris de 9 h à 11 h ; une adresse inconnue est dite */
       const jD = new Date(); jD.setDate(jD.getDate() + 1); while (jD.getDay() === 0 || jD.getDay() === 6) jD.setDate(jD.getDate() + 1);
@@ -4907,7 +4907,7 @@ while True:
         && /je ne trouve pas la colonne « Remise » ; ses titres : Date, Client, Montant/.test(inconnue) && recus.length === avantIA,
         'un tableau se lit et se calcule sur le poste : le total d\'une colonne dite par son titre (un .csv, ses nombres à la française), la moyenne d\'une colonne dite par sa lettre (un classeur Excel), son nombre de lignes, ce qu\'il contient ; une colonne inconnue est dite, avec les titres ; rien ne part',
         { total, moyenne, combien, contient, inconnue });
-      /* fabriquer : depuis un .csv, depuis ce qui est copié ; ajouter une ligne, puis « Annuler » */
+      /* fabriquer : depuis un .csv, depuis ce qui est copié ; ajouter une ligne, puis « Défaire » */
       const carteX = await dire('Transforme ventes.csv en Excel'), avantX = fs.existsSync(f('ventes.xlsx')); await confirmer(); await lireFin(/« ventes\.xlsx » est créé/);
       const luX = lu('ventes.xlsx');
       await app.evaluate(({ clipboard }) => clipboard.writeText('Nom\tÂge\nAwa\t31\nPaul\t45'));
@@ -4915,7 +4915,7 @@ while True:
       const luC = lu('Tableau.xlsx');
       const carteA = await dire('Ajoute à suivi.xlsx : 14/11, Martin & fils, 1 800,50'), avantA = (lu('suivi.xlsx') || []).length;
       await confirmer(); const ajoutee = await lireFin(/de « suivi\.xlsx » est écrite/), luA = lu('suivi.xlsx') || [];
-      const boutonT = await cliquerAnnuler(), annuleT = await lireFin(/Annulé : /), apresT = (lu('suivi.xlsx') || []).length;
+      const boutonT = await cliquerAnnuler(), annuleT = await lireFin(/Défait : /), apresT = (lu('suivi.xlsx') || []).length;
       const forgeT = await page.evaluate(async () => {
         const essai = async g => { try { await g(); return 'accepté'; } catch (e) { return 'refusé'; } };
         return [await essai(() => window.bureau.tableur.resume({ r: 0, p: '../secret.txt' })), await essai(() => window.bureau.tableur.resume({ r: 0, p: 'existant.txt' })), await essai(() => window.bureau.tableur.creer({ lignes: [['a']], nom: 'outil.exe', dossier: { r: 0, p: '' } })),
@@ -4924,8 +4924,8 @@ while True:
       chk(/Je crée ce classeur Excel dans Documents \?/.test(carteX) && /3 lignes, 3 colonnes · depuis « ventes\.csv »/.test(carteX) && !avantX && JSON.stringify(luX) === JSON.stringify([['Produit', 'Montant', 'Qté'], ['Stylos', 1234.5, 3], ['Cahiers', 200, 10]])
         && /3 lignes, 2 colonnes · depuis ce que vous avez copié/.test(carteC) && JSON.stringify(luC) === JSON.stringify([['Nom', 'Âge'], ['Awa', 31], ['Paul', 45]])
         && /J'ajoute cette ligne à la fin de « suivi\.xlsx » \?/.test(carteA) && /14\/11 \| Martin & fils \| 1 800,50/.test(carteA) && avantA === 3 && /la ligne 4 de « suivi\.xlsx » est écrite/.test(ajoutee) && JSON.stringify(luA[3]) === JSON.stringify(['14/11', 'Martin & fils', 1800.5]) && luA.length === 4
-        && !!boutonT && /Annulé : « suivi\.xlsx » a retrouvé sa version d'avant\./.test(annuleT) && apresT === 3 && forgeT.length === 6 && forgeT.every(x => x === 'refusé') && recus.length === avantIA,
-        'un classeur Excel se fabrique après une carte, depuis un .csv ou depuis ce qui est copié (rien avant « Créer ») ; une ligne s\'ajoute à un classeur existant après sa carte, et « Annuler » remet la version d\'avant ; le processus principal refuse un chemin qui sort, un fichier qui n\'est pas un tableau, un programme, une version qui n\'est pas la sienne',
+        && !!boutonT && /Défait : « suivi\.xlsx » a retrouvé sa version d'avant\./.test(annuleT) && apresT === 3 && forgeT.length === 6 && forgeT.every(x => x === 'refusé') && recus.length === avantIA,
+        'un classeur Excel se fabrique après une carte, depuis un .csv ou depuis ce qui est copié (rien avant « Créer ») ; une ligne s\'ajoute à un classeur existant après sa carte, et « Défaire » remet la version d\'avant ; le processus principal refuse un chemin qui sort, un fichier qui n\'est pas un tableau, un programme, une version qui n\'est pas la sienne',
         { carteX, avantX, luX, carteC, luC, carteA, ajoutee, luA, boutonT, annuleT, apresT, forgeT });
       /* le carnet de bord : le temps par dossier ; l'essai recule l'heure de début dans le fichier du carnet (depuis maintenant :
          sur le Windows de la CI, « Sur quoi je travaille ? » s'écrit en plusieurs secondes), puis, avant l'export, ramène chaque
@@ -5006,30 +5006,30 @@ while True:
       fs.mkdirSync(f('Scans')); fs.writeFileSync(f('Scans/scan1.pdf'), 'un'); fs.writeFileSync(f('Scans/scan2.pdf'), 'deux'); fs.writeFileSync(f('Scans/2026-01-05 ancien.pdf'), 'trois');
       const t5 = new Date(2026, 9, 5, 12).getTime() / 1000; fs.utimesSync(f('Scans/scan1.pdf'), t5, t5); fs.utimesSync(f('Scans/scan2.pdf'), t5 + 86400, t5 + 86400);
       await page.evaluate(() => { window.blue.etats.pinned = true; window.blue.ouvrir(); }); await attendre(500);
-      /* par date : ceux qui en portent déjà une restent ; « Annuler » rend leur nom aux autres ; puis un mot devant */
+      /* par date : ceux qui en portent déjà une restent ; « Défaire » rend leur nom aux autres ; puis un mot devant */
       const carteD = await dire('Renomme les fichiers de Scans par date'), lignesD = await lignesCarte(), avantD = dans('Scans');
       await confirmer(); const faitD = await lireFin(/renommés dans « Scans »/), apresD = dans('Scans');
-      const boutonD = await cliquerAnnuler(), annuleD = await lireFin(/Annulé : /), remisD = dans('Scans');
+      const boutonD = await cliquerAnnuler(), annuleD = await lireFin(/Défait : /), remisD = dans('Scans');
       const carteP = await dire('Ajoute Dupont devant les fichiers de Scans'); await confirmer(); await lireFin(/renommés dans « Scans »/); const apresP = dans('Scans');
       const sansDossier = await dire('Renomme les fichiers de Zzz par date');
       const forgeN = await page.evaluate(async () => { const essai = async g => { try { await g(); return 'accepté'; } catch (e) { return 'refusé'; } }; return [await essai(() => window.bureau.fichiers.dans({ r: 0, p: '../ailleurs' })), await essai(() => window.bureau.fichiers.dans({ r: 9, p: '' }))]; }).catch(e => [String(e && e.message || e)]);
       chk(/Je renomme ces 2 fichiers de « Scans » avec la date de leur dernière modification \?/.test(carteD) && lignesD.length === 2 && /2026-10-05 scan1\.pdf/.test(lignesD.join(' | ')) && /au lieu de scan2\.pdf/.test(lignesD.join(' | ')) && JSON.stringify(avantD) === JSON.stringify(['2026-01-05 ancien.pdf', 'scan1.pdf', 'scan2.pdf'])
         && /2 fichiers renommés dans « Scans »\./.test(faitD) && JSON.stringify(apresD) === JSON.stringify(['2026-01-05 ancien.pdf', '2026-10-05 scan1.pdf', '2026-10-06 scan2.pdf'])
-        && !!boutonD && /Annulé : 2 fichiers ont repris leur nom\./.test(annuleD) && JSON.stringify(remisD) === JSON.stringify(avantD)
+        && !!boutonD && /Défait : 2 fichiers ont repris leur nom\./.test(annuleD) && JSON.stringify(remisD) === JSON.stringify(avantD)
         && /avec « Dupont » devant \?/.test(carteP) && JSON.stringify(apresP) === JSON.stringify(['Dupont 2026-01-05 ancien.pdf', 'Dupont scan1.pdf', 'Dupont scan2.pdf']) && /Dans quel dossier \?/.test(sansDossier) && forgeN.length === 2 && forgeN.every(x => x === 'refusé') && recus.length === avantIA,
-        'renommer en nombre : « renomme les fichiers de Scans par date » montre une ligne par fichier (ceux qui portent déjà une date restent), rien avant « Renommer » ; « Annuler » rend leur nom à tous ; « ajoute Dupont devant les fichiers de Scans » ; sans dossier connu, il le demande ; rien ne part',
+        'renommer en nombre : « renomme les fichiers de Scans par date » montre une ligne par fichier (ceux qui portent déjà une date restent), rien avant « Renommer » ; « Défaire » rend leur nom à tous ; « ajoute Dupont devant les fichiers de Scans » ; sans dossier connu, il le demande ; rien ne part',
         { carteD, lignesD, avantD, faitD, apresD, boutonD, annuleD, remisD, carteP, apresP, sansDossier, forgeN });
-      /* les doublons : le même contenu, où qu'il soit ; les copies vont dans « Doublons », rien n'est supprimé ; « Annuler » les remet */
+      /* les doublons : le même contenu, où qu'il soit ; les copies vont dans « Doublons », rien n'est supprimé ; « Défaire » les remet */
       fs.writeFileSync(f('rapport-final.txt'), 'le même contenu, exactement, pour l\'essai des doublons\n'); fs.mkdirSync(f('Copies')); fs.writeFileSync(f('Copies/rapport-final (copie).txt'), 'le même contenu, exactement, pour l\'essai des doublons\n');
       fs.utimesSync(f('rapport-final.txt'), t5, t5);
       const trouves = await dire('Retrouve les doublons');
       const carteB = await dire('Range les doublons'), lignesB = await lignesCarte();
       await confirmer(); const faitB = await lireFin(/dans « Doublons »/), copie = fs.existsSync(f('Doublons/rapport-final (copie).txt')), original = fs.existsSync(f('rapport-final.txt')), partie = !fs.existsSync(f('Copies/rapport-final (copie).txt'));
-      const boutonB = await cliquerAnnuler(); await lireFin(/Annulé : /); const revenue = fs.existsSync(f('Copies/rapport-final (copie).txt')), dossierRetire = !fs.existsSync(f('Doublons'));
+      const boutonB = await cliquerAnnuler(); await lireFin(/Défait : /); const revenue = fs.existsSync(f('Copies/rapport-final (copie).txt')), dossierRetire = !fs.existsSync(f('Doublons'));
       chk(/J'ai trouvé \d+ groupes? de fichiers identiques : /.test(trouves) && /rapport-final\.txt = Copies\/rapport-final \(copie\)\.txt/.test(trouves)
         && /de côté, dans un dossier « Doublons » \? Je ne supprime rien/.test(carteB) && lignesB.some(l => /Copies\/rapport-final \(copie\)\.txt/.test(l) && /identique à rapport-final\.txt/.test(l)) && !lignesB.some(l => /^rapport-final\.txt/.test(l))
         && /Vérifiez-les avant de les supprimer vous-même\./.test(faitB) && copie && original && partie && !!boutonB && revenue && dossierRetire && recus.length === avantIA,
-        'les doublons : « retrouve les doublons » compare les contenus sur le poste et dit les groupes ; « range les doublons » met les copies dans « Doublons » après une carte (le premier de chaque groupe reste, rien n\'est supprimé) ; « Annuler » remet tout à sa place ; rien ne part',
+        'les doublons : « retrouve les doublons » compare les contenus sur le poste et dit les groupes ; « range les doublons » met les copies dans « Doublons » après une carte (le premier de chaque groupe reste, rien n\'est supprimé) ; « Défaire » remet tout à sa place ; rien ne part',
         { trouves, carteB, lignesB, faitB, copie, original, partie, boutonB, revenue, dossierRetire });
       /* une capture de l'écran : une carte, puis une image PNG dans « Captures » (sous macOS, la CI n'a pas le droit de capturer : il le dit) */
       const carteK = await dire('Capture l\'écran'), avantK = fs.existsSync(f('Captures'));
@@ -5121,7 +5121,7 @@ while True:
     console.log('═══ PLUSIEURS DEMANDES À LA SUITE, SOUS UNE SEULE CARTE');
     {
       /* le propriétaire, 14/11/2026 (« je valide ») : « … puis … » ne fait qu'une carte ; chaque demande passe par son outil,
-         sa propre carte faite aussitôt ; « Annuler » défait tout, à l'envers ; une demande qu'aucun outil ne sait faire
+         sa propre carte faite aussitôt ; « Défaire » défait tout, à l'envers ; une demande qu'aucun outil ne sait faire
          arrête la suite, et le dit ; un rappel qui dit « puis » reste un rappel ; rien ne part vers l'IA */
       const avantP = recus.length, renoncer = async () => { await page.evaluate(() => { const n = [...document.querySelectorAll('#blueIle .blue-carte [data-non]')].pop(); if (n) n.click(); }); await attendre(500); };
       fs.mkdirSync(f('Archives'), { recursive: true }); fs.writeFileSync(f('plan-c.txt'), 'trois\n');
@@ -5133,8 +5133,8 @@ while True:
       const aucun = !fs.existsSync(f('plan-a.txt')) && !fs.existsSync(f('plan-b.txt'));
       r = await dire('Rangez plan-c.txt dans Archives puis faites la vaisselle'); await confirmer(); const arretP = await lireFin(/arrêté/);
       const rappelPuis = await dire('Rappelle-moi demain à 9h de vider la boîte puis de la ranger'); await renoncer();
-      chk(/Je fais ces 2 étapes, dans l'ordre \?/.test(carteP) && /1\.[\s\S]*plan-a\.txt[\s\S]*2\.[\s\S]*plan-b\.txt/.test(lignesP) && /^C'est fait : les 2 étapes\./.test(finP) && deux && /Annuler/.test(annuleP || '') && aucun,
-        '« crée … puis crée … » : une seule carte, deux lignes ; à « Confirmer », les deux fichiers ; « Annuler » défait les deux', { carteP: carteP.slice(0, 160), lignesP, finP: finP.slice(0, 200), deux, annuleP, aucun });
+      chk(/Je fais ces 2 étapes, dans l'ordre \?/.test(carteP) && /1\.[\s\S]*plan-a\.txt[\s\S]*2\.[\s\S]*plan-b\.txt/.test(lignesP) && /^C'est fait : les 2 étapes\./.test(finP) && deux && /Défaire/.test(annuleP || '') && aucun,
+        '« crée … puis crée … » : une seule carte, deux lignes ; à « Confirmer », les deux fichiers ; « Défaire » défait les deux', { carteP: carteP.slice(0, 160), lignesP, finP: finP.slice(0, 200), deux, annuleP, aucun });
       chk(/Je me suis arrêté après \d étape\(s\) sur 2\./.test(arretP) && /je ne sais pas faire « faites la vaisselle » ici|Je ne sais pas faire « faites la vaisselle » ici/.test(arretP) && /Je programme ce rappel/.test(rappelPuis) && recus.length === avantP,
         'une demande qu\'aucun outil ne sait faire arrête la suite, et le dit (le vouvoiement compris) ; un rappel qui dit « puis » reste un rappel ; rien ne part vers l\'IA', { arretP: arretP.slice(0, 240), rappelPuis: rappelPuis.slice(0, 120), envois: recus.length - avantP });
       try { fs.unlinkSync(f('plan-c.txt')); } catch (e) { } try { fs.unlinkSync(f('Archives/plan-c.txt')); } catch (e) { }
@@ -5332,7 +5332,7 @@ while True:
       /* le propriétaire, 14/11/2026 : « si blue peut aussi remplir de formulaire ce serait bien, naviguer sur internet
          depuis mon navigateur, scroller ». L'extension (navigateur/) chargée dans un vrai Chromium, appairée par le code
          que Blue montre ; puis, dans l'onglet actif, une page de formulaire : ses coordonnées gardées sur le poste, le
-         formulaire rempli après une carte (jamais le mot de passe, dont la valeur ne vient jamais à Blue), « Annuler »,
+         formulaire rempli après une carte (jamais le mot de passe, dont la valeur ne vient jamais à Blue), « Défaire »,
          un champ nommé, défiler, cliquer, lire la page, aller ailleurs et revenir ; rien ne part vers l'IA */
       const avantNv = recus.length, extNv = path.join(__dirname, '..', 'navigateur');
       const pagesNv = http.createServer((rq, rs) => {
@@ -5382,8 +5382,8 @@ while True:
         /* (08/12/2026) 10 s au plus, et ce que Blue a dit de l'annulation (un passage sur quatre, les champs restaient remplis) */
         await formNv.waitForFunction(() => document.getElementById('p').value === '', null, { timeout: 10000 }).catch(() => {});
         const defaites = await valeurs(), ditAnnule = await page.evaluate(() => ((document.querySelector('#blueIle .blue-log > div:last-child .blue-rep') || {}).textContent || '').slice(0, 160));
-        /* (08/12/2026, S4) la page change entre le remplissage et « Annuler » (ses étiquettes ne sont plus celles lues) :
-           rien n'est remis, et Blue le dit au lieu de « Annulé » ; l'hôte apprend « echoue » */
+        /* (08/12/2026, S4) la page change entre le remplissage et « Défaire » (ses étiquettes ne sont plus celles lues) :
+           rien n'est remis, et Blue le dit au lieu de « Défait » ; l'hôte apprend « echoue » */
         r = await dire('Remplis ce formulaire avec mes coordonnées'); await confirmer();
         await formNv.waitForFunction(() => document.getElementById('p').value === 'Awa', null, { timeout: 5000 }).catch(() => {});
         await formNv.evaluate(() => { for (const l of document.querySelectorAll('label[for]')) l.textContent = l.textContent + ' (modifié)'; });
@@ -5392,8 +5392,8 @@ while True:
         await repFinie(/les champs sont restés remplis/, 8000);
         const resteesS4 = await valeurs(), ditS4 = await page.evaluate(() => (([...document.querySelectorAll('#blueIle .blue-rep')].pop() || {}).textContent || '').slice(0, 200)), issueS4 = await page.evaluate(() => window.issueAnnuleEssai);
         await formNv.evaluate(() => { for (const l of document.querySelectorAll('label[for]')) l.textContent = l.textContent.replace(' (modifié)', ''); for (const i of ['p', 'n', 'c', 't', 'v']) document.getElementById(i).value = ''; });
-        chk(resteesS4[0] === 'Awa' && /la page a changé depuis, les champs sont restés remplis/.test(ditS4) && !/^Annulé/.test(ditS4) && issueS4 === 'echoue',
-          '« Annuler » dit le vrai résultat (S4) : la page a changé entre le remplissage et l\'annulation, les champs sont restés remplis, et Blue le dit au lieu de « Annulé » ; l\'hôte apprend « echoue »', { resteesS4, ditS4, issueS4 });
+        chk(resteesS4[0] === 'Awa' && /la page a changé depuis, les champs sont restés remplis/.test(ditS4) && !/^Défait/.test(ditS4) && issueS4 === 'echoue',
+          '« Défaire » dit le vrai résultat (S4) : la page a changé entre le remplissage et l\'annulation, les champs sont restés remplis, et Blue le dit au lieu de « Défait » ; l\'hôte apprend « echoue »', { resteesS4, ditS4, issueS4 });
         /* un champ nommé ; un mot de passe, jamais */
         r = await dire('Mets Bonjour à tous dans le champ Message'); await confirmer();
         await formNv.waitForFunction(() => document.getElementById('x').value === 'Bonjour à tous', null, { timeout: 5000 }).catch(() => {});
@@ -5413,9 +5413,9 @@ while True:
           'sans navigateur relié, « descends » propose de le relier (une carte à valider), et une adresse s\'ouvre par le système ; « relie mon navigateur » : une carte, « Relier », et l\'extension s\'y relie seule, sans code à recopier ; sa fenêtre dit « Relié à Blue »', { sansLien: sansLien.slice(0, 160), parSysteme, carteRelier: carteRelier.slice(0, 120), finRelier: finRelier.slice(0, 120), relie, dit });
 
         chk(profilNv.prenom === 'Awa' && profilNv.ville === 'Lomé' && lignesRemplir.length === 5 && !lignesRemplir.some(l => /Mot de passe|utilisateur/.test(l)) && /Je remplis ces 5 champs/.test(carteRemplir) && /Je n'envoie pas le formulaire/.test(carteRemplir)
-          && /^C'est fait : 5 champs remplis/.test(finRemplir) && remplies.join('|') === 'Awa|Koffi|awa@exemple.fr|0612345678|Lomé||Secret-1234|' && /Annuler/.test(annule || '') && defaites.join('|') === '||||||Secret-1234|'
+          && /^C'est fait : 5 champs remplis/.test(finRemplir) && remplies.join('|') === 'Awa|Koffi|awa@exemple.fr|0612345678|Lomé||Secret-1234|' && /Défaire/.test(annule || '') && defaites.join('|') === '||||||Secret-1234|'
           && !recusNv.includes('Secret-1234'),
-          'ses coordonnées gardées sur le poste ; « remplis ce formulaire avec mes coordonnées » : une carte des cinq champs (ni le mot de passe, ni le nom d\'utilisateur), puis la page remplie, son mot de passe intact et jamais lu par Blue ; « Annuler » rend les champs d\'avant', { ditAnnule, profilNv, lignesRemplir, finRemplir, remplies, annule, defaites, secretLu: recusNv.includes('Secret-1234') });
+          'ses coordonnées gardées sur le poste ; « remplis ce formulaire avec mes coordonnées » : une carte des cinq champs (ni le mot de passe, ni le nom d\'utilisateur), puis la page remplie, son mot de passe intact et jamais lu par Blue ; « Défaire » rend les champs d\'avant', { ditAnnule, profilNv, lignesRemplir, finRemplir, remplies, annule, defaites, secretLu: recusNv.includes('Secret-1234') });
         chk(message === 'Bonjour à tous' && /mot de passe/.test(pasDeSecret) && /tapez-le vous-même/.test(pasDeSecret) && bas > 100 && haut < 5 && /Je clique sur « Suivant » \?/.test(carteClic) && clique === 1
           && /Inscription à l'atelier/.test(lue) && /Vos coordonnées/.test(lue) && /Prénom/.test(champsDits) && /Mot de passe \(un secret/.test(champsDits) && /deux\.html$/.test(ailleurs) && !/deux\.html/.test(revenu) && recus.length === avantNv,
           'un champ nommé se remplit (après sa carte), un mot de passe jamais ; « descends » et « tout en haut » font défiler ; « clique sur Suivant » : une carte, puis le clic ; « que dit cette page ? » et « quels champs a ce formulaire ? » se lisent sur le poste ; « va sur … » et « page précédente » ; rien ne part vers l\'IA',
@@ -5513,9 +5513,9 @@ document.getElementById('tLog').addEventListener('click', () => nouveau('logicie
         r = await dire('Ouvre le logiciel Photoplus'); const appli = r;
         chk(/Je ne connais pas encore « Zentrale »/.test(demande) && /collez son adresse ici/.test(demande) && gestesD.some(g => /Relier mon navigateur/.test(g)) && /J'ouvre 127\.0\.0\.1:\d+\/wm, et je retiens que c'est « Zentrale » \?/.test(carteZ) && lignesZ.length === 2 && avantCarte === 1
           && !!destZ && destZ.cible === urlP && parSys.includes(urlP) && /Je retiens « Zentrale »/.test(apresZ) && /^J'ouvre Zentrale\./.test(connue) && ouvertsZ.join() === urlP
-          && /Zentrale : 127\.0\.0\.1:\d+\/wm/.test(mesSites) && /Messagerie : messagerie\.exemple/.test(mesSites) && /J'oublie le site « Zentrale » \?/.test(carteO) && /j'ai oublié « Zentrale »/.test(oublie) && !resteZ && /Annuler/.test(annuleO || '') && revenuZ
+          && /Zentrale : 127\.0\.0\.1:\d+\/wm/.test(mesSites) && /Messagerie : messagerie\.exemple/.test(mesSites) && /J'oublie le site « Zentrale » \?/.test(carteO) && /j'ai oublié « Zentrale »/.test(oublie) && !resteZ && /Défaire/.test(annuleO || '') && revenuZ
           && /applications permises/.test(appli),
-          '« ouvre Zentrale », un site qu\'il ne connaît pas : il le dit et demande son adresse (rien n\'est ouvert ni écrit) ; l\'adresse collée, une carte l\'ouvre et la retient dans les réglages ; ensuite « ouvre Zentrale » suffit ; « mes sites » le liste, « oublie le site Zentrale » le retire après sa carte, « Annuler » le rend ; « ouvre le logiciel … » parle des applications',
+          '« ouvre Zentrale », un site qu\'il ne connaît pas : il le dit et demande son adresse (rien n\'est ouvert ni écrit) ; l\'adresse collée, une carte l\'ouvre et la retient dans les réglages ; ensuite « ouvre Zentrale » suffit ; « mes sites » le liste, « oublie le site Zentrale » le retire après sa carte, « Défaire » le rend ; « ouvre le logiciel … » parle des applications',
           { demande: demande.slice(0, 260), gestesD, carteZ: carteZ.slice(0, 140), lignesZ, avantCarte, destZ, parSys, apresZ: apresZ.slice(0, 160), connue, ouvertsZ, mesSites: mesSites.slice(0, 200), carteO, oublie, resteZ, annuleO, revenuZ, appli: appli.slice(0, 120) });
 
         /* 1 quater. (son essai de la nuit du 02/12/2026 : la carte disait « Relié. » avant « je ne vois pas encore
@@ -5691,8 +5691,8 @@ document.getElementById('tLog').addEventListener('click', () => nouveau('logicie
         chk(lignesT2.length === 5 && /Sujet.*J'ai un souci avec Outlook qui ne s'ouvre plus depuis ce matin/.test(lignesT2[0]) && /C'est prêt dans Servix24 : le sujet, la description, l'impact, l'urgence et la catégorie sont remplis\./.test(pret) && /je n'enregistre rien à votre place/.test(pret)
           && !!etatP && etatP.ouvertPar === 'logiciel' && etatP.sujet === 'J\'ai un souci avec Outlook qui ne s\'ouvre plus depuis ce matin' && etatP.sujetVu === etatP.sujet
           && /^J'ai un souci avec Outlook qui ne s'ouvre plus depuis ce matin\.\nMessage d'erreur : Erreur 0x800 : impossible d'ouvrir la fenêtre\.\nPoste : /.test(etatP.description) && etatP.impact === 'Élevé' && etatP.urgence === 'Faible' && etatP.urgenceVue === 'Faible'
-          && etatP.categorie === 'Informatique > Logiciel > Messagerie' && etatP.catVue === 'Messagerie' && etatP.util === 'Awa Koffi' && etatP.enregistre === 0 && /Annuler/.test(annuleT || '') && apresAnnule.sujet === '' && apresAnnule.enregistre === 0,
-          'le ticket, le navigateur relié : après la carte, il ouvre le portail, clique la tuile de la catégorie (qui n\'est pas un bouton), attend le formulaire, puis remplit le sujet, la zone de texte enrichi, la liste d\'impact (ouverte par sa flèche), la liste d\'urgence (faite maison) et la recherche de catégorie ; il ne clique jamais « Enregistrer » ; « Annuler » rend au formulaire ce qu\'il avait',
+          && etatP.categorie === 'Informatique > Logiciel > Messagerie' && etatP.catVue === 'Messagerie' && etatP.util === 'Awa Koffi' && etatP.enregistre === 0 && /Défaire/.test(annuleT || '') && apresAnnule.sujet === '' && apresAnnule.enregistre === 0,
+          'le ticket, le navigateur relié : après la carte, il ouvre le portail, clique la tuile de la catégorie (qui n\'est pas un bouton), attend le formulaire, puis remplit le sujet, la zone de texte enrichi, la liste d\'impact (ouverte par sa flèche), la liste d\'urgence (faite maison) et la recherche de catégorie ; il ne clique jamais « Enregistrer » ; « Défaire » rend au formulaire ce qu\'il avait',
           { lignesT2, pret: pret.slice(0, 300), etatP, annuleT, apresAnnule });
 
         /* le formulaire introuvable (une catégorie sans bouton sur l'accueil) : il le dit, propose ce qui se clique, et « remplis le ticket » reprend le même ticket une fois le formulaire ouvert */
@@ -5776,7 +5776,7 @@ customElements.define('sp-form', SpForm); customElements.define('sp-app', SpApp)
           const outils = (((foA.requetes.find(x => x.corps && x.corps.tools) || {}).corps || {}).tools || []).map(x => x.function && x.function.name);
           const q0 = (foA.requetes.find(x => x.corps && x.corps.tools) || {}).corps || {}, sys = ((q0.messages || [])[0] || {}).content || '', dem = ((q0.messages || [])[1] || {}).content || '';
           const tout = JSON.stringify(foA.requetes.map(x => x.corps)), apresEnr = foA.requetes[4] ? dernierOutil(foA.requetes[4].corps) : '';
-          /* une tâche dans le navigateur, dite comme on la dit : la carte de l'agent (puis « Annuler ») */
+          /* une tâche dans le navigateur, dite comme on la dit : la carte de l'agent (puis « Défaire ») */
           r = await dire('Dans mon navigateur, abonne-moi à la lettre du site de la bibliothèque'); carteG = r;
           await page.evaluate(() => { const b = document.querySelector('#blueIle .blue-log > div:last-child .blue-carte [data-non]'); if (b) b.click(); }); await attendre(800);
           chk(/Je prépare ce ticket dans Servix Nuage \? L'IA d'NVIDIA \(NVIDIA, nemotron/.test(carteA) && /jamais un mot de passe/.test(carteA) && /Je ne l'enregistre pas/.test(carteA) && avantA === 0
@@ -5837,8 +5837,8 @@ customElements.define('sp-form', SpForm); customElements.define('sp-app', SpApp)
         r = await dire('Résume cette page : ' + uR + '/visites'); const carteRs = r, avantRs = recus.length;
         await confirmer(); const resumeR = await lireFin(/dentiste|pas été/), envoisRs = recus.length - avantRs;
         const tropR = await dire('Fais un rapport à partir de ces pages : ' + [1, 2, 3, 4, 5, 6].map(i => uR + '/p' + i).join(' '));
-        chk(/Annuler/.test(annuleR || '') && partiR && /J'envoie le texte de cette page à l'IA pour le résumer \?/.test(carteRs) && envoisRs === 1 && /rendez-vous chez le dentiste/i.test(resumeR) && /cinq pages au plus : j'en ai compté 6/.test(tropR) && recus.length === avantRs + 1,
-          '« Annuler » met le rapport à la corbeille ; « résume cette page : … » : une carte, puis la réponse dans la discussion ; six pages : il en demande cinq au plus, et rien ne part', { annuleR, partiR, carteRs: carteRs.slice(0, 120), resumeR: resumeR.slice(0, 120), envoisRs, tropR });
+        chk(/Défaire/.test(annuleR || '') && partiR && /J'envoie le texte de cette page à l'IA pour le résumer \?/.test(carteRs) && envoisRs === 1 && /rendez-vous chez le dentiste/i.test(resumeR) && /cinq pages au plus : j'en ai compté 6/.test(tropR) && recus.length === avantRs + 1,
+          '« Défaire » met le rapport à la corbeille ; « résume cette page : … » : une carte, puis la réponse dans la discussion ; six pages : il en demande cinq au plus, et rien ne part', { annuleR, partiR, carteRs: carteRs.slice(0, 120), resumeR: resumeR.slice(0, 120), envoisRs, tropR });
         /* (l'idée 1 telle que dessinée, rattrapée le 01/12/2026) pendant qu'il lit les pages, une à une, la bande dit où il en
            est : « Rapport 1/3 », « Rapport 2/3 » */
         await page.fill('#blueQ', 'Fais un rapport à partir de ces pages : ' + uR + '/port ' + uR + '/lente ' + uR + '/lente2'); await page.press('#blueQ', 'Enter');
@@ -5896,7 +5896,7 @@ customElements.define('sp-form', SpForm); customElements.define('sp-app', SpApp)
       /* le propriétaire, 18/11/2026 : « des vues de l'agenda, du carnet de bord ou du point de la semaine, et enregistrer
          une vue en fichier ». L'agenda (un .ics du dossier permis) et le carnet de bord : Blue en fait une vue ici, sans IA
          (rien ne part), chaque valeur échappée ; « Ouvrir la vue » la refait avec ce qui est vrai à ce moment-là ;
-         « enregistre la vue en PDF », puis en HTML : une carte, le fichier dans le premier dossier permis, « Annuler » le
+         « enregistre la vue en PDF », puis en HTML : une carte, le fichier dans le premier dossier permis, « Défaire » le
          met à la corbeille ; le processus principal n'enregistre qu'une vue ouverte, en PDF ou en HTML */
       const avantV = recus.length, avantC = claude.requetes.length, vuesL = () => app.evaluate(() => (global.blueEtat.vues || []).slice());
       const lireL = (id, code) => app.evaluate((e, a) => global.blueEtat.lireVue ? global.blueEtat.lireVue(a.id, a.code) : null, { id: id, code: code }).catch(x => ({ erreur: x.message }));
@@ -5926,7 +5926,7 @@ customElements.define('sp-form', SpForm); customElements.define('sp-app', SpApp)
       await page.evaluate(() => { const r = [...document.querySelectorAll('#blueIle .blue-rep')].filter(x => /^Voici la vue : Agenda/.test(x.textContent)).pop(); const b = r && r.querySelector('[data-vue]'); if (b) b.click(); });
       await attendre(1500);
       const vR = (await vuesL())[nL0 + 2] || {}, dansR = vR.id ? await lireL(vR.id, 'document.body.innerText') : null;
-      /* l'enregistrer : en PDF, puis en HTML ; « Annuler » met le fichier à la corbeille */
+      /* l'enregistrer : en PDF, puis en HTML ; « Défaire » met le fichier à la corbeille */
       const pdfs = () => fs.readdirSync(docs).filter(n => /^Agenda .*\.(pdf|html)$/.test(n));
       const carteP = await dire('Enregistre la vue en PDF'), rienP = pdfs().length === 0;
       const finP = await confirmer(), nomP = pdfs().find(n => /\.pdf$/.test(n)) || '', debutP = nomP ? fs.readFileSync(path.join(docs, nomP)).slice(0, 5).toString() : '';
@@ -5938,7 +5938,7 @@ customElements.define('sp-form', SpForm); customElements.define('sp-app', SpApp)
       chk(typeof dansR === 'string' && /Ajoutée après/.test(dansR) && /J'enregistre la vue « Agenda : [^»]+ » en PDF, dans Documents \?/.test(carteP) && rienP && /C'est fait : « Agenda Du [^»]+\.pdf » est dans Documents\./.test(finP) && debutP === '%PDF-'
         && !!annP && !resteP && /\.html » est dans Documents\./.test(finH) && /<meta http-equiv="Content-Security-Policy" content="default-src 'none'/.test(html) && /Ajoutée après/.test(html) && !/<script/i.test(html)
         && forgeV.every(x => x === 'refusé') && recus.length === avantV && claude.requetes.length === avantC,
-        '« Ouvrir la vue » refait la vue avec l\'agenda d\'aujourd\'hui ; « enregistre la vue en PDF » : une carte, rien avant ; puis un PDF dans le premier dossier permis, que « Annuler » met à la corbeille ; en HTML, la page garde sa règle qui l\'empêche de rien envoyer ; le processus principal refuse une vue fermée ou un autre format ; rien ne part',
+        '« Ouvrir la vue » refait la vue avec l\'agenda d\'aujourd\'hui ; « enregistre la vue en PDF » : une carte, rien avant ; puis un PDF dans le premier dossier permis, que « Défaire » met à la corbeille ; en HTML, la page garde sa règle qui l\'empêche de rien envoyer ; le processus principal refuse une vue fermée ou un autre format ; rien ne part',
         { dansR: String(dansR || '').slice(0, 200), carteP, rienP, finP, nomP, debutP, annP, resteP, ditAnnP, finH, html: html.slice(0, 160), forgeV });
       /* (01/12/2026, la maquette validée de la vue) en tête de sa fenêtre : d'où elle vient, qu'elle ne peut rien envoyer, et
          « Enregistrer en PDF », qui pose la même carte que la phrase ; la page enregistrée ne porte pas cette barre */
@@ -5963,7 +5963,7 @@ customElements.define('sp-form', SpForm); customElements.define('sp-app', SpApp)
     console.log('═══ LES DOSSIERS PERMIS CHOISIS DEPUIS BLUE, ET L\'ACCUEIL DU PREMIER LANCEMENT');
     {
       /* le propriétaire, 14/11/2026 (« je valide ») : « ajoute un dossier permis » ouvre la fenêtre du système (en essai, le
-         choix est donné), le dossier rejoint blue.json ; « Annuler » le retire ; jamais tout le dossier personnel ; « mes
+         choix est donné), le dossier rejoint blue.json ; « Défaire » le retire ; jamais tout le dossier personnel ; « mes
          dossiers permis », « retire le dossier « … » des dossiers permis » ; et le mot d'accueil, une seule fois */
       const projets = path.join(tmp, 'Projets'); fs.mkdirSync(projets, { recursive: true }); fs.writeFileSync(path.join(projets, 'cahier.txt'), 'le cahier des charges\n');
       const choisir = p => app.evaluate((e, p) => { global.blueEtat.dossierChoisi = p; }, p), lu = () => JSON.parse(fs.readFileSync(path.join(donnees, 'blue.json'), 'utf8'));
@@ -5984,8 +5984,8 @@ customElements.define('sp-form', SpForm); customElements.define('sp-app', SpApp)
       const accueil = await page.evaluate(n => { const r = [...document.querySelectorAll('#blueIle .blue-rep')].slice(n).find(x => /^Bonjour, je suis Blue\./.test(x.textContent)); return r ? { texte: (r.querySelector('.blue-txt') || {}).textContent || '', gestes: [...r.querySelectorAll('[data-demander]')].map(b => b.dataset.demander) } : null; }, nAvantAccueil);
       reglage();
       chk(/Je vous ouvre la fenêtre du système pour choisir un dossier/.test(carteD) && /^C'est fait : « Projets » est un dossier permis/.test(finD) && (apresD.racines || []).includes(projets) && vus.includes('cahier.txt')
-        && lignesD.some(l => /^• Projets/.test(l.t) && l.g.join() === 'Retirer') && /Annuler/.test(annuleD || '') && !(apresA.racines || []).includes(projets) && !(apresR.racines || []).includes(projets),
-        '« ajoute un dossier permis » : une carte, la fenêtre du système, puis le dossier rejoint blue.json et ses fichiers se lisent ; « mes dossiers permis » avec « Retirer » au bout ; « Annuler » le retire, « retire le dossier « … » » aussi', { carteD: carteD.slice(0, 120), finD: finD.slice(0, 120), racines: apresD.racines, vus, lignesD, annuleD, apresA: apresA.racines, apresR: apresR.racines });
+        && lignesD.some(l => /^• Projets/.test(l.t) && l.g.join() === 'Retirer') && /Défaire/.test(annuleD || '') && !(apresA.racines || []).includes(projets) && !(apresR.racines || []).includes(projets),
+        '« ajoute un dossier permis » : une carte, la fenêtre du système, puis le dossier rejoint blue.json et ses fichiers se lisent ; « mes dossiers permis » avec « Retirer » au bout ; « Défaire » le retire, « retire le dossier « … » » aussi', { carteD: carteD.slice(0, 120), finD: finD.slice(0, 120), racines: apresD.racines, vus, lignesD, annuleD, apresA: apresA.racines, apresR: apresR.racines });
       chk(/trop large/.test(tropLarge) && /aucun dossier choisi/.test(aucun) && premier === true && second === false && !!accueil && /^Bonjour, je suis Blue\. Je vous aide sur cet ordinateur/.test(accueil.texte) && /trois questions\.$/.test(accueil.texte) && accueil.gestes.join('|') === 'Commencer|Plus tard',
         'un disque entier est refusé, un choix abandonné ne change rien ; au premier lancement, le premier mot de la bienvenue (03/12/2026 : « Commencer », « Plus tard » ; la suite, dans la partie du panneau des réglages), une seule fois', { tropLarge: tropLarge.slice(0, 160), aucun: aucun.slice(0, 100), premier, second, accueil });
     }
@@ -5994,7 +5994,7 @@ customElements.define('sp-form', SpForm); customElements.define('sp-app', SpApp)
     {
       /* le propriétaire, 14/11/2026 (« autre suggestion d'amélioration ? », puis « ok vas y ») : « mes réglages » les dit, un
          par ligne, « Changer » au bout ; une phrase en change un après sa carte, le processus principal l'écrit dans
-         blue.json (le reste gardé tel quel) ; « Annuler » remet l'ancien ; des réglages illisibles ne sont pas écrasés ; un
+         blue.json (le reste gardé tel quel) ; « Défaire » remet l'ancien ; des réglages illisibles ne sont pas écrasés ; un
          rappel « préviens-moi 10 minutes avant ma réunion de 15h » reste un rappel, dix minutes avant ; rien ne part */
       const avantR = recus.length, lu = () => JSON.parse(fs.readFileSync(path.join(donnees, 'blue.json'), 'utf8'));
       const annulerCarte = async () => { await page.evaluate(() => { const b = [...document.querySelectorAll('#blueIle .blue-log > div:last-child .blue-carte button')].find(x => !x.hasAttribute('data-ok')); if (b) b.click(); }); await attendre(600); };
@@ -6022,14 +6022,14 @@ customElements.define('sp-form', SpForm); customElements.define('sp-app', SpApp)
         && /Je change ce réglage \?/.test(carteJ) && new RegExp('chaque jour à ' + hJ + 'h30').test(carteJ) && /avant : seulement quand vous me la demandez/.test(carteJ) && carteMJ === 'Changé.' && /^C'est fait : ma journée, dite d'elle-même, chaque jour à /.test(faitJ) && apresJ.journee === hJ + ':30'
         && apresP.prevenir === 15 && /^C'est déjà réglé : vous prévenir avant un rendez-vous, 15 minutes avant\./.test(deja)
         && apresRe.reunions === 'agenda' && apresRe.journee === hJ + ':30' && apresRe.prevenir === 15 && garde
-        && apresD.demarrage === true && demarre === true && /Annuler/.test(annule || '') && apresA.demarrage === false && plusDemarre === false && apresA.reunions === 'agenda'
+        && apresD.demarrage === true && demarre === true && /Défaire/.test(annule || '') && apresA.demarrage === false && plusDemarre === false && apresA.reunions === 'agenda'
         && /Le mode réunion : de lui-même, au début de chaque rendez-vous/.test(carteMode) && /Je programme ce rappel/.test(unRappel) && unRappel.includes(hAv) && /ma réunion/.test(unRappel)
         && /^Ce n'a pas été fait : vos réglages \(blue\.json\) sont illisibles ; corrigez-les, puis réessayez\./.test(rateI) && resteI === '{ illisible'
         && recus.length === avantR,
-        'ses réglages depuis Blue : « mes réglages » un par ligne, « Changer » au bout ; « ma journée chaque matin à … », « préviens-moi 15 minutes avant mes rendez-vous », « ouvre mes réunions dans l\'agenda », « lance-toi au démarrage » : une carte, puis blue.json (le reste gardé) ; déjà réglé, il le dit ; « Annuler » remet l\'ancien ; « le mode réunion tout seul » a sa carte ; « préviens-moi 10 minutes avant ma réunion de 15h » reste un rappel, dix minutes avant ; illisibles, ils ne sont pas écrasés ; rien ne part',
+        'ses réglages depuis Blue : « mes réglages » un par ligne, « Changer » au bout ; « ma journée chaque matin à … », « préviens-moi 15 minutes avant mes rendez-vous », « ouvre mes réunions dans l\'agenda », « lance-toi au démarrage » : une carte, puis blue.json (le reste gardé) ; déjà réglé, il le dit ; « Défaire » remet l\'ancien ; « le mode réunion tout seul » a sa carte ; « préviens-moi 10 minutes avant ma réunion de 15h » reste un rappel, dix minutes avant ; illisibles, ils ne sont pas écrasés ; rien ne part',
         { lRe: lRe.length, faitJ: faitJ.slice(0, 80), carteMJ, journee: apresJ.journee, prevenir: apresP.prevenir, deja: deja.slice(0, 90), reunions: apresRe.reunions, garde, demarrage: [apresD.demarrage, demarre, apresA.demarrage, plusDemarre, apresA.reunions], annule, carteMode: carteMode.slice(0, 200), unRappel: unRappel.slice(0, 120), rateI: rateI.slice(0, 160), resteI, envois: recus.length - avantR });
       /* (l'idée 15 telle qu'écrite, rattrapée le 01/12/2026 : « un réglage dit combien de temps les garder ») la durée de
-         garde des discussions : une carte, blue.json, et Blue suit sans redémarrer ; « Annuler » remet l'ancienne */
+         garde des discussions : une carte, blue.json, et Blue suit sans redémarrer ; « Défaire » remet l'ancienne */
       {
         const gardeDe = () => page.evaluate(() => window.blue.garder ? window.blue.garder() : 'absent');
         const g0 = await gardeDe();
@@ -6040,8 +6040,8 @@ customElements.define('sp-form', SpForm); customElements.define('sp-app', SpApp)
         r = await dire('Mes réglages'); const ditG = (await lignesRep()).filter(l => /discussions/.test(l.t)).map(l => l.t).join(' ');
         reglage(); await page.evaluate(() => window.blue.garder && window.blue.garder(30));
         chk(g0 === 30 && /Je change ce réglage \?/.test(carteG) && /Vos discussions restent sur cet ordinateur : 90 jours/.test(carteG) && /avant : 30 jours/.test(carteG) && /^C'est fait : vos discussions restent sur cet ordinateur, 90 jours\./.test(faitG) && apresG === 90 && g1 === 90
-          && /Annuler/.test(annuleG || '') && apresGA === 30 && g2 === 30 && apresAn === 365 && g3 === 365 && /^C'est déjà réglé : vos discussions restent sur cet ordinateur, 365 jours\./.test(dejaG) && /^Combien de temps \?/.test(tropG) && /365 jours/.test(ditG) && recus.length === avantR,
-          'combien de temps les discussions restent sur l\'ordinateur se règle depuis Blue (« garde mes discussions 90 jours », « … pendant un an ») : une carte, puis blue.json, et Blue suit sans redémarrer ; « Annuler » remet l\'ancienne durée ; au-delà d\'un an, il redemande ; « mes réglages » la dit ; rien ne part', { g0, carteG: carteG.slice(0, 200), faitG: faitG.slice(0, 100), apresG, g1, annuleG, apresGA, g2, apresAn, g3, dejaG: dejaG.slice(0, 100), tropG: tropG.slice(0, 80), ditG, envois: recus.length - avantR });
+          && /Défaire/.test(annuleG || '') && apresGA === 30 && g2 === 30 && apresAn === 365 && g3 === 365 && /^C'est déjà réglé : vos discussions restent sur cet ordinateur, 365 jours\./.test(dejaG) && /^Combien de temps \?/.test(tropG) && /365 jours/.test(ditG) && recus.length === avantR,
+          'combien de temps les discussions restent sur l\'ordinateur se règle depuis Blue (« garde mes discussions 90 jours », « … pendant un an ») : une carte, puis blue.json, et Blue suit sans redémarrer ; « Défaire » remet l\'ancienne durée ; au-delà d\'un an, il redemande ; « mes réglages » la dit ; rien ne part', { g0, carteG: carteG.slice(0, 200), faitG: faitG.slice(0, 100), apresG, g1, annuleG, apresGA, g2, apresAn, g3, dejaG: dejaG.slice(0, 100), tropG: tropG.slice(0, 80), ditG, envois: recus.length - avantR });
       }
     }
 

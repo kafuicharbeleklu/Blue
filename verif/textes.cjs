@@ -59,7 +59,8 @@ function chaines(src) {
 
 const mots = t => t.trim().split(/\s+/).filter(m => /[A-Za-zÀ-ÿ0-9]/.test(m)).length;
 /* ce qui ne doit plus se lire : le tiret long, et ce que le propriétaire a retiré */
-const INTERDITS = [['—', 'un tiret long'], ['✨', 'une étincelle'], ['Avec l\'IA', '« Avec l\'IA »']];
+/* (09/12/2026, G3b) le lexique : après coup, le mot est « Défaire » (« Défaire · N s », « Se défait pendant 30 s ») */
+const INTERDITS = [['—', 'un tiret long'], ['✨', 'une étincelle'], ['Avec l\'IA', '« Avec l\'IA »'], ['Annuler · ', '« Annuler · N s » (après coup, le mot est « Défaire »)'], ['Annulable', '« Annulable » (après coup : « se défait »)']];
 /* une table de conversion des pages lues (des entités HTML), pas un texte de Blue */
 const HORS = [{ f: 'bureau/main.cjs', re: /mdash|ndash|hellip/ }];
 /* les boutons : le « ok » d'une carte, et un libellé suivi de ce qu'il fait (demander, faire) ; un ou deux mots */
@@ -93,7 +94,7 @@ if (require.main === module) {
   const r = relire(FICHIERS, f => fs.readFileSync(path.join(RACINE, f), 'utf8'));
   if (process.argv.includes('--liste')) { console.log(JSON.stringify([...new Set(r.longs)].sort(), null, 1)); process.exit(0); }
   chk(r.total > 5000, 'les chaînes du produit sont relues (' + r.total + ' dans ' + FICHIERS.length + ' fichiers)', { total: r.total });
-  chk(r.ecarts.length === 0, 'aucun tiret long, aucune étincelle, aucun « Avec l\'IA », aucun nouveau bouton de plus de deux mots dans ce que la personne lit', r.ecarts.slice(0, 12));
+  chk(r.ecarts.length === 0, 'aucun tiret long, aucune étincelle, aucun « Avec l\'IA », aucun « Annuler » dit après coup (le lexique : « Défaire »), aucun nouveau bouton de plus de deux mots dans ce que la personne lit', r.ecarts.slice(0, 12));
   const partis = [...CONNUS].filter(c => !r.vus.has(c));
   chk(partis.length === 0, 'la liste des boutons longs connus ne garde que ceux qui existent encore (elle ne peut que diminuer)', partis.slice(0, 8));
   console.log('\n' + ok + ' succès · ' + ko + ' échec(s)'); process.exit(ko ? 1 : 0);

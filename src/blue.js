@@ -73,7 +73,7 @@
     agrandir: 'Agrandir', agrandirNom: 'Agrandir la réponse', agrandirTableau: 'Agrandir le tableau', tableauResume: 'Tableau : {l} ligne{pl}, {c} colonnes', reponseDe: 'Réponse de {nom}',
     filRecentes: 'Récentes', filToutes: 'Tout voir…', filEnCours: 'en cours',
     reponsePrete: 'Réponse prête', alerteLire: 'Lire', alerteTard: 'Plus tard',
-    directCarte: 'À confirmer', directAnnuler: 'Annuler · {s} s',
+    directCarte: 'À confirmer', directAnnuler: 'Défaire · {s} s',
     /* les îles de 2026 (03/12/2026 ; le propriétaire : « je valide toutes tes suggestions ») : la carte qui attend se répond
        depuis l'alerte (« Voir » la rouvre dans la discussion) ; le lanceur sous le champ ; la dictée */
     plusActions: 'Plus d\'actions', alerteVoir: 'Voir', lanceur: 'Suggestions', dicter: 'Dicter', ecoute: 'Je vous écoute…', converser: 'Appui long : parler avec Blue', converserFin: 'Arrêter la conversation',
@@ -111,7 +111,7 @@
     annuler: 'Annuler',
     annule: 'Annulé : rien n\'a changé.',
     cocher: 'Cochez au moins une ligne, ou « Annuler ».',
-    carteAnnulable: 'Annulable pendant 30 s', carteDetail: 'Détails', carteAvance: '{n} sur {m}', carteReste: 'Ce qui est déjà fait le reste si vous arrêtez.', carteArreter: 'Arrêter', carteSur: '{n} sur {m}', carteDeplier: 'Voir le détail', carteReessaie: 'Réessayer reprend la même carte.', carteEnTemps: '{s} s',
+    carteAnnulable: 'Se défait pendant 30 s', carteDetail: 'Détails', carteAvance: '{n} sur {m}', carteReste: 'Ce qui est déjà fait le reste si vous arrêtez.', carteArreter: 'Arrêter', carteSur: '{n} sur {m}', carteDeplier: 'Voir le détail', carteReessaie: 'Réessayer reprend la même carte.', carteEnTemps: '{s} s',
     enregistrement: 'Enregistrement…',
     enregistre: 'Enregistré.',
     nonEnregistre: 'Non enregistré.',
@@ -179,11 +179,12 @@
     sonsCouper: 'Couper les sons',
     sansIA: 'aucune IA n\'est branchée',
     sansAccord: 'rien ne part sans « Confirmer »',
-    /* Annuler et le journal (D5) */
-    annulerReste: 'Annuler · {s} s',
-    rienAnnuler: 'Il n\'y a rien à annuler : je ne peux défaire une action que dans les 30 secondes qui la suivent.',
-    annulerCarte: 'J\'annule ce que je viens de faire ? Rien ne change avant « Confirmer ».',
-    annuleJournal: 'annulé : ',
+    /* Défaire et le journal (D5 ; 09/12/2026, G3b : après coup le mot est « Défaire », « Annuler » ne sert qu'avant, sur une carte) */
+    defaire: 'Défaire',
+    annulerReste: 'Défaire · {s} s',
+    rienAnnuler: 'Il n\'y a rien à défaire : je ne peux défaire une action que dans les 30 secondes qui la suivent.',
+    annulerCarte: 'Je défais ce que je viens de faire ? Rien ne change avant « Confirmer ».',
+    annuleJournal: 'défait : ',
     rienFait: 'Je n\'ai rien fait {quand}.',
     faitListe: '{Quand}, j\'ai fait ceci : {liste}.',
     aujourdhui: 'aujourd\'hui', hier: 'hier', semaine: 'ces sept derniers jours',
@@ -206,9 +207,9 @@
     /* une étape d'un plan de phrases (le bureau) qu'aucun outil ne sait faire */
     planInconnu: 'je ne sais pas faire « {q} » ici.',
     planRefuse: 'Je ne peux pas faire toutes ces étapes avec ce que je sais faire ici, alors je n\'en propose aucune.',
-    planAnnule: 'Annulé : les {n} étapes sont défaites.',
+    planAnnule: 'Défait : les {n} étapes.',
     planLibelle: 'un plan de {n} étapes',
-    planDefera: 'Annuler défera ce qui peut l\'être, dans l\'ordre inverse.', planReste: 'Les étapes déjà faites le restent.', planArreter: 'Arrêter',
+    planDefera: 'Vous pourrez défaire ce qui peut l\'être, dans l\'ordre inverse.', planReste: 'Les étapes déjà faites le restent.', planArreter: 'Arrêter',
     sonLourd: 'Ce fichier est trop lourd (400 Ko au plus).',
     sonInvalide: 'Ce fichier n\'est pas un son.',
     /* (03/12/2026, « Les réglages de Blue », les idées 1 à 7) le panneau des réglages, l'éditeur de Blue, l'historique en
@@ -3124,7 +3125,7 @@
     if (R.apD.textContent !== dd) R.apD.textContent = dd;
     R.apBarre.hidden = p == null; if (p != null) R.apFill.style.width = Math.round(p * 100) + '%';
     R.apArret.hidden = !(a.coeur || a.arreter || a.interne === 'annuler');
-    const lab = a.interne === 'annuler' ? T.annuler : T.arreter;
+    const lab = a.interne === 'annuler' ? T.defaire : T.arreter;
     /* (03/12/2026, le pilotage en direct) la vignette à gauche du texte, ses actions avant « Arrêter » (icône et libellé) */
     const acts = a.actions || null;
     if (acts) poserHtml(R.apArret, I_ACT.stop + '<span>' + E(lab) + '</span>'); else if (R.apArret.textContent !== lab || R.apArret.children.length) { R.apArret._k = null; R.apArret.textContent = lab; }
@@ -7465,7 +7466,7 @@
     l.forEach((x, i) => {
       const j = etiquetteJour(+x.t || 0); if (j !== jour) { jour = j; f.appendChild(pnEl('h3', 'blue-hp-g', j)); }
       const r = pnEl('div', 'blue-hp-act'); r.append(pnEl('time', '', heureDe(+x.t || 0)), pnEl('span', '', String(x.libelle || '')));
-      if (i === 0 && a && Math.abs((a.fin - DUREE_ANNULER) - (+x.t || 0)) < 5000) { const b = pnBouton('blue-pn-btn', 'annuler', T.annuler); b.dataset.annuler = '1'; b.addEventListener('click', () => { pnFermer(true); island.expand('prompt'); annuler('panneau'); }); r.appendChild(b); }
+      if (i === 0 && a && Math.abs((a.fin - DUREE_ANNULER) - (+x.t || 0)) < 5000) { const b = pnBouton('blue-pn-btn', 'annuler', T.defaire); b.dataset.annuler = '1'; b.addEventListener('click', () => { pnFermer(true); island.expand('prompt'); annuler('panneau'); }); r.appendChild(b); }
       f.appendChild(r);
     });
     return f;

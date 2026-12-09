@@ -30,7 +30,7 @@
    écriture, et elle dit son issue réelle (un échec n'entre pas au journal) ;
    des pseudonymes de l'hôte en panne ne laissent rien partir. Ce que Blue fait,
    l'hôte le sait : ses événements (la carte montrée, confirmée ou annulée,
-   l'écriture, « Annuler », le plan, chaque appel au modèle et son issue,
+   l'écriture, « Défaire », le plan, chaque appel au modèle et son issue,
    l'accord, le signal, la proposition refusée) arrivent sur le document et au
    journal de l'hôte, versionnés, et aucun ne porte le texte de la personne, un
    texte de réponse ni ce qu'un outil a lu. « Que sais-tu faire ? »
@@ -1119,7 +1119,7 @@ const chk = (c, lb, d) => { if (c) { ok++; console.log('  ✔ ' + lb); } else { 
       await ch.evaluate(() => { window.blue.panneau(false); window.blue.regler({ compagnon: 'aqua' }); });
       await ch.close();
       /* 3 : la carte telle que dessinée : son en-tête (ce qu'elle fait, combien), des lignes qui se comptent et se déplient
-         (une case « en partie »), un bouton qui dit combien, « Annulable pendant 30 s » avant de confirmer */
+         (une case « en partie »), un bouton qui dit combien, « Se défait pendant 30 s » avant de confirmer */
       const ca = await neuve('verif/essai.html'); await ouvrirM(ca);
       await ca.evaluate(() => { window.__halte = true; });
       await carteM(ca, 'range le lot');
@@ -1132,10 +1132,10 @@ const chk = (c, lb, d) => { if (c) { ok++; console.log('  ✔ ' + lb); } else { 
       await clicC('input[data-s="1:1"]'); const c2 = await lireC();
       await clicC('input[data-i="0"]'); const c3 = await lireC();
       await clicC('input[data-i="0"]'); await clicC('input[data-s="0:1"]'); const c4 = await lireC();
-      chk(c0.titre === 'Ranger le lot' && c0.sous === '5 fichiers sur 6, dans 2 dossiers' && c0.comptes === '3|1 sur 2|1' && c0.ok === 'Ranger 5 fichiers' && c0.note === 'Annulable pendant 30 s' && c0.cases === 'oui,partie,oui' && c0.replie === '11'
+      chk(c0.titre === 'Ranger le lot' && c0.sous === '5 fichiers sur 6, dans 2 dossiers' && c0.comptes === '3|1 sur 2|1' && c0.ok === 'Ranger 5 fichiers' && c0.note === 'Se défait pendant 30 s' && c0.cases === 'oui,partie,oui' && c0.replie === '11'
         && c0.sousLignes === 'a.docx*|b.md*|c.txt*|x.png*|y.jpgreste ici' && c1.replie === '10' && c2.comptes === '3|2|1' && c2.ok === 'Ranger 6 fichiers' && c2.cases === 'oui,oui,oui' && c2.sous === '6 fichiers sur 6, dans 2 dossiers'
         && c3.comptes === '0 sur 3|2|1' && c3.ok === 'Ranger 3 fichiers' && c3.cases === 'non,oui,oui' && c4.comptes === '2 sur 3|2|1' && c4.cases === 'partie,oui,oui' && c4.ok === 'Ranger 5 fichiers' && c4.sous === '5 fichiers sur 6, dans 2 dossiers',
-        'la carte telle que la maquette la dessinait : un en-tête (ce qu\'elle fait, combien), un compte au bout de chaque ligne, une ligne qui se déplie sur ses fichiers (sa case « en partie », « 1 sur 2 »), un bouton qui compte ce qui est coché (« Ranger 5 fichiers ») et « Annulable pendant 30 s » avant de confirmer', { c0, c1, c2, c3, c4 });
+        'la carte telle que la maquette la dessinait : un en-tête (ce qu\'elle fait, combien), un compte au bout de chaque ligne, une ligne qui se déplie sur ses fichiers (sa case « en partie », « 1 sur 2 »), un bouton qui compte ce qui est coché (« Ranger 5 fichiers ») et « Se défait pendant 30 s » avant de confirmer', { c0, c1, c2, c3, c4 });
       /* 4 : pendant l'écriture, la carte et la bande disent où il en est (« 2 sur 5 », « Rangement 2/5 »), avec « Arrêter » et ce
          qui reste vrai ; à la fin, le bilan et le temps au pied, chaque ligne ce qu'elle a fait ; l'outil a reçu les fichiers cochés */
       await clicC('[data-ok]');
@@ -1162,7 +1162,7 @@ const chk = (c, lb, d) => { if (c) { ok++; console.log('  ✔ ' + lb); } else { 
       await ca.waitForFunction(() => window.__rates === 2 && document.querySelector('#blueIle .blue-carte [data-ok]:not(:disabled)'), null, { polling: 100, timeout: 6000 }).catch(() => {}); await ca.waitForTimeout(300);
       const repris = await ca.evaluate(() => ({ rates: window.__rates || 0, pretes: document.querySelectorAll('#blueIle .blue-carte [data-ok]:not(:disabled)').length }));
       chk(ech.pied === 'Non enregistré.' && ech.suite && ech.aide === 'Réessayer reprend la même carte.' && /ventes\.xlsx/.test(ech.raison) && ech.bouton && ech.cadre === '0px' && ech.ecart >= 0 && ech.ecart <= 12 && !ech.annulerDedans && ech.actions !== 'flex' && ech.rates === 1 && repris.rates === 2 && repris.pretes === 1,
-        'une écriture qui échoue : la raison et « Réessayer » se posent dans le prolongement de sa carte (collés dessous, sans bordure depuis le 03/12/2026, « Réessayer reprend la même carte. » ; le bouton « Annuler · N s » d\'une action d\'avant ne vient ni entre les deux ni dans l\'échec), et « Réessayer » repose bien la même carte', { ech, repris });
+        'une écriture qui échoue : la raison et « Réessayer » se posent dans le prolongement de sa carte (collés dessous, sans bordure depuis le 03/12/2026, « Réessayer reprend la même carte. » ; le bouton « Défaire · N s » d\'une action d\'avant ne vient ni entre les deux ni dans l\'échec), et « Réessayer » repose bien la même carte', { ech, repris });
       /* 6 : un travail sans carte dit où il en est : la bande le dit (le rapport du bureau : « Rapport 2/3 »), puis plus rien */
       await ca.evaluate(() => window.blue.nouvelle()); await ca.waitForTimeout(300);
       await ca.fill('#blueQ', 'lis les trois pages'); await ca.press('#blueQ', 'Enter');
@@ -1190,7 +1190,7 @@ const chk = (c, lb, d) => { if (c) { ok++; console.log('  ✔ ' + lb); } else { 
       chk(t1.cache === 'none' && t1.resume === 'Tableau : 2 lignes, 6 colonnes' && t1.bouton === 'Agrandir' && /dossier par dossier/.test(t1.texte) && /Documents/.test(t1.texte) && t2.ouvert && t2.table && t2.pdf,
         'un tableau large (plus de quatre colonnes) ne s\'écrase plus dans l\'île : la phrase reste, une ligne dit sa taille, et « Agrandir le tableau » l\'ouvre à côté, où on peut l\'enregistrer en PDF ; le texte de la réponse reste entier (copier, la voix)', { t1, t2 });
       await ca.close();
-      /* 9 : un plan : avant de confirmer, « Annuler défera… » ; chaque étape faite dit ce qu'elle a fait et son temps */
+      /* 9 : un plan : avant de confirmer, « Vous pourrez défaire… » ; chaque étape faite dit ce qu'elle a fait et son temps */
       const pl = await neuve('verif/essai.html', async p => {
         await p.route('**/__blue/etat', r => r.fulfill({ status: 200, contentType: 'application/json', body: '{"app":"Blue","ia":true}' }));
         await p.route('**/__blue/ia', r => r.fulfill({ status: 200, contentType: 'application/json', body: JSON.stringify({ ok: true, texte: JSON.stringify({ reponse: 'Deux notes.', choix: 0, etapes: [{ nom: 'cocher', arguments: {} }, { nom: 'cocher', arguments: {} }] }) }) })); });
@@ -1199,8 +1199,8 @@ const chk = (c, lb, d) => { if (c) { ok++; console.log('  ✔ ' + lb); } else { 
       await pl.evaluate(() => { const b = [...document.querySelectorAll('#blueIle .blue-carte [data-ok]')].pop(); if (b) b.click(); });
       await pl.waitForFunction(() => { const m = [...document.querySelectorAll('#blueIle .blue-carte-m')].pop(); return m && m.dataset.etat === 'fait'; }, null, { polling: 100, timeout: 8000 }).catch(() => {}); await pl.waitForTimeout(500);
       const p2 = await pl.evaluate(() => { const c = [...document.querySelectorAll('#blueIle .blue-carte')].pop(); return { temps: c ? [...c.querySelectorAll('.blue-coche')].map(l => l.dataset.t || '-').join('|') : '', dits: c ? [...c.querySelectorAll('.blue-coche')].map(l => (l.querySelector('em') || {}).textContent || '-').join('|') : '', arret: !!(c && c.querySelector('.blue-carte-a')), coches: window.__coches || 0 }; });
-      chk(p1.plan && p1.note === 'Annuler défera ce qui peut l\'être, dans l\'ordre inverse.' && /^\d+,\d s\|\d+,\d s$/.test(p2.temps) && p2.dits === 'la note est cochée.|la note est cochée.' && !p2.arret && p2.coches === 2,
-        'un plan : avant de confirmer, sa carte dit qu\'« Annuler » défera ce qui peut l\'être, dans l\'ordre inverse ; déroulé, chaque étape dit ce qu\'elle a fait et son temps (« Arrêter après cette étape » ne reste pas une fois fini)', { p1, p2 });
+      chk(p1.plan && p1.note === 'Vous pourrez défaire ce qui peut l\'être, dans l\'ordre inverse.' && /^\d+,\d s\|\d+,\d s$/.test(p2.temps) && p2.dits === 'la note est cochée.|la note est cochée.' && !p2.arret && p2.coches === 2,
+        'un plan : avant de confirmer, sa carte dit qu\'on pourra défaire ce qui peut l\'être, dans l\'ordre inverse ; déroulé, chaque étape dit ce qu\'elle a fait et son temps (« Arrêter après cette étape » ne reste pas une fois fini)', { p1, p2 });
       await pl.close();
       /* 10 : une alerte qui a des gestes a « Plus tard », à gauche : elle se replie tout de suite ; s'il en attend d'autres, la
          suivante prend sa place ; une alerte sans geste n'en a pas */
@@ -1661,7 +1661,7 @@ const chk = (c, lb, d) => { if (c) { ok++; console.log('  ✔ ' + lb); } else { 
       /* le propriétaire, après les idées 11 à 18 illustrées (« Idées pour le chat de Blue ») : « apply all fixing ». Un
          signal pendant l'aperçu s'annonce en alerte ; le brouillon reste et la flèche du haut rappelle la question ; le menu
          du titre liste les dernières discussions ; « Agrandir » ouvre une longue réponse dans le volet ; l'île repliée dit
-         ce qui attend (une réponse prête, une carte, « Annuler ») ; la question se colle en haut pendant qu'on lit ; une
+         ce qui attend (une réponse prête, une carte, « Défaire ») ; la question se colle en haut pendant qu'on lit ; une
          discussion rouverte replie ses anciens échanges sous « Plus tôt », avec leurs dates ; gardées d'un jour à l'autre,
          rangées par jour, cherchées ; la discussion à la hauteur de son contenu */
       const ctxS = await browser.newContext({ viewport: { width: 1440, height: 900 } });
@@ -1784,7 +1784,7 @@ const chk = (c, lb, d) => { if (c) { ok++; console.log('  ✔ ' + lb); } else { 
         const ca3 = await su.evaluate(() => ({ vue: window.blue.ile.view, mode: window.blue.ile.mode, focus: !!document.activeElement && !!document.activeElement.dataset.ok }));
         chk(ca.mode === 'compact' && ca.texte === 'À confirmer' && !ca.point && ca.icone && ca.gris === 'rgb(166, 164, 156)' && ca2.vue === 'apercu' && ca2.t === 'À confirmer' && /PC-02|réserve/i.test(ca2.d) && ca3.mode === 'expanded' && ca3.vue === 'prompt' && ca3.focus,
           'une carte qui attend « Confirmer » se lit dans la bande, l\'île repliée (« À confirmer », une icône grise au trait, plus le point d\'or du 30/11 au 03/12/2026) ; l\'aperçu dit sa phrase ; « Ouvrir » rouvre la discussion sur elle, « Confirmer » au focus', { ca, ca2, ca3 });
-        /* 14 : ce qui peut encore s'annuler, dans la bande (« Annuler · N s », l'anneau d'or) ; l'aperçu offre « Annuler » */
+        /* 14 : ce qui peut encore s'annuler, dans la bande (« Défaire · N s », l'anneau d'or) ; l'aperçu offre « Défaire » */
         await su.keyboard.press('Enter'); await su.waitForSelector('#blueIle [data-annuler]', { timeout: 6000 }).catch(() => {}); await su.waitForTimeout(300);
         await replierS(su);
         const an = await su.evaluate(() => { const d = document.querySelector('#blueIle .blue-direct'); return { mode: window.blue.ile.mode, texte: d && !d.hidden ? d.textContent : '', or: !!(d && d.querySelector('.or, .blue-direct-point')), icone: !!(d && d.querySelector('.blue-direct-ic svg')) }; });
@@ -1793,8 +1793,8 @@ const chk = (c, lb, d) => { if (c) { ok++; console.log('  ✔ ' + lb); } else { 
         if (an2.bouton) await su.click('#blueIle [data-r="apArret"]');
         await su.waitForFunction(() => window.__annule.length > 0, null, { polling: 100, timeout: 8000 }).catch(() => {});
         const an3 = await su.evaluate(() => window.__annule.slice(-1)[0] || null);
-        chk(an.mode === 'compact' && /^Annuler · \d+ s$/.test(an.texte) && !an.or && an.icone && an2.vue === 'apercu' && an2.bouton === 'Annuler' && an3 && an3.par === 'bouton' && an3.issue === 'reussi',
-          'ce qui peut encore s\'annuler se lit dans la bande (« Annuler · N s », une flèche grise qui revient ; l\'anneau d\'or est parti le 03/12/2026) ; l\'aperçu offre « Annuler », qui défait sans rouvrir la discussion', { an, an2, an3 });
+        chk(an.mode === 'compact' && /^Défaire · \d+ s$/.test(an.texte) && !an.or && an.icone && an2.vue === 'apercu' && an2.bouton === 'Défaire' && an3 && an3.par === 'bouton' && an3.issue === 'reussi',
+          'ce qui peut encore s\'annuler se lit dans la bande (« Défaire · N s », une flèche grise qui revient ; l\'anneau d\'or est parti le 03/12/2026) ; l\'aperçu offre « Défaire », qui défait sans rouvrir la discussion', { an, an2, an3 });
       } catch (e) { chk(false, 'la suite du chat : ' + String(e && e.message || e).slice(0, 300)); }
       /* 18 et 15 : gardées d'un jour à l'autre (demo/?garder), rangées par jour, avec leurs dates, et cherchées */
       try {
@@ -2553,7 +2553,7 @@ const chk = (c, lb, d) => { if (c) { ok++; console.log('  ✔ ' + lb); } else { 
     await au.evaluate(() => { window.__accordOui = true; }).catch(() => {});
     nA = await compteA(); await demanderAu('Que faire de F-1 et F-2, zéphyr ? Appelez-moi au 06 12 34 56 78.'); await attendreA(nA, 'blue:ia', 'repondu');
     nA = await compteA(); await demanderAu(QA, { status: 429, corps: { ok: false, erreur: 'quota atteint' } }, true); await attendreA(nA, 'blue:ia', 'echoue');
-    /* un outil proposé par le modèle : sa carte, une ligne décochée, « Confirmer », puis « Annuler » par le bouton */
+    /* un outil proposé par le modèle : sa carte, une ligne décochée, « Confirmer », puis « Défaire » par le bouton */
     nA = await compteA(); await demanderAu('Que faire de F-1 et F-2, zéphyr ?', modeleA({ reponse: 'Je les range, quetzal.', choix: 0, outil: { nom: 'ranger', arguments: { fiches: ['FICHE_1', 'FICHE_2'] } } }));
     await attendreA(nA, 'blue:carte', 'montree');
     await au.evaluate(() => { const x = [...document.querySelectorAll('#blueIle .blue-carte input[type=checkbox]')].pop(); if (x) x.checked = false; }).catch(() => {});
@@ -2566,7 +2566,7 @@ const chk = (c, lb, d) => { if (c) { ok++; console.log('  ✔ ' + lb); } else { 
     nA = await compteA(); await demanderAu('Range la fiche F-4, zéphyr'); await attendreA(nA, 'blue:carte', 'montree'); await cliquerA('#blueIle .blue-carte [data-non]'); await attendreA(nA, 'blue:carte', 'annulee');
     nA = await compteA(); await demanderAu('Range la fiche F-5, zéphyr'); await attendreA(nA, 'blue:carte', 'montree'); await cliquerA('#blueIle .blue-carte [data-ok]'); await attendreA(nA, 'blue:applique', 'reussi');
     nA = await compteA(); await demanderAu('annule', null, true); await attendreA(nA, 'blue:carte', 'montree'); await cliquerA('#blueIle .blue-carte [data-ok]'); await attendreA(nA, 'blue:annule', 'reussi');
-    /* un plan de deux étapes : sa carte, « Confirmer », puis « Annuler » le défait en entier */
+    /* un plan de deux étapes : sa carte, « Confirmer », puis « Défaire » le défait en entier */
     nA = await compteA(); await demanderAu('Que faire de F-6 et F-7, zéphyr ?', modeleA({ reponse: 'Deux rangements, quetzal.', etapes: [{ nom: 'ranger', arguments: { fiches: ['FICHE_1'] } }, { nom: 'ranger', arguments: { fiches: ['FICHE_2'] } }] }));
     await attendreA(nA, 'blue:carte', 'montree'); await cliquerA('#blueIle .blue-plan [data-ok]'); await attendreA(nA, 'blue:plan'); await attendreA(nA, 'blue:applique', 'reussi');
     await au.waitForSelector('#blueIle [data-annuler]', { timeout: 4000 }).catch(() => {});
@@ -4071,25 +4071,25 @@ const chk = (c, lb, d) => { if (c) { ok++; console.log('  ✔ ' + lb); } else { 
     const lieuDe = id => ann.evaluate(id => { const l = JSON.parse(localStorage.getItem('atelier.materiel') || 'null'); const x = l && l.find(m => m.id === id); return x ? x.lieu : null; }, id);
     await demanderA('déplace PC-02 vers la réserve'); await confirmerA();
     const offert = await ann.evaluate(() => { const b = document.querySelector('#blueIle [data-annuler]'); return b ? b.textContent : null; }), lieuOffert = await lieuDe('PC-02');
-    chk(lieuOffert === 'Réserve' && /^Annuler · (2[6-9]|30) s$/.test(offert || ''), 'après une action, « Annuler » est offert sous sa réponse, avec les secondes qui restent, même après le rechargement', { lieuOffert, offert });
+    chk(lieuOffert === 'Réserve' && /^Défaire · (2[6-9]|30) s$/.test(offert || ''), 'après une action, « Défaire » est offert sous sa réponse, avec les secondes qui restent, même après le rechargement', { lieuOffert, offert });
     /* le clic ne guette pas deux images où le bouton n'a pas bougé, comme Playwright le fait d'ordinaire : sous WebKit, en CI,
        les images sont rares et son décompte change chaque seconde ; 16 s plus tard, rien n'était défait. Puis on attend ce
-       qu'il doit dire (« Annulé », le bouton parti), plutôt qu'un délai fixe */
+       qu'il doit dire (« Défait », le bouton parti), plutôt qu'un délai fixe */
     const nav2 = ann.waitForNavigation({ waitUntil: 'load', timeout: 15000 }); await ann.click('#blueIle [data-annuler]', { force: true }).catch(() => {}); await nav2.catch(() => {});
-    await ann.waitForFunction(() => /Annulé/.test(([...document.querySelectorAll('#blueIle .blue-rep')].pop() || {}).textContent || '') && !document.querySelector('#blueIle [data-annuler]'), null, { polling: 100, timeout: 8000 }).catch(() => {});
+    await ann.waitForFunction(() => /Défait/.test(([...document.querySelectorAll('#blueIle .blue-rep')].pop() || {}).textContent || '') && !document.querySelector('#blueIle [data-annuler]'), null, { polling: 100, timeout: 8000 }).catch(() => {});
     const defait = { lieu: await lieuDe('PC-02'), fil: await ann.evaluate(() => [...document.querySelectorAll('#blueIle .blue-rep')].map(x => x.textContent).pop() || ''), bouton: await ann.evaluate(() => !!document.querySelector('#blueIle [data-annuler]')) };
-    chk(defait.lieu === 'Atelier' && /Annulé/.test(defait.fil) && !defait.bouton, '« Annuler » défait l\'action : le matériel revient à son lieu d\'avant, et le bouton part', defait);
+    chk(defait.lieu === 'Atelier' && /Défait/.test(defait.fil) && !defait.bouton, '« Défaire » défait l\'action : le matériel revient à son lieu d\'avant, et le bouton part', defait);
     await demanderA('déplace PC-03 vers le bureau'); await confirmerA();
     await ann.clock.fastForward(31000); await ann.waitForTimeout(300);
     const expire = await ann.evaluate(() => !!document.querySelector('#blueIle [data-annuler]')), rien = await demanderA('annule');
-    chk(!expire && /rien à annuler/.test(rien) && await lieuDe('PC-03') === 'Bureau', 'passé 30 secondes, le bouton s\'en va, et « annule » dit qu\'il n\'y a plus rien à annuler', { expire, rien });
+    chk(!expire && /rien à défaire/.test(rien) && await lieuDe('PC-03') === 'Bureau', 'passé 30 secondes, le bouton s\'en va, et « annule » dit qu\'il n\'y a plus rien à défaire', { expire, rien });
     await demanderA('déplace PC-01 vers la réserve'); await confirmerA();
     const carteAnnuler = await demanderA('annule'), avantConfirmer = await lieuDe('PC-01'); await confirmerA();
-    chk(/J'annule/.test(carteAnnuler) && /PC-01 → Réserve/.test(carteAnnuler) && avantConfirmer === 'Réserve' && await lieuDe('PC-01') === 'Bureau', '« annule », tapé dans les 30 secondes, passe d\'abord par une carte, puis défait', { carteAnnuler, avantConfirmer });
+    chk(/Je défais/.test(carteAnnuler) && /PC-01 → Réserve/.test(carteAnnuler) && avantConfirmer === 'Réserve' && await lieuDe('PC-01') === 'Bureau', '« annule », tapé dans les 30 secondes, passe d\'abord par une carte, puis défait', { carteAnnuler, avantConfirmer });
     const n0 = versIA.length;
     await ann.evaluate(() => { window.ROUTES = []; document.addEventListener('blue:route', e => window.ROUTES.push(e.detail)); });
     const fait = await demanderA('qu\'as-tu fait aujourd\'hui ?'), routeFait = await ann.evaluate(() => window.ROUTES.pop() || null), hier = await demanderA('et hier, qu\'as-tu fait ?');
-    chk(/PC-02 → Réserve/.test(fait) && /annulé : PC-02 → Réserve/.test(fait) && /PC-03 → Bureau/.test(fait) && /annulé : PC-01 → Réserve/.test(fait) && /rien fait hier/.test(hier) && versIA.length === n0 && routeFait && routeFait.route === 'local' && routeFait.prive,
+    chk(/PC-02 → Réserve/.test(fait) && /défait : PC-02 → Réserve/.test(fait) && /PC-03 → Bureau/.test(fait) && /défait : PC-01 → Réserve/.test(fait) && /rien fait hier/.test(hier) && versIA.length === n0 && routeFait && routeFait.route === 'local' && routeFait.prive,
       '« qu\'as-tu fait aujourd\'hui ? » : son journal, gardé sur le poste, lu sans rien envoyer (hier : rien)', { fait, hier, routeFait, versIA: versIA.length - n0 });
     /* « annule » tapé, sa carte montrée, puis le temps de défaire passe avant « Confirmer » : rien n'est défait, et sa carte
        dit l'issue réelle (« Non enregistré. », blue:applique echoue) au lieu de « Enregistré. ». Le clic passe par la page :
@@ -4099,13 +4099,13 @@ const chk = (c, lb, d) => { if (c) { ok++; console.log('  ✔ ' + lb); } else { 
     await ann.evaluate(() => { window.__appliqueTard = []; document.addEventListener('blue:applique', e => window.__appliqueTard.push(e.detail.issue)); }).catch(() => {});
     await ann.clock.fastForward(31000); await ann.waitForTimeout(300);
     await ann.evaluate(() => { const b = [...document.querySelectorAll('#blueIle .blue-carte [data-ok]')].pop(); if (b) b.click(); }).catch(() => {});
-    await ann.waitForFunction(() => window.__appliqueTard.length && /rien à annuler/.test(([...document.querySelectorAll('#blueIle .blue-rep')].pop() || {}).textContent || '') && !document.getElementById('blueQ').disabled, null, { polling: 100, timeout: 8000 }).catch(() => {});
+    await ann.waitForFunction(() => window.__appliqueTard.length && /rien à défaire/.test(([...document.querySelectorAll('#blueIle .blue-rep')].pop() || {}).textContent || '') && !document.getElementById('blueQ').disabled, null, { polling: 100, timeout: 8000 }).catch(() => {});
     const tard = await ann.evaluate(() => ({ statut: ([...document.querySelectorAll('#blueIle .blue-carte-m')].pop() || {}).textContent || '', applique: window.__appliqueTard.slice(), fil: ([...document.querySelectorAll('#blueIle .blue-rep')].pop() || {}).textContent || '' })).catch(() => ({ applique: [] }));
     tard.lieu = await lieuDe('EC-01');
-    chk(/J'annule/.test(carteTard) && /EC-01 → Réserve/.test(carteTard) && tard.statut === 'Non enregistré.' && tard.applique.join() === 'echoue' && /rien à annuler/.test(tard.fil) && tard.lieu === 'Réserve',
+    chk(/Je défais/.test(carteTard) && /EC-01 → Réserve/.test(carteTard) && tard.statut === 'Non enregistré.' && tard.applique.join() === 'echoue' && /rien à défaire/.test(tard.fil) && tard.lieu === 'Réserve',
       '« annule » tapé, puis le temps de défaire passé avant « Confirmer » : rien n\'est défait, et sa carte le dit (« Non enregistré. », blue:applique echoue), pas « Enregistré. »', Object.assign({ carte: carteTard }, tard));
     await ann.context().close();
-    /* le bouton « Annuler » n'a pas de carte : ce qu'il défait garde pourtant la parole comme une carte après « Confirmer ».
+    /* le bouton « Défaire » n'a pas de carte : ce qu'il défait garde pourtant la parole comme une carte après « Confirmer ».
        La page d'essai (delaiOutil 2,5 s), animations réduites : un defaire de 4 s, puis un defaire qui ne finit jamais.
        Relevé par la page, au moment même, toutes les 50 ms */
     const ab = await (await browser.newContext({ viewport: { width: 1440, height: 900 }, reducedMotion: 'reduce' })).newPage(); ab.setDefaultTimeout(8000);
@@ -4114,7 +4114,7 @@ const chk = (c, lb, d) => { if (c) { ok++; console.log('  ✔ ' + lb); } else { 
     await ab.goto(BASE + 'verif/essai.html', { waitUntil: 'load' });
     await ab.evaluate(() => { window.__annules = []; document.addEventListener('blue:annule', e => window.__annules.push(e.detail.issue)); window.blue.etats.pinned = true; window.blue.ouvrir(); }).catch(() => {});
     await ab.waitForTimeout(400);
-    /* une écriture que le bouton défera : sa carte, « Confirmer », puis « Annuler · N s » sous sa réponse, le champ rendu */
+    /* une écriture que le bouton défera : sa carte, « Confirmer », puis « Défaire · N s » sous sa réponse, le champ rendu */
     const ecrireAb = async q => {
       await ab.evaluate(q => { window.blue.nouvelle(); window.blue.demander(q); }, q).catch(() => {});
       await ab.waitForSelector('#blueIle .blue-rep:last-child .blue-carte [data-ok]', { timeout: 6000 }).catch(() => {});
@@ -4146,7 +4146,7 @@ const chk = (c, lb, d) => { if (c) { ok++; console.log('  ✔ ' + lb); } else { 
     })).catch(e => ({ erreur: String(e.message).slice(0, 160), fil: [], annules: [] }));
     chk(ecritLent && lent.bouton && lent.arret && lent.attend && lent.pendant && lent.rendu >= 2300 && lent.fin >= 3800 && lent.rendu < lent.fin && lent.fil[lent.fil.length - 1] === LONGUE && !lent.fil.some(t => /n'a pas été|Défait lentement/.test(t))
       && lent.annules.join() === 'reussi' && lent.defait === 1 && lent.libre && !lent.reste,
-      'le bouton « Annuler » garde la parole comme une carte : le champ attend et l\'envoi devient « Arrêter » ; passé delaiOutil, Blue rend la main et le dit, sans « délai dépassé » ; ce qu\'il défaisait aboutit ensuite (blue:annule reussi, à sa fin réelle) sans rien dire, et rien ne se repropose', Object.assign({ ecrit: ecritLent }, lent));
+      'le bouton « Défaire » garde la parole comme une carte : le champ attend et l\'envoi devient « Arrêter » ; passé delaiOutil, Blue rend la main et le dit, sans « délai dépassé » ; ce qu\'il défaisait aboutit ensuite (blue:annule reussi, à sa fin réelle) sans rien dire, et rien ne se repropose', Object.assign({ ecrit: ecritLent }, lent));
     /* un defaire qui ne finit jamais, et « Arrêter » : il rend la main et le dit ; passé le délai, rien de plus ne s'écrit, et
        blue:annule ne part pas */
     const ecritSansFin = await ecrireAb('Écris pour défaire sans fin');
@@ -4162,9 +4162,9 @@ const chk = (c, lb, d) => { if (c) { ok++; console.log('  ✔ ' + lb); } else { 
       }, 600);
     })).catch(e => ({ erreur: String(e.message).slice(0, 160), fil: [], annules: [] }));
     /* au journal des actions, ce qui a été défait (le defaire de 4 s), pas ce qui ne finit jamais */
-    stopAb.journal = await ab.evaluate(() => JSON.parse(localStorage.getItem('essai.blue.actions') || '[]').filter(x => /^annulé : /.test(x.libelle)).length).catch(() => -1);
+    stopAb.journal = await ab.evaluate(() => JSON.parse(localStorage.getItem('essai.blue.actions') || '[]').filter(x => /^défait : /.test(x.libelle)).length).catch(() => -1);
     chk(ecritSansFin && stopAb.bouton && stopAb.arret && stopAb.attend && stopAb.dit === ARRETEE && stopAb.fil[stopAb.fil.length - 1] === ARRETEE && !stopAb.fil.some(t => /trop de temps|n'a pas été/.test(t)) && !stopAb.annules.length && stopAb.defait === 1 && stopAb.libre && !stopAb.reste && stopAb.journal === 1,
-      '« Arrêter » pendant ce que le bouton « Annuler » défait : il rend la main et le dit, comme pour une carte ; passé le délai, rien de plus ne s\'écrit, et un defaire qui ne finit jamais n\'envoie pas blue:annule ni n\'entre au journal des actions', Object.assign({ ecrit: ecritSansFin }, stopAb));
+      '« Arrêter » pendant ce que le bouton « Défaire » défait : il rend la main et le dit, comme pour une carte ; passé le délai, rien de plus ne s\'écrit, et un defaire qui ne finit jamais n\'envoie pas blue:annule ni n\'entre au journal des actions', Object.assign({ ecrit: ecritSansFin }, stopAb));
     await ab.context().close();
     /* « annule » tapé, puis « Confirmer », pour un plan dont chaque étape défaite relit l'écran (l'hôte rafraîchit sans
        recharger : la carte reste) : défait en entier, sa carte dit « Enregistré. » ; défait en partie (l'étape de F-1 lève),
@@ -4209,10 +4209,10 @@ const chk = (c, lb, d) => { if (c) { ok++; console.log('  ✔ ' + lb); } else { 
     await pd.evaluate(() => { window.__rateDefaire = true; }).catch(() => {});
     await demanderPd('annule'); const planPartiel = await confirmerPd();
     const rafraichiPd = await pd.evaluate(() => window.__rafraichi).catch(() => 0);
-    /* ce qui a été défait entre au journal des actions (« annulé : … »), pas un plan défait en partie */
-    const annulesPd = () => pd.evaluate(() => JSON.parse(localStorage.getItem('plan.blue.actions') || '[]').filter(x => /^annulé : /.test(x.libelle)).length).catch(() => -1);
+    /* ce qui a été défait entre au journal des actions (« défait : … »), pas un plan défait en partie */
+    const annulesPd = () => pd.evaluate(() => JSON.parse(localStorage.getItem('plan.blue.actions') || '[]').filter(x => /^défait : /.test(x.libelle)).length).catch(() => -1);
     const journalPd = await annulesPd();
-    chk(planFait1.issue === 'reussi' && planFait1.annuler && planEntier.issue === 'reussi' && planEntier.statut === 'Enregistré.' && /les 2 étapes sont défaites/.test(planEntier.fil)
+    chk(planFait1.issue === 'reussi' && planFait1.annuler && planEntier.issue === 'reussi' && planEntier.statut === 'Enregistré.' && /Défait : les 2 étapes\./.test(planEntier.fil)
       && planFait2.issue === 'reussi' && planFait2.annuler && planPartiel.issue === 'echoue' && planPartiel.statut === 'Non enregistré.' && /arrêté après 1 étape\(s\) sur 2/.test(planPartiel.fil) && rafraichiPd === 2 && journalPd === 1,
       '« annule » tapé pour un plan dont l\'écran se relit : défait en entier, sa carte dit « Enregistré. » ; défait en partie, elle dit « Non enregistré. », blue:applique echoue, et le journal des actions ne le compte pas', { partiel: planPartiel, entier: planEntier, rafraichi: rafraichiPd, journal: journalPd, faits: [planFait1.issue, planFait1.annuler, planFait2.issue, planFait2.annuler] });
     /* un plan que le bouton défait garde la parole comme lui : chaque étape a sa borne, pas le plan entier (deux étapes de
@@ -4234,9 +4234,9 @@ const chk = (c, lb, d) => { if (c) { ok++; console.log('  ✔ ' + lb); } else { 
       }), arreter).catch(e => ({ erreur: String(e.message).slice(0, 160), fil: [] })));
     };
     const planBouton = await boutonPd(false), planArrete = await boutonPd(true), journalBouton = await annulesPd();
-    chk(planBouton.bouton && planBouton.arret && !!planBouton.annule && planBouton.annule.issue === 'reussi' && planBouton.annule.defaites === 2 && planBouton.defaits.join() === 'F-2,F-1' && /les 2 étapes sont défaites/.test(planBouton.fil.join(' | ')) && !planBouton.fil.some(t => /trop de temps/.test(t)) && planBouton.libre
+    chk(planBouton.bouton && planBouton.arret && !!planBouton.annule && planBouton.annule.issue === 'reussi' && planBouton.annule.defaites === 2 && planBouton.defaits.join() === 'F-2,F-1' && /Défait : les 2 étapes\./.test(planBouton.fil.join(' | ')) && !planBouton.fil.some(t => /trop de temps/.test(t)) && planBouton.libre
       && planArrete.bouton && planArrete.arret && !!planArrete.annule && planArrete.annule.issue === 'echoue' && planArrete.annule.defaites === 1 && planArrete.defaits.join() === 'F-2' && planArrete.fil[0] === ARRETEE && !planArrete.fil.some(t => /trop de temps/.test(t)) && planArrete.libre && journalBouton === 2,
-      'un plan que le bouton « Annuler » défait : l\'envoi devient « Arrêter », chaque étape a sa borne, pas le plan entier ; « Arrêter » pendant la première étape, il rend la main et le dit, la suivante ne commence pas, et le journal des actions ne compte pas ce plan défait en partie', { arrete: planArrete, bouton: planBouton, journal: journalBouton });
+      'un plan que le bouton « Défaire » défait : l\'envoi devient « Arrêter », chaque étape a sa borne, pas le plan entier ; « Arrêter » pendant la première étape, il rend la main et le dit, la suivante ne commence pas, et le journal des actions ne compte pas ce plan défait en partie', { arrete: planArrete, bouton: planBouton, journal: journalBouton });
     await pd.context().close();
 
     console.log('═══ « QUE SAIS-TU FAIRE ? » : CALCULÉ SUR LE POSTE, DEPUIS LES OUTILS, LES DROITS ET CE QUI EST PRÊT (I52)');
@@ -4836,11 +4836,11 @@ const chk = (c, lb, d) => { if (c) { ok++; console.log('  ✔ ' + lb); } else { 
     await plan.click('#blueIle .blue-rep:last-child .blue-plan [data-ok]').catch(() => {}); await navP.catch(() => {}); await plan.waitForTimeout(1200);
     const apresPlan = await plan.evaluate(() => ({ etats: JSON.parse(sessionStorage.getItem('etats.plan') || '[]'), chargements: +sessionStorage.getItem('chargements'), fil: [...document.querySelectorAll('#blueIle .blue-rep')].map(x => x.textContent).pop() || '', annuler: !!document.querySelector('#blueIle [data-annuler]') }));
     chk(apresPlan.etats.includes('fait,en-cours') && apresPlan.etats[apresPlan.etats.length - 1] === 'fait,fait' && apresPlan.chargements === avantPlan + 1 && await lieuP('PC-02') === 'Réserve' && await lieuP('PC-03') === 'Bureau' && /les 2 étapes/.test(apresPlan.fil) && apresPlan.annuler,
-      'à « Confirmer », chaque étape s\'exécute et se coche en direct, puis l\'écran ne se recharge qu\'une fois, avec « Annuler »', { apresPlan, avantPlan });
+      'à « Confirmer », chaque étape s\'exécute et se coche en direct, puis l\'écran ne se recharge qu\'une fois, avec « Défaire »', { apresPlan, avantPlan });
     const navA = plan.waitForNavigation({ waitUntil: 'load', timeout: 20000 });
     await plan.click('#blueIle [data-annuler]').catch(() => {}); await navA.catch(() => {}); await plan.waitForTimeout(1200);
     const annulePlan = await plan.evaluate(() => ({ fil: [...document.querySelectorAll('#blueIle .blue-rep')].map(x => x.textContent).pop() || '', chargements: +sessionStorage.getItem('chargements') }));
-    chk(await lieuP('PC-02') === 'Atelier' && await lieuP('PC-03') === 'Atelier' && /les 2 étapes sont défaites/.test(annulePlan.fil) && annulePlan.chargements === apresPlan.chargements + 1, '« Annuler » défait le plan entier, à l\'envers, avec un seul rechargement', annulePlan);
+    chk(await lieuP('PC-02') === 'Atelier' && await lieuP('PC-03') === 'Atelier' && /Défait : les 2 étapes\./.test(annulePlan.fil) && annulePlan.chargements === apresPlan.chargements + 1, '« Défaire » défait le plan entier, à l\'envers, avec un seul rechargement', annulePlan);
     /* une étape hors de la liste fermée (un code en clair) : aucun plan n'est proposé */
     const horsListe = await demanderPlan(Qp, { reponse: 'Deux rangements.', etapes: [{ nom: 'deplacer', arguments: { materiels: ['MATERIEL_1'], lieu: 'Réserve' } }, { nom: 'deplacer', arguments: { materiels: ['PC-03'], lieu: 'Bureau' } }] });
     chk(!horsListe.plan && /n'en propose aucune/.test(horsListe.texte) && horsListe.routes.includes('ia-plan-refuse') && await lieuP('PC-02') === 'Atelier', 'une seule étape hors de la liste fermée (un code en clair) : aucun plan, et rien ne change', horsListe);
@@ -5294,14 +5294,14 @@ const chk = (c, lb, d) => { if (c) { ok++; console.log('  ✔ ' + lb); } else { 
       const pu = x => (x.match(/• /g) || []).length;
       chk(/Voici l'essentiel/.test(sf) && pu(sf) === 2 && /premier outil essentiel/.test(sf) && !/septième outil/.test(sf) && gSf.some(x => /^Tout voir/.test(x)) && /Voici ce que je sais faire ici/.test(tt) && pu(tt) >= 8,
         '« que sais-tu faire ? » : l\'essentiel que l\'hôte marque (aide.vedette) et « Tout voir » ; « tout ce que tu sais faire » dit tout', { sf, gSf, tt: tt.slice(0, 200) });
-      /* « Annuler · N s » reste sous la réponse de son action ; la police à chasse fixe pour un nom de fichier seulement */
+      /* « Défaire · N s » reste sous la réponse de son action ; la police à chasse fixe pour un nom de fichier seulement */
       await poser('Agis maintenant');
       const monos = await rv.evaluate(() => [...([...document.querySelectorAll('#blueIle .blue-carte')].pop() || document).querySelectorAll('.blue-coche b')].map(b => b.className));
       await rv.evaluate(() => { const b = [...document.querySelectorAll('#blueIle .blue-carte [data-ok]')].pop(); if (b) b.click(); }); await rv.waitForTimeout(1500);
       await poser('Une autre demande');
       const ancre = await rv.evaluate(() => { const b = document.querySelector('#blueIle [data-annuler]'), r = [...document.querySelectorAll('#blueIle .blue-rep')]; return { bouton: !!b, sousDerniere: !!b && b.parentElement === r[r.length - 1], sousAction: !!b && /Agi\.|J'agis/.test(b.parentElement.textContent) }; });
       chk(ancre.bouton && !ancre.sousDerniere && ancre.sousAction && monos[0] === 'blue-mono' && monos[1] === '',
-        '« Annuler · N s » reste sous la réponse de son action, pas sous la réponse d\'une autre question ; dans une carte, un nom de fichier garde la chasse fixe, une application non', { ancre, monos });
+        '« Défaire · N s » reste sous la réponse de son action, pas sous la réponse d\'une autre question ; dans une carte, un nom de fichier garde la chasse fixe, une application non', { ancre, monos });
       await rv.close();
     }
     /* Personnaliser : le rang (« 1 / 8 ») ne touche plus la barre d'onglets (la revue sur le poste : il passait dessous) ; depuis le
@@ -5828,7 +5828,7 @@ const chk = (c, lb, d) => { if (c) { ok++; console.log('  ✔ ' + lb); } else { 
         await pR.click('.blue-hp-act [data-annuler]'); await pR.waitForTimeout(400);
         const fait2 = await pR.evaluate(() => ({ ouvert: !document.querySelector('.blue-voile-p').hidden, annules: window.annules.join() }));
         chk(ex0 === 'Épingler|Renommer|Exporter|Supprimer' && /^\[\["exporter","bonjour",\d+,"personne"\]\]$/.test(ex1[0]) && ex1[1] === 'Exportée.' && fait.jours === 'Aujourd\'hui|Hier' && fait.lignes === 'déplacé PC-02 vers la réserve|créé un brouillon|rangé 14 fichiers' && fait.annuler === 'true,false,false' && !fait2.ouvert && fait2.annules === 'panneau',
-          'avec `exporterDiscussion`, « Exporter » (dans « … ») lui donne le titre et les messages ; « Ce qu\'il a fait » : le journal des actions en frise, par jour, « Annuler » sur la dernière tant que son temps court, qui défait par le chemin de « Annuler »', { ex0, ex1, fait, fait2 });
+          'avec `exporterDiscussion`, « Exporter » (dans « … ») lui donne le titre et les messages ; « Ce qu\'il a fait » : le journal des actions en frise, par jour, « Défaire » sur la dernière tant que son temps court, qui défait par le chemin de « Défaire »', { ex0, ex1, fait, fait2 });
 
         });
         await partie('les réglages rapides', async () => {
@@ -5906,7 +5906,7 @@ const chk = (c, lb, d) => { if (c) { ok++; console.log('  ✔ ' + lb); } else { 
       }, COULEURS_D_AVANT.source);
       let pS = null;
       try {
-        /* 1 : le fil sobre. Une réponse du poste, une carte qui attend, puis « Annuler · N s », une réponse de l'IA (un élément
+        /* 1 : le fil sobre. Une réponse du poste, une carte qui attend, puis « Défaire · N s », une réponse de l'IA (un élément
            masqué), la ligne « en cours », le menu du modèle, la bande repliée (une carte qui attend, une réunion), l'alerte :
            aucune des couleurs d'avant ; « Sur cet ordinateur » en gris ; ni « Avec l'IA », ni bouclier, ni étincelle ; le menu
            du modèle sans icône */
@@ -5935,11 +5935,11 @@ const chk = (c, lb, d) => { if (c) { ok++; console.log('  ✔ ' + lb); } else { 
         await pS.evaluate(() => window.blue.etats.forcePetit()); await pS.waitForTimeout(700); await poserS(pS);
         const bande = await pS.evaluate(() => { const i = document.getElementById('blueIle'), d = i.querySelector('.blue-direct'); return { mode: window.blue.ile.mode, texte: d && !d.hidden ? d.textContent : '', points: i.querySelectorAll('.blue-direct-point, .blue-direct-etapes').length, ombre: getComputedStyle(i).boxShadow, nature: i.dataset.nature || '' }; });
         const c6 = await couleursVues(pS);
-        chk(local.l === 'Sur cet ordinateur' && local.c === 'rgb(156, 154, 146)' && local.act === 'rgb(156, 154, 146)' && !!annuler && annuler.c !== 'rgb(255, 226, 122)' && annuler.anneau === 'none' && annuler.cadre === 'none' && /^Annuler · \d+ s$/.test(annuler.t)
+        chk(local.l === 'Sur cet ordinateur' && local.c === 'rgb(156, 154, 146)' && local.act === 'rgb(156, 154, 146)' && !!annuler && annuler.c !== 'rgb(255, 226, 122)' && annuler.anneau === 'none' && annuler.cadre === 'none' && /^Défaire · \d+ s$/.test(annuler.t)
           && !!encours && encours.masque === 'none' && encours.fond === 'none' && encours.anim === 'blueTourne' && ia.l === '1 élément masqué' && ia.avant === 'none' && ia.groupe === '1 étape · 1 élément masqué' && !/avec l'ia/i.test(ia.tout)
           && modele.ouvert && modele.icones === 0 && modele.lignes === 3 && modele.bouclier === 'none' && bande.mode === 'compact' && /^(À confirmer|Réunion · \d+:\d\d)$/.test(bande.texte) && bande.points === 0 && !/255, 211, 47/.test(bande.ombre)
           && [c1, c2, c3, c4, c5, c6].every(c => !c.length),
-          'le fil sobre (03/12/2026) : « Sur cet ordinateur » et ses étapes en gris, « Annuler · N s » gris sans anneau d\'or, une roue grise au lieu de l\'étincelle, ni « Avec l\'IA » ni bouclier (« 1 élément masqué » seulement), le menu du modèle sans icône, la bande sans point ; nulle part dans l\'île l\'or, le menthe, le violet ni le ciel d\'avant', { local, annuler, encours, ia: Object.assign({}, ia, { tout: undefined }), modele, bande, c1, c2, c3, c4, c5, c6 });
+          'le fil sobre (03/12/2026) : « Sur cet ordinateur » et ses étapes en gris, « Défaire · N s » gris sans anneau d\'or, une roue grise au lieu de l\'étincelle, ni « Avec l\'IA » ni bouclier (« 1 élément masqué » seulement), le menu du modèle sans icône, la bande sans point ; nulle part dans l\'île l\'or, le menthe, le violet ni le ciel d\'avant', { local, annuler, encours, ia: Object.assign({}, ia, { tout: undefined }), modele, bande, c1, c2, c3, c4, c5, c6 });
         /* l'alerte d'une réponse, et le repos : ni point d'or, ni points en bas */
         await pS.evaluate(() => window.blue.signaler({ texte: 'Un premier rappel.', gestes: [{ libelle: 'Voir', demander: 'Quelle est la valeur totale ?' }] }));
         await pS.evaluate(() => window.blue.signaler({ texte: 'Un second rappel.' }));

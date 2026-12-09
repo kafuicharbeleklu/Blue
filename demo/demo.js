@@ -149,9 +149,9 @@
       ctx.agir('remet le matériel en place…');
       await new Promise(r => setTimeout(r, 500));
       ecrire(lire().map(x => avant[x.id] ? Object.assign({}, x, { lieu: avant[x.id] }) : x));
-      noter(ids.join(', ') + ' : retour au lieu d\'avant (annulé avec Blue)');
-      ctx.noter('Annulé : ' + (ids.length > 1 ? 'les ' + ids.length + ' matériels sont revenus à leur lieu' : 'le matériel est revenu à son lieu') + ' d\'avant.', [['Ouvrir l\'inventaire', '#inventaire']]);
-      ctx.recharger({ annonce: 'Déplacement annulé', ids: ids, agit: 'remet du matériel en place…' });
+      noter(ids.join(', ') + ' : retour au lieu d\'avant (défait avec Blue)');
+      ctx.noter('Défait : ' + (ids.length > 1 ? 'les ' + ids.length + ' matériels sont revenus à leur lieu' : 'le matériel est revenu à son lieu') + ' d\'avant.', [['Ouvrir l\'inventaire', '#inventaire']]);
+      ctx.recharger({ annonce: 'Déplacement défait', ids: ids, agit: 'remet du matériel en place…' });
       return true;
     }
   };
