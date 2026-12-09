@@ -53,16 +53,18 @@ let electron;
 try { electron = require(path.join(__dirname, '..', 'bureau', 'node_modules', 'electron')); } catch (e) { console.error('Electron est absent : cd bureau && npm install.'); process.exit(2); }
 
 let ok = 0, ko = 0;
-const chk = (c, lb, d) => { dernierChk = Date.now(); if (c) { ok++; console.log('  ✔ ' + lb); } else { ko++; console.log('  ✘ ' + lb + (d !== undefined ? '  → ' + JSON.stringify(d).slice(0, +process.env.BLUE_VERIF_DETAIL || 300) : '')); } };
+const chk = (c, lb, d) => { dernierChk = Date.now(); dernierPas = ''; if (c) { ok++; console.log('  ✔ ' + lb); } else { ko++; console.log('  ✘ ' + lb + (d !== undefined ? '  → ' + JSON.stringify(d).slice(0, +process.env.BLUE_VERIF_DETAIL || 300) : '')); } };
 /* (02/12/2026) La vérification ne reste jamais figée : sans un seul contrôle depuis cinq minutes (`BLUE_VERIF_SILENCE`,
    en minutes ; le plus long silence d'une suite saine est de 45 s), elle le dit d'un ✘ et s'arrête. Sous macOS, en CI,
    elle a attendu une heure, trois fois de suite, une fenêtre du trousseau que personne ne pouvait fermer : le processus
    principal arrêté, `page.evaluate` et `app.evaluate` n'ont pas de délai. */
-let dernierChk = Date.now();
+let dernierChk = Date.now(), dernierPas = '';
+/* (09/12/2026) l'étape en cours d'une section qui s'est déjà figée en CI : l'alarme la dit */
+const pas = n => { dernierPas = n + ' (' + new Date().toISOString().slice(11, 19) + ')'; };
 const SILENCE = (+process.env.BLUE_VERIF_SILENCE || 5) * 60000;
 setInterval(() => {
   if (Date.now() - dernierChk < SILENCE) return;
-  console.log('  ✘ la vérification n\'avance plus depuis ' + Math.round(SILENCE / 60000) + ' minutes : arrêtée (elle s\'est figée après le contrôle juste au-dessus)');
+  console.log('  ✘ la vérification n\'avance plus depuis ' + Math.round(SILENCE / 60000) + ' minutes : arrêtée (elle s\'est figée après le contrôle juste au-dessus' + (dernierPas ? ', à l\'étape « ' + dernierPas + ' »' : '') + ')');
   console.log('\n' + ok + ' succès · ' + (ko + 1) + ' échec(s)'); process.exit(1);
 }, 10000).unref();
 const attendre = ms => new Promise(r => setTimeout(r, ms));
@@ -4235,14 +4237,15 @@ while True:
       try { fs.unlinkSync(cleP); } catch (e) { }
       fs.mkdirSync(path.join(tmp, '.blue'), { recursive: true }); fs.writeFileSync(cleI, 'AQ.Ab-fausse-cle-de-google-secrete\n');
       const fo = await fauxOuvert(() => [appelO('g1', 'terminer', { resume: 'Gemini a fini la tâche.' })]);
-      reglage({ ia: { service: 'gemini', url: fo.url, dabord: false }, pilote: {} });
-      const etatG = await page.evaluate(() => window.bureau.pilote.etat()), iaG = await page.evaluate(() => window.bureau.ia.etat()), repsG = (await reps()).length;
-      const carteG = await dire('Prends la main et écris dans le champ de la fenêtre d\'essai'), avantG = fo.requetes.length;
-      const okG = await page.waitForSelector('#blueIle .blue-log > div:last-child .blue-carte [data-ok]', { timeout: 8000 }).catch(() => null);
+      pas('gemini : réglage'); reglage({ ia: { service: 'gemini', url: fo.url, dabord: false }, pilote: {} });
+      pas('gemini : pilote.etat'); const etatG = await page.evaluate(() => window.bureau.pilote.etat());
+      pas('gemini : ia.etat'); const iaG = await page.evaluate(() => window.bureau.ia.etat()); pas('gemini : reps'); const repsG = (await reps()).length;
+      pas('gemini : la carte'); const carteG = await dire('Prends la main et écris dans le champ de la fenêtre d\'essai'), avantG = fo.requetes.length;
+      pas('gemini : Commencer'); const okG = await page.waitForSelector('#blueIle .blue-log > div:last-child .blue-carte [data-ok]', { timeout: 8000 }).catch(() => null);
       if (okG) await okG.evaluate(b => b.click());
-      await page.waitForFunction(n => [...document.querySelectorAll('#blueIle .blue-rep')].slice(n).some(x => /Gemini a fini la tâche/.test(x.textContent)), repsG, { polling: 100, timeout: 20000 }).catch(() => {});
-      const finG = (await reps()).slice(repsG).filter(t => /Gemini a fini/.test(t)).pop() || '', q0G = (fo.requetes[0] || {}).corps || {};
-      const pageSaitG = await page.evaluate(async () => { try { return JSON.stringify([await window.bureau.config(), await window.bureau.pilote.etat(), await window.bureau.ia.etat()]); } catch (e) { return 'absent'; } });
+      pas('gemini : la fin (' + fo.requetes.length + ' requête(s))'); await page.waitForFunction(n => [...document.querySelectorAll('#blueIle .blue-rep')].slice(n).some(x => /Gemini a fini la tâche/.test(x.textContent)), repsG, { polling: 100, timeout: 20000 }).catch(() => {});
+      pas('gemini : la fin lue (' + fo.requetes.length + ' requête(s))'); const finG = (await reps()).slice(repsG).filter(t => /Gemini a fini/.test(t)).pop() || '', q0G = (fo.requetes[0] || {}).corps || {};
+      pas('gemini : ce que la page sait'); const pageSaitG = await page.evaluate(async () => { try { return JSON.stringify([await window.bureau.config(), await window.bureau.pilote.etat(), await window.bureau.ia.etat()]); } catch (e) { return 'absent'; } });
       chk(etatG.ia === 'Gemini' && etatG.cle === true && /^Gemini, gemini-flash-latest/.test(etatG.service) && iaG.ia === true && (iaG.modeles || []).map(m => m.nom).join() === 'Gemini Flash,Gemini Flash-Lite,Gemini Pro'
         && /captures d'écran partent vers Gemini, l'IA de Google \(Gemini, gemini-flash-latest/.test(carteG) && avantG === 0
         && fo.requetes.length >= 1 && (fo.requetes[0] || {}).cle === 'Bearer AQ.Ab-fausse-cle-de-google-secrete' && q0G.model === 'gemini-flash-latest' && (q0G.tools || []).some(x => x.function && x.function.name === 'cliquer')
@@ -4255,7 +4258,12 @@ while True:
     }
 
     console.log('═══ LE PILOTAGE EN ARRIÈRE-PLAN, AU CHOIX SUR LA CARTE (L\'APPLICATION, 03/12/2026)');
-    {
+    /* (09/12/2026, la CI sous Linux) l'arrière-plan passe par l'accessibilité de Windows : hors de Windows, à l'écran réel,
+       il n'existe pas, et la carte ne l'offre pas (la CI attendait sa case et échouait) */
+    if (REEL && process.platform !== 'win32') {
+      const etatL = await page.evaluate(() => window.bureau.pilote.etat());
+      chk(etatL.fond === false && etatL.fondDefaut === false, 'hors de Windows, le pilotage n\'offre pas l\'arrière-plan (l\'accessibilité de Windows), ni coché par défaut', { fond: etatL.fond, fondDefaut: etatL.fondDefaut });
+    } else {
       /* (03/12/2026, le propriétaire : « rendre Travailler en arrière-plan, sans prendre votre souris au choix à l'user »)
          La carte du pilotage a une case « En arrière-plan, sans prendre votre souris », décochée par défaut ; cochée, la
          tâche se fait par l'accessibilité de Windows (ici simulée : blueEtat.pilote.fond) : ni halo plein écran, ni capture,
@@ -4347,7 +4355,9 @@ while True:
         await w.loadURL('data:text/html;charset=utf-8,' + encodeURIComponent('<!doctype html><title>Notes de frais</title><body style="margin:0;font:14px Segoe UI,sans-serif;background:#f4f5f8;color:#222"><div style="background:#1f6f5c;color:#fff;padding:10px 16px;font-weight:600">Notes de frais</div><label style="position:absolute;left:20px;top:62px">Montant</label><input id=m style="position:absolute;left:120px;top:56px;width:220px;height:26px"><label style="position:absolute;left:20px;top:102px">Motif</label><select style="position:absolute;left:120px;top:96px;width:228px;height:30px"><option>Repas</option><option>Taxi</option></select><label style="position:absolute;left:120px;top:142px"><input type=checkbox> Reçu joint</label><label style="position:absolute;left:20px;top:182px">Code</label><input type=password style="position:absolute;left:120px;top:176px;width:220px;height:26px"><button style="position:absolute;left:120px;top:226px;width:150px;height:32px">Joindre un reçu</button></body>'));
         await new Promise(r => setTimeout(r, 400)); global.essaiFrais = w;
         const b = w.getContentBounds(), f = d.scaleFactor, r = (x, y, l, h) => [Math.round((b.x + x) * f), Math.round((b.y + y) * f), Math.round(l * f), Math.round(h * f)];
-        return { id: Number(w.getNativeWindowHandle().readBigUInt64LE(0)), bx: b.x - d.bounds.x, by: b.y - d.bounds.y, f: f,
+        /* le numéro de la fenêtre : 8 octets sous Windows, 4 sous Linux (la CI s'y arrêtait : RangeError) */
+        const nf = w.getNativeWindowHandle();
+        return { id: Number(nf.length >= 8 ? nf.readBigUInt64LE(0) : nf.readUInt32LE(0)), bx: b.x - d.bounds.x, by: b.y - d.bounds.y, f: f,
           r: { montant: r(120, 56, 224, 30), motif: r(120, 96, 228, 30), recu: r(120, 142, 90, 20), code: r(120, 176, 224, 30), joindre: r(120, 226, 150, 32) } };
       });
       const FR = { nom: 'frais', classe: 'WindowsForms10' }, OUT = { nom: 'outlook', classe: 'rctrl_renwnd32' };

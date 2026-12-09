@@ -2044,7 +2044,8 @@ async function vignetteDe(t) {
     if (!t.cible) return null;
     const id = String(t.cible.id);
     if (ESSAI) {
-      const w = BrowserWindow.getAllWindows().find(x => { try { return x.getNativeWindowHandle().readBigUInt64LE(0).toString() === id; } catch (e) { return false; } });
+      /* le numéro d'une fenêtre : 8 octets sous Windows, 4 sous Linux */
+      const w = BrowserWindow.getAllWindows().find(x => { try { const b = x.getNativeWindowHandle(); return (b.length >= 8 ? b.readBigUInt64LE(0) : b.readUInt32LE(0)).toString() === id; } catch (e) { return false; } });
       if (!w) return null;
       const im = await w.webContents.capturePage(undefined, { stayHidden: true }), s = im.getSize(), k = Math.min(1, 240 / Math.max(1, s.width));
       return im.isEmpty() ? null : 'data:image/jpeg;base64,' + im.resize({ width: Math.round(s.width * k), height: Math.round(s.height * k), quality: 'good' }).toJPEG(72).toString('base64');
