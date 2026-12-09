@@ -33,6 +33,7 @@ Dans cet ordre : du plus simple au plus engageant. Blue ne fait rien sans une ca
 - [ ] **« Ne pas garder ».** Dans le menu du titre d'une discussion où vous avez parlé : elle quitte la liste ; « Nouvelle discussion », puis la liste : elle n'y est pas. Fermez et rouvrez Blue : rien d'elle ne revient.
 - [ ] **« Tout supprimer ».** Réglages, « Discussions », épinglez-en une, puis « Tout supprimer » : la question dit le nombre et que l'épinglée reste ; « Supprimer » ne laisse qu'elle.
 - [ ] **Les arrivées.** Une carte monte en fondu ; « … » et le menu du titre sortent de leur bouton ; la question envoyée monte du champ ; épingler une discussion la fait glisser à sa place. Avec « Réduire les animations » de Windows : rien ne bouge.
+- [ ] **La carte appliquée.** « Range mon bureau », « Confirmer » : la carte se replie sur une ligne (« Rangé. » et son bilan) ; le chevron la rouvre avec ses lignes, puis la replie. Une carte qui échoue (un fichier ouvert ailleurs) reste ouverte.
 - [ ] **L'icône dit son état.** Pendant « Prends la main et … », survolez l'icône de Blue près de l'horloge : « Blue · une tâche en cours ». Clic droit : « Mettre en pause », puis « Reprendre », puis « Arrêter la tâche » font ce qu'ils disent ; la tâche finie, l'info-bulle redit « Blue ».
 - [ ] **La carte du pilotage.** « Prends la main et … » : une carte courte, qui dit où partent les captures et comment reprendre la main ; « Ce que je verrai et redemanderai » se déplie.
 

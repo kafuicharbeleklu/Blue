@@ -1763,6 +1763,44 @@ const chk = (c, lb, d) => { if (c) { ok++; console.log('  ✔ ' + lb); } else { 
           'la liste ne saute plus (A1) : épinglée, la deuxième discussion passe devant et les lignes glissent de leur place d\'avant à la nouvelle (0,2 s)', { glisse });
         await an.close();
       }
+      /* (09/12/2026, A2, seconde moitié ; le propriétaire : « je valide tout ») appliquée sans échec, la carte se replie
+         sur sa ligne de résultat (0,2 s) : ses lignes ne se voient plus, le mot et le bilan restent. Le chevron la rouvre
+         telle qu'elle était (les lignes et ce que chacune a donné) et la replie ; un clic sur la ligne d'une carte repliée
+         la rouvre aussi. Une carte ratée ou annulée reste ouverte, sans chevron. Sous « mouvement réduit », repliée d'un coup. */
+      {
+        const cr = await neuve('verif/essai.html');
+        const poserC = async q => {
+          await cr.evaluate(() => window.blue.ouvrir()); await cr.waitForFunction(() => window.blue.ile.mode === 'expanded' && window.blue.ile.view === 'prompt', null, { polling: 50, timeout: 5000 }).catch(() => {});
+          const n = await cr.evaluate(() => document.querySelectorAll('#blueIle .blue-log .blue-carte').length);
+          await cr.fill('#blueQ', q); await cr.press('#blueQ', 'Enter');
+          await cr.waitForFunction(k => document.querySelectorAll('#blueIle .blue-log .blue-carte').length > k, n, { polling: 50, timeout: 8000 }).catch(() => {}); await cr.waitForTimeout(750);
+        };
+        /* un geste sur la dernière carte, et dans le même instant ce qui s'anime sur elle */
+        const toucherC = sel => cr.evaluate(x => { const b = [...document.querySelectorAll('#blueIle .blue-log .blue-carte')].pop(), c = b && b.querySelector(x); if (c) c.click(); return b ? b.getAnimations().filter(a => a.effect && a.effect.getTiming().duration === 200).length : -1; }, sel);
+        const attendreC = etat => cr.waitForFunction(e => { const b = [...document.querySelectorAll('#blueIle .blue-log .blue-carte')].pop(), m = b && b.querySelector(':scope > .blue-carte-m'); return !!m && m.dataset.etat === e; }, etat, { polling: 50, timeout: 8000 }).catch(() => {});
+        const lireC = () => cr.evaluate(() => { const b = [...document.querySelectorAll('#blueIle .blue-log .blue-carte')].pop(); if (!b) return null; const m = b.querySelector(':scope > .blue-carte-m'), v = b.querySelector(':scope > .blue-carte-voir'), l = b.querySelector('.blue-carte-l');
+          return { repliee: b.classList.contains('blue-repliee'), mot: m ? m.textContent : null, bilan: m ? m.dataset.d || '' : null, lignes: l ? l.offsetHeight : -1, haut: Math.round(b.getBoundingClientRect().height), pied: m ? Math.round(m.getBoundingClientRect().height) : -1,
+            chevron: v ? v.getAttribute('aria-expanded') + ' ' + v.getAttribute('aria-label') : null, faites: [...b.querySelectorAll('.blue-coche[data-etat="fait"] em')].map(x => x.textContent).join(' | ') }; });
+        await poserC('range le lot'); const posee = await lireC();
+        await toucherC('[data-ok]'); await attendreC('fait'); await cr.waitForTimeout(400); const rangee = await lireC();
+        const animeO = await toucherC(':scope > .blue-carte-voir'); await cr.waitForTimeout(350); const rouverte = await lireC();
+        const animeR = await toucherC(':scope > .blue-carte-voir'); await cr.waitForTimeout(350); const repliee = await lireC();
+        await toucherC(':scope > .blue-carte-m'); await cr.waitForTimeout(350); const parLigne = await lireC();
+        /* ouverte, un clic sur sa ligne de résultat ne la replie pas : seul le chevron le fait */
+        await toucherC(':scope > .blue-carte-m'); await cr.waitForTimeout(350); const resteOuverte = await lireC();
+        await cr.evaluate(() => window.blue.nouvelle()); await poserC('écris et rate'); await toucherC('[data-ok]'); await attendreC('rate'); await cr.waitForTimeout(400); const ratee = await lireC();
+        await cr.evaluate(() => window.blue.nouvelle()); await poserC('range le lot'); await toucherC('[data-non]'); await attendreC('annule'); await cr.waitForTimeout(300); const annulee = await lireC();
+        await cr.emulateMedia({ reducedMotion: 'reduce' }); await cr.waitForTimeout(100);
+        await cr.evaluate(() => window.blue.nouvelle()); await poserC('range le lot'); await toucherC('[data-ok]'); await attendreC('fait'); await cr.waitForTimeout(300); const calmeR = await lireC();
+        const animeC = await toucherC(':scope > .blue-carte-voir'); await cr.waitForTimeout(100); const calmeO = await lireC();
+        chk(!!posee && !!rangee && posee.lignes > 0 && posee.chevron === null && rangee.repliee && rangee.mot === 'Rangé.' && /fichiers dans 2 dossiers/.test(rangee.bilan) && rangee.lignes === 0 && rangee.haut <= rangee.pied + 4 && rangee.haut < posee.haut / 2 && rangee.chevron === 'false Voir la carte',
+          'appliquée sans échec, la carte se replie sur sa ligne de résultat (A2) : ses lignes ne se voient plus, le mot et le bilan restent, un chevron « Voir la carte » l\'accompagne', { posee, rangee });
+        chk(!!rouverte && !!repliee && !!parLigne && !!resteOuverte && animeO === 1 && animeR === 1 && !rouverte.repliee && rouverte.lignes > 0 && rouverte.chevron === 'true Replier la carte' && /3 rangés/.test(rouverte.faites) && repliee.repliee && repliee.lignes === 0 && !parLigne.repliee && parLigne.lignes > 0 && !resteOuverte.repliee,
+          'le chevron rouvre la carte telle qu\'elle était (ses lignes, ce que chacune a donné) et la replie, en 0,2 s ; un clic sur la ligne d\'une carte repliée la rouvre, et ne replie pas une carte ouverte', { animeO, animeR, rouverte, repliee, parLigne, resteOuverte });
+        chk(!!ratee && !!annulee && !!calmeR && !!calmeO && !ratee.repliee && ratee.chevron === null && ratee.lignes > 0 && !annulee.repliee && annulee.chevron === null && calmeR.repliee && calmeR.lignes === 0 && animeC === 0 && !calmeO.repliee,
+          'une carte ratée ou annulée reste ouverte, sans chevron ; sous « mouvement réduit », la carte appliquée est repliée et se rouvre d\'un coup, sans animation', { ratee, annulee, calmeR, animeC, calmeO });
+        await cr.close();
+      }
     }
     console.log('═══ LE GÉNIE DE MACOS : IL SORT DE L\'ICÔNE CLIQUÉE COMME UN VOILE (02/12/2026)');
     {

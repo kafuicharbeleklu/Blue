@@ -116,7 +116,7 @@
     annuler: 'Annuler',
     annule: 'Annulé : rien n\'a changé.',
     cocher: 'Cochez au moins une ligne, ou « Annuler ».',
-    carteAnnulable: 'Se défait pendant 30 s', carteDetail: 'Détails', carteAvance: '{n} sur {m}', carteReste: 'Ce qui est déjà fait le reste si vous arrêtez.', carteArreter: 'Arrêter', carteSur: '{n} sur {m}', carteDeplier: 'Voir le détail', carteReessaie: 'Réessayer reprend la même carte.', carteEnTemps: '{s} s',
+    carteAnnulable: 'Se défait pendant 30 s', carteDetail: 'Détails', carteAvance: '{n} sur {m}', carteReste: 'Ce qui est déjà fait le reste si vous arrêtez.', carteArreter: 'Arrêter', carteSur: '{n} sur {m}', carteDeplier: 'Voir le détail', carteVoir: 'Voir la carte', carteReplier: 'Replier la carte', carteReessaie: 'Réessayer reprend la même carte.', carteEnTemps: '{s} s',
     enregistrement: 'Enregistrement…',
     enregistre: 'Enregistré.',
     nonEnregistre: 'Non enregistré.',
@@ -6185,6 +6185,22 @@
     }, op.attente || 300, op.prive !== false, 'question');
     return true;
   }
+  /* (09/12/2026, A2 ; le propriétaire : « je valide tout ») appliquée sans échec, la carte se replie sur sa ligne de
+     résultat (0,2 s ; d'un coup sous « mouvement réduit ») : ses lignes ont servi. Le chevron la rouvre telle qu'elle
+     était et la replie, un clic sur la ligne d'une carte repliée la rouvre aussi. Jamais après un échec, un arrêt, un mot
+     neutre (`c2.mot`), ni quand une de ses lignes a échoué : ce qui n'a pas abouti reste sous les yeux. */
+  function plierCarte(boite, replier) {
+    const h0 = boite.offsetHeight; boite.classList.toggle('blue-repliee', !!replier);
+    const b = boite.querySelector(':scope > .blue-carte-voir'), l = replier ? T.carteVoir : T.carteReplier; if (b) { b.setAttribute('aria-expanded', replier ? 'false' : 'true'); b.setAttribute('aria-label', l); b.title = l; }
+    const h1 = boite.offsetHeight;
+    if (!calme() && boite.animate && h0 && h1 && Math.abs(h0 - h1) > 1) { const a = boite.animate([{ height: h0 + 'px' }, { height: h1 + 'px' }], { duration: 200, easing: 'cubic-bezier(.2,.8,.2,1)' }); a.onfinish = () => { demanderHaut(); majDescendre(); }; }
+    demanderHaut(); majDescendre();
+  }
+  function replierCarte(boite) {
+    if (!boite || boite.querySelector(':scope > .blue-carte-voir') || boite.querySelector('.blue-coche[data-etat="rate"]')) return;
+    const b = document.createElement('button'); b.type = 'button'; b.className = 'blue-carte-voir'; b.dataset.replier = '1'; b.innerHTML = I_CHEVRON; boite.appendChild(b);
+    plierCarte(boite, true);
+  }
   /* la carte figée dit où en est l'écriture (la refonte, 19/11/2026 : « une carte, trois temps ») : en cours, faite,
      ratée ou annulée (`data-etat`, que son style lit) */
   function fige(boite, txt, etat) { boite.classList.remove('garde'); boite.querySelectorAll('input,button:not([data-deplier])').forEach(x => { x.disabled = true; }); const row = boite.querySelector('.blue-row'); if (row) { const m = document.createElement('div'); m.className = 'blue-carte-m'; m.dataset.etat = etat || 'cours'; m.textContent = txt; row.replaceWith(m); } majAttente(); }
@@ -6221,6 +6237,8 @@
       try { const cc = contexte(val, tour, null, op.question, op.selection); cc.outil = op.outil || null; await op.choisir(val, +i, cc); } catch (err) { if (tour === TOUR) repondre(T.echec + (err && err.message || err), err && err.reessayer === false ? null : reessai(op.question), null, 120, true, 'echec'); }
       return;
     }
+    const rp = e.target.closest('[data-replier], .blue-repliee > .blue-carte-m');
+    if (rp) { const bt = rp.closest('.blue-carte'); e.preventDefault(); FSM.userInteracted(); plierCarte(bt, !bt.classList.contains('blue-repliee')); return; }
     const dp = e.target.closest('[data-deplier]');
     if (dp) { e.preventDefault(); const z = dp.closest('.blue-carte').querySelector('[data-sous="' + dp.dataset.deplier + '"]'), ouvert = dp.getAttribute('aria-expanded') !== 'true'; dp.setAttribute('aria-expanded', ouvert ? 'true' : 'false'); if (z) z.hidden = !ouvert; FSM.userInteracted(); demanderHaut(); return; }
     if (e.target.closest('[data-arret]')) { FSM.userInteracted(); arreter(); return; }
@@ -6276,7 +6294,7 @@
     const titres = ids.map(id => { const x = (op.items || []).find(it => it.id === id); return x ? x.titre : id; }).join(', ');
     const t0 = performance.now(); let issue = 'echoue';
     /* (le bilan et la durée se dessinent à côté du mot, par le style : le texte de la ligne reste le mot seul) */
-    const statut = t => { const m = boite.querySelector('.blue-carte-m'); if (m && m.textContent === enCours) { m.textContent = t; m.dataset.etat = t === faitTxt ? 'fait' : suivi.mot && t === suivi.mot ? 'neutre' : 'rate'; delete m.dataset.d; if (t === faitTxt) { if (suivi.bilan) m.dataset.d = suivi.bilan; const ms = performance.now() - t0; /* avec un bilan, toujours son temps (0,1 s au moins) ; sans bilan, seulement s'il a compté */ if (ms >= 100 || suivi.bilan) m.dataset.t = T.carteEnTemps.replace('{s}', (Math.max(1, Math.round(ms / 100)) / 10).toFixed(1).replace('.', ',')); } } const z = boite.querySelector('.blue-carte-a'); if (z) z.remove(); AVANCE_DIRECT = null; majDirect(); };
+    const statut = t => { const m = boite.querySelector('.blue-carte-m'); if (m && m.textContent === enCours) { m.textContent = t; m.dataset.etat = t === faitTxt ? 'fait' : suivi.mot && t === suivi.mot ? 'neutre' : 'rate'; delete m.dataset.d; if (t === faitTxt) { if (suivi.bilan) m.dataset.d = suivi.bilan; const ms = performance.now() - t0; /* avec un bilan, toujours son temps (0,1 s au moins) ; sans bilan, seulement s'il a compté */ if (ms >= 100 || suivi.bilan) m.dataset.t = T.carteEnTemps.replace('{s}', (Math.max(1, Math.round(ms / 100)) / 10).toFixed(1).replace('.', ',')); } } const z = boite.querySelector('.blue-carte-a'); if (z) z.remove(); AVANCE_DIRECT = null; majDirect(); if (t === faitTxt && m && m.dataset.etat === 'fait' && m.textContent === faitTxt) replierCarte(boite); };
     try {
       /* un plan rend faux quand une étape a échoué et arrêté la suite, « annule » tapé quand il n'a pas tout défait (D5) :
          son écriture n'a pas réussi */
