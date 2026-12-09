@@ -2631,7 +2631,7 @@
     R.histListe.addEventListener('click', e => {
       const b = e.target.closest('[data-hist-op]'), l = b && b.closest('[data-hist]'); if (!l) return; FSM.userInteracted();
       const id = l.dataset.hist, op = b.dataset.histOp, d = id === FIL.id ? FIL : DISCUSSIONS.find(x => x.id === id); if (!d) return;
-      if (op === 'ouvrir') { HIST_MENU = null; rouvrir(id); return; }
+      if (op === 'ouvrir') { HIST_MENU = null; rouvrir(id, GARDER ? HIST_Q : ''); return; }
       if (op === 'menu') HIST_MENU = HIST_MENU === id ? null : id;
       else if (op === 'renommer') { HIST_MENU = null; HIST_NOM = id; }
       else if (op === 'annulerNom') HIST_NOM = null;
@@ -3696,13 +3696,40 @@
     datesFil(); if (plier) plierFil();
     suivre(true); majNeuf(); island.updateTargets(); sauver();
   }
-  function rouvrir(id) {
-    if (id === FIL.id) { island.expand('prompt'); setTimeout(() => R.input.focus(), 300); return; }
+  /* (09/12/2026, H1) rouverte depuis la recherche, la discussion s'ouvre sur le passage trouvé : ses anciens échanges
+     dépliés, la ligne au milieu du fil, le mot surligné en gris deux secondes. Le mot se cherche dans ce qui se lit
+     (`.blue-txt`), sans accents ni capitales ; à cheval sur une mise en forme, c'est la ligne entière qui se grise ;
+     trouvé nulle part (un titre donné à la main), la discussion s'ouvre à sa fin, comme avant. */
+  let TROUVE_T = 0; NETTOYER.push(() => clearTimeout(TROUVE_T));
+  function posDans(t, q) {
+    let n = ''; const idx = [];
+    for (let i = 0; i < t.length; i++) { const c = sansAccents(t[i]); for (let k = 0; k < c.length; k++) { n += c[k]; idx.push(i); } }
+    const p = n.indexOf(q); return p < 0 ? null : [idx[p], idx[p + q.length - 1] + 1];
+  }
+  function montrerTrouve(mot) {
+    const q = sansAccents(String(mot || '').replace(/\s+/g, ' ').trim()); if (!q) return false;
+    const lu = x => x.querySelector('.blue-txt') || x;
+    const el = [...R.log.querySelectorAll(':scope > .blue-u, :scope > .blue-rep')].find(x => sansAccents(lu(x).textContent.replace(/\s+/g, ' ')).includes(q)); if (!el) return false;
+    if (el.classList.contains('blue-plie')) deplierFil();
+    let marque = null; const tw = document.createTreeWalker(lu(el), NodeFilter.SHOW_TEXT);
+    for (let n = tw.nextNode(); n && !marque; n = tw.nextNode()) {
+      const p = posDans(n.nodeValue, q); if (!p) continue;
+      try { const r = document.createRange(); r.setStart(n, p[0]); r.setEnd(n, p[1]); const m = document.createElement('mark'); m.className = 'blue-trouve'; r.surroundContents(m); marque = m; } catch (x) { }
+    }
+    if (!marque) el.classList.add('blue-trouve-l');
+    /* au milieu du fil, une fois l'île à sa taille ; la personne est alors « plus haut » : rien ne la ramène en bas */
+    const voir = () => { if (DETRUIT || !el.isConnected || !R.log.clientHeight) return; const a = R.log.getBoundingClientRect(), r = (marque && marque.isConnected ? marque : el).getBoundingClientRect(); SUIT = false; R.log.scrollTop += r.top - a.top - Math.max(8, (a.height - r.height) / 2); majDescendre(); };
+    voir(); [200, 450, 700].forEach(ms => setTimeout(voir, ms));
+    clearTimeout(TROUVE_T); TROUVE_T = setTimeout(() => { if (marque && marque.parentNode) { const p = marque.parentNode; marque.replaceWith(document.createTextNode(marque.textContent)); p.normalize(); } el.classList.remove('blue-trouve-l'); }, 2400);
+    return true;
+  }
+  function rouvrir(id, mot) {
+    if (id === FIL.id) { island.expand('prompt'); setTimeout(() => R.input.focus(), 300); if (mot) montrerTrouve(mot); return; }
     const d = DISCUSSIONS.find(x => x.id === id); if (!d) return;
     archiver(); DISCUSSIONS = DISCUSSIONS.filter(x => x.id !== id);
     FIL = { id: d.id, titre: d.titre, epingle: d.epingle }; poserFil(d.log, true);
     emettre('discussion', { quoi: 'rouverte', discussions: DISCUSSIONS.length });
-    island.expand('prompt'); setTimeout(() => R.input.focus(), 300);
+    island.expand('prompt'); setTimeout(() => R.input.focus(), 300); if (mot) montrerTrouve(mot);
   }
   function supprimer(id) {
     if (id === FIL.id) { FIL = nouveauFil(); poserFil([]); }

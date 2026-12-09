@@ -1687,6 +1687,39 @@ const chk = (c, lb, d) => { if (c) { ok++; console.log('  ✔ ' + lb); } else { 
           '« Tout supprimer » (H5), au bas du panneau : la confirmation dit le nombre et que l\'épinglée reste, le focus sur « Annuler » ; « Annuler » n\'efface rien ; « Supprimer » retire les deux autres, celle en cours comprise, et l\'hôte apprend le nombre', { b1, b2, b3, b4, apresTout, filVide, evts: evts.slice(-4) });
         await hg.close();
       }
+      /* (09/12/2026, H1 ; le propriétaire : « je valide tout ») rouverte depuis la recherche, une discussion s'ouvre sur le
+         passage trouvé : ses anciens échanges dépliés, la ligne dans le fil (pas à sa fin), le mot surligné deux secondes,
+         puis le texte tel qu'il était ; rouverte sans recherche, elle s'ouvre à sa fin, repliée, comme avant */
+      {
+        const hr = await neuve('verif/essai.html');
+        await hr.evaluate(() => { window.blue.detruire(); window.blue = Blue.monter({ cle: 'essai.h1', assets: '../assets/', coucou: false, historique: { jours: 30 } }); });
+        const toucherR = (sel, quoi) => hr.evaluate(([x, q]) => { const b = document.querySelector(x); if (b) b[q](); return !!b; }, [sel, quoi]);
+        const poserR = async q => {
+          await hr.evaluate(() => window.blue.ouvrir()); await hr.waitForFunction(() => window.blue.ile.mode === 'expanded' && window.blue.ile.view === 'prompt', null, { polling: 50, timeout: 5000 }).catch(() => {});
+          const n = await hr.evaluate(() => document.querySelectorAll('#blueIle .blue-rep').length);
+          await hr.fill('#blueQ', q); await hr.press('#blueQ', 'Enter');
+          await hr.waitForFunction(k => document.querySelectorAll('#blueIle .blue-rep').length > k && !document.querySelector('#blueIle [data-r="send"]').classList.contains('arret'), n, { polling: 100, timeout: 8000 }).catch(() => {}); await hr.waitForTimeout(250);
+        };
+        await poserR('quel jour sommes-nous ?'); for (let i = 0; i < 6; i++) await poserR('quelle heure est-il ?');
+        await hr.evaluate(() => window.blue.nouvelle()); await poserR('quelle heure est-il ?');
+        const ouvrirListe = async () => { await hr.evaluate(() => { if (window.blue.ile.view !== 'historique') { const b = document.querySelector('#blueIle [data-r="discussions"]'); if (b) b.click(); } }); await hr.waitForFunction(() => window.blue.ile.view === 'historique', null, { polling: 50, timeout: 5000 }).catch(() => {}); await hr.waitForTimeout(400); };
+        const lireFil = () => hr.evaluate(() => { const log = document.querySelector('#blueIle [data-r="log"]'), a = log.getBoundingClientRect(), m = log.querySelector('mark.blue-trouve'), u = log.querySelector(':scope > .blue-u'), r = m && m.getBoundingClientRect();
+          return { vue: window.blue.ile.view, plie: !!log.querySelector(':scope > .blue-plus-tot'), caches: log.querySelectorAll(':scope > .blue-plie').length, mot: m ? m.textContent : '', dansFil: !!r && r.height > 0 && r.top >= a.top - 1 && r.bottom <= a.bottom + 1,
+            premiere: u ? (u.querySelector('.blue-txt') || u).textContent : '', vuePremiere: !!u && u.getBoundingClientRect().height > 0, fin: log.scrollHeight - log.scrollTop - log.clientHeight, defile: log.scrollHeight > log.clientHeight + 40, bas: !document.querySelector('#blueIle [data-r="descendre"]').hidden }; });
+        await ouvrirListe(); await hr.fill('#blueIle [data-r="histChercher"]', 'JOUR'); await hr.waitForTimeout(300);
+        const trouvees = await hr.evaluate(() => [...document.querySelectorAll('#blueIle .blue-hist-ligne')].map(l => (l.querySelector('strong') || {}).textContent + ' / ' + ((l.querySelector('.blue-hist-extrait mark') || {}).textContent || '')));
+        await toucherR('#blueIle .blue-hist-item', 'click'); await hr.waitForFunction(() => window.blue.ile.view === 'prompt', null, { polling: 50, timeout: 5000 }).catch(() => {}); await hr.waitForTimeout(1100);
+        const r1 = await lireFil(); await hr.waitForTimeout(1900); const r2 = await lireFil();
+        /* sans recherche : à sa fin, repliée */
+        await hr.evaluate(() => window.blue.nouvelle()); await ouvrirListe();
+        await hr.evaluate(() => { const l = [...document.querySelectorAll('#blueIle .blue-hist-ligne')].find(x => /quel jour/.test(x.textContent)), b = l && l.querySelector('.blue-hist-item'); if (b) b.click(); });
+        await hr.waitForFunction(() => window.blue.ile.view === 'prompt', null, { polling: 50, timeout: 5000 }).catch(() => {}); await hr.waitForTimeout(1100);
+        const r3 = await lireFil();
+        chk(trouvees.length === 1 && trouvees[0] === 'quel jour sommes-nous ? / jour' && r1.vue === 'prompt' && !r1.plie && r1.caches === 0 && r1.mot === 'jour' && r1.dansFil && r1.vuePremiere && r1.defile && r1.fin > 80 && r1.bas
+          && r2.mot === '' && r2.premiere === 'quel jour sommes-nous ?' && r2.fin > 80 && r3.plie && r3.caches > 0 && r3.mot === '' && r3.fin < 3,
+          'rouverte depuis la recherche (H1), une discussion s\'ouvre sur le passage trouvé : ses anciens échanges dépliés, la ligne dans le fil et non sa fin (« Revenir en bas » est là), le mot surligné, puis rendu tel quel après deux secondes ; rouverte sans recherche, elle s\'ouvre à sa fin, repliée', { trouvees, r1, r2, r3 });
+        await hr.close();
+      }
     }
     console.log('═══ LE GÉNIE DE MACOS : IL SORT DE L\'ICÔNE CLIQUÉE COMME UN VOILE (02/12/2026)');
     {
