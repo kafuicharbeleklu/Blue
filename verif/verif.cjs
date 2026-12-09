@@ -1802,6 +1802,53 @@ const chk = (c, lb, d) => { if (c) { ok++; console.log('  ✔ ' + lb); } else { 
           '« Défaire · N s » reste le même bouton quand il suit la réponse de son action : un clic parti pendant qu\'il se replace défait quand même', { pose, apres, tenu, dit });
         await dn.close();
       }
+      /* (09/12/2026, G4 ; le propriétaire : « je valide tout ») le budget de temps. La première réponse à une question
+         commence en moins de 0,2 s quand le poste la donne (l'heure, « quoi de neuf ? », l'aide, une carte) : jusque-là sa
+         respiration durait de 0,16 à 0,52 s. Un outil plus long (1,5 s) : avant une seconde, le fil dit ce que Blue fait.
+         `blue:reponse` porte ce délai et d'où vient la réponse, rien d'autre. Mesuré dans la page, d'Entrée au premier mot,
+         le meilleur de trois essais (un poste chargé retarde une minuterie, pas trois). */
+      {
+        const g4 = await neuve('verif/essai.html');
+        await g4.evaluate(() => {
+          window.blue.etats.pinned = true; window.blue.ouvrir();
+          window.__g4 = { t0: 0, mot: 0, encours: 0, dit: '' }; window.__g4r = [];
+          document.addEventListener('blue:reponse', e => window.__g4r.push(e.detail));
+          document.addEventListener('keydown', e => { if (e.key === 'Enter' && e.target && e.target.id === 'blueQ') window.__g4 = { t0: performance.now(), mot: 0, encours: 0, dit: '' }; }, true);
+          new MutationObserver(() => {
+            const g = window.__g4; if (!g.t0) return;
+            const ec = document.querySelector('#blueIle .blue-encours');
+            if (!g.encours && ec && (ec.textContent || '').trim()) { g.encours = performance.now() - g.t0; g.dit = ec.textContent.trim(); }
+            const r = [...document.querySelectorAll('#blueIle .blue-log > .blue-rep')].pop();
+            if (!g.mot && r && r.dataset.vu !== '1' && ((r.querySelector('.blue-txt') || {}).textContent || '').trim()) g.mot = performance.now() - g.t0;
+          }).observe(document.querySelector('#blueIle .blue-log'), { childList: true, subtree: true, characterData: true });
+        });
+        await g4.waitForFunction(() => window.blue.ile.view === 'prompt' && window.blue.ile.mode === 'expanded', null, { polling: 50, timeout: 4000 }).catch(() => {});
+        const poser = async q => {
+          await g4.evaluate(() => { document.querySelectorAll('#blueIle .blue-log > .blue-rep').forEach(r => { r.dataset.vu = '1'; }); window.__g4r.length = 0; });
+          await g4.fill('#blueQ', q); await g4.press('#blueQ', 'Enter');
+          await g4.waitForFunction(() => window.__g4.mot > 0, null, { polling: 20, timeout: 8000 }).catch(() => {});
+          const g = await g4.evaluate(() => ({ mot: Math.round(window.__g4.mot), encours: Math.round(window.__g4.encours), dit: window.__g4.dit, ev: window.__g4r.slice() }));
+          await g4.waitForFunction(() => !window.blue.ile.engine.parle && !document.querySelector('#blueQ').disabled, null, { polling: 50, timeout: 15000 }).catch(() => {});
+          /* une carte laissée ouverte : annulée, pour rendre la parole */
+          await g4.evaluate(() => { const b = [...document.querySelectorAll('#blueIle .blue-carte [data-non]')].pop(); if (b && b.offsetParent) b.click(); });
+          await g4.waitForTimeout(350);
+          return g;
+        };
+        const meilleur = {}, evs = [];
+        for (const q of ['quelle heure est-il ?', 'quoi de neuf ?', 'comment classer une fiche ?', 'range le lot']) {
+          let m = 0;
+          for (let k = 0; k < 3; k++) { const g = await poser(q); if (g.mot > 0 && (!m || g.mot < m)) m = g.mot; evs.push(g.ev); }
+          meilleur[q] = m;
+        }
+        const lent = await poser('lent');
+        const formes = evs.concat([lent.ev]).every(l => l.length === 1 && Object.keys(l[0]).sort().join() === 'debut,source,t,v' && l[0].v === 1 && typeof l[0].debut === 'number' && l[0].debut >= 0);
+        const debuts = evs.map(l => (l[0] || {}).debut).filter(n => typeof n === 'number');
+        chk(Object.values(meilleur).every(m => m > 0 && m < 200) && debuts.length === 12 && Math.min.apply(null, debuts) < 200 && formes
+          && lent.encours > 0 && lent.encours < 1000 && lent.dit.length > 2 && lent.mot >= 1400 && (lent.ev[0] || {}).debut >= 1400,
+          'le budget de temps (G4) : la première réponse du poste commence en moins de 0,2 s (l\'heure, « quoi de neuf ? », l\'aide, une carte) ; pendant un outil de 1,5 s, le fil dit ce que Blue fait avant une seconde ; blue:reponse porte le délai et la provenance, rien d\'autre',
+          { meilleur, debuts, formes, lent: { encours: lent.encours, dit: lent.dit, mot: lent.mot, ev: lent.ev } });
+        await g4.close();
+      }
       /* (09/12/2026, A2, seconde moitié ; le propriétaire : « je valide tout ») appliquée sans échec, la carte se replie
          sur sa ligne de résultat (0,2 s) : ses lignes ne se voient plus, le mot et le bilan restent. Le chevron la rouvre
          telle qu'elle était (les lignes et ce que chacune a donné) et la replie ; un clic sur la ligne d'une carte repliée
@@ -2770,7 +2817,7 @@ const chk = (c, lb, d) => { if (c) { ok++; console.log('  ✔ ' + lb); } else { 
     await au.evaluate(() => {
       window.blue.detruire();
       window.__evts = []; window.__journalA = []; window.__accordOui = false; window.__rate = 0; window.__vus = '';
-      ['carte', 'applique', 'annule', 'plan', 'ia', 'accord', 'signal', 'refus', 'discussion'].forEach(n => document.addEventListener('blue:' + n, e => window.__evts.push([e.type, e.detail])));
+      ['carte', 'applique', 'annule', 'plan', 'ia', 'accord', 'signal', 'refus', 'discussion', 'reponse'].forEach(n => document.addEventListener('blue:' + n, e => window.__evts.push([e.type, e.detail])));
       const lu = 'lu dans la fiche, ornithorynque';
       const carteRanger = (ctx, fiches) => ctx.carte({
         texte: 'Je range ces fiches, axolotl ?',

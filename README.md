@@ -330,6 +330,7 @@ Blue émet sur le document des événements nommés, au contenu fixé et version
 | `blue:modele` | Un modèle choisi sous le champ : `modele` (son identifiant, ou `null` pour « Automatique »). |
 | `blue:avis` | « Bonne réponse » ou « Mauvaise réponse » sous une réponse : `note` (`bonne`, `mauvaise`, `aucune` quand on le retire) et `source` (`local` ou `ia`, d'où venait la réponse) ; jamais la réponse ni la question. |
 | `blue:discussion` | un geste de l'historique : `quoi` (`rangee`, `rouverte`, `renommee`, `epinglee`, `desepinglee`, `supprimee`, `supprimees` avec `nombre`, `ephemere` et `gardee` pour « Ne pas garder » et son retour) et `discussions`, leur nombre ; jamais un titre ni un texte. |
+| `blue:reponse` | la première réponse à une question, quand elle commence à s'écrire : `debut` (les millisecondes depuis la question ; le budget est de 200 pour une réponse du poste) et `source` (`local` ou `ia`) ; jamais la question ni la réponse. |
 
 Exemple : `document.addEventListener('blue:applique', e => navigator.sendBeacon('/journal', JSON.stringify(e.detail)));` (l'événement peut précéder de peu un rechargement de la page).
 

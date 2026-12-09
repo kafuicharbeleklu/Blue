@@ -57,6 +57,7 @@ Choisissez des tâches sans conséquence (le Bloc-notes, la Calculatrice).
 - [ ] **Dans le navigateur.** L'extension rechargée (0.4.1, puis « Relier ») ; « joue … sur YouTube » : Blue ouvre YouTube, tape la recherche et lance la première vidéo.
 - [ ] **Les mesures.** Après ces trois tâches, donnez `pilotage-mesures.json` : ce sont les vrais chiffres du chantier 5.
 - [ ] **Les mesures de la discussion.** Avec les clés de plusieurs fournisseurs, après une journée de questions, donnez aussi `ia-mesures.json` (le même dossier) : des durées et des issues par modèle, rien de vos questions. Blue doit essayer d'abord le fournisseur qui vous répond le plus vite.
+- [ ] **Le rythme.** « Quelle heure est-il ? », « que sais-tu faire ? », « ouvre la calculatrice » : la réponse commence tout de suite (moins d'un quart de seconde), sans paraître brusque. Dites si ce rythme vous va, ou si Blue doit reprendre son souffle d'avant.
 
 ### 4. Votre portail et vos formulaires (7 min)
 

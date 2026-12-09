@@ -3408,6 +3408,9 @@
   let TOUR = 0, ENVOI = null;
   /* QTOUR : le tour de la dernière question ; ses réponses peuvent se réessayer (sous la dernière, comme dans Claude Desktop) */
   let QTOUR = 0;
+  /* (G4, 09/12/2026 ; le propriétaire : « je valide tout ») le budget de temps : QT0, l'instant de la question dont la
+     première réponse n'a pas encore commencé (0 ensuite) ; cette réponse commence au plus tard DEBUT_REPONSE après elle */
+  let QT0 = 0; const DEBUT_REPONSE = 150;
   /* un signal se dit (livrer) : sa réponse ne s'annonce pas en « Réponse prête » (il a son alerte) */
   let SIGNAL_DIT = false;
   /* d'où vient la réponse du tour (la refonte, 19/11/2026 : « dire où vont les données ») : sur cet ordinateur, ou avec
@@ -4505,7 +4508,12 @@
     /* `alerte` : une réponse à la question de la personne, posée hors d'un signal (le signal a sa propre alerte) */
     const tour = TOUR, vivant = () => tour === TOUR, alerte = !SIGNAL_DIT && QTOUR > 0 && tour === QTOUR;
     penser(true);
-    const start = calme() ? 20 : (attente || 160);
+    /* (G4) la première réponse à une question commence en moins de 0,2 s : sa respiration (160 ms, ou celle que donne
+       l'appelant, jusqu'à 520) se raccourcit de ce que la question a déjà pris ; un outil déjà plus long commence tout de
+       suite (la ligne « en cours » a dit ce qu'il faisait). Les réponses suivantes du tour gardent leur respiration.
+       `blue:reponse` dit ce délai : `debut`, en millisecondes, et `source` (local, ia), jamais un texte. */
+    const q0 = tour === QTOUR ? QT0 : 0; if (q0) QT0 = 0;
+    const start = calme() ? 20 : q0 ? Math.max(20, Math.min(attente || 160, DEBUT_REPONSE - (performance.now() - q0))) : (attente || 160);
     setTimeout(() => {
       if (!vivant()) return;
       arretable(false);
@@ -4542,6 +4550,7 @@
         if (apres) setTimeout(() => { if (vivant()) { apres(r); alerter(); } }, calme() ? 0 : 500);
       };
       suite();
+      if (q0) emettre('reponse', { debut: Math.round(performance.now() - q0), source: r.dataset.prov || null });
     }, start);
   }
   /* un geste : un écran à ouvrir, une recherche, une demande à lui faire (elle passe par ses outils et leurs
@@ -4769,7 +4778,7 @@
        le reste), sa réponse s'est effacée */
     const q = { t: t, e: op && op.refaire ? op.refaire : bulle(t, false, !!(op && op.prive)), parti: false, selection: SELECTION_VIDE }; FSM.userInteracted();
     const ancre = R.log.lastElementChild;
-    const tour = prendre(), vivant = () => tour === TOUR, suivi = {}; QTOUR = tour;
+    const tour = prendre(), vivant = () => tour === TOUR, suivi = {}; QTOUR = tour; QT0 = performance.now();
     nouveauTravail(tour, ancre);
     /* qui a pris la question : un événement `blue:route` sur le document
        ({ question, route : attente, outil, echec, aide, ia, cherche, local ; outil : son nom }),
