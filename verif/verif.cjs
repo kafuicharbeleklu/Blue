@@ -98,6 +98,22 @@ const chk = (c, lb, d) => { if (c) { ok++; console.log('  ✔ ' + lb); } else { 
   try {
     const ctx = await browser.newContext({ viewport: { width: 1440, height: 900 } });
     const page = await ctx.newPage();
+    /* (09/12/2026) un chargement qui dépasse son délai sur un poste chargé (deux passages arrêtés net ce jour-là, à deux
+       endroits différents, la mémoire du poste presque pleine ; la page, elle, se chargeait aussi vite qu'avant) est
+       repris une fois, 30 s au plus, et dit : la suite continue au lieu de perdre tous ses contrôles. Un second
+       dépassement l'arrête comme avant. */
+    {
+      const P = Object.getPrototypeOf(page);
+      const repris = fn => async function (...a) {
+        try { return await fn.apply(this, a); } catch (e) {
+          if (!/Timeout \d+ms exceeded/.test(String(e && e.message))) throw e;
+          console.log('  (chargement lent, repris une fois)');
+          const o = a.length && a[a.length - 1] && typeof a[a.length - 1] === 'object' ? a.pop() : {};
+          return fn.apply(this, a.concat(Object.assign({}, o, { timeout: 30000 })));
+        }
+      };
+      P.goto = repris(P.goto); P.reload = repris(P.reload);
+    }
     page.on('pageerror', e => errs.push(String(e.message).slice(0, 200)));
     page.on('dialog', d => d.accept());
     /* l'IA simulée : on lit ce qui part */
