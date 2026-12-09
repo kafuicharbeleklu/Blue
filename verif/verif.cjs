@@ -1560,7 +1560,7 @@ const chk = (c, lb, d) => { if (c) { ok++; console.log('  ✔ ' + lb); } else { 
       await co.close();
       /* (09/12/2026, lot 11 ; le choix du propriétaire : « trois boutons sans chevron, sur une ligne ») des gestes sobres
          (`sobre: true`) : dans le fil, sur une ligne, le fond des cartes, ni icône ni contour, les coins à 6 px ; un geste
-         ordinaire de la même réponse garde sa forme ; dans une alerte (l'île repliée), les deux premiers gardent la leur */
+         ordinaire de la même réponse garde son icône ; dans une alerte (l'île repliée), les deux premiers gardent la leur */
       const so = await neuve('demo/');
       await so.evaluate(() => { window.blue.ouvrir(); }); await so.waitForFunction(() => window.blue.ile.mode === 'expanded' && window.blue.ile.view === 'prompt', null, { polling: 50, timeout: 5000 }).catch(() => {});
       const GESTES_SO = [{ libelle: 'Dans 10 minutes', demander: 'Rappelle-moi dans 10 minutes', sobre: true }, { libelle: 'Dans une heure', demander: 'Rappelle-moi dans une heure', sobre: true }, { libelle: 'Demain à 9h', demander: 'Rappelle-moi demain à 9h', sobre: true }, { libelle: 'Inventaire', url: '#inventaire' }];
@@ -1579,9 +1579,41 @@ const chk = (c, lb, d) => { if (c) { ok++; console.log('  ✔ ' + lb); } else { 
       await so.waitForFunction(() => window.blue.ile.mode === 'expanded' && window.blue.ile.view === 'alerte', null, { polling: 50, timeout: 8000 }).catch(() => {}); await so.waitForTimeout(300);
       const alerteSo = await so.evaluate(() => { const a = document.querySelector('#blueIle [data-r="alAct"]'); return { vue: window.blue.ile.view, gestes: a.querySelectorAll('.blue-go').length, sobres: a.querySelectorAll('.blue-go-sobre, .blue-gos').length, icones: a.querySelectorAll('.blue-go .blue-go-ic').length }; });
       chk(!!filSo && filSo.n === 3 && filSo.textes.join('|') === 'Dans 10 minutes ›|Dans une heure ›|Demain à 9h ›' && filSo.hauts === 1 && filSo.icones === 0 && filSo.contours === 0 && filSo.fonds && filSo.rayons && filSo.demander[1] === 'Rappelle-moi dans une heure'
-        && !!filSo.autre && !filSo.autre.dedans && filSo.autre.icone && filSo.autre.contour && alerteSo.vue === 'alerte' && alerteSo.gestes === 2 && alerteSo.sobres === 0 && alerteSo.icones === 2,
-        'des gestes sobres (lot 11, les reports d\'un rappel) : dans le fil, trois boutons sur une ligne, le fond des cartes, ni icône ni contour, les coins à 6 px ; un geste ordinaire garde sa forme ; dans une alerte, les deux premiers gardent la leur', { filSo, alerteSo });
+        && !!filSo.autre && !filSo.autre.dedans && filSo.autre.icone && !filSo.autre.contour && alerteSo.vue === 'alerte' && alerteSo.gestes === 2 && alerteSo.sobres === 0 && alerteSo.icones === 2,
+        'des gestes sobres (lot 11, les reports d\'un rappel) : dans le fil, trois boutons sur une ligne, le fond des cartes, ni icône ni contour, les coins à 6 px ; un geste ordinaire garde son icône, sans contour non plus depuis le relevé des boutons ; dans une alerte, les deux premiers gardent la leur', { filSo, alerteSo });
       await so.close();
+      /* (09/12/2026, lot 11, le relevé des boutons ; le choix du propriétaire : « je valide continue ») un bouton de texte et
+         les icônes sous un message font 28 px, leurs coins 6 px (les options du panneau et le titre de la discussion aussi) ;
+         « Défaire · N s » a la taille des autres boutons ; un geste a le fond des cartes, sans filet, et le premier d'une
+         alerte reste l'action */
+      const bt = await neuve('demo/');
+      await bt.evaluate(() => { window.blue.ouvrir(); }); await bt.waitForFunction(() => window.blue.ile.mode === 'expanded' && window.blue.ile.view === 'prompt', null, { polling: 50, timeout: 5000 }).catch(() => {});
+      await bt.fill('#blueQ', 'quelle heure est-il ?'); await bt.press('#blueQ', 'Enter');
+      await bt.waitForFunction(() => document.querySelectorAll('#blueIle .blue-rep .blue-actions button').length > 0, null, { polling: 50, timeout: 8000 }).catch(() => {});
+      await bt.evaluate(() => window.blue.signaler({ texte: 'Rappel : appeler le garage.', gestes: [{ libelle: 'Dans une heure', demander: 'Rappelle-moi dans une heure', sobre: true }, { libelle: 'Inventaire', url: '#inventaire' }] }));
+      await bt.waitForFunction(() => [...document.querySelectorAll('#blueIle .blue-rep')].some(x => /appeler le garage/.test(x.textContent)), null, { polling: 50, timeout: 5000 }).catch(() => {}); await bt.waitForTimeout(400);
+      const filB = await bt.evaluate(() => {
+        const cs = e => getComputedStyle(e), h = e => Math.round(e.getBoundingClientRect().height);
+        const t = document.createElement('i'); t.style.cssText = 'background:var(--blue-surface)'; document.querySelector('#blueIle .blue-log').appendChild(t); const surface = cs(t).backgroundColor; t.remove();
+        const uAct = [...document.querySelectorAll('#blueIle .blue-u-actions button')], act = [...document.querySelectorAll('#blueIle .blue-rep .blue-actions button')];
+        const r = [...document.querySelectorAll('#blueIle .blue-rep')].filter(x => /appeler le garage/.test(x.textContent)).pop();
+        const geste = r && [...r.querySelectorAll('.blue-go')].find(b => !b.classList.contains('blue-go-sobre'));
+        /* « Défaire · N s », posé comme le cœur le pose (un .blue-go.blue-annuler dans la réponse) */
+        const d = document.createElement('button'); d.className = 'blue-go blue-annuler'; d.textContent = 'Défaire · 30 s'; r.appendChild(d); const tailleD = cs(d).fontSize; d.remove();
+        const titre = document.querySelector('#blueIle .blue-titre-fil');
+        return { uAct: uAct.length, uH: uAct.every(b => h(b) === 28), uR: uAct.every(b => cs(b).borderRadius === '6px'), act: act.length, aR: act.every(b => cs(b).borderRadius === '6px' && h(b) === 28),
+          titreR: titre ? cs(titre).borderRadius : null, geste: !!geste, gesteFond: geste && cs(geste).backgroundColor === surface, gesteFilet: geste ? cs(geste).boxShadow : null, tailleD, tailleG: geste && cs(geste).fontSize };
+      });
+      await bt.evaluate(() => window.blue.reglagesRapides()); await bt.waitForFunction(() => { const b = document.querySelector('#blueIle .blue-rr-tous'); return b && b.getBoundingClientRect().height > 0; }, null, { polling: 50, timeout: 5000 }).catch(() => {});
+      const rrB = await bt.evaluate(() => { const b = document.querySelector('#blueIle .blue-rr-tous'); return b ? { h: Math.round(b.getBoundingClientRect().height), texte: b.textContent.trim() } : null; });
+      await bt.evaluate(() => window.blue.panneau('general')); await bt.waitForFunction(() => document.querySelectorAll('.blue-pn-opt').length > 0, null, { polling: 50, timeout: 5000 }).catch(() => {});
+      const optB = await bt.evaluate(() => [...document.querySelectorAll('.blue-pn-opt')].map(b => getComputedStyle(b).borderRadius));
+      await bt.evaluate(() => window.blue.panneau('apparence')); await bt.waitForFunction(() => [...document.querySelectorAll('.blue-pn-btn')].some(b => b.getBoundingClientRect().height > 0), null, { polling: 50, timeout: 5000 }).catch(() => {}); await bt.waitForTimeout(300);
+      const pnB = await bt.evaluate(() => { const vis = b => b.getBoundingClientRect().height > 0; return { btn: [...document.querySelectorAll('.blue-pn-btn')].filter(vis).map(b => Math.round(b.getBoundingClientRect().height)), histo: [...document.querySelectorAll('.blue-histo button')].filter(vis).map(b => Math.round(b.getBoundingClientRect().height)) }; });
+      chk(filB.uAct >= 2 && filB.uH && filB.uR && filB.act >= 2 && filB.aR && filB.titreR === '6px' && filB.geste && filB.gesteFond && filB.gesteFilet === 'none' && filB.tailleD === filB.tailleG
+        && !!rrB && rrB.h === 28 && rrB.texte === 'Réglages' && optB.length >= 2 && optB.every(x => x === '6px') && pnB.btn.length >= 2 && pnB.btn.every(x => x === 28) && pnB.histo.length === 2 && pnB.histo.every(x => x === 28),
+        'le relevé des boutons (lot 11) : 28 px pour un bouton de texte et les icônes sous un message, des coins de 6 px (icônes, options du panneau, titre), « Défaire » à la taille des autres, un geste sur le fond des cartes sans filet', { filB, rrB, optB, pnB });
+      await bt.close();
       /* (09/12/2026, H2 et H4 ; le propriétaire : « je valide tout ») le même menu partout : une ligne de la liste de l'île,
          le titre de la discussion et le panneau offrent Épingler, Renommer, Exporter (l'hôte le permet ici), Supprimer,
          dans cet ordre ; l'export de l'île donne à l'hôte le titre et les messages, et son résultat se lit au pied de la
