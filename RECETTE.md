@@ -25,6 +25,7 @@ Dans cet ordre : du plus simple au plus engageant. Blue ne fait rien sans une ca
 - [ ] **Tout d'un coup.** Pendant qu'une longue réponse s'écrit, cliquez dessus : elle est là en entier.
 - [ ] **Contraste élevé.** Paramètres de Windows, Accessibilité, Thèmes de contraste : les boutons, les cartes et le champ de Blue gardent une forme.
 - [ ] **Coller comme on dépose.** Faites une capture (Win+Maj+S), cliquez dans le champ de Blue, Ctrl+V : la pastille du fichier arrive, puis « … est prêt. ». Copiez un fichier dans l'Explorateur et collez-le de même. Un texte collé reste un texte.
+- [ ] **Les reports d'un rappel.** « Rappelle-moi dans une minute de boire de l'eau », l'île ouverte : sous le rappel, « Dans 10 minutes », « Dans une heure », « Demain à 9h » sont trois boutons gris sur une ligne, sans icône ni contour ; l'un d'eux ouvre bien la carte du rappel.
 - [ ] **L'icône dit son état.** Pendant « Prends la main et … », survolez l'icône de Blue près de l'horloge : « Blue · une tâche en cours ». Clic droit : « Mettre en pause », puis « Reprendre », puis « Arrêter la tâche » font ce qu'ils disent ; la tâche finie, l'info-bulle redit « Blue ».
 - [ ] **La carte du pilotage.** « Prends la main et … » : une carte courte, qui dit où partent les captures et comment reprendre la main ; « Ce que je verrai et redemanderai » se déplie.
 

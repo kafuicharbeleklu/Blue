@@ -5678,7 +5678,8 @@
   const de = t => (/^[aàâäeéèêëiîïoôöuùûüyœh]/i.test(t) ? 'd\'' : 'de ') + t;
   /* les reports sous un rappel dit : sa demande, comme la personne la taperait ; plusieurs rappels après « : », séparés par « ; » */
   const REPORTS = [['Dans 10 minutes', 'dans 10 minutes'], ['Dans une heure', 'dans une heure'], ['Demain à 9h', 'demain à 9h']];
-  const reporter = textes => REPORTS.map(([libelle, q]) => [libelle, null, null, 'Rappelle-moi ' + q + (textes.length > 1 ? ' : ' + textes.join(' ; ') : ' ' + de(textes[0]))]);
+  /* (09/12/2026, lot 11) trois boutons sobres sur une ligne (le douzième élément d'un geste : sobre) */
+  const reporter = textes => REPORTS.map(([libelle, q]) => { const g = [libelle, null, null, 'Rappelle-moi ' + q + (textes.length > 1 ? ' : ' + textes.join(' ; ') : ' ' + de(textes[0]))]; g[11] = 1; return g; });
   /* l'heure d'un rappel manqué : « à 09:00 », « hier à 18:00 », « lundi 2 novembre à 18:00 » */
   const manque = ms => (minuit(0, ms) === minuit(0) ? '' : minuit(0, ms) === minuit(-1) ? 'hier ' : dateLisible(ms) + ' ') + 'à ' + hhmm(ms);
   chargerContacts();

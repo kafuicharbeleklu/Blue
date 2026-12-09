@@ -2850,7 +2850,7 @@
   R.nouvX.addEventListener('click', e => fermerNouv(e.detail === 0));
   function signaler(o) {
     o = typeof o === 'string' ? { texte: o } : (o || {}); const texte = String(o.texte || '').trim(); if (!texte || DETRUIT) return false;
-    const gestes = (Array.isArray(o.gestes) ? o.gestes : []).map(g => Array.isArray(g) ? g : g && [g.libelle, g.url || null, null, g.demander || null, null, null, null, null, null, Number.isInteger(g.ligne) ? g.ligne : null]).filter(g => g && g[0]);
+    const gestes = (Array.isArray(o.gestes) ? o.gestes : []).map(g => Array.isArray(g) ? g : g && [g.libelle, g.url || null, null, g.demander || null, null, null, null, null, null, Number.isInteger(g.ligne) ? g.ligne : null].concat(g.sobre === true ? [null, 1] : [])).filter(g => g && g[0]);
     /* `devant` : il passe avant ceux qui attendent (la fin d'une concentration, avant ce qu'elle a gardé) */
     SIGNAUX[o.devant ? 'unshift' : 'push']({ texte: texte.slice(0, 600), gestes: gestes, prive: o.prive !== false, ton: o.ton || null, t: Date.now(), id: o.id == null ? null : String(o.id).slice(0, 100) });
     if (!signalT) livrer(); return true;
@@ -2873,7 +2873,7 @@
     const bref = island.mode !== 'expanded' || enBref();
     if (!bref) island.expand('prompt');
     /* chaque geste garde de quel signal il vient (son huitième élément), même après un rechargement */
-    const gestes = s.gestes.map((g, i) => { const c = g.slice(0, 7); c[7] = { signal: n, id: s.id, geste: i }; if (Number.isInteger(g[9])) { c[8] = null; c[9] = g[9]; } return c; });
+    const gestes = s.gestes.map((g, i) => { const c = g.slice(0, 7); c[7] = { signal: n, id: s.id, geste: i }; if (Number.isInteger(g[9])) { c[8] = null; c[9] = g[9]; } if (g[11]) { c[8] = null; c[9] = c[9] == null ? null : c[9]; c[10] = null; c[11] = 1; } return c; });
     if (bref) { LOT = { rang: suite ? LOT.rang + 1 : 1, total: suite ? Math.max(LOT.total, LOT.rang + 1 + SIGNAUX.length) : 1 + SIGNAUX.length, montre: true, passe: false }; montrerAlerte(s.texte, gestes, null, true, s.ton === 'echec' ? 'echec' : gestes.length || /\?\s*$/.test(s.texte) ? 'question' : ''); }
     emettre('signal', { etape: 'montre', signal: n, id: s.id, gestes: gestes.length, prive: s.prive });
     SIGNAL_DIT = true; try { repondre(s.texte, gestes.length ? gestes : null, null, 200, s.prive, s.ton || (/\?\s*$/.test(s.texte) ? 'question' : 'neutre')); } finally { SIGNAL_DIT = false; }
@@ -3222,7 +3222,7 @@
       gardeAlerteT = setTimeout(() => { R.alerte.classList.remove('garde'); const o = R.alAct.querySelector('[data-alerte="oui"]'); if (o) o.removeAttribute('aria-disabled'); }, GARDE_CARTE);
     }
     else if (titre) R.alAct.innerHTML = '<button type="button" class="blue-btn blue-sec" data-alerte="tard">' + E(T.alerteTard) + '</button><button type="button" class="blue-btn blue-pri" data-alerte="lire">' + E(T.alerteLire) + '</button>';
-    else { poserGestes(R.alAct, (gestes || []).slice(0, 2).map(g => { const c = g.slice(); c[9] = null; return c; }));
+    else { poserGestes(R.alAct, (gestes || []).slice(0, 2).map(g => { const c = g.slice(); c[9] = null; c[11] = null; return c; }));
       /* (l'idée 6 telle que dessinée, rattrapée le 01/12/2026) avec ses gestes, « Plus tard » : la replier tout de suite */
       if (R.alAct.children.length) { const t = document.createElement('button'); t.type = 'button'; t.className = 'blue-al-tard'; t.dataset.alerte = 'tard'; t.textContent = T.alerteTard; R.alAct.insertBefore(t, R.alAct.firstChild); } }
     VIEWS.alerte.h = R.alAct.children.length ? 136 : 100;
@@ -4124,8 +4124,11 @@
   /* Un geste peut se poser au bout d'une ligne de la réponse (son dixième élément, `g[9]` : le rang de la ligne dans la
      réponse mise en forme) : « Supprimer » au bout d'un rappel, « Préparer » au bout d'un rendez-vous, « Ouvrir » au bout
      d'un fichier (le propriétaire, 14/11/2026 : des listes sur lesquelles on agit) ; sans ligne, il se pose dessous. */
+  /* (09/12/2026, lot 11 ; le choix du propriétaire : « trois boutons sans chevron, sur une ligne ») un geste sobre (son
+     douzième élément, `g[11]` ; `sobre: true` pour l'hôte) : sur le fond des cartes, sans icône ni contour ; ceux d'une même
+     réponse tiennent sur une ligne (les reports d'un rappel). Dans une alerte, les gestes gardent leur forme. */
   function poserGestes(r, gestes) {
-    let exemples = null;
+    let exemples = null, sobres = null;
     const lignes = r.querySelectorAll('.blue-txt .blue-l');
     (gestes || []).forEach(g => {
       const b = document.createElement('button'); b.type = 'button'; b.className = 'blue-go';
@@ -4145,7 +4148,8 @@
       }
       /* (03/12/2026, d'après « La bienvenue dans l'île ») une pilule : une icône au trait selon ce qu'il fait, puis le libellé ;
          le « › » d'avant reste dans son texte (ce qui se lit, se copie et se vérifie), sans se voir */
-      b.textContent = ''; b.insertAdjacentHTML('beforeend', '<span class="blue-go-ic" aria-hidden="true">' + (g[5] ? I_REFAIRE : g[10] && typeof g[10] === 'object' ? I_AGRANDIR : g[2] ? I_GESTE_CHERCHE : g[1] ? I_ACT.ouvrir : I_GESTE_SUITE) + '</span>');
+      const sobre = !!g[11] && !l;
+      b.textContent = ''; if (!sobre) b.insertAdjacentHTML('beforeend', '<span class="blue-go-ic" aria-hidden="true">' + (g[5] ? I_REFAIRE : g[10] && typeof g[10] === 'object' ? I_AGRANDIR : g[2] ? I_GESTE_CHERCHE : g[1] ? I_ACT.ouvrir : I_GESTE_SUITE) + '</span>');
       b.appendChild(document.createTextNode(g[0])); { const s = document.createElement('span'); s.className = 'blue-go-fl'; s.setAttribute('aria-hidden', 'true'); s.textContent = ' ›'; b.appendChild(s); }
       if (g[1]) b.dataset.href = g[1]; if (g[2]) b.dataset.q = g[2]; if (g[3]) b.dataset.demander = g[3];
       if (g[5]) { b.dataset.reessayer = g[5]; if (g[6]) b.dataset.prive = '1'; if (g[8]) b.disabled = true; GESTE_DE.set(b, g); }
@@ -4153,6 +4157,7 @@
       if (g[10] && typeof g[10] === 'object') { b.dataset.vue = '1'; GESTE_DE.set(b, g); }
       if (g[7] && typeof g[7] === 'object') { b.dataset.signal = String(g[7].signal); b.dataset.geste = String(g[7].geste); if (g[7].id != null) b.dataset.signalId = String(g[7].id); }
       if (l) { auBout(); return; }
+      if (sobre) { if (!sobres) { sobres = document.createElement('div'); sobres.className = 'blue-gos'; r.appendChild(sobres); } b.classList.add('blue-go-sobre'); sobres.appendChild(b); return; }
       r.appendChild(b);
     });
   }

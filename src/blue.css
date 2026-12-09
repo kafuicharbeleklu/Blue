@@ -1271,6 +1271,10 @@
   .blue-go-ic{flex:none;display:grid;place-items:center;width:15px;height:15px;color:var(--blue-texte)}
   .blue-go-ic svg{width:15px;height:15px;stroke-width:1.7}
   .blue-go-fl{font-size:0}
+  /* (09/12/2026, lot 11) des gestes sobres, sur une ligne (les reports d'un rappel) : le fond des cartes, ni icône, ni contour */
+  .blue-gos{display:flex;flex-wrap:wrap;gap:6px;max-width:100%}
+  .blue-gos .blue-go{display:inline-flex;align-items:center;flex:none;max-width:100%;height:auto;min-height:28px;padding:5px 12px;box-sizing:border-box;border-radius:6px;background:var(--blue-surface);box-shadow:none;color:var(--blue-texte-fort);font-size:12.5px;font-weight:500;line-height:16px}
+  .blue-gos .blue-go:hover{background:var(--blue-survol)}
   .blue-alerte .blue-bref-act .blue-go:first-child .blue-go-ic{color:inherit}
   /* la carte */
   /* (le propriétaire, devant une carte « J'ouvre cette application ? » : « les validations n'ont pas de bordure, alors

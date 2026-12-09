@@ -3165,10 +3165,12 @@ while True:
     }
     chk(demandes.every(d => /Je programme ce rappel/.test(d.carte) && /C'est noté/.test(d.apres) && d.ecart !== null && d.ecart < 120) && demandes[0].texte === 'la réunion avec Awa' && demandes[1].texte === 'sortir le linge',
       'un rappel se demande aussi « Mets un rappel demain matin pour … » (demain, 9 h) ou « dans 2h30 », avec le bon texte', demandes);
+    /* (09/12/2026, lot 11) les trois reports : sobres, sur une ligne */
+    const sobresEau = await page.evaluate(() => { const r = [...document.querySelectorAll('#blueIle .blue-rep')].filter(x => /^Rappel : boire de l'eau/.test(x.textContent)).pop(), s = r ? [...r.querySelectorAll('.blue-gos .blue-go-sobre')] : []; return { n: s.length, lignes: [...new Set(s.map(x => Math.round(x.getBoundingClientRect().top)))].length, icones: s.filter(x => x.querySelector('.blue-go-ic')).length }; });
     const reportsEau = await gestesDe(/^Rappel : boire de l'eau/), uneHeure = await reporter(/^Rappel : boire de l'eau/, 'Dans une heure'), reporte = lesRappels();
-    chk(reportsEau.map(g => g[0]).join('|') === 'Dans 10 minutes|Dans une heure|Demain à 9h' && reportsEau[1][1] === 'Rappelle-moi dans une heure de boire de l\'eau' && /^Rappelle-moi demain à 9h de boire de l'eau$/.test(reportsEau[2][1])
+    chk(sobresEau.n === 3 && sobresEau.lignes === 1 && sobresEau.icones === 0 && reportsEau.map(g => g[0]).join('|') === 'Dans 10 minutes|Dans une heure|Demain à 9h' && reportsEau[1][1] === 'Rappelle-moi dans une heure de boire de l\'eau' && /^Rappelle-moi demain à 9h de boire de l'eau$/.test(reportsEau[2][1])
       && /Je programme ce rappel \?/.test(uneHeure.carte) && reporte.length === 1 && reporte[0].texte === 'boire de l\'eau' && Math.abs(reporte[0].quand - (Date.now() + 36e5)) < 12e4 && /C'est noté/.test(uneHeure.apres),
-      'sous le rappel dit : « Dans 10 minutes », « Dans une heure », « Demain à 9h » ; « Dans une heure » passe par la carte du rappel, puis il revient dans une heure', { reportsEau, uneHeure, reporte });
+      'sous le rappel dit : « Dans 10 minutes », « Dans une heure », « Demain à 9h », trois boutons sobres sur une ligne ; « Dans une heure » passe par la carte du rappel, puis il revient dans une heure', { sobresEau, reportsEau, uneHeure, reporte });
     await toutAnnuler();
     /* les rappels manqués au démarrage se reportent ensemble : une carte, une ligne par rappel */
     const reportsAbsence = await gestesDe(/^Pendant votre absence :\n• arroser/), dix = await reporter(/^Pendant votre absence :\n• arroser/, 'Dans 10 minutes'), reportes = lesRappels();

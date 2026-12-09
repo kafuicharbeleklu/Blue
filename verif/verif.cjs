@@ -1541,6 +1541,30 @@ const chk = (c, lb, d) => { if (c) { ok++; console.log('  ✔ ' + lb); } else { 
         && fichierU4.pris === true && fichierU4.vue === 'uploading' && pretU4.vue === 'choose' && pretU4.nom === 'stock.csv' && pretU4.pastille === 'stock.csv',
         'coller comme on dépose (U4) : Ctrl+V d\'un fichier dans le champ vaut un dépôt (la même pastille, puis « … est prêt. »), même quand son nom l\'accompagne ; un fichier que l\'hôte refuse est refusé par la zone, puis la discussion revient ; un texte collé reste un texte, même accompagné d\'une image', { texteU4, cellulesU4, refusU4, ditU4, revenuU4, fichierU4, pretU4 });
       await co.close();
+      /* (09/12/2026, lot 11 ; le choix du propriétaire : « trois boutons sans chevron, sur une ligne ») des gestes sobres
+         (`sobre: true`) : dans le fil, sur une ligne, le fond des cartes, ni icône ni contour, les coins à 6 px ; un geste
+         ordinaire de la même réponse garde sa forme ; dans une alerte (l'île repliée), les deux premiers gardent la leur */
+      const so = await neuve('demo/');
+      await so.evaluate(() => { window.blue.ouvrir(); }); await so.waitForFunction(() => window.blue.ile.mode === 'expanded' && window.blue.ile.view === 'prompt', null, { polling: 50, timeout: 5000 }).catch(() => {});
+      const GESTES_SO = [{ libelle: 'Dans 10 minutes', demander: 'Rappelle-moi dans 10 minutes', sobre: true }, { libelle: 'Dans une heure', demander: 'Rappelle-moi dans une heure', sobre: true }, { libelle: 'Demain à 9h', demander: 'Rappelle-moi demain à 9h', sobre: true }, { libelle: 'Inventaire', url: '#inventaire' }];
+      await so.evaluate(g => window.blue.signaler({ texte: 'Rappel : appeler le garage.', gestes: g }), GESTES_SO);
+      await so.waitForFunction(() => [...document.querySelectorAll('#blueIle .blue-rep')].some(x => /appeler le garage/.test(x.textContent)), null, { polling: 50, timeout: 5000 }).catch(() => {}); await so.waitForTimeout(500);
+      const filSo = await so.evaluate(() => {
+        const r = [...document.querySelectorAll('#blueIle .blue-rep')].filter(x => /appeler le garage/.test(x.textContent)).pop(); if (!r) return null;
+        const t = document.createElement('i'); t.style.cssText = 'background:var(--blue-surface)'; r.appendChild(t); const fond = getComputedStyle(t).backgroundColor; t.remove();
+        const s = [...r.querySelectorAll('.blue-gos .blue-go-sobre')], autre = [...r.querySelectorAll('.blue-go')].find(b => !b.classList.contains('blue-go-sobre'));
+        return { n: s.length, textes: s.map(b => b.textContent), hauts: [...new Set(s.map(b => Math.round(b.getBoundingClientRect().top)))].length, icones: s.filter(b => b.querySelector('.blue-go-ic')).length, contours: s.filter(b => getComputedStyle(b).boxShadow !== 'none').length,
+          fonds: s.every(b => getComputedStyle(b).backgroundColor === fond), rayons: s.every(b => getComputedStyle(b).borderRadius === '6px'), demander: s.map(b => b.dataset.demander || ''),
+          autre: autre ? { dedans: !!autre.closest('.blue-gos'), icone: !!autre.querySelector('.blue-go-ic'), contour: getComputedStyle(autre).boxShadow !== 'none' } : null };
+      });
+      await so.evaluate(() => window.blue.fermer()); await so.waitForFunction(() => window.blue.ile.mode !== 'expanded', null, { polling: 50, timeout: 5000 }).catch(() => {}); await so.waitForTimeout(600);
+      await so.evaluate(g => window.blue.signaler({ texte: 'Rappel : rappeler le plombier.', gestes: g }), GESTES_SO);
+      await so.waitForFunction(() => window.blue.ile.mode === 'expanded' && window.blue.ile.view === 'alerte', null, { polling: 50, timeout: 8000 }).catch(() => {}); await so.waitForTimeout(300);
+      const alerteSo = await so.evaluate(() => { const a = document.querySelector('#blueIle [data-r="alAct"]'); return { vue: window.blue.ile.view, gestes: a.querySelectorAll('.blue-go').length, sobres: a.querySelectorAll('.blue-go-sobre, .blue-gos').length, icones: a.querySelectorAll('.blue-go .blue-go-ic').length }; });
+      chk(!!filSo && filSo.n === 3 && filSo.textes.join('|') === 'Dans 10 minutes ›|Dans une heure ›|Demain à 9h ›' && filSo.hauts === 1 && filSo.icones === 0 && filSo.contours === 0 && filSo.fonds && filSo.rayons && filSo.demander[1] === 'Rappelle-moi dans une heure'
+        && !!filSo.autre && !filSo.autre.dedans && filSo.autre.icone && filSo.autre.contour && alerteSo.vue === 'alerte' && alerteSo.gestes === 2 && alerteSo.sobres === 0 && alerteSo.icones === 2,
+        'des gestes sobres (lot 11, les reports d\'un rappel) : dans le fil, trois boutons sur une ligne, le fond des cartes, ni icône ni contour, les coins à 6 px ; un geste ordinaire garde sa forme ; dans une alerte, les deux premiers gardent la leur', { filSo, alerteSo });
+      await so.close();
     }
     console.log('═══ LE GÉNIE DE MACOS : IL SORT DE L\'ICÔNE CLIQUÉE COMME UN VOILE (02/12/2026)');
     {
