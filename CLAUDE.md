@@ -18,7 +18,7 @@ UI text, comments and identifiers are in **French**; Blue always says *vous*, in
 node serveur.js                # http://localhost:8094/demo/ ; zero dependency; relays /__blue/ia if a key exists
 npm ci ; npm run verif         # Playwright 1.64.1 (pinned by package-lock.json) + installed Chrome: the demo, verif/essai.html, the relay
 npm run corpus                 # verif/corpus.json (107 questions, expected route): fails under 90 % or on a masking false positive
-npm run textes                 # verif/textes.cjs: no em dash, no button over two words in the product's strings (known ones in textes-connus.json, which only shrinks)
+npm run textes                 # verif/textes.cjs: no em dash, no button over two words, no hard-coded duration in blue.css (known lists only shrink)
 npm run corpus:bureau          # verif/corpus-bureau.json (337 desktop phrases) on the real app, test mode, no AI: threshold 100 % (xvfb-run -a on Linux)
 node verif/mesures.cjs [dir]   # cost (hidden idle, drawing) and a frozen render to compare versions
 npm run bureau ; xvfb-run -a npm run verif:bureau   # the desktop app and its suite (verif/bureau.cjs)

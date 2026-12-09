@@ -918,7 +918,7 @@ Onze suggestions de plus, chacune vérifiée dans le code. Rien de visible n'est
 
 | N° | Quoi | Ce qu'on voit aujourd'hui | Ce qu'on propose |
 |---|---|---|---|
-| G5 | Un budget de mouvement | Des durées en variables (`--blue-d50` à `--blue-d400`) et d'autres écrites en dur dans `blue.css` (0,8 s, 0,55 s, 0,4 s, 0,16 s, 0,12 s, 90 ms) | Une échelle écrite : 0,1 à 0,15 s pour un état, 0,2 à 0,3 s pour un élément, 0,6 s pour l'île, rien au-delà de 0,8 s ; `npm run textes` refuse une durée hors variable, sauf une liste connue qui ne peut que rétrécir. Rien de visible ne change |
+| G5 | Un budget de mouvement | Des durées en variables (`--blue-d50` à `--blue-d400`) et d'autres écrites en dur dans `blue.css` (0,8 s, 0,55 s, 0,4 s, 0,16 s, 0,12 s, 90 ms) | Une échelle écrite : 0,1 à 0,15 s pour un état, 0,2 à 0,3 s pour un élément, 0,6 s pour l'île, rien au-delà de 0,8 s ; `npm run textes` refuse une durée hors variable, sauf une liste connue qui ne peut que rétrécir. Rien de visible ne change. *Écrit le 09/12 : 34 durées en dur connues (`verif/textes-durees.json`), huit variables ; les durées du moteur (`blue.js`) ne sont pas relues* |
 
 **Un envoi qui attend le propriétaire (09/12/2026) :** le commit « G2 : le contrôle des textes entre dans les deux workflows » reste local. GitHub refuse à l'accès de cette machine de modifier un workflow (il lui manque la portée `workflow` ; il a `repo`). Dans un terminal : `gh auth refresh -h github.com -s workflow`, puis `git push`. D'ici là, Claude garde ce commit en dernier et envoie les autres avant lui.
 

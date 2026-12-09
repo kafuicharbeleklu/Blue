@@ -4,7 +4,13 @@
    chaînes du produit (pas ses commentaires) et échoue sur un écart.
    - Les boutons de plus de deux mots déjà là sont listés dans CONNUS : chacun attend le mot du propriétaire (PLAN.md,
      G2) ; un nouveau fait échouer, et un bouton raccourci doit quitter la liste (elle ne peut que diminuer).
-   - `node verif/textes.cjs` ; `--liste` montre les boutons longs trouvés. Sans dépendance, moins d'une seconde. */
+   - `node verif/textes.cjs` ; `--liste` montre les boutons longs trouvés. Sans dépendance, moins d'une seconde.
+   - (09/12/2026, G5 ; le propriétaire : « je valide tout ») le budget de mouvement. L'échelle : 0,1 à 0,15 s pour un
+     état, 0,2 à 0,3 s pour un élément, 0,6 s pour l'île, rien au-delà de 0,8 s. Une durée de `blue.css` s'écrit par
+     une variable (`--blue-d50` à `--blue-d400`) ; celles écrites en dur ce jour-là (les boucles d'ambiance, la
+     météo, quelques transitions) sont comptées dans `textes-durees.json`, qui ne peut que rétrécir : une de plus
+     fait échouer, une de moins doit quitter le fichier. `--durees` montre celles trouvées. Les durées du moteur
+     (`blue.js` : les ressorts, le génie) ne sont pas relues ici. */
 'use strict';
 const fs = require('fs'), path = require('path');
 const RACINE = path.join(__dirname, '..');
@@ -82,6 +88,18 @@ function relire(fichiers, lireFichier) {
   return { ecarts, longs, vus, total };
 }
 
+/* les durées écrites en dur dans une feuille de style : chaque déclaration « transition » ou « animation » qui porte un
+   temps hors d'une variable, et combien de fois ; et les variables de durée, avec leur valeur */
+function durees(css) {
+  const src = css.replace(/\/\*[\s\S]*?\*\//g, ''), re = /(?:^|[;{\s])(transition|transition-duration|animation|animation-duration)\s*:\s*([^;}]+)/g, vus = {}, variables = {}; let m;
+  while ((m = re.exec(src))) {
+    const mots = m[2].replace(/var\([^()]*\)/g, ' ').split(/[\s,]+/).filter(x => /^(?:\d*\.)?\d+m?s$/.test(x) && parseFloat(x) !== 0); if (!mots.length) continue;
+    const k = m[1] + ':' + m[2].trim().replace(/\s+/g, ' '); vus[k] = (vus[k] || 0) + 1;
+  }
+  const rv = /(--blue-d\d+)\s*:\s*(\d+)ms/g; while ((m = rv.exec(src))) variables[m[1]] = +m[2];
+  return { vus, variables };
+}
+
 if (require.main === module) {
   let ok = 0, ko = 0; const chk = (c, t, d) => { if (c) { ok++; console.log('  ✔ ' + t); } else { ko++; console.log('  ✘ ' + t + (d ? '  → ' + JSON.stringify(d).slice(0, 1500) : '')); } };
   /* le relecteur lui-même : il voit ce qu'il doit voir, et rien dans un commentaire ou une expression régulière */
@@ -97,6 +115,17 @@ if (require.main === module) {
   chk(r.ecarts.length === 0, 'aucun tiret long, aucune étincelle, aucun « Avec l\'IA », aucun « Annuler » dit après coup (le lexique : « Défaire »), aucun nouveau bouton de plus de deux mots dans ce que la personne lit', r.ecarts.slice(0, 12));
   const partis = [...CONNUS].filter(c => !r.vus.has(c));
   chk(partis.length === 0, 'la liste des boutons longs connus ne garde que ceux qui existent encore (elle ne peut que diminuer)', partis.slice(0, 8));
+  /* ---- le budget de mouvement (G5) ---- */
+  const dE = durees('.a{transition:opacity .2s}/* .z{transition:all 9s} */.b{transition:opacity var(--blue-d200),color var(--blue-d100, .1s)}.c{animation:tourne 1.2s linear infinite;animation-delay:0s}.d{transition:none}:root{--blue-d200:200ms;--blue-d900:900ms}');
+  chk(JSON.stringify(dE.vus) === '{"transition:opacity .2s":1,"animation:tourne 1.2s linear infinite":1}' && dE.variables['--blue-d200'] === 200 && dE.variables['--blue-d900'] === 900,
+    'le relecteur des durées voit une durée écrite en dur (une transition, une animation) et elle seule : ni une variable, ni son repli, ni un commentaire, ni « none »', dE);
+  const D = durees(fs.readFileSync(path.join(RACINE, 'src/blue.css'), 'utf8'));
+  if (process.argv.includes('--durees')) { console.log(JSON.stringify(Object.keys(D.vus).sort().reduce((o, k) => { o[k] = D.vus[k]; return o; }, {}), null, 1)); process.exit(0); }
+  const DUREES = JSON.parse(fs.readFileSync(path.join(__dirname, 'textes-durees.json'), 'utf8'));
+  const neuves = Object.keys(D.vus).filter(k => D.vus[k] > (DUREES[k] || 0)), parties = Object.keys(DUREES).filter(k => (D.vus[k] || 0) < DUREES[k]), longues = Object.keys(D.variables).filter(k => D.variables[k] > 800);
+  chk(neuves.length === 0 && Object.keys(D.variables).length >= 6 && longues.length === 0,
+    'le budget de mouvement : aucune nouvelle durée écrite en dur dans blue.css (une variable --blue-d…), et aucune variable de durée au-delà de 0,8 s', { neuves: neuves.slice(0, 8), longues, variables: D.variables });
+  chk(parties.length === 0, 'la liste des durées en dur connues ne garde que celles qui existent encore (elle ne peut que rétrécir)', parties.slice(0, 8));
   console.log('\n' + ok + ' succès · ' + ko + ' échec(s)'); process.exit(ko ? 1 : 0);
 }
-module.exports = { chaines, relire };
+module.exports = { chaines, relire, durees };
