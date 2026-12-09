@@ -1848,6 +1848,49 @@ const chk = (c, lb, d) => { if (c) { ok++; console.log('  ✔ ' + lb); } else { 
           'le budget de temps (G4) : la première réponse du poste commence en moins de 0,2 s (l\'heure, « quoi de neuf ? », l\'aide, une carte) ; pendant un outil de 1,5 s, le fil dit ce que Blue fait avant une seconde ; blue:reponse porte le délai et la provenance, rien d\'autre',
           { meilleur, debuts, formes, lent: { encours: lent.encours, dit: lent.dit, mot: lent.mot, ev: lent.ev } });
         await g4.close();
+        /* (09/12/2026, lot 11b ; le propriétaire : « transformer les noms de fichiers en liens plutôt qu'un bouton Ouvrir à chaque fois »)
+           dans une réponse, le nom d'un fichier est le lien qui l'ouvre ; « … », au bout de sa ligne, garde le reste */
+        const lf = await neuve('verif/essai.html');
+        await lf.evaluate(() => {
+          window.blue.detruire(); window.__alles = [];
+          window.blue = Blue.monter({ assets: '../assets/', cle: 'liens.blue', coucou: false, application: 'une page d\'essai', aller: url => window.__alles.push(url) });
+        });
+        await lf.waitForTimeout(400);
+        await lf.evaluate(() => window.blue.ouvrir()); await lf.waitForFunction(() => window.blue.ile.mode === 'expanded' && window.blue.ile.view === 'prompt', null, { polling: 50, timeout: 5000 }).catch(() => {});
+        const TEXTE_LF = 'J\'ai trouvé 3 fichiers :\n• devis-cuisine.pdf\n• budget maison.xlsx (hier)\n• notes-reunion.docx';
+        const plusLf = n => [{ libelle: 'Son dossier', url: '#dossier-' + n, icone: 'dossier' }, { libelle: 'Copier l\'emplacement', url: '#chemin-' + n, icone: 'copier' }];
+        await lf.evaluate(a => window.blue.signaler({ texte: a.t, gestes: [
+          { libelle: 'Ouvrir', url: '#f1', ligne: 1, lien: 'devis-cuisine.pdf', plus: a.p1 }, { libelle: 'Ouvrir', url: '#f2', ligne: 2, lien: 'budget maison.xlsx', plus: a.p2 },
+          { libelle: 'Ouvrir', url: '#f3', ligne: 3, lien: 'absent.docx' }] }), { t: TEXTE_LF, p1: plusLf(1), p2: plusLf(2) });
+        await lf.waitForFunction(() => [...document.querySelectorAll('#blueIle .blue-rep')].some(x => /notes-reunion\.docx/.test(x.textContent)), null, { polling: 50, timeout: 6000 }).catch(() => {}); await lf.waitForTimeout(500);
+        const vuLf = await lf.evaluate(() => {
+          const r = [...document.querySelectorAll('#blueIle .blue-rep')].filter(x => /3 fichiers/.test(x.textContent)).pop(); if (!r) return null;
+          const liens = [...r.querySelectorAll('.blue-txt .blue-lien-f')], points = [...r.querySelectorAll('.blue-plus-l > .blue-fichier-plus')];
+          const t = document.createElement('i'); t.style.cssText = 'color:var(--blue-lien)'; r.appendChild(t); const bleu = getComputedStyle(t).color; t.remove();
+          return { texte: r.querySelector('.blue-txt').textContent.replace(/\s/g, ''), liens: liens.map(a => a.textContent), noms: liens.map(a => a.getAttribute('aria-label')), balises: liens.every(a => a.tagName === 'BUTTON'),
+            couleurs: liens.every(a => getComputedStyle(a).color === bleu), fonds: liens.every(a => getComputedStyle(a).backgroundColor === 'rgba(0, 0, 0, 0)'),
+            boutons: [...r.querySelectorAll('.blue-go')].map(b => (b.dataset.l || b.textContent) + '@' + [...r.querySelectorAll('.blue-txt .blue-l')].indexOf(b.closest('.blue-l'))),
+            points: points.length, droites: [...new Set(points.map(b => Math.round(b.getBoundingClientRect().right)))].length,
+            memeLigne: points.length > 0 && points.every(b => { const l = b.closest('.blue-l').querySelector('.blue-lien-f').getBoundingClientRect(), d = b.getBoundingClientRect(); return d.top < l.bottom && d.bottom > l.top && d.left > l.right; }) };
+        }).catch(() => null);
+        /* un clic sur le nom fait le geste ; « … » ouvre son menu, et un de ses gestes le referme */
+        await lf.evaluate(() => { const a = document.querySelectorAll('#blueIle .blue-rep .blue-lien-f')[1]; if (a) a.click(); }).catch(() => {});
+        await lf.evaluate(() => { const b = document.querySelector('#blueIle .blue-rep .blue-plus-l > .blue-fichier-plus'); if (b) b.click(); }).catch(() => {});
+        await lf.waitForSelector('#blueIle .blue-plus-l .blue-fichier-menu', { timeout: 3000 }).catch(() => {});
+        const menuLf = await lf.evaluate(() => { const m = document.querySelector('#blueIle .blue-plus-l .blue-fichier-menu'); return m ? { gestes: [...m.querySelectorAll('button')].map(b => b.textContent), icones: m.querySelectorAll('button > svg').length, ouvert: m.parentNode.querySelector('.blue-fichier-plus').getAttribute('aria-expanded') } : null; }).catch(() => null);
+        await lf.evaluate(() => { const b = document.querySelector('#blueIle .blue-plus-l .blue-fichier-menu > button'); if (b) b.click(); }).catch(() => {});
+        await lf.waitForFunction(() => window.__alles.length >= 2, null, { polling: 50, timeout: 3000 }).catch(() => {});
+        /* Échap referme le menu seul : l'île reste ouverte */
+        await lf.evaluate(() => { const b = document.querySelectorAll('#blueIle .blue-rep .blue-plus-l > .blue-fichier-plus')[1]; if (b) b.click(); }).catch(() => {});
+        await lf.waitForSelector('#blueIle .blue-plus-l .blue-fichier-menu', { timeout: 3000 }).catch(() => {});
+        await lf.keyboard.press('Escape'); await lf.waitForTimeout(300);
+        const finLf = await lf.evaluate(() => ({ alles: window.__alles, menus: document.querySelectorAll('#blueIle .blue-fichier-menu').length, mode: window.blue.ile.mode })).catch(() => null);
+        chk(!!vuLf && vuLf.texte === TEXTE_LF.replace(/\s/g, '') && vuLf.liens.join('|') === 'devis-cuisine.pdf|budget maison.xlsx' && vuLf.noms.join('|') === 'Ouvrir : devis-cuisine.pdf|Ouvrir : budget maison.xlsx' && vuLf.balises && vuLf.couleurs && vuLf.fonds
+          && vuLf.boutons.join('|') === 'Ouvrir@3' && vuLf.points === 2 && vuLf.droites === 1 && vuLf.memeLigne
+          && !!menuLf && menuLf.gestes.join('|') === 'Son dossier|Copier l\'emplacement' && menuLf.icones === 2 && menuLf.ouvert === 'true'
+          && !!finLf && finLf.alles.join('|') === '#f2|#dossier-1' && finLf.menus === 0 && finLf.mode === 'expanded',
+          'dans une réponse, le nom d\'un fichier est le lien qui l\'ouvre (le texte de la réponse inchangé, plus de bouton « Ouvrir » sur sa ligne) ; « … », au bout de la ligne, garde le reste dans un menu qu\'Échap referme seul ; un nom absent de la réponse garde son bouton', { vuLf, menuLf, finLf });
+        await lf.close();
       }
       /* (09/12/2026, A2, seconde moitié ; le propriétaire : « je valide tout ») appliquée sans échec, la carte se replie
          sur sa ligne de résultat (0,2 s) : ses lignes ne se voient plus, le mot et le bilan restent. Le chevron la rouvre

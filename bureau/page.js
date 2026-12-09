@@ -80,6 +80,12 @@
   /* « A », « A et B », « A, B et C » */
   const et = l => l.length > 1 ? l.slice(0, -1).join(', ') + ' et ' + l[l.length - 1] : l.join('');
   const lien = id => 'fichier:' + JSON.stringify(id);
+  /* (09/12/2026, lot 11b ; le propriétaire : « transformer les noms de fichiers en liens plutôt qu'un bouton Ouvrir à chaque
+     fois ») le geste d'un fichier dit dans une réponse : son nom y devient le lien qui l'ouvre (le contrat du cœur, un geste
+     « lien »), et « … », au bout de sa ligne, garde le reste : son dossier, ouvert sur lui, et son emplacement, copié. Les
+     deux passent par le processus principal, comme l'ouverture : le chemin ne vient jamais de la page. Sans son nom dans
+     la réponse, le cœur garde le bouton (`libelle`). */
+  const ouvrirF = (f, libelle) => { const g = [libelle || 'Ouvrir', lien(f.id)]; while (g.length < 12) g.push(null); g.push(f.nom, [['Son dossier', 'dossier:' + JSON.stringify(f.id), null, 'dossier'], ['Copier l\'emplacement', 'emplacement:' + JSON.stringify(f.id), null, 'copier']]); return g; };
 
   /* ---- les noms de fichiers dans une phrase : entre guillemets, ou un mot avec son extension ----
      Des nombres séparés par des points n'en sont pas un : une date (03.11, 03.11.2026), une heure (12.30), un nombre
@@ -261,7 +267,7 @@
       if (/^ (lis|lire|affiche|montre|que dit|que contient|qu y a t il dans|resume)/.test(P)) return fichier(ctx, nom, async (f, c) => {
         let texte = ''; try { texte = await B.fichiers.lire(f.id); } catch (e) { return echec(c, e); }
         const court = texte.trim().replace(/\s*\n\s*/g, ' / ');
-        return c.repondre(court ? '« ' + f.nom + ' » : ' + court.slice(0, 600) + (court.length > 600 ? '…' : '') : '« ' + f.nom + ' » est vide.', { prive: true, gestes: [['Ouvrir', lien(f.id)]] });
+        return c.repondre(court ? '« ' + f.nom + ' » : ' + court.slice(0, 600) + (court.length > 600 ? '…' : '') : '« ' + f.nom + ' » est vide.', { prive: true, gestes: [ouvrirF(f)] });
       });
       return false;
     }
@@ -591,7 +597,7 @@
     const dits = l.slice(0, 5).map(f => f.nom + ' (' + f.dossier + ', ligne ' + f.ligne + ' : « ' + f.extrait + ' »)');
     /* « Ouvrir » au bout de chaque fichier dit (avant, les trois premiers seulement, sous la liste) */
     const dites = l.slice(0, 5);
-    return ctx.repondre(l.length === 1 ? '« ' + texte + ' » est dans ' + dits[0] + '.' : enLignes('« ' + texte + ' » est dans ' + l.length + ' fichiers' + (l.length > 5 ? ', dont' : ''), dits), { prive: true, gestes: dites.length > 1 ? gestesEnLignes(dites, f => [['Ouvrir', lien(f.id)]]) : [['Ouvrir ' + l[0].nom, lien(l[0].id)]] });
+    return ctx.repondre(l.length === 1 ? '« ' + texte + ' » est dans ' + dits[0] + '.' : enLignes('« ' + texte + ' » est dans ' + l.length + ' fichiers' + (l.length > 5 ? ', dont' : ''), dits), { prive: true, gestes: dites.length > 1 ? gestesEnLignes(dites, f => [ouvrirF(f)]) : [ouvrirF(l[0], 'Ouvrir ' + l[0].nom)] });
   }
   const fouille = {
     nom: 'fouiller', avantIA: true,
@@ -1026,8 +1032,8 @@
     const compte = [ds.length ? nb(ds.length, 'dossier', 'dossiers') : '', fs.length ? nb(fs.length, 'fichier', 'fichiers') : ''].filter(Boolean).join(' et ');
     const reste = (ds.length > MAX ? ds.length - MAX : 0) + (fs.length > MAX ? fs.length - MAX : 0);
     const ouvrables = fsv.map((f, i) => [f, dsv.length + i]).filter(([f]) => !PROGRAMME.test(f.nom));
-    if (lignes.length > 1) ouvrables.forEach(([f, i]) => gestes.push(surLigne(['Ouvrir', lien(f.id)], i + 1)));
-    else if (ouvrables.length) gestes.push(['Ouvrir ' + ouvrables[0][0].nom, lien(ouvrables[0][0].id)]);
+    if (lignes.length > 1) ouvrables.forEach(([f, i]) => gestes.push(surLigne(ouvrirF(f), i + 1)));
+    else if (ouvrables.length) gestes.push(ouvrirF(ouvrables[0][0], 'Ouvrir ' + ouvrables[0][0].nom));
     return ctx.repondre(enLignes(l.sur + ', ' + compte, lignes.map(uneLigne), reste ? 'Et ' + nb(reste, 'autre', 'autres') + '.' : ''), { prive: true, ton: 'neutre', gestes: gestes });
   }
   const contenuOutil = {
@@ -1380,7 +1386,7 @@
           if (!dossiers.some(x => x.r === d.r && x.p === d.p)) { await B.fichiers.creerDossier(d); faits.push({ type: 'dossier', d: d }); }
           const f = await B.documents.creer({ type: 'docx', texte: texte, titre: '', nom: nom, dossier: d, libre: true }); faits.push({ type: 'creer', id: f.id });
           c2.annulable({ type: 'lot', items: faits, dit: '« ' + f.nom + ' » est à la corbeille' }, 'compte rendu de « ' + o.titre + ' »');
-          const sujet = o.titre.replace(/[,;.:«»"]+/g, ' ').replace(/\s+/g, ' ').trim(), w = new Date().getDay(), gestes = [['Ouvrir', lien(f.id)]];
+          const sujet = o.titre.replace(/[,;.:«»"]+/g, ' ').replace(/\s+/g, ' ').trim(), w = new Date().getDay(), gestes = [ouvrirF(f)];
           if (o.invites.length) gestes.push(['L\'envoyer aux participants', null, null, 'Envoie un mail à ' + o.invites.join(', ') + ' avec « ' + f.nom + ' » en pièce jointe : objet Compte rendu ' + sujet + ', message Bonjour, vous trouverez ci-joint le compte rendu de notre réunion du ' + dateLisible(o.debut) + '.']);
           if (actions.length) gestes.push(['Me rappeler ' + (actions.length > 1 ? 'les ' + actions.length + ' actions' : 'l\'action'), null, null, 'Rappelle-moi ' + (w === 5 || w === 6 ? 'lundi à 9h' : 'demain à 9h') + ' : ' + actions.map(a => a.replace(/\s*;\s*/g, ', ')).join(' ; ')]);
           c2.agir(''); c2.repondre('C\'est fait : « ' + f.nom + ' » est dans « ' + d.p + ' ».', { prive: true, ton: 'fait', gestes: gestes });
@@ -1435,7 +1441,7 @@
     if (dus.length) partie('Vos rappels', dus.slice(0, 6), r => 'à ' + hhmm(r.q) + ', ' + r.x, () => []);
     let fs = []; try { fs = await B.fichiers.lister(); } catch (e) { }
     const recents = fs.filter(f => f.modifie >= minuit(-1)).slice(0, 5);
-    if (recents.length) partie('Vos derniers fichiers', recents, f => f.nom + (f.modifie < minuit(0) ? ' (hier)' : ''), f => [['Ouvrir', lien(f.id)]]);
+    if (recents.length) partie('Vos derniers fichiers', recents, f => f.nom + (f.modifie < minuit(0) ? ' (hier)' : ''), f => [ouvrirF(f)]);
     return { texte: majuscule(dateLisible(now)) + '.\n\n' + (lignes.length ? lignes.join('\n\n') : 'Rien de prévu, et aucun fichier touché depuis hier.'), gestes: gestes.length ? gestes : null };
   }
   async function pointSemaine(ctx) {
@@ -1624,7 +1630,7 @@
     aide: { titre: 'fusionner des PDF, en extraire des pages, réunir des images en un PDF, mettre un document en PDF', exemples: [['Fusionner des PDF', 'Fusionne  et '], ['Extraire des pages', 'Extrais les pages  de ']] },
     async essayer(t, ctx) {
       const P = plat(t), noms = fichiersDits(t), pdfs = noms.filter(n => extDe(n) === 'pdf'), imgs = noms.filter(n => IMAGE.test(extDe(n))), docs = noms.filter(n => PDF_DOC.test(extDe(n)));
-      if (PDF_PAGES.test(P) && pdfs.length === 1) return fichier(ctx, pdfs[0], async (f, c) => { try { const r = await B.pdf.pages(f.id); return c.repondre('« ' + f.nom + ' » a ' + pluriel(r.pages, 'page', 'pages') + '.', { prive: true, ton: 'neutre', gestes: [['Ouvrir', lien(f.id)]] }); } catch (e) { return echec(c, e); } });
+      if (PDF_PAGES.test(P) && pdfs.length === 1) return fichier(ctx, pdfs[0], async (f, c) => { try { const r = await B.pdf.pages(f.id); return c.repondre('« ' + f.nom + ' » a ' + pluriel(r.pages, 'page', 'pages') + '.', { prive: true, ton: 'neutre', gestes: [ouvrirF(f)] }); } catch (e) { return echec(c, e); } });
       if (PDF_CONVERTIR.test(P) && docs.length === 1 && !pdfs.length) return fichier(ctx, docs[0], (f, c) => { const ou = aCoteDe(f), nom = nomPropre(sansExtension(f.nom)) + '.pdf'; return cartePdf(c, { texte: 'Je mets « ' + f.nom + ' » en PDF, avec le logiciel de ce poste ?', nom: nom, ou: ou, detail: 'depuis « ' + f.nom + ' »', faire: () => B.pdf.depuis({ fichier: f.id, nom: nom, dossier: ou.id }) }); });
       /* un texte (.md, .txt, .csv) : le logiciel du poste ne met en PDF qu'un document ; il le dit, et comment faire */
       const textes = noms.filter(n => /^(?:md|txt|csv)$/.test(extDe(n)));
@@ -2662,7 +2668,7 @@
     m = CAPTURE_NOMMEE.exec(P);
     return m && !/^(?:d )?(?:ecran|tout l ecran|tout|ca|cela|bureau|tout le bureau)\b/.test(m[1]) && !/ ecran $/.test(' ' + m[1] + ' ') ? m[1].trim() : undefined;
   }
-  const apresCapture = f => [['Ouvrir', lien(f.id)], ['L\'envoyer par courriel', null, null, 'Envoie « ' + f.nom + ' » par courriel : objet Capture d\'écran']];
+  const apresCapture = f => [ouvrirF(f), ['L\'envoyer par courriel', null, null, 'Envoie « ' + f.nom + ' » par courriel : objet Capture d\'écran']];
   const carteEcran = ctx => ctx.carte({
     outil: 'capture', texte: 'Je capture votre écran, tout entier, et je range l\'image dans « Captures » (' + dossier + ') ? Je n\'y serai pas, et l\'image reste sur ce poste.', ok: 'Capturer', resume: 'Capture d\'écran',
     items: [{ id: 'c', titre: 'Une image de l\'écran principal', detail: 'au format PNG, nommée à la date et à l\'heure', coche: true }],
@@ -3463,19 +3469,19 @@
       }
       if (op) return fichier(ctx, nom, async (f, c) => {
         try {
-          if (op === 'lignes') { const r = await B.tableur.resume(f.id), x = r.feuilles[0]; return c.repondre('« ' + f.nom + ' » a ' + pluriel(Math.max(0, x.lignes - 1), 'ligne', 'lignes') + ' sous sa ligne de titres, sur ' + pluriel(x.colonnes, 'colonne', 'colonnes') + (r.feuilles.length > 1 ? ' (sa première feuille, sur ' + r.feuilles.length + ')' : '') + '.', { prive: true, ton: 'neutre', gestes: [['Ouvrir', lien(f.id)]] }); }
+          if (op === 'lignes') { const r = await B.tableur.resume(f.id), x = r.feuilles[0]; return c.repondre('« ' + f.nom + ' » a ' + pluriel(Math.max(0, x.lignes - 1), 'ligne', 'lignes') + ' sous sa ligne de titres, sur ' + pluriel(x.colonnes, 'colonne', 'colonnes') + (r.feuilles.length > 1 ? ' (sa première feuille, sur ' + r.feuilles.length + ')' : '') + '.', { prive: true, ton: 'neutre', gestes: [ouvrirF(f)] }); }
           const col = colonneDite(t); if (!col) return c.repondre('De quelle colonne ? Dites sa lettre ou son titre : « le total de la colonne C de ' + f.nom + ' ».', { prive: true, ton: 'neutre' });
           const r = await B.tableur.calculer(f.id, col), ou = 'la colonne ' + r.colonne + (r.titre ? ' (« ' + r.titre + ' »)' : '');
           if (!r.nombre) return c.repondre('Dans « ' + f.nom + ' », ' + ou + ' ne porte aucun nombre.', { prive: true, ton: 'neutre' });
           const quoi = op === 'somme' ? 'le total de ' + ou + ' est ' + r.dit.somme : op === 'moyenne' ? 'la moyenne de ' + ou + ' est ' + r.dit.moyenne : op === 'min' ? 'la plus petite valeur de ' + ou + ' est ' + r.dit.min : 'la plus grande valeur de ' + ou + ' est ' + r.dit.max;
-          return c.repondre('Dans « ' + f.nom + ' », ' + quoi + ', sur ' + pluriel(r.nombre, 'valeur', 'valeurs') + '.', { prive: true, ton: 'neutre', gestes: [['Ouvrir', lien(f.id)]] });
+          return c.repondre('Dans « ' + f.nom + ' », ' + quoi + ', sur ' + pluriel(r.nombre, 'valeur', 'valeurs') + '.', { prive: true, ton: 'neutre', gestes: [ouvrirF(f)] });
         } catch (e) { return echec(c, e); }
       });
       /* « que contient ventes.xlsx ? » : un classeur ne se lit pas comme un texte */
       if (TAB_DECRIRE.test(P) && ext !== 'csv') return fichier(ctx, nom, async (f, c) => {
         try {
           const r = await B.tableur.resume(f.id);
-          return c.repondre('« ' + f.nom + ' » : ' + r.feuilles.map(x => (r.feuilles.length > 1 || x.nom ? 'la feuille « ' + x.nom + ' », ' : '') + pluriel(x.lignes, 'ligne', 'lignes') + ' sur ' + pluriel(x.colonnes, 'colonne', 'colonnes') + (x.tete.filter(Boolean).length ? ' (' + x.tete.filter(Boolean).join(', ') + ')' : '')).join(' ; ') + '.', { prive: true, ton: 'neutre', gestes: [['Ouvrir', lien(f.id)]] });
+          return c.repondre('« ' + f.nom + ' » : ' + r.feuilles.map(x => (r.feuilles.length > 1 || x.nom ? 'la feuille « ' + x.nom + ' », ' : '') + pluriel(x.lignes, 'ligne', 'lignes') + ' sur ' + pluriel(x.colonnes, 'colonne', 'colonnes') + (x.tete.filter(Boolean).length ? ' (' + x.tete.filter(Boolean).join(', ') + ')' : '')).join(' ; ') + '.', { prive: true, ton: 'neutre', gestes: [ouvrirF(f)] });
         } catch (e) { return echec(c, e); }
       });
       return false;
@@ -3968,7 +3974,7 @@
     const gestes = [];
     lignes.forEach(([l, f, app], i) => {
       if (app) gestes.push(['Ouvrir ' + app, null, null, 'Ouvre ' + app]);
-      else if (f) gestes.push(lignes.length > 1 ? surLigne(['Ouvrir', lien(f.id)], i + 1) : ['Ouvrir ' + f.nom, lien(f.id)]);
+      else if (f) gestes.push(lignes.length > 1 ? surLigne(ouvrirF(f), i + 1) : ouvrirF(f, 'Ouvrir ' + f.nom));
     });
     return ctx.repondre(enLignes('J\'ai trouvé « ' + x + ' »', lignes.map(([l]) => uneLigne(l))), { prive: true, ton: 'ok', gestes: gestes });
   }
@@ -5622,6 +5628,9 @@
     },
     aller: url => {
       if (String(url).startsWith('fichier:')) B.fichiers.ouvrir(JSON.parse(url.slice(8))).catch(() => {});
+      /* le « … » d'un nom de fichier (lot 11b) : son dossier, ouvert sur lui ; son emplacement, copié */
+      else if (String(url).startsWith('dossier:')) B.fichiers.montrer(JSON.parse(url.slice(8))).catch(e => blue.dire('Je n\'ai pas pu ouvrir son dossier : ' + propre(e) + '.'));
+      else if (String(url).startsWith('emplacement:')) B.fichiers.emplacement(JSON.parse(url.slice(12))).then(() => blue.dire('Son emplacement est copié.')).catch(e => blue.dire('Je n\'ai pas pu copier son emplacement : ' + propre(e) + '.'));
       /* « Rejoindre » : le titre et l'instant du rendez-vous ; le processus principal y retrouve le lien */
       /* ce que Blue vient de créer chez Microsoft : son numéro seulement ; le processus principal en a gardé l'adresse */
       else if (String(url).startsWith('microsoft:')) { try { const o = JSON.parse(String(url).slice(10)); B.microsoft.ouvrir(o.i, o.q).catch(() => {}); } catch (e) { } }

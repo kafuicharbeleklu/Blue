@@ -106,7 +106,7 @@ const servir = req => new Promise(ok => {
 });
 
 /* l'état, lisible par les essais (blueEtat) */
-const etat = global.blueEtat = { halo: false, traverse: true, ouverts: [], lances: [], reunions: [], courriels: [], sonnes: [], notifications: [], raccourci: false, pilote: { taches: [], entrees: [], halo: false, arrets: [], bilans: [], mesures: [] }, microsoft: { connexions: [], attente: 0 }, mcp: { demarres: [], pids: {}, connexions: [] }, vues: [] };
+const etat = global.blueEtat = { halo: false, traverse: true, ouverts: [], montres: [], lances: [], reunions: [], courriels: [], sonnes: [], notifications: [], raccourci: false, pilote: { taches: [], entrees: [], halo: false, arrets: [], bilans: [], mesures: [] }, microsoft: { connexions: [], attente: 0 }, mcp: { demarres: [], pids: {}, connexions: [] }, vues: [] };
 if (ESSAI) {
   /* en essai seulement : faire sonner un rappel tout de suite, sans attendre son heure */
   etat.declencher = id => { const r = rappels.find(x => x.id === id); if (r) { clearTimeout(minuteries.get(id)); sonner(r); } return !!r; };
@@ -3251,6 +3251,11 @@ repondre('fichiers:supprimer', async (e, id) => {
   return true;
 });
 repondre('fichiers:ouvrir', (e, id) => ouvrirFichier(chemin(id)));
+/* (09/12/2026, lot 11b) le « … » d'un nom de fichier dans une réponse : son dossier, ouvert sur lui par le système, et son
+   emplacement, copié. Comme l'ouverture, le chemin vient de `chemin(id)` (sous un dossier permis, sans lien qui en sorte) :
+   la page n'en donne aucun. Rien ne s'ouvre ni ne se copie en mode d'essai (`blueEtat.montres`, `blueEtat.copie`). */
+repondre('fichiers:montrer', (e, id) => { const abs = chemin(id); fs.statSync(abs); etat.montres.push(abs); if (!ESSAI) shell.showItemInFolder(abs); return true; });
+repondre('fichiers:emplacement', (e, id) => { const abs = chemin(id); fs.statSync(abs); if (ESSAI) etat.copie = abs; else clipboard.writeText(abs); return true; });
 /* un fichier déposé sur Blue : la personne l'a choisi, il s'ouvre avec son application */
 /* garder une copie d'un fichier déposé, dans un dossier permis (créé s'il manque), sous un nom simple, jamais
    par-dessus ce qui existe (« nom (2) ») : par son chemin (200 Mo au plus), ou, s'il n'en a pas (une pièce jointe

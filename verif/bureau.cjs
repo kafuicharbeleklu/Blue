@@ -2273,6 +2273,39 @@ while True:
         { parti, fichier: brut.slice(0, 300), dit: String((await reps()).slice(-1)[0] || '').slice(0, 200) });
       if (accordS === null) await page.evaluate(() => localStorage.removeItem('blue.bureau.ia.accord'));
     };
+    /* (09/12/2026, lot 11b ; le propriétaire : « transformer les noms de fichiers en liens plutôt qu'un bouton Ouvrir à
+       chaque fois ») sur l'application : dans les fichiers trouvés, le nom est le lien qui ouvre le sien ; « … », au bout de
+       sa ligne, ouvre son dossier ou copie son emplacement, par le processus principal ; un chemin forgé par la page est
+       refusé ; rien ne part vers l'IA */
+    PARTIES.l11b = async () => {
+      const fL = n => path.join(docs, n); fs.mkdirSync(fL('Travail'), { recursive: true });
+      fs.writeFileSync(fL('quokka-a.txt'), 'un quokka sourit\n'); fs.writeFileSync(fL('Travail/quokka-b.txt'), 'rien ici\nun QUOKKA encore\n'); fs.writeFileSync(fL('wombat-seul.txt'), 'un wombat dort\n');
+      const nIA = recus.length;
+      await page.evaluate(() => { window.blue.nouvelle(); window.blue.etats.pinned = true; window.blue.ouvrir(); }); await attendre(400);
+      await dire('Cherche « quokka » dans mes fichiers');
+      const vuL = await page.evaluate(() => { const r = [...document.querySelectorAll('#blueIle .blue-rep')].pop(); if (!r) return null; const ls = [...r.querySelectorAll('.blue-txt .blue-l')].filter(l => /quokka-[ab]\.txt/.test(l.textContent));
+        return { lignes: ls.length, liens: ls.map(l => [...l.querySelectorAll('.blue-lien-f')].map(a => a.textContent + '|' + a.getAttribute('aria-label')).join()), boutons: ls.filter(l => l.querySelector('.blue-go')).length, points: ls.filter(l => l.querySelector('.blue-plus-l > .blue-fichier-plus')).length }; });
+      const etatL = () => app.evaluate(() => ({ ouvert: String(global.blueEtat.ouverts.slice(-1)[0] || ''), montre: String((global.blueEtat.montres || []).slice(-1)[0] || ''), copie: String(global.blueEtat.copie || '') }));
+      await page.evaluate(() => { const a = [...document.querySelectorAll('#blueIle .blue-rep:last-child .blue-lien-f')].find(x => x.textContent === 'quokka-b.txt'); if (a) a.click(); });
+      const t0 = Date.now(); while (Date.now() - t0 < 5000 && !/quokka-b\.txt$/.test((await etatL()).ouvert)) await attendre(100);
+      const menuL = async geste => { await page.evaluate(() => { const l = [...document.querySelectorAll('#blueIle .blue-rep:last-child .blue-txt .blue-l')].find(x => /quokka-a\.txt/.test(x.textContent)), b = l && l.querySelector('.blue-plus-l > .blue-fichier-plus'); if (b) b.click(); });
+        await page.waitForSelector('#blueIle .blue-plus-l .blue-fichier-menu', { timeout: 3000 }).catch(() => {});
+        return page.evaluate(g => { const m = document.querySelector('#blueIle .blue-plus-l .blue-fichier-menu'); if (!m) return null; const t = [...m.querySelectorAll('button')].map(b => b.textContent), b = [...m.querySelectorAll('button')].find(x => x.textContent === g); if (b) b.click(); return t; }, geste); };
+      const gestesL = await menuL('Son dossier'); const t1 = Date.now(); while (Date.now() - t1 < 5000 && !/quokka-a\.txt$/.test((await etatL()).montre)) await attendre(100);
+      const n1 = (await reps()).length; await menuL('Copier l\'emplacement'); const t2 = Date.now(); while (Date.now() - t2 < 5000 && !/quokka-a\.txt$/.test((await etatL()).copie)) await attendre(100);
+      await page.waitForFunction(n => document.querySelectorAll('#blueIle .blue-rep').length > n && !window.blue.ile.engine.parle, n1, { polling: 100, timeout: 5000 }).catch(() => {});
+      const ditL = String((await reps()).slice(-1)[0] || ''), apresL = await etatL();
+      const forgeL = await page.evaluate(async () => { const r = []; for (const id of [{ r: 0, p: '../../quokka-dehors.txt' }, { r: 9, p: 'quokka-a.txt' }]) { try { await window.bureau.fichiers.montrer(id); r.push('montre'); } catch (e) { r.push('refus'); } try { await window.bureau.fichiers.emplacement(id); r.push('copie'); } catch (e) { r.push('refus'); } } return r.join(); });
+      await dire('Cherche « wombat » dans mes fichiers');
+      const seulL = await page.evaluate(() => { const r = [...document.querySelectorAll('#blueIle .blue-rep')].pop(); return r ? { liens: [...r.querySelectorAll('.blue-lien-f')].map(a => a.getAttribute('aria-label')), boutons: [...r.querySelectorAll('.blue-go')].map(b => b.textContent) } : null; });
+      ['quokka-a.txt', 'Travail/quokka-b.txt', 'wombat-seul.txt'].forEach(n => { try { fs.unlinkSync(fL(n)); } catch (e) { } });
+      await page.evaluate(() => { window.blue.etats.pinned = false; });
+      chk(!!vuL && vuL.lignes === 2 && vuL.liens.join(' / ') === 'quokka-a.txt|Ouvrir : quokka-a.txt / quokka-b.txt|Ouvrir : quokka-b.txt' && vuL.boutons === 0 && vuL.points === 2
+        && /quokka-b\.txt$/.test(apresL.ouvert) && !!gestesL && gestesL.join('|') === 'Son dossier|Copier l\'emplacement' && /quokka-a\.txt$/.test(apresL.montre) && /quokka-a\.txt$/.test(apresL.copie) && /^Son emplacement est copié\.$/.test(ditL)
+        && forgeL === 'refus,refus,refus,refus' && !!seulL && seulL.liens.join() === 'Ouvrir wombat-seul.txt' && !seulL.boutons.some(b => /Ouvrir/.test(b)) && recus.length === nIA,
+        'les noms de fichiers en liens (lot 11b), sur l\'application : le nom ouvre le sien, « … » ouvre son dossier ou copie son emplacement par le processus principal (un chemin forgé est refusé), plus de bouton « Ouvrir », rien vers l\'IA',
+        { vuL, apresL, gestesL, ditL, forgeL, seulL, envois: recus.length - nIA });
+    };
     PARTIES.u5 = async () => {
       const httpU5 = require('http'), cleU5 = path.join(tmp, '.blue', 'ia.cle'), avaitU5 = fs.existsSync(cleU5) ? fs.readFileSync(cleU5) : null, jsonU5 = fs.readFileSync(path.join(donnees, 'blue.json'));
       fs.mkdirSync(path.join(tmp, '.blue'), { recursive: true }); if (!avaitU5) fs.writeFileSync(cleU5, 'AQ.Ab-fausse-cle-de-google-secrete\n');
@@ -2352,7 +2385,7 @@ while True:
       let dossiers0B = await direB("quels sont les dossiers que j'au sur mon bureau?");
       const carteB0B = /Vous me le permettez/.test(dossiers0B);
       if (carteB0B) { await confirmerB(); dossiers0B = await lireB(/Sur votre bureau/); }
-      const gestesB0B = await page.evaluate(() => [...[...document.querySelectorAll('#blueIle .blue-rep')].pop().querySelectorAll('.blue-go-l')].map(b => b.getAttribute('aria-label')));
+      const gestesB0B = await page.evaluate(() => [...[...document.querySelectorAll('#blueIle .blue-rep')].pop().querySelectorAll('.blue-go-l, .blue-lien-f')].map(b => b.getAttribute('aria-label')));
       chk(/^Sur votre bureau, 2 dossiers et 2 fichiers :/.test(dossiers0B) && /dossier « Projets »/.test(dossiers0B) && /dossier « Wonda »/.test(dossiers0B)
         && /Chrome \(un raccourci\)/.test(dossiers0B) && /liste-courses\.txt/.test(dossiers0B) && dossiers0B.lastIndexOf('• le dossier') < dossiers0B.indexOf('• Chrome')
         && gestesB0B.includes('Ouvrir : liste-courses.txt') && !gestesB0B.some(g => /Chrome|\.lnk|\.exe/.test(g)) && recus.length === nIA0B,
@@ -3341,8 +3374,8 @@ while True:
     chk(/tous les lundis à 09:00, faire le point/.test(r), '« mes rappels » les liste, avec leur répétition', r);
     /* des listes sur lesquelles on agit (le propriétaire, 14/11/2026) : les gestes posés au bout des lignes de la dernière
        réponse (leur libellé est dans `data-l`, hors du texte), et un clic sur l'un d'eux, sa ligne dite par son texte */
-    const lignesRep = () => page.evaluate(() => { const r = [...document.querySelectorAll('#blueIle .blue-rep')].pop(); return r ? [...r.querySelectorAll('.blue-txt .blue-l')].map(l => ({ t: l.textContent, g: [...l.querySelectorAll('.blue-go-l')].map(b => [b.dataset.l, b.dataset.href ? 'lien' : b.dataset.demander ? 'demande' : '', b.dataset.demander || b.dataset.href || '']) })) : []; });
-    const cliquerSur = (re, lb) => page.evaluate(([s, lb]) => { const r = [...document.querySelectorAll('#blueIle .blue-rep')].pop(), l = r && [...r.querySelectorAll('.blue-txt .blue-l')].find(x => new RegExp(s).test(x.textContent)), b = l && [...l.querySelectorAll('.blue-go-l')].find(x => x.dataset.l === lb); if (b) b.click(); return !!b; }, [re.source, lb]);
+    const lignesRep = () => page.evaluate(() => { const r = [...document.querySelectorAll('#blueIle .blue-rep')].pop(); return r ? [...r.querySelectorAll('.blue-txt .blue-l')].map(l => ({ t: l.textContent, g: [...l.querySelectorAll('.blue-go-l, .blue-lien-f')].map(b => [b.dataset.l, b.dataset.href ? 'lien' : b.dataset.demander ? 'demande' : '', b.dataset.demander || b.dataset.href || '']) })) : []; });
+    const cliquerSur = (re, lb) => page.evaluate(([s, lb]) => { const r = [...document.querySelectorAll('#blueIle .blue-rep')].pop(), l = r && [...r.querySelectorAll('.blue-txt .blue-l')].find(x => new RegExp(s).test(x.textContent)), b = l && [...l.querySelectorAll('.blue-go-l, .blue-lien-f')].find(x => x.dataset.l === lb); if (b) b.click(); return !!b; }, [re.source, lb]);
     /* « Supprimer » au bout de chaque rappel : son clic demande « Annule le rappel « … » », et la carte ne montre que
        celui-là, coché ; à « Confirmer », lui seul s'en va */
     await page.evaluate(q => window.bureau.rappels.programmer({ quand: q, texte: 'sortir la poubelle' }), Date.now() + 5 * 36e5);
@@ -3478,7 +3511,7 @@ while True:
     r = await dire('Dans quel fichier j\'ai noté le code du portail ?');
     chk(/notes-portail\.txt/.test(r) && /ligne 2/.test(r) && /code du portail est 4521/.test(r) && !/image\.bin/.test(r), '« dans quel fichier j\'ai noté le code du portail ? » : le fichier, la ligne et l\'extrait, lus sur le poste (un fichier binaire est écarté)', r);
     r = await dire('Cherche « CHANTIER ELEVE » dans mes fichiers');
-    const gestesFouille = await page.evaluate(() => [...document.querySelectorAll('#blueIle .blue-rep:last-child .blue-go')].map(b => b.textContent));
+    const gestesFouille = await page.evaluate(() => [...document.querySelectorAll('#blueIle .blue-rep:last-child .blue-go, #blueIle .blue-rep:last-child .blue-lien-f')].map(b => b.classList.contains('blue-lien-f') ? b.getAttribute('aria-label') : b.textContent));
     chk(/projet\.md/.test(r) && /Travail/.test(r) && /ligne 2/.test(r) && gestesFouille.some(g => /Ouvrir projet\.md/.test(g)), 'sans casse ni accent, jusque dans un sous-dossier ; « Ouvrir » à portée de clic', { r, gestesFouille });
     /* plusieurs fichiers : « Ouvrir » au bout de chacun (avant, les trois premiers, sous la liste), et il ouvre le sien */
     fs.writeFileSync(f('zeb-a.txt'), 'premier zébulon\n'); fs.writeFileSync(f('Travail/zeb-b.txt'), 'un autre\nsecond ZEBULON\n');
@@ -5396,7 +5429,7 @@ while True:
       const salut = await dire('Hello');
       let dossiers = await dire('quels sont les dossiers que j\'au sur mon bureau?'); const permettre = /Vous me le permettez/.test(dossiers);
       if (permettre) { await confirmer(); dossiers = await lireFin(/Sur votre bureau/); }
-      const gestesD = await page.evaluate(() => [...[...document.querySelectorAll('#blueIle .blue-rep')].pop().querySelectorAll('.blue-go-l')].map(b => b.getAttribute('aria-label')));
+      const gestesD = await page.evaluate(() => [...[...document.querySelectorAll('#blueIle .blue-rep')].pop().querySelectorAll('.blue-go-l, .blue-lien-f')].map(b => b.getAttribute('aria-label')));
       const trouve = await dire('Peux tu trouver wonda?'), rien = await dire('trouve zorglub');
       const google = await page.evaluate(() => [...[...document.querySelectorAll('#blueIle .blue-rep')].pop().querySelectorAll('.blue-go')].map(b => b.textContent));
       const lance0 = await app.evaluate(() => (global.blueEtat.lances || []).length);
@@ -6117,7 +6150,7 @@ customElements.define('sp-form', SpForm); customElements.define('sp-app', SpApp)
       await choisir(projets);
       r = await dire('Ajoute un dossier permis'); const carteD = r; const finD = await confirmer();
       const apresD = lu(), vus = await page.evaluate(() => window.bureau.fichiers.lister().then(l => l.map(f => f.nom)));
-      const liste = await dire('Mes dossiers permis'), lignesD = await page.evaluate(() => { const r = [...document.querySelectorAll('#blueIle .blue-rep')].pop(); return r ? [...r.querySelectorAll('.blue-txt .blue-l')].map(l => ({ t: l.textContent, g: [...l.querySelectorAll('.blue-go-l')].map(b => b.dataset.l) })) : []; });
+      const liste = await dire('Mes dossiers permis'), lignesD = await page.evaluate(() => { const r = [...document.querySelectorAll('#blueIle .blue-rep')].pop(); return r ? [...r.querySelectorAll('.blue-txt .blue-l')].map(l => ({ t: l.textContent, g: [...l.querySelectorAll('.blue-go-l, .blue-lien-f')].map(b => b.dataset.l) })) : []; });
       const annuleD = await cliquerAnnuler(); const apresA = lu();
       await choisir(projets); r = await dire('Ajoute un dossier permis'); await confirmer();
       r = await dire('Retire le dossier « Projets » des dossiers permis'); await confirmer(); const apresR = lu();
@@ -7317,6 +7350,7 @@ customElements.define('sp-form', SpForm); customElements.define('sp-app', SpApp)
       await PARTIES.g1();
       /* le chat mesuré, sur l'application (S11) */
       await PARTIES.s11();
+      await PARTIES.l11b();
     }
 
     console.log('═══ SE RENSEIGNER EN LIGNE, PUIS L\'ENREGISTRER (04/12/2026)');

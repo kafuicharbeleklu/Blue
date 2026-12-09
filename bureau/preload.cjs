@@ -144,7 +144,10 @@ contextBridge.exposeInMainWorld('bureau', {
     creerDossier: d => appel('fichiers:creerDossier', d),
     retirerDossier: d => appel('fichiers:retirerDossier', d),
     fouiller: texte => appel('fichiers:fouiller', texte),
-    ouvrir: id => appel('fichiers:ouvrir', id)
+    ouvrir: id => appel('fichiers:ouvrir', id),
+    /* le « … » d'un nom de fichier (lot 11b) : son dossier, ouvert sur lui ; son emplacement, copié */
+    montrer: id => appel('fichiers:montrer', id),
+    emplacement: id => appel('fichiers:emplacement', id)
   },
   /* `ecoute` : la page est prête à recevoir ce qui sonne (après Blue.monter) ; avant, le processus principal le garde */
   rappels: { programmer: r => appel('rappels:programmer', r), lister: () => appel('rappels:lister'), annuler: id => appel('rappels:annuler', id), ecoute: () => appel('rappels:ecoute') },

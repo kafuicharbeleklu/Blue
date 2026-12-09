@@ -411,6 +411,13 @@
   /* un geste au bout d'une ligne de liste : petit, discret, à la suite du texte */
   .blue-go-l{height:24px;margin-left:8px;padding:0 9px;text-indent:0;vertical-align:1px;color:var(--blue-lien);font-size:var(--blue-t12)}
   .blue-go-l::before{content:attr(data-l)}
+  /* (09/12/2026, lot 11b) le nom d'un fichier, dans une réponse : le lien qui l'ouvre ; « … » au bout de sa ligne garde le reste */
+  .blue-lien-f{display:inline;margin:0;padding:0;border:0;border-radius:3px;background:none;color:var(--blue-lien);font:inherit;letter-spacing:inherit;text-align:left;text-indent:0;cursor:pointer}
+  .blue-lien-f:hover{text-decoration:underline}
+  .blue-lien-f:focus-visible{outline:1.5px solid var(--blue-focus);outline-offset:1px}
+  .blue-l-plus{position:relative;padding-right:32px}
+  .blue-plus-l{position:absolute;top:0;right:0;display:flex;text-indent:0}
+  .blue-plus-l > .blue-fichier-plus{width:24px;height:20px;margin:0}
   /* les vues : un volet à droite de la page, la vue dans un cadre isolé ; en pleine largeur sur un petit écran */
   .blue-volet{position:fixed;z-index:71;top:var(--blue-volet-haut);right:var(--blue-volet-cote);bottom:var(--blue-volet-bas);width:min(var(--blue-volet-largeur),calc(100vw - 2 * var(--blue-volet-cote)));display:flex;flex-direction:column;background:var(--blue-fond);color:var(--blue-texte-fort);font-family:var(--blue-police);font-size:var(--blue-t13);border-radius:var(--blue-volet-rayon);box-shadow:var(--blue-volet-ombre);overflow:hidden}
   .blue-volet[hidden]{display:none}
@@ -1386,6 +1393,7 @@
    carte, le champ, un bouton) n'a plus de forme : un bouton n'est plus qu'un texte. Dans ce mode seulement, un trait aux
    couleurs du système (un contour : aucune taille ne change), l'état actif et le focus aussi. Rien ne change ailleurs. */
 @media screen and (forced-colors:active){
+  .blue-ile button.blue-lien-f{outline:none;color:LinkText;text-decoration:underline}
   .blue-ile,.blue-volet,.blue-panneau,.blue-carte,.blue-card,.blue-bar,.blue-bulle,.blue-u .blue-txt,.blue-pn-groupe,.blue-rr-tuile,.blue-fichier,.blue-menu-fil,.blue-menu-modele,.blue-fichier-menu,.blue-hp-menu,.blue-lanceur,.blue-drop,.blue-u-edit{outline:1px solid CanvasText;outline-offset:-1px}
   .blue-ile button,.blue-volet button,.blue-panneau button{outline:1px solid ButtonBorder;outline-offset:-1px}
   .blue-ile [aria-pressed="true"],.blue-ile [aria-current="true"],.blue-ile [aria-checked="true"],.blue-panneau [aria-pressed="true"],.blue-panneau [aria-current="true"],.blue-panneau [aria-checked="true"],.blue-panneau [aria-selected="true"]{outline:2px solid Highlight;outline-offset:-2px}

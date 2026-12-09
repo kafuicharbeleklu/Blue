@@ -2776,7 +2776,7 @@
     const b = e.target.closest('[data-go],[data-act],[data-href],[data-regle],[data-compagnon]'); if (!b) return; FSM.userInteracted();
     /* un geste sous une réponse a son propre écouteur, sur le fil (plus bas) : pris ici aussi, son lien s'ouvrait deux
        fois (`aller` appelé deux fois : sur le bureau, deux fenêtres pour une réunion à rejoindre) */
-    if (b.classList.contains('blue-go') && R.log.contains(b)) return;
+    if ((b.classList.contains('blue-go') || b.classList.contains('blue-lien-f')) && R.log.contains(b)) return;
     /* « Mon fichier… » ouvre le choix d'un son s'il n'y en a pas encore, ou s'il est déjà choisi (pour le changer) */
     if (b.dataset.regle === 'annonce' && b.dataset.val === 'fichier' && SON_ENTREE && (!fichierSon() || REG.annonce === 'fichier')) SON_ENTREE.click();
     else if (b.dataset.compagnon && COMPAGNONS[b.dataset.compagnon]) choisirReglage(COMPAGNONS[b.dataset.compagnon]);
@@ -2890,7 +2890,7 @@
   R.nouvX.addEventListener('click', e => fermerNouv(e.detail === 0));
   function signaler(o) {
     o = typeof o === 'string' ? { texte: o } : (o || {}); const texte = String(o.texte || '').trim(); if (!texte || DETRUIT) return false;
-    const gestes = (Array.isArray(o.gestes) ? o.gestes : []).map(g => Array.isArray(g) ? g : g && [g.libelle, g.url || null, null, g.demander || null, null, null, null, null, null, Number.isInteger(g.ligne) ? g.ligne : null].concat(g.sobre === true ? [null, 1] : [])).filter(g => g && g[0]);
+    const gestes = (Array.isArray(o.gestes) ? o.gestes : []).map(g => Array.isArray(g) ? g : g && [g.libelle, g.url || null, null, g.demander || null, null, null, null, null, null, Number.isInteger(g.ligne) ? g.ligne : null].concat(g.sobre === true || (typeof g.lien === 'string' && g.lien) ? [null, g.sobre === true ? 1 : null] : []).concat(typeof g.lien === 'string' && g.lien ? [g.lien, (Array.isArray(g.plus) ? g.plus : []).filter(x => x && x.libelle).map(x => [x.libelle, x.url || null, x.demander || null, typeof x.icone === 'string' ? x.icone : null])] : [])).filter(g => g && g[0]);
     /* `devant` : il passe avant ceux qui attendent (la fin d'une concentration, avant ce qu'elle a gardé) */
     SIGNAUX[o.devant ? 'unshift' : 'push']({ texte: texte.slice(0, 600), gestes: gestes, prive: o.prive !== false, ton: o.ton || null, t: Date.now(), id: o.id == null ? null : String(o.id).slice(0, 100) });
     if (!signalT) livrer(); return true;
@@ -2913,7 +2913,7 @@
     const bref = island.mode !== 'expanded' || enBref();
     if (!bref) island.expand('prompt');
     /* chaque geste garde de quel signal il vient (son huitième élément), même après un rechargement */
-    const gestes = s.gestes.map((g, i) => { const c = g.slice(0, 7); c[7] = { signal: n, id: s.id, geste: i }; if (Number.isInteger(g[9])) { c[8] = null; c[9] = g[9]; } if (g[11]) { c[8] = null; c[9] = c[9] == null ? null : c[9]; c[10] = null; c[11] = 1; } return c; });
+    const gestes = s.gestes.map((g, i) => { const c = g.slice(0, 7); c[7] = { signal: n, id: s.id, geste: i }; if (Number.isInteger(g[9])) { c[8] = null; c[9] = g[9]; } if (g[11]) { c[8] = null; c[9] = c[9] == null ? null : c[9]; c[10] = null; c[11] = 1; } if (typeof g[12] === 'string' && g[12]) { for (let k = 8; k < 12; k++) if (c[k] === undefined) c[k] = null; c[12] = g[12]; c[13] = Array.isArray(g[13]) ? g[13] : null; } return c; });
     if (bref) { LOT = { rang: suite ? LOT.rang + 1 : 1, total: suite ? Math.max(LOT.total, LOT.rang + 1 + SIGNAUX.length) : 1 + SIGNAUX.length, montre: true, passe: false }; montrerAlerte(s.texte, gestes, null, true, s.ton === 'echec' ? 'echec' : gestes.length || /\?\s*$/.test(s.texte) ? 'question' : ''); }
     emettre('signal', { etape: 'montre', signal: n, id: s.id, gestes: gestes.length, prive: s.prive });
     SIGNAL_DIT = true; try { repondre(s.texte, gestes.length ? gestes : null, null, 200, s.prive, s.ton || (/\?\s*$/.test(s.texte) ? 'question' : 'neutre')); } finally { SIGNAL_DIT = false; }
@@ -4194,7 +4194,7 @@
     if (b) { b.setAttribute('aria-expanded', 'false'); if (focus) b.focus(); }
   }
   function ouvrirMenuFichier(b) {
-    const p = b.closest('.blue-fichier'), f = p && FICHIER_DE.get(p); if (!f) return;
+    const p = b.closest('.blue-fichier, .blue-plus-l'), f = p && FICHIER_DE.get(p); if (!f) return;
     const deja = !!MENU_FICHIER && MENU_FICHIER.parentNode === p; fermerMenuFichier(false); if (deja) { b.focus(); return; }
     const m = document.createElement('div'); m.className = 'blue-fichier-menu'; m.setAttribute('role', 'menu'); m.setAttribute('aria-label', T.fichierActions.replace('{nom}', f.nom));
     f.actions.forEach((a, i) => { const x = document.createElement('button'); x.type = 'button'; x.setAttribute('role', 'menuitem'); x.dataset.geste = i; x.innerHTML = (I_GESTE[a.icone] || (a.icone ? IP(a.icone) : '')) + '<span></span>'; x.lastChild.textContent = a.libelle; m.appendChild(x); });
@@ -4209,7 +4209,7 @@
   }
   /* un clic sur une pastille (dans le fil, ou ailleurs dans l'île) : l'ouvrir, son menu, un de ses gestes */
   function clicFichier(e) {
-    const g = e.target.closest('.blue-fichier-menu > button'); if (g) { const f = FICHIER_DE.get(g.closest('.blue-fichier')); FSM.userInteracted(); fermerMenuFichier(true); if (f) gesteFichier(f, f.actions[+g.dataset.geste]); return true; }
+    const g = e.target.closest('.blue-fichier-menu > button'); if (g) { const f = FICHIER_DE.get(g.closest('.blue-fichier, .blue-plus-l')); FSM.userInteracted(); fermerMenuFichier(true); if (f) gesteFichier(f, f.actions[+g.dataset.geste]); return true; }
     const plus = e.target.closest('.blue-fichier-plus'); if (plus) { FSM.userInteracted(); ouvrirMenuFichier(plus); return true; }
     const o = e.target.closest('button.blue-fichier-o'); if (o) { const f = FICHIER_DE.get(o.closest('.blue-fichier')); FSM.userInteracted(); fermerMenuFichier(false); if (f && f.ouvrir) gesteFichier(f, { libelle: f.nom, faire: f.ouvrir }); return true; }
     return false;
@@ -4247,10 +4247,36 @@
   /* (09/12/2026, lot 11 ; le choix du propriétaire : « trois boutons sans chevron, sur une ligne ») un geste sobre (son
      douzième élément, `g[11]` ; `sobre: true` pour l'hôte) : sur le fond des cartes, sans icône ni contour ; ceux d'une même
      réponse tiennent sur une ligne (les reports d'un rappel). Dans une alerte, les gestes gardent leur forme. */
+  /* (09/12/2026, lot 11b ; le propriétaire : « transformer les noms de fichiers en liens plutôt qu'un bouton Ouvrir à chaque
+     fois ») un geste « lien » : son treizième élément (`g[12]`, `lien` pour l'hôte) est un texte de la réponse, le nom d'un
+     fichier ; ce texte devient le lien qui fait le geste, et son bouton disparaît. Le reste (`g[13]`, `plus` : des gestes
+     [libellé, url, demande, icône]) se range dans un « … » au bout de sa ligne, avec le menu des pastilles. Le texte de la
+     réponse ne change pas (ce qui se lit, se copie, se dit) ; introuvable dans la réponse (un nom coupé par une mise en
+     forme), le geste garde son bouton. */
   function poserGestes(r, gestes) {
     let exemples = null, sobres = null;
     const lignes = r.querySelectorAll('.blue-txt .blue-l');
+    const enLien = (g, l) => {
+      const nom = g[12], zone = l || r.querySelector('.blue-txt'); if (!zone || !(g[1] || g[3])) return false;
+      const w = document.createTreeWalker(zone, NodeFilter.SHOW_TEXT); let n = null, i = -1;
+      while ((n = w.nextNode())) { if (n.parentElement && n.parentElement.closest('button, pre')) continue; i = n.data.indexOf(nom); if (i >= 0) break; }
+      if (!n || i < 0) return false;
+      const cible = n.splitText(i); cible.splitText(nom.length);
+      const a = document.createElement('button'); a.type = 'button'; a.className = 'blue-lien-f'; a.textContent = nom; a.title = g[0]; a.dataset.l = g[0]; a.setAttribute('aria-label', g[0].indexOf(nom) >= 0 ? g[0] : g[0] + ' : ' + nom);
+      if (g[1]) a.dataset.href = g[1]; else a.dataset.demander = g[3];
+      if (g[7] && typeof g[7] === 'object') { a.dataset.signal = String(g[7].signal); a.dataset.geste = String(g[7].geste); if (g[7].id != null) a.dataset.signalId = String(g[7].id); }
+      cible.replaceWith(a);
+      const plus = (Array.isArray(g[13]) ? g[13] : []).filter(s => Array.isArray(s) && motF(s[0], 40) && ((typeof s[1] === 'string' && s[1]) || (typeof s[2] === 'string' && s[2]))).slice(0, 6), ligne = a.closest('.blue-l');
+      if (plus.length && ligne && !ligne.querySelector('.blue-plus-l')) {
+        const p = document.createElement('span'); p.className = 'blue-plus-l'; const b = document.createElement('button'); b.type = 'button'; b.className = 'blue-fichier-plus'; b.setAttribute('aria-haspopup', 'menu'); b.setAttribute('aria-expanded', 'false');
+        const t = T.fichierActions.replace('{nom}', nom); b.setAttribute('aria-label', t); b.title = t; b.innerHTML = I_PLUS_TETE; p.appendChild(b);
+        FICHIER_DE.set(p, { nom: nom, actions: plus.map(s => ({ libelle: motF(s[0], 40), icone: typeof s[3] === 'string' ? s[3] : '', faire: () => { const x = document.createElement('button'); if (s[1]) x.dataset.href = s[1]; else x.dataset.demander = s[2]; faireGeste(x); } })) });
+        ligne.classList.add('blue-l-plus'); ligne.appendChild(p);
+      }
+      return true;
+    };
     (gestes || []).forEach(g => {
+      if (typeof g[12] === 'string' && g[12] && !g[4] && !g[5] && enLien(g, Number.isInteger(g[9]) ? lignes[g[9]] : null)) return;
       const b = document.createElement('button'); b.type = 'button'; b.className = 'blue-go';
       /* son libellé est dessiné par la feuille de style (`data-l`) : le texte de la réponse (`textContent`) reste celui qui
          se lit, pour la voix, les lecteurs d'écran et le copier ; son nom accessible dit la ligne (« Supprimer : 15:00, … ») ;
@@ -4581,7 +4607,7 @@
     const mq = e.target.closest('.blue-modifier'); if (mq) { FSM.userInteracted(); modifierQuestion(mq.closest('.blue-u')); return; }
     const rf = e.target.closest('.blue-refaire'); if (rf) { FSM.userInteracted(); island.expand('prompt'); refaire(rf); return; }
     const ag = e.target.closest('.blue-agrandir, .blue-agrandir-t'); if (ag) { FSM.userInteracted(); agrandir(ag.closest('.blue-rep')); return; }
-    const b = e.target.closest('.blue-go'); if (!b || b.dataset.choix) return;
+    const b = e.target.closest('.blue-go, .blue-lien-f'); if (!b || b.dataset.choix) return;
     faireGeste(b);
   });
   function faireGeste(b) {
