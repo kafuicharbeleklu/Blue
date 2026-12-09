@@ -3714,13 +3714,13 @@
     let marque = null; const tw = document.createTreeWalker(lu(el), NodeFilter.SHOW_TEXT);
     for (let n = tw.nextNode(); n && !marque; n = tw.nextNode()) {
       const p = posDans(n.nodeValue, q); if (!p) continue;
-      try { const r = document.createRange(); r.setStart(n, p[0]); r.setEnd(n, p[1]); const m = document.createElement('mark'); m.className = 'blue-trouve'; r.surroundContents(m); marque = m; } catch (x) { }
+      try { const r = document.createRange(); r.setStart(n, p[0]); r.setEnd(n, p[1]); const m = document.createElement('mark'); m.className = 'blue-passage'; r.surroundContents(m); marque = m; } catch (x) { }
     }
-    if (!marque) el.classList.add('blue-trouve-l');
+    if (!marque) el.classList.add('blue-passage-l');
     /* au milieu du fil, une fois l'île à sa taille ; la personne est alors « plus haut » : rien ne la ramène en bas */
     const voir = () => { if (DETRUIT || !el.isConnected || !R.log.clientHeight) return; const a = R.log.getBoundingClientRect(), r = (marque && marque.isConnected ? marque : el).getBoundingClientRect(); SUIT = false; R.log.scrollTop += r.top - a.top - Math.max(8, (a.height - r.height) / 2); majDescendre(); };
     voir(); [200, 450, 700].forEach(ms => setTimeout(voir, ms));
-    clearTimeout(TROUVE_T); TROUVE_T = setTimeout(() => { if (marque && marque.parentNode) { const p = marque.parentNode; marque.replaceWith(document.createTextNode(marque.textContent)); p.normalize(); } el.classList.remove('blue-trouve-l'); }, 2400);
+    clearTimeout(TROUVE_T); TROUVE_T = setTimeout(() => { if (marque && marque.parentNode) { const p = marque.parentNode; marque.replaceWith(document.createTextNode(marque.textContent)); p.normalize(); } el.classList.remove('blue-passage-l'); }, 2400);
     return true;
   }
   function rouvrir(id, mot) {

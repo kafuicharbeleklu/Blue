@@ -987,8 +987,8 @@
   .blue-date{align-self:center;font-size:var(--blue-t12);color:var(--blue-texte-discret);letter-spacing:.01em}
   .blue-log > .blue-plie{display:none}
   /* (09/12/2026, H1) le passage trouvé par la recherche : le mot en gris, deux secondes (le gris de l'extrait de la liste) */
-  .blue-log mark.blue-trouve{padding:0 2px;border-radius:3px;background:rgba(var(--blue-voile),.2);color:inherit}
-  .blue-log > .blue-trouve-l .blue-txt{border-radius:4px;background:rgba(var(--blue-voile),.12)}
+  .blue-log mark.blue-passage{padding:0 2px;border-radius:3px;background:rgba(var(--blue-voile),.2);color:inherit}
+  .blue-log > .blue-passage-l .blue-txt{border-radius:4px;background:rgba(var(--blue-voile),.12)}
   .blue-plus-tot{display:flex;align-items:center;gap:10px;width:100%;padding:0;border:0;background:none;color:var(--blue-texte-discret);font:400 var(--blue-t12)/1 var(--blue-police);cursor:pointer}
   .blue-plus-tot::before,.blue-plus-tot::after{content:"";flex:1 1 auto;height:1px;background:var(--blue-filet)}
   .blue-plus-tot:hover{color:var(--blue-texte-fort)}
