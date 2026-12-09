@@ -4138,9 +4138,9 @@ while True:
          (blueEtat.pilote.fond, son identifiant étant celui de la vraie fenêtre) ; un faux Gemini qui attend, au troisième
          tour, que la vérification le lâche. En arrière-plan : le curseur de Blue dans sa propre fenêtre (ni fil, ni focus,
          ni Échap pris au système) glisse vers le milieu de chaque élément ; la bande dit l'étape, son aperçu montre la
-         vignette de la fenêtre et « Pause », « Reprendre la main », « Arrêter » ; travailler dans une autre fenêtre ne gêne
+         vignette de la fenêtre et « Pause », « Intervenir », « Arrêter » ; travailler dans une autre fenêtre ne gêne
          pas, entrer dans la sienne met en pause (« En pause · vous êtes dans Notes de frais »), le geste décidé avant n'est
-         pas joué, « Reprendre » relance là où il en était ; « Reprendre la main » rend la fenêtre et met en pause,
+         pas joué, « Reprendre » relance là où il en était ; « Intervenir » rend la fenêtre et met en pause,
          « Continuer » rend la suite. À l'écran (l'écran remplacé par la fenêtre d'essai) : la souris qui bouge met en pause
          (Blue revient, la dernière capture en vignette), Échap arrête toujours. Le chef de tâche : deux morceaux, deux
          canaux, sur une carte, rien avant « Commencer », puis chacun par le sien. */
@@ -4205,14 +4205,14 @@ while True:
         && haloD && haloD.cache === false && haloD.t === 'translate(' + (dernier.x - 4) + 'px, ' + (dernier.y - 2) + 'px)' && haloD.nom === 'Blue · coche « Reçu joint »' && haloD.fil === 'none' && haloD.etat === 'none'
         && JSON.stringify(pendantD.uia.slice(-4)) === JSON.stringify(['valeur:2:124,50', 'choisir:3:Taxi', 'cocher:4:oui', 'arbre:' + geoF.id]),
         'son propre curseur (l\'idée 2), en arrière-plan : une fenêtre à lui qui laisse passer les clics, sans fil ni bandeau, qui ne prend ni le focus ni Échap ; la flèche glisse vers le milieu de chaque élément (son rectangle, lu dans l\'arbre) et dit ce qu\'il fait (« Blue · coche « Reçu joint » ») ; les trois gestes du tour joués dans l\'ordre, une lecture après', { pendantD: Object.assign({}, pendantD, { curseur: vus }), haloD, attendu: [geoF.r.montant, geoF.r.motif, geoF.r.recu].map(milieu) });
-      /* la bande, repliée : l'étape ; son aperçu : la vignette de la fenêtre, l'étape, Pause, Reprendre la main, Arrêter */
+      /* la bande, repliée : l'étape ; son aperçu : la vignette de la fenêtre, l'étape, Pause, Intervenir, Arrêter */
       await page.evaluate(() => { window.blue.etats.pinned = false; window.blue.fermer(); }); await attendre(900);
       const bandeD = await page.evaluate(() => { const d = document.querySelector('#blueIle .blue-direct'); return { mode: window.blue.ile.mode, direct: d && !d.hidden ? d.textContent : '' }; });
       await page.evaluate(() => document.querySelector('#blueIle [data-r="compactO"]').focus()); await page.keyboard.press('ArrowDown'); await attendre(700);
       const apD = await page.evaluate(() => { const q = s => document.querySelector('#blueIle [data-r="' + s + '"]'), v = q('apVign'), bs = [...((q('apActB') || (q('apArret') || {}).parentNode || document.createElement('i')).querySelectorAll('button'))].filter(b => !b.hidden && getComputedStyle(b).display !== 'none');
         return { vue: window.blue.ile.view, vign: !!v && !v.hidden && /^data:image\/jpeg;base64,/.test(v.getAttribute('src') || ''), larg: v ? v.naturalWidth : 0, titre: q('apT').textContent, boutons: bs.map(b => b.textContent.trim()), icones: bs.every(b => !!b.querySelector('svg')) }; });
-      chk(/^Étape 3 · coche « Reçu joint »/.test(bandeD.direct) && apD.vue === 'apercu' && apD.vign && apD.larg > 0 && apD.larg <= 240 && /^Étape 3 · /.test(apD.titre) && JSON.stringify(apD.boutons) === JSON.stringify(['Pause', 'Reprendre la main', 'Arrêter']) && apD.icones,
-        'regarder en direct (l\'idée 5) : la bande dit l\'étape ; son aperçu montre la fenêtre où Blue travaille en vignette (240 px au plus, capturée sans la mettre devant), l\'étape, et trois boutons, chacun une icône et un libellé : Pause, Reprendre la main, Arrêter', { bandeD, apD });
+      chk(/^Étape 3 · coche « Reçu joint »/.test(bandeD.direct) && apD.vue === 'apercu' && apD.vign && apD.larg > 0 && apD.larg <= 240 && /^Étape 3 · /.test(apD.titre) && JSON.stringify(apD.boutons) === JSON.stringify(['Pause', 'Intervenir', 'Arrêter']) && apD.icones,
+        'regarder en direct (l\'idée 5) : la bande dit l\'étape ; son aperçu montre la fenêtre où Blue travaille en vignette (240 px au plus, capturée sans la mettre devant), l\'étape, et trois boutons, chacun une icône et un libellé : Pause, Intervenir, Arrêter', { bandeD, apD });
       await page.keyboard.press('Escape'); await attendre(300);
       /* la collision (l'idée 3) : la personne travaille dans Outlook, rien ne s'arrête ; elle entre dans Notes de frais : pause */
       await app.evaluate((e, o) => { global.blueEtat.pilote.premierPlan = o; }, { app: OUT, fenetre: 999, titre: 'Boîte de réception - Outlook' }); await attendre(1500);
@@ -4241,7 +4241,7 @@ while True:
         && /La note de frais est remplie et le reçu joint/.test(finD) && fo.requetes.length === 6,
         'se mettre en pause seulement quand la personne entre dans son jeu (l\'idée 3) : travailler dans une autre fenêtre ne gêne pas ; mettre devant celle où il travaille met en pause (« En pause · vous êtes dans Notes de frais », Reprendre, Arrêter) ; le geste décidé pendant ce temps n\'est pas joué, le modèle le sait et relit la fenêtre ; « Reprendre » relance là où il en était', { ailleurs, enPause, bandeP, apP, rep4: rep4.slice(0, 160), uiaPause, uiaFin, finD: finD.slice(0, 160), n: fo.requetes.length });
       fo.fermer();
-      /* « Reprendre la main » (l'idée 5) : la tâche en pause, la fenêtre rendue (mise devant) ; « Continuer » rend la suite */
+      /* « Intervenir » (l'idée 5) : la tâche en pause, la fenêtre rendue (mise devant) ; « Continuer » rend la suite */
       let lacher2 = null; const porte2 = new Promise(r => { lacher2 = r; });
       const fo2 = await lent(tour => [[appelO('e0', 'lire_fenetre', { fenetre: geoF.id })], porte2.then(() => [appelO('e1', 'ecrire_element', { n: 2, texte: '30' })]), [appelO('e2', 'lire_fenetre', { fenetre: geoF.id })], [appelO('e3', 'terminer', { resume: 'Le montant est corrigé.' })]][Math.min(tour, 3)]);
       reglage({ ia: { service: 'gemini', url: fo2.url, dabord: false }, pilote: { mode: 'arriere-plan' } });
@@ -4261,7 +4261,7 @@ while True:
       await page.waitForFunction(n => [...document.querySelectorAll('#blueIle .blue-rep')].slice(n).some(x => /Le montant est corrigé/.test(x.textContent)), repsM, { polling: 100, timeout: 20000 }).catch(() => {});
       const finM = (await reps()).slice(repsM).filter(t => /Le montant est corrigé/.test(t)).pop() || '';
       chk(main === true && apresMain.pause === 'main' && apresMain.montrees.length === 1 && apresMain.montrees[0] === geoF.id && /^En pause · vous avez la main dans Notes/.test(bandeM.direct) && bandeM.action === 'Continuer' && /Le montant est corrigé/.test(finM) && fo2.requetes.length === 4,
-        '« Reprendre la main » (l\'idée 5) : la tâche se met en pause et la fenêtre où il travaillait est rendue (mise devant) ; la bande dit « En pause · vous avez la main dans … » avec « Continuer », qui lui rend la suite sans rien recommencer', { main, apresMain, bandeM, finM: finM.slice(0, 120), n: fo2.requetes.length });
+        '« Intervenir » (l\'idée 5) : la tâche se met en pause et la fenêtre où il travaillait est rendue (mise devant) ; la bande dit « En pause · vous avez la main dans … » avec « Continuer », qui lui rend la suite sans rien recommencer', { main, apresMain, bandeM, finM: finM.slice(0, 120), n: fo2.requetes.length });
       fo2.fermer();
       /* à l'écran (l'écran remplacé par la fenêtre d'essai) : la souris met en pause, Blue revient avec la dernière capture
          en vignette ; Échap arrête toujours, même en pause */

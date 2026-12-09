@@ -1039,7 +1039,7 @@
   @media (max-width:323px){.blue-ile.now-playing-ouvert .blue-fx{display:none}.blue-ile.now-playing-ouvert .blue-bref{padding-left:18px}}
   @media (prefers-reduced-motion:reduce){.blue-bref.now-playing-card .blue-bref-t{transition:none!important;animation:none!important}}
   /* (03/12/2026, le pilotage en direct) la vignette de ce que Blue regarde, à gauche du texte ; ses actions (Pause,
-     Reprendre la main, Arrêter), sous Blue et le texte, sur toute la largeur, au gabarit compact */
+     Intervenir, Arrêter), sous Blue et le texte, sur toute la largeur, au gabarit compact */
   .blue-bref-vign{display:block;width:120px;height:76px;object-fit:cover;object-position:top left;border-radius:8px;background:rgba(var(--blue-voile),.08);box-shadow:0 0 0 1px rgba(var(--blue-voile),.14)}
   .blue-bref-vign[hidden]{display:none}
   .blue-bref.avec-vign{display:grid;grid-template-columns:120px minmax(0,1fr);grid-template-rows:auto auto 1fr;column-gap:12px;row-gap:8px;align-content:start}

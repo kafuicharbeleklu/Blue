@@ -418,7 +418,7 @@ class Ecran {
     const r = await borne(this.envoyer({ f: 'devant' }), LIMITE_LECTURE, signal);
     return r ? r.d || null : undefined;
   }
-  /* (l'idée 5) « Reprendre la main » : la fenêtre où Blue travaillait, rendue à la personne (mise devant ; réduite, rouverte) ;
+  /* (l'idée 5) « Intervenir » : la fenêtre où Blue travaillait, rendue à la personne (mise devant ; réduite, rouverte) ;
      Windows seulement, et seulement si Windows le permet (Blue vient d'être cliqué) */
   async montrer(fenetre) {
     if (this.noter || process.platform !== 'win32' || !fenetre) return false;

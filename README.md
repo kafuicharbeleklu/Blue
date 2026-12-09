@@ -305,7 +305,7 @@ L'application signale un événement, et Blue vient le dire de lui-même :
 ```js
 blue.signaler({
   texte: 'PC-01 n\'a pas quitté le bureau depuis trois mois. Voulez-vous le ranger à la réserve ?',
-  gestes: [{ libelle: 'Le ranger à la réserve', demander: 'déplace PC-01 vers la réserve' }, { libelle: 'Voir l\'inventaire', url: '#inventaire' }]
+  gestes: [{ libelle: 'Ranger', demander: 'déplace PC-01 vers la réserve' }, { libelle: 'Voir l\'inventaire', url: '#inventaire' }]
 });
 ```
 

@@ -5050,7 +5050,7 @@ const chk = (c, lb, d) => { if (c) { ok++; console.log('  ✔ ' + lb); } else { 
     const lieuPro = id => pro.evaluate(id => { const l = JSON.parse(localStorage.getItem('atelier.materiel') || 'null'); const x = l && l.find(m => m.id === id); return x ? x.lieu : 'Bureau'; }, id);
     /* l'application signale : Blue sort et le dit, avec un geste ; le signal reste sur le poste (privé) */
     const signal = await pro.evaluate(async () => {
-      const ok = typeof window.blue.signaler === 'function' && window.blue.signaler({ texte: 'PC-01 n\'a pas quitté le bureau depuis trois mois. Voulez-vous le ranger à la réserve ?', gestes: [{ libelle: 'Le ranger à la réserve', demander: 'déplace PC-01 vers la réserve' }] });
+      const ok = typeof window.blue.signaler === 'function' && window.blue.signaler({ texte: 'PC-01 n\'a pas quitté le bureau depuis trois mois. Voulez-vous le ranger à la réserve ?', gestes: [{ libelle: 'Ranger', demander: 'déplace PC-01 vers la réserve' }] });
       await new Promise(r => setTimeout(r, 1800));
       const d = [...document.querySelectorAll('#blueIle .blue-rep')].pop(), log = (JSON.parse(sessionStorage.getItem('atelier.blue.ile') || '{}').log || []), der = log[log.length - 1] || {};
       const al = document.querySelector('#blueIle .blue-alerte');

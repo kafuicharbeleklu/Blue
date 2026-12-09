@@ -10,6 +10,7 @@ Un mot par geste : la personne ne doit jamais se demander ce qu'un bouton va fai
 | **Défaire** | après, tant que c'est possible (30 s) | revenir à l'état d'avant | refuser une carte |
 | **Arrêter** | pendant une réponse ou une tâche | y mettre fin ; ce qui est fait reste fait | fermer l'île |
 | **Pause**, **Reprendre** | pendant une tâche | la suspendre, puis la continuer | l'arrêter |
+| **Intervenir** | pendant une tâche | reprendre soi-même la fenêtre où Blue travaille ; la tâche se met en pause, « Continuer » la relance | arrêter la tâche |
 | **Fermer** | l'île, une vue, le panneau | la replier ; rien n'est perdu | arrêter ce qui tourne |
 | Le verbe de l'action | le bouton principal d'une carte | faire ce que la carte dit (« Enregistrer », « Remplir », « Ouvrir ») | « OK », « Oui », « Confirmer » quand un verbe dit mieux |
 
@@ -33,4 +34,4 @@ Un mot par geste : la personne ne doit jamais se demander ce qu'un bouton va fai
 ## Ce qui reste à aligner
 
 - Fait le 09/12/2026 (G3b) : après coup, le bouton dit « Défaire · N s » et ses phrases « Défait : … » ; la carte dit « Se défait pendant 30 s ». « annule » tapé est toujours entendu, comme « défais ». Le contrôle des textes refuse « Annuler · » et « Annulable » dans une phrase du produit.
-- Trois boutons de plus de deux mots attendent leur mot court (`verif/textes-connus.json`) : « Faire le compte rendu », « Reprendre la main », et dans la démo « Le ranger à la réserve ».
+- Fait le 09/12/2026 : les trois boutons de plus de deux mots ont leur mot court, « Compte rendu », « Intervenir », et dans la démo « Ranger » (des choix de Claude, à corriger devant le résultat) ; `verif/textes-connus.json` est vide, et un bouton de plus de deux mots fait échouer `npm run textes`.

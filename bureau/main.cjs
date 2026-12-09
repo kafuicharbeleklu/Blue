@@ -1958,8 +1958,8 @@ app.on('will-quit', () => { if (tache && tache.curseurSien) { tache.curseurSien 
 /* ---- la pause (03/12/2026, l'idée 3 ; le propriétaire : « je valide tout … go ») ----
    Blue ne s'arrête plus quand la personne entre dans son jeu : il se met en pause, et la bande dit pourquoi (« En pause ·
    vous êtes dans Notes de frais », « En pause · vous avez repris la souris »), avec « Reprendre » (ou « Continuer », après
-   « Reprendre la main ») et « Arrêter ». En arrière-plan, la personne qui met devant la fenêtre où il travaille ; à l'écran,
-   la souris qui bouge ; partout, « Pause » et « Reprendre la main » sur la bande. Pendant la pause, rien ne se joue, ne se
+   « Intervenir ») et « Arrêter ». En arrière-plan, la personne qui met devant la fenêtre où il travaille ; à l'écran,
+   la souris qui bouge ; partout, « Pause » et « Intervenir » sur la bande. Pendant la pause, rien ne se joue, ne se
    capture ni ne part (pilote.cjs, op.enPause) ; à l'écran, Blue revient (la bande se clique) et se remet de côté à la
    reprise. Échap, le raccourci et « Arrêter » arrêtent toujours tout. */
 function pauserTache(pourquoi, texte, main) {
@@ -2034,7 +2034,7 @@ async function vignettePilote(t, tout) {
 }
 repondre('pilote:pause', () => pauserTache('bouton', 'En pause'));
 repondre('pilote:reprendre', () => reprendreTache());
-/* « Reprendre la main » (l'idée 5) : la tâche en pause, et en arrière-plan la fenêtre où il travaillait mise devant */
+/* « Intervenir » (l'idée 5) : la tâche en pause, et en arrière-plan la fenêtre où il travaillait mise devant */
 repondre('pilote:main', async () => {
   const t = tache; if (!t) return false;
   const titre = t.arriere && t.cible ? t.cible.titre : '';

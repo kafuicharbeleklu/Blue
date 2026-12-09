@@ -264,7 +264,7 @@ function outilsMcp(op) {
 const arreter = () => Object.assign(new Error('arrêté'), { arret: true });
 /* ---- La pause (03/12/2026, l'idée 3 ; le propriétaire : « je valide tout … go ») ----
    La personne entre dans le jeu de Blue (la fenêtre où il travaille mise devant, en arrière-plan ; la souris reprise, à
-   l'écran ; « Pause » ou « Reprendre la main » sur la bande) : le processus principal met la tâche en pause, et
+   l'écran ; « Pause » ou « Intervenir » sur la bande) : le processus principal met la tâche en pause, et
    op.enPause(signal) attend qu'elle reprenne (un arrêt la coupe), puis rend le nombre de pauses depuis « Commencer ».
    Rien ne se joue, ne se capture ni ne part pendant une pause. Un geste décidé avant une pause n'est pas joué après elle
    (l'écran ou la fenêtre ont pu changer) : le modèle le sait, regarde de nouveau, et la tâche continue là où elle en était,

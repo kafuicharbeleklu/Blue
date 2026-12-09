@@ -1696,7 +1696,7 @@
     if (!REUNION) return false;
     const r = REUNION; REUNION = null; clearTimeout(r.minuterie);
     blue.discret(false); majDirects();
-    if (dire) blue.signaler({ id: 'reunion', devant: true, texte: (r.titre ? '« ' + r.titre + ' » est finie' : 'Le mode réunion est fini') + ' : me revoici.', gestes: r.titre ? [{ libelle: 'Faire le compte rendu', demander: 'Fais le compte rendu de ma dernière réunion' }] : null });
+    if (dire) blue.signaler({ id: 'reunion', devant: true, texte: (r.titre ? '« ' + r.titre + ' » est finie' : 'Le mode réunion est fini') + ' : me revoici.', gestes: r.titre ? [{ libelle: 'Compte rendu', demander: 'Fais le compte rendu de ma dernière réunion' }] : null });
     relacher(); return true;
   }
   function debutReunion(titre, fin, auto) {
@@ -2481,7 +2481,7 @@
     aide: 'me faire discret pendant vos réunions (« je suis en réunion »), y noter d\'un mot, et garder vos rappels pour la fin',
     async essayer(t, ctx) {
       const P = plat(t), note = NOTE_REUNION.exec(t);
-      if (REUNION_FIN.test(P)) { ctx.prive(); if (!finReunion(false)) return ctx.repondre('Je n\'étais pas en mode réunion.', { prive: true, ton: 'neutre' }); return ctx.repondre('Me revoici. Voulez-vous le compte rendu ?', { prive: true, ton: 'ok', gestes: [['Faire le compte rendu', null, null, 'Fais le compte rendu de ma dernière réunion']] }); }
+      if (REUNION_FIN.test(P)) { ctx.prive(); if (!finReunion(false)) return ctx.repondre('Je n\'étais pas en mode réunion.', { prive: true, ton: 'neutre' }); return ctx.repondre('Me revoici. Voulez-vous le compte rendu ?', { prive: true, ton: 'ok', gestes: [['Compte rendu', null, null, 'Fais le compte rendu de ma dernière réunion']] }); }
       if (REUNION_DEBUT.test(P)) {
         ctx.prive();
         /* jusqu'à quand : « pendant 30 minutes », sinon la fin du rendez-vous en cours, sinon une heure */
@@ -3844,9 +3844,9 @@
   let FIN_PILOTE = 0;
   /* ---- la tâche en direct, dans la bande (03/12/2026, les idées 3 et 5 ; le propriétaire : « je valide tout … go ») ----
      En arrière-plan, la bande dit l'étape (« Étape 3 · écrit … ») tout le long ; son aperçu (au survol) montre ce que Blue
-     regarde (une vignette : la fenêtre où il travaille), l'étape, et « Pause », « Reprendre la main », « Arrêter ». En pause
+     regarde (une vignette : la fenêtre où il travaille), l'étape, et « Pause », « Intervenir », « Arrêter ». En pause
      (la personne est entrée dans sa fenêtre, a repris la souris, ou l'a demandé), la bande le dit (« En pause · vous êtes
-     dans Notes de frais ») avec « Reprendre » (« Continuer » après « Reprendre la main ») et « Arrêter » ; à l'écran, Blue
+     dans Notes de frais ») avec « Reprendre » (« Continuer » après « Intervenir ») et « Arrêter » ; à l'écran, Blue
      revient le temps de la pause (sa vignette : la dernière capture), puis se remet de côté. La vignette reste sur le poste. */
   let DIRECT_P = null;
   const coupeP = (s, n) => { s = String(s || '').replace(/\s+/g, ' ').trim(); return s.length > n ? s.slice(0, n - 1) + '…' : s; };
@@ -3861,7 +3861,7 @@
     /* à l'écran, Blue est de côté pendant qu'il travaille : la bande ne vient qu'avec la pause */
     if (!d.fond) return;
     poserDirect('pilote', { texte: coupeP(etape + d.texte, 40), detail: d.fenetre ? 'Dans « ' + coupeP(d.fenetre, 60) + ' »' : '', vignette: d.vignette || undefined,
-      actions: [{ libelle: 'Pause', icone: 'pause', faire: () => B.pilote.pause().catch(() => {}) }, { libelle: 'Reprendre la main', icone: 'main', faire: () => B.pilote.main().catch(() => {}) }], arreter: arreter });
+      actions: [{ libelle: 'Pause', icone: 'pause', faire: () => B.pilote.pause().catch(() => {}) }, { libelle: 'Intervenir', icone: 'main', faire: () => B.pilote.main().catch(() => {}) }], arreter: arreter });
   }
   /* ce que le processus principal dit en route : l'état (dans le halo de l'écran), un accord à demander, ou la fin d'un
      accord sans réponse de la page (2 minutes passées, la tâche arrêtée). Pour la carte d'un accord, Blue sort sans
