@@ -1565,6 +1565,73 @@ const chk = (c, lb, d) => { if (c) { ok++; console.log('  ✔ ' + lb); } else { 
         && !!filSo.autre && !filSo.autre.dedans && filSo.autre.icone && filSo.autre.contour && alerteSo.vue === 'alerte' && alerteSo.gestes === 2 && alerteSo.sobres === 0 && alerteSo.icones === 2,
         'des gestes sobres (lot 11, les reports d\'un rappel) : dans le fil, trois boutons sur une ligne, le fond des cartes, ni icône ni contour, les coins à 6 px ; un geste ordinaire garde sa forme ; dans une alerte, les deux premiers gardent la leur', { filSo, alerteSo });
       await so.close();
+      /* (09/12/2026, H2 et H4 ; le propriétaire : « je valide tout ») le même menu partout : une ligne de la liste de l'île,
+         le titre de la discussion et le panneau offrent Épingler, Renommer, Exporter (l'hôte le permet ici), Supprimer,
+         dans cet ordre ; l'export de l'île donne à l'hôte le titre et les messages, et son résultat se lit au pied de la
+         liste. Le clavier dans la liste : ↑ et ↓ d'une ligne à l'autre, F2 renomme, Suppr demande à supprimer (jamais
+         depuis le champ du titre, où Suppr efface une lettre). */
+      {
+        const hm = await neuve('verif/essai.html');
+        await hm.evaluate(() => {
+          window.EXP = []; window.blue.detruire();
+          window.blue = Blue.monter({ cle: 'essai.h24', assets: '../assets/', coucou: false, historique: { jours: 30 }, exporterDiscussion: d => { window.EXP.push([d.titre, d.messages.length, d.messages[0] && d.messages[0].qui]); return 'Exportée dans Documents.'; } });
+        });
+        const toucherH = (sel, quoi) => hm.evaluate(([x, q]) => { const b = document.querySelector(x); if (b) b[q](); return !!b; }, [sel, quoi]);
+        const poserH = async q => {
+          await hm.evaluate(() => window.blue.ouvrir()); await hm.waitForFunction(() => window.blue.ile.mode === 'expanded' && window.blue.ile.view === 'prompt', null, { polling: 50, timeout: 5000 }).catch(() => {});
+          const n = await hm.evaluate(() => document.querySelectorAll('#blueIle .blue-rep').length);
+          await hm.fill('#blueQ', q); await hm.press('#blueQ', 'Enter');
+          await hm.waitForFunction(k => document.querySelectorAll('#blueIle .blue-rep').length > k && !document.querySelector('#blueIle [data-r="send"]').classList.contains('arret'), n, { polling: 100, timeout: 8000 }).catch(() => {}); await hm.waitForTimeout(300);
+        };
+        await poserH('quelle heure est-il ?'); await hm.evaluate(() => window.blue.nouvelle()); await poserH('quel jour sommes-nous ?');
+        await toucherH('#blueIle [data-r="discussions"]', 'click'); await hm.waitForFunction(() => window.blue.ile.view === 'historique', null, { polling: 50, timeout: 5000 }).catch(() => {}); await hm.waitForTimeout(400);
+        const lireH = () => hm.evaluate(() => { const a = document.activeElement, l = a && a.closest ? a.closest('#blueIle [data-hist]') : null, lignes = [...document.querySelectorAll('#blueIle .blue-hist-ligne')];
+          return { n: lignes.length, rang: l ? lignes.indexOf(l) : -1, quoi: !a ? '' : a.matches('.blue-hist-item') ? 'ligne' : a.matches('[data-hist-op="menu"]') ? 'menu' : a.matches('[data-hist-form] input') ? 'champ' : a.matches('[data-act="histNon"]') ? 'non' : a.tagName,
+            sup: !document.querySelector('#blueIle [data-r="histSup"]').hidden, supTexte: document.querySelector('#blueIle [data-r="histSupTexte"]').textContent, titres: lignes.map(x => (x.querySelector('strong') || {}).textContent || '') }; });
+        /* le menu d'une ligne, et son export */
+        await toucherH('#blueIle .blue-hist-ligne [data-hist-op="menu"]', 'click'); await hm.waitForTimeout(450);
+        const menuL = await hm.evaluate(() => [...document.querySelectorAll('#blueIle .blue-hist-menu > button')].map(b => b.textContent).join('|'));
+        await hm.evaluate(() => { const b = document.querySelector('#blueIle .blue-hist-menu [data-hist-op="exporter"]'); if (b) b.click(); });
+        await hm.waitForFunction(() => window.EXP.length > 0, null, { polling: 50, timeout: 4000 }).catch(() => {}); await hm.waitForTimeout(300);
+        const expL = await hm.evaluate(() => { const p = document.querySelector('#blueIle [data-r="histPied"]'), r = p && p.getBoundingClientRect(), i = document.getElementById('blueIle').getBoundingClientRect();
+          return { recu: JSON.stringify(window.EXP), pied: p && !p.hidden ? p.textContent : '', dedans: !!r && r.height > 0 && r.bottom <= i.bottom + 1, menu: !!document.querySelector('#blueIle .blue-hist-menu') }; });
+        const apresExp = await lireH();
+        /* le clavier */
+        await toucherH('#blueIle .blue-hist-item', 'focus');
+        await hm.keyboard.press('ArrowDown'); const k1 = await lireH(); await hm.keyboard.press('ArrowUp'); const k2 = await lireH(); await hm.keyboard.press('ArrowUp'); const k3 = await lireH();
+        await hm.keyboard.press('F2'); await hm.waitForTimeout(150); const k4 = await lireH();
+        await hm.keyboard.type('Mon titre'); await hm.keyboard.press('Delete'); await hm.waitForTimeout(100); const k5 = await lireH();
+        await hm.keyboard.press('Enter'); await hm.waitForTimeout(200); const k6 = await lireH();
+        await hm.keyboard.press('Delete'); await hm.waitForTimeout(200); const k7 = await lireH();
+        await hm.keyboard.press('Escape'); await hm.waitForTimeout(200); const k8 = await lireH(), vueK = await hm.evaluate(() => window.blue.ile.mode + ':' + window.blue.ile.view);
+        /* le menu du titre de la discussion en cours */
+        await toucherH('#blueIle .blue-hist-item[aria-current="true"]', 'click'); await hm.waitForFunction(() => window.blue.ile.view === 'prompt', null, { polling: 50, timeout: 5000 }).catch(() => {}); await hm.waitForTimeout(400);
+        await toucherH('#blueIle [data-r="titreFil"]', 'click'); await hm.waitForTimeout(300);
+        const menuT = await hm.evaluate(() => [...document.querySelectorAll('#blueIle [data-r="menuFil"] > button')].filter(b => !b.hidden).map(b => b.textContent).join('|'));
+        await hm.evaluate(() => { const b = document.querySelector('#blueIle [data-fil="exporter"]'); if (b) b.click(); });
+        await hm.waitForFunction(() => window.EXP.length > 1, null, { polling: 50, timeout: 4000 }).catch(() => {}); await hm.waitForTimeout(200);
+        const expT = await hm.evaluate(() => ({ n: window.EXP.length, titre: (window.EXP[1] || [])[0], ferme: document.querySelector('#blueIle [data-r="menuFil"]').hidden, dit: document.querySelector('#blueIle [data-r="dire"]').textContent }));
+        /* le panneau : le même ordre, F2 et Suppr */
+        await hm.evaluate(() => window.blue.panneau('discussions')); await hm.waitForSelector('.blue-hp-liste .blue-hp-t', { timeout: 5000 }).catch(() => {}); await hm.waitForTimeout(300);
+        await toucherH('.blue-hp-liste .blue-hp-plus', 'click'); await hm.waitForTimeout(200);
+        const menuP = await hm.evaluate(() => [...document.querySelectorAll('.blue-hp-liste .blue-hp-menu > button')].map(b => b.textContent).join('|'));
+        await hm.keyboard.press('Escape'); await hm.waitForTimeout(150);
+        await hm.evaluate(() => { if (!document.querySelector('.blue-hp-liste')) window.blue.panneau('discussions'); }); await hm.waitForSelector('.blue-hp-liste .blue-hp-t', { timeout: 5000 }).catch(() => {});
+        await hm.evaluate(() => { const m = document.querySelector('.blue-hp-liste .blue-hp-plus[aria-expanded="true"]'); if (m) m.click(); }); await hm.waitForTimeout(150);
+        await toucherH('.blue-hp-liste .blue-hp-t', 'focus'); await hm.keyboard.press('F2'); await hm.waitForTimeout(150);
+        const p1 = await hm.evaluate(() => !!document.activeElement && document.activeElement.matches('.blue-hp-nom input'));
+        await hm.keyboard.press('Enter'); await hm.waitForTimeout(200);
+        await toucherH('.blue-hp-liste .blue-hp-t', 'focus'); await hm.keyboard.press('Delete'); await hm.waitForTimeout(200);
+        const p2 = await hm.evaluate(() => ({ q: (document.querySelector('.blue-hp-liste .blue-hp-q') || {}).textContent || '', non: !!document.activeElement && document.activeElement.matches('[data-hpa="supNon"]'), lignes: document.querySelectorAll('.blue-hp-liste .blue-hp-ligne').length }));
+        chk(menuL === 'Épingler|Renommer|Exporter|Supprimer' && menuT === menuL && menuP === menuL
+          && /^\[\["quel jour sommes-nous \?",2,"personne"\]\]$/.test(expL.recu) && expL.pied === 'Exportée dans Documents.' && expL.dedans && !expL.menu && apresExp.quoi === 'menu' && apresExp.rang === 0
+          && expT.n === 2 && expT.titre === 'quel jour sommes-nous ?' && expT.ferme && expT.dit === 'Exportée dans Documents.',
+          'le même menu partout (H2) : une ligne de la liste de l\'île, le titre de la discussion et le panneau offrent Épingler, Renommer, Exporter, Supprimer ; l\'export de l\'île donne à l\'hôte le titre et les messages, son résultat se lit au pied de la liste, dans l\'île', { menuL, menuT, menuP, expL, apresExp, expT });
+        chk(k1.n === 2 && k1.quoi === 'ligne' && k1.rang === 1 && k2.rang === 0 && k3.rang === 1 && k4.quoi === 'champ' && k4.rang === 1 && !k5.sup && k5.quoi === 'champ' && /Mon titre/.test(k6.titres[1] || '') && k6.quoi === 'menu' && k6.rang === 1
+          && k7.sup && k7.quoi === 'non' && /Mon titre/.test(k7.supTexte) && !k8.sup && k8.n === 2 && vueK === 'expanded:historique' && p1 && p2.q === 'Supprimer la discussion ?' && p2.non && p2.lignes === 2,
+          'le clavier dans la liste (H4) : ↑ et ↓ d\'une discussion à l\'autre (en boucle), F2 ouvre le champ du titre, où Suppr n\'efface qu\'une lettre, Entrée l\'enregistre ; Suppr sur une ligne demande à supprimer, le focus sur « Annuler », Échap y renonce sans replier l\'île ; dans le panneau, F2 et Suppr font de même', { k1, k2, k3, k4, k5, k6, k7, k8, vueK, p1, p2 });
+        await hm.close();
+      }
     }
     console.log('═══ LE GÉNIE DE MACOS : IL SORT DE L\'ICÔNE CLIQUÉE COMME UN VOILE (02/12/2026)');
     {
@@ -3546,9 +3613,9 @@ const chk = (c, lb, d) => { if (c) { ok++; console.log('  ✔ ' + lb); } else { 
           return { titre: de('[data-r="titreFilTxt"]'), etat: de('[data-r="etat"]') }; });
         chk(air.titre !== null && air.titre >= 12 && air.titre <= 20, 'le titre de la discussion a de l\'air à côté de Blue : 12 px au moins entre son bord droit et le texte du titre (5 px jusqu\'au 08/12/2026)', air);
         chk(avant.titre === null && avant.nom && apres.titre === 'Que me conseillez-vous pour organiser ma semaine ?' && !apres.nom
-          && JSON.stringify(menu.menu) === JSON.stringify(['Renommer', 'Épingler', 'Supprimer']) && menu.focus === 'neuf'
+          && JSON.stringify(menu.menu) === JSON.stringify(['Épingler', 'Renommer', 'Supprimer']) && menu.focus === 'neuf'
           && ferme.menu === null && ferme.mode === 'expanded' && ferme.focus === 'titreFil',
-          'comme dans Claude Desktop, le titre de la discussion (sa première question) prend la place du nom dans l\'en-tête ; son menu (Nouvelle discussion, puis Renommer, Épingler, Supprimer) prend le focus ; Échap le referme sans replier l\'île', { avant, apres, menu, ferme });
+          'comme dans Claude Desktop, le titre de la discussion (sa première question) prend la place du nom dans l\'en-tête ; son menu (Nouvelle discussion, puis Épingler, Renommer, Supprimer) prend le focus ; Échap le referme sans replier l\'île', { avant, apres, menu, ferme });
         /* renommer, épingler : les gestes de l'historique, sur la discussion en cours */
         await e2.click('#blueIle [data-r="titreFil"]'); await e2.click('#blueIle [data-fil="renommer"]');
         const champ = await e2.evaluate(() => { const i = document.querySelector('#blueIle [data-r="titreInput"]'); return { vu: i.offsetParent !== null, valeur: i.value, focus: document.activeElement === i }; });
@@ -5559,7 +5626,7 @@ const chk = (c, lb, d) => { if (c) { ok++; console.log('  ✔ ' + lb); } else { 
       await mt.close();
       const gabarit = f => !!f && f.l >= 196 && f.l <= 220 && f.rayon === '8px' && f.marge === '5px' && f.dedans && f.rangees.length > 0 && f.rangees.every(h => h === 32) && f.tailles.join() === '13px' && f.icones;
       chk(gabarit(f1) && f1.libelles.includes('Nouvelle discussion') && f1.libelles.includes('Tout voir…') && f1.libelles.includes('Renommer') && f1.libelles.includes('Épingler') && f1.rouges.join() === 'Supprimer'
-        && gabarit(f2) && f2.libelles.join() === 'Renommer,Épingler,Supprimer' && f2.rouges.join() === 'Supprimer',
+        && gabarit(f2) && f2.libelles.join() === 'Épingler,Renommer,Supprimer' && f2.rouges.join() === 'Supprimer',
         'ses menus, au même gabarit (le titre de la discussion, « … » d\'une discussion) : 196 à 220 px de large, des rangées de 32 px, un texte de 13 px, 5 px autour, un rayon de 10, une icône avant chaque libellé, « Supprimer » seul en rouge', { f1, f2 });
       /* 2 : le choix du modèle s'ouvre depuis son bouton, juste au-dessus, aligné sur son bord droit, dans l'île ; une ligne par
          modèle, son nom et une coche au choisi, sans icône (03/12/2026 ; le bouclier avant), sa description à l'infobulle */

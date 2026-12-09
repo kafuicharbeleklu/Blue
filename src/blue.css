@@ -263,6 +263,10 @@
   .blue-hist-nom input{flex:1;min-width:0;height:28px;padding:0 8px;border:1px solid color-mix(in srgb,var(--blue-texte) 30%,transparent);border-radius:var(--blue-rayon);background:var(--blue-fond);color:var(--blue-texte-fort);font-family:inherit;font-size:var(--blue-t13)}
   .blue-hist-nom input:focus{outline:1px solid var(--blue-focus);outline-offset:-1px}
   .blue-hist-vide{margin:8px 6px 12px;font-size:var(--blue-t13);color:var(--blue-texte)}
+  /* (09/12/2026, H2) le pied de la liste : ce qu'un geste vient de donner, en gris ; un échec en rouge doux */
+  .blue-hist-pied{flex:none;margin:6px 6px 0;font-size:var(--blue-t12);line-height:16px;color:var(--blue-texte-discret);overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+  .blue-hist-pied[hidden]{display:none}
+  .blue-hist-pied.echec{color:var(--blue-rouge-doux)}
   /* « Supprimer la discussion ? » : la boîte de Valkyie, posée dans l'île (Blue vit sur la page d'un autre, et en bande sur le bureau) */
   .blue-hist-sup{flex:none;margin:8px 6px 0;padding:16px 18px;border:1px solid color-mix(in srgb,var(--blue-texte) 26%,transparent);border-radius:7px;background:color-mix(in srgb,var(--blue-texte-fort) 4%,var(--blue-fond));box-shadow:0 16px 40px rgba(0,0,0,calc(.38 * var(--blue-ombre-k)));color:var(--blue-texte-fort);font-size:var(--blue-t13)}
   .blue-hist-sup b{display:block;font-size:var(--blue-t16);font-weight:600}

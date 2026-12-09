@@ -26,6 +26,8 @@ Dans cet ordre : du plus simple au plus engageant. Blue ne fait rien sans une ca
 - [ ] **Contraste élevé.** Paramètres de Windows, Accessibilité, Thèmes de contraste : les boutons, les cartes et le champ de Blue gardent une forme.
 - [ ] **Coller comme on dépose.** Faites une capture (Win+Maj+S), cliquez dans le champ de Blue, Ctrl+V : la pastille du fichier arrive, puis « … est prêt. ». Copiez un fichier dans l'Explorateur et collez-le de même. Un texte collé reste un texte.
 - [ ] **Les reports d'un rappel.** « Rappelle-moi dans une minute de boire de l'eau », l'île ouverte : sous le rappel, « Dans 10 minutes », « Dans une heure », « Demain à 9h » sont trois boutons gris sur une ligne, sans icône ni contour ; l'un d'eux ouvre bien la carte du rappel.
+- [ ] **Le même menu partout.** Dans la liste des discussions de l'île, « … » d'une ligne : Épingler, Renommer, Exporter, Supprimer, comme dans « Réglages », « Discussions ». « Exporter » depuis l'île : la carte du Word arrive dans la discussion. Le titre de la discussion en cours offre le même menu.
+- [ ] **Le clavier dans la liste.** ↑ et ↓ d'une discussion à l'autre, Entrée l'ouvre, F2 la renomme, Suppr demande à la supprimer (« Annuler » a le focus, Échap y renonce).
 - [ ] **L'icône dit son état.** Pendant « Prends la main et … », survolez l'icône de Blue près de l'horloge : « Blue · une tâche en cours ». Clic droit : « Mettre en pause », puis « Reprendre », puis « Arrêter la tâche » font ce qu'ils disent ; la tâche finie, l'info-bulle redit « Blue ».
 - [ ] **La carte du pilotage.** « Prends la main et … » : une carte courte, qui dit où partent les captures et comment reprendre la main ; « Ce que je verrai et redemanderai » se déplie.
 

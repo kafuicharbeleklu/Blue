@@ -52,7 +52,7 @@
     /* l'historique des discussions, comme chez Valkyie (14/11/2026) */
     discussions: 'Discussions', histSession: 'Cette session', histVide: 'Vos discussions apparaîtront ici.', sansTitre: 'Discussion',
     histEpinglees: 'Épinglées', histRecentes: 'Récentes', histGerer: 'Gérer la discussion « {titre} »',
-    histGestion: 'Gestion de la discussion', histRenommer: 'Renommer', histEpingler: 'Épingler', histDesepingler: 'Désépingler',
+    histExportRatee: 'L\'export n\'a pas abouti.', histGestion: 'Gestion de la discussion', histRenommer: 'Renommer', histEpingler: 'Épingler', histDesepingler: 'Désépingler',
     histSupprimer: 'Supprimer', histTitre: 'Titre de la discussion', histEnregistrer: 'Enregistrer le titre', histAnnulerNom: 'Annuler le renommage',
     histTitreVide: 'Écrivez un titre pour la discussion.', histRenommee: 'Discussion renommée.', histSupprimerQ: 'Supprimer la discussion ?',
     /* l'étape 2 du chat comme Claude Desktop (23/11/2026) : le titre de la discussion et son menu, revenir en bas, modifier une question */
@@ -946,6 +946,7 @@
   const I_OUI = IC16('<path d="m5 12 5 5 9-10"/>'), I_NON = IC16('<path d="M18 6 6 18M6 6l12 12"/>'), I_VOIR = IC16('<path d="M2.5 12S6 5.5 12 5.5 21.5 12 21.5 12 18 18.5 12 18.5 2.5 12 2.5 12z"/><circle cx="12" cy="12" r="2.8"/>');
   /* (03/12/2026, « Les menus de Blue, plus petits ») une icône avant chaque libellé de ses menus : épingler, supprimer, une
      discussion, toutes les discussions, le bouclier d'un modèle de l'IA ; « … » de l'en-tête étroit */
+  const I_EXPORTER = IC16('<path d="M14 3H7a2 2 0 0 0-2 2v14a2 2 0 0 0 2 2h10a2 2 0 0 0 2-2V8z"/><path d="M14 3v5h5M9 13h6M9 17h4"/>');
   const I_EPINGLE = IC16('<path d="M9 3h6l-1 6.5 3.5 3.5h-11L10 9.5z"/><path d="M12 16v5"/>'), I_CORBEILLE = IC16('<path d="M4 7h16M10 3.5h4M6 7l1 13h10l1-13M10 11v5M14 11v5"/>');
   const I_BULLE = IC16('<path d="M4 5h16v11H10l-5 4v-4H4z"/>'), I_LISTE = IC16('<path d="M9 6h11M9 12h11M9 18h11M4.5 6h.01M4.5 12h.01M4.5 18h.01"/>'), I_BOUCLIER = IC16('<path d="M12 3 4 6v6c0 5 3.5 8 8 9 4.5-1 8-4 8-9V6z"/>');
   /* (03/12/2026) les icônes des gestes en pilule : une demande à lui faire, une recherche (un écran : I_ACT.ouvrir) */
@@ -1007,7 +1008,7 @@
     + '<div class="blue-head" data-r="head"><button type="button" class="blue-x" data-r="retour" aria-label="' + E(T.revenir) + '" hidden>' + I_RETOUR + '</button><span class="blue-nom"><b data-r="titreIle">' + E(C.nom) + '</b>' + (C.historique !== false ? '<button type="button" class="blue-titre-fil" data-r="titreFil" aria-haspopup="menu" aria-expanded="false" hidden><span data-r="titreFilTxt"></span>' + I_CHEVRON + '</button><form class="blue-titre-form" data-r="titreForm" hidden><input data-r="titreInput" maxlength="100" autocomplete="off" spellcheck="false" aria-label="' + E(T.histTitre) + '"></form>' : '') + '<span class="blue-etat-l"><i class="blue-point" aria-hidden="true"></i><span class="blue-etat" data-r="etat"></span></span></span>'
     + '<button type="button" class="blue-x" data-r="neuf" aria-label="' + E(T.nouvelle) + '" title="' + E(T.nouvelle) + '" hidden>' + I_NEUF + '</button>' + (C.historique !== false ? '<button type="button" class="blue-x" data-r="discussions" aria-label="' + E(T.discussions) + '" title="' + E(T.discussions) + '" aria-pressed="false">' + I_HISTO + '</button>' : '') + '<button type="button" class="blue-x" data-r="reglages" aria-label="' + E(T.rrTitre) + '" title="' + E(T.rrTitre) + '" aria-pressed="false">' + I_REGL + '</button>' + (libre('sons') ? '<button type="button" class="blue-x" data-r="son" aria-pressed="false">' + I_SON_COUPE + '</button>' : '') + '<button type="button" class="blue-x" data-r="plusTete" aria-haspopup="menu" aria-expanded="false" aria-label="' + E(T.plusActions) + '" title="' + E(T.plusActions) + '">' + I_PLUS_TETE + '</button><i class="blue-sep" aria-hidden="true"></i><button type="button" class="blue-x" data-r="fermer" aria-label="' + E(T.replier) + '" title="' + E(T.replier) + '">' + I_FERMER + '</button></div>'
     /* le menu du titre de la discussion (23/11/2026), comme dans Claude Desktop : Renommer, Épingler, Supprimer (confirmé) */
-    + (C.historique !== false ? '<div class="blue-menu-fil" data-r="menuFil" role="menu" aria-label="' + E(T.histGestion) + '" hidden><div class="blue-menu-recents" data-r="menuRecents" role="group" aria-label="' + E(T.filRecentes) + '"></div><button type="button" role="menuitem" data-fil="renommer">' + I_MODIFIER + '<span>' + E(T.histRenommer) + '</span></button><button type="button" role="menuitem" data-fil="epingler">' + I_EPINGLE + '<span>' + E(T.histEpingler) + '</span></button><i class="blue-menu-sep" aria-hidden="true"></i><button type="button" role="menuitem" class="blue-rouge" data-fil="supprimer">' + I_CORBEILLE + '<span>' + E(T.histSupprimer) + '</span></button>'
+    + (C.historique !== false ? '<div class="blue-menu-fil" data-r="menuFil" role="menu" aria-label="' + E(T.histGestion) + '" hidden><div class="blue-menu-recents" data-r="menuRecents" role="group" aria-label="' + E(T.filRecentes) + '"></div><button type="button" role="menuitem" data-fil="epingler">' + I_EPINGLE + '<span>' + E(T.histEpingler) + '</span></button><button type="button" role="menuitem" data-fil="renommer">' + I_MODIFIER + '<span>' + E(T.histRenommer) + '</span></button>' + (typeof C.exporterDiscussion === 'function' ? '<button type="button" role="menuitem" data-fil="exporter">' + I_EXPORTER + '<span>' + E(T.hpExporter) + '</span></button>' : '') + '<i class="blue-menu-sep" aria-hidden="true"></i><button type="button" role="menuitem" class="blue-rouge" data-fil="supprimer">' + I_CORBEILLE + '<span>' + E(T.histSupprimer) + '</span></button>'
       + '<div class="blue-menu-sup" data-r="menuSup" role="group" aria-labelledby="blueMenuSupQ" hidden><b id="blueMenuSupQ">' + E(T.histSupprimerQ) + '</b><p data-r="menuSupTexte"></p><div><button type="button" class="blue-hist-non" data-fil="non" data-r="menuNon">' + E(T.annuler) + '</button><button type="button" class="blue-hist-oui" data-fil="oui">' + E(T.histSupprimer) + '</button></div></div></div>' : '')
     /* (03/12/2026, une île qui s'adapte) sous 520 px de large, les boutons de l'en-tête se rangent dans ce menu */
     + '<div class="blue-menu-tete" data-r="menuTete" role="menu" aria-label="' + E(T.plusActions) + '" hidden></div>'
@@ -1036,7 +1037,7 @@
     + '<div class="blue-v" data-v="alerte"><div class="blue-bref blue-alerte" data-r="alerte"><button type="button" class="blue-bref-t blue-al-ouvrir" data-r="alOuvrir" aria-label="' + E(T.alerteOuvrir) + '"><b data-r="alT"></b><span data-r="alD"></span></button><div class="blue-bref-act" data-r="alAct"></div><div class="blue-al-lot" data-r="alLot" hidden><span class="blue-al-rang" data-r="alRang"></span><button type="button" class="blue-al-suite" data-r="alSuite" data-alerte="suite" aria-label="' + E(T.alerteSuite) + '" title="' + E(T.alerteSuite) + '">' + I_SUITE + '</button><span class="blue-al-points" data-r="alPoints" aria-hidden="true"></span></div><svg class="blue-al-compte" viewBox="0 0 20 20" aria-hidden="true"><circle cx="10" cy="10" r="7"/><circle class="v" cx="10" cy="10" r="7" pathLength="100"/></svg></div></div>'
     /* « Quoi de neuf » après une mise à jour (l'idée 28) : sans en-tête, Blue à gauche, la version et ses nouveautés */
     + '<div class="blue-v" data-v="nouveau"><div class="blue-nouveau" data-r="nouv" role="group" aria-labelledby="blue-nouv-t"><b class="blue-nouv-t" id="blue-nouv-t">' + E(T.nouveautes) + '</b><span class="blue-nouv-v" data-r="nouvV"></span><button type="button" class="blue-x blue-nouv-x" data-r="nouvX" aria-label="' + E(T.replier) + '" title="' + E(T.replier) + '">' + I_FERMER + '</button><ul class="blue-nouv-l" data-r="nouvL"></ul><div class="blue-nouv-act"><button type="button" class="blue-neuf blue-nouv-ok" data-r="nouvOk">' + E(T.nouveautesOk) + '</button></div></div></div>'
-    + '<div class="blue-v" data-v="historique"><div class="blue-hist" data-r="hist"><div class="blue-hist-tete"><span>' + E(C.historique && C.historique.jours > 0 ? T.histGardees : T.histSession) + '</span><button type="button" class="blue-neuf" data-act="histNeuf" data-r="histNeuf">' + E(T.nouvelle) + '</button></div>' + (C.historique && C.historique.jours > 0 ? '<input type="search" class="blue-hist-chercher" data-r="histChercher" maxlength="80" autocomplete="off" spellcheck="false" placeholder="' + E(T.histChercher) + '" aria-label="' + E(T.histChercher) + '">' : '') + '<div class="blue-hist-liste" data-r="histListe"></div><p class="blue-hist-vide" data-r="histVide">' + E(T.histVide) + '</p>'
+    + '<div class="blue-v" data-v="historique"><div class="blue-hist" data-r="hist"><div class="blue-hist-tete"><span>' + E(C.historique && C.historique.jours > 0 ? T.histGardees : T.histSession) + '</span><button type="button" class="blue-neuf" data-act="histNeuf" data-r="histNeuf">' + E(T.nouvelle) + '</button></div>' + (C.historique && C.historique.jours > 0 ? '<input type="search" class="blue-hist-chercher" data-r="histChercher" maxlength="80" autocomplete="off" spellcheck="false" placeholder="' + E(T.histChercher) + '" aria-label="' + E(T.histChercher) + '">' : '') + '<div class="blue-hist-liste" data-r="histListe"></div><p class="blue-hist-vide" data-r="histVide">' + E(T.histVide) + '</p><p class="blue-hist-pied" data-r="histPied" role="status" hidden></p>'
     + '<div class="blue-hist-sup" data-r="histSup" role="group" aria-labelledby="blueHistSupQ" hidden><b id="blueHistSupQ">' + E(T.histSupprimerQ) + '</b><p data-r="histSupTexte"></p><div class="blue-hist-sup-b"><button type="button" class="blue-hist-non" data-act="histNon" data-r="histNon">' + E(T.annuler) + '</button><button type="button" class="blue-hist-oui" data-act="histOui">' + E(T.histSupprimer) + '</button></div></div></div></div>'
     /* (03/12/2026, l'idée 4 des réglages) les réglages rapides : six tuiles (une icône et un libellé), et « Réglages » (le panneau,
        Ctrl+, ; « Personnaliser » à côté est parti le jour même : il faisait la même chose) ; l'orbite de Personnaliser (D3) est partie, son éditeur est dans le panneau des réglages */
@@ -2630,11 +2631,12 @@
       else if (op === 'annulerNom') HIST_NOM = null;
       else if (op === 'epingler') { d.epingle = !d.epingle; HIST_MENU = null; emettre('discussion', { quoi: d.epingle ? 'epinglee' : 'desepinglee', discussions: DISCUSSIONS.length }); garderHisto(); }
       else if (op === 'supprimer') { HIST_MENU = null; HIST_SUP = id; }
+      else if (op === 'exporter') { HIST_MENU = null; exporterD(id).then(t => histDire(t), x => histDire(x && x.delai ? T.pnDelai : T.histExportRatee, true)); }
       renderHisto();
       if (op === 'supprimer' && R.histNon) R.histNon.focus();
       /* (03/12/2026) son menu ouvert se voit entier : la liste défile jusqu'à lui, une fois l'île à sa hauteur */
       else if (op === 'menu' && HIST_MENU) setTimeout(() => { const m = R.histListe.querySelector('.blue-hist-menu'); if (!m) return; const a = R.histListe.getBoundingClientRect(), r = m.getBoundingClientRect(); if (r.bottom > a.bottom) R.histListe.scrollTop += r.bottom - a.bottom + 4; }, 320);
-      else if (op === 'epingler' || op === 'annulerNom') { const m = R.histListe.querySelector('[data-hist="' + id + '"] [data-hist-op="menu"]'); if (m) m.focus(); }
+      else if (op === 'epingler' || op === 'annulerNom' || op === 'exporter') { const m = R.histListe.querySelector('[data-hist="' + id + '"] [data-hist-op="menu"]'); if (m) m.focus(); }
     });
     R.histListe.addEventListener('submit', e => {
       e.preventDefault(); const f = e.target.closest('[data-hist-form]'), l = f && f.closest('[data-hist]'); if (!l) return;
@@ -2644,6 +2646,19 @@
       const m = R.histListe.querySelector('[data-hist="' + id + '"] [data-hist-op="menu"]'); if (m) m.focus(); R.dire.textContent = T.histRenommee;
     });
     R.histListe.addEventListener('input', e => { if (e.target.setCustomValidity) e.target.setCustomValidity(''); });
+    /* (09/12/2026, H4) les touches qu'on attend d'une liste : ↑ et ↓ d'une discussion à l'autre (dans son menu, d'un
+       choix à l'autre), F2 renomme, Suppr demande à supprimer ; Entrée ouvre (la ligne est un bouton). Jamais dans le
+       champ du titre : Suppr y efface une lettre. */
+    R.histListe.addEventListener('keydown', e => {
+      if (e.altKey || e.ctrlKey || e.metaKey || e.target.closest('[data-hist-form]')) return;
+      const l = e.target.closest('[data-hist]'), id = l && l.dataset.hist; if (!id) return;
+      if (e.key === 'ArrowDown' || e.key === 'ArrowUp') {
+        const menu = e.target.closest('.blue-hist-menu'), t = menu ? [...menu.querySelectorAll('button')] : [...R.histListe.querySelectorAll('.blue-hist-item')];
+        const i = t.indexOf(menu ? document.activeElement : l.querySelector('.blue-hist-item')); if (i < 0) return;
+        e.preventDefault(); FSM.userInteracted(); t[(i + (e.key === 'ArrowDown' ? 1 : -1) + t.length) % t.length].focus();
+      } else if (e.key === 'F2') { e.preventDefault(); FSM.userInteracted(); HIST_MENU = HIST_SUP = null; HIST_NOM = id; renderHisto(); }
+      else if (e.key === 'Delete') { e.preventDefault(); FSM.userInteracted(); HIST_MENU = HIST_NOM = null; HIST_SUP = id; renderHisto(); if (R.histNon) R.histNon.focus(); }
+    });
   }
   /* la miniature n'a pas de « × » : elle redevient l'onglet seule, 1,5 s après le départ du curseur */
   ile.addEventListener('mousedown', e => {
@@ -3678,6 +3693,22 @@
   }
   /* la liste : celle en cours d'abord (si l'on y a parlé), les épinglées devant */
   function lesDiscussions() { return (parle() ? [Object.assign({ courante: true, t: Date.now(), log: JOURNAL }, FIL)] : []).concat(DISCUSSIONS); }
+  /* (09/12/2026, H2) le même menu partout (une ligne de la liste, le titre de la discussion, le panneau) : Épingler,
+     Renommer, Exporter si l'hôte le permet (`exporterDiscussion`), Supprimer ; un seul export, borné par `delaiOutil` */
+  function exportable() { return typeof C.exporterDiscussion === 'function'; }
+  function exporterD(id) {
+    const src = lesDiscussions().find(x => x.id === id); if (!src) return Promise.reject(new Error('discussion introuvable'));
+    const donnees = { titre: titreDe(src), messages: (src.log || []).filter(x => x && typeof x.t === 'string' && (x.k === 'u' || x.k === 'a')).map(x => ({ qui: x.k === 'u' ? 'personne' : 'blue', texte: x.t })) };
+    return pnAppel(C.exporterDiscussion, [donnees]).then(x => typeof x === 'string' && x ? x : T.hpExportee);
+  }
+  /* le pied de la liste : ce qu'un geste vient de donner (« Exportée. »), six secondes */
+  let HIST_PIED_T = 0; NETTOYER.push(() => clearTimeout(HIST_PIED_T));
+  function histDire(texte, echec) {
+    if (!R.histPied) return; clearTimeout(HIST_PIED_T);
+    R.histPied.textContent = texte || ''; R.histPied.hidden = !texte; R.histPied.classList.toggle('echec', !!(texte && echec));
+    if (texte) HIST_PIED_T = setTimeout(() => histDire(''), 6000);
+    renderHisto();
+  }
   let HIST_H = 176;
   function renderHisto() {
     if (!HISTORIQUE || !R.histListe) return;
@@ -3694,7 +3725,7 @@
         + (nom ? '<form class="blue-hist-nom" data-hist-form><input name="titre" maxlength="100" autocomplete="off" aria-label="' + E(T.histTitre) + '" value="' + E(titre === T.sansTitre ? '' : titre) + '"><button type="submit" class="blue-x" aria-label="' + E(T.histEnregistrer) + '" title="' + E(T.histEnregistrer) + '">' + COCHE + '</button><button type="button" class="blue-x" data-hist-op="annulerNom" aria-label="' + E(T.histAnnulerNom) + '" title="' + E(T.histAnnulerNom) + '">' + CROIX + '</button></form>'
           : '<button type="button" class="blue-hist-item' + (ex ? ' avec-extrait' : '') + '" data-hist-op="ouvrir" aria-current="' + (d.courante ? 'true' : 'false') + '" aria-label="' + E(titre + ' · ' + etat) + '" title="' + E(titre) + '"><strong>' + E(titre) + '</strong><small>' + E(etat) + '</small>' + (ex ? '<span class="blue-hist-extrait">' + ex + '</span>' : '') + '</button>'
             + '<button type="button" class="blue-x" data-hist-op="menu" aria-expanded="' + menu + '" aria-label="' + E(T.histGerer.replace('{titre}', titre)) + '" title="' + E(T.histGerer.replace('{titre}', titre)) + '">' + POINTS + '</button>')
-        + (menu && !nom ? '<div class="blue-hist-actions"><div class="blue-hist-menu" role="menu" aria-label="' + E(T.histGestion) + '"><button type="button" role="menuitem" data-hist-op="renommer">' + I_MODIFIER + '<span>' + E(T.histRenommer) + '</span></button><button type="button" role="menuitem" data-hist-op="epingler">' + I_EPINGLE + '<span>' + E(d.epingle ? T.histDesepingler : T.histEpingler) + '</span></button><i class="blue-menu-sep" aria-hidden="true"></i><button type="button" role="menuitem" class="blue-hist-rouge" data-hist-op="supprimer">' + I_CORBEILLE + '<span>' + E(T.histSupprimer) + '</span></button></div></div>' : '')
+        + (menu && !nom ? '<div class="blue-hist-actions"><div class="blue-hist-menu" role="menu" aria-label="' + E(T.histGestion) + '"><button type="button" role="menuitem" data-hist-op="epingler">' + I_EPINGLE + '<span>' + E(d.epingle ? T.histDesepingler : T.histEpingler) + '</span></button><button type="button" role="menuitem" data-hist-op="renommer">' + I_MODIFIER + '<span>' + E(T.histRenommer) + '</span></button>' + (exportable() ? '<button type="button" role="menuitem" data-hist-op="exporter">' + I_EXPORTER + '<span>' + E(T.hpExporter) + '</span></button>' : '') + '<i class="blue-menu-sep" aria-hidden="true"></i><button type="button" role="menuitem" class="blue-hist-rouge" data-hist-op="supprimer">' + I_CORBEILLE + '<span>' + E(T.histSupprimer) + '</span></button></div></div>' : '')
         + '</div>';
     }).join('')).join('');
     R.histVide.hidden = items.length > 0; R.histVide.textContent = q ? T.histAucune.replace('{mot}', HIST_Q.trim()) : T.histVide;
@@ -3703,12 +3734,12 @@
     /* sa hauteur suit son contenu, comme chez Valkyie (au plus 330, la liste défile au-delà) ; gardées, la recherche et
        l'extrait sous chaque titre l'allongent (au plus 390) */
     const lignes = items.length + (HIST_MENU ? 1 : 0), titres = groupes.filter(g => g[0].length && g[1]).length;
-    HIST_H = Math.max(176, Math.min(L.EXPANDED_H, 76 + (GARDER ? 40 : 0) + Math.max(1, lignes) * (GARDER ? 52 : 36) + (HIST_MENU ? 126 : 0) + titres * 28 + 18 + (s ? (R.histSup.offsetHeight || 143) + 8 : 0)));
+    HIST_H = Math.max(176, Math.min(L.EXPANDED_H, 76 + (GARDER ? 40 : 0) + Math.max(1, lignes) * (GARDER ? 52 : 36) + (HIST_MENU ? 126 + (exportable() ? 32 : 0) : 0) + (R.histPied && !R.histPied.hidden ? 24 : 0) + titres * 28 + 18 + (s ? (R.histSup.offsetHeight || 143) + 8 : 0)));
     if (island.view === 'historique') island.updateTargets();
     if (idFocus && idFocus.hist) { const r = R.histListe.querySelector('[data-hist="' + idFocus.hist + '"]'); const b = r && (r.querySelector('input') || r.querySelector('[data-hist-op="' + (focus.dataset.histOp === 'ouvrir' ? 'ouvrir' : 'menu') + '"]')); if (b) b.focus({ preventScroll: true }); }
     if (HIST_NOM) { const i = R.histListe.querySelector('[data-hist-form] input'); if (i && document.activeElement !== i) { i.focus(); i.select(); } }
   }
-  function ouvrirHisto() { if (island.view !== 'historique') avantHisto = island.view === 'overview' ? 'overview' : 'prompt'; HIST_MENU = HIST_NOM = HIST_SUP = null; if (R.histChercher) { HIST_Q = ''; R.histChercher.value = ''; } renderHisto(); island.expand('historique'); }
+  function ouvrirHisto() { if (island.view !== 'historique') avantHisto = island.view === 'overview' ? 'overview' : 'prompt'; HIST_MENU = HIST_NOM = HIST_SUP = null; if (R.histPied) { clearTimeout(HIST_PIED_T); R.histPied.hidden = true; R.histPied.textContent = ''; } if (R.histChercher) { HIST_Q = ''; R.histChercher.value = ''; } renderHisto(); island.expand('historique'); }
   /* la recherche (l'idée 15) : sans accents ni capitales, dans le titre et chaque ligne ; l'extrait montre le mot trouvé */
   const sansAccents = t => String(t || '').normalize('NFD').replace(/[\u0300-\u036f]/g, '').toLowerCase();
   const lignePlate = t => String(t || '').replace(/[*_`#>|~]+/g, ' ').replace(/\s+/g, ' ').trim();
@@ -3729,7 +3760,7 @@
   if (R.histChercher) {
     R.histChercher.addEventListener('input', () => { HIST_Q = R.histChercher.value.slice(0, 80); HIST_MENU = HIST_NOM = HIST_SUP = null; renderHisto(); });
     /* Échap efface d'abord la recherche */
-    R.histChercher.addEventListener('keydown', e => { if (e.key === 'Escape' && R.histChercher.value) { e.preventDefault(); e.stopPropagation(); R.histChercher.value = ''; HIST_Q = ''; renderHisto(); } });
+    R.histChercher.addEventListener('keydown', e => { if (e.key === 'ArrowDown') { const b = R.histListe.querySelector('.blue-hist-item'); if (b) { e.preventDefault(); b.focus(); } return; } if (e.key === 'Escape' && R.histChercher.value) { e.preventDefault(); e.stopPropagation(); R.histChercher.value = ''; HIST_Q = ''; renderHisto(); } });
   }
   /* une discussion se recommence : le fil, ce qui attendait une réponse et ce
      que la session gardait pour l'écran suivant s'effacent ; la discussion d'avant
@@ -3820,6 +3851,7 @@
       const b = e.target.closest('[data-fil]'); if (!b) return; FSM.userInteracted();
       const op = b.dataset.fil;
       if (op === 'renommer') renommerFil();
+      else if (op === 'exporter') { fermerMenuFil(true); exporterD(FIL.id).then(t => { R.dire.textContent = t; }, x => { R.dire.textContent = x && x.delai ? T.pnDelai : T.histExportRatee; }); }
       else if (op === 'epingler') { FIL.epingle = !FIL.epingle; emettre('discussion', { quoi: FIL.epingle ? 'epinglee' : 'desepinglee', discussions: DISCUSSIONS.length }); garderHisto(); R.dire.textContent = FIL.epingle ? T.filEpinglee : T.filDesepinglee; fermerMenuFil(true); }
       else if (op === 'supprimer') { R.menuSupTexte.textContent = T.histSupprimerTexte.replace('{titre}', titreCourant()); R.menuFil.querySelectorAll(':scope > button, :scope > .blue-menu-sep').forEach(x => { x.hidden = true; }); R.menuRecents.hidden = true; R.menuSup.hidden = false; R.menuNon.focus(); }
       else if (op === 'neuf') { fermerMenuFil(false); nouvelle(); }
@@ -7439,9 +7471,8 @@
       if (op === 'epingler') { d.epingle = !d.epingle; emettre('discussion', { quoi: d.epingle ? 'epinglee' : 'desepinglee', discussions: DISCUSSIONS.length }); garderHisto(); renderHisto(); PN.menu = null; pnRendre(); pnFocusLigne(id, '[data-hpa="menu"]'); return; }
       if (op === 'renommer') { PN.menu = null; PN.nom = id; pnRendre(); const i = PNR.page.querySelector('.blue-hp-nom input'); if (i) { i.focus(); i.select(); } return; }
       if (op === 'exporter') {
-        const src = lesDiscussions().find(x => x.id === id), donnees = { titre: titreDe(src), messages: (src.log || []).filter(x => x && typeof x.t === 'string' && (x.k === 'u' || x.k === 'a')).map(x => ({ qui: x.k === 'u' ? 'personne' : 'blue', texte: x.t })) };
         PN.menu = null; pnRendre(); const m = PNR.page.querySelector('.blue-hp-liste > .blue-pn-m');
-        pnAppel(C.exporterDiscussion, [donnees]).then(x => pnDire(m, typeof x === 'string' && x ? x : T.hpExportee), x => pnErr(m, x)); pnFocusLigne(id, '[data-hpa="menu"]');
+        exporterD(id).then(x => pnDire(m, x), x => pnErr(m, x)); pnFocusLigne(id, '[data-hpa="menu"]');
         return;
       }
       if (op === 'supprimer') { PN.sup = true; pnRendre(); pnFocusLigne(id, '[data-hpa="supNon"]'); return; }
@@ -7450,6 +7481,13 @@
     });
     /* au clavier : les flèches passent d'une discussion à l'autre, et dans le menu d'un choix à l'autre */
     zone.addEventListener('keydown', e => {
+      /* (09/12/2026, H4) F2 renomme, Suppr demande à supprimer, comme dans la liste de l'île */
+      if ((e.key === 'F2' || e.key === 'Delete') && !e.altKey && !e.ctrlKey && !e.metaKey && !e.target.closest('.blue-hp-nom')) {
+        const li = e.target.closest('[data-hist]'), id = li && li.dataset.hist; if (!id) return; e.preventDefault();
+        if (e.key === 'F2') { PN.menu = null; PN.sup = false; PN.nom = id; pnRendre(); const i = PNR.page.querySelector('.blue-hp-nom input'); if (i) { i.focus(); i.select(); } }
+        else { PN.nom = null; PN.menu = id; PN.sup = true; pnRendre(); pnFocusLigne(id, '[data-hpa="supNon"]'); }
+        return;
+      }
       if (!/^Arrow(Up|Down)$/.test(e.key)) return; const dansMenu = e.target.closest('.blue-hp-menu');
       const t = dansMenu ? [...dansMenu.querySelectorAll('button')] : [...zone.querySelectorAll('.blue-hp-t')], i = t.indexOf(document.activeElement); if (i < 0) return;
       e.preventDefault(); t[(i + (e.key === 'ArrowDown' ? 1 : -1) + t.length) % t.length].focus();
