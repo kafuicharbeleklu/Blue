@@ -25,7 +25,7 @@
    outils-image/ et animée telle quelle. */
 (function (racine) {
   'use strict';
-  const VERSION = '0.1.0';
+  const VERSION = '0.2.0';
 
   /* Les mots de Blue ; chacun se remplace par la configuration (`textes`).
      {nom} devient le nom du personnage. */

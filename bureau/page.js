@@ -44,6 +44,14 @@
   const NOUVEAUTES = {
     /* six lignes au plus, courtes : la vue « Quoi de neuf » doit se lire d'un coup d'œil (le propriétaire, 02/12/2026 : dix
        lignes poussaient « Compris » hors de l'île) */
+    '0.1.36': [
+      'Sous Windows, parlez-moi : un appui long sur le micro, ou Ctrl+Alt+Espace ; votre voix est reconnue sur cet ordinateur.',
+      'Ma bande dit la météo de votre ville (« ma ville est … »), votre prochaine réunion et la musique qui joue.',
+      'Une application s\'ouvre tout de suite, et « Défaire » la referme ; dans mes réponses, un nom de fichier est un lien.',
+      'Un rappel ou une réunion s\'annonce d\'abord dans l\'île ; je peux rester invisible dans vos partages d\'écran.',
+      'Le texte peut grandir de trois crans ; une carte confirmée se replie sur son résultat.',
+      'Vos discussions : tout supprimer d\'un coup, ou ne pas garder celle-ci.'
+    ],
     '0.1.35': [
       'Thème sombre, clair ou celui du système, dans Personnaliser ; ma bande peut rester toujours visible.',
       'Un site que je ne connais pas : je le cherche dans votre navigateur, ou je vous demande son adresse, puis je le retiens.',
