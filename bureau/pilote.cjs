@@ -985,7 +985,8 @@ async function posterReserve(o, corps, signal) {
   const partir = x => {
     const c = new AbortController(), lier = () => c.abort();
     if (signal) { if (signal.aborted) c.abort(); else signal.addEventListener('abort', lier, { once: true }); }
-    const p = posterOuvert(Object.assign({}, x, { delai: x.delai || o.delai }), Object.assign({}, corps, { model: x.modele || corps.model }), c.signal);
+    /* (10/12/2026, le lot 5c) l'entrée qui a sa réflexion (`effort`, posée par main pour Google) l'envoie ; une autre, rien */
+    const p = posterOuvert(Object.assign({}, x, { delai: x.delai || o.delai }), Object.assign({}, corps, { model: x.modele || corps.model }, typeof x.effort === 'string' && x.effort ? { reasoning_effort: x.effort } : {}), c.signal);
     const fin = () => { if (signal) signal.removeEventListener('abort', lier); };
     p.then(fin, fin);
     return { p: p, couper: () => c.abort() };

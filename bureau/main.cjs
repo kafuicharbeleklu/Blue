@@ -1808,7 +1808,7 @@ function reglagePilote() {
      toutes les ressources API, pas besoin de dissocier un truc pour Claude ou NVIDIA ou Google ») */
   /* une adresse donnée (une passerelle de l'entreprise, ou les essais) : elle seule, sans relève vers les services publics */
   const vision = !url && !sur && !urlIA ? visionReserve() : [];
-  if (svc) return { url: url, permise: permise, bedrock: null, ouvert: { url: url || urlIA || (svc === 'Gemini' ? GEMINI.url : NVIDIA.url), modele: modeleO, nom: svc, delai: 90000, relais: vision.filter(v => !(v.nom === svc && v.modele === modeleO)) },
+  if (svc) return { url: url, permise: permise, bedrock: null, ouvert: Object.assign({ url: url || urlIA || (svc === 'Gemini' ? GEMINI.url : NVIDIA.url), modele: modeleO, nom: svc, delai: 90000, relais: vision.filter(v => !(v.nom === svc && v.modele === modeleO)) }, svc === 'Gemini' && reflexionGemini() ? { effort: reflexionGemini() } : {}),
     modele: modeleO, effort: 'medium', budget: 0, prix: prixDe(o.prix) };
   /* ni service ni adresse ni clé de Claude : la réserve des clés de l'IA, ses services qui voient l'écran */
   if (!o.service && !url && !sur && !cleClaude() && vision.length) return { url: '', permise: true, bedrock: null, ouvert: Object.assign({ delai: 90000 }, vision[0], { relais: vision.slice(1) }), modele: vision[0].modele, effort: 'medium', budget: 0, prix: prixDe(o.prix) };
@@ -1824,7 +1824,16 @@ const GEMINI_PILOTE = 'gemini-flash-latest';
 const VISION = [['google', 'gemini-3-flash-preview'], ['google', 'gemini-flash-latest'], ['nvidia', NVIDIA_PILOTE], ['mistral', 'mistral-medium-latest']];
 function visionReserve() {
   let c = {}; try { c = clesParFournisseur(); } catch (e) { }
-  return VISION.flatMap(([f, m]) => (c[f] || []).slice(0, 3).map(k => ({ url: FOURNISSEURS[f].url, cle: k, modele: m, nom: FOURNISSEURS[f].nom })));
+  const r = reflexionGemini();
+  return VISION.flatMap(([f, m]) => (c[f] || []).slice(0, 3).map(k => Object.assign({ url: FOURNISSEURS[f].url, cle: k, modele: m, nom: FOURNISSEURS[f].nom }, f === 'google' && r ? { effort: r } : {})));
+}
+/* (10/12/2026, le lot 5c ; les mesures du propriétaire du 09/12 : Gemini 3 Flash, 5,3 s par appel au p50, un appel à 38 s)
+   Google dit que Gemini 3 Flash réfléchit « high » par défaut, et que « low » est le niveau de la latence : au pilotage,
+   Gemini reçoit « low » (reasoning_effort), seulement lui. « pilote »: { « reflexion »: « medium » } (none, low, medium,
+   high) le règle, false le laisse à Google. Le niveau est noté dans pilotage-mesures.json */
+function reflexionGemini() {
+  const p = config().pilote && typeof config().pilote === 'object' ? config().pilote : {}, v = p.reflexion;
+  return v === false || v === '' ? '' : /^(none|low|medium|high)$/.test(String(v)) ? String(v) : 'low';
 }
 /* la clé d'NVIDIA : celle du pilotage si elle est posée, sinon celle de l'IA */
 const cleOuverte = () => clePilote() || cleIA();
@@ -2325,7 +2334,7 @@ repondre('pilote:lancer', async (e, texte, reprendre, op) => {
     res.cout = cout(res.jetons, r.prix);
     /* les étapes jouées, pour la bande de la page (« Fait · 3 étapes ») */
     res.etapes = t.etapes;
-    marque('fin : mesure'); garderMesure(arr ? 'arriere-plan' : 'ecran', res, { service: serviceDe(r), preparation: prep, aide: t.ecran.mesures() });
+    marque('fin : mesure'); garderMesure(arr ? 'arriere-plan' : 'ecran', res, Object.assign({ service: serviceDe(r), preparation: prep, aide: t.ecran.mesures() }, r.ouvert && r.ouvert.effort ? { reflexion: r.ouvert.effort } : {}));
     etat.pilote.bilans.push({ fin: res.fin, actions: res.actions, captures: res.captures, jetons: res.jetons, cout: res.cout, etapes: t.etapes });
     if (etat.pilote.bilans.length > 50) etat.pilote.bilans.shift();
     return res;

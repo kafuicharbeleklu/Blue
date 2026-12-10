@@ -1884,6 +1884,20 @@ while True:
         && p2 && p2.fin === 'erreur' && C3.requetes.length === 1 && C4.requetes.length === 0,
         'la relève du pilotage : un service sans crédit (402) passe la main au suivant de la liste, avec sa clé et son modèle, et la tâche continue chez lui ; une demande refusée par son contenu (400) ne passe pas',
         { p1: p1 && { fin: p1.fin, texte: p1.texte, erreur: p1.erreur }, C1: C1.requetes.length, C2: C2.requetes.map(q => [q.cle, q.corps.model]), p2: p2 && { fin: p2.fin, texte: p2.texte }, C3: C3.requetes.length, C4: C4.requetes.length });
+      /* (10/12/2026, le lot 5c ; les mesures du propriétaire : Gemini 3 Flash 5,3 s par appel au p50, et Google dit que ce
+         modèle réfléchit « high » par défaut, « low » étant le niveau de la latence) une entrée qui a sa réflexion (`effort`,
+         posée par main pour Google seulement) l'envoie (reasoning_effort) ; la relève vers un autre service, sans */
+      const E1 = await fauxStatut(402), E2 = await fauxOuvert(() => [appelO('e1', 'terminer', { resume: 'Lu.' })]), E3 = await fauxOuvert(() => [appelO('e2', 'terminer', { resume: 'Lu aussi.' })]);
+      let r5c = null; try { r5c = await P.piloter({ tache: 'lis la fiche client', ecran: ecranF, arrierePlan: true, plateforme: 'win32', progres: () => {}, accord: async () => true,
+        ouvert: { url: E1.url, cle: 'cle-g', modele: 'gemini-3-flash-preview', nom: 'Gemini', effort: 'low', delai: 5000, relais: [{ url: E2.url, cle: 'cle-n', modele: 'modele-n', nom: 'NVIDIA' }] } }); } catch (x) { r5c = { erreur: String(x && x.message || x) }; }
+      let s5c = null; try { s5c = await P.piloter({ tache: 'lis la fiche client', ecran: ecranF, arrierePlan: true, plateforme: 'win32', progres: () => {}, accord: async () => true,
+        ouvert: { url: E3.url, cle: 'cle-g', modele: 'gemini-3-flash-preview', nom: 'Gemini', delai: 5000 } }); } catch (x) { s5c = { erreur: String(x && x.message || x) }; }
+      E1.fermer(); E2.fermer(); E3.fermer();
+      const eff = q => q.corps.reasoning_effort === undefined ? 'absent' : q.corps.reasoning_effort;
+      chk(r5c && r5c.fin === 'fait' && E1.requetes.length === 1 && eff(E1.requetes[0]) === 'low' && E2.requetes.length >= 1 && E2.requetes.every(q => eff(q) === 'absent')
+          && s5c && s5c.fin === 'fait' && E3.requetes.length >= 1 && E3.requetes.every(q => eff(q) === 'absent'),
+        'le pilotage par Gemini dit sa réflexion (reasoning_effort « low » quand main la pose, le lot 5c) ; la relève vers un autre service ne la reçoit pas ; sans elle, rien n\'est ajouté',
+        { r5c: r5c && { fin: r5c.fin, erreur: r5c.erreur }, E1: E1.requetes.map(eff), E2: E2.requetes.map(eff), s5c: s5c && { fin: s5c.fin }, E3: E3.requetes.map(eff) });
       /* la doublure (04/12/2026, « plus rapide et plus fluide ») : un service qui traîne, et la même demande part aussi avec
          la clé suivante du même service et du même modèle ; la première réponse est gardée, l'autre demande coupée. Un
          service qui répond à temps ne reçoit rien de plus, et jamais une doublure ne part vers un autre modèle ni un autre
@@ -2452,6 +2466,49 @@ while True:
       /* (10/12/2026, le lot 5a) la carte du pilotage posée, le processus d'aide se prépare pendant qu'on la lit (en essai,
          les entrées notées : compté, rien de lancé) */
       chk(prepF === 1, 'la carte du pilotage posée, le processus d\'aide se prépare pendant que la personne la lit (le lot 5a)', { prepF });
+    };
+    PARTIES.reflexion = async () => {
+      /* (10/12/2026, le lot 5c) au pilotage, Gemini reçoit sa réflexion « low » (reasoning_effort) ; « reflexion »: false la
+         laisse à Google, « medium » la règle ; le niveau est noté dans pilotage-mesures.json. Un faux Gemini qui finit au
+         premier tour, l'écran d'essai (jamais celui de la personne) */
+      const cleR = path.join(tmp, '.blue', 'ia.cle'), avaitR = fs.existsSync(cleR) ? fs.readFileSync(cleR) : null, jsonR = fs.readFileSync(path.join(donnees, 'blue.json'));
+      fs.mkdirSync(path.dirname(cleR), { recursive: true }); if (!avaitR) fs.writeFileSync(cleR, 'AQ.Ab-fausse-cle-de-google-secrete\n');
+      const vusR = [];
+      const srvR = http.createServer((rq, rs) => { let b = ''; rq.on('data', c => b += c); rq.on('end', () => {
+        let j = {}; try { j = JSON.parse(b); } catch (e) { }
+        const dit = m => { rs.writeHead(200, { 'Content-Type': 'application/json' }); rs.end(JSON.stringify({ choices: [{ message: m, finish_reason: m.tool_calls ? 'tool_calls' : 'stop' }], usage: { prompt_tokens: 100, completion_tokens: 10 } })); };
+        if (!Array.isArray(j.tools)) return dit({ role: 'assistant', content: JSON.stringify({ reponse: 'D\'accord.', choix: 0 }) });
+        vusR.push(j.reasoning_effort === undefined ? 'absent' : j.reasoning_effort);
+        dit({ role: 'assistant', content: null, tool_calls: [appelO('r1', 'terminer', { resume: 'Fait.' })] }); }); });
+      await new Promise(r => srvR.listen(0, '127.0.0.1', r));
+      const urlR = 'http://127.0.0.1:' + srvR.address().port + '/v1/chat/completions';
+      const tacheR = async () => {
+        const n = vusR.length; await page.evaluate(() => { window.blue.nouvelle(); window.blue.etats.pinned = true; window.blue.ouvrir(); }); await attendre(300);
+        await dire('Prends la main et clique dans la fenêtre d\'essai');
+        const ok = await page.waitForSelector('#blueIle .blue-log > div:last-child .blue-carte [data-ok]', { timeout: 8000 }).catch(() => null); if (ok) await ok.evaluate(b => b.click());
+        const t = Date.now(); while (Date.now() - t < 15000 && vusR.length === n) await attendre(150);
+        const t2 = Date.now(); let occ = true; while (Date.now() - t2 < 15000 && occ) { occ = !!(await page.evaluate(() => window.bureau.pilote.etat().then(e => e.occupe).catch(() => false))); if (occ) await attendre(200); }
+        return vusR.slice(n).join(',');
+      };
+      let defautR = null, sansR = null, moyenR = null, noteR = null;
+      try {
+        await app.evaluate(async ({ BrowserWindow }) => {
+          const w = new BrowserWindow({ width: 420, height: 300, show: false, webPreferences: { contextIsolation: true } });
+          await w.loadURL('data:text/html;charset=utf-8,' + encodeURIComponent('<!doctype html><title>Essai</title><body style="margin:0;background:#f4f5f8;font:14px sans-serif"><p style="padding:20px">Une fenêtre d\'essai</p></body>'));
+          await new Promise(r => setTimeout(r, 300));
+          global.blueEtat.pilote.ecranEssai = (await w.webContents.capturePage(undefined, { stayHidden: true })).toDataURL(); w.destroy(); delete global.blueEtat.pilote.premierPlan;
+        });
+        reglage({ ia: { service: 'gemini', url: urlR, dabord: false }, pilote: {} }); defautR = await tacheR();
+        try { const l = JSON.parse(fs.readFileSync(path.join(donnees, 'pilotage-mesures.json'), 'utf8')); noteR = (l[l.length - 1] || {}).reflexion || null; } catch (e) { noteR = 'illisible'; }
+        reglage({ ia: { service: 'gemini', url: urlR, dabord: false }, pilote: { reflexion: false } }); sansR = await tacheR();
+        reglage({ ia: { service: 'gemini', url: urlR, dabord: false }, pilote: { reflexion: 'medium' } }); moyenR = await tacheR();
+      } finally {
+        await app.evaluate(() => { delete global.blueEtat.pilote.ecranEssai; }).catch(() => {});
+        await page.evaluate(() => { window.blue.etats.pinned = false; }).catch(() => {});
+        srvR.close(); fs.writeFileSync(path.join(donnees, 'blue.json'), jsonR); if (!avaitR) { try { fs.unlinkSync(cleR); } catch (e) { } }
+      }
+      chk(defautR === 'low' && noteR === 'low' && sansR === 'absent' && moyenR === 'medium',
+        'au pilotage, Gemini reçoit sa réflexion « low » (le lot 5c), notée dans pilotage-mesures.json ; « reflexion »: false la laisse à Google, « medium » la règle', { defautR, noteR, sansR, moyenR });
     };
     PARTIES.vuelongue = async () => {
       /* (10/12/2026, la règle 6 de la revue des vues, validée : « je valide tout ») une demande de vue réclame une réponse
@@ -7561,6 +7618,7 @@ customElements.define('sp-form', SpForm); customElements.define('sp-app', SpApp)
       await PARTIES.vueliens();
       await PARTIES.vuepolice();
       await PARTIES.lefaire();
+      await PARTIES.reflexion();
     }
 
     console.log('═══ SE RENSEIGNER EN LIGNE, PUIS L\'ENREGISTRER (04/12/2026)');
