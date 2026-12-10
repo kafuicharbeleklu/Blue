@@ -2108,8 +2108,9 @@ const chk = (c, lb, d) => { if (c) { ok++; console.log('  ✔ ' + lb); } else { 
       const vu7 = {};
       for (const d of CAS7) {
         await bp.evaluate(d => { window.blue.etats.pinned = false; window.blue.regler({ bande: 'collee', bandeDit: 'heure' }); window.blue.diapos([d]); window.blue.ouvrir(); window.blue.ile.collapse(); }, d); await bp.waitForTimeout(900);
-        for (let k = 0; k < 4; k++) { const on = await bp.evaluate(() => (document.querySelector('#blueIle .blue-dp.on') || {}).dataset.id); if (on === d.id) break; await bp.evaluate(() => document.querySelector('#blueIle .blue-compact').dispatchEvent(new WheelEvent('wheel', { deltaY: 100, bubbles: true, cancelable: true }))); await bp.waitForTimeout(450); }
-        await bp.waitForTimeout(1000);
+        for (let k = 0; k < 6; k++) { const on = await bp.evaluate(() => (document.querySelector('#blueIle .blue-dp.on') || {}).dataset.id); if (on === d.id) break; await bp.evaluate(() => document.querySelector('#blueIle .blue-compact').dispatchEvent(new WheelEvent('wheel', { deltaY: 100, bubbles: true, cancelable: true }))); await bp.waitForTimeout(600); }
+        /* la largeur posée : la même pendant 0,6 s, la diapo voulue montrée (une durée fixe ne suffisait pas sur une machine chargée) */
+        await bp.waitForFunction(id => { const i = document.getElementById('blueIle'), on = i.querySelector('.blue-dp.on'); if (!on || on.dataset.id !== id) return false; const l = Math.round(i.getBoundingClientRect().width), w = window.__l7 || (window.__l7 = { l: -1, t: 0 }); if (w.l !== l) { w.l = l; w.t = performance.now(); return false; } return performance.now() - w.t > 600; }, d.id, { timeout: 8000, polling: 100 }).catch(() => {});
         vu7[d.id] = await bp.evaluate(() => {
           const i = document.getElementById('blueIle'), f = i.querySelector('.blue-dp-fen').getBoundingClientRect(), on = i.querySelector('.blue-dp.on'), ic = on.querySelector('.blue-dp-ic'), b = on.querySelector('b'), m = on.querySelector('small');
           return { id: on.dataset.id, l: Math.round(i.getBoundingClientRect().width), icone: ic ? Math.round(ic.getBoundingClientRect().left - f.left) : null, debut: Math.round(b.getBoundingClientRect().left - f.left),
