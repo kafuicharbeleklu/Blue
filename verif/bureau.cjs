@@ -2646,6 +2646,47 @@ while True:
         'la fenêtre d\'un artefact (étape 4) : la barre sombre de Blue en tête (son titre, « ‹ Version 2 sur 2 › », « Enregistrer » ; on la déplace par elle), « Faite par l\'IA : vérifiez-la. Sans réseau : elle ne peut rien envoyer. » dessous ; la version 2 vient dans la fenêtre de la 1 ; « ‹ » montre la version 1, « › » la 2',
         { b2, l2, b1, w1, b2b, w2b, fenetres: fenetres.length });
     };
+    PARTIES.artefacts5 = async () => {
+      /* (10/12/2026, les artefacts, étape 5 ; la maquette validée) leur liste dans les réglages, à côté des discussions : la
+         plus récente d'abord, son titre et « 2 versions · aujourd'hui » ; « … » : Ouvrir, Renommer, Enregistrer, Supprimer ;
+         renommé, il garde son nom ; supprimé (confirmé dans le menu), il va à la corbeille du dossier de Blue ; un clic sur
+         la ligne ferme le panneau et l'ouvre dans sa fenêtre */
+      const G = (v, id) => page.evaluate(([v, id]) => window.bureau.artefacts.garder(v, id), [v, id]);
+      const a = await G({ titre: 'Comparatif des offres', html: '<h1>v1</h1>', ia: true }, null); await G({ titre: 'Comparatif des offres', html: '<h1>v2</h1>', ia: true }, a.id); await attendre(20);
+      const b = await G({ titre: 'Planning de l\'équipe', html: '<p>Lundi</p>', ia: true }, null);
+      const nV = await app.evaluate(() => (global.blueEtat.vues || []).length);
+      const lignes = () => page.evaluate(ids => [...document.querySelectorAll('.blue-ar-liste [data-art]')].filter(li => ids.includes(li.dataset.art)).map(li => ({ id: li.dataset.art, titre: (li.querySelector('.blue-ar-n') || {}).textContent, meta: (li.querySelector('.blue-ar-m') || {}).textContent, plus: (li.querySelector('[data-ara="menu"]') || {}).getAttribute && li.querySelector('[data-ara="menu"]').getAttribute('aria-label') })), [a.id, b.id]);
+      const attendreQue = async (f, ms) => { const t0 = Date.now(); let r; while (Date.now() - t0 < (ms || 5000)) { r = await f(); if (r) return r; await attendre(100); } return r; };
+      await page.evaluate(() => window.blue.panneau('artefacts'));
+      const l1 = await attendreQue(async () => { const l = await lignes(); return l.length === 2 ? l : null; });
+      const sections = await page.evaluate(() => [...document.querySelectorAll('.blue-pn-sec')].map(x => x.dataset.section));
+      const clic = (id, sel) => page.evaluate(([id, sel]) => { const li = document.querySelector('.blue-ar-liste [data-art="' + id + '"]'); const x = li && li.querySelector(sel); if (x) x.click(); return !!x; }, [id, sel]);
+      await clic(a.id, '[data-ara="menu"]'); await attendre(100);
+      const menu = await page.evaluate(id => { const li = document.querySelector('.blue-ar-liste [data-art="' + id + '"]'); return li ? [...li.querySelectorAll('.blue-hp-menu [role="menuitem"]')].map(x => x.textContent.trim()) : []; }, a.id);
+      await clic(a.id, '[data-ara="renommer"]'); await attendre(100);
+      await page.evaluate(id => { const i = document.querySelector('.blue-ar-liste [data-art="' + id + '"] input'); if (i) { i.value = 'Offres de stockage'; i.form.requestSubmit(); } }, a.id);
+      const renomme = await attendreQue(async () => { const l = await lignes(); const x = l.find(y => y.id === a.id); return x && x.titre === 'Offres de stockage' ? l : null; });
+      const ditRen = await page.evaluate(() => (document.querySelector('.blue-ar-liste > .blue-pn-m') || {}).textContent || '');
+      await clic(b.id, '[data-ara="menu"]'); await attendre(100); await clic(b.id, '[data-ara="supprimer"]'); await attendre(100);
+      const question = await page.evaluate(id => (document.querySelector('.blue-ar-liste [data-art="' + id + '"] .blue-hp-q') || {}).textContent || '', b.id);
+      await clic(b.id, '[data-ara="supOui"]');
+      const apresSup = await attendreQue(async () => { const l = await lignes(); return l.length === 1 ? l : null; });
+      const ditSup = await page.evaluate(() => (document.querySelector('.blue-ar-liste > .blue-pn-m') || {}).textContent || '');
+      const corbeille = fs.existsSync(path.join(donnees, 'artefacts', 'corbeille')) ? fs.readdirSync(path.join(donnees, 'artefacts', 'corbeille')).filter(n => n.startsWith(b.id)) : [];
+      await clic(a.id, '[data-ara="ouvrir"]');
+      const ouverte = await attendreQue(async () => (await app.evaluate(() => (global.blueEtat.vues || []).slice())).slice(nV).pop() || null);
+      const panneauFerme = await page.evaluate(() => !document.querySelector('.blue-ar-liste'));
+      for (const w of app.windows()) { const t = await w.title().catch(() => ''); if (/^Blue · /.test(t)) await w.close().catch(() => {}); }
+      await page.evaluate(() => window.blue.panneau(false));
+      await page.evaluate(id => window.bureau.artefacts.supprimer(id).catch(() => {}), a.id);
+      const iA = sections.indexOf('artefacts'), iD = sections.indexOf('discussions');
+      chk(iA >= 0 && iD >= 0 && iA === iD + 1 && !!l1 && l1.map(x => x.titre).join('|') === 'Planning de l\'équipe|Comparatif des offres' && l1[0].meta === '1 version · aujourd\'hui' && l1[1].meta === '2 versions · aujourd\'hui' && l1[1].plus === 'Gérer l\'artefact « Comparatif des offres »'
+          && menu.join('|') === 'Ouvrir|Renommer|Enregistrer|Supprimer' && !!renomme && ditRen === 'Artefact renommé.'
+          && question === 'Supprimer cet artefact ?' && !!apresSup && apresSup[0].id === a.id && /corbeille/.test(ditSup) && corbeille.length === 1
+          && !!ouverte && ouverte.artefact === a.id && ouverte.version === 2 && ouverte.titre === 'Offres de stockage' && panneauFerme,
+        'la liste des artefacts dans les réglages (étape 5), à côté des discussions : la plus récente d\'abord, « 2 versions · aujourd\'hui » ; « … » : Ouvrir, Renommer, Enregistrer, Supprimer ; renommé, il garde son nom ; supprimé après la question, il va à la corbeille du dossier de Blue ; « Ouvrir » ferme le panneau et l\'ouvre à sa dernière version',
+        { sections, l1, menu, renomme, ditRen, question, apresSup, ditSup, corbeille, ouverte, panneauFerme });
+    };
     PARTIES.vuelongue = async () => {
       /* (10/12/2026, la règle 6 de la revue des vues, validée : « je valide tout ») une demande de vue réclame une réponse
          longue (8 000 jetons) : le bureau la donne ; une autre question garde 3 000 */
@@ -7776,6 +7817,7 @@ customElements.define('sp-form', SpForm); customElements.define('sp-app', SpApp)
       await PARTIES.artefacts2();
       await PARTIES.artefacts3();
       await PARTIES.artefacts4();
+      await PARTIES.artefacts5();
     }
 
     console.log('═══ SE RENSEIGNER EN LIGNE, PUIS L\'ENREGISTRER (04/12/2026)');

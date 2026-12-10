@@ -221,6 +221,10 @@
        panneau, les réglages rapides */
     pnTitre: 'Réglages', pnFermer: 'Fermer les réglages', pnSections: 'Sections des réglages', pnNouv: 'Nouveautés de la version {v}',
     pnGeneral: 'Général', pnIle: 'L\'île', pnApparence: 'Apparence', pnSons: 'Sons', pnDiscussions: 'Discussions', pnApropos: 'À propos',
+    /* (10/12/2026) les artefacts, leur section des réglages */
+    pnArtefacts: 'Artefacts', arVersions: '{n} versions', arVersion1: '1 version', arAujourdhui: 'aujourd\'hui', arHier: 'hier', arGerer: 'Gérer l\'artefact « {titre} »', arGestion: 'Gestion de l\'artefact',
+    arOuvrir: 'Ouvrir', arRenommer: 'Renommer', arEnregistrer: 'Enregistrer', arSupprimer: 'Supprimer', arSupprimerQ: 'Supprimer cet artefact ?', arTitre: 'Nom de l\'artefact', arRenomme: 'Artefact renommé.',
+    arSupprime: 'Artefact supprimé : il est dans la corbeille du dossier de Blue.', arVide: 'Aucun artefact pour l\'instant : les pages que Blue fait pour vous viendront ici.', arCharge: 'Un instant…', arRate: 'Je n\'ai pas pu : {raison}.',
     pnErreur: 'Ce réglage n\'a pas pu s\'enregistrer.', pnDelai: 'Pas de réponse à temps.', pnIndispo: 'Indisponible pour le moment.',
     pnTouche: 'Appuyez sur une combinaison…', pnToucheNon: 'Ce raccourci n\'a pas pu se poser.', pnToucheMod: 'Ajoutez Ctrl, Alt ou Maj.', pnConflit: 'Déjà pris par une autre application.',
     pnColler: 'Coller une clé', pnRetirer: 'Retirer {titre}', pnAjouter: 'Ajouter', pnVide: 'Rien pour le moment.', pnPrincipal: 'principal',
@@ -7209,6 +7213,7 @@
     apparence: SVG('<path d="M12 3.2a8.8 8.8 0 1 0 0 17.6c1.1 0 1.7-.8 1.7-1.6 0-.5-.2-.9-.5-1.2-.3-.3-.5-.7-.5-1.2 0-.9.7-1.6 1.6-1.6h2a5 5 0 0 0 5-5c0-3.9-4-7-9.3-7z"/><circle cx="7.6" cy="11.2" r=".9"/><circle cx="10.2" cy="7.6" r=".9"/><circle cx="14.6" cy="7.6" r=".9"/>'),
     sons: SVG('<path d="M11 5 6 9H3v6h3l5 4z"/><path d="M15.5 8.5a5 5 0 0 1 0 7M18.5 5.5a9 9 0 0 1 0 13"/>'),
     discussions: SVG('<path d="M4 5h16v11H10l-5 4v-4H4z"/>'),
+    artefacts: SVG('<path d="M14 3H7a2 2 0 0 0-2 2v14a2 2 0 0 0 2 2h10a2 2 0 0 0 2-2V8z"/><path d="M14 3v5h5"/><path d="M9 13h6M9 17h4"/>'),
     actions: SVG('<path d="M3 12a9 9 0 1 0 3-6.7"/><path d="M3 4v4h4"/><path d="M12 7v5l3 2"/>'),
     apropos: SVG('<circle cx="12" cy="12" r="9"/><path d="M12 11v6M12 7.5h.01"/>'),
     chercher: SVG('<circle cx="11" cy="11" r="6.5"/><path d="m20 20-4.2-4.2"/>'),
@@ -7423,6 +7428,8 @@
       PERSO ? { id: 'apparence', titre: T.pnApparence, icone: 'apparence' } : null,
       { id: 'sons', titre: T.pnSons, icone: 'sons' },
       HISTORIQUE ? { id: 'discussions', titre: T.pnDiscussions, icone: 'discussions', bas: true } : null,
+      /* (10/12/2026, les artefacts ; la maquette validée) à côté des discussions, chez un hôte qui les garde */
+      C.artefacts && typeof C.artefacts.liste === 'function' ? { id: 'artefacts', titre: T.pnArtefacts, icone: 'artefacts', bas: true } : null,
       { id: 'apropos', titre: T.pnApropos, icone: 'apropos', bas: true }
     ].filter(Boolean);
     /* celles de l'hôte : après `apres`, sinon à la fin des réglages (avant les discussions) */
@@ -7482,7 +7489,7 @@
     if (section === false) { pnFermer(); return false; }
     const ids = pnSections().map(s => s.id);
     if (typeof section === 'string' && ids.indexOf(section) >= 0) PN.section = section; else if (!PANNEAU) PN.section = ids[0];
-    PN.menu = PN.nom = null; PN.sup = false; PN.tout = false;
+    PN.menu = PN.nom = null; PN.sup = false; PN.tout = false; PN.arts = null;
     pnOuvrir(); pnRendre();
     setTimeout(() => {
       if (!PANNEAU) return;
@@ -7528,13 +7535,14 @@
     page.appendChild(pnEl('h2', 'blue-pn-h' + (s.id === 'apparence' ? ' blue-sr' : ''), s.titre));
     if (s.id === 'apparence') pnEditeur(page);
     else if (s.id === 'discussions') pnDiscussions(page);
+    else if (s.id === 'artefacts') pnArtefacts(page);
     const l = pnLignes(s.id);
     if (l.length) { const g = pnEl('div', 'blue-pn-groupe'); l.forEach(r => g.appendChild(pnLigne(r))); page.appendChild(g); }
     if (!EDITEUR) SURVOL = null;
     page.scrollTop = 0;
   }
   function pnAllerSection(id, focus) {
-    PN.section = id; PN.menu = PN.nom = null; PN.sup = false; PN.tout = false; pnRendre();
+    PN.section = id; PN.menu = PN.nom = null; PN.sup = false; PN.tout = false; PN.arts = null; pnRendre();
     if (focus) { const b = PNR.sections.querySelector('[data-section="' + id + '"]'); if (b) b.focus(); }
     emettre('panneau', { quoi: 'section', section: id });
   }
@@ -7617,6 +7625,82 @@
   });
 
   /* ---- l'historique en panneau, et ce qu'il a fait (l'idée 3) ---- */
+  /* (10/12/2026, les artefacts, étape 5 ; la maquette validée par le propriétaire) leur liste, la plus récente d'abord :
+     son icône, son titre, « 2 versions · aujourd'hui », et « … » au bout de la ligne : Ouvrir, Renommer, Enregistrer,
+     Supprimer (confirmé dans le menu ; l'hôte le met à la corbeille). Un clic sur la ligne l'ouvre. Relue de l'hôte à chaque
+     entrée dans la section ; rien ne part */
+  function pnArtefacts(page) {
+    const A = C.artefacts, zone = pnEl('div', 'blue-hp-liste blue-ar-liste'), msg = pnEl('span', 'blue-pn-m'); msg.setAttribute('role', 'status');
+    if (PN.arts == null) {
+      zone.appendChild(pnEl('p', 'blue-hp-vide', T.arCharge)); zone.appendChild(msg); page.appendChild(zone);
+      if (!PN.artsEnCours) {
+        PN.artsEnCours = true;
+        borne(Promise.resolve().then(() => A.liste()), C.delaiOutil).then(l => Array.isArray(l) ? l : [], e => { PN.artsErreur = e; return []; }).then(l => {
+          PN.artsEnCours = false; PN.arts = l.filter(x => x && typeof x.id === 'string').slice(0, 500);
+          if (PANNEAU && PN.section === 'artefacts') pnRendre();
+        });
+      }
+      return;
+    }
+    const quand = t => { const d = new Date(t), j = joursDepuis(d.getTime()); if (j <= 0) return T.arAujourdhui; if (j === 1) return T.arHier; try { return new Intl.DateTimeFormat('fr-FR', { day: 'numeric', month: 'short' }).format(d); } catch (e) { return d.toLocaleDateString(); } };
+    const ul = pnEl('ul', 'blue-hp-items');
+    PN.arts.forEach(a => {
+      const li = pnEl('li', 'blue-hp-ligne'); li.dataset.art = a.id; const titre = String(a.titre || '').slice(0, 80);
+      if (PN.nom === a.id) {
+        const f = pnEl('form', 'blue-hp-nom'), i = pnEl('input'); i.maxLength = 80; i.autocomplete = 'off'; i.spellcheck = false; i.value = titre; i.setAttribute('aria-label', T.arTitre);
+        f.appendChild(i);
+        f.addEventListener('submit', e => {
+          e.preventDefault(); const t = i.value.replace(/\s+/g, ' ').trim().slice(0, 80); if (!t || t === titre) { PN.nom = null; pnRendre(); return; }
+          borne(Promise.resolve().then(() => A.renommer(a.id, t)), C.delaiOutil).then(() => { a.titre = t; PN.nom = null; emettre('artefact', { quoi: 'renomme' }); pnRendre(); pnDire(PNR.page.querySelector('.blue-ar-liste > .blue-pn-m'), T.arRenomme); pnFocusArt(a.id, '.blue-hp-t'); },
+            e2 => pnDire(msg, T.arRate.replace('{raison}', () => String(e2 && e2.message || e2).replace(/^Error invoking remote method '[^']+': (?:Error: )?/, ''))));
+        });
+        f.addEventListener('keydown', e => { if (e.key === 'Escape') { e.preventDefault(); e.stopPropagation(); PN.nom = null; pnRendre(); pnFocusArt(a.id, '.blue-hp-t'); } });
+        li.appendChild(f); ul.appendChild(li); setTimeout(() => { try { i.focus(); i.select(); } catch (e) { } }, 0); return;
+      }
+      const t = pnEl('button', 'blue-hp-t blue-ar-t'); t.type = 'button'; t.dataset.ara = 'ouvrir'; t.title = titre;
+      const ic = pnEl('span', 'blue-ar-ic'); ic.innerHTML = PN_IC.artefacts; ic.setAttribute('aria-hidden', 'true');
+      const n = Number(a.versions) || 1, meta = (n > 1 ? T.arVersions.replace('{n}', n) : T.arVersion1) + ' · ' + quand(a.modifie || a.cree);
+      t.append(ic, pnEl('span', 'blue-ar-n', titre), pnEl('small', 'blue-ar-m', meta)); t.setAttribute('aria-label', titre + ', ' + meta);
+      const plus = pnBouton('blue-pn-x blue-hp-plus', '', ''); plus.innerHTML = POINTS; plus.dataset.ara = 'menu'; plus.setAttribute('aria-haspopup', 'menu'); plus.setAttribute('aria-expanded', PN.menu === a.id ? 'true' : 'false'); plus.setAttribute('aria-label', T.arGerer.replace('{titre}', () => titre)); plus.title = T.arGerer.replace('{titre}', () => titre);
+      li.append(t, plus);
+      if (PN.menu === a.id) {
+        const m = pnEl('div', 'blue-hp-menu'); m.setAttribute('role', 'menu'); m.setAttribute('aria-label', T.arGestion);
+        if (PN.sup) {
+          m.appendChild(pnEl('b', 'blue-hp-q', T.arSupprimerQ));
+          const r = pnEl('span', 'blue-hp-sup-b'), non = pnBouton('blue-pn-btn', '', T.annuler), oui = pnBouton('blue-pn-btn blue-pn-danger', 'corbeille', T.arSupprimer); non.dataset.ara = 'supNon'; oui.dataset.ara = 'supOui'; r.append(non, oui); m.appendChild(r);
+        } else {
+          const item = (op, icone, lb, cls) => { const b = pnBouton('blue-hp-mi' + (cls ? ' ' + cls : ''), icone, lb); b.setAttribute('role', 'menuitem'); b.dataset.ara = op; m.appendChild(b); };
+          item('ouvrir', 'lien', T.arOuvrir); item('renommer', 'modifier', T.arRenommer);
+          if (typeof A.enregistrer === 'function') item('enregistrer', 'document', T.arEnregistrer);
+          if (typeof A.supprimer === 'function') { const sep = pnEl('i', 'blue-menu-sep'); sep.setAttribute('aria-hidden', 'true'); m.appendChild(sep); item('supprimer', 'corbeille', T.arSupprimer, 'rouge'); }
+        }
+        const coupe = pnEl('i', 'blue-hp-coupe'); coupe.setAttribute('aria-hidden', 'true'); li.append(coupe, m);
+      }
+      ul.appendChild(li);
+    });
+    if (PN.arts.length) zone.appendChild(ul); else zone.appendChild(pnEl('p', 'blue-hp-vide', T.arVide));
+    zone.appendChild(msg);
+    zone.addEventListener('click', e => {
+      const b = e.target.closest('[data-ara]'); if (!b || b.disabled) return; const li = b.closest('[data-art]'), id = li && li.dataset.art, op = b.dataset.ara; if (!id) return;
+      const a = PN.arts.find(x => x.id === id); if (!a) return;
+      const rate = e2 => pnDire(PNR.page.querySelector('.blue-ar-liste > .blue-pn-m'), T.arRate.replace('{raison}', () => String(e2 && e2.message || e2).replace(/^Error invoking remote method '[^']+': (?:Error: )?/, '')));
+      if (op === 'ouvrir') { pnFermer(true); emettre('vue', { quoi: 'ouverte', source: 'ia' }); try { A.ouvrir({ id: id, version: a.derniere || null }); } catch (e2) { } return; }
+      if (op === 'enregistrer') { pnFermer(true); try { A.enregistrer({ id: id }); } catch (e2) { } return; }
+      if (op === 'menu') { PN.menu = PN.menu === id ? null : id; PN.sup = false; pnRendre(); pnFocusArt(id, PN.menu ? '.blue-hp-menu button' : '[data-ara="menu"]'); return; }
+      if (op === 'renommer') { PN.menu = null; PN.nom = id; pnRendre(); return; }
+      if (op === 'supprimer') { PN.sup = true; pnRendre(); pnFocusArt(id, '[data-ara="supNon"]'); return; }
+      if (op === 'supNon') { PN.sup = false; pnRendre(); pnFocusArt(id, '.blue-hp-menu button'); return; }
+      if (op === 'supOui') {
+        borne(Promise.resolve().then(() => A.supprimer(id)), C.delaiOutil).then(() => {
+          PN.arts = PN.arts.filter(x => x.id !== id); PN.menu = null; PN.sup = false; if (ARTEFACT && ARTEFACT.id === id) ARTEFACT = null;
+          emettre('artefact', { quoi: 'supprime' }); pnRendre(); pnDire(PNR.page.querySelector('.blue-ar-liste > .blue-pn-m'), T.arSupprime);
+          const x = PNR.page.querySelector('.blue-ar-liste .blue-hp-t') || PNR.sections.querySelector('[aria-selected="true"]'); if (x) x.focus();
+        }, rate);
+      }
+    });
+    page.appendChild(zone);
+  }
+  const pnFocusArt = (id, sel) => { const li = PNR.page.querySelector('[data-art="' + id + '"]'), x = li && li.querySelector(sel); if (x) x.focus(); };
   function pnDiscussions(page) {
     const hp = pnEl('div', 'blue-hp'), ong = pnEl('div', 'blue-hp-onglets'); ong.setAttribute('role', 'tablist'); ong.setAttribute('aria-label', T.hpOnglets);
     [['liste', T.pnDiscussions, 'discussions'], ['fait', T.hpFait, 'actions']].forEach(([id, nom, ic]) => { const b = pnBouton('blue-hp-onglet', ic, nom); b.setAttribute('role', 'tab'); b.dataset.hp = id; b.setAttribute('aria-selected', PN.onglet === id ? 'true' : 'false'); b.tabIndex = PN.onglet === id ? 0 : -1; ong.appendChild(b); });

@@ -778,6 +778,12 @@
   .blue-hp-t{flex:1;min-width:0;height:36px;padding:0 10px;border:0;border-radius:var(--blue-rayon-coin,6px);background:none;color:var(--blue-texte-fort);font:inherit;font-size:var(--blue-t13);font-weight:500;text-align:left;overflow:hidden;text-overflow:ellipsis;white-space:nowrap;cursor:pointer}
   .blue-hp-t:hover{background:var(--blue-survol)}
   .blue-hp-plus svg{width:14px;height:14px}
+  /* (10/12/2026, les artefacts) une ligne de leur liste : son icône, son titre, « 2 versions · aujourd'hui » au bout */
+  .blue-ar-t{display:flex;align-items:center;gap:10px}
+  .blue-ar-ic{flex:none;display:grid;color:var(--blue-icone)}
+  .blue-ar-ic svg{width:16px;height:16px}
+  .blue-ar-n{min-width:0;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+  .blue-ar-m{flex:none;margin-left:auto;color:var(--blue-texte-discret);font-size:calc(12px*var(--blue-corps,1));font-weight:400}
   .blue-hp-plus[aria-expanded="true"]{background:var(--blue-survol);color:var(--blue-texte-fort)}
   .blue-hp-coupe{flex-basis:100%;height:0}
   .blue-hp-menu{display:flex;flex-direction:column;width:208px;max-width:100%;margin:0 2px 6px auto;padding:5px;box-sizing:border-box;border-radius:var(--blue-rayon,8px);background:var(--blue-fond);box-shadow:0 8px 24px rgba(0,0,0,calc(.35 * var(--blue-ombre-k))),0 0 0 1px var(--blue-filet)}

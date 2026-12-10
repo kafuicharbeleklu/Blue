@@ -3232,13 +3232,18 @@ repondre('artefacts:ouvrir', (e, id, n) => {
 });
 repondre('artefacts:renommer', (e, id, titre) => {
   const a = lireArtefact(id), t = titreArtefact(titre); if (!t) throw new Error('il lui faut un nom');
-  a.titre = t; a.renomme = true; ecrireArtefact(a); return true;
+  a.titre = t; a.renomme = true; ecrireArtefact(a);
+  for (const w of FENETRES_VUE) if (w && !w.isDestroyed() && w.blueArt && w.blueArt.id === id) { w.setTitle('Blue · ' + t); if (w.blueVue) w.blueVue.titre = t; }
+  return true;
 });
 repondre('artefacts:supprimer', (e, id) => {
   const f = fichierArtefact(id); lireArtefact(id);
   const c = path.join(ARTEFACTS(), 'corbeille'); fs.mkdirSync(c, { recursive: true });
   let d = path.join(c, id + '.json'); if (fs.existsSync(d)) d = path.join(c, id + '-' + Date.now() + '.json');
-  fs.renameSync(f, d); return true;
+  fs.renameSync(f, d);
+  /* sa fenêtre, s'il est ouvert, se ferme avec lui */
+  for (const w of FENETRES_VUE.slice()) if (w && !w.isDestroyed() && w.blueArt && w.blueArt.id === id) w.close();
+  return true;
 });
 /* un nouveau fichier dans un dossier permis : jamais par-dessus ce qui existe (« nom (2) » si `libre`) */
 function nouveauFichier(ou, nomVoulu, ext, libre) {

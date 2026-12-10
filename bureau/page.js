@@ -5538,7 +5538,13 @@
     /* (10/12/2026) les artefacts : une page de l'IA gardée sur ce poste avec ses versions (main.cjs), rouverte dans sa fenêtre */
     artefacts: {
       garder: (v, id) => B.artefacts.garder(v, id),
-      ouvrir: a => { B.artefacts.ouvrir(a.id, a.version).catch(e => blue.dire('Je n\'ai pas pu ouvrir cet artefact : ' + propre(e) + '.')); return true; }
+      ouvrir: a => { B.artefacts.ouvrir(a.id, a.version).catch(e => blue.dire('Je n\'ai pas pu ouvrir cet artefact : ' + propre(e) + '.')); return true; },
+      /* leur liste dans les réglages (étape 5) ; « Enregistrer » l'ouvre, puis pose la carte qui l'enregistre en PDF, comme
+         le bouton de sa fenêtre */
+      liste: () => B.artefacts.liste(),
+      renommer: (id, titre) => B.artefacts.renommer(id, titre),
+      supprimer: id => B.artefacts.supprimer(id),
+      enregistrer: a => { B.artefacts.ouvrir(a.id).then(() => blue.demander('Enregistre la vue en PDF')).catch(e => blue.dire('Je n\'ai pas pu ouvrir cet artefact : ' + propre(e) + '.')); return true; }
     },
     nouveautes: cfg.version && NOUVEAUTES[cfg.version] ? { version: cfg.version, lignes: NOUVEAUTES[cfg.version] } : null,
     /* le liseré de l'île sur un fond sombre (29/11/2026) : la fenêtre est transparente, son fond est celui du bureau ; il
