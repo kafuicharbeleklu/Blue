@@ -3825,6 +3825,9 @@
        Décochée par défaut (le mode à l'écran sait tout faire), sauf « pilote »: { « mode »: « arriere-plan » } ; « à l'écran »
        dans la tâche la décoche (le geste qui suit une fenêtre qui ne se décrit pas) */
     const fondDefaut = !!e.fondDefaut && !/ a l ecran /.test(' ' + plat(tache) + ' ');
+    /* (10/12/2026, le lot 5a) le processus d'aide se prépare pendant que la personne lit la carte (7 à 8 s mesurées sur son
+       poste) : rien ne part, rien n'est capturé ni joué */
+    if (B.pilote.preparer) B.pilote.preparer().catch(() => {});
     return ctx.carte({
       /* (08/12/2026, le propriétaire : « certains messages génériques trop longs, exemple du message qui vient pour que l'user
          valide la prise de main ») : la question, où partent les captures (ce qui quitte le poste reste lisible sans rien

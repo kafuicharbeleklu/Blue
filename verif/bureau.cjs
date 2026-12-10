@@ -1074,6 +1074,32 @@ while True:
       chk(aideM && auMoins(aideM.aide, 1) && (process.platform !== 'win32' || auMoins(aideM.vue, aideM.aide)),
         'le processus d\'aide dit le temps qu\'il a mis à être prêt' + (process.platform === 'win32' ? ', puis sa capture (compilée, rien de pris)' : ''), aideM);
       console.log('    (mesuré ici : le processus d\'aide prêt en ' + (aideM && aideM.aide) + ' ms' + (aideM && aideM.vue ? ', sa capture en ' + aideM.vue + ' ms' : '') + ')');
+      /* (10/12/2026, le lot 5a ; les mesures du propriétaire, le 09/12 : le processus d'aide prêt en 7,6 à 8,4 s à chaque
+         tâche, même « à chaud ») sous Windows, un processus d'aide préparé d'avance (la carte du pilotage posée) est repris
+         par la tâche, prêt, sa vue compilée (0 ms comptée) ; la tâche finie, il est gardé, et la suivante le reprend ;
+         Blue fermé, la réserve aussi. Ailleurs, rien n'est gardé. Rien n'est capturé ni joué ici (« position » lit le
+         curseur) */
+      let garde5 = null;
+      try {
+        const E5 = require(path.join(__dirname, '..', 'bureau', 'ecran.cjs')).Ecran;
+        if (typeof E5.preparer !== 'function') throw new Error('aucune réserve du processus d\'aide');
+        E5.liberer();
+        const prep = E5.preparer(), t0 = Date.now(); let r0 = E5.reserve();
+        while (prep && Date.now() - t0 < 30000 && !(r0 && r0.pret && r0.vue)) { await new Promise(r => setTimeout(r, 100)); r0 = E5.reserve(); }
+        const A = new E5(), t1 = Date.now(); await borneEssai(A.envoyer({ f: 'position' }), 30000);
+        const pretA = Date.now() - t1, pidA = A.aide ? A.aide.pid : null, mA = A.mesures();
+        A.arreter(); const r1 = E5.reserve();
+        const B = new E5(); await borneEssai(B.envoyer({ f: 'position' }), 30000);
+        const pidB = B.aide ? B.aide.pid : null, mB = B.mesures(); B.arreter();
+        const N = new E5({ noter: () => {} }); await N.envoyer({ f: 'position' }); N.arreter(); const rN = E5.reserve();
+        E5.liberer(); const r3 = E5.reserve();
+        garde5 = { prep, r0, pretA, pidA, mA: { aide: mA.aide, vue: mA.vue, repris: mA.repris }, r1, pidB, mB: { aide: mB.aide, repris: mB.repris }, rN: rN && rN.pid, r3 };
+      } catch (e) { garde5 = { erreur: String(e && e.message || e) }; }
+      chk(!!garde5 && !garde5.erreur && garde5.r3 === null && (process.platform === 'win32'
+          ? garde5.prep === true && !!garde5.r0 && garde5.r0.pret && garde5.r0.vue && garde5.pidA === garde5.r0.pid && garde5.pretA < 1500 && garde5.mA.repris === true && garde5.mA.aide === 0 && garde5.mA.vue === 0
+            && !!garde5.r1 && garde5.r1.pid === garde5.pidA && garde5.pidB === garde5.pidA && garde5.mB.repris === true && garde5.mB.aide === 0 && garde5.rN === garde5.pidA
+          : garde5.prep === false && !garde5.r0 && !garde5.r1 && garde5.mA.repris === false && garde5.rN === null),
+        process.platform === 'win32' ? 'le processus d\'aide préparé d\'avance est repris par la tâche, prêt et sa vue compilée (0 ms comptée) ; la tâche finie, il est gardé et la suivante le reprend ; une tâche aux entrées notées n\'y touche pas ; Blue fermé, plus rien (le lot 5a)' : 'hors de Windows, le processus d\'aide n\'est ni préparé ni gardé (le lot 5a)', garde5);
       /* (08/12/2026 ; le propriétaire : « retire le halo stp, établis le curseur de Blue, fais comme Claude le fait », puis son choix :
          « Le curseur devient le sien ») le curseur de Windows devient celui de Blue tant qu'il tient la souris (ecran.cjs,
          curseurSysteme). Ici, sans rien changer dans Windows : la commande qui part et la marque posée puis retirée (un
@@ -2391,11 +2417,12 @@ while True:
       /* le clic : la carte du pilotage, et rien de fait */
       const installeF = () => app.evaluate(() => ((global.blueEtat.navigateur || {}).installe || []).slice());
       const inst0 = (await installeF()).length, req0 = claude.requetes.length;
-      await app.evaluate(() => { global.blueEtat.copie = 'rien'; });
+      await app.evaluate(() => { global.blueEtat.copie = 'rien'; }); const prepF0 = await app.evaluate(() => global.blueEtat.pilote.prepare || 0);
       await page.evaluate(() => { const r = [...document.querySelectorAll('#blueIle .blue-rep')].pop(); const b = r && [...r.querySelectorAll('.blue-go')].find(x => /^Le faire/.test(x.textContent.trim())); if (b) b.click(); });
       const okF = await page.waitForSelector('#blueIle .blue-log > div:last-child .blue-carte [data-ok]', { timeout: 8000 }).catch(() => null);
       const carteF = await page.evaluate(() => { const r = [...document.querySelectorAll('#blueIle .blue-rep')].pop(); return r ? r.textContent.replace(/\s+/g, ' ').trim() : ''; });
       const avantF = { installe: (await installeF()).length - inst0, requetes: claude.requetes.length - req0, copie: await app.evaluate(() => global.blueEtat.copie) };
+      const prepF = (await app.evaluate(() => global.blueEtat.pilote.prepare || 0)) - prepF0;
       /* « Commencer » : l'écran d'essai (jamais celui de la personne), un faux Claude qui finit au premier tour */
       await app.evaluate(async ({ BrowserWindow }) => {
         const w = new BrowserWindow({ width: 420, height: 300, show: false, webPreferences: { contextIsolation: true } });
@@ -2422,6 +2449,9 @@ while True:
           && /edge:\/\/extensions/.test(envoiF) && /Mode développeur/.test(envoiF) && /Charger l'extension non empaquetée/.test(envoiF) && /Ctrl\+V/.test(envoiF) && !envoiF.includes(JSON.stringify(dossierF).slice(1, -1)),
         'le lot 4 : sous les trois gestes de l\'installation, « Le faire » pour Chrome et Edge (pas pour Firefox, ni sans IA qui voit l\'écran) ; il mène à la carte du pilotage, et rien ne se fait avant « Commencer » ; après, la page des extensions s\'ouvre, le chemin est recopié, et la tâche part sans lui',
         { etatF0: { cle: etatF0.cle }, sansCleF, firefoxF, chromeF, edgeF, carteF: carteF.slice(0, 300), avantF, apresF, envoiF: envoiF.slice(0, 600) });
+      /* (10/12/2026, le lot 5a) la carte du pilotage posée, le processus d'aide se prépare pendant qu'on la lit (en essai,
+         les entrées notées : compté, rien de lancé) */
+      chk(prepF === 1, 'la carte du pilotage posée, le processus d\'aide se prépare pendant que la personne la lit (le lot 5a)', { prepF });
     };
     PARTIES.vuelongue = async () => {
       /* (10/12/2026, la règle 6 de la revue des vues, validée : « je valide tout ») une demande de vue réclame une réponse

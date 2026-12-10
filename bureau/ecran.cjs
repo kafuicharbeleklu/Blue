@@ -53,6 +53,13 @@ const LIMITE_LECTURE = 3000;
 /* voir l'écran par le processus d'aide (04/12/2026, Windows) : une prise a 3 s ; deux échecs de suite, et cette tâche
    revient à la capture d'Electron pour de bon */
 const VUE = { borne: 3000, echecs: 2 };
+/* (10/12/2026, le lot 5a ; mesuré sur le poste du propriétaire le 09/12 : le processus d'aide met 7,6 à 8,4 s à être prêt,
+   à chaque tâche, et sa vue 1,3 s de plus ; le premier geste venait à 42 s à froid, 11 s à chaud) un processus d'aide
+   prêt est gardé entre deux tâches, ou préparé dès que la carte du pilotage se pose : la réserve, un seul, arrêtée après
+   dix minutes sans servir */
+let RESERVE = null;
+const RESERVE_MS = 10 * 60000;
+function armerReserve(r) { clearTimeout(r.finReserve); r.finReserve = setTimeout(() => { if (RESERVE === r) Ecran.liberer(); }, RESERVE_MS); if (r.finReserve.unref) r.finReserve.unref(); }
 const pause = (ms, signal) => new Promise((ok, ko) => {
   if (signal && signal.aborted) return ko(arret());
   const t = setTimeout(() => { if (signal) signal.removeEventListener('abort', fin); ok(); }, ms);
@@ -167,7 +174,7 @@ class Ecran {
        jusqu'à ce que sa capture le soit, depuis son démarrage ; null tant que ce n'est pas arrivé */
     this.t0 = 0; this.tAide = null; this.tVue = null;
   }
-  mesures() { return { aide: this.tAide, vue: this.tVue, captures: Object.assign({}, this.vues) }; }
+  mesures() { return { aide: this.tAide, vue: this.tVue, repris: !!this.repris, captures: Object.assign({}, this.vues) }; }
   /* un point de l'espace des entrées, dans celui de l'écran d'Electron (pour le comparer au curseur réel) */
   versDip(p) { const g = geometrie(), f = process.platform === 'darwin' ? 1 : g.d.scaleFactor; return { x: p.x / f, y: p.y / f }; }
   /* ---- les coordonnées ---- */
@@ -251,7 +258,9 @@ class Ecran {
   }
   /* ---- le processus d'aide ---- */
   demarrer() {
-    if (this.aide || this.noter) return;
+    if (this.aide || this.noter || this.cede) return;
+    /* (10/12/2026, le lot 5a) un processus d'aide gardé ou préparé : repris tel quel, prêt ou en train de l'être */
+    if (RESERVE && RESERVE !== this && RESERVE.aide) { const r = RESERVE; RESERVE = null; clearTimeout(r.finReserve); this.reprendre(r); return; }
     const p = process.platform;
     /* sous Windows, la ligne de commande ne porte qu'un petit chargeur : le script lui-même arrive par l'entrée du
        processus, en première ligne (en base64). La ligne de commande de Windows tient 32 767 caractères ; le script du
@@ -262,11 +271,13 @@ class Ecran {
     const a = spawn(cmd, args, { stdio: ['pipe', 'pipe', 'pipe'], windowsHide: true });
     if (p === 'win32') a.stdin.write(Buffer.from(AIDE_WINDOWS, 'utf8').toString('base64') + '\n');
     this.aide = a; this.t0 = performance.now(); this.tAide = null; this.tVue = null; this.pret = new Promise((ok, ko) => { this.surPret = ok; this.surEchec = ko; });
+    /* son propriétaire : l'Ecran qui s'en sert ; il change quand le processus est gardé, puis repris (`reprendre`) */
+    a.blueProprio = this;
     let erreurs = '';
     a.stdout.setEncoding('utf8');
-    a.stdout.on('data', d => { this.tampon += d; let i; while ((i = this.tampon.indexOf('\n')) >= 0) { const l = this.tampon.slice(0, i).trim(); this.tampon = this.tampon.slice(i + 1); if (l) this.recevoir(l); } });
+    a.stdout.on('data', d => { const o = a.blueProprio; o.tampon += d; let i; while ((i = o.tampon.indexOf('\n')) >= 0) { const l = o.tampon.slice(0, i).trim(); o.tampon = o.tampon.slice(i + 1); if (l) o.recevoir(l); } });
     a.stderr.on('data', d => { erreurs = (erreurs + d).slice(-2000); });
-    const mort = msg => { if (this.aide && this.aide !== a) return; const e = new Error(msg); if (this.aide === a && this.curseurDu) { this.curseurDu = this.curseurPose = false; rendreCurseur(this.marque); } this.aide = null; this.uiaPret = null; this.vuePrete = false; this.vueChauffe = null; if (this.surEchec) this.surEchec(e); this.attente.splice(0).forEach(x => x.ko(e)); };
+    const mort = msg => { const o = a.blueProprio; if (RESERVE === o) { RESERVE = null; clearTimeout(o.finReserve); } if (o.aide && o.aide !== a) return; const e = new Error(msg); if (o.aide === a && o.curseurDu) { o.curseurDu = o.curseurPose = false; rendreCurseur(o.marque); } o.aide = null; o.uiaPret = null; o.vuePrete = false; o.vueChauffe = null; if (o.surEchec) o.surEchec(e); o.attente.splice(0).forEach(x => x.ko(e)); };
     a.on('error', () => mort(p === 'linux' ? 'il faut python3 sur ce poste' : 'le processus d\'aide ne démarre pas'));
     a.on('exit', () => mort('le processus d\'aide s\'est arrêté' + (erreurs.trim() ? ' : ' + erreurs.trim().split('\n').pop() : '')));
   }
@@ -306,7 +317,49 @@ class Ecran {
       return !!oui && !!(r && r.n > 0);
     } catch (e) { return false; }
   }
+  /* (10/12/2026, le lot 5a) reprendre le processus d'aide d'un autre Ecran (la réserve) : ses messages viennent désormais
+     ici ; ce qui était prêt le reste (la vue compilée, l'accessibilité), et le temps compté pour la tâche part de la
+     reprise (0 s s'il était prêt) */
+  reprendre(src) {
+    const a = src.aide; if (!a) return;
+    /* (l'Ecran qui a cédé son processus n'en relance plus : `cede`) */
+    this.aide = a; a.blueProprio = this; src.aide = null; src.cede = true;
+    this.tampon = src.tampon; this.attente = src.attente; src.attente = [];
+    this.pret = src.pret; this.surPret = src.surPret; this.surEchec = src.surEchec; src.surPret = src.surEchec = null;
+    this.uiaPret = src.uiaPret; this.vuePrete = src.vuePrete; this.vueEchecs = src.vueEchecs; this.vueKo = this.vueKo || src.vueKo;
+    this.repris = true; this.t0 = performance.now();
+    this.tAide = src.tAide !== null ? 0 : null; this.tVue = src.vuePrete ? 0 : null;
+    const c = src.vueChauffe;
+    if (c && !src.vuePrete) { this.vueChauffe = c; c.then(() => { if (this.vueChauffe !== c) return; if (src.vuePrete) { this.vuePrete = true; if (this.tVue === null) this.tVue = Math.round(performance.now() - this.t0); } else { this.vueChauffe = null; this.vueRatee(); } }); }
+  }
+  /* la tâche finie : son processus d'aide, prêt, sans commande en cours ni le curseur de Blue posé, est gardé (Windows
+     seulement, là où il met des secondes à être prêt) ; sinon, arrêté comme avant */
+  garder() {
+    const a = this.aide;
+    if (!a || process.platform !== 'win32' || this.noter || this.curseurDu || this.attente.length || this.tAide === null || (RESERVE && RESERVE.aide)) return false;
+    const r = new Ecran({}); r.reprendre(this); r.repris = false; RESERVE = r; armerReserve(r);
+    this.uiaPret = null; this.vuePrete = false; this.vueChauffe = null;
+    return true;
+  }
+  /* préparer un processus d'aide d'avance (la carte du pilotage vient de se poser) : démarré, sa vue compilée, gardé
+     dans la réserve pour la tâche qui suit ; déjà là, sa minuterie repart. Windows seulement */
+  static preparer() {
+    if (process.platform !== 'win32') return false;
+    if (RESERVE && RESERVE.aide) { armerReserve(RESERVE); return true; }
+    const r = new Ecran({}); r.demarrer(); if (!r.aide) return false;
+    RESERVE = r; armerReserve(r); r.chaufferVue();
+    return true;
+  }
+  /* la réserve : null, ou son processus (pid), s'il est prêt et si sa vue l'est */
+  static reserve() { return RESERVE && RESERVE.aide ? { pid: RESERVE.aide.pid, pret: RESERVE.tAide !== null, vue: !!RESERVE.vuePrete } : null; }
+  /* Blue se ferme : la réserve aussi */
+  static liberer() {
+    const r = RESERVE; RESERVE = null; if (!r) return; clearTimeout(r.finReserve);
+    const a = r.aide; r.aide = null; r.vuePrete = false; r.vueChauffe = null; r.uiaPret = null; if (!a) return;
+    try { a.stdin.end(); } catch (e) { } try { a.kill(); } catch (e) { }
+  }
   arreter() {
+    if (this.garder()) return;
     this.uiaPret = null; this.vuePrete = false; this.vueChauffe = null;
     const a = this.aide; if (!a) return; this.aide = null;
     try { a.stdin.end(); } catch (e) { }

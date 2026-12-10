@@ -783,7 +783,7 @@ Le propriétaire a donné une liste de retours (« mets à jour le plan égaleme
 1. [ ] Finir les lots 2 et 3 : le passage complet, puis les enregistrer.
 2. [ ] Lot 9 : une planche de maquettes (le curseur, le titre, 👍👎, la carte courte) montrée au propriétaire ; pendant qu'il choisit, R1 (la suite en parties) ; puis le code du lot 9.
 3. [ ] Lot 10 (les notifications), dès que le propriétaire a choisi sa règle.
-4. [ ] Lot 5 (accélérer le pilotage : d'abord garder ou préparer le processus d'aide), avec R2 (sa mémoire), dès les vraies mesures du propriétaire (`pilotage-mesures.json`).
+4. [ ] Lot 5 (accélérer le pilotage : d'abord garder ou préparer le processus d'aide), avec R2 (sa mémoire), dès les vraies mesures du propriétaire (`pilotage-mesures.json`). *5a fait le 10/12, sur ses mesures du 09/12 (le processus d'aide prêt en 7,6 à 8,4 s à chaque tâche) : gardé entre deux tâches, préparé dès que la carte se pose. Ensuite : le temps du modèle (5,3 s au p50), les gestes lents (5 s au p95).*
 5. [x] Lot 4 (Blue installe l'extension lui-même) : « Le faire » sous les trois gestes (Chrome, Edge), la carte du pilotage, rien avant « Commencer » ; partie `lefaire` (10/12). Reste l'essai du propriétaire (RECETTE).
 6. [ ] Lots 11 (les boutons et les liens, avec R3 et `DESIGN_SYSTEM.md`) et 12 (le génie) : recherche et maquettes, puis code.
 7. [ ] Lots 6 (l'aperçu en direct) et 7 (les contenus coupés, l'encoche).

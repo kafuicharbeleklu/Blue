@@ -2205,6 +2205,14 @@ repondre('pilote:etat', () => { const r = reglagePilote(), cle = identitePilote(
   return { pret: cle && r.permise, fond: fondPossible(), curseur: CURSEUR_SIEN, fondDefaut: fondPossible() && /^arri[eè]re[- ]?plan$/.test(dit(po.mode)), releve: releve, cle: cle, permise: r.permise, modele: r.modele, bedrock: !!r.bedrock, region: r.bedrock ? r.bedrock.region : '',
   service: serviceDe(r), ia: iaDe(r), occupe: !!tache,
   mcp: (() => { try { return reglageMcp().serveurs.map(s => s.libelle); } catch (e) { return []; } })() }; });
+/* (10/12/2026, le lot 5a) la carte du pilotage vient de se poser : le processus d'aide se prépare pendant que la personne
+   la lit (sous Windows ; rien ne part, rien n'est capturé ni joué). En essai, quand les entrées sont notées, compté */
+repondre('pilote:preparer', () => {
+  if (tache) return false;
+  if (ESSAI && process.env.BLUE_BUREAU_PILOTE !== 'reel') { etat.pilote.prepare = (etat.pilote.prepare || 0) + 1; return false; }
+  return Ecran.preparer();
+});
+app.on('will-quit', () => Ecran.liberer());
 repondre('pilote:arreter', () => { arreterTache('arreter'); return true; });
 repondre('pilote:accorder', (e, id, oui) => { const f = tache && tache.accords.get(id); if (!f) return false; f(!!oui, true); return true; });
 /* une tâche arrêtée à sa limite de tours : sa conversation, gardée ici (jamais envoyée à la page), 30 minutes, pour la

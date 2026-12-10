@@ -117,7 +117,7 @@ contextBridge.exposeInMainWorld('bureau', {
   pages: { lire: urls => appel('pages:lire', urls) },
   /* le pilotage (Claude voit l'écran et agit) : la page lance une tâche après sa carte, l'arrête, répond à un accord ;
      la clé et les captures restent dans le processus principal */
-  pilote: { etat: () => appel('pilote:etat'), lancer: (tache, reprendre, o) => appel('pilote:lancer', tache, reprendre === true, { arrierePlan: !!(o && o.arrierePlan === true) }), reprise: () => appel('pilote:reprise'), arreter: () => appel('pilote:arreter'), accorder: (id, oui) => appel('pilote:accorder', id, !!oui),
+  pilote: { etat: () => appel('pilote:etat'), preparer: () => appel('pilote:preparer'), lancer: (tache, reprendre, o) => appel('pilote:lancer', tache, reprendre === true, { arrierePlan: !!(o && o.arrierePlan === true) }), reprise: () => appel('pilote:reprise'), arreter: () => appel('pilote:arreter'), accorder: (id, oui) => appel('pilote:accorder', id, !!oui),
     /* (03/12/2026, les idées 3 et 5) mettre en pause, reprendre, reprendre la main */
     pause: () => appel('pilote:pause'), reprendre: () => appel('pilote:reprendre'), main: () => appel('pilote:main') },
   /* les connecteurs (des serveurs MCP distants : Jira, Salesforce, Microsoft 365) : une demande sans écran ; la connexion
