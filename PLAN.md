@@ -792,8 +792,11 @@ Le propriétaire a donné une liste de retours (« mets à jour le plan égaleme
    - [x] 7a. La bande prend la largeur de sa diapo jusqu'à 320 px, puis « … » ; contrôle web « LA BANDE NE COUPE PLUS SES DIAPOS ».
    - [x] 6. Les fenêtres des vues et des artefacts réduites le temps d'une tâche à l'écran, rendues à la fin ; partie du bureau `vuestache`.
 8. [ ] Lot 13 (l'annuaire des liens).
+   - [x] 13a. Les favoris lus sur le poste (`bureau/favoris.cjs` : Chrome, Edge, Brave, Firefox par `node:sqlite` sur une copie), sans doublon, rangés par dossier, cherchables ; section Node « L'ANNUAIRE ». Rien de branché.
+   - [ ] 13b. Une maquette (la carte avant de lire, l'annuaire montré, « ouvre le portail des congés ») au propriétaire, puis l'outil.
 9. [ ] Lot 14 (la mémoire en graphe et les raccourcis clavier), puis lot 15 (le partage entre instances), après sa conception avec le propriétaire.
 10. [ ] Lot 8, sous condition des mesures.
+11. [ ] Lot 16, les compagnons (le propriétaire, le 10/12 : « on a généré de nouvelles images dans un dossier personnage ; l'idée est de les utiliser [pour] les Compagnons au lieu de ce qu'on a actuellement ; […] chacun des personnages a ses propres traits au lieu de juste changer de couleur à Blue »). Les planches de `Personnages/` (hors dépôt) : Ember (une flamme), une comète violette (son étoile et son anneau), une étoile dorée (son anneau), un esprit de la forêt (ses feuilles), un golem de pierre (sa mousse, sa pousse, ses éclats), une famille de boules de poils (cinq couleurs, béret, lunettes), une planche d'accessoires (36), et une planche d'expressions d'une créature bleue. À relever : le logo d'OpenAI sur un livre et un sac (deux planches) ne peut pas entrer dans Blue ; la créature bleue fait un clin d'œil et un cœur (exclus pour Blue) ; Ember est en double. D'abord une maquette : chaque compagnon découpé et posé dans l'île, à sa taille, avec ses yeux dessinés par le module ; les choix au propriétaire.
 
 **Les choix tranchés (08/12/2026 ; le propriétaire, devant l'aperçu : « je te laisse décider pour moi ») :** Claude a pris les options qu'il recommandait ; chacune reste à confirmer par le propriétaire sur le vrai résultat, à l'aperçu en direct.
 

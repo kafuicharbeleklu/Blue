@@ -49,6 +49,7 @@
       "navigateur.cjs",
       "windows.cjs",
       "experience.cjs",
+      "favoris.cjs",
       "copies.cjs",
       "voix.cjs",
       "!node_modules/pdf-lib/{dist,es,src,ts3.4}/**",

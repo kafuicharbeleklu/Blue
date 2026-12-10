@@ -628,6 +628,61 @@ while True:
     }
   }
 
+  console.log('═══ L\'ANNUAIRE : LES FAVORIS LUS SUR LE POSTE (dans Node seul, lot 13a, 10/12/2026)');
+  {
+    /* (10/12/2026, lot 13 ; le choix du propriétaire : les favoris seulement, lus dans les fichiers du navigateur sur le
+       poste) un faux dossier personnel : Chrome (Default), Edge (Profile 2, et un « System Profile » qui n'est pas un
+       profil), Firefox (un places.sqlite fait ici, avec une étiquette qui n'est pas un favori) ; noms et adresses inventés */
+    let F = null; try { F = require(path.join(__dirname, '..', 'bureau', 'favoris.cjs')); } catch (e) { }
+    if (!F) chk(false, 'l\'annuaire (bureau/favoris.cjs) se charge');
+    else {
+      const maison = fs.mkdtempSync(path.join(os.tmpdir(), 'blue-annuaire-')), tmpF = fs.mkdtempSync(path.join(os.tmpdir(), 'blue-annuaire-tmp-'));
+      const o = { sys: 'linux', home: maison, env: {} }, ecrire = (f, t) => { fs.mkdirSync(path.dirname(f), { recursive: true }); fs.writeFileSync(f, t); };
+      const dossierC = (nom, enfants) => ({ type: 'folder', name: nom, children: enfants }), lienC = (nom, url) => ({ type: 'url', name: nom, url: url });
+      ecrire(path.join(maison, '.config', 'google-chrome', 'Default', 'Bookmarks'), JSON.stringify({ roots: {
+        bookmark_bar: dossierC('Barre de favoris', [lienC('Portail des congés', 'https://conges.exemple/portail/'), dossierC('Paie', [lienC('Bulletins de paie', 'https://paie.exemple/bulletins')]), lienC('Signet malin', 'javascript:alert(1)')]),
+        other: dossierC('Autres favoris', [lienC('Un fichier', 'file:///C:/note.txt'), lienC('', 'https://www.meteo.exemple/')]), synced: dossierC('Mobile', []) } }));
+      ecrire(path.join(maison, '.config', 'microsoft-edge', 'Profile 2', 'Bookmarks'), JSON.stringify({ roots: { bookmark_bar: dossierC('Barre', [dossierC('Outils', [lienC('Tickets', 'https://aide.exemple/tickets')])]) } }));
+      ecrire(path.join(maison, '.config', 'microsoft-edge', 'System Profile', 'Bookmarks'), JSON.stringify({ roots: { bookmark_bar: dossierC('Barre', [lienC('Caché', 'https://cache.exemple/')]) } }));
+      ecrire(path.join(maison, '.config', 'google-chrome', 'Profile 3', 'Bookmarks'), '');
+      let firefoxPret = false;
+      try {
+        const sq = require('node:sqlite'), fx = path.join(maison, '.mozilla', 'firefox', 'abcd.default-release', 'places.sqlite'); fs.mkdirSync(path.dirname(fx), { recursive: true });
+        const db = new sq.DatabaseSync(fx);
+        db.exec('CREATE TABLE moz_places (id INTEGER PRIMARY KEY, url TEXT); CREATE TABLE moz_bookmarks (id INTEGER PRIMARY KEY, type INTEGER, fk INTEGER, parent INTEGER, title TEXT, guid TEXT);');
+        const pl = db.prepare('INSERT INTO moz_places (id, url) VALUES (?, ?)'), bm = db.prepare('INSERT INTO moz_bookmarks (id, type, fk, parent, title, guid) VALUES (?, ?, ?, ?, ?, ?)');
+        [[1, 'https://conges.exemple/portail#demande'], [2, 'https://intranet.exemple/annuaire'], [3, 'place:sort=8'], [4, 'https://etiquette.exemple/']].forEach(x => pl.run(...x));
+        [[1, 2, null, 0, '', 'root________'], [2, 2, null, 1, 'Menu', 'menu________'], [3, 2, null, 1, 'Barre', 'toolbar_____'], [4, 2, null, 1, 'Étiquettes', 'tags________'],
+          [5, 2, null, 3, 'Entreprise', 'dossier00001'], [6, 2, null, 5, 'RH', 'dossier00002'], [7, 1, 1, 6, 'Congés (Firefox)', 'lien00000001'], [8, 1, 2, 5, 'Annuaire interne', 'lien00000002'],
+          [9, 1, 3, 2, 'Les plus visités', 'lien00000003'], [10, 2, null, 4, 'travail', 'dossier00003'], [11, 1, 4, 10, '', 'lien00000004']].forEach(x => bm.run(...x));
+        db.close(); firefoxPret = true;
+      } catch (e) { console.log('  (node:sqlite absent : ' + e.message + ')'); }
+      const trouves = F.trouver(o).map(x => x.id + '/' + x.profil);
+      const lus = F.trouver(o).map(x => ({ de: x.id, liens: x.sorte === 'chromium' ? F.lireChromium(fs.readFileSync(x.fichier, 'utf8')) : F.lireFirefox(x.fichier, tmpF) }));
+      const liens = F.liensDe(lus), par = u => liens.find(l => l.url === u) || {};
+      const conges = par('https://conges.exemple/portail/'), paie = par('https://paie.exemple/bulletins'), intra = par('https://intranet.exemple/annuaire'), meteo = par('https://www.meteo.exemple/');
+      const th = F.themes({ liens }).map(t => t.theme + ':' + t.liens.length);
+      const cherche = q => F.chercher({ liens }, q).map(l => l.titre);
+      let a = F.fusionner({}, liens, '2026-12-10T10:00:00Z');
+      a = F.renommer(a, paie.id, 'Ma paie'); a = F.ranger(a, intra.id, 'RH'); a = F.oublier(a, meteo.id);
+      const relu = F.fusionner(JSON.parse(JSON.stringify(a)), F.liensDe(lus), '2026-12-11T10:00:00Z'), rp = u => relu.liens.find(l => l.url === u) || null;
+      const restes = fs.readdirSync(tmpF);
+      const win = F.navigateurs({ sys: 'win32', home: 'C:\\Users\\essai', env: { LOCALAPPDATA: 'C:\\Users\\essai\\AppData\\Local', APPDATA: 'C:\\Users\\essai\\AppData\\Roaming' } }).map(n => n.id + '=' + n.dossier.replace(/\\/g, '/'));
+      try { fs.rmSync(maison, { recursive: true, force: true }); fs.rmSync(tmpF, { recursive: true, force: true }); } catch (e) { }
+      chk(firefoxPret && JSON.stringify(trouves) === '["chrome/Default","edge/Profile 2","firefox/abcd.default-release"]'
+        && liens.length === 5 && conges.titre === 'Portail des congés' && conges.theme === 'Sans dossier' && JSON.stringify(conges.de) === '["chrome","firefox"]'
+        && paie.theme === 'Paie' && intra.theme === 'Entreprise' && meteo.titre === 'meteo.exemple' && par('https://aide.exemple/tickets').theme === 'Outils'
+        && !liens.some(l => /^(?:javascript|file|place):/.test(l.url) || /etiquette|cache\.exemple/.test(l.url))
+        && JSON.stringify(th) === '["Entreprise:1","Outils:1","Paie:1","Sans dossier:2"]'
+        && cherche('ouvre le portail des congés')[0] === 'Portail des congés' && cherche('ma paie')[0] === 'Bulletins de paie' && cherche('les tickets')[0] === 'Tickets' && cherche('le portail des vacances').length === 0
+        && rp('https://paie.exemple/bulletins').titre === 'Ma paie' && rp('https://intranet.exemple/annuaire').theme === 'RH' && rp('https://www.meteo.exemple/') === null && relu.liens.length === 4
+        && JSON.stringify(F.valide('abîmé')) === '{"version":1,"le":"","liens":[],"oublies":[]}' && F.valide({ liens: [{ titre: 'x', url: 'javascript:1' }] }).liens.length === 0
+        && restes.length === 0 && win[0] === 'chrome=C:/Users/essai/AppData/Local/Google/Chrome/User Data' && win[3] === 'firefox=C:/Users/essai/AppData/Roaming/Mozilla/Firefox/Profiles',
+        'l\'annuaire (lot 13a) : les favoris de Chrome, d\'Edge et de Firefox trouvés profil par profil (ni « System Profile » ni un fichier vide) et lus sur le poste (Firefox sur une copie, effacée ensuite) ; les adresses web seulement, sans doublon, rangées par leur dossier (posées à la racine : « Sans dossier ») ; « ouvre le portail des congés » le trouve ; un lien renommé, rangé ou oublié le reste quand les favoris sont relus ; un fichier abîmé se lit vide',
+        { trouves, n: liens.length, conges, th, c: [cherche('ouvre le portail des congés'), cherche('ma paie'), cherche('le portail des vacances')], relu: relu.liens.map(l => l.titre + '/' + l.theme), restes, win });
+    }
+  }
+
   console.log('═══ UNE RÉUNION, UN RENDEZ-VOUS (dans Node seul)');
   {
     /* le propriétaire, 13/11/2026 : « planifier une réunion dans Teams, ajouter un truc à mon agenda ». La phrase est lue
