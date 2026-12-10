@@ -2525,6 +2525,9 @@ while True:
          supprime : la corbeille du dossier de Blue. Renommés, ils gardent leur nom. Un identifiant forgé est refusé */
       const A = (quoi, ...a) => page.evaluate(([q, x]) => window.bureau.artefacts[q](...x).then(r => ({ r }), e => ({ e: String(e && e.message || e) })), [quoi, a]).catch(e => ({ e: 'page : ' + String(e && e.message || e).slice(0, 120) }));
       const dossierA = path.join(donnees, 'artefacts');
+      /* (10/12/2026) d'autres parties de la suite en créent (le schéma des étapes) : seuls comptent ceux d'ici */
+      const deja = new Set(((await A('liste')).r || []).map(x => x.id)), miens = l => (l || []).filter(x => !deja.has(x.id));
+      const corbeille0 = fs.existsSync(path.join(dossierA, 'corbeille')) ? fs.readdirSync(path.join(dossierA, 'corbeille')) : [];
       const un = await A('garder', { titre: 'Comparatif des offres', html: '<h1>Trois offres</h1>', ia: true });
       const id = un.r && un.r.id;
       const deux = id ? await A('garder', { titre: 'Comparatif des offres', html: '<h1>Trois offres</h1><p>Support</p>', ia: true }, id) : {};
@@ -2537,18 +2540,18 @@ while True:
       const vide = await A('garder', { titre: 'x', html: '   ' });
       const sup = autre.r ? await A('supprimer', autre.r.id) : {};
       const liste2 = await A('liste');
-      const fichiers = fs.existsSync(dossierA) ? fs.readdirSync(dossierA).sort() : [], corbeille = fs.existsSync(path.join(dossierA, 'corbeille')) ? fs.readdirSync(path.join(dossierA, 'corbeille')) : [];
+      const fichiers = fs.existsSync(dossierA) ? fs.readdirSync(dossierA).sort() : [], corbeille = (fs.existsSync(path.join(dossierA, 'corbeille')) ? fs.readdirSync(path.join(dossierA, 'corbeille')) : []).filter(n => !corbeille0.includes(n));
       const fichierUn = id && fs.existsSync(path.join(dossierA, id + '.json')) ? JSON.parse(fs.readFileSync(path.join(dossierA, id + '.json'), 'utf8')) : null;
       if (id) await A('supprimer', id);
       chk(!!id && /^a[0-9a-f]{12}$/.test(id) && un.r.version === 1 && un.r.versions === 1 && deux.r && deux.r.id === id && deux.r.version === 2 && deux.r.versions === 2
-          && liste.r && liste.r.length === 2 && liste.r[0].titre === 'Planning de l\'équipe' && liste.r[1].id === id && liste.r[1].versions === 2 && !('versions' in liste.r[1] && Array.isArray(liste.r[1].versions))
+          && liste.r && miens(liste.r).length === 2 && miens(liste.r)[0].titre === 'Planning de l\'équipe' && miens(liste.r)[1].id === id && miens(liste.r)[1].versions === 2 && !Array.isArray(miens(liste.r)[1].versions)
           && lu.r && lu.r.titre === 'Comparatif des offres' && lu.r.versions.map(v => v.n).join() === '1,2' && !JSON.stringify(lu.r).includes('<h1>')
           && ren.r === true && trois.r && trois.r.version === 3 && lu3.r && lu3.r.titre === 'Offres de stockage'
-          && !!forge.e && !!forge2.e && !!vide.e && sup.r === true && liste2.r && liste2.r.length === 1 && liste2.r[0].id === id
-          && fichiers.includes(id + '.json') && fichiers.includes('corbeille') && corbeille.length === 1 && /^a[0-9a-f]{12}/.test(corbeille[0])
+          && !!forge.e && !!forge2.e && !!vide.e && sup.r === true && liste2.r && miens(liste2.r).length === 1 && miens(liste2.r)[0].id === id
+          && fichiers.includes(id + '.json') && fichiers.includes('corbeille') && corbeille.length === 1 && autre.r && corbeille[0].startsWith(autre.r.id)
           && !!fichierUn && fichierUn.versions.length === 3 && fichierUn.versions[2].html === '<h1>v3</h1>',
         'les artefacts sont gardés sur ce poste, dans le dossier de Blue, avec leurs versions (1, 2, 3) ; la liste, du plus récent au plus ancien, sans leurs pages ; renommé, il garde son nom ; un identifiant forgé ou une page vide est refusé ; supprimé, il va à la corbeille du dossier de Blue',
-        { un, deux, autre: autre.r || autre.e, liste: liste.r || liste.e, lu: lu.r || lu.e, ren, trois, lu3: lu3.r && lu3.r.titre, forge, forge2, vide, sup, liste2: liste2.r && liste2.r.length, fichiers, corbeille });
+        { un, deux, autre: autre.r || autre.e, liste: liste.r ? miens(liste.r) : liste.e, lu: lu.r || lu.e, ren, trois, lu3: lu3.r && lu3.r.titre, forge, forge2, vide, sup, liste2: liste2.r && miens(liste2.r).length, corbeille });
     };
     PARTIES.artefacts2 = async () => {
       /* (10/12/2026, les artefacts, étape 2) « Fais-moi une page qui compare … » part avec la consigne des vues ; la page de
@@ -2556,11 +2559,12 @@ while True:
          « Artefact · version 1 », « Ouvrir » ; sa fenêtre s'ouvre, et « Ouvrir » la rouvre */
       const accordA = await page.evaluate(() => { const a = localStorage.getItem('blue.bureau.ia.accord'); localStorage.setItem('blue.bureau.ia.accord', '1'); window.blue.nouvelle(); window.blue.etats.pinned = true; window.blue.ouvrir(); return a; }); await attendre(400);
       const nR = recus.length, nV = await app.evaluate(() => (global.blueEtat.vues || []).length);
+      const deja2 = new Set(await page.evaluate(() => window.bureau.artefacts.liste().then(l => l.map(x => x.id)).catch(() => [])));
       await dire('Fais-moi une page qui compare les offres de stockage');
       await page.waitForFunction(() => !!document.querySelector('#blueIle .blue-log .blue-artefact'), null, { timeout: 8000, polling: 100 }).catch(() => {});
       const puce = await page.evaluate(() => { const p = [...document.querySelectorAll('#blueIle .blue-log .blue-artefact')].pop(); if (!p) return null; const b = p.querySelector('button'); return { titre: (p.querySelector('b') || {}).textContent, ligne: (p.querySelector('small') || {}).textContent, bouton: b ? b.textContent.trim() : null, nom: b ? b.getAttribute('aria-label') : null, vieuxGeste: !!p.closest('.blue-rep').querySelector('.blue-go[data-vue]:not(.blue-artefact *)') }; });
       const consigne = recus.slice(nR).some(b => /Si la personne demande à voir/.test(b));
-      const listeA = await page.evaluate(() => window.bureau.artefacts.liste().catch(e => 'erreur ' + e.message));
+      const listeA = await page.evaluate(() => window.bureau.artefacts.liste().catch(e => 'erreur ' + e.message)).then(l => Array.isArray(l) ? l.filter(x => !deja2.has(x.id)) : l);
       const t0 = Date.now(); let vues1 = []; while (Date.now() - t0 < 6000) { vues1 = (await app.evaluate(() => (global.blueEtat.vues || []).slice())).slice(nV); if (vues1.length) break; await attendre(150); }
       for (const w of app.windows()) { const t = await w.title().catch(() => ''); if (/^Blue · /.test(t)) await w.close().catch(() => {}); }
       await page.evaluate(() => { const b = [...document.querySelectorAll('#blueIle .blue-log .blue-artefact button')].pop(); if (b) b.click(); });
@@ -2584,6 +2588,7 @@ while True:
          pas ne l'emporte pas */
       const accordA = await page.evaluate(() => { const a = localStorage.getItem('blue.bureau.ia.accord'); localStorage.setItem('blue.bureau.ia.accord', '1'); window.blue.nouvelle(); window.blue.etats.pinned = true; window.blue.ouvrir(); return a; }); await attendre(400);
       const puces = () => page.evaluate(() => [...document.querySelectorAll('#blueIle .blue-log .blue-artefact')].map(p => (p.querySelector('small') || {}).textContent));
+      const deja3 = new Set(await page.evaluate(() => window.bureau.artefacts.liste().then(l => l.map(x => x.id)).catch(() => [])));
       await dire('Fais-moi une page qui compare les offres de stockage');
       await page.waitForFunction(() => !!document.querySelector('#blueIle .blue-log .blue-artefact'), null, { timeout: 8000, polling: 100 }).catch(() => {});
       const nR = recus.length, nV = await app.evaluate(() => (global.blueEtat.vues || []).length);
@@ -2592,7 +2597,7 @@ while True:
       const envoye = recus.slice(nR).join('\n'), p2 = await puces();
       const t0 = Date.now(); let v2 = null; while (Date.now() - t0 < 6000) { v2 = (await app.evaluate(() => (global.blueEtat.vues || []).slice())).slice(nV).pop() || null; if (v2) break; await attendre(150); }
       let dansV2 = null; for (let i = 0; i < 20 && v2 && v2.id; i++) { dansV2 = await app.evaluate((e, a) => global.blueEtat.lireVue ? global.blueEtat.lireVue(a.id, a.code) : null, { id: v2.id, code: '(document.getElementById("s") || {}).textContent || ""' }).catch(() => null); if (dansV2) break; await attendre(200); }
-      const listeA = await page.evaluate(() => window.bureau.artefacts.liste().catch(e => 'erreur ' + e.message));
+      const listeA = await page.evaluate(() => window.bureau.artefacts.liste().catch(e => 'erreur ' + e.message)).then(l => Array.isArray(l) ? l.filter(x => !deja3.has(x.id)) : l);
       const lu = Array.isArray(listeA) && listeA[0] ? await page.evaluate(id => window.bureau.artefacts.lire(id).catch(() => null), listeA[0].id) : null;
       const nR2 = recus.length; await dire('Parle-moi du stockage en général'); const sansPage = recus.slice(nR2).join('\n');
       for (const w of app.windows()) { const t = await w.title().catch(() => ''); if (/^Blue · /.test(t)) await w.close().catch(() => {}); }
@@ -2613,6 +2618,7 @@ while True:
       const accordA = await page.evaluate(() => { const a = localStorage.getItem('blue.bureau.ia.accord'); localStorage.setItem('blue.bureau.ia.accord', '1'); window.blue.nouvelle(); window.blue.etats.pinned = true; window.blue.ouvrir(); return a; }); await attendre(400);
       for (const w of app.windows()) { const t = await w.title().catch(() => ''); if (/^Blue · /.test(t)) await w.close().catch(() => {}); }
       const nV = await app.evaluate(() => (global.blueEtat.vues || []).length);
+      const deja4 = new Set(await page.evaluate(() => window.bureau.artefacts.liste().then(l => l.map(x => x.id)).catch(() => [])));
       await dire('Fais-moi une page qui compare les offres de stockage');
       await page.waitForFunction(() => !!document.querySelector('#blueIle .blue-log .blue-artefact'), null, { timeout: 8000, polling: 100 }).catch(() => {});
       await dire('Ajoute une ligne pour le support');
@@ -2628,7 +2634,7 @@ while True:
       if (w1.id) await app.evaluate((e, a) => global.blueEtat.lireVue(a.id, 'document.querySelector(".blue-art-suiv").click()'), { id: w1.id, code: '' }).catch(() => {});
       const l4 = await vues(4), w2b = l4[3] || {}; await attendre(300); const b2b = w2b.id ? await lire(w2b.id) : null;
       const fenetres = []; for (const w of app.windows()) { const t = await w.title().catch(() => ''); if (t === 'Blue · Comparatif des offres') fenetres.push(t); }
-      const listeA = await page.evaluate(() => window.bureau.artefacts.liste().catch(() => []));
+      const listeA = (await page.evaluate(() => window.bureau.artefacts.liste().catch(() => []))).filter(x => !deja4.has(x.id));
       for (const w of app.windows()) { const t = await w.title().catch(() => ''); if (/^Blue · /.test(t)) await w.close().catch(() => {}); }
       for (const a of listeA) await page.evaluate(id => window.bureau.artefacts.supprimer(id).catch(() => {}), a.id);
       await page.evaluate(a => { window.blue.etats.pinned = false; if (a === null) localStorage.removeItem('blue.bureau.ia.accord'); }, accordA);
