@@ -3134,6 +3134,51 @@ repondre('vue:enregistrer', async (e, id, format) => {
   fs.writeFileSync(f.abs, contenu, { flag: 'wx' });
   return { id: { r: 0, p: f.nom }, nom: f.nom, taille: contenu.length };
 });
+/* ---- les artefacts (10/12/2026 ; le propriétaire : « il faut qu'on aie des artefact similaire à ceux de claude code »,
+   puis, devant la maquette, « je valide tes propositions pour les artefacts ») : une page que l'IA a faite, gardée sur ce
+   poste, dans le dossier de Blue (« artefacts », un fichier JSON par artefact), avec ses versions (50 au plus, la plus
+   ancienne s'en va), jusqu'à ce que la personne la supprime : « artefacts/corbeille ». Le nom que la personne lui donne
+   reste, quelles que soient les versions qui suivent. Rien ne part d'ici ---- */
+const ARTEFACTS = () => path.join(DONNEES(), 'artefacts');
+const ART_ID = /^a[0-9a-f]{12}$/, ART_VERSIONS = 50, ART_TAILLE = 200000;
+const fichierArtefact = id => { if (typeof id !== 'string' || !ART_ID.test(id)) throw new Error('artefact inconnu'); return path.join(ARTEFACTS(), id + '.json'); };
+function lireArtefact(id) {
+  const f = fichierArtefact(id); let a = null;
+  try { a = JSON.parse(fs.readFileSync(f, 'utf8')); } catch (e) { throw new Error('cet artefact n\'existe plus'); }
+  if (!a || a.id !== id || !Array.isArray(a.versions) || !a.versions.length) throw new Error('cet artefact est illisible');
+  return a;
+}
+function ecrireArtefact(a) { fs.mkdirSync(ARTEFACTS(), { recursive: true }); const f = fichierArtefact(a.id), t = f + '.tmp'; fs.writeFileSync(t, JSON.stringify(a)); fs.renameSync(t, f); }
+const titreArtefact = t => String(t == null ? '' : t).replace(/[\u0000-\u001f\u007f]+/g, ' ').replace(/\s+/g, ' ').trim().slice(0, 80);
+const resumeArtefact = a => ({ id: a.id, titre: a.titre, versions: a.versions.length, derniere: a.versions[a.versions.length - 1].n, cree: a.cree, modifie: a.modifie });
+repondre('artefacts:garder', (e, v, id) => {
+  if (!v || typeof v !== 'object' || typeof v.html !== 'string' || !v.html.trim() || v.html.length > ART_TAILLE) throw new Error('cette page est mal formée');
+  const maintenant = new Date().toISOString(), titre = titreArtefact(v.titre) || 'Artefact';
+  const a = id != null ? lireArtefact(id) : { v: 1, id: 'a' + require('crypto').randomBytes(6).toString('hex'), titre: titre, cree: maintenant, versions: [] };
+  if (!a.renomme) a.titre = titre;
+  const n = (a.versions.length ? a.versions[a.versions.length - 1].n : 0) + 1;
+  a.versions.push({ n: n, le: maintenant, html: v.html, ia: v.ia === true });
+  while (a.versions.length > ART_VERSIONS) a.versions.shift();
+  a.modifie = maintenant; ecrireArtefact(a);
+  if (ESSAI) etat.artefacts = (etat.artefacts || 0) + 1;
+  return { id: a.id, version: n, versions: a.versions.length, titre: a.titre };
+});
+repondre('artefacts:liste', () => {
+  let noms = []; try { noms = fs.readdirSync(ARTEFACTS()).filter(n => /^a[0-9a-f]{12}\.json$/.test(n)); } catch (e) { return []; }
+  const l = []; for (const n of noms.slice(0, 1000)) { try { l.push(resumeArtefact(lireArtefact(n.slice(0, -5)))); } catch (e) { } }
+  return l.sort((x, y) => String(y.modifie).localeCompare(String(x.modifie)));
+});
+repondre('artefacts:lire', (e, id) => { const a = lireArtefact(id); return Object.assign(resumeArtefact(a), { versions: a.versions.map(x => ({ n: x.n, le: x.le })) }); });
+repondre('artefacts:renommer', (e, id, titre) => {
+  const a = lireArtefact(id), t = titreArtefact(titre); if (!t) throw new Error('il lui faut un nom');
+  a.titre = t; a.renomme = true; ecrireArtefact(a); return true;
+});
+repondre('artefacts:supprimer', (e, id) => {
+  const f = fichierArtefact(id); lireArtefact(id);
+  const c = path.join(ARTEFACTS(), 'corbeille'); fs.mkdirSync(c, { recursive: true });
+  let d = path.join(c, id + '.json'); if (fs.existsSync(d)) d = path.join(c, id + '-' + Date.now() + '.json');
+  fs.renameSync(f, d); return true;
+});
 /* un nouveau fichier dans un dossier permis : jamais par-dessus ce qui existe (« nom (2) » si `libre`) */
 function nouveauFichier(ou, nomVoulu, ext, libre) {
   if (!nomSimple(nomVoulu) || !nomVoulu.toLowerCase().endsWith(ext) || nomVoulu.length <= ext.length) throw new Error('nom de fichier refusé');

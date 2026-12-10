@@ -802,7 +802,12 @@ Le propriétaire a donné une liste de retours (« mets à jour le plan égaleme
   - [x] Règle 4 sur le bureau : un lien « #section » fait défiler la vue, tout autre lien ne mène nulle part ; partie `vueliens`.
   - [x] La consigne de l'IA sur le bureau (`vueScripts`, `CONSIGNE_VUE_VIVE`) : des scripts en ligne sans réseau, `blue.envoyer`, des liens « #section » ; partie `vuelongue`.
   - [x] Règle 3 sur le bureau : Geist intégré à chaque vue (rien ne se télécharge, le fichier enregistré le garde) ; partie `vuepolice`.
-  - [ ] Les artefacts comme ceux de Claude (une liste, des versions, une modification demandée en mots) : **maquette d'abord**.
+  - [ ] Les artefacts comme ceux de Claude (une liste, des versions, une modification demandée en mots). **Choisis le 10/12 sur la maquette** (« je valide tes propositions pour les artefacts ») : le mot « Artefacts » ; la liste dans une section des réglages, à côté des discussions ; gardés jusqu'à ce que la personne les supprime (la corbeille du dossier de Blue) ; la barre sombre de Blue sur leur fenêtre. Sur le bureau d'abord, une étape par commit :
+    - [x] 1. Le stockage sur le poste (`artefacts:garder`, `liste`, `lire`, `renommer`, `supprimer`) ; partie `artefacts1`.
+    - [ ] 2. Une page de l'IA devient un artefact : sous la réponse, son titre, « Artefact · version 1 » et « Ouvrir ».
+    - [ ] 3. Le modifier en mots : la page repart vers l'IA (masquée), la version 2 revient sous la réponse.
+    - [ ] 4. Sa fenêtre : la barre sombre, « ‹ Version 2 sur 2 › », « Enregistrer ».
+    - [ ] 5. La liste dans les réglages (Ouvrir, Renommer, Enregistrer, Supprimer) et « mes artefacts ».
   - [ ] Règles 1 et 5 sur le web ; avant les scripts, WebRTC (un script pourrait joindre un serveur STUN : aucune directive CSP ne l'arrête dans Chrome).
 - Le lot 4 (Blue installe son extension) : le mot du bouton sous les trois gestes, « Le faire » proposé (« Le faire pour moi » fait quatre mots). *Maquette dans la page du plan ; « Le faire » **choisi le 10/12** (« je valide tout »). À faire après les vues du bureau.*
 - L'annuaire (lot 13) : les favoris seulement pour commencer, lus dans les fichiers du navigateur sur le poste (rien à installer, aucune permission de plus) ; l'historique viendra seulement si le propriétaire le demande.

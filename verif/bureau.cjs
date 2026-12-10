@@ -2510,6 +2510,37 @@ while True:
       chk(defautR === 'low' && noteR === 'low' && sansR === 'absent' && moyenR === 'medium',
         'au pilotage, Gemini reçoit sa réflexion « low » (le lot 5c), notée dans pilotage-mesures.json ; « reflexion »: false la laisse à Google, « medium » la règle', { defautR, noteR, sansR, moyenR });
     };
+    PARTIES.artefacts1 = async () => {
+      /* (10/12/2026, les artefacts ; le propriétaire : « je valide tes propositions pour les artefacts ») gardés sur ce poste,
+         dans le dossier de Blue (« artefacts », un fichier chacun), avec leurs versions, jusqu'à ce que la personne les
+         supprime : la corbeille du dossier de Blue. Renommés, ils gardent leur nom. Un identifiant forgé est refusé */
+      const A = (quoi, ...a) => page.evaluate(([q, x]) => window.bureau.artefacts[q](...x).then(r => ({ r }), e => ({ e: String(e && e.message || e) })), [quoi, a]).catch(e => ({ e: 'page : ' + String(e && e.message || e).slice(0, 120) }));
+      const dossierA = path.join(donnees, 'artefacts');
+      const un = await A('garder', { titre: 'Comparatif des offres', html: '<h1>Trois offres</h1>', ia: true });
+      const id = un.r && un.r.id;
+      const deux = id ? await A('garder', { titre: 'Comparatif des offres', html: '<h1>Trois offres</h1><p>Support</p>', ia: true }, id) : {};
+      const autre = await A('garder', { titre: 'Planning de l\'équipe', html: '<table><tr><td>Lundi</td></tr></table>', ia: true });
+      const liste = await A('liste'), lu = id ? await A('lire', id) : {};
+      const ren = id ? await A('renommer', id, 'Offres de stockage') : {};
+      const trois = id ? await A('garder', { titre: 'Un titre de l\'IA', html: '<h1>v3</h1>', ia: true }, id) : {};
+      const lu3 = id ? await A('lire', id) : {};
+      const forge = await A('lire', '../blue'), forge2 = await A('garder', { titre: 'x', html: '<p>x</p>' }, 'a00000000000z');
+      const vide = await A('garder', { titre: 'x', html: '   ' });
+      const sup = autre.r ? await A('supprimer', autre.r.id) : {};
+      const liste2 = await A('liste');
+      const fichiers = fs.existsSync(dossierA) ? fs.readdirSync(dossierA).sort() : [], corbeille = fs.existsSync(path.join(dossierA, 'corbeille')) ? fs.readdirSync(path.join(dossierA, 'corbeille')) : [];
+      const fichierUn = id && fs.existsSync(path.join(dossierA, id + '.json')) ? JSON.parse(fs.readFileSync(path.join(dossierA, id + '.json'), 'utf8')) : null;
+      if (id) await A('supprimer', id);
+      chk(!!id && /^a[0-9a-f]{12}$/.test(id) && un.r.version === 1 && un.r.versions === 1 && deux.r && deux.r.id === id && deux.r.version === 2 && deux.r.versions === 2
+          && liste.r && liste.r.length === 2 && liste.r[0].titre === 'Planning de l\'équipe' && liste.r[1].id === id && liste.r[1].versions === 2 && !('versions' in liste.r[1] && Array.isArray(liste.r[1].versions))
+          && lu.r && lu.r.titre === 'Comparatif des offres' && lu.r.versions.map(v => v.n).join() === '1,2' && !JSON.stringify(lu.r).includes('<h1>')
+          && ren.r === true && trois.r && trois.r.version === 3 && lu3.r && lu3.r.titre === 'Offres de stockage'
+          && !!forge.e && !!forge2.e && !!vide.e && sup.r === true && liste2.r && liste2.r.length === 1 && liste2.r[0].id === id
+          && fichiers.includes(id + '.json') && fichiers.includes('corbeille') && corbeille.length === 1 && /^a[0-9a-f]{12}/.test(corbeille[0])
+          && !!fichierUn && fichierUn.versions.length === 3 && fichierUn.versions[2].html === '<h1>v3</h1>',
+        'les artefacts sont gardés sur ce poste, dans le dossier de Blue, avec leurs versions (1, 2, 3) ; la liste, du plus récent au plus ancien, sans leurs pages ; renommé, il garde son nom ; un identifiant forgé ou une page vide est refusé ; supprimé, il va à la corbeille du dossier de Blue',
+        { un, deux, autre: autre.r || autre.e, liste: liste.r || liste.e, lu: lu.r || lu.e, ren, trois, lu3: lu3.r && lu3.r.titre, forge, forge2, vide, sup, liste2: liste2.r && liste2.r.length, fichiers, corbeille });
+    };
     PARTIES.vuelongue = async () => {
       /* (10/12/2026, la règle 6 de la revue des vues, validée : « je valide tout ») une demande de vue réclame une réponse
          longue (8 000 jetons) : le bureau la donne ; une autre question garde 3 000 */
@@ -7636,6 +7667,7 @@ customElements.define('sp-form', SpForm); customElements.define('sp-app', SpApp)
       await PARTIES.vuepolice();
       await PARTIES.lefaire();
       await PARTIES.reflexion();
+      await PARTIES.artefacts1();
     }
 
     console.log('═══ SE RENSEIGNER EN LIGNE, PUIS L\'ENREGISTRER (04/12/2026)');

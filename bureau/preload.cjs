@@ -33,6 +33,8 @@ contextBridge.exposeInMainWorld('bureau', {
     reserve: () => appel('ia:reserve'), essayerCle: cle => appel('ia:essayerCle', String(cle || '').slice(0, 300)) },
   /* une vue (une page à regarder) : dans sa propre fenêtre, sans réseau ; une vue de données y reçoit les lignes du tableau, lues par le processus principal */
   vue: { ouvrir: v => appel('vue:ouvrir', v), derniere: () => appel('vue:derniere'), enregistrer: (id, format) => appel('vue:enregistrer', id, format) },
+  /* (10/12/2026) les artefacts : gardés sur ce poste par le processus principal (main.cjs) */
+  artefacts: { garder: (v, id) => appel('artefacts:garder', v, id), liste: () => appel('artefacts:liste'), lire: id => appel('artefacts:lire', id), renommer: (id, titre) => appel('artefacts:renommer', id, titre), supprimer: id => appel('artefacts:supprimer', id) },
   ouvrir: cible => appel('ouvrir', cible),
   /* une application de la configuration : son numéro et son nom, rien d'autre */
   applications: { lancer: (i, nom) => appel('applications:lancer', i, nom), refermer: pids => appel('applications:refermer', [].concat(pids || []).slice(0, 10).map(Number)), lister: () => appel('applications:lister'), retirer: nom => appel('applications:retirer', String(nom || '').slice(0, 120)),
