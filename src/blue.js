@@ -5286,6 +5286,9 @@
      l'application, et sa vue n'en invente pas */
   const DEMANDE_VUE = /\b(vues?|tableaux?|sch[ée]mas?|graphiques?|diagrammes?|maquettes?|visuels?|visualis\w*|dessine\w*|illustr\w*|infographies?|tableau de bord|page html|mise en page)\b/i;
   const CONSIGNE_VUE = ' Si la personne demande à voir quelque chose (une vue, un tableau, un schéma, une maquette, une page), ajoute à ton JSON "vue": {"titre": "un titre court", "html": "…"} : un fragment HTML autonome, en français (titres, paragraphes, listes, tableaux ; un dessin en SVG ; une balise <style> pour la mise en forme), sans script, sans lien, sans image ni police externe ; n\'y mets aucune donnée de l\'application que tu n\'as pas reçue ; "reponse" dit alors en une phrase ce que montre la vue.';
+  /* (10/12/2026, les règles 2 et 4 de la revue des vues) chez un hôte qui fait tourner les scripts d'une vue sans réseau
+     (`vueScripts`, le bureau) : une page vivante, comme un artefact de Claude */
+  const CONSIGNE_VUE_VIVE = ' Si la personne demande à voir quelque chose (une vue, un tableau, un schéma, une maquette, une page), ajoute à ton JSON "vue": {"titre": "un titre court", "html": "…"} : une page HTML autonome et soignée, en français (titres, paragraphes, listes, tableaux ; un dessin en SVG ; une balise <style> ; des scripts en ligne si la page doit réagir, qui tournent sans réseau : aucune requête, aucune ressource externe) ; des liens seulement vers ses propres sections (href="#id") ; sans image ni police externe ; pour que la personne te renvoie un choix, un bouton qui appelle blue.envoyer("un texte court") : il pose ce texte dans son champ, qu\'elle relit puis envoie ; n\'y mets aucune donnée de l\'application que tu n\'as pas reçue ; "reponse" dit alors en une phrase ce que montre la vue.';
   const CONSIGNE_SOURCES = ' Les extraits de <aide> marqués [1], [2]… viennent de la documentation de l\'application : si ta réponse s\'appuie sur l\'un d\'eux, ajoute à ton JSON "source": son numéro.';
   function signalerRoute(t, r, outil) { try { document.dispatchEvent(new CustomEvent('blue:route', { detail: { question: t, route: r, outil: outil || null, prive: privee() } })); } catch (e) { } }
 
@@ -5847,7 +5850,7 @@
     const avecSelection = numeroEcran > 0 || sel.items.length > 0;
     /* ce que Blue fait lui-même, pour qu'une tournure que ses règles ne lisent pas lui revienne réécrite (CONSIGNE_DEMANDE) */
     const capa = capacites();
-    const systeme = ((C.ia && C.ia.systeme) || SYSTEME).replace(/\{nom\}/g, C.nom).replace(/\{application\}/g, C.application) + (capa ? CONSIGNE_DEMANDE : '') + (decrits.length ? CONSIGNE_OUTILS : masque.table.size ? CONSIGNE_ETIQUETTES : '') + (passages.length ? CONSIGNE_SOURCES : '') + (DEMANDE_VUE.test(t) ? CONSIGNE_VUE : '') + (avecSelection ? CONSIGNE_SELECTION : '');
+    const systeme = ((C.ia && C.ia.systeme) || SYSTEME).replace(/\{nom\}/g, C.nom).replace(/\{application\}/g, C.application) + (capa ? CONSIGNE_DEMANDE : '') + (decrits.length ? CONSIGNE_OUTILS : masque.table.size ? CONSIGNE_ETIQUETTES : '') + (passages.length ? CONSIGNE_SOURCES : '') + (DEMANDE_VUE.test(t) ? (C.vueScripts === true ? CONSIGNE_VUE_VIVE : CONSIGNE_VUE) : '') + (avecSelection ? CONSIGNE_SELECTION : '');
     const I = INVITE;
     const blocSelection = avecSelection ? '\n\n' + I.selection + '\n<selection>\n' + (numeroEcran ? I.ecran + numeroEcran + '\n' : '') + I.elements + (sel.items.length ? ' (' + sel.items.length + (sel.items.length > partants.length ? I.premiers.replace('{n}', () => partants.length) : '') + ') : ' + masque.selection.join(', ') : I.aucunElement) + '\n</selection>' : '';
     /* chaque cadre reçoit son contenu entier par horsCadre, une fois assemblé : une balise coupée entre deux lignes (un

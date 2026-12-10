@@ -2375,7 +2375,8 @@ while True:
     PARTIES.vuelongue = async () => {
       /* (10/12/2026, la règle 6 de la revue des vues, validée : « je valide tout ») une demande de vue réclame une réponse
          longue (8 000 jetons) : le bureau la donne ; une autre question garde 3 000 */
-      const jetons = async q => { const n = recus.length; await dire(q); await attendre(300); return recus.slice(n).map(b => { try { return JSON.parse(b).max_tokens; } catch (e) { return null; } }); };
+      let consigneS = '';
+      const jetons = async q => { const n = recus.length; await dire(q); await attendre(300); return recus.slice(n).map(b => { try { const j = JSON.parse(b); if (!consigneS) consigneS = ((j.messages || []).find(m => m.role === 'system') || {}).content || ''; return j.max_tokens; } catch (e) { return null; } }); };
       /* l'accord pour l'IA, donné d'avance comme dans la suite entière (seule, la partie ne l'a pas) ; rendu à la fin */
       const accordL = await page.evaluate(() => { const a = localStorage.getItem('blue.bureau.ia.accord'); localStorage.setItem('blue.bureau.ia.accord', '1'); window.blue.nouvelle(); window.blue.etats.pinned = true; window.blue.ouvrir(); return a; }); await attendre(400);
       const jetonsS = await jetons('Peux-tu me dessiner un schéma des étapes d\'un projet ?'), jetonsQ = await jetons('Parle-moi des étapes d\'un projet');
@@ -2383,6 +2384,10 @@ while True:
       await page.evaluate(a => { window.blue.etats.pinned = false; if (a === null) localStorage.removeItem('blue.bureau.ia.accord'); }, accordL);
       chk(jetonsS.length === 1 && jetonsS[0] === 8000 && jetonsQ.length === 1 && jetonsQ[0] === 3000,
         'une demande de vue part avec une réponse longue (8 000 jetons, sur le bureau) ; une autre question garde 3 000', { jetonsS, jetonsQ });
+      /* (10/12/2026) sur le bureau, la consigne des vues dit ce que sa fenêtre permet : des scripts en ligne, sans réseau ;
+         blue.envoyer(texte) pour renvoyer un choix ; des liens vers ses propres sections seulement */
+      chk(/blue\.envoyer\(/.test(consigneS) && /href="#/.test(consigneS) && /scripts? en ligne/.test(consigneS) && /sans réseau/.test(consigneS) && !/sans script/.test(consigneS),
+        'sur le bureau, la consigne des vues donne à l\'IA ce que leur fenêtre permet : des scripts en ligne sans réseau, blue.envoyer(texte), des liens « #section »', { consigne: (consigneS.match(/Si la personne demande à voir[^]*?montre la vue\./) || [''])[0].slice(0, 700) });
     };
     PARTIES.vuefuite = async () => {
       /* (09/12/2026, la revue des règles des vues) les scripts d'une vue tournent sur le bureau, sa fenêtre sans réseau : le

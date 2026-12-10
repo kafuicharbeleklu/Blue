@@ -5511,6 +5511,8 @@
     copier: t => B.presse.ecrire(t),
     /* avec une IA prête, chaque demande passe d'abord par elle (« ia » : { « dabord » : false } dans blue.json l'en retire) */
     iaDabord: cfg.iaDabord !== false,
+    /* les vues s'ouvrent dans une fenêtre sans réseau où leurs scripts tournent : l'IA peut en écrire (CONSIGNE_VUE_VIVE) */
+    vueScripts: true,
     nouveautes: cfg.version && NOUVEAUTES[cfg.version] ? { version: cfg.version, lignes: NOUVEAUTES[cfg.version] } : null,
     /* le liseré de l'île sur un fond sombre (29/11/2026) : la fenêtre est transparente, son fond est celui du bureau ; il
        suit le thème du système */
