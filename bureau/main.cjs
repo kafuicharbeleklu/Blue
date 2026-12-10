@@ -2264,7 +2264,9 @@ repondre('pilote:lancer', async (e, texte, reprendre, op) => {
     /* en essai : l'écran remplacé par une image (blueEtat.pilote.ecranEssai, une fenêtre d'essai), jamais celui de la personne */
     source: ESSAI && typeof etat.pilote.ecranEssai === 'string' ? (w, h) => nativeImage.createFromDataURL(etat.pilote.ecranEssai).resize({ width: w, height: h }) : undefined,
     /* en essai : l'application au premier plan, simulée si blueEtat.pilote.premierPlan est posé ({ app, sous }) */
-    premier: ESSAI ? () => etat.pilote.premierPlan : null,
+    /* (10/12/2026, la CI sous Windows) les entrées jouées, rien de simulé : aucune application connue au premier plan, jamais
+       la console du poste d'essai (le garde y voyait un terminal, et la tâche attendait un accord) */
+    premier: ESSAI ? () => etat.pilote.premierPlan !== undefined || note ? etat.pilote.premierPlan : null : null,
     /* en essai : les fenêtres de l'arrière-plan simulées (blueEtat.pilote.fond), chaque commande notée */
     uia: simule ? uiaSimulee : undefined,
     /* un geste de la souris : il traverse Blue, et la reprise en main attend qu'il soit fini */
