@@ -591,10 +591,6 @@
   let MENU_TETE = false, CENTRE_X = null, RECENTRE = 0;
   /* la largeur que l'île ne dépasse jamais : la fenêtre moins 12 px de chaque côté */
   const largeurMax = () => { const v = racine.innerWidth || 0; return v > 0 ? Math.max(160, v - 24) : Infinity; };
-  /* le génie de macOS en cours (GENIE), et GENIE_PRET une fois ses chiffres posés (plus bas) : la fermeture de l'île les
-     lit, parfois dès le montage (03/12/2026). (La bulle flottante, Blue posé n'importe où sur la page, est partie le
-     04/12/2026, le propriétaire : « retire la fonctionalité "poser blue sur l'ecran" ».) */
-  let GENIE = null, GENIE_PRET = false;
   /* Ce qui dure se voit dans la bande (29/11/2026, d'après la Dynamic Island d'Apple) : DIRECT, ce qui est en cours (son
      travail à lui, et ce que l'hôte pose avec `enDirect`), le plus récent dans la bande, le suivant dans une pastille
      détachée ; PLAN_DIRECT, l'étape du plan qui s'exécute ; DISCRET (D8) et DISCRET_TOTAL (le pilotage : même ce qui dure
@@ -2010,8 +2006,7 @@
       this.updateTargets(); this.render(); majLisere();
     },
     expand(v) { this.view = v; FSM.forceHome(); this.updateTargets(); this.render(); },
-    /* (03/12/2026) la discussion qui se referme remonte dans la bande (le génie de macOS, à l'endroit) */
-    collapse() { taire(); if (!(this.mode === 'expanded' && genieRentreHaut(() => FSM.forcePetit()))) FSM.forcePetit(); },
+    collapse() { taire(); FSM.forcePetit(); },
     updateTargets() {
       const s = islandSize(this.mode, this.view), grow = s.w > this.w.target || s.h > this.h.target;
       /* un grand changement de taille (l'accueil devient la discussion) : le nouveau contenu attend que la forme soit presque
@@ -2229,10 +2224,7 @@
       R.count.style.width = remaining < windowS ? Math.max(0, clamp(remaining / windowS, 0, 1) * 160) + 'px' : '0px';
     },
     last: performance.now(),
-    /* le génie en cours (pour les vérifications : sa couche, son temps, son pas) */
-    /* film : sortir ou reduire (03/12/2026) ; point : le centre de l'icône */
     diapo: () => { const d = diapoCourante(); return { i: DP.i, n: DP.n, id: d ? d.id : null, vues: diaposVues() }; },
-    genie: () => { const g = GENIE; return g ? { t0: g.t0, t: g.t, bandes: g.bandes, sens: g.sens, film: g.film, point: g.point, couche: g.couche, pas: g.pas, forme: g.forme ? (t => g.forme(t)) : null, image: !!IMAGE_ILE.img, arreter: () => cancelAnimationFrame(g.raf), duree: GENIE_MS } : null; },
     frame(now) {
       if (DETRUIT) return;
       const dt = Math.min(.05, (now - this.last) / 1000); this.last = now;
@@ -7020,196 +7012,15 @@
   /* la bande fixée est là dès le chargement (le salut, s'il vient, la laisse en place) */
   else if (fixee() && FSM.state === 'hidden') FSM.set('petit');
 
-  /* ---- le génie de macOS (02/12/2026, le propriétaire : « implémente l'animation de macOS quand une fenêtre s'ouvre
-     comme un voile lorsque l'utilisateur clique sur le raccourci du bureau », puis « je veux comme macOS, cherche les
-     ressources en ligne, décide pour moi ») ----
-     Ouverte depuis un point (l'icône cliquée), l'île en sort comme une fenêtre de macOS revient du Dock. Le modèle et ses
-     chiffres viennent de deux recréations libres de l'effet (NOTICE.md) : Genie de Harshil Shah (MIT), qui refait celui de
-     macOS, et BCGenieEffect de Bartosz Ciechanowski (MIT), de même structure. Réduire une fenêtre dure 0,7 s, en deux
-     temps qui se chevauchent : de 0 à 50 %, les deux courbes qui bordent l'entonnoir se forment (leurs bouts glissent des
-     coins de la fenêtre vers ceux de l'icône) ; de 40 à 100 %, la fenêtre descend dans l'entonnoir, sans s'étirer, et se
-     tasse dans l'icône en arrivant. Les courbes vont du bord de la fenêtre le plus loin de l'icône jusqu'au bord de
-     l'icône, en accélération puis décélération quadratiques. Ressortir du Dock est le même film à l'envers : c'est ce
-     que joue l'ouverture. Le Dock pouvant être en bas ou sur un côté, l'entonnoir va vers le bas, le haut, la gauche ou
-     la droite : du côté où l'icône est le plus loin de l'île.
-     macOS déforme l'image de la fenêtre sur une grille (dans son serveur de fenêtres). Ici, l'île est posée d'un coup à
-     sa taille d'arrivée, invisible ; une copie figée d'elle (sans identifiants, ses dessins recopiés, le fil réduit à ce
-     qui s'en voit) est découpée en bandes d'environ 8 px en travers du chemin (la grille de Genie a 50 rangs) ; chaque
-     bande prend la place et la largeur que lui donne le modèle (une matrice : sa largeur moyenne, un cisaillement qui la
-     raccorde à ses voisines, son tassement) et se taille en trapèze (clip-path). Rien sous « réduire les animations » ;
-     une île déjà ouverte ne rejoue rien ; abandonné si l'île change d'état en chemin ; l'icône sous l'île : elle paraît.
-     (03/12/2026, le propriétaire : « on avait convenu l'animation de fenêtre Apple macOS pour ouvrir le chat ou poser Blue
-     hors de l'île, chose que je ne vois pas ») Le génie joue aussi dans l'autre sens : réduire, le même film joué à
-     l'endroit (f = t) : la fenêtre entre dans l'entonnoir et se tasse dans le point, sa copie s'effaçant sur les 70
-     dernières ms (rien n'attend dans l'icône). (Jusqu'au 04/12/2026, Blue posé hors de l'île, la discussion sortait aussi
-     de sa petite île ronde et y rentrait : la bulle flottante est partie.) Un génie à la fois : un autre changement pendant
-     qu'il joue l'abandonne, et se fait sans génie. Depuis la bande du haut, la bande est dans l'île : le fondu de la
-     Dynamic Island reste. */
-  /* (03/12/2026, « L'île qui s'ouvre », le propriétaire : « l'animation de macOS pour développer ou rétracter l'île n'est pas
-     réussie », puis « 1. Le génie, lisse ») le génie dessiné ligne par ligne, sur une vraie image de l'île, dans une toile
-     posée par-dessus la page : plus de bandes de copies (leurs bords marchaient en escalier, leur image sautait). L'image
-     vient de l'hôte (imageIle(rect) : une image data:, sur le bureau prise sur la fenêtre de Blue elle-même) ; elle est
-     prise avant chaque repli (l'île encore ouverte) et, île ouverte et tranquille, toutes les 5 s au plus : la prochaine
-     ouverture la montre. Sans image (un hôte qui n'en donne pas, la première ouverture), pas de génie : l'île paraît comme
-     l'île dynamique. Le modèle et ses chiffres sont ceux d'avant (Genie, BCGenieEffect), en 0,6 s. */
-  const GENIE_MS = 600, GENIE_ICONE = 48, GENIE_COURBES = .5, GENIE_GLISSE = .4;
-  GENIE_PRET = true;
-  let CAPTEUR = typeof C.imageIle === 'function' ? C.imageIle : null;
-  const IMAGE_ILE = { img: null, w: 0, h: 0, t: 0 };
-  function capturerIle() {
-    if (!CAPTEUR || DETRUIT) return Promise.resolve(null);
-    const b = ile.getBoundingClientRect(); if (b.width < 20 || b.height < 20) return Promise.resolve(null);
-    const rect = { x: Math.round(b.left), y: Math.round(b.top), largeur: Math.round(b.width), hauteur: Math.round(b.height) };
-    return borne(Promise.resolve().then(() => CAPTEUR(rect)), 300).then(src => new Promise(ok => {
-      if (typeof src !== 'string' || !/^data:image\/(?:png|jpeg|webp);base64,/.test(src)) return ok(null);
-      const im = new Image(); im.onload = () => { Object.assign(IMAGE_ILE, { img: im, w: rect.largeur, h: rect.hauteur, t: Date.now() }); ok(im); }; im.onerror = () => ok(null); im.src = src;
-    }), () => null);
-  }
-  chaque(() => { if (CAPTEUR && !GENIE && island.mode === 'expanded' && island.view !== 'greeting' && Date.now() - IMAGE_ILE.t > 4000) capturerIle(); }, 5000);
-  function finirGenie(fini) {
-    const g = GENIE; if (!g) return; GENIE = null; cancelAnimationFrame(g.raf); clearTimeout(g.secours);
-    if (g.couche) g.couche.remove(); ile.classList.remove('en-genie');
-    /* sorti (d'une icône, de la bande) : le champ a le focus à la fin, sauf si la personne l'a mis
-       ailleurs pendant le film (un autre champ de la page, un champ secret) ; réduit, il reste où il est */
-    const a = document.activeElement, libre = !a || a === document.body || a === document.documentElement || a === g.avant || ile.contains(a);
-    if (fini && g.focus && island.mode === 'expanded' && libre) { try { R.input.focus({ preventScroll: true }); } catch (e) { } }
-  }
-  /* un génie en cours : il est abandonné, et le changement qui arrive se fait sans génie (jamais deux à la fois) */
-  const genieLibre = () => { if (!GENIE) return true; finirGenie(false); return false; };
-  const geniePossible = () => GENIE_PRET && !DETRUIT && !calme() && !!document.body && !DISCRET && genieLibre();
-  const rectDe = b => ({ left: b.left, top: b.top, right: b.right, bottom: b.bottom, width: b.width, height: b.height });
-  /* le film, entre la place de l'île (pr.r) et l'icône (un carré de 48 px autour du point, ou g.icone : la bande du haut),
-     avec l'image de l'île (pr.img) : sortir (l'ouverture, la réduction jouée à l'envers) ou réduire ; faux, et rien posé,
-     quand l'icône est sous l'île ou sans image */
-  function filmGenie(g, depuis, pr) {
-    const sortir = g.film === 'sortir', r = pr.r, W = r.width, H = r.height, img = pr.img;
-    if (!img || !img.naturalWidth || !img.naturalHeight || W < 20 || H < 20) return false;
-    const icx = clamp(depuis.x, 0, innerWidth), icy = clamp(depuis.y, 0, innerHeight), im = GENIE_ICONE / 2;
-    const ic = g.icone ? g.icone(r) : { l: icx - im, r: icx + im, t: icy - im, b: icy + im };
-    /* le sens (le Dock en bas, en haut ou sur un côté) : là où l'icône est le plus loin au-delà de l'île */
-    const gv = Math.max(ic.t - r.bottom, r.top - ic.b), gh = Math.max(ic.l - r.right, r.left - ic.r);
-    if (gv <= 0 && gh <= 0) return false;
-    const vertical = gv >= gh, sens = vertical ? (ic.t >= r.bottom ? 1 : -1) : (ic.l >= r.right ? 1 : -1);
-    /* le long du chemin (s : 0 au bord de l'île le plus loin de l'icône) et en travers : l'île de 0 à Lw, de a0 à a1 ;
-       l'icône de D1 à D2, de b0 à b1 */
-    const Lw = vertical ? H : W, Wp = vertical ? W : H;
-    const origine = vertical ? (sens > 0 ? r.top : r.bottom) : (sens > 0 ? r.left : r.right);
-    const a0 = vertical ? r.left : r.top, a1 = vertical ? r.right : r.bottom, b0 = vertical ? ic.l : ic.t, b1 = vertical ? ic.r : ic.b;
-    const D1 = sens > 0 ? (vertical ? ic.t : ic.l) - origine : origine - (vertical ? ic.b : ic.r), D2 = D1 + (vertical ? ic.b - ic.t : ic.r - ic.l);
-    /* f : 1 dans l'icône, 0 à sa place ; les courbes (sp) puis la glissée (tp), linéaires dans le temps, comme dans Genie */
-    const geo = f => {
-      const sp = clamp(f / GENIE_COURBES, 0, 1), tp = clamp((f - GENIE_GLISSE) / (1 - GENIE_GLISSE), 0, 1), e0 = sp * (b0 - a0), e1 = sp * (b1 - a1);
-      const sF = tp * D1, sN = Math.min(Lw + sF, D2);
-      return { sF: sF, kx: (sN - sF) / Lw, courbe: s => { const q = clamp((D1 - s) / D1, 0, 1), p = 1 - (q < .5 ? 2 * q * q : -2 * q * q + 4 * q - 1); return [a0 + e0 * p, a1 + e1 * p]; } };
-    };
-    /* une ligne d'un pixel de l'île (en travers du chemin) : où elle se pose, sa longueur et son étendue */
-    const N = Math.max(14, Math.round(Lw)), pasR = Lw / N, kL = (vertical ? img.naturalHeight : img.naturalWidth) / Lw;
-    const rang = (G, i) => {
-      const r0 = i * pasR, r1 = r0 + pasR, s1 = G.sF + G.kx * (sens > 0 ? r0 : Lw - r0), s2 = G.sF + G.kx * (sens > 0 ? r1 : Lw - r1);
-      const [p0, p1] = G.courbe(s1), [q0, q1] = G.courbe(s2), m1 = sens > 0 ? origine + s1 : origine - s1, m2 = sens > 0 ? origine + s2 : origine - s2;
-      return { r0: r0, m: Math.min(m1, m2), l: Math.abs(m2 - m1), x0: (p0 + q0) / 2, x1: (p1 + q1) / 2 };
-    };
-    const boite = R2 => vertical ? { left: R2.x0, right: R2.x1, top: R2.m, bottom: R2.m + R2.l } : { left: R2.m, right: R2.m + R2.l, top: R2.x0, bottom: R2.x1 };
-    const dpr = Math.min(2, racine.devicePixelRatio || 1), cv = document.createElement('canvas');
-    cv.className = 'blue-genie'; cv.setAttribute('aria-hidden', 'true'); cv.setAttribute('data-blue', ''); cv.inert = true;
-    cv.width = Math.max(1, Math.round(innerWidth * dpr)); cv.height = Math.max(1, Math.round(innerHeight * dpr)); cv.style.width = innerWidth + 'px'; cv.style.height = innerHeight + 'px';
-    const c = cv.getContext('2d'); if (!c) return false;
-    /* (03/12/2026, le propriétaire : « l'île se retrouve parfois figée ») un film qui ne finit pas (une fenêtre cachée n'a plus
-       d'images) finit de lui-même : l'île redevient visible et se clique */
-    clearTimeout(g.secours); g.secours = setTimeout(() => { if (GENIE === g) finirGenie(true); }, GENIE_MS + 2000);
-    document.body.appendChild(cv); g.couche = cv; g.bandes = N; g.sens = (vertical ? (sens > 0 ? 'bas' : 'haut') : (sens > 0 ? 'droite' : 'gauche')); g.point = { x: icx, y: icy };
-    /* la forme à l'instant t (0 à 1), pour les vérifications : la boîte des lignes, la première et la dernière */
-    g.forme = t => {
-      const G = geo(sortir ? 1 - t : t), bs = []; for (let i = 0; i < N; i++) bs.push(boite(rang(G, i)));
-      const haut = Math.min(...bs.map(b => b.top)), bas = Math.max(...bs.map(b => b.bottom)), gauche = Math.min(...bs.map(b => b.left)), droite = Math.max(...bs.map(b => b.right));
-      const pb = bs.reduce((a, b) => b.bottom > a.bottom ? b : a), ph = bs.reduce((a, b) => b.top < a.top ? b : a), pg = bs.reduce((a, b) => b.left < a.left ? b : a), pd = bs.reduce((a, b) => b.right > a.right ? b : a);
-      return { haut: haut, bas: bas, gauche: gauche, droite: droite, basL: pb.right - pb.left, basX: (pb.left + pb.right) / 2, hautL: ph.right - ph.left, gaucheH: pg.bottom - pg.top, gaucheY: (pg.top + pg.bottom) / 2, droiteH: pd.bottom - pd.top, n: bs.length };
-    };
-    const pas = now => {
-      if (GENIE !== g) return;
-      if (DETRUIT || !g.garde()) return finirGenie(false);
-      const t = clamp((now - g.t0) / GENIE_MS, 0, 1), G = geo(sortir ? 1 - t : t);
-      c.setTransform(dpr, 0, 0, dpr, 0, 0); c.clearRect(0, 0, innerWidth, innerHeight);
-      /* aucune vignette n'attend dans l'icône : sortie, l'image y paraît en 60 ms ; réduite, elle s'y efface de même */
-      c.globalAlpha = sortir ? (t < .1 ? Math.max(.01, t / .1) : 1) : (t > .9 ? Math.max(0, (1 - t) / .1) : 1);
-      for (let i = 0; i < N; i++) {
-        const R2 = rang(G, i), w = R2.x1 - R2.x0, l = Math.max(R2.l, .5) + .6;
-        if (w <= 0) continue;
-        if (vertical) c.drawImage(img, 0, R2.r0 * kL, img.naturalWidth, pasR * kL, R2.x0, R2.m - .3, w, l);
-        else c.drawImage(img, R2.r0 * kL, 0, pasR * kL, img.naturalHeight, R2.m - .3, R2.x0, l, w);
-      }
-      g.t = t;
-      if (t >= 1) return finirGenie(true);
-      g.raf = requestAnimationFrame(pas);
-    };
-    /* une première image avant que le temps ne commence : son premier dessin ne lui prend aucune image du film */
-    g.t0 = performance.now(); pas(g.t0); cancelAnimationFrame(g.raf);
-    g.raf = requestAnimationFrame(() => { if (GENIE !== g) return; g.t0 = performance.now(); g.pas = pas; g.raf = requestAnimationFrame(pas); });
-    return true;
-  }
-  /* ouvrir la discussion depuis un point de la page ; faux (et rien fait) quand le génie n'a pas lieu (pas d'image de
-     l'île, réduire les animations, discret, déjà ouverte) ; o.ouvrir : ce qui l'ouvre, o.icone : l'icône (la bande du haut) */
-  function genie(depuis, o) {
-    o = o || {};
-    if (!depuis || !isFinite(depuis.x) || !isFinite(depuis.y) || island.mode === 'expanded' || !IMAGE_ILE.img || !geniePossible()) return false;
-    const point = { x: depuis.x, y: depuis.y }, image = IMAGE_ILE.img;
-    (o.ouvrir || (() => island.expand('prompt')))(); if (island.mode !== 'expanded') return true;
-    const g = GENIE = { raf: 0, couche: null, essais: 0, film: 'sortir', focus: island.view === 'prompt', avant: document.activeElement, icone: o.icone || null, garde: () => island.mode === 'expanded' };
-    /* tout à son arrivée, d'un coup : la taille, les coins, la place de Blue ; le saut de l'île dynamique n'a pas lieu */
-    const ressorts = [island.w, island.h, island.r, island.bx, island.by, island.bs, island.dy];
-    const poser = () => { ile.classList.remove('blue-saut'); clearTimeout(island.sautT); ressorts.forEach(x => { if (Math.abs(x.value - x.target) > .01) x.set(x.target); }); ile.style.width = island.w.value + 'px'; ile.style.height = Math.max(0, island.h.value) + 'px'; };
-    poser(); ile.classList.add('en-genie'); island.reveiller();
-    /* si le film ne commence jamais (pas d'images), l'île n'en reste pas invisible */
-    g.secours = setTimeout(() => { if (GENIE === g && !g.couche) finirGenie(true); }, 2600);
-    const lancer = () => {
-      if (GENIE !== g) return;
-      if (DETRUIT || !g.garde()) return finirGenie(false);
-      /* la hauteur de la discussion se mesure une image après (son contenu posé) : on attend qu'elle ne bouge plus */
-      island.updateTargets();
-      if ((Math.abs(island.h.value - island.h.target) > .5 || Math.abs(island.w.value - island.w.target) > .5) && g.essais++ < 4) { poser(); g.raf = requestAnimationFrame(() => { g.raf = requestAnimationFrame(lancer); }); return; }
-      poser();
-      const b = ile.getBoundingClientRect();
-      if (!filmGenie(g, point, { r: rectDe(b), img: image })) return finirGenie(true);
-    };
-    g.raf = requestAnimationFrame(() => { g.raf = requestAnimationFrame(lancer); });
-    return true;
-  }
-  /* en haut : la bande repliée est l'icône d'un Dock posé en haut de l'écran, juste au-dessus de l'île ; la discussion en
-     descend (étroite, de la largeur de la bande, puis s'élargissant), et y remonte quand elle se replie */
-  const iconeHaut = r => { const sb = islandSize('compact', 'overview'), w = sb.w || 240, h = sb.h || 32, cx = r.left + r.width / 2; return { l: cx - w / 2, r: cx + w / 2, t: r.top - h - 1, b: r.top - 1 }; };
-  function genieHaut(ouvrir) { if (island.mode === 'expanded') return false; return genie({ x: innerWidth / 2, y: 0 }, { ouvrir: ouvrir, icone: iconeHaut }); }
-  /* replier par le génie : l'image prise d'abord, l'île encore ouverte (bornée à 300 ms), puis changer() la replie et le film
-     joue vers l'icône ; vrai quand le repli est pris en charge (il se fait alors un instant après), faux sinon */
-  function genieReplier(changer, versIcone, apres) {
-    if (island.mode !== 'expanded' || island.view === 'greeting' || !CAPTEUR || !geniePossible()) return false;
-    const b = ile.getBoundingClientRect(); if (b.width < 20 || b.height < 20) return false;
-    const r = rectDe(b); let fait = false;
-    const ensuite = img => {
-      if (fait) return; fait = true;
-      if (DETRUIT || island.mode !== 'expanded') return;
-      changer();
-      if (!img || island.mode === 'expanded' || !geniePossible()) return;
-      apres();
-      const ic = versIcone(r), g = GENIE = { raf: 0, couche: null, film: 'reduire', focus: false, icone: ic.icone || null, garde: () => island.mode !== 'expanded' };
-      island.reveiller();
-      if (!filmGenie(g, ic.point, { r: r, img: img })) finirGenie(true);
-    };
-    capturerIle().then(ensuite, () => ensuite(null));
-    return true;
-  }
-  function genieRentreHaut(changer) {
-    return genieReplier(changer, r => { const ic = iconeHaut(r); return { icone: () => ic, point: { x: (ic.l + ic.r) / 2, y: (ic.t + ic.b) / 2 } }; }, () => {
-      /* la bande est là tout de suite, à sa taille ; la discussion remonte en elle par-dessus */
-      [island.w, island.h, island.r, island.bx, island.by, island.bs, island.dy].forEach(x => { if (Math.abs(x.value - x.target) > .01) x.set(x.target); });
-      ile.style.width = island.w.value + 'px'; ile.style.height = Math.max(0, island.h.value) + 'px';
-    });
-  }
-  /* un clic (ou Entrée) sur l'île du haut repliée ou cachée : elle s'ouvre par le génie si elle le peut */
+  /* (10/12/2026, lot 12) le génie de macOS (02 et 03/12/2026) est parti, au choix du propriétaire (« B, recommandé. La
+     Dynamic Island : la bande grandit en discussion, puis l'en-tête et la réponse se posent ») : l'île s'ouvre et se replie
+     par ses ressorts, d'où qu'on l'ouvre, et rien ne prend plus son image. DECISIONS.md, lot 12. */
+  /* un clic (ou Entrée) sur l'île du haut repliée ou cachée : elle s'ouvre */
   function ouvrirDuHaut() {
     /* (03/12/2026, la bande de Blue) une diapo de l'hôte qui sait s'ouvrir (la météo du jour, l'agenda, la musique) */
     const d = island.mode === 'compact' && !R.compact.classList.contains('vivant') ? diapoCourante() : null;
     if (d && typeof d.ouvrir === 'function') { borne(Promise.resolve().then(() => d.ouvrir()), C.delaiOutil).catch(e => { if (racine.console) console.warn('[Blue] la diapo « ' + d.id + ' » ne s\'ouvre pas :', e); }); return; }
-    if (island.mode === 'hidden') FSM.set('petit'); if (genieHaut(() => FSM.click())) return; FSM.click();
+    if (island.mode === 'hidden') FSM.set('petit'); FSM.click();
   }
 
   /* ---- Le panneau des réglages (03/12/2026 ; le propriétaire : « je valide tout … go », les idées 1 à 7 de « Les
@@ -7941,12 +7752,9 @@
   INSTANCE = {
     version: VERSION,
     /* ouvrir la discussion, replier l'île, la faire sortir repliée */
-    /* ouvrir({ depuis: { x, y } }) : depuis un point de la page (l'icône cliquée), l'île en sort comme un voile (le génie) */
     /* (03/12/2026, la bande de Blue) les diapos de la bande repliée, après la date et l'heure : [{ id, icone, texte, detail, niveau, charge, ouvrir }] ; rend combien sont gardées */
     diapos(l) { DIAPOS = normDiapos(l); majBandeDit(); return DIAPOS.length; },
-    /* (03/12/2026, le génie lisse) qui donne l'image de l'île : fn({ x, y, largeur, hauteur }) → une image data: (ou rien) */
-    capteur(fn) { CAPTEUR = typeof fn === 'function' ? fn : null; IMAGE_ILE.img = null; IMAGE_ILE.t = 0; return !!CAPTEUR; },
-    ouvrir(o) { if (o && o.depuis && genie(o.depuis)) return; if (genieHaut(() => island.expand('prompt'))) return; island.expand('prompt'); setTimeout(() => R.input.focus(), 300); },
+    ouvrir() { island.expand('prompt'); setTimeout(() => R.input.focus(), 300); },
     /* au repos : ce que montre la petite île fermée ({ mode, texte, largeur }), ou null (rien, sous une encoche, discret) */
     repos() { majRepos(); const m = auRepos(); return m ? { mode: m, texte: REPOS_TXT, largeur: REPOS_L } : null; },
     fermer() { island.collapse(); },
@@ -8021,7 +7829,7 @@
        vue, un test) */
     detruire() {
       if (DETRUIT) return; DETRUIT = true;
-      finirGenie(false); couper(); FSM.cancel(); island.minuteries.forEach(clearTimeout); clearTimeout(agitT); clearTimeout(vigT); clearTimeout(nouvT);
+      couper(); FSM.cancel(); island.minuteries.forEach(clearTimeout); clearTimeout(agitT); clearTimeout(vigT); clearTimeout(nouvT);
       NETTOYER.splice(0).forEach(f => f());
       ile.remove(); wake.remove(); halo.remove(); volet.remove(); infobulle.remove(); DIRECT = [];
       POLICES.splice(0).forEach(f => { try { document.fonts.delete(f); } catch (e) { } }); if (agitTxt) haloHote(false);

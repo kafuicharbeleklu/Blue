@@ -10,7 +10,7 @@
      une variable (`--blue-d50` à `--blue-d400`) ; celles écrites en dur ce jour-là (les boucles d'ambiance, la
      météo, quelques transitions) sont comptées dans `textes-durees.json`, qui ne peut que rétrécir : une de plus
      fait échouer, une de moins doit quitter le fichier. `--durees` montre celles trouvées. Les durées du moteur
-     (`blue.js` : les ressorts, le génie) ne sont pas relues ici.
+     (`blue.js` : les ressorts) ne sont pas relues ici.
    - (09/12/2026, R3 ; le propriétaire : « je valide tout », le plan du 08/12) la phrase d'une carte tient en 25 mots, le
      détail replié dessous (`detail`). Elle est lue là où une carte s'ouvre (`carte({ texte: … })`), ses morceaux fixes
      joints à travers les « + », chaque valeur entre eux comptée pour un mot ; une phrase écrite par une condition ou

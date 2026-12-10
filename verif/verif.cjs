@@ -2024,95 +2024,43 @@ const chk = (c, lb, d) => { if (c) { ok++; console.log('  ✔ ' + lb); } else { 
         await u3.close();
       }
     }
-    console.log('═══ LE GÉNIE DE MACOS : IL SORT DE L\'ICÔNE CLIQUÉE COMME UN VOILE (02/12/2026)');
+    console.log('═══ L\'ÎLE S\'OUVRE COMME LA DYNAMIC ISLAND, SANS GÉNIE (LOT 12, 10/12/2026)');
     {
-      /* le propriétaire, le 02/12/2026 : « implémente l'animation de macOS quand une fenêtre s'ouvre comme un voile lorsque
-         l'utilisateur clique sur le raccourci du bureau », puis « je veux comme macOS, cherche les ressources en ligne,
-         décide pour moi ». Le modèle est celui de deux recréations libres de l'effet de macOS (Genie de Harshil Shah,
-         BCGenieEffect) : 0,7 s ; réduire, c'est former l'entonnoir (0 à 50 %) puis y glisser sans s'étirer (40 à 100 %)
-         et se tasser dans l'icône ; ressortir du Dock est le même film à l'envers, ce que joue l'ouverture. Le temps du
-         génie est posé à la main (son pas), pour ne pas dépendre des images */
+      /* (10/12/2026, lot 12, le choix B du propriétaire : « La Dynamic Island : la bande grandit en discussion, puis l'en-tête
+         et la réponse se posent ») le génie de macOS (02 et 03/12/2026) est parti : ni depuis un point (le raccourci du
+         bureau), ni depuis la bande, ni au repli ; rien ne prend plus l'image de l'île. Un hôte qui donne encore une image
+         (l'ancien `capteur`, s'il existe) n'est jamais appelé ; une couche posée sur la page pendant ces gestes se voit */
       const gp = await (await browser.newContext({ viewport: { width: 1280, height: 800 } })).newPage(); gp.on('pageerror', e => errs.push(String(e.message).slice(0, 200))); gp.setDefaultTimeout(8000);
       await gp.addInitScript(() => { try { sessionStorage.setItem('atelier.blue.coucou', '1'); } catch (e) { } });
       await gp.goto(BASE + 'demo/', { waitUntil: 'load' }); await gp.waitForFunction(() => window.blue && document.getElementById('blueIle'));
-      await gp.evaluate(() => { window.blue.etats.pinned = false; window.blue.etats.forceHidden(); }); await gp.waitForTimeout(500);
-      /* (03/12/2026, le génie lisse) l'image de l'île vient de l'hôte (sur le bureau : la fenêtre de Blue) ; ici une image
-         d'essai dessinée à sa taille. La première ouverture n'a pas d'image : pas de génie ; le repli la prend, l'île encore
-         ouverte */
-      const capteurEssai = () => { window.__captures = 0; if (typeof window.blue.capteur === 'function') window.blue.capteur(r => { window.__captures++; const c = document.createElement('canvas'); c.width = r.largeur; c.height = r.hauteur; const x = c.getContext('2d'); x.fillStyle = '#262624'; x.fillRect(0, 0, c.width, c.height); x.fillStyle = '#faf9f5'; x.fillRect(16, 16, c.width - 32, 10); return c.toDataURL('image/png'); }); };
-      await gp.evaluate(capteurEssai);
-      await gp.evaluate(() => window.blue.ouvrir()); await gp.waitForTimeout(100);
-      const sansImage = await gp.evaluate(() => ({ genie: !!(window.blue.ile.genie && window.blue.ile.genie()), mode: window.blue.ile.mode }));
-      await gp.waitForTimeout(700);
+      await gp.evaluate(() => {
+        window.blue.etats.pinned = false; window.blue.etats.forceHidden(); window.blue.diapos([]);
+        Object.assign(window, { __captures: 0, __couches: 0, __enGenie: 0 });
+        if (typeof window.blue.capteur === 'function') window.blue.capteur(r => { window.__captures++; const c = document.createElement('canvas'); c.width = r.largeur; c.height = r.hauteur; return c.toDataURL('image/png'); });
+        const i = document.getElementById('blueIle');
+        new MutationObserver(l => l.forEach(m => m.addedNodes.forEach(n => { if (n.nodeType === 1 && n.classList.contains('blue-genie')) window.__couches++; }))).observe(document.body, { childList: true });
+        new MutationObserver(() => { if (i.classList.contains('en-genie')) window.__enGenie++; }).observe(i, { attributes: true, attributeFilter: ['class'] });
+      }); await gp.waitForTimeout(500);
+      const etatS = () => gp.evaluate(() => { const i = document.getElementById('blueIle'); return { mode: window.blue.ile.mode, vue: window.blue.ile.view, focus: document.activeElement && document.activeElement.id, opacite: getComputedStyle(i).opacity }; });
+      /* la première ouverture, puis le repli (où le génie prenait l'image) */
+      await gp.evaluate(() => window.blue.ouvrir()); await gp.waitForTimeout(900);
+      const s1 = await etatS();
       await gp.evaluate(() => window.blue.ile.collapse()); await gp.waitForTimeout(1200);
-      const prise = await gp.evaluate(() => window.__captures);
-      await gp.evaluate(() => { window.blue.etats.forceHidden(); }); await gp.waitForTimeout(500);
-      const lancerG = async p => { await gp.evaluate(p => window.blue.ouvrir({ depuis: p }), p); await gp.waitForFunction(() => { const g = window.blue.ile.genie && window.blue.ile.genie(); return !!(g && g.couche && g.pas); }, null, { polling: 10, timeout: 3000 }).catch(() => {}); };
-      /* la forme dessinée à l'instant t (0 à 1) : la boîte des lignes, la première et la dernière le long du chemin (le génie
-         la calcule comme il la dessine, ligne par ligne) */
-      const pose = async t => gp.evaluate(t => {
-        const i = window.blue.ile, g = i.genie && i.genie(); if (!g || !g.forme) return null;
-        g.arreter(); const f = g.forme(t); if (!f || !f.n) return { vides: true };
-        const R = Math.round; return { haut: R(f.haut), bas: R(f.bas), gauche: R(f.gauche), droite: R(f.droite), basL: R(f.basL), basX: R(f.basX), hautL: R(f.hautL), gaucheH: R(f.gaucheH), gaucheY: R(f.gaucheY), droiteH: R(f.droiteH), n: f.n };
-      }, t);
-      const finir = async () => { await gp.evaluate(() => { const g = window.blue.ile.genie && window.blue.ile.genie(); if (g && g.pas) g.pas(g.t0 + g.duree + 10); }); await gp.waitForTimeout(200); };
-      /* 1 : depuis une icône en bas à gauche (le raccourci du bureau, la barre des tâches) : l'entonnoir va vers le bas */
-      const P = { x: 120, y: 700 };
-      await lancerG(P);
-      const g0 = await gp.evaluate(() => { const c = document.querySelector('.blue-genie'), i = document.getElementById('blueIle'), g = window.blue.ile.genie && window.blue.ile.genie(); return c ? { toile: c.tagName === 'CANVAS', bandes: g && g.bandes, ids: c.querySelectorAll('[id]').length, cache: c.getAttribute('aria-hidden'), inerte: !!c.inert, ile: getComputedStyle(i).opacity, enGenie: i.classList.contains('en-genie'), uneIle: document.querySelectorAll('#blueIle').length, duree: g && g.duree, sens: g && g.sens, rect: (() => { const r = i.getBoundingClientRect(); return [Math.round(r.left), Math.round(r.top), Math.round(r.width), Math.round(r.height)]; })() } : null; });
-      const tDebut = await pose(0), tGlisse = await pose(.3), tCourbes = await pose(.8), tFin = await pose(1 - 1e-6);
-      await finir();
-      const fin = await gp.evaluate(() => ({ couche: !!document.querySelector('.blue-genie'), enGenie: document.getElementById('blueIle').classList.contains('en-genie'), mode: window.blue.ile.mode, vue: window.blue.ile.view, focus: document.activeElement && document.activeElement.id, opacite: getComputedStyle(document.getElementById('blueIle')).opacity }));
-      const Hi = g0 ? g0.rect[3] : 0, Wi = g0 ? g0.rect[2] : 0, D1 = g0 ? P.y - 24 - g0.rect[1] : 0;
-      chk(!sansImage.genie && sansImage.mode === 'expanded' && prise >= 1
-        && g0 && g0.toile && g0.bandes >= 100 && g0.ids === 0 && g0.cache === 'true' && g0.inerte && g0.ile === '0' && g0.enGenie && g0.uneIle === 1 && g0.duree === 600 && g0.sens === 'bas'
-        /* au départ : tassée dans l'icône (un carré de 48 px autour du point) */
-        && tDebut && !tDebut.vides && tDebut.haut >= P.y - 30 && tDebut.bas <= P.y + 30 && tDebut.gauche >= P.x - 30 && tDebut.droite <= P.x + 30
-        /* à 30 % (la réduction à 70 %) : l'entonnoir est formé, elle y glisse d'un bloc, à sa hauteur (elle ne s'étire pas), son bord du haut à mi-chemin */
-        && tGlisse && Math.abs(tGlisse.haut - (g0.rect[1] + .5 * D1)) < 14 && Math.abs((tGlisse.bas - tGlisse.haut) - Hi) < 14 && tGlisse.basL < tGlisse.hautL && tGlisse.hautL < Wi
-        /* à 80 % : elle est à sa place, l'entonnoir se détend (le bas encore un peu pincé, du côté de l'icône) */
-        && tCourbes && Math.abs(tCourbes.haut - g0.rect[1]) < 6 && Math.abs(tCourbes.bas - (g0.rect[1] + Hi)) < 8 && tCourbes.basL < Wi - 4 && tCourbes.basL > Wi * .6 && tCourbes.basX < g0.rect[0] + Wi / 2
-        /* à la fin : exactement à sa place */
-        && tFin && Math.abs(tFin.haut - g0.rect[1]) < 4 && Math.abs(tFin.gauche - g0.rect[0]) < 3 && Math.abs(tFin.droite - (g0.rect[0] + Wi)) < 3 && Math.abs(tFin.basL - Wi) < 3
-        && !fin.couche && !fin.enGenie && fin.mode === 'expanded' && fin.vue === 'prompt' && fin.focus === 'blueQ' && fin.opacite === '1',
-        'le génie lisse : sans image de l\'île (la première ouverture), pas de génie ; le repli prend l\'image ; ouvert depuis une icône, il en sort comme une fenêtre de macOS revient du Dock (0,6 s) : l\'île posée invisible, son image dessinée ligne par ligne sur une toile (plus de cent lignes, cachée aux lecteurs d\'écran), d\'abord tassée dans l\'icône, puis glissant d\'un bloc dans l\'entonnoir, sans s\'étirer, puis l\'entonnoir se détend ; à la fin la toile s\'en va, l\'île se voit et le champ a le focus',
-        { sansImage, prise, g0, tDebut, tGlisse, tCourbes, tFin, fin });
-      /* 1 bis : une icône sur le côté, à la hauteur de l'île (le Dock de macOS à gauche) : l'entonnoir va vers la gauche, en colonnes */
-      await gp.evaluate(() => { window.blue.etats.forceHidden(); }); await gp.waitForTimeout(500);
-      const Pc = { x: 40, y: 60 };
-      await lancerG(Pc);
-      const gc = await gp.evaluate(() => { const g = window.blue.ile.genie && window.blue.ile.genie(), r = document.getElementById('blueIle').getBoundingClientRect(); return g ? { sens: g.sens, bandes: g.bandes, rect: [Math.round(r.left), Math.round(r.top), Math.round(r.width), Math.round(r.height)] } : null; });
-      const cDebut = await pose(0), cGlisse = await pose(.3), cFin = await pose(1 - 1e-6);
-      await finir();
-      const D1c = gc ? gc.rect[0] + gc.rect[2] - (Pc.x + 24) : 0;
-      chk(gc && gc.sens === 'gauche' && gc.bandes >= 14
-        && cDebut && !cDebut.vides && cDebut.gauche >= Pc.x - 30 && cDebut.droite <= Pc.x + 30 && cDebut.haut >= Pc.y - 30 && cDebut.bas <= Pc.y + 30
-        && cGlisse && Math.abs(cGlisse.droite - (gc.rect[0] + gc.rect[2] - .5 * D1c)) < 14 && cGlisse.gauche >= Pc.x - 30 && cGlisse.gaucheH < cGlisse.droiteH && cGlisse.droiteH < gc.rect[3] && Math.abs(cGlisse.gaucheY - Pc.y) < 30
-        && cFin && Math.abs(cFin.gauche - gc.rect[0]) < 3 && Math.abs(cFin.droite - (gc.rect[0] + gc.rect[2])) < 3 && Math.abs(cFin.droiteH - gc.rect[3]) < 6,
-        'une icône sur le côté, à la hauteur de l\'île (comme un Dock à gauche) : l\'entonnoir va vers la gauche, en colonnes ; l\'île sort de l\'icône, glisse vers sa place, plus haute à mesure qu\'elle s\'en éloigne, et arrive exactement à sa place',
-        { gc, cDebut, cGlisse, cFin });
-      /* 2 : déjà ouverte, sans point, ou sous « réduire les animations », rien de tout cela */
-      await gp.evaluate(p => window.blue.ouvrir({ depuis: p }), { x: 1200, y: 6 }); await gp.waitForTimeout(100);
-      const dejaOuverte = await gp.evaluate(() => !!document.querySelector('.blue-genie') || !!(window.blue.ile.genie && window.blue.ile.genie()));
-      await gp.evaluate(() => { window.blue.etats.forceHidden(); }); await gp.waitForTimeout(500);
-      /* (03/12/2026, le propriétaire : « on avait convenu l'animation de fenêtre Apple macOS pour ouvrir le chat ») sans point,
-         en haut : la bande est l'icône d'un Dock posé en haut ; la discussion en descend, et y remonte en se repliant */
-      await gp.evaluate(() => window.blue.ouvrir()); await gp.waitForTimeout(100);
-      const sansPoint = await gp.evaluate(() => { const g = window.blue.ile.genie && window.blue.ile.genie(); return { couche: !!document.querySelector('.blue-genie'), sens: g ? g.sens : '', film: g ? g.film : '' }; });
-      await gp.waitForTimeout(1100);
-      await gp.evaluate(() => window.blue.ile.collapse()); await gp.waitForTimeout(100);
-      const replieG = await gp.evaluate(() => { const g = window.blue.ile.genie && window.blue.ile.genie(); return { couche: !!document.querySelector('.blue-genie'), sens: g ? g.sens : '', film: g ? g.film : '', mode: window.blue.ile.mode }; });
-      await gp.waitForTimeout(1100);
-      await gp.evaluate(() => { window.blue.etats.forceHidden(); }); await gp.waitForTimeout(500);
-      await gp.emulateMedia({ reducedMotion: 'reduce' });
-      await gp.evaluate(() => window.blue.ouvrir({ depuis: { x: 120, y: 700 } })); await gp.waitForTimeout(100);
-      const calmeG = await gp.evaluate(() => ({ couche: !!document.querySelector('.blue-genie'), mode: window.blue.ile.mode }));
-      await gp.emulateMedia({ reducedMotion: 'no-preference' });
+      const s2 = await etatS();
+      /* depuis un point (le raccourci du bureau, la barre des tâches) */
+      await gp.evaluate(() => window.blue.etats.forceHidden()); await gp.waitForTimeout(500);
+      await gp.evaluate(() => window.blue.ouvrir({ depuis: { x: 120, y: 700 } })); await gp.waitForTimeout(1000);
+      const s3 = await etatS();
+      await gp.evaluate(() => window.blue.ile.collapse()); await gp.waitForTimeout(1000);
+      /* depuis la bande repliée : un clic dessus */
+      await gp.evaluate(() => document.getElementById('blueIle').dispatchEvent(new MouseEvent('mousedown', { bubbles: true }))); await gp.waitForTimeout(1000);
+      const s4 = await etatS();
+      const traces = await gp.evaluate(() => ({ captures: window.__captures, couches: window.__couches, enGenie: window.__enGenie, capteur: typeof window.blue.capteur, genie: typeof window.blue.ile.genie }));
       await gp.close();
-      chk(!dejaOuverte && sansPoint.couche && sansPoint.sens === 'haut' && sansPoint.film === 'sortir' && replieG.couche && replieG.sens === 'haut' && replieG.film === 'reduire' && replieG.mode === 'compact'
-        && !calmeG.couche && calmeG.mode === 'expanded',
-        'une île déjà ouverte ne rejoue rien ; ouverte sans point en haut (l\'icône près de l\'horloge, une notification, le raccourci clavier), la discussion descend de la bande comme d\'un Dock posé en haut, et y remonte en se repliant ; sous « réduire les animations » elle s\'ouvre simplement',
-        { dejaOuverte, sansPoint, replieG, calmeG });
+      chk(s1.mode === 'expanded' && s1.opacite === '1' && s2.mode === 'compact' && s3.mode === 'expanded' && s3.vue === 'prompt' && s3.focus === 'blueQ' && s3.opacite === '1' && s4.mode === 'expanded' && s4.opacite === '1'
+        && traces.captures === 0 && traces.couches === 0 && traces.enGenie === 0 && traces.capteur === 'undefined' && traces.genie === 'undefined',
+        'l\'île s\'ouvre comme la Dynamic Island, sans génie (lot 12) : ouverte d\'abord, depuis un point ou depuis la bande, et repliée, elle ne pose aucune couche sur la page et ne prend jamais son image ; elle arrive ouverte, visible, le champ prêt',
+        { s1, s2, s3, s4, traces });
     }
     console.log('═══ LE CHAT ET LES DISCUSSIONS, LA SUITE (30/11/2026)');
     {
@@ -6084,8 +6032,7 @@ const chk = (c, lb, d) => { if (c) { ok++; console.log('  ✔ ' + lb); } else { 
       /* le panneau : ouvert ou non, sa place, sa taille, ce qui est inerte derrière lui */
       const etatP = p => p.evaluate(() => {
         const v = document.querySelector('.blue-voile-p'), b = document.querySelector('.blue-panneau'), ouvert = !!v && !v.hidden && getComputedStyle(v).display !== 'none', r = b ? b.getBoundingClientRect() : null;
-        /* la couche du génie (décorative, inerte par nature) peut encore jouer l'ouverture de l'île : elle ne compte pas */
-        const autres = [...document.body.children].filter(x => x !== v && !x.classList.contains('blue-genie'));
+        const autres = [...document.body.children].filter(x => x !== v);
         return { ouvert: ouvert, l: b && b.offsetWidth, h: b && b.offsetHeight, dx: b && Math.round(b.offsetLeft + b.offsetWidth / 2 - innerWidth / 2), dy: b && Math.round(b.offsetTop + b.offsetHeight / 2 - innerHeight / 2), dedans: !!r && r.left >= 0 && r.top >= 0 && r.right <= innerWidth + .5 && r.bottom <= innerHeight + .5,
           W: innerWidth, H: innerHeight, inertes: autres.filter(x => x.inert).length, autres: autres.length, section: (document.querySelector('.blue-pn-sec[aria-selected="true"]') || {}).dataset ? document.querySelector('.blue-pn-sec[aria-selected="true"]').dataset.section : null, mode: window.blue.ile.mode, focus: document.activeElement && (document.activeElement.id || document.activeElement.className) };
       });

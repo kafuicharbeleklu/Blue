@@ -2229,15 +2229,14 @@ while True:
     const PARTIES = {};
     const protU1 = () => app.evaluate(e => { const w = e.BrowserWindow.getAllWindows().filter(x => typeof x.isContentProtected === 'function' && !/halo/.test(x.webContents.getURL()) && !/vue|curseur/.test(x.webContents.getURL())), lui = w.find(x => x.webContents.getURL().indexOf('/page.html') > 0) || null; return { dit: global.blueEtat.protege === true, fenetre: lui ? lui.isContentProtected() : null, adresses: lui ? undefined : e.BrowserWindow.getAllWindows().map(x => x.webContents.getURL().slice(0, 60)) }; });
     /* (08/12/2026, U1) invisible dans les partages d'écran : un réglage, que la fenêtre de Blue suit aussitôt (hors des
-       captures), sans gêner l'image du génie ; éteint, elle redevient visible */
+       captures) ; éteint, elle redevient visible */
     PARTIES.u1 = async () => {
       const changeU1 = b => page.evaluate(async x => { try { return (await window.bureau.reglages.changer('invisiblePartage', x)).invisiblePartage; } catch (e) { return 'refus'; } }, b);
       const avantU1 = await protU1(), ditOuiU1 = await changeU1(true), ouiU1 = await protU1();
-      const imageU1 = await page.evaluate(async () => { try { const i = await window.bureau.ileImage({ x: 0, y: 0, largeur: 240, hauteur: 60 }); return typeof i === 'string' ? i.length : i ? 1 : 0; } catch (e) { return -1; } });
       const jsonU1 = (() => { try { return JSON.parse(fs.readFileSync(path.join(donnees, 'blue.json'), 'utf8')).invisiblePartage; } catch (e) { return null; } })();
       const ditNonU1 = await changeU1(false), nonU1 = await protU1();
-      chk(avantU1.dit === false && avantU1.fenetre !== true && ditOuiU1 === true && ouiU1.dit === true && (ouiU1.fenetre !== false || process.platform === 'linux') && imageU1 > 0 && jsonU1 === true && ditNonU1 === false && nonU1.dit === false && nonU1.fenetre !== true,
-        'invisible dans les partages d\'écran (U1) : le réglage met la fenêtre de Blue hors des captures et s\'écrit dans blue.json, l\'image du génie vient toujours ; éteint, elle redevient visible', { avantU1, ditOuiU1, ouiU1, imageU1, jsonU1, ditNonU1, nonU1 });
+      chk(avantU1.dit === false && avantU1.fenetre !== true && ditOuiU1 === true && ouiU1.dit === true && (ouiU1.fenetre !== false || process.platform === 'linux') && jsonU1 === true && ditNonU1 === false && nonU1.dit === false && nonU1.fenetre !== true,
+        'invisible dans les partages d\'écran (U1) : le réglage met la fenêtre de Blue hors des captures et s\'écrit dans blue.json ; éteint, elle redevient visible', { avantU1, ditOuiU1, ouiU1, jsonU1, ditNonU1, nonU1 });
     };
     /* (09/12/2026, G1 ; le propriétaire, le 08/12 devant l'aperçu : la carte tombe à l'ouverture d'une application) ouvrir
        ne change rien : l'application s'ouvre tout de suite, sans carte, et Blue attend sa fenêtre avant de rien dire.
@@ -2691,10 +2690,10 @@ while True:
       /* (10/12/2026, lot 12, le choix B du propriétaire : « La Dynamic Island : la bande grandit en discussion, puis l'en-tête
          et la réponse se posent ») ouverte depuis la bande, la forme grandit d'abord : la bande s'efface tout de suite, l'en-tête
          n'apparaît pas tant que l'île est étroite (plus de boutons entassés dans la bande), la réponse est posée et nette avant
-         0,6 s. Lu image par image dans la vraie fenêtre (sans génie) */
+         0,6 s. Lu image par image dans la vraie fenêtre (sans couche par-dessus) */
       const mesures = {};
       for (const bande of ['flottante', 'collee']) {
-        await page.evaluate(b => { window.blue.regler({ bande: b }); if (window.blue.capteur) window.blue.capteur(null); window.blue.etats.pinned = false; window.blue.etats.forceHidden(); }, bande); await attendre(500);
+        await page.evaluate(b => { window.blue.regler({ bande: b }); window.blue.etats.pinned = false; window.blue.etats.forceHidden(); }, bande); await attendre(500);
         await page.evaluate(() => window.blue.ouvrir()); await attendre(900);
         await page.evaluate(() => { if (!document.querySelector('#blueIle .blue-rep')) window.blue.dire('Une réponse pour que la discussion ait de la hauteur.'); }); await attendre(1500);
         await page.evaluate(() => window.blue.ile.collapse()); await attendre(1200);
@@ -2719,6 +2718,30 @@ while True:
       const j = { flottante: juge(mesures.flottante), collee: juge(mesures.collee) };
       chk(['flottante', 'collee'].every(b => j[b].mode === 'expanded' && j[b].largeurFin >= 590 && j[b].teteEtroite < .05 && j[b].reponseNette !== null && j[b].reponseNette <= 600 && j[b].bandeEffacee !== null && j[b].bandeEffacee <= 130),
         'la Dynamic Island revue (lot 12, choix B) : ouverte depuis la bande, la bande s\'efface tout de suite, l\'en-tête attend que l\'île soit large, la réponse est posée et nette avant 0,6 s (collée et détachée)', j);
+    };
+    PARTIES.ileb2 = async () => {
+      /* (10/12/2026, lot 12, le choix B) le génie parti, sur le bureau : le raccourci cliqué pendant que Blue tourne (une
+         seconde instance) l'ouvre comme la Dynamic Island, sans couche par-dessus ; et la fenêtre de Blue n'est plus filmée
+         pour lui (main la prenait au repli et toutes les 5 s, l'île ouverte) : capturePage est compté de l'extérieur */
+      await app.evaluate(({ BrowserWindow }) => {
+        const w = BrowserWindow.getAllWindows().find(x => /page\.html/.test(x.webContents.getURL())); global.__ileb2 = { captures: 0 };
+        if (!w.webContents.__ileb2) { const c = w.webContents.capturePage.bind(w.webContents); w.webContents.__ileb2 = c; w.webContents.capturePage = (...a) => { global.__ileb2.captures++; return c(...a); }; }
+      });
+      await page.evaluate(() => {
+        window.blue.etats.pinned = false; window.blue.etats.forceHidden(); window.__couchesB2 = 0;
+        new MutationObserver(l => l.forEach(m => m.addedNodes.forEach(n => { if (n.nodeType === 1 && n.classList.contains('blue-genie')) window.__couchesB2++; }))).observe(document.body, { childList: true });
+      }); await attendre(600);
+      await page.evaluate(() => window.blue.ouvrir()); await attendre(900);
+      await page.evaluate(() => window.blue.ile.collapse()); await attendre(1200);
+      await app.evaluate(({ app }) => app.emit('second-instance', {}, [], process.cwd()));
+      await page.waitForFunction(() => window.blue.ile.mode === 'expanded', null, { polling: 50, timeout: 6000 }).catch(() => {});
+      await attendre(6000);
+      const ouvert = await page.evaluate(() => ({ mode: window.blue.ile.mode, opacite: getComputedStyle(document.getElementById('blueIle')).opacity, couches: window.__couchesB2, pont: typeof (window.bureau || {}).ileImage }));
+      await page.evaluate(() => window.blue.ile.collapse()); await attendre(1200);
+      const n = await app.evaluate(({ BrowserWindow }) => { const w = BrowserWindow.getAllWindows().find(x => /page\.html/.test(x.webContents.getURL())); if (w.webContents.__ileb2) { w.webContents.capturePage = w.webContents.__ileb2; delete w.webContents.__ileb2; } return global.__ileb2.captures; });
+      await page.evaluate(() => { window.blue.etats.forceHidden(); }); await attendre(400);
+      chk(ouvert.mode === 'expanded' && ouvert.opacite === '1' && ouvert.couches === 0 && ouvert.pont === 'undefined' && n === 0,
+        'le génie parti sur le bureau (lot 12, choix B) : le raccourci cliqué pendant que Blue tourne l\'ouvre comme la Dynamic Island, sans couche par-dessus ; la fenêtre de Blue n\'est plus filmée, ni au repli ni l\'île ouverte, et le pont n\'a plus de quoi la prendre', { ouvert, captures: n });
     };
     PARTIES.artefacts6 = async () => {
       /* (10/12/2026, les artefacts, étape 6) « Montre-moi mes artefacts » : leur liste dans la discussion, sur le poste (rien
@@ -7082,24 +7105,7 @@ customElements.define('sp-form', SpForm); customElements.define('sp-app', SpApp)
       const devant = await app.evaluate(({ BrowserWindow }, d0) => { const w = BrowserWindow.getAllWindows().find(x => /page\.html/.test(x.webContents.getURL())); return { plus: (global.blueEtat.devant || 0) - d0, dessus: w.isAlwaysOnTop(), focus: w.isFocused() }; }, d0);
       chk(devant.plus >= 2 && devant.dessus,
         'devant les autres fenêtres « toujours au-dessus » : Blue se remet devant toutes les 2 s, à son niveau le plus haut, sans prendre le focus', devant);
-      /* le génie de macOS (le propriétaire : « implémente l'animation de macOS quand une fenêtre s'ouvre comme un voile
-         lorsque l'utilisateur clique sur le raccourci du bureau », « uniquement là où ce sera pertinent ») : un raccourci
-         cliqué pendant que Blue tourne (une seconde instance) l'ouvre depuis le point cliqué, où est le curseur */
-      await page.evaluate(() => { window.blue.etats.pinned = false; window.blue.etats.forceHidden(); }); await attendre(700);
-      const wa = await app.evaluate(({ screen }) => screen.getPrimaryDisplay().workArea);
-      const icone = { x: wa.x + 80, y: wa.y + wa.height - 60 };
-      await app.evaluate((e, p) => { global.blueEtat.curseurSimule = p; global.blueEtat.genies = []; }, icone);
-      await app.evaluate(({ app }) => app.emit('second-instance', {}, [], process.cwd()));
-      /* (08/12/2026) le génie se dessine sur une toile depuis le 03/12/2026, rangée par rangée : ses rangées se lisent sur le moteur */
-      const vu = await page.waitForFunction(() => { const c = document.querySelector('.blue-genie'), g = window.blue.ile.genie && window.blue.ile.genie(); return c ? { toile: c.tagName === 'CANVAS', bandes: g ? g.bandes : 0 } : null; }, null, { polling: 10, timeout: 4000 }).then(h => h.jsonValue()).catch(() => null);
-      await page.waitForFunction(() => !document.querySelector('.blue-genie') && window.blue.ile.mode === 'expanded', null, { polling: 50, timeout: 6000 }).catch(() => {});
-      const apres = await page.evaluate(() => ({ mode: window.blue.ile.mode, couche: !!document.querySelector('.blue-genie'), opacite: getComputedStyle(document.getElementById('blueIle')).opacity }));
-      const envoye = await app.evaluate(({ BrowserWindow }) => { const w = BrowserWindow.getAllWindows().find(x => /page\.html/.test(x.webContents.getURL())); return { genies: global.blueEtat.genies, b: w.getBounds() }; });
-      await app.evaluate(() => { global.blueEtat.curseurSimule = null; });
-      const d = (envoye.genies || [])[0];
-      chk(vu && vu.toile && vu.bandes >= 14 && apres.mode === 'expanded' && !apres.couche && apres.opacite === '1' && d && d.x === icone.x - envoye.b.x && d.y === icone.y - envoye.b.y,
-        'le raccourci du bureau cliqué pendant que Blue tourne l\'ouvre avec le génie de macOS : il sort du point cliqué (le curseur, ramené dans la page) comme un voile, puis se pose', { vu, apres, envoye: envoye.genies, icone });
-      await page.evaluate(() => window.blue.fermer()); await attendre(600);
+      /* (le génie du raccourci est parti le 10/12/2026, lot 12 : PARTIES.ileb2) */
     }
     console.log('═══ WINDOWS LUI-MÊME, LA CLÉ COLLÉE, LA RELANCE, L\'ESSENTIEL (LA REVUE DU 02/12/2026)');
     {
@@ -7946,34 +7952,8 @@ customElements.define('sp-form', SpForm); customElements.define('sp-app', SpApp)
       }
     }
 
-    console.log('═══ LE GÉNIE LISSE SUR LE BUREAU : L\'IMAGE DE L\'ÎLE PRISE SUR LA FENÊTRE DE BLUE (03/12/2026)');
-    {
-      /* (03/12/2026, « L'île qui s'ouvre », le propriétaire : « 1. Le génie, lisse ») main prend l'image de l'île sur la fenêtre de
-         Blue (ile:image, capturePage : son seul rectangle) ; le repli la prend, l'île encore ouverte, puis l'île remonte dans la
-         bande par le génie, dessiné ligne par ligne ; la réouverture en descend. BLUE_CAPTURES (un dossier) y garde deux images
-         du film. */
-      const CAPT = process.env.BLUE_CAPTURES || '';
-      await page.evaluate(() => { window.blue.etats.pinned = false; window.blue.etats.forceHidden(); }).catch(() => {}); await attendre(600);
-      const n0 = await app.evaluate(() => global.blueEtat.ileImages || 0);
-      await page.evaluate(() => window.blue.ouvrir()).catch(() => {}); await attendre(900);
-      await page.evaluate(() => window.blue.ile.collapse()).catch(() => {});
-      await page.waitForFunction(() => { const g = window.blue.ile.genie && window.blue.ile.genie(); return !!(g && g.film === 'reduire'); }, null, { polling: 20, timeout: 3000 }).catch(() => {});
-      const repli = await page.evaluate(() => { const g = window.blue.ile.genie && window.blue.ile.genie(); return g ? { film: g.film, sens: g.sens, toile: !!(g.couche && g.couche.tagName === 'CANVAS'), lignes: g.bandes } : null; }).catch(() => null);
-      await attendre(1000);
-      const n1 = await app.evaluate(() => global.blueEtat.ileImages || 0);
-      await page.evaluate(() => { window.blue.etats.forceHidden(); }).catch(() => {}); await attendre(500);
-      await page.evaluate(() => window.blue.ouvrir()).catch(() => {});
-      await page.waitForFunction(() => { const g = window.blue.ile.genie && window.blue.ile.genie(); return !!(g && g.film === 'sortir' && g.couche); }, null, { polling: 20, timeout: 3000 }).catch(() => {});
-      const ouvre = await page.evaluate(() => { const g = window.blue.ile.genie && window.blue.ile.genie(); return g ? { film: g.film, sens: g.sens, image: g.image } : null; }).catch(() => null);
-      if (CAPT) { try { fs.mkdirSync(CAPT, { recursive: true }); await attendre(180); await page.screenshot({ path: path.join(CAPT, 'genie-lisse-bureau-1.png'), clip: { x: 300, y: 0, width: 900, height: 360 } }); await attendre(150); await page.screenshot({ path: path.join(CAPT, 'genie-lisse-bureau-2.png'), clip: { x: 300, y: 0, width: 900, height: 360 } }); } catch (e) { } }
-      await attendre(900);
-      const fin = await page.evaluate(() => ({ mode: window.blue.ile.mode, toile: !!document.querySelector('.blue-genie') })).catch(() => null);
-      chk(n1 > n0 && repli && repli.film === 'reduire' && repli.sens === 'haut' && repli.toile && repli.lignes >= 100 && ouvre && ouvre.film === 'sortir' && ouvre.sens === 'haut' && ouvre.image && fin && fin.mode === 'expanded' && !fin.toile,
-        'le génie lisse sur le bureau : main prend l\'image de l\'île sur la fenêtre de Blue ; repliée, l\'île remonte dans la bande ligne par ligne, sur une toile ; rouverte, elle en redescend ; à la fin la toile s\'en va',
-        { n0, n1, repli, ouvre, fin });
-      await page.evaluate(() => { window.blue.etats.forceHidden(); }).catch(() => {}); await attendre(400);
-    }
-
+    console.log('═══ L\'ÎLE SANS GÉNIE SUR LE BUREAU : LE RACCOURCI, ET PLUS AUCUNE CAPTURE DE LA FENÊTRE DE BLUE (LOT 12, 10/12/2026)');
+    await PARTIES.ileb2();
     console.log('═══ LA BANDE DE BLUE SUR LE BUREAU : LA MÉTÉO DE SA VILLE, SES DIAPOS (03/12/2026)');
     {
       /* (03/12/2026, la maquette « La bande de Blue » validée) la bande du bureau montre la date et ses diapos (« Dans la bande » :

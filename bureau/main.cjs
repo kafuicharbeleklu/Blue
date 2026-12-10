@@ -316,7 +316,7 @@ function creer() {
      barre des tâches » ; l'identifiant de l'application est celui de ses raccourcis), et un clic dessus ouvre Blue. Ce clic
      donne le focus à sa fenêtre alors que le curseur n'est pas sur Blue (les clics la traversent) : un clic sur Blue
      lui-même, ou sur une carte d'accord pendant une tâche, ne passe pas par ici ; pendant une tâche, rien. */
-  win.on('focus', () => { if (win && barreActive() && souhait && !tache) { const d = dansLaPage(curseurEcran()); win.webContents.send('raccourci', d ? { depuis: d } : null); } });
+  win.on('focus', () => { if (win && barreActive() && souhait && !tache) win.webContents.send('raccourci', null); });
   /* la personne clique dans une autre application (sa fenêtre perd le focus, et aucune autre fenêtre de Blue ne le prend :
      une vue, le halo) : l'île ouverte se replie, comme une fenêtre qui passe derrière ; elle ne se replie jamais d'elle-même
      (le propriétaire, 27/11/2026). Ni pendant une tâche, ni pendant le choix d'un dossier (la fenêtre du système). */
@@ -508,16 +508,6 @@ function iaReglee() {
   } catch (e) { console.warn('[Blue] blue.json, ia :', e.message); try { reglerIA(null); } catch (x) { console.warn('[Blue] relais :', x.message); } }
 }
 repondre('halo', (e, oui) => haloAgit(oui));
-/* (03/12/2026, le génie lisse) l'image de l'île, prise sur la fenêtre de Blue elle-même (son seul rectangle, dans sa propre
-   page) : elle reste dans la page, pour dessiner le génie ligne par ligne ; rien ne part */
-repondre('ile:image', async (e, r) => {
-  if (!win || win.isDestroyed() || !r || typeof r !== 'object') return null;
-  const n = v => Math.round(Number(v)), x = n(r.x), y = n(r.y), w = n(r.largeur), h = n(r.hauteur);
-  if (![x, y, w, h].every(Number.isFinite) || w < 20 || h < 20 || w > 2000 || h > 1400) return null;
-  const img = await win.webContents.capturePage({ x: Math.max(0, x), y: Math.max(0, y), width: w, height: h });
-  etat.ileImages = (etat.ileImages || 0) + 1;
-  return img.isEmpty() ? null : img.toDataURL();
-});
 /* l'IA prête, son nom (NVIDIA, Amazon Bedrock), son attente (en millisecondes : la page la donne au cœur, delaiIA) et ses
    modèles avec leurs noms lisibles (le bouton du choix, sous le champ ; 27/11/2026) */
 repondre('ia:etat', () => { iaReglee(); const x = etatIA(); return { ia: pret(), nom: x.nom || '', delai: x.delai, modeles: x.pret ? x.choix : [] }; });
@@ -3533,9 +3523,9 @@ function versPage(canal, d) {
 }
 repondre('rappels:ecoute', () => {
   ecoute = true; aDonner.splice(0).forEach(([c, d]) => win.webContents.send(c, d));
-  /* lancé à la main (le raccourci du bureau, le menu Démarrer), pas au démarrage de la session : il s'ouvre depuis l'icône
-     cliquée (le génie), une fois ; un rechargement de la page ne le refait pas */
-  if (LANCE_A_LA_MAIN && !lancementFait) { lancementFait = true; setTimeout(() => { if (win && !tache) montrer(dansLaPage(LANCE_DEPUIS || curseurEcran())); }, 250); }
+  /* lancé à la main (le raccourci du bureau, le menu Démarrer), pas au démarrage de la session : il s'ouvre, une fois ; un
+     rechargement de la page ne le refait pas */
+  if (LANCE_A_LA_MAIN && !lancementFait) { lancementFait = true; setTimeout(() => { if (win && !tache) montrer(); }, 250); }
   return true;
 });
 /* la notification du système, gardée : sans référence, le ramasse-miettes l'emporte, et son clic avec ; le clic ouvre
@@ -3680,11 +3670,11 @@ repondre('rappels:lister', () => rappels.slice().sort((a, b) => a.quand - b.quan
 repondre('rappels:annuler', (e, id) => { const reste = rappels.filter(x => x.id !== id); ecrireJson(F_RAPPELS(), reste); const n = rappels.length; rappels = reste; clearTimeout(minuteries.get(id)); minuteries.delete(id); return n !== rappels.length; });
 
 /* ---- au démarrage de la session ---- */
-/* lancé par la session (02/12/2026), Blue le sait par cet argument : il ne s'ouvre pas alors ; lancé à la main, si (le génie) */
+/* lancé par la session (02/12/2026), Blue le sait par cet argument : il ne s'ouvre pas alors ; lancé à la main, si */
 const ARG_SESSION = '--session';
 const LANCE_A_LA_MAIN = !process.argv.includes(ARG_SESSION) && (!ESSAI || process.env.BLUE_BUREAU_LANCEMENT === '1')
   && !(process.platform === 'darwin' && (() => { try { return app.getLoginItemSettings().wasOpenedAtLogin; } catch (e) { return false; } })());
-let lancementFait = false, LANCE_DEPUIS = null;
+let lancementFait = false;
 function demarrage(oui) {
   if (process.platform === 'linux') {
     const f = path.join(os.homedir(), '.config', 'autostart', 'blue.desktop');
@@ -3743,21 +3733,14 @@ function icone() {
   tray.setContextMenu(menu()); refaireMenu = () => tray.setContextMenu(menu()); majTray();
   tray.on('click', () => montrer());
 }
-/* Le génie de macOS (02/12/2026, le propriétaire : « implémente l'animation de macOS quand une fenêtre s'ouvre comme un voile
-   lorsque l'utilisateur clique sur le raccourci du bureau », puis « je ne demande pas de l'implémenter partout mais uniquement
-   là où ce sera pertinent ») : seulement quand on ouvre Blue par son icône, comme on ouvre une application, le raccourci
-   du bureau ou du menu Démarrer (Blue déjà lancé, ou lancé par ce clic) et son bouton épinglé dans la barre des tâches ;
-   Blue en sort comme une fenêtre qui revient du Dock. `depuis` est ce point, dans la page (la fenêtre couvre l'écran de
-   travail ; un point hors d'elle, la barre des tâches, est ramené à son bord par la page). Ailleurs (l'icône près de
-   l'horloge, son menu, une notification, le raccourci clavier), il s'ouvre comme avant. */
-const curseurEcran = () => ESSAI && etat.curseurSimule ? etat.curseurSimule : screen.getCursorScreenPoint();
-function dansLaPage(p) { if (!win || !p || !isFinite(p.x) || !isFinite(p.y)) return null; const b = win.getBounds(); return { x: Math.round(p.x - b.x), y: Math.round(p.y - b.y) }; }
-function montrer(depuis) { if (!win) return; if (tache) arreterTache('raccourci'); win.showInactive(); win.focus(); if (ESSAI) etat.genies = (etat.genies || []).concat([depuis || null]).slice(-10); win.webContents.send('raccourci', depuis && typeof depuis.x === 'number' ? { depuis: depuis } : null); }
+/* ouvrir Blue : son icône (le raccourci du bureau, le menu Démarrer, son bouton dans la barre des tâches), l'icône près de
+   l'horloge, le raccourci clavier ; l'île s'ouvre comme la Dynamic Island (le génie de macOS est parti le 10/12/2026, lot 12) */
+function montrer() { if (!win) return; if (tache) arreterTache('raccourci'); win.showInactive(); win.focus(); win.webContents.send('raccourci', null); }
 
 if (!app.requestSingleInstanceLock()) app.quit();
 else {
-  /* un raccourci cliqué pendant que Blue tourne : le curseur est sur l'icône qu'on vient de cliquer */
-  app.on('second-instance', () => montrer(dansLaPage(curseurEcran())));
+  /* un raccourci cliqué pendant que Blue tourne */
+  app.on('second-instance', () => montrer());
   app.whenReady().then(() => {
     if (process.platform === 'darwin' && app.dock) app.dock.hide();
     /* Windows n'affiche les notifications que d'une application qui porte un identifiant */
@@ -3768,15 +3751,13 @@ else {
     setInterval(aLHeure, HORLOGE);
     powerMonitor.on('resume', aLHeure);
     protocol.handle('blue', servir);
-    /* lancé à la main : le curseur est encore sur l'icône qu'on vient de cliquer (le génie partira de là) */
-    if (LANCE_A_LA_MAIN) try { LANCE_DEPUIS = curseurEcran(); } catch (e) { }
     creer();
     try { icone(); } catch (e) { }
     const c = config();
     /* une entrée de démarrage écrite avant 0.1.34 n'a pas l'argument de session : réécrite une fois, Blue ne s'ouvrira pas
        tout seul au démarrage de la session suivante */
     if (!ESSAI && c.demarrage) try { rafraichirDemarrage(); } catch (e) { }
-    try { etat.raccourci = globalShortcut.register(touchesReglees().blue, montrer); } catch (e) { etat.raccourci = false; }
+    try { etat.raccourci = globalShortcut.register(touchesReglees().blue, () => montrer()); } catch (e) { etat.raccourci = false; }
     /* (03/12/2026) la dictée, si la personne lui a donné un raccourci (aucun sans réglage) ; en essai, rien n'est pris */
     if (!ESSAI && touchesReglees().dictee) try { globalShortcut.register(touchesReglees().dictee, dicterPartout); } catch (e) { }
     /* (l'idée 7 des agents du bureau) le raccourci de la conversation à la voix */

@@ -12,7 +12,7 @@ Dans cet ordre : du plus simple au plus engageant. Blue ne fait rien sans une ca
 
 - [ ] **Le démarrage.** Blue démarre en haut de l'écran, même s'il avait été posé ailleurs avant la mise à jour. Les clics passent à travers sa fenêtre partout où il n'est pas.
 - [ ] **La bande.** La date et l'heure, puis la météo de votre ville (« ma ville est … » la règle, par une carte), la batterie sur un portable, le prochain rendez-vous. Les icônes sont grises, sans point de couleur.
-- [ ] **Ouvrir et replier.** L'animation part du haut de l'écran et y retourne, sans saut ni image figée ; aussi avec l'île détachée du bord (c'est là que vous aviez vu des défauts).
+- [ ] **Ouvrir et replier.** Comme la Dynamic Island : la bande grandit en discussion, puis l'en-tête et la réponse se posent, sans boutons entassés dans la bande ; au repli, la discussion redevient la bande. Depuis la bande, depuis le raccourci du bureau et depuis l'icône près de l'horloge ; aussi avec l'île détachée du bord. Plus aucun génie.
 - [ ] **Le fil.** Une question, une réponse : un fil sobre, la bulle de la question plus sombre, les lignes de la réponse lisibles dans l'île de 600 px.
 - [ ] **Le dépôt.** Un fichier glissé sur Blue : la zone « Déposez ici », puis « … est prêt. » ; un fichier refusé le dit en rouge doux.
 - [ ] **La musique.** Une vraie musique en cours : son titre dans la bande ; un clic ouvre sa carte et ses trois boutons en icônes ; aucun cadre de focus sur « Pause » à la souris.

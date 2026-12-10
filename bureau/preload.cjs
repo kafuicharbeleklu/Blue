@@ -24,8 +24,6 @@ contextBridge.exposeInMainWorld('bureau', {
   halo: oui => appel('halo', !!oui),
   /* (03/12/2026) la première vidéo d'une recherche sur YouTube (main lit la page de résultats) */
   youtube: { premier: q => appel('youtube:premier', String(q || '').slice(0, 200)) },
-  /* (03/12/2026, le génie lisse) l'image de l'île, prise sur la fenêtre de Blue */
-  ileImage: r => appel('ile:image', r && typeof r === 'object' ? { x: +r.x, y: +r.y, largeur: +r.largeur, hauteur: +r.hauteur } : null),
   /* l'IA : chaque appel porte le numéro que la page lui donne, par lequel « Arrêter » l'interrompt dans le processus principal */
   ia: { etat: () => appel('ia:etat'), garderCle: cle => appel('ia:garderCle', String(cle || '').slice(0, 300)), appeler: (messages, json, id, long, modele) => appel('ia:appeler', messages, json, id, long === true, typeof modele === 'string' ? modele : ''), arreter: id => appel('ia:arreter', id),
     /* (03/12/2026, le panneau des réglages) la réserve des IA (des noms et des nombres) ; une clé collée, essayée par le

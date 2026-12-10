@@ -5524,8 +5524,6 @@
   };
   const blue = Blue.monter({
     nom: 'Blue',
-    /* (03/12/2026, le génie lisse) l'image de l'île, prise par main sur la fenêtre de Blue : le génie la dessine ligne par ligne */
-    imageIle: r => B.ileImage(r),
     assets: '../assets/',
     cle: 'blue.bureau',
     /* « Copier » sous une longue réponse : par le processus principal (le presse-papiers du système ; la page n'a pas
@@ -5714,9 +5712,8 @@
        inchangée ; on relit donc une fois, passé le temps du réveil */
     clearTimeout(revoirT); revoirT = setTimeout(majClics, 300);
   });
-  /* ouvert par son icône (le raccourci du bureau, le bouton de la barre des tâches) : il en sort comme une fenêtre qui revient
-     du Dock (le génie de macOS, 02/12/2026) ; ailleurs, sans point, il s'ouvre comme avant */
-  B.sur('raccourci', d => blue.ouvrir(d && d.depuis ? { depuis: d.depuis } : undefined));
+  /* ouvert par son icône, l'icône près de l'horloge ou le raccourci clavier : l'île s'ouvre comme la Dynamic Island */
+  B.sur('raccourci', () => blue.ouvrir());
   /* la personne a cliqué dans une autre application : l'île ouverte se replie (comme une fenêtre qui passe derrière), sauf
      épinglée ; elle ne se replie jamais d'elle-même (le propriétaire, 27/11/2026) */
   /* (03/12/2026) pendant une conversation à la voix, un clic ailleurs ne la replie pas : Échap, le micro ou « merci, c'est tout » l'arrêtent */

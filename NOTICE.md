@@ -32,15 +32,6 @@ OUT OF OR IN CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER DEALINGS IN THE
 SOFTWARE.
 ```
 
-## Le génie de macOS
-
-Quand on ouvre Blue par son icône, l'île en sort comme une fenêtre de macOS revient du Dock. Le déroulé de l'effet et ses chiffres (0,7 s ; les courbes de l'entonnoir de 0 à 50 % ; la glissée de 40 à 100 % ; des courbes en accélération puis décélération quadratiques ; la sortie du Dock jouée comme la réduction à l'envers) viennent de deux recréations de cet effet publiées sous **licence MIT** :
-
-- **Genie**, de Harshil Shah (https://github.com/HarshilShah/Genie), qui refait l'effet de macOS : Copyright (c) 2021 Harshil Shah ;
-- **BCGenieEffect**, de Bartosz Ciechanowski (https://github.com/Ciechan/BCGenieEffect), de même structure (des tranches, deux temps qui se chevauchent) : Copyright (c) 2012 Bartosz Ciechanowski.
-
-Le code de Blue est le sien (des bandes d'une copie de l'île, en CSS) ; aucun fichier de ces projets n'est repris. Le texte de la licence MIT est celui reproduit plus haut.
-
 ## Le personnage
 
 Blue (`outils-image/Blue.png`) est une image générée par le propriétaire de ce projet, qui en a fixé chaque trait : il est animé tel quel, jamais redessiné.
