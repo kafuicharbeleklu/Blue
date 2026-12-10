@@ -134,7 +134,7 @@ const proposer = d => {
   if (/jeter/.test(d)) return { nom: 'corbeille', arguments: { fichiers: ['garder.txt'] } };
   if (/schéma des étapes d'un projet/.test(d)) return { vue: { titre: 'Étapes du projet', html: '<h2 id="s">Cadrer, faire, livrer</h2>' } };
   /* (10/12/2026) les artefacts : une page demandée */
-  if (/page qui compare les offres/.test(d)) return { vue: { titre: 'Comparatif des offres', html: '<h1 id="t">Trois offres</h1>' } };
+  if (/page qui compare les offres/.test(d)) return { vue: { titre: 'Comparatif des offres', html: '<h1 id="t">Trois offres</h1><p>Contact : ventes@exemple.test</p>' } };
   if (/créneau commun/.test(d)) return { nom: 'reunion', arguments: { type: 'réunion Teams', quand: 'mardi à 11h', sujet: 'Recrutement', avec: 'COURRIEL_1' } };
   /* une tournure libre (le propriétaire, 20/11/2026) : la même demande, réécrite à la manière des phrases de l'outil */
   if (/fais passer FICHIER_1 à COURRIEL_1 par mail/.test(d)) return { demande: 'Envoie FICHIER_1 à COURRIEL_1' };
@@ -185,6 +185,11 @@ const faux = http.createServer((rq, rs) => {
       const x = tenue = { t0: Date.now(), coupee: 0 };
       rs.on('close', () => { if (!rs.writableEnded && !x.coupee) x.coupee = Date.now(); });
       return setTimeout(() => { if (!rs.writableEnded && !rs.destroyed) { rs.writeHead(200, { 'Content-Type': 'application/json' }); rs.end(JSON.stringify({ choices: [{ message: { content: JSON.stringify({ reponse: 'J\'ai fini de réfléchir.', choix: 0 }) } }] })); } }, 20000).unref();
+    }
+    if (/<artefact>/.test(b) && /ajoute une ligne pour le support/i.test(d)) {
+      const et = (/COURRIEL_\d+/.exec((/<artefact>([\s\S]*?)<\/artefact>/.exec(b) || [])[1] || '') || ['?'])[0];
+      rs.writeHead(200, { 'Content-Type': 'application/json' });
+      return rs.end(JSON.stringify({ choices: [{ message: { content: JSON.stringify({ reponse: 'J\'ai ajouté le support.', choix: 0, vue: { titre: 'Comparatif des offres', html: '<h1 id="t">Trois offres</h1><p id="s">Support : ' + et + '</p>' } }) } }] }));
     }
     const outil = proposer(d), r = { reponse: outil && outil.vue ? 'Voici le schéma.' : outil && outil.demande ? '' : outil ? 'Voici ce que je propose.' : 'D\'accord.', choix: 0 }; if (outil && outil.vue) r.vue = outil.vue; else if (outil && outil.demande) r.demande = outil.demande; else if (outil) r.outil = outil;
     rs.writeHead(200, { 'Content-Type': 'application/json' }); rs.end(JSON.stringify({ choices: [{ message: { content: JSON.stringify(r) } }] }));
@@ -2570,6 +2575,35 @@ while True:
           && vues2.length === 1 && vues2[0].artefact === idA && vues2[0].version === 1,
         'une page de l\'IA devient un artefact (étape 2) : la demande part avec la consigne des vues ; la page est gardée sur le poste (version 1), sa puce se pose sous la réponse (son titre, « Artefact · version 1 », « Ouvrir ») ; sa fenêtre s\'ouvre, et « Ouvrir » la rouvre',
         { consigne, puce, listeA, vues1, vues2 });
+    };
+    PARTIES.artefacts3 = async () => {
+      /* (10/12/2026, les artefacts, étape 3 ; la maquette validée : « Ajoute une ligne pour le support » donne la version 2)
+         l'artefact de la discussion se change en mots : la demande emporte sa page, masquée comme une question (l'adresse
+         qu'elle montre part en COURRIEL_1), avec la consigne de la renvoyer entière ; la page revenue est sa version 2 (le
+         même artefact), sa puce le dit, sa fenêtre la montre, l'adresse rendue sur le poste. Une demande qui ne la change
+         pas ne l'emporte pas */
+      const accordA = await page.evaluate(() => { const a = localStorage.getItem('blue.bureau.ia.accord'); localStorage.setItem('blue.bureau.ia.accord', '1'); window.blue.nouvelle(); window.blue.etats.pinned = true; window.blue.ouvrir(); return a; }); await attendre(400);
+      const puces = () => page.evaluate(() => [...document.querySelectorAll('#blueIle .blue-log .blue-artefact')].map(p => (p.querySelector('small') || {}).textContent));
+      await dire('Fais-moi une page qui compare les offres de stockage');
+      await page.waitForFunction(() => !!document.querySelector('#blueIle .blue-log .blue-artefact'), null, { timeout: 8000, polling: 100 }).catch(() => {});
+      const nR = recus.length, nV = await app.evaluate(() => (global.blueEtat.vues || []).length);
+      await dire('Ajoute une ligne pour le support');
+      await page.waitForFunction(() => [...document.querySelectorAll('#blueIle .blue-log .blue-artefact small')].some(x => /version 2/.test(x.textContent)), null, { timeout: 8000, polling: 100 }).catch(() => {});
+      const envoye = recus.slice(nR).join('\n'), p2 = await puces();
+      const t0 = Date.now(); let v2 = null; while (Date.now() - t0 < 6000) { v2 = (await app.evaluate(() => (global.blueEtat.vues || []).slice())).slice(nV).pop() || null; if (v2) break; await attendre(150); }
+      let dansV2 = null; for (let i = 0; i < 20 && v2 && v2.id; i++) { dansV2 = await app.evaluate((e, a) => global.blueEtat.lireVue ? global.blueEtat.lireVue(a.id, a.code) : null, { id: v2.id, code: '(document.getElementById("s") || {}).textContent || ""' }).catch(() => null); if (dansV2) break; await attendre(200); }
+      const listeA = await page.evaluate(() => window.bureau.artefacts.liste().catch(e => 'erreur ' + e.message));
+      const lu = Array.isArray(listeA) && listeA[0] ? await page.evaluate(id => window.bureau.artefacts.lire(id).catch(() => null), listeA[0].id) : null;
+      const nR2 = recus.length; await dire('Parle-moi du stockage en général'); const sansPage = recus.slice(nR2).join('\n');
+      for (const w of app.windows()) { const t = await w.title().catch(() => ''); if (/^Blue · /.test(t)) await w.close().catch(() => {}); }
+      if (Array.isArray(listeA)) for (const a of listeA) await page.evaluate(id => window.bureau.artefacts.supprimer(id).catch(() => {}), a.id);
+      await page.evaluate(a => { window.blue.etats.pinned = false; if (a === null) localStorage.removeItem('blue.bureau.ia.accord'); }, accordA);
+      chk(/<artefact>/.test(envoye) && /Trois offres/.test(envoye) && /COURRIEL_1/.test(envoye) && !/ventes@exemple\.test/.test(envoye) && /renvoie dans \\"vue\\" la page enti/.test(envoye)
+          && p2.join('|') === 'Artefact · version 1|Artefact · version 2' && !!v2 && v2.version === 2 && Array.isArray(listeA) && listeA.length === 1 && v2.artefact === listeA[0].id
+          && !!lu && lu.versions.map(x => x.n).join() === '1,2' && dansV2 === 'Support : ventes@exemple.test'
+          && sansPage.length > 0 && !/<artefact>/.test(sansPage),
+        'un artefact se change en mots (étape 3) : « Ajoute une ligne pour le support » emporte sa page, masquée (l\'adresse part en COURRIEL_1), avec la consigne de la renvoyer entière ; la page revenue est sa version 2 (le même artefact), sa puce le dit, sa fenêtre la montre, l\'adresse rendue sur le poste ; une demande qui ne la change pas ne l\'emporte pas',
+        { envoye: envoye.length > 900 ? envoye.slice(-900) : envoye, p2, v2, listeA, lu, dansV2, sansPage: /<artefact>/.test(sansPage) });
     };
     PARTIES.vuelongue = async () => {
       /* (10/12/2026, la règle 6 de la revue des vues, validée : « je valide tout ») une demande de vue réclame une réponse
@@ -7699,6 +7733,7 @@ customElements.define('sp-form', SpForm); customElements.define('sp-app', SpApp)
       await PARTIES.reflexion();
       await PARTIES.artefacts1();
       await PARTIES.artefacts2();
+      await PARTIES.artefacts3();
     }
 
     console.log('═══ SE RENSEIGNER EN LIGNE, PUIS L\'ENREGISTRER (04/12/2026)');

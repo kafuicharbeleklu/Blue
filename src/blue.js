@@ -5291,7 +5291,7 @@
      comme un modèle la lirait), perd ses chevrons et devient ‹/demande› ; le reste part tel quel, les étiquettes
      (MATERIEL_1) comprises. Une suite de caractères invisibles ne compte que pour un : elle ne repousse pas la balise
      hors des 40 caractères lus */
-  const CADRES = /^[\s\/\\]*(?:destination|aide|outil|selection|echange|demande|texte|capacite)/i;
+  const CADRES = /^[\s\/\\]*(?:destination|aide|outil|selection|echange|demande|texte|capacite|artefact)/i;
   const horsCadre = s => String(s).replace(/<((?:[^<>\p{Cf}]|\p{Cf}+){0,40})(>?)/gu, (m, x, f) => CADRES.test(x.normalize('NFKD').replace(/[\p{Cf}\p{M}]/gu, '')) ? '‹' + x + (f ? '›' : '') : m);
   /* un passage pour le modèle, sous son numéro (il part dans <aide>, par horsCadre) */
   const extraitDoc = (p, i) => '[' + (i + 1) + '] ' + (p.titre ? p.titre + ' : ' : '') + p.corps;
@@ -5303,6 +5303,15 @@
   /* (10/12/2026, les règles 2 et 4 de la revue des vues) chez un hôte qui fait tourner les scripts d'une vue sans réseau
      (`vueScripts`, le bureau) : une page vivante, comme un artefact de Claude */
   const CONSIGNE_VUE_VIVE = ' Si la personne demande à voir quelque chose (une vue, un tableau, un schéma, une maquette, une page), ajoute à ton JSON "vue": {"titre": "un titre court", "html": "…"} : une page HTML autonome et soignée, en français (titres, paragraphes, listes, tableaux ; un dessin en SVG ; une balise <style> ; des scripts en ligne si la page doit réagir, qui tournent sans réseau : aucune requête, aucune ressource externe) ; des liens seulement vers ses propres sections (href="#id") ; sans image ni police externe ; pour que la personne te renvoie un choix, un bouton qui appelle blue.envoyer("un texte court") : il pose ce texte dans son champ, qu\'elle relit puis envoie ; n\'y mets aucune donnée de l\'application que tu n\'as pas reçue ; "reponse" dit alors en une phrase ce que montre la vue.';
+  /* (10/12/2026, les artefacts, étape 3 ; la maquette validée : « Ajoute une ligne pour le support » donne la version 2)
+     l'artefact de la discussion se change en mots : une demande qui commence par un verbe qui modifie emporte sa page,
+     masquée comme une question (24 000 caractères au plus), et la page que l'IA renvoie devient sa version suivante */
+  const MODIF_ARTEFACT = /^\s*(?:et\s+|puis\s+|maintenant\s+|peux-tu\s+|pouvez-vous\s+|tu peux\s+|vous pouvez\s+)?(?:ajout|rajout|enl[eè]v|retir|supprim|chang|modifi|mettr|remplac|rends?(?=\s)|agrandi|r[ée]dui|color|tradui|trie?(?=\s)|d[ée]plac|renomm|corrig|am[ée]lior|simplifi|refai|transform|affich|cach|ins[eè]r|soulign|pass|mets)\w*\b/i;
+  const CONSIGNE_ARTEFACT = ' La page de <artefact> est celle que la personne regarde : si la demande la change, renvoie dans "vue" la page entière modifiée (son titre, sauf demande contraire), en gardant tout ce que la demande ne touche pas.';
+  const ARTEFACT_MAX = 24000;
+  /* l'artefact de la discussion en cours (le dernier fait, changé ou rouvert), sa page sur le poste, en mémoire seulement */
+  let ARTEFACT = null;
+  const artefactActif = () => ARTEFACT && ARTEFACT.fil === FIL.id && typeof ARTEFACT.html === 'string' && ARTEFACT.html.length <= ARTEFACT_MAX ? ARTEFACT : null;
   const CONSIGNE_SOURCES = ' Les extraits de <aide> marqués [1], [2]… viennent de la documentation de l\'application : si ta réponse s\'appuie sur l\'un d\'eux, ajoute à ton JSON "source": son numéro.';
   function signalerRoute(t, r, outil) { try { document.dispatchEvent(new CustomEvent('blue:route', { detail: { question: t, route: r, outil: outil || null, prive: privee() } })); } catch (e) { } }
 
@@ -5538,10 +5547,12 @@
        d'avant */
     const valeursChoisies = ((op && op.selection) || []).map(x => [x, false]).concat(((op && op.nommes) || []).map(x => [x, true]))
       .filter(([x]) => x && typeof x.valeur === 'string' && x.valeur.length >= 2).sort((a, b) => b[0].valeur.length - a[0].valeur.length);
-    const masquer = async (s, vus) => {
+    /* `base` (10/12/2026, la page d'un artefact) : sans les pseudonymes de l'hôte, qui lisent une question et non une page
+       (un id="t" entre guillemets y passerait pour un nom de fichier) ; la même table que la question */
+    const masquer = async (s, vus, base) => {
       /* les pseudonymes de l'hôte, bornés par delaiOutil : s'ils lèvent, tardent ou rendent autre chose qu'une liste
          (rien, null : aucun), `masquer` rejette, et rien ne part (ce que la personne nomme partirait en clair) */
-      const trouves = (hote && C.pseudonymes ? await borne(Promise.resolve().then(() => C.pseudonymes(s)), C.delaiOutil) : null) || [];
+      const trouves = (hote && !base && C.pseudonymes ? await borne(Promise.resolve().then(() => C.pseudonymes(s)), C.delaiOutil) : null) || [];
       if (!Array.isArray(trouves)) throw new Error('pseudonymes : une liste est attendue');
       /* le texte en morceaux : les pairs restent à lire, les impairs sont les étiquettes que ce masqueur a posées, et
          chaque valeur, puis chaque détecteur, ne lit que les premiers. Une étiquette n'est jamais relue ni réécrite : une
@@ -5595,7 +5606,7 @@
     return { o: o, args: args };
   }
   /* les mots de l'invite, autour des balises */
-  const INVITE = { destinations: 'Destinations (les écrans), numérotées :', aide: 'Extraits de l\'aide :', outils: 'Outils (Blue les exécute après la confirmation de la personne ; tu ne fais que les proposer) :', selection: 'Ce que la personne a sous les yeux :', ecran: 'Écran courant : ', elements: 'Éléments sélectionnés', aucunElement: ' : aucun', premiers: ', dont les {n} premiers', echanges: 'Échanges précédents :', capacites: 'Ce que Blue fait lui-même sur ce poste, avec des demandes qu\'il comprend :', demande: 'Demande :', utilisateur: 'Utilisateur : ', parametres: '. Paramètres : ', codes: ' (une liste d\'étiquettes prises dans la demande)', codesSelection: ' (une liste d\'étiquettes prises dans la demande ou dans la sélection)', parmi: ' (une valeur parmi : ', texte: ' (un texte court)', facultatif: ', facultatif', aucun: 'aucun' };
+  const INVITE = { destinations: 'Destinations (les écrans), numérotées :', aide: 'Extraits de l\'aide :', outils: 'Outils (Blue les exécute après la confirmation de la personne ; tu ne fais que les proposer) :', selection: 'Ce que la personne a sous les yeux :', ecran: 'Écran courant : ', elements: 'Éléments sélectionnés', aucunElement: ' : aucun', premiers: ', dont les {n} premiers', echanges: 'Échanges précédents :', capacites: 'Ce que Blue fait lui-même sur ce poste, avec des demandes qu\'il comprend :', demande: 'Demande :', artefact: 'La page ouverte dans cette discussion (un artefact) :', utilisateur: 'Utilisateur : ', parametres: '. Paramètres : ', codes: ' (une liste d\'étiquettes prises dans la demande)', codesSelection: ' (une liste d\'étiquettes prises dans la demande ou dans la sélection)', parmi: ' (une valeur parmi : ', texte: ' (un texte court)', facultatif: ', facultatif', aucun: 'aucun' };
   /* un type inconnu ne se décrit pas comme un texte court : rien n'est dit de son type ; `sel` : une sélection part avec
      la demande (I1), et ses étiquettes servent aussi */
   const descriptionOutil = (o, i, sel) => { const I = INVITE; return (i + 1) + '. ' + o.nom + ' : ' + (o.modele.description || '') + I.parametres + (Object.keys(o.modele.parametres || {}).map(k => { const d = o.modele.parametres[k] || {}; return k + (d.type === 'codes' ? (sel ? I.codesSelection : I.codes) : d.type === 'liste' ? I.parmi + (d.valeurs || []).join(', ') + ')' : d.type === 'texte' ? I.texte : '') + (d.description ? ', ' + d.description : '') + (d.facultatif ? I.facultatif : ''); }).join(' ; ') || I.aucun) + '.'; };
@@ -5835,9 +5846,11 @@
     const masque = masqueur({ selection: partants, nommes: nommes }), joints = hist.slice(-6);
     /* la demande d'abord (ses étiquettes viennent les premières), puis les échanges. Des pseudonymes de l'hôte qui lèvent
        ou tardent (delaiOutil) : rien ne part, la question reste sur le poste, et « Réessayer » la repose */
-    let demande, avant;
+    let demande, avant, pageArt = '';
+    const art = C.artefacts && MODIF_ARTEFACT.test(t) ? artefactActif() : null;
     try {
       demande = await masque(t.slice(0, 400), vus);
+      if (art) pageArt = await masque(art.html, null, true);
       avant = (await Promise.all(joints.map(async e => (e.k === 'u' ? INVITE.utilisateur : C.nom + ' : ') + await masque(sansVoile(devoiler(e.t)))))).join('\n');
     } catch (err) {
       if (racine.console) console.warn('[Blue] les pseudonymes de l\'hôte ont échoué : rien ne part vers le modèle', err);
@@ -5864,7 +5877,7 @@
     const avecSelection = numeroEcran > 0 || sel.items.length > 0;
     /* ce que Blue fait lui-même, pour qu'une tournure que ses règles ne lisent pas lui revienne réécrite (CONSIGNE_DEMANDE) */
     const capa = capacites();
-    const systeme = ((C.ia && C.ia.systeme) || SYSTEME).replace(/\{nom\}/g, C.nom).replace(/\{application\}/g, C.application) + (capa ? CONSIGNE_DEMANDE : '') + (decrits.length ? CONSIGNE_OUTILS : masque.table.size ? CONSIGNE_ETIQUETTES : '') + (passages.length ? CONSIGNE_SOURCES : '') + (DEMANDE_VUE.test(t) ? (C.vueScripts === true ? CONSIGNE_VUE_VIVE : CONSIGNE_VUE) : '') + (avecSelection ? CONSIGNE_SELECTION : '');
+    const systeme = ((C.ia && C.ia.systeme) || SYSTEME).replace(/\{nom\}/g, C.nom).replace(/\{application\}/g, C.application) + (capa ? CONSIGNE_DEMANDE : '') + (decrits.length ? CONSIGNE_OUTILS : masque.table.size ? CONSIGNE_ETIQUETTES : '') + (passages.length ? CONSIGNE_SOURCES : '') + (DEMANDE_VUE.test(t) || art ? (C.vueScripts === true ? CONSIGNE_VUE_VIVE : CONSIGNE_VUE) : '') + (art ? CONSIGNE_ARTEFACT : '') + (avecSelection ? CONSIGNE_SELECTION : '');
     const I = INVITE;
     const blocSelection = avecSelection ? '\n\n' + I.selection + '\n<selection>\n' + (numeroEcran ? I.ecran + numeroEcran + '\n' : '') + I.elements + (sel.items.length ? ' (' + sel.items.length + (sel.items.length > partants.length ? I.premiers.replace('{n}', () => partants.length) : '') + ') : ' + masque.selection.join(', ') : I.aucunElement) + '\n</selection>' : '';
     /* chaque cadre reçoit son contenu entier par horsCadre, une fois assemblé : une balise coupée entre deux lignes (un
@@ -5872,7 +5885,7 @@
        les mots de Blue, des nombres et des étiquettes */
     const messages = [
       { role: 'system', content: systeme },
-      { role: 'user', content: I.destinations + '\n<destinations>\n' + horsCadre(liste) + '\n</destinations>' + (aide.length ? '\n\n' + I.aide + '\n<aide>\n' + horsCadre(aide.join('\n')) + '\n</aide>' : '') + (capa ? '\n\n' + I.capacites + '\n<capacites>\n' + horsCadre(capa) + '\n</capacites>' : '') + (decrits.length ? '\n\n' + I.outils + '\n<outils>\n' + horsCadre(decrits.map((o, i) => descriptionOutil(o, i, avecSelection)).join('\n')) + '\n</outils>' : '') + blocSelection + (avant ? '\n\n' + I.echanges + '\n<echanges>\n' + horsCadre(avant) + '\n</echanges>' : '') + '\n\n' + I.demande + '\n<demande>' + horsCadre(demande) + '</demande>' }
+      { role: 'user', content: I.destinations + '\n<destinations>\n' + horsCadre(liste) + '\n</destinations>' + (aide.length ? '\n\n' + I.aide + '\n<aide>\n' + horsCadre(aide.join('\n')) + '\n</aide>' : '') + (capa ? '\n\n' + I.capacites + '\n<capacites>\n' + horsCadre(capa) + '\n</capacites>' : '') + (decrits.length ? '\n\n' + I.outils + '\n<outils>\n' + horsCadre(decrits.map((o, i) => descriptionOutil(o, i, avecSelection)).join('\n')) + '\n</outils>' : '') + blocSelection + (art ? '\n\n' + I.artefact + '\n<artefact>\n' + horsCadre(pageArt) + '\n</artefact>' : '') + (avant ? '\n\n' + I.echanges + '\n<echanges>\n' + horsCadre(avant) + '\n</echanges>' : '') + '\n\n' + I.demande + '\n<demande>' + horsCadre(demande) + '</demande>' }
     ];
     if (!vivant()) return;
     let r = null, erreur = null;
@@ -5884,7 +5897,7 @@
     const appel = partir('discussion', messages, masque.table, Object.assign({ echanges: joints.length, passages: passages.length }, avecSelection ? { selection: masque.selection.length } : {}));
     /* (10/12/2026, la règle 6 de la revue des vues) une demande de vue réclame une réponse longue, et l'attend deux
        minutes au plus : l'hôte la donne s'il le peut (le bureau, 8 000 jetons) ; le serveur du web garde sa limite */
-    const vueLongue = DEMANDE_VUE.test(t);
+    const vueLongue = DEMANDE_VUE.test(t) || !!art;
     try {
       r = await borne(C.ia.appeler(messages, Object.assign({ json: true, quoi: C.nom + ' · discussion', signal: envoi.signal }, vueLongue ? { long: true } : {}, modeleChoisi() ? { modele: modeleChoisi() } : {})), vueLongue && delaiIA() ? Math.max(delaiIA(), 120000) : delaiIA());
     } catch (err) { erreur = err; envoi.abort(); }
@@ -5930,13 +5943,13 @@
       const meme = plat(reecrite) === plat(t) || plat(reecrite) === plat(versTu(t));
       if (!meme || dabord) { if (await reprendrePhrase(reecrite, t, tour, q, meme) || !vivant()) return; if (meme) q.outilsFaits = true; }
     }
-    const fin = async () => { if (vivant()) await rendreIA(t, tour, q, r, erreur, masque, passages); };
+    const fin = async () => { if (vivant()) await rendreIA(t, tour, q, r, erreur, masque, passages, art); };
     if (dabord) return fin;
     await fin();
   }
   /* ce que le modèle a répondu, quand ni un outil, ni un plan, ni sa demande réécrite ne l'ont pris : son texte, sa vue,
      son écran ou sa source ; sinon l'aide du poste, et sa panne dite simplement */
-  async function rendreIA(t, tour, q, r, erreur, masque, passages) {
+  async function rendreIA(t, tour, q, r, erreur, masque, passages, art) {
     const vivant = () => tour === TOUR;
     const n = r ? (parseInt(r.choix, 10) || 0) : 0;
     const a = (!erreur && n >= 1 && n <= DEST.length) ? DEST[n - 1] : null;
@@ -5957,9 +5970,13 @@
        laisse la vue comme avant */
     if (vueIA && C.artefacts && typeof C.artefacts.garder === 'function') {
       try {
-        const a = await borne(Promise.resolve(C.artefacts.garder({ titre: vueIA.titre, html: vueIA.html, ia: true }, null)), C.delaiOutil);
+        const garder = id => borne(Promise.resolve(C.artefacts.garder({ titre: vueIA.titre, html: vueIA.html, ia: true }, id)), C.delaiOutil);
+        let a = null;
+        if (art) { try { a = await garder(art.id); } catch (e) { if (racine.console) console.warn('[Blue] artefact :', e && e.message || e); } }
+        if (!a) a = await garder(null);
         if (a && typeof a.id === 'string' && Number.isInteger(a.version) && a.version >= 1) {
           vueIA = Object.assign({}, vueIA, { titre: typeof a.titre === 'string' && a.titre.trim() ? a.titre.trim().slice(0, 80) : vueIA.titre, artefact: { id: a.id, version: a.version } });
+          ARTEFACT = { fil: FIL.id, id: a.id, version: a.version, titre: vueIA.titre, html: vueIA.html };
           emettre('artefact', { quoi: a.version > 1 ? 'version' : 'nouveau', version: a.version });
         }
       } catch (e) { if (racine.console) console.warn('[Blue] artefact :', e && e.message || e); }
@@ -6876,6 +6893,7 @@
     /* (10/12/2026) un artefact : l'hôte le rouvre, à sa version, là où il le garde (le bureau : sa fenêtre) */
     if (v && v.artefact && typeof v.artefact === 'object' && C.artefacts && typeof C.artefacts.ouvrir === 'function') {
       emettre('vue', { quoi: 'ouverte', source: 'ia' });
+      if (typeof v.html === 'string' && v.html) ARTEFACT = { fil: FIL.id, id: v.artefact.id, version: v.artefact.version, titre: v.titre, html: v.html };
       try { if (C.artefacts.ouvrir({ id: v.artefact.id, version: v.artefact.version }) !== false) return true; } catch (e) { if (racine.console) console.warn('[Blue] artefact :', e && e.message || e); }
     }
     const x = vueDe(v); if (!x) return false;

@@ -805,7 +805,7 @@ Le propriétaire a donné une liste de retours (« mets à jour le plan égaleme
   - [ ] Les artefacts comme ceux de Claude (une liste, des versions, une modification demandée en mots). **Choisis le 10/12 sur la maquette** (« je valide tes propositions pour les artefacts ») : le mot « Artefacts » ; la liste dans une section des réglages, à côté des discussions ; gardés jusqu'à ce que la personne les supprime (la corbeille du dossier de Blue) ; la barre sombre de Blue sur leur fenêtre. Sur le bureau d'abord, une étape par commit :
     - [x] 1. Le stockage sur le poste (`artefacts:garder`, `liste`, `lire`, `renommer`, `supprimer`) ; partie `artefacts1`.
     - [x] 2. Une page de l'IA devient un artefact : sous la réponse, son titre, « Artefact · version 1 » et « Ouvrir » ; « fais-moi une page … » part avec la consigne des vues ; partie `artefacts2`.
-    - [ ] 3. Le modifier en mots : la page repart vers l'IA (masquée), la version 2 revient sous la réponse.
+    - [x] 3. Le modifier en mots : la page repart vers l'IA (masquée), la version 2 revient sous la réponse ; partie `artefacts3`.
     - [ ] 4. Sa fenêtre : la barre sombre, « ‹ Version 2 sur 2 › », « Enregistrer ».
     - [ ] 5. La liste dans les réglages (Ouvrir, Renommer, Enregistrer, Supprimer) et « mes artefacts ».
   - [ ] Règles 1 et 5 sur le web ; avant les scripts, WebRTC (un script pourrait joindre un serveur STUN : aucune directive CSP ne l'arrête dans Chrome).
