@@ -4566,8 +4566,11 @@
     else if (ton === 'salut') e.emote('joie');
     else if (ton !== 'neutre') e.emote('happy');
   }
-  var ECRIT_TOUT = null;
-  ile.addEventListener('keydown', e => { if (e.key === ' ' && ECRIT_TOUT && !(e.target && e.target.closest && e.target.closest('input, textarea, button, select, a, summary, [contenteditable]'))) { e.preventDefault(); ECRIT_TOUT(); } });
+  /* (10/12/2026) les réponses qui s'écrivent, chacune par sa fonction qui l'achève : il écrit (engine.parle) tant qu'il en
+     reste une, et Espace les achève toutes (deux peuvent s'écrire ensemble : l'issue d'une étape pendant la précédente) */
+  const ECRITS = new Set();
+  const finirEcrit = f => { ECRITS.delete(f); island.engine.parle = ECRITS.size > 0; };
+  ile.addEventListener('keydown', e => { if (e.key === ' ' && ECRITS.size && !(e.target && e.target.closest && e.target.closest('input, textarea, button, select, a, summary, [contenteditable]'))) { e.preventDefault(); ECRITS.forEach(f => f()); } });
   function repondre(text, gestes, apres, attente, prive, ton, fichiers) {
     ton = ton || (/\?\s*$/.test(text) ? 'question' : 'ok');
     /* `alerte` : une réponse à la question de la personne, posée hors d'un signal (le signal a sa propre alerte) */
@@ -4590,14 +4593,14 @@
       const pas = Math.max(1, Math.round(mots.length / 100));
       /* (08/12/2026, U6 ; le propriétaire devant la maquette : « je valide ») tout écrire d'un coup : un clic sur la
          réponse qui s'écrit, ou Espace hors d'un champ, pose le reste tout de suite */
-      let tout = false; const finir = () => { tout = true; }; r.addEventListener('click', finir); ECRIT_TOUT = finir;
+      let tout = false; const finir = () => { tout = true; }; r.addEventListener('click', finir); ECRITS.add(finir);
       island.engine.parle = true; island.engine.state = 'idle'; island.engine.badge = null; if (ton !== 'echec' && ton !== 'neutre') { island.engine.emote('idee'); son('bulle'); }
       const suite = () => {
-        if (!vivant()) { r.remove(); if (ECRIT_TOUT === finir) ECRIT_TOUT = null; return; }
+        if (!vivant()) { r.remove(); finirEcrit(finir); return; }
         for (let k = tout ? mots.length : (1 + Math.floor(Math.random() * 2)) * pas; k > 0 && i < mots.length; k--, i++) { const m = mots[i]; m.n.data += m.t; m.l.hidden = false; }
         suivre(); island.engine.syllabe = island.engine.now();
         if (i < mots.length) { setTimeout(suite, calme() ? 5 : 28 + Math.random() * 40); return; }
-        island.engine.parle = false; r.removeEventListener('click', finir); if (ECRIT_TOUT === finir) ECRIT_TOUT = null;
+        r.removeEventListener('click', finir); finirEcrit(finir);
         /* ses gestes se posent sous le texte, et restent en vue */
         const e = prive ? { k: 'a', t: text, g: gestes || [], p: 1 } : { k: 'a', t: text, g: gestes || [] }; if (rq) e.rq = 1;
         /* (03/12/2026) ses fichiers, en pastilles sobres sous le texte (la pièce jointe du contrat, §2) */

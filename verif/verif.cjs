@@ -2062,6 +2062,35 @@ const chk = (c, lb, d) => { if (c) { ok++; console.log('  ✔ ' + lb); } else { 
         'l\'île s\'ouvre comme la Dynamic Island, sans génie (lot 12) : ouverte d\'abord, depuis un point ou depuis la bande, et repliée, elle ne pose aucune couche sur la page et ne prend jamais son image ; elle arrive ouverte, visible, le champ prêt',
         { s1, s2, s3, s4, traces });
     }
+    console.log('═══ DEUX RÉPONSES QUI S\'ÉCRIVENT ENSEMBLE (10/12/2026)');
+    {
+      /* (10/12/2026) un chef de tâche dit l'issue d'une étape pendant que la précédente s'écrit encore : la plus courte,
+         finie, disait « il n'écrit plus » (engine.parle) alors que l'autre s'écrivait (sous Windows, en CI, la suite lisait
+         « La note de frais » à moitié), et Espace n'achevait que la dernière. Tant qu'une réponse s'écrit, il écrit ;
+         Espace les achève toutes */
+      const ep = await (await browser.newContext({ viewport: { width: 1280, height: 800 } })).newPage(); ep.on('pageerror', e => errs.push(String(e.message).slice(0, 200))); ep.setDefaultTimeout(8000);
+      await ep.addInitScript(() => { try { sessionStorage.setItem('atelier.blue.coucou', '1'); } catch (e) { } });
+      await ep.goto(BASE + 'demo/', { waitUntil: 'load' }); await ep.waitForFunction(() => window.blue && document.getElementById('blueIle'));
+      const LONG = Array.from({ length: 90 }, (x, k) => 'mot' + k).join(' ') + ' fin.';
+      const deux = (a, b) => ep.evaluate(([a, b]) => { window.blue.dire(a); setTimeout(() => window.blue.dire(b), 120); }, [a, b]);
+      const lire2 = () => ep.evaluate(() => [...document.querySelectorAll('#blueIle .blue-rep')].slice(-2).map(x => x.textContent.trim()));
+      await ep.evaluate(() => { window.blue.etats.pinned = true; window.blue.ouvrir(); }); await ep.waitForTimeout(600);
+      await deux(LONG, 'Court.');
+      await ep.waitForFunction(() => document.querySelectorAll('#blueIle .blue-rep').length >= 2 && [...document.querySelectorAll('#blueIle .blue-rep')].pop().textContent.trim() === 'Court.', null, { polling: 10, timeout: 8000 }).catch(() => {});
+      await ep.waitForFunction(() => !window.blue.ile.engine.parle, null, { polling: 10, timeout: 12000 }).catch(() => {});
+      const quandFini = await lire2();
+      await ep.waitForTimeout(400);
+      await deux(LONG.replace('fin.', 'bout.'), 'Bref.');
+      await ep.waitForFunction(() => [...document.querySelectorAll('#blueIle .blue-rep')].pop().textContent.trim() === 'Bref.', null, { polling: 10, timeout: 8000 }).catch(() => {});
+      const avantEspace = await ep.evaluate(() => !!window.blue.ile.engine.parle || [...document.querySelectorAll('#blueIle .blue-rep')].slice(-2)[0].textContent.trim().length);
+      await ep.evaluate(() => document.getElementById('blueIle').dispatchEvent(new KeyboardEvent('keydown', { key: ' ', bubbles: true })));
+      await ep.waitForTimeout(250);
+      const apresEspace = await lire2(), parleApres = await ep.evaluate(() => !!window.blue.ile.engine.parle);
+      await ep.close();
+      chk(quandFini[0] === LONG && quandFini[1] === 'Court.' && apresEspace[0] === LONG.replace('fin.', 'bout.') && apresEspace[1] === 'Bref.' && !parleApres,
+        'deux réponses qui s\'écrivent ensemble : tant que l\'une s\'écrit encore, il écrit (la plus courte, finie, ne dit plus le contraire) ; Espace les achève toutes, pas seulement la dernière',
+        { quandFini: quandFini.map(t => t.length + ':' + t.slice(-12)), long: LONG.length, avantEspace, apresEspace: apresEspace.map(t => t.length + ':' + t.slice(-12)), parleApres });
+    }
     console.log('═══ LE CHAT ET LES DISCUSSIONS, LA SUITE (30/11/2026)');
     {
       /* le propriétaire, après les idées 11 à 18 illustrées (« Idées pour le chat de Blue ») : « apply all fixing ». Un
