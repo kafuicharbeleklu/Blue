@@ -119,11 +119,15 @@ const PHASES = ['modele', 'capture', 'pose', 'cible', 'geste', 'uia', 'mcp', 'ac
 function centile(l, q) { if (!l.length) return 0; const t = l.slice().sort((a, b) => a - b); return t[Math.max(0, Math.ceil(q * t.length) - 1)]; }
 const dixieme = x => Math.round(x * 10) / 10;
 function bilanPhase(l) { return { n: l.length, total: Math.round(l.reduce((a, b) => a + b, 0)), p50: dixieme(centile(l, 0.5)), p95: dixieme(centile(l, 0.95)), max: dixieme(Math.max.apply(null, l)) }; }
+/* (10/12/2026) qui veut savoir où en est une tâche (la sentinelle du bureau, en essai) : chaque phase, à son début et
+   à sa fin ; rien d'autre que son nom */
+let MARQUE = null;
+const marquer = f => { MARQUE = typeof f === 'function' ? f : null; };
 function chrono() {
   const t0 = performance.now(), l = {}; let premier = null;
   const noter = (phase, ms) => { (l[phase] || (l[phase] = [])).push(ms); };
   return {
-    async mesurer(phase, f) { const d = performance.now(); try { return await f(); } finally { noter(phase, performance.now() - d); } },
+    async mesurer(phase, f) { const d = performance.now(); if (MARQUE) MARQUE(phase); try { return await f(); } finally { noter(phase, performance.now() - d); if (MARQUE) MARQUE(phase + ' fini'); } },
     geste() { if (premier === null) premier = performance.now() - t0; },
     bilan() {
       const phases = {}; for (const k of PHASES) if (l[k]) phases[k] = bilanPhase(l[k]);
@@ -1225,7 +1229,7 @@ function erreurLisible(e, bedrock) {
   return String(e && e.message || e);
 }
 
-module.exports = { piloter, piloterOuvert, allegerTextes, FONCTIONS_ECRAN, GRILLE, cleDu, dire, direMcp, prixDe, cout, argumentsLisibles, SYSTEME, SYSTEME_OUVERT, SYSTEME_MCP, SYSTEME_CONNECTEURS, OUTIL_ACCORD, MAX_TOURS, BUDGET_MIN,
+module.exports = { marquer, piloter, piloterOuvert, allegerTextes, FONCTIONS_ECRAN, GRILLE, cleDu, dire, direMcp, prixDe, cout, argumentsLisibles, SYSTEME, SYSTEME_OUVERT, SYSTEME_MCP, SYSTEME_CONNECTEURS, OUTIL_ACCORD, MAX_TOURS, BUDGET_MIN,
   attendreStable, pareilles, POSE, chrono, centile, ADMIN, RELANCE, COUPEE,
   /* la relève et sa doublure (04/12/2026) */
   posterReserve, DOUBLURE, doublureDe,

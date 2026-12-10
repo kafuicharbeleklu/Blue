@@ -73,6 +73,31 @@ const Ecrans = require('./ecrans.cjs');
 const RACINE = path.join(__dirname, '..');
 const ESSAI = process.env.BLUE_BUREAU_ESSAI === '1';
 if (process.env.BLUE_BUREAU_DONNEES) app.setPath('userData', path.resolve(process.env.BLUE_BUREAU_DONNEES));
+/* (10/12/2026, la CI sous Windows) en essai seulement, une sentinelle : un fil à part voit le processus principal se
+   figer (plus de battement depuis 8 s) et écrit dans « gel.txt » du dossier de données, que la vérification lit, la
+   dernière phase de la tâche en cours (pilote.marquer) ; sa pile, si l'inspecteur peut l'arrêter */
+if (ESSAI && process.env.BLUE_BUREAU_DONNEES) {
+  try {
+    const battement = new Int32Array(new SharedArrayBuffer(4)), bat = () => Atomics.store(battement, 0, Math.floor(Date.now() / 1000));
+    bat(); setInterval(bat, 500).unref();
+    const marque = new Uint8Array(new SharedArrayBuffer(64));
+    global.blueMarque = t => { const b = Buffer.from(String(t).slice(0, 40) + ' à ' + new Date().toISOString().slice(11, 19), 'latin1'); marque.fill(0); marque.set(b.subarray(0, 64)); };
+    new (require('worker_threads').Worker)(`
+      const { workerData: d } = require('worker_threads'), fs = require('fs'), inspector = require('inspector');
+      let pris = false;
+      setInterval(() => {
+        if (pris || Math.floor(Date.now() / 1000) - Atomics.load(d.battement, 0) < 8) return; pris = true;
+        const phase = Buffer.from(d.marque).toString('latin1').replace(/\\0+$/, '') || 'aucune';
+        const ecrire = t => { try { fs.writeFileSync(d.fichier, 'dernière phase : ' + phase + '\\n' + t, { flag: 'wx' }); } catch (e) { } };
+        setTimeout(() => ecrire('pile : aucune en 6 s'), 6000);
+        try {
+          const s = new inspector.Session(); s.connectToMainThread();
+          s.on('Debugger.paused', m => { ecrire(m.params.callFrames.slice(0, 20).map(f => (f.functionName || '(anonyme)') + ' ' + String(f.url).split(/[\\\\/]/).pop() + ':' + (f.location.lineNumber + 1)).join('\\n')); s.post('Debugger.resume', () => s.disconnect()); });
+          s.post('Debugger.enable', () => s.post('Debugger.pause'));
+        } catch (e) { ecrire('sentinelle : ' + e.message); }
+      }, 1000);`, { eval: true, workerData: { battement: battement, marque: marque, fichier: path.join(path.resolve(process.env.BLUE_BUREAU_DONNEES), 'gel.txt') } }).unref();
+  } catch (e) { console.warn('[Blue] sentinelle :', e && e.message); }
+}
 /* Linux : une fenêtre transparente demande des visuels transparents */
 if (process.platform === 'linux') app.commandLine.appendSwitch('enable-transparent-visuals');
 
@@ -1727,6 +1752,7 @@ repondre('reunion:retirer', async (e, id) => {
    (actions, captures parties vers Claude, jetons) et son prix, si blue.json le donne. */
 const { Ecran, rendreCurseur } = require('./ecran.cjs');
 const { piloter, cleDu, prixDe, cout } = require('./pilote.cjs');
+if (typeof global.blueMarque === 'function') require('./pilote.cjs').marquer(global.blueMarque);
 const clePilote = () => cleDu(process.env, () => fs.readFileSync(path.join(os.homedir(), '.blue', 'pilote.cle'), 'utf8'));
 /* une clé de pilotage qui est celle d'un service de la réserve (« nvapi-… », « AIza… », 03/12/2026) n'est pas une clé de
    Claude : elle ne détourne pas le pilotage de la réserve vers Claude */

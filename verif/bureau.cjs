@@ -1686,11 +1686,14 @@ while True:
         'en arrière-plan, la valeur s\'écrit par préfixes croissants (ValuePattern), relue, au même rythme et dans la même borne de 1,5 s ; un contrôle qui ne garde pas un préfixe tel quel (un format) la reçoit d\'un coup ; l\'arrêt de la tâche coupe entre deux préfixes', { f1: f1.vus.length, f2: [f2.vus.length, f2.duree], f3: f3.vus, f4: [f4.coupe, f4.vus.length] });
     }
     /* dans le navigateur : les deux fonctions de l'extension 0.4.1, copiées dans une page d'essai d'un Chromium sans tête */
-    const srcF = (() => { try { return fs.readFileSync(path.join(__dirname, '..', 'navigateur', 'fond.js'), 'utf8'); } catch (e) { return ''; } })();
+    /* (10/12/2026) sous Windows, git rend le fichier en fins de ligne CRLF : ramenées à LF, ses fonctions se retrouvent */
+    const srcF = (() => { try { return fs.readFileSync(path.join(__dirname, '..', 'navigateur', 'fond.js'), 'utf8').replace(/\r\n/g, '\n'); } catch (e) { return ''; } })();
     const fonctionDe = nom => { const i = srcF.indexOf('async function ' + nom + '('), j = i < 0 ? -1 : srcF.indexOf('\n}\n', i); return i < 0 || j < 0 ? '' : srcF.slice(i, j + 2); };
     const srcAgent = fonctionDe('pourAgent'), srcPage = fonctionDe('dansLaPage');
-    let navF = null; try { navF = await pw.chromium.launch({ headless: true }).catch(() => pw.chromium.launch({ channel: 'chrome', headless: true })); } catch (e) { }
-    if (!navF || !srcAgent || !srcPage) chk(false, 'un Chromium sans tête et les fonctions de l\'extension (navigateur/fond.js)', { nav: !!navF, agent: !!srcAgent, page: !!srcPage });
+    /* (10/12/2026) sous Windows en CI, le lancement échouait sans dire pourquoi : chaque raison est gardée */
+    let navF = null; const raisonsNav = [];
+    for (const o of [{ headless: true }, { channel: 'chrome', headless: true }]) { if (navF) break; try { navF = await pw.chromium.launch(Object.assign({ timeout: 60000 }, o)); } catch (e) { raisonsNav.push((o.channel || 'chromium') + ' : ' + String(e && e.message || e).split('\n').slice(0, 3).join(' ').slice(0, 300)); } }
+    if (!navF || !srcAgent || !srcPage) chk(false, 'un Chromium sans tête et les fonctions de l\'extension (navigateur/fond.js)', { nav: !!navF, agent: !!srcAgent, page: !!srcPage, raisons: raisonsNav });
     else {
       try {
         const p = await navF.newPage(); p.setDefaultTimeout(15000);
@@ -4270,7 +4273,9 @@ while True:
       pas('gemini : Commencer'); const okG = await page.waitForSelector('#blueIle .blue-log > div:last-child .blue-carte [data-ok]', { timeout: 8000 }).catch(() => null);
       if (okG) await okG.evaluate(b => b.click());
       pas('gemini : la fin (' + fo.requetes.length + ' requête(s))'); await borneEssai(page.waitForFunction(n => [...document.querySelectorAll('#blueIle .blue-rep')].slice(n).some(x => /Gemini a fini la tâche/.test(x.textContent)), repsG, { polling: 100, timeout: 20000 }), 25000);
-      pas('gemini : la sonde'); { const sP = await borneEssai(page.evaluate(() => 1), 3000), sM = await borneEssai(app.evaluate(() => 1), 3000); if (sP !== 1 || sM !== 1) console.log('  (gemini, la sonde : la page ' + (sP === 1 ? 'répond' : 'ne répond pas') + ', le processus principal ' + (sM === 1 ? 'répond' : 'ne répond pas') + ', ' + fo.requetes.length + ' requête(s))'); }
+      pas('gemini : la sonde'); { const sP = await borneEssai(page.evaluate(() => 1), 3000), sM = await borneEssai(app.evaluate(() => 1), 3000); if (sP !== 1 || sM !== 1) console.log('  (gemini, la sonde : la page ' + (sP === 1 ? 'répond' : 'ne répond pas') + ', le processus principal ' + (sM === 1 ? 'répond' : 'ne répond pas') + ', ' + fo.requetes.length + ' requête(s))');
+        /* figé : ce que la sentinelle de main a écrit (sa dernière phase), lu sur le disque, sans lui */
+        if (sM !== 1) { const g = path.join(donnees, 'gel.txt'); for (let i = 0; i < 30 && !fs.existsSync(g); i++) await attendre(500); console.log('  (gemini, la sentinelle : ' + (fs.existsSync(g) ? fs.readFileSync(g, 'utf8').replace(/\n/g, ' | ') : 'rien écrit') + ')'); } }
       pas('gemini : la fin lue (' + fo.requetes.length + ' requête(s))'); const finG = (await reps()).slice(repsG).filter(t => /Gemini a fini/.test(t)).pop() || '', q0G = (fo.requetes[0] || {}).corps || {};
       pas('gemini : ce que la page sait'); const pageSaitG = await page.evaluate(async () => { try { return JSON.stringify([await window.bureau.config(), await window.bureau.pilote.etat(), await window.bureau.ia.etat()]); } catch (e) { return 'absent'; } });
       chk(etatG.ia === 'Gemini' && etatG.cle === true && /^Gemini, gemini-flash-latest/.test(etatG.service) && iaG.ia === true && (iaG.modeles || []).map(m => m.nom).join() === 'Gemini Flash,Gemini Flash-Lite,Gemini Pro'
