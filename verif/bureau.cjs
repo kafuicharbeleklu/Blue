@@ -2311,6 +2311,32 @@ while True:
         'les noms de fichiers en liens (lot 11b), sur l\'application : le nom ouvre le sien, « … » ouvre son dossier ou copie son emplacement par le processus principal (un chemin forgé est refusé), plus de bouton « Ouvrir », rien vers l\'IA',
         { vuL, apresL, gestesL, ditL, forgeL, seulL, envois: recus.length - nIA });
     };
+    PARTIES.vueenvoi = async () => {
+      /* (10/12/2026, la règle 2 de la revue des vues, validée : « je valide tout ») une vue n'a qu'un geste vers Blue,
+         blue.envoyer(texte) : le texte (2 000 caractères au plus, sans caractère de contrôle) se pose dans le champ ; rien ne
+         part tout seul. La vue ne voit rien d'autre (ni ipcRenderer, ni require) ; Blue lui-même ne peut pas s'en servir */
+      const nIA = recus.length;
+      await page.evaluate(() => { window.blue.nouvelle(); window.blue.etats.pinned = true; window.blue.ouvrir(); document.querySelector('#blueQ').value = ''; }); await attendre(300);
+      const nU = await page.evaluate(() => document.querySelectorAll('#blueIle .blue-u').length);
+      const html = '<p id="t">Trois offres</p><button id="b" onclick="blue.envoyer(\'Je choisis Stratus\\u0007 pour l\\u2028équipe.\' + \' x\'.repeat(1500))">Envoyer à Blue</button>';
+      const nV0 = await app.evaluate(() => (global.blueEtat.vues || []).length);
+      await page.evaluate(h => window.bureau.vue.ouvrir({ titre: 'Offres', html: h, ia: true }), html).catch(() => {});
+      let vueE = {}; for (let i = 0; i < 40 && !vueE.id; i++) { vueE = (await app.evaluate(() => (global.blueEtat.vues || []).slice()))[nV0] || {}; if (!vueE.id) await attendre(150); }
+      const lire = code => vueE.id ? app.evaluate((e, a) => global.blueEtat.lireVue ? global.blueEtat.lireVue(a.id, a.code) : null, { id: vueE.id, code: code }).catch(x => 'erreur ' + x.message) : null;
+      let dansE = null; for (let i = 0; i < 30; i++) { dansE = await lire('document.getElementById("t") ? Object.keys(window.blue || {}).join() + "|" + typeof window.require + "|" + typeof window.ipcRenderer : ""'); if (dansE) break; await attendre(150); }
+      await lire('document.getElementById("b").click(), 1');
+      await page.waitForFunction(() => document.querySelector('#blueQ').value.length > 0, null, { polling: 100, timeout: 4000 }).catch(() => {});
+      const champE = await page.evaluate(() => document.querySelector('#blueQ').value);
+      /* Blue lui-même (sa page) n'a pas ce geste : son pont ne l'offre pas */
+      const pageE = await page.evaluate(() => typeof (window.bureau && window.bureau.vue && window.bureau.vue.envoyer));
+      await attendre(800);
+      const apresE = { u: (await page.evaluate(() => document.querySelectorAll('#blueIle .blue-u').length)) - nU, envois: recus.length - nIA };
+      if (vueE.id) await app.evaluate(({ BrowserWindow }, id) => { const w = BrowserWindow.fromId(id); if (w && !w.isDestroyed()) w.close(); }, vueE.id).catch(() => {});
+      await page.evaluate(() => { document.querySelector('#blueQ').value = ''; window.blue.etats.pinned = false; });
+      chk(dansE === 'envoyer|undefined|undefined' && /^Je choisis Stratus pour l. ?équipe\. x x/.test(champE) && champE.length <= 2000 && !/[\u0000-\u0008\u000b-\u001f\u2028]/.test(champE)
+        && pageE === 'undefined' && apresE.u === 0 && apresE.envois === 0,
+        '« Envoyer à Blue » (la règle 2) : une vue n\'a que blue.envoyer(texte), qui pose le texte dans le champ (2 000 caractères au plus, sans caractère de contrôle) ; rien ne part tout seul', { dansE, champE: champE.slice(0, 60) + '…(' + champE.length + ')', pageE, apresE });
+    };
     PARTIES.vuelongue = async () => {
       /* (10/12/2026, la règle 6 de la revue des vues, validée : « je valide tout ») une demande de vue réclame une réponse
          longue (8 000 jetons) : le bureau la donne ; une autre question garde 3 000 */
@@ -7410,6 +7436,7 @@ customElements.define('sp-form', SpForm); customElements.define('sp-app', SpApp)
       await PARTIES.l11b();
       await PARTIES.vuefuite();
       await PARTIES.vuelongue();
+      await PARTIES.vueenvoi();
     }
 
     console.log('═══ SE RENSEIGNER EN LIGNE, PUIS L\'ENREGISTRER (04/12/2026)');

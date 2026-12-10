@@ -7805,6 +7805,16 @@
     versTu: t => versTu(t),
     /* poser une question comme si la personne l'avait tapée */
     demander(texte) { island.expand('prompt'); R.input.value = String(texte || ''); R.form.requestSubmit(); },
+    /* (10/12/2026, la règle 2 des vues) poser un texte dans le champ, sans l'envoyer : la personne le relit, puis l'envoie.
+       Ce qu'elle avait commencé d'écrire reste devant, sur sa ligne ; 2 000 caractères au plus, sans caractère de contrôle */
+    champ(texte) {
+      const t = String(texte == null ? '' : texte).replace(/\r\n?/g, '\n').replace(/[\u2028\u2029]/g, ' ').replace(/[\u0000-\u0008\u000b-\u001f\u007f]/g, '').trim().slice(0, 2000);
+      if (!t) return false;
+      island.expand('prompt'); const avant = R.input.value.trim();
+      R.input.value = (avant ? avant + '\n' : '') + t; R.input.dispatchEvent(new Event('input', { bubbles: true }));
+      setTimeout(() => { try { R.input.focus({ preventScroll: true }); R.input.setSelectionRange(R.input.value.length, R.input.value.length); } catch (e) { } }, 300);
+      return true;
+    },
     nouvelle: nouvelle,
     /* le halo et le point : agir('modifie…'), agir('') pour arrêter */
     agir(quoi) { agit(quoi || ''); },

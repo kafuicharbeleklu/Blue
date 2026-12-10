@@ -3029,7 +3029,7 @@ repondre('vue:ouvrir', async (e, v) => {
     + (json ? '<script>window.DONNEES = ' + json + ';</script>' : '') + '</head><body>'
     + (ia ? '<p class="blue-vue-ia">Faite par l\'IA : vérifiez-la avant de vous en servir.' + (json ? ' Ses données viennent de votre fichier, sur ce poste : elles ne sont pas parties.' : '') + '</p>' : '') + v.html + '</body></html>';
   const w = new BrowserWindow({ width: 980, height: 740, title: 'Blue · ' + titre, autoHideMenuBar: true, backgroundColor: '#FFFFFF', show: false,
-    webPreferences: { session: sessionVue(), sandbox: true, contextIsolation: true, nodeIntegration: false, webviewTag: false, spellcheck: false, devTools: !app.isPackaged } });
+    webPreferences: { session: sessionVue(), sandbox: true, contextIsolation: true, nodeIntegration: false, webviewTag: false, spellcheck: false, devTools: !app.isPackaged, preload: path.join(__dirname, 'vue-preload.cjs') } });
   w.removeMenu();
   w.webContents.setWindowOpenHandler(() => ({ action: 'deny' }));
   w.webContents.on('will-navigate', ev => ev.preventDefault());
@@ -3061,6 +3061,17 @@ repondre('vue:ouvrir', async (e, v) => {
   await PROXY_VUE;
   await w.loadURL('data:text/html;charset=utf-8;base64,' + Buffer.from(montre, 'utf8').toString('base64')).catch(() => {});
   return { lignes: donnees ? donnees.length : null };
+});
+/* (10/12/2026, la règle 2 de la revue des vues) « Envoyer à Blue » : une fenêtre de vue, et elle seule, pose un texte
+   dans le champ de Blue (vue-preload.cjs) ; jamais envoyé : la personne le relit. Un envoi par demi-seconde au plus */
+let dernierEnvoiVue = 0;
+ipcMain.on('vue:envoyer', (e, texte) => {
+  const w = BrowserWindow.fromWebContents(e.sender);
+  if (!w || !FENETRES_VUE.includes(w) || typeof texte !== 'string' || Date.now() - dernierEnvoiVue < 500) return;
+  const t = texte.replace(/\r\n?/g, '\n').replace(/[\u2028\u2029]/g, ' ').replace(/[\u0000-\u0008\u000b-\u001f\u007f]/g, '').trim().slice(0, 2000);
+  if (!t) return; dernierEnvoiVue = Date.now();
+  if (win && !win.isDestroyed()) { win.showInactive(); win.focus(); }
+  versPage('vue', { type: 'envoyer', texte: t, titre: w.blueVue ? w.blueVue.titre : '' });
 });
 /* enregistrer une vue : la dernière ouverte ou regardée, en HTML (son document tel quel, sa règle CSP comprise : ouvert
    dans un navigateur, il ne peut toujours rien envoyer) ou en PDF (ce que la fenêtre montre, à l'italienne), dans le

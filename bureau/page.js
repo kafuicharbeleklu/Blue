@@ -5688,7 +5688,7 @@
   B.sur('replier', () => { if (!blue.etats.pinned && blue.ile.mode === 'expanded' && !CONV.actif) blue.fermer(); });
   B.sur('nouvelle', () => blue.nouvelle());
   /* « Enregistrer en PDF », cliqué dans la fenêtre d'une vue : sa carte, comme la phrase */
-  B.sur('vue', d => { if (d && d.type === 'pdf') blue.demander('Enregistre la vue en PDF'); });
+  B.sur('vue', d => { if (d && d.type === 'pdf') blue.demander('Enregistre la vue en PDF'); else if (d && d.type === 'envoyer' && typeof d.texte === 'string') blue.champ(d.texte); });
   /* ---- ce que les rappels et l'agenda viennent dire ----
      Un signal (D7) : son carillon si la personne a activé les sons, il attend qu'elle ait fini de taper, et le texte,
      à elle, reste sur le poste (il ne part pas vers l'IA avec les échanges). Pendant une concentration ou un

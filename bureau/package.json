@@ -32,6 +32,7 @@
       "mcp-distant.cjs",
       "halo.html",
       "preload.cjs",
+      "vue-preload.cjs",
       "page.html",
       "page.css",
       "page.js",
