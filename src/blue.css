@@ -1142,10 +1142,14 @@
   /* (03/12/2026, « je déteste les points jaune vert ») les points du bas ne se montrent plus : « 1 sur 3 » le dit en gris */
   .blue-al-points{display:none}
   .blue-alerte.en-lot .blue-bref-t{padding-right:104px}
-  /* un grand changement de taille : le nouveau contenu attend que la forme soit presque arrivée, et sort d'un léger flou */
+  /* un grand changement de taille : le nouveau contenu attend que la forme soit presque arrivée, et sort d'un léger flou.
+     (10/12/2026, lot 12, le choix B du propriétaire : « la bande grandit en discussion, puis l'en-tête et la réponse se
+     posent ») la bande s'efface en 90 ms, l'en-tête attend que l'île soit large, la réponse arrive à 0,16 s, 3 px de flou */
   .blue-ile.blue-saut .blue-v:not(.on){transition:opacity 90ms}
-  .blue-ile.blue-saut .blue-v.on{animation:blueApparait .34s .3s both}
-  @keyframes blueApparait{from{opacity:0;filter:blur(6px);transform:translateY(4px)}to{opacity:1;filter:none;transform:none}}
+  .blue-ile.blue-saut .blue-v.on{animation:blueApparait .26s .16s both}
+  .blue-ile.blue-saut .blue-head{transition:opacity 160ms 150ms}
+  .blue-ile.ouverte .blue-compact{transition-duration:90ms}
+  @keyframes blueApparait{from{opacity:0;filter:blur(3px);transform:translateY(3px)}to{opacity:1;filter:none;transform:none}}
   /* le liseré : sur un fond sombre, un filet fin à la couleur de Blue (`--blue-lisere`, posé par le script) ; ni sur le bord
      de l'écran, ni sur un fond clair */
   .blue-ile::after{content:"";position:absolute;inset:0;z-index:6;border-radius:inherit;pointer-events:none;opacity:0;transition:opacity var(--blue-d300);box-shadow:inset 0 -1px 0 rgba(var(--blue-lisere,35,139,255),.75),inset 1px 0 0 rgba(var(--blue-lisere,35,139,255),.75),inset -1px 0 0 rgba(var(--blue-lisere,35,139,255),.75),0 0 16px -6px rgb(var(--blue-lisere,35,139,255))}

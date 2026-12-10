@@ -2687,6 +2687,39 @@ while True:
         'la liste des artefacts dans les réglages (étape 5), à côté des discussions : la plus récente d\'abord, « 2 versions · aujourd\'hui » ; « … » : Ouvrir, Renommer, Enregistrer, Supprimer ; renommé, il garde son nom ; supprimé après la question, il va à la corbeille du dossier de Blue ; « Ouvrir » ferme le panneau et l\'ouvre à sa dernière version',
         { sections, l1, menu, renomme, ditRen, question, apresSup, ditSup, corbeille, ouverte, panneauFerme });
     };
+    PARTIES.ileb1 = async () => {
+      /* (10/12/2026, lot 12, le choix B du propriétaire : « La Dynamic Island : la bande grandit en discussion, puis l'en-tête
+         et la réponse se posent ») ouverte depuis la bande, la forme grandit d'abord : la bande s'efface tout de suite, l'en-tête
+         n'apparaît pas tant que l'île est étroite (plus de boutons entassés dans la bande), la réponse est posée et nette avant
+         0,6 s. Lu image par image dans la vraie fenêtre (sans génie) */
+      const mesures = {};
+      for (const bande of ['flottante', 'collee']) {
+        await page.evaluate(b => { window.blue.regler({ bande: b }); if (window.blue.capteur) window.blue.capteur(null); window.blue.etats.pinned = false; window.blue.etats.forceHidden(); }, bande); await attendre(500);
+        await page.evaluate(() => window.blue.ouvrir()); await attendre(900);
+        await page.evaluate(() => { if (!document.querySelector('#blueIle .blue-rep')) window.blue.dire('Une réponse pour que la discussion ait de la hauteur.'); }); await attendre(1500);
+        await page.evaluate(() => window.blue.ile.collapse()); await attendre(1200);
+        mesures[bande] = await page.evaluate(() => new Promise(ok => {
+          const i = document.getElementById('blueIle'), h = i.querySelector('.blue-head'), c = i.querySelector('.blue-compact'), out = [], t0 = performance.now();
+          window.blue.ouvrir();
+          const pas = t => {
+            const b = i.getBoundingClientRect(), v = i.querySelector('.blue-v.on'), cs = v ? getComputedStyle(v) : null;
+            out.push({ t: Math.round(t - t0), l: Math.round(b.width), tete: +getComputedStyle(h).opacity, bande: +getComputedStyle(c).opacity, vue: cs ? +cs.opacity : 0, flou: cs ? cs.filter : '' });
+            if (t - t0 < 900) requestAnimationFrame(pas); else ok({ mode: window.blue.ile.mode, images: out });
+          };
+          requestAnimationFrame(pas);
+        }));
+        await page.evaluate(() => window.blue.ile.collapse()); await attendre(800);
+      }
+      await page.evaluate(() => { window.blue.regler({ bande: 'collee' }); window.blue.etats.forceHidden(); });
+      const juge = m => {
+        const im = m.images, etroite = im.filter(x => x.l < 420), tard = im.find(x => x.vue > .98 && (x.flou.indexOf('blur') < 0 || parseFloat(x.flou.slice(5)) <= .1));
+        const bandeOff = im.find(x => x.bande < .1);
+        return { mode: m.mode, teteEtroite: Math.max(0, ...etroite.map(x => x.tete)), reponseNette: tard ? tard.t : null, bandeEffacee: bandeOff ? bandeOff.t : null, largeurFin: im.length ? im[im.length - 1].l : 0 };
+      };
+      const j = { flottante: juge(mesures.flottante), collee: juge(mesures.collee) };
+      chk(['flottante', 'collee'].every(b => j[b].mode === 'expanded' && j[b].largeurFin >= 590 && j[b].teteEtroite < .05 && j[b].reponseNette !== null && j[b].reponseNette <= 600 && j[b].bandeEffacee !== null && j[b].bandeEffacee <= 130),
+        'la Dynamic Island revue (lot 12, choix B) : ouverte depuis la bande, la bande s\'efface tout de suite, l\'en-tête attend que l\'île soit large, la réponse est posée et nette avant 0,6 s (collée et détachée)', j);
+    };
     PARTIES.artefacts6 = async () => {
       /* (10/12/2026, les artefacts, étape 6) « Montre-moi mes artefacts » : leur liste dans la discussion, sur le poste (rien
          ne part vers l'IA), le plus récent d'abord, chacun sa puce (son titre, « Artefact · version N », « Ouvrir ») ;
@@ -7841,6 +7874,7 @@ customElements.define('sp-form', SpForm); customElements.define('sp-app', SpApp)
       await PARTIES.artefacts4();
       await PARTIES.artefacts5();
       await PARTIES.artefacts6();
+      await PARTIES.ileb1();
     }
 
     console.log('═══ SE RENSEIGNER EN LIGNE, PUIS L\'ENREGISTRER (04/12/2026)');
