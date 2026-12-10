@@ -87,6 +87,8 @@ if (ESSAI && process.env.BLUE_BUREAU_DONNEES) {
       let pris = false;
       setInterval(() => {
         if (pris || Math.floor(Date.now() / 1000) - Atomics.load(d.battement, 0) < 8) return; pris = true;
+        const c0 = process.cpuUsage(), t0 = Date.now();
+        setTimeout(() => { const c = process.cpuUsage(c0), ms = Date.now() - t0; try { fs.appendFileSync(d.fichier + '.cpu', 'processeur : ' + Math.round((c.user + c.system) / 10 / ms) + ' % d\\'un cœur sur ' + ms + ' ms'); } catch (e) { } }, 2000);
         const phase = Buffer.from(d.marque).toString('latin1').replace(/\\0+$/, '') || 'aucune';
         const ecrire = t => { try { fs.writeFileSync(d.fichier, 'dernière phase : ' + phase + '\\n' + t, { flag: 'wx' }); } catch (e) { } };
         setTimeout(() => ecrire('pile : aucune en 6 s'), 6000);
@@ -1753,6 +1755,8 @@ repondre('reunion:retirer', async (e, id) => {
 const { Ecran, rendreCurseur } = require('./ecran.cjs');
 const { piloter, cleDu, prixDe, cout } = require('./pilote.cjs');
 if (typeof global.blueMarque === 'function') require('./pilote.cjs').marquer(global.blueMarque);
+/* une marque de la sentinelle (en essai) ; rien sinon */
+const marque = t => { if (typeof global.blueMarque === 'function') global.blueMarque(t); };
 const clePilote = () => cleDu(process.env, () => fs.readFileSync(path.join(os.homedir(), '.blue', 'pilote.cle'), 'utf8'));
 /* une clé de pilotage qui est celle d'un service de la réserve (« nvapi-… », « AIza… », 03/12/2026) n'est pas une clé de
    Claude : elle ne détourne pas le pilotage de la réserve vers Claude */
@@ -2288,6 +2292,7 @@ repondre('pilote:lancer', async (e, texte, reprendre, op) => {
         if (win) win.webContents.send('pilote', { type: 'accord', id: id, action: action });
       })
     });
+    marque('fin : ' + res.fin);
     if (res.fin === 'arrete') res.pourquoi = t.pourquoi || 'arreter';
     res.mcp = { servis: mcp.prets.map(x => x.spec.libelle), rates: mcp.rates };
     /* arrêtée à sa limite : sa conversation reste ici, pour « continue » ; la page n'en reçoit que l'issue */
@@ -2298,19 +2303,20 @@ repondre('pilote:lancer', async (e, texte, reprendre, op) => {
     res.cout = cout(res.jetons, r.prix);
     /* les étapes jouées, pour la bande de la page (« Fait · 3 étapes ») */
     res.etapes = t.etapes;
-    garderMesure(arr ? 'arriere-plan' : 'ecran', res, { service: serviceDe(r), preparation: prep, aide: t.ecran.mesures() });
+    marque('fin : mesure'); garderMesure(arr ? 'arriere-plan' : 'ecran', res, { service: serviceDe(r), preparation: prep, aide: t.ecran.mesures() });
     etat.pilote.bilans.push({ fin: res.fin, actions: res.actions, captures: res.captures, jetons: res.jetons, cout: res.cout, etapes: t.etapes });
     if (etat.pilote.bilans.length > 50) etat.pilote.bilans.shift();
     return res;
   } finally {
     clearInterval(t.horloge); clearInterval(t.veille); clearTimeout(t.vignetteSuite); clearTimeout(t.pauseT);
     /* le curseur de la personne, rendu avant l'arrêt du processus d'aide (qui le rend aussi de lui-même, à la fin de son entrée) */
-    curseurDeBlue(t, false, 'fin');
-    t.ecran.arreter(); tache = null; majTouchesCarte(); majTray();
+    marque('fin : curseur'); curseurDeBlue(t, false, 'fin');
+    marque('fin : aide'); t.ecran.arreter(); tache = null; marque('fin : barre'); majTouchesCarte(); majTray();
     clearTimeout(MCP_T); MCP_T = SERVEURS_MCP.size ? setTimeout(() => arreterMcp(), 10 * 60000) : null;
-    try { globalShortcut.unregister('Escape'); } catch (x) { }
-    if (t.halo && !t.halo.isDestroyed()) t.halo.destroy(); etat.pilote.halo = false; etat.pilote.curseurFenetre = false; etat.pilote.pause = null;
-    if (!arr) deCote(false);
+    marque('fin : Échap'); try { globalShortcut.unregister('Escape'); } catch (x) { }
+    marque('fin : halo'); if (t.halo && !t.halo.isDestroyed()) t.halo.destroy(); etat.pilote.halo = false; etat.pilote.curseurFenetre = false; etat.pilote.pause = null;
+    marque('fin : de côté'); if (!arr) deCote(false);
+    marque('fin : faite');
   }
 });
 
