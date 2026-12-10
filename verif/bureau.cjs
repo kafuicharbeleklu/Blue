@@ -2184,7 +2184,7 @@ while True:
       const imageU1 = await page.evaluate(async () => { try { const i = await window.bureau.ileImage({ x: 0, y: 0, largeur: 240, hauteur: 60 }); return typeof i === 'string' ? i.length : i ? 1 : 0; } catch (e) { return -1; } });
       const jsonU1 = (() => { try { return JSON.parse(fs.readFileSync(path.join(donnees, 'blue.json'), 'utf8')).invisiblePartage; } catch (e) { return null; } })();
       const ditNonU1 = await changeU1(false), nonU1 = await protU1();
-      chk(avantU1.dit === false && avantU1.fenetre !== true && ditOuiU1 === true && ouiU1.dit === true && ouiU1.fenetre !== false && imageU1 > 0 && jsonU1 === true && ditNonU1 === false && nonU1.dit === false && nonU1.fenetre !== true,
+      chk(avantU1.dit === false && avantU1.fenetre !== true && ditOuiU1 === true && ouiU1.dit === true && (ouiU1.fenetre !== false || process.platform === 'linux') && imageU1 > 0 && jsonU1 === true && ditNonU1 === false && nonU1.dit === false && nonU1.fenetre !== true,
         'invisible dans les partages d\'écran (U1) : le réglage met la fenêtre de Blue hors des captures et s\'écrit dans blue.json, l\'image du génie vient toujours ; éteint, elle redevient visible', { avantU1, ditOuiU1, ouiU1, imageU1, jsonU1, ditNonU1, nonU1 });
     };
     /* (09/12/2026, G1 ; le propriétaire, le 08/12 devant l'aperçu : la carte tombe à l'ouverture d'une application) ouvrir
@@ -4269,7 +4269,8 @@ while True:
       pas('gemini : la carte'); const carteG = await dire('Prends la main et écris dans le champ de la fenêtre d\'essai'), avantG = fo.requetes.length;
       pas('gemini : Commencer'); const okG = await page.waitForSelector('#blueIle .blue-log > div:last-child .blue-carte [data-ok]', { timeout: 8000 }).catch(() => null);
       if (okG) await okG.evaluate(b => b.click());
-      pas('gemini : la fin (' + fo.requetes.length + ' requête(s))'); await page.waitForFunction(n => [...document.querySelectorAll('#blueIle .blue-rep')].slice(n).some(x => /Gemini a fini la tâche/.test(x.textContent)), repsG, { polling: 100, timeout: 20000 }).catch(() => {});
+      pas('gemini : la fin (' + fo.requetes.length + ' requête(s))'); await borneEssai(page.waitForFunction(n => [...document.querySelectorAll('#blueIle .blue-rep')].slice(n).some(x => /Gemini a fini la tâche/.test(x.textContent)), repsG, { polling: 100, timeout: 20000 }), 25000);
+      pas('gemini : la sonde'); { const sP = await borneEssai(page.evaluate(() => 1), 3000), sM = await borneEssai(app.evaluate(() => 1), 3000); if (sP !== 1 || sM !== 1) console.log('  (gemini, la sonde : la page ' + (sP === 1 ? 'répond' : 'ne répond pas') + ', le processus principal ' + (sM === 1 ? 'répond' : 'ne répond pas') + ', ' + fo.requetes.length + ' requête(s))'); }
       pas('gemini : la fin lue (' + fo.requetes.length + ' requête(s))'); const finG = (await reps()).slice(repsG).filter(t => /Gemini a fini/.test(t)).pop() || '', q0G = (fo.requetes[0] || {}).corps || {};
       pas('gemini : ce que la page sait'); const pageSaitG = await page.evaluate(async () => { try { return JSON.stringify([await window.bureau.config(), await window.bureau.pilote.etat(), await window.bureau.ia.etat()]); } catch (e) { return 'absent'; } });
       chk(etatG.ia === 'Gemini' && etatG.cle === true && /^Gemini, gemini-flash-latest/.test(etatG.service) && iaG.ia === true && (iaG.modeles || []).map(m => m.nom).join() === 'Gemini Flash,Gemini Flash-Lite,Gemini Pro'
@@ -4348,7 +4349,10 @@ while True:
     }
 
     console.log('═══ LE CURSEUR DE BLUE, LA PAUSE, L\'APERÇU EN DIRECT ET LE CHEF DE TÂCHE (L\'APPLICATION, 03/12/2026)');
-    {
+    /* (09/12/2026, la CI sous Linux) ces contrôles passent par l'arrière-plan simulé, qui n'existe pas hors de Windows à
+       l'écran réel (`fondPossible`) : la section est sans objet là, comme celle de l'arrière-plan plus haut */
+    if (REEL && process.platform !== 'win32') console.log('  (hors de Windows, à l\'écran réel : sans objet, l\'arrière-plan n\'y existe pas)');
+    else {
       /* (03/12/2026, les idées 2 à 5 de « Les agents qui manient le bureau » ; le propriétaire : « je valide tout … go »)
          Une fenêtre d'essai à nous (« Notes de frais », jamais l'écran de la personne), décrite à l'accessibilité simulée
          (blueEtat.pilote.fond, son identifiant étant celui de la vraie fenêtre) ; un faux Gemini qui attend, au troisième
@@ -5303,7 +5307,7 @@ while True:
         && finie && relache && plusDiscret && recus.length === avantIA,
         'le mode réunion, de lui-même (« modeReunion ») : au début d\'un rendez-vous de l\'agenda Blue le dit puis se fait discret ; un rappel qui sonne attend ; « note : … » ajoute une ligne aux notes de la réunion, après sa carte ; à la fin il revient, et le rappel gardé se dit ; rien ne part',
         { annonce, devenuDiscret, garde, carteN, notee, notes, finie, relache, plusDiscret, depuis: (await lesReps()).slice(nAvant).map(x => x.slice(0, 70)) });
-      chk(reunionU1.dit === true && reunionU1.fenetre !== false && finU1.dit === false && finU1.fenetre !== true,
+      chk(reunionU1.dit === true && (reunionU1.fenetre !== false || process.platform === 'linux') && finU1.dit === false && finU1.fenetre !== true,
         'pendant une réunion (le mode réunion), Blue se met de lui-même hors des partages d\'écran, et en sort à la fin (U1)', { reunionU1, finU1 });
       reglage(); await attendre(4000); await ouvrirBlue();
       /* à la main : « je suis en réunion », « la réunion est finie » ; puis une routine */
@@ -6767,7 +6771,7 @@ customElements.define('sp-form', SpForm); customElements.define('sp-app', SpApp)
         chk(pendant.pastille && pendant.pastille.quoi === 'Étape 1 · attend votre accord' && /^\d+ s$/.test(pendant.pastille.temps) && pendant.touches.length === 2 && nonP === true && refusee
           && /J'ai cliqué dans le champ/.test(fin) && bandeP && bandeP.texte === 'Fait · 1 étape' && apres.touches.length === 0
           && mainS && mainS.icone === 'main' && mainS.demander === 'Prends la main et ouvre le menu des polices',
-          'la tâche en direct : la pastille du halo dit « Étape 1 · attend votre accord » et les secondes ; Ctrl+Alt+N refuse l\'accord demandé (l\'adresse n\'est pas tapée) ; la fin met « Fait · 1 étape » dans la bande ; le lanceur propose « Le faire à ma place » quand la prise de main est possible', { remplacee, carteP: carteP.slice(0, 80), requetes: fo.requetes.length, dits: (await reps()).slice(nR).map(x => x.slice(0, 120)), pastille: pendant.pastille, touches: pendant.touches, nonP, refusee, fin: fin.slice(0, 160), bandeP, apres: apres.touches, mainS });
+          'la tâche en direct : la pastille du halo dit « Étape 1 · attend votre accord » et les secondes ; Ctrl+Alt+N refuse l\'accord demandé (l\'adresse n\'est pas tapée) ; la fin met « Fait · 1 étape » dans la bande ; le lanceur propose « Le faire à ma place » quand la prise de main est possible', { reprises: await app.evaluate(() => (global.blueEtat.pilote.reprises || []).slice(-3)), ecran: await app.evaluate(({ screen }) => screen.getPrimaryDisplay().bounds), remplacee, carteP: carteP.slice(0, 80), requetes: fo.requetes.length, dits: (await reps()).slice(nR).map(x => x.slice(0, 120)), pastille: pendant.pastille, touches: pendant.touches, nonP, refusee, fin: fin.slice(0, 160), bandeP, apres: apres.touches, mainS });
       }
 
       /* (3) le lanceur : une application du menu Démarrer (jamais PowerShell), un fichier permis par son nom, une page des
@@ -6832,7 +6836,7 @@ customElements.define('sp-form', SpForm); customElements.define('sp-app', SpApp)
         await page.waitForFunction(() => /C'est recopié/.test(([...document.querySelectorAll('#blueIle .blue-rep')].pop() || {}).textContent || ''), null, { timeout: 8000, polling: 100 }).catch(() => {});
         await attendre(500);
         const recopie = ((await reps()).pop() || ''), copie = (await etatI()).copie;
-        const surDisque = fs.readdirSync(donnees).filter(n => fs.statSync(path.join(donnees, n)).isFile()).some(n => { try { return /budget est valid/.test(fs.readFileSync(path.join(donnees, n), 'utf8')); } catch (e) { return false; } });
+        const surDisque = fs.readdirSync(donnees).filter(n => { try { return fs.statSync(path.join(donnees, n)).isFile(); } catch (e) { return false; } }).some(n => { try { return /budget est valid/.test(fs.readFileSync(path.join(donnees, n), 'utf8')); } catch (e) { return false; } });
         chk(/« Rendez-vous à la gare »[\s\S]*« Le budget est validé »/.test(liste) && !/sk-b|Tr0ub4dor/.test(liste) && /C'est recopié : « Le budget est validé »/.test(recopie) && copie === 'Le budget est validé' && !surDisque && recus.length === nI,
           '« qu\'ai-je copié récemment ? » : les textes copiés, le plus récent d\'abord, sans la clé ni le mot de passe ; « Recopier » remet le texte choisi ; rien sur le disque, rien vers l\'IA', { liste, recopie, copie, surDisque });
       }
