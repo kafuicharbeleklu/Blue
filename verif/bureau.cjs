@@ -2337,6 +2337,27 @@ while True:
         && pageE === 'undefined' && apresE.u === 0 && apresE.envois === 0,
         '« Envoyer à Blue » (la règle 2) : une vue n\'a que blue.envoyer(texte), qui pose le texte dans le champ (2 000 caractères au plus, sans caractère de contrôle) ; rien ne part tout seul', { dansE, champE: champE.slice(0, 60) + '…(' + champE.length + ')', pageE, apresE });
     };
+    PARTIES.vueliens = async () => {
+      /* (10/12/2026, la règle 4 de la revue des vues, validée) un sommaire mène plus bas dans la vue (href="#…") ; un lien
+         vers l'extérieur, même cliqué, ne quitte pas la vue, et le serveur qu'il vise ne reçoit rien */
+      let recu = 0; const srv = http.createServer((q, r) => { recu++; r.end('x'); }); await new Promise(ok => srv.listen(0, '127.0.0.1', ok));
+      const dehors = 'http://127.0.0.1:' + srv.address().port + '/dehors';
+      const html = '<p><a id="l" href="#bas">Aller en bas</a> <a id="x" href="' + dehors + '">Dehors</a> <a id="n" href="' + dehors + '" target="_blank">Nouvelle</a></p><div style="height:3000px"></div><h2 id="bas">Bas</h2>';
+      const nV0 = await app.evaluate(() => (global.blueEtat.vues || []).length), nF0 = app.windows().length;
+      await page.evaluate(h => window.bureau.vue.ouvrir({ titre: 'Sommaire', html: h }), html).catch(() => {});
+      let vueL = {}; for (let i = 0; i < 40 && !vueL.id; i++) { vueL = (await app.evaluate(() => (global.blueEtat.vues || []).slice()))[nV0] || {}; if (!vueL.id) await attendre(150); }
+      const lire = code => vueL.id ? app.evaluate((e, a) => global.blueEtat.lireVue ? global.blueEtat.lireVue(a.id, a.code) : null, { id: vueL.id, code: code }).catch(x => 'erreur ' + x.message) : null;
+      for (let i = 0; i < 30 && !(await lire('!!document.getElementById("bas")')); i++) await attendre(150);
+      await lire('document.getElementById("l").click(), 1'); await attendre(400);
+      const basL = await lire('({ y: Math.round(document.getElementById("bas").getBoundingClientRect().top), haut: innerHeight, hash: location.hash })');
+      await lire('document.getElementById("x").click(), document.getElementById("n").click(), 1'); await attendre(1200);
+      const resteL = await lire('location.protocol + "|" + !!document.getElementById("l")');
+      const fenetresL = app.windows().length - nF0;
+      if (vueL.id) await app.evaluate(({ BrowserWindow }, id) => { const w = BrowserWindow.fromId(id); if (w && !w.isDestroyed()) w.close(); }, vueL.id).catch(() => {});
+      srv.close();
+      chk(!!basL && basL.y >= 0 && basL.y < basL.haut && resteL === 'data:|true' && recu === 0 && fenetresL <= 1,
+        'un lien « #section » mène plus bas dans la vue (la règle 4) ; un lien vers l\'extérieur, même cliqué ou en nouvel onglet, ne quitte pas la vue, et rien ne part', { basL, resteL, recu, fenetresL });
+    };
     PARTIES.vuelongue = async () => {
       /* (10/12/2026, la règle 6 de la revue des vues, validée : « je valide tout ») une demande de vue réclame une réponse
          longue (8 000 jetons) : le bureau la donne ; une autre question garde 3 000 */
@@ -7437,6 +7458,7 @@ customElements.define('sp-form', SpForm); customElements.define('sp-app', SpApp)
       await PARTIES.vuefuite();
       await PARTIES.vuelongue();
       await PARTIES.vueenvoi();
+      await PARTIES.vueliens();
     }
 
     console.log('═══ SE RENSEIGNER EN LIGNE, PUIS L\'ENREGISTRER (04/12/2026)');

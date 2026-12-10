@@ -2998,6 +2998,10 @@ const VUE_BARRE = '.blue-vue-barre{display:flex;align-items:center;gap:12px;marg
   + '.blue-vue-barre button{flex:none;padding:5px 12px;border:1px solid #C9D3E3;border-radius:8px;background:#FFFFFF;color:#1742C4;font:inherit;font-weight:600;cursor:pointer}.blue-vue-barre button:hover{background:#EEF3FF}'
   + '.blue-vue-barre + .blue-vue-ia{margin-top:-16px}@media print{.blue-vue-barre{display:none}.blue-vue-barre + .blue-vue-ia{margin-top:-20px}}';
 const VUE_PDF = /^blue-enregistrer-pdf \d+$/;
+/* (10/12/2026, la règle 4 de la revue des vues) à l'écran, les liens d'une vue : « #section » fait défiler jusqu'à la
+   section de la vue elle-même ; tout autre lien ne mène nulle part (sa navigation serait refusée de toute façon). Posé
+   avant les scripts de la vue, au plus tôt de la capture ; le document gardé pour l'enregistrer reste sans lui */
+const VUE_LIENS = '<script>document.addEventListener("click",function(e){var a=e.target&&e.target.closest?e.target.closest("a[href]"):null;if(!a)return;e.preventDefault();var h=a.getAttribute("href")||"";if(h.charAt(0)!=="#"||h.length<2)return;var c=document.getElementById(decodeURIComponent(h.slice(1)))||document.getElementsByName(decodeURIComponent(h.slice(1)))[0];if(c)c.scrollIntoView({block:"start"});},true);</script>';
 let SESSION_VUE = null, PROXY_VUE = null; const FENETRES_VUE = [];
 function sessionVue() {
   if (SESSION_VUE) return SESSION_VUE;
@@ -3056,7 +3060,7 @@ repondre('vue:ouvrir', async (e, v) => {
      navigation est refusée, et la vue reste */
   /* à l'écran, sa barre en tête ; le document gardé pour l'enregistrer reste sans elle */
   const barre = '<div class="blue-vue-barre"><span>' + (ia ? '' : 'Construite sur cet ordinateur. ') + 'Sans réseau : elle ne peut rien envoyer.</span><button type="button" class="blue-vue-pdf" onclick="document.title=\'blue-enregistrer-pdf \'+Date.now()">Enregistrer en PDF</button></div>';
-  const montre = doc.replace('</style>', VUE_BARRE + '</style>').replace('<body>', '<body>' + barre);
+  const montre = doc.replace('</style>', VUE_BARRE + '</style>' + VUE_LIENS).replace('<body>', '<body>' + barre);
   w.webContents.setWebRTCIPHandlingPolicy('disable_non_proxied_udp');
   await PROXY_VUE;
   await w.loadURL('data:text/html;charset=utf-8;base64,' + Buffer.from(montre, 'utf8').toString('base64')).catch(() => {});
