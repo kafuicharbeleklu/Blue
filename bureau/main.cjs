@@ -100,6 +100,20 @@ if (ESSAI && process.env.BLUE_BUREAU_DONNEES) {
       }, 1000);`, { eval: true, workerData: { battement: battement, marque: marque, fichier: path.join(path.resolve(process.env.BLUE_BUREAU_DONNEES), 'gel.txt') } }).unref();
   } catch (e) { console.warn('[Blue] sentinelle :', e && e.message); }
 }
+/* (10/12/2026, la CI sous Windows : la tâche finie, « fin : faite », le processus principal se fige à 0 % du processeur)
+   avec la sentinelle, chaque appel de la page et chaque minuterie du processus principal marquent aussi leur phase (« X »,
+   puis « X fini ») : celle qui reste nommée est celle qui le fige */
+if (typeof global.blueMarque === 'function') {
+  const mq = t => global.blueMarque(t);
+  const lieu = () => { const m = /([\w.-]+\.c?js):(\d+)/.exec(String(new Error().stack).split('\n')[3] || ''); return m ? m[1] + ':' + m[2] : '?'; };
+  const enveloppe = (o, f) => function (...b) { mq(o); try { return f.apply(this, b); } finally { mq(o + ' fini'); } };
+  const si0 = global.setInterval, st0 = global.setTimeout;
+  global.setInterval = function (f, ...a) { return si0(typeof f === 'function' ? enveloppe('minuterie ' + lieu(), f) : f, ...a); };
+  global.setTimeout = function (f, ...a) { return st0(typeof f === 'function' ? enveloppe('délai ' + lieu(), f) : f, ...a); };
+  const on0 = ipcMain.on.bind(ipcMain), h0 = ipcMain.handle.bind(ipcMain);
+  ipcMain.on = (c, f) => on0(c, enveloppe('ipc ' + c, f));
+  ipcMain.handle = (c, f) => h0(c, async (...a) => { mq('ipc ' + c); try { return await f(...a); } finally { mq('ipc ' + c + ' fini'); } });
+}
 /* Linux : une fenêtre transparente demande des visuels transparents */
 if (process.platform === 'linux') app.commandLine.appendSwitch('enable-transparent-visuals');
 

@@ -4300,6 +4300,8 @@
       b.textContent = ''; if (!sobre) b.insertAdjacentHTML('beforeend', '<span class="blue-go-ic" aria-hidden="true">' + (g[5] ? I_REFAIRE : g[10] && typeof g[10] === 'object' ? I_AGRANDIR : g[2] ? I_GESTE_CHERCHE : g[1] ? I_ACT.ouvrir : I_GESTE_SUITE) + '</span>');
       b.appendChild(document.createTextNode(g[0])); { const s = document.createElement('span'); s.className = 'blue-go-fl'; s.setAttribute('aria-hidden', 'true'); s.textContent = ' ›'; b.appendChild(s); }
       if (g[1]) b.dataset.href = g[1]; if (g[2]) b.dataset.q = g[2]; if (g[3]) b.dataset.demander = g[3];
+      /* (10/12/2026, le lot 4) un libellé de deux mots dit le reste dans sa bulle d'aide (le quatorzième élément) */
+      if (typeof g[13] === 'string' && g[13]) { b.title = g[13]; b.setAttribute('aria-description', g[13]); }
       if (g[5]) { b.dataset.reessayer = g[5]; if (g[6]) b.dataset.prive = '1'; if (g[8]) b.disabled = true; GESTE_DE.set(b, g); }
       /* « Ouvrir la vue » : la vue elle-même est son onzième élément (gardée avec le fil) */
       if (g[10] && typeof g[10] === 'object') { b.dataset.vue = '1'; GESTE_DE.set(b, g); }

@@ -2372,6 +2372,57 @@ while True:
       chk(!!policeP && policeP.ok === true && policeP.chargees >= 1 && /^"?Geist"?$/.test(policeP.famille) && !!docP && docP.geist && docP.taille < 80000,
         'une vue écrit en Geist, la police de Blue (la règle 3) : intégrée au document, latin et latin étendu, rien ne se télécharge ; le document enregistré l\'emporte', { policeP, docP });
     };
+    PARTIES.lefaire = async () => {
+      /* (10/12/2026, le lot 4, « Le faire » choisi par le propriétaire) sous les trois gestes de l'installation, pour Chrome
+         et Edge, et seulement si une IA qui voit l'écran est branchée : « Le faire » mène à la carte du pilotage ; rien ne se
+         fait avant « Commencer » (ni la page rouverte, ni le chemin recopié, ni rien vers l'IA) ; après, la page des
+         extensions s'ouvre, le chemin est recopié, et la tâche part sans le chemin (le dossier de la personne) */
+      const cleF = path.join(tmp, '.blue', 'pilote.cle'), avaitF = fs.existsSync(cleF) ? fs.readFileSync(cleF) : null;
+      const accordF = await page.evaluate(() => { const a = localStorage.getItem('blue.bureau.ia.accord'); localStorage.removeItem('blue.bureau.ia.accord'); window.blue.nouvelle(); window.blue.etats.pinned = true; window.blue.ouvrir(); return a; }); await attendre(400);
+      const gestesF = () => page.evaluate(() => { const r = [...document.querySelectorAll('#blueIle .blue-rep')].pop(); return r ? [...r.querySelectorAll('.blue-go')].map(b => [b.textContent.replace(/\s*›\s*$/, '').trim(), b.dataset.demander || '', b.title || '']) : []; });
+      const leFaire = l => l.find(g => g[0] === 'Le faire') || null;
+      if (avaitF) fs.unlinkSync(cleF);
+      const etatF0 = await page.evaluate(() => window.bureau.pilote.etat().catch(() => ({})));
+      await dire('Installe l\'extension dans Chrome'); const sansCleF = await gestesF();
+      fs.mkdirSync(path.dirname(cleF), { recursive: true }); fs.writeFileSync(cleF, 'cle-pilote-secrete\n');
+      await dire('Installe l\'extension dans Firefox'); const firefoxF = await gestesF();
+      await dire('Installe l\'extension dans Chrome'); const chromeF = await gestesF();
+      await dire('Installe l\'extension dans Edge'); const edgeF = await gestesF();
+      /* le clic : la carte du pilotage, et rien de fait */
+      const installeF = () => app.evaluate(() => ((global.blueEtat.navigateur || {}).installe || []).slice());
+      const inst0 = (await installeF()).length, req0 = claude.requetes.length;
+      await app.evaluate(() => { global.blueEtat.copie = 'rien'; });
+      await page.evaluate(() => { const r = [...document.querySelectorAll('#blueIle .blue-rep')].pop(); const b = r && [...r.querySelectorAll('.blue-go')].find(x => /^Le faire/.test(x.textContent.trim())); if (b) b.click(); });
+      const okF = await page.waitForSelector('#blueIle .blue-log > div:last-child .blue-carte [data-ok]', { timeout: 8000 }).catch(() => null);
+      const carteF = await page.evaluate(() => { const r = [...document.querySelectorAll('#blueIle .blue-rep')].pop(); return r ? r.textContent.replace(/\s+/g, ' ').trim() : ''; });
+      const avantF = { installe: (await installeF()).length - inst0, requetes: claude.requetes.length - req0, copie: await app.evaluate(() => global.blueEtat.copie) };
+      /* « Commencer » : l'écran d'essai (jamais celui de la personne), un faux Claude qui finit au premier tour */
+      await app.evaluate(async ({ BrowserWindow }) => {
+        const w = new BrowserWindow({ width: 420, height: 300, show: false, webPreferences: { contextIsolation: true } });
+        await w.loadURL('data:text/html;charset=utf-8,' + encodeURIComponent('<!doctype html><title>Essai</title><body style="margin:0;background:#f4f5f8;font:14px sans-serif"><p style="padding:20px">Extensions</p></body>'));
+        await new Promise(r => setTimeout(r, 300));
+        global.blueEtat.pilote.ecranEssai = (await w.webContents.capturePage(undefined, { stayHidden: true })).toDataURL(); w.destroy(); delete global.blueEtat.pilote.premierPlan;
+      });
+      claude.scenario = () => [{ type: 'text', text: 'Mon extension est chargée.' }];
+      if (okF) await okF.evaluate(b => b.click());
+      const tF = Date.now(); while (Date.now() - tF < 20000 && claude.requetes.length === req0) await attendre(150);
+      const tF2 = Date.now(); let occupeF = true; while (Date.now() - tF2 < 15000 && occupeF) { occupeF = !!(await page.evaluate(() => window.bureau.pilote.etat().then(e => e.occupe).catch(() => false))); if (occupeF) await attendre(200); }
+      const apresF = { installe: (await installeF()).slice(inst0), requetes: claude.requetes.length - req0, copie: await app.evaluate(() => global.blueEtat.copie) };
+      const envoiF = JSON.stringify(claude.requetes.slice(req0).map(q => (q.corps.messages || [])[0] || null).map(m => m && (typeof m.content === 'string' ? m.content : (m.content || []).filter(c => c.type === 'text').map(c => c.text).join(' '))));
+      const dossierF = fs.realpathSync(path.join(__dirname, '..', 'navigateur'));
+      claude.scenario = null; await app.evaluate(() => { delete global.blueEtat.pilote.ecranEssai; });
+      if (avaitF) fs.writeFileSync(cleF, avaitF); else if (fs.existsSync(cleF)) fs.unlinkSync(cleF);
+      await page.evaluate(a => { window.bureau.navigateur.oublier().catch(() => {}); window.blue.etats.pinned = false; if (a !== null) localStorage.setItem('blue.bureau.ia.accord', a); }, accordF);
+      chk(!etatF0.cle && !leFaire(sansCleF) && sansCleF.some(g => /^Ouvrir le dossier/.test(g[0])) && !leFaire(firefoxF)
+          && !!leFaire(chromeF) && leFaire(chromeF)[1] === 'Installe l\'extension pour moi dans Chrome' && /Blue/.test(leFaire(chromeF)[2])
+          && !!leFaire(edgeF) && leFaire(edgeF)[1] === 'Installe l\'extension pour moi dans Edge'
+          && /^Je prends la main sur votre écran pour cette tâche \?/.test(carteF) && /mode développeur de Edge/.test(carteF)
+          && avantF.installe === 0 && avantF.requetes === 0 && avantF.copie === 'rien'
+          && JSON.stringify(apresF.installe) === JSON.stringify([['edge', 'edge://extensions/']]) && fs.realpathSync(String(apresF.copie || '.')) === dossierF && apresF.requetes >= 1
+          && /edge:\/\/extensions/.test(envoiF) && /Mode développeur/.test(envoiF) && /Charger l'extension non empaquetée/.test(envoiF) && /Ctrl\+V/.test(envoiF) && !envoiF.includes(JSON.stringify(dossierF).slice(1, -1)),
+        'le lot 4 : sous les trois gestes de l\'installation, « Le faire » pour Chrome et Edge (pas pour Firefox, ni sans IA qui voit l\'écran) ; il mène à la carte du pilotage, et rien ne se fait avant « Commencer » ; après, la page des extensions s\'ouvre, le chemin est recopié, et la tâche part sans lui',
+        { etatF0: { cle: etatF0.cle }, sansCleF, firefoxF, chromeF, edgeF, carteF: carteF.slice(0, 300), avantF, apresF, envoiF: envoiF.slice(0, 600) });
+    };
     PARTIES.vuelongue = async () => {
       /* (10/12/2026, la règle 6 de la revue des vues, validée : « je valide tout ») une demande de vue réclame une réponse
          longue (8 000 jetons) : le bureau la donne ; une autre question garde 3 000 */
@@ -7479,6 +7530,7 @@ customElements.define('sp-form', SpForm); customElements.define('sp-app', SpApp)
       await PARTIES.vueenvoi();
       await PARTIES.vueliens();
       await PARTIES.vuepolice();
+      await PARTIES.lefaire();
     }
 
     console.log('═══ SE RENSEIGNER EN LIGNE, PUIS L\'ENREGISTRER (04/12/2026)');

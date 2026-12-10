@@ -87,6 +87,7 @@ Choisissez des tâches sans conséquence (le Bloc-notes, la Calculatrice).
 - [ ] **D'autres IA au pilotage.** Une clé de Google (qui commence par « AQ. »), NVIDIA sur un vrai bureau, Claude par Amazon Bedrock (la région et l'accès au modèle dans la console AWS).
 - [ ] **Les connecteurs.** Jira, Salesforce, Microsoft 365 : leur connexion, puis une lecture et une écriture, chacune demandée d'abord.
 - [ ] **Les serveurs MCP.** Windows-MCP et Playwright MCP, installés sur le poste.
+- [ ] **« Le faire ».** Avec une IA qui voit l'écran, « installe l'extension dans Chrome », puis « Le faire » et « Commencer » : Blue active le mode développeur, charge son extension (Ctrl+V dans la fenêtre du dossier), puis se relie seul. De même dans Edge.
 - [ ] **Firefox.** L'extension reliée par son code à six chiffres ; elle se relie encore après trente secondes de repos.
 - [ ] **Une installation.** « Installe … » par winget, sur un logiciel sans conséquence.
 

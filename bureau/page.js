@@ -2150,8 +2150,23 @@
     const etapes = quel === 'firefox'
       ? ['Cliquez « Charger un module complémentaire temporaire… ».', 'Collez le chemin (Ctrl+V), puis « Ouvrir ».', 'Cliquez l\'icône de Blue dans la barre de Firefox et entrez ce code : ' + code + '.']
       : ['Activez le « Mode développeur ».', 'Cliquez « Charger l\'extension non empaquetée ».', 'Collez le chemin (Ctrl+V) dans la fenêtre qui s\'ouvre, puis « Sélectionner un dossier ».'];
+    /* (10/12/2026, le lot 4, « Le faire » choisi par le propriétaire) Chrome et Edge : les trois gestes, Blue peut les faire
+       lui-même par le pilotage de l'écran ; le bouton n'est là que si une IA qui voit l'écran est branchée */
+    let faire = false;
+    if (quel !== 'firefox') { try { const e = await B.pilote.etat(); faire = !!(e && e.cle && e.permise); } catch (x) { } }
+    const nomCourt = quel === 'edge' ? 'Edge' : 'Chrome';
     return ctx.repondre(ouvre + ', et j\'ai copié le chemin de ' + (quel === 'firefox' ? 'son fichier' : 'l\'extension') + '. Trois gestes :\n' + etapes.map((x, i) => (i + 1) + '. ' + x).join('\n') + '\n\n' + (quel === 'firefox' ? 'Je me relie dès que le code est entré (Firefox oublie l\'extension à sa fermeture).' : 'Je me relie tout seul dès qu\'elle est chargée, et je vous le dis.'),
-      { prive: true, ton: 'neutre', gestes: [['Ouvrir le dossier de l\'extension', null, null, 'Ouvre le dossier de l\'extension du navigateur']] });
+      { prive: true, ton: 'neutre', gestes: [['Ouvrir le dossier de l\'extension', null, null, 'Ouvre le dossier de l\'extension du navigateur']]
+        .concat(faire ? [['Le faire', null, null, 'Installe l\'extension pour moi dans ' + nomCourt, null, null, null, null, null, null, null, null, null, 'Blue fait ces trois gestes à votre place, après votre accord']] : []) });
+  }
+  /* « Le faire » : la carte du pilotage habituelle ; la page des extensions rouverte et le chemin recopié seulement après
+     « Commencer » ; la tâche dit les gestes, jamais le chemin (le dossier de la personne) : il est collé par Ctrl+V */
+  const NAV_FAIRE = /^ installe l extension pour moi(?: dans (google chrome|chrome|microsoft edge|edge))? $/;
+  function installerPourMoi(ctx, quel) {
+    const nom = quel === 'edge' ? 'Microsoft Edge' : 'Google Chrome', court = quel === 'edge' ? 'Edge' : 'Chrome';
+    const tache = 'Dans ' + nom + ', sur sa page des extensions (' + quel + '://extensions) : active le « Mode développeur », clique « Charger l\'extension non empaquetée », colle le chemin déjà copié (Ctrl+V) dans le champ du dossier de la fenêtre qui s\'ouvre, puis clique « Sélectionner un dossier ».';
+    return proposerPilotage(ctx, tache, { ecran: true, titre: 'J\'active le mode développeur de ' + court + ', je charge mon extension depuis le chemin copié, puis je me relie.',
+      avant: async () => { await B.navigateur.installer(quel); LIEN_ATTENDU = LIEN_ATTENDU || { refaire: null }; } });
   }
   const NAV_INSTALLER = /^ (?:installe|installer|installez|ajoute|ajouter|ajoutez|mets|charge)(?: moi)? l extension(?: de blue| du navigateur| blue| pour le navigateur)?(?: (?:dans|sur|pour|a) (?:mon |le )?(?:navigateur )?(google chrome|chrome|microsoft edge|edge|firefox|mozilla firefox))? $/;
   /* relié plus tard (l'extension installée après la carte, ou le code entré dans Firefox) : il le dit */
@@ -2212,6 +2227,7 @@
       /* (« Relier mon navigateur » sous « ouvre X » : relié, Blue offre de refaire « ouvre X », son essai du 02/12/2026) */
       if (NAV_RELIER.test(P)) { ctx.prive(); const m = /pour refaire « ([^«»]{1,200}) »\s*$/.exec(t); return carteRelier(ctx, '', m ? m[1] : null); }
       /* « installe l'extension », « installe l'extension dans Edge » : le navigateur nommé, sinon il demande lequel */
+      { const m = NAV_FAIRE.exec(P); if (m) { ctx.prive(); return installerPourMoi(ctx, m[1] && /edge/.test(m[1]) ? 'edge' : 'chrome'); } }
       { const m = NAV_INSTALLER.exec(P); if (m) { ctx.prive(); const n = m[1] ? (/edge/.test(m[1]) ? 'edge' : /firefox/.test(m[1]) ? 'firefox' : 'chrome') : ''; return n ? installerDans(ctx, n) : choisirNavigateur(ctx, 'Dans quel navigateur j\'installe mon extension ?'); } }
       if (/^ ouvre le dossier de l extension(?: du navigateur)?\s*$/.test(P)) { ctx.prive(); try { await B.navigateur.dossier(); } catch (e) { return echec(ctx, e); } LIEN_ATTENDU = LIEN_ATTENDU || { refaire: null };
         return ctx.repondre('J\'ouvre le dossier de l\'extension. Dans la page des extensions de votre navigateur (edge://extensions ou chrome://extensions) :\n1. Activez le « Mode développeur ».\n2. Cliquez « Charger l\'extension non empaquetée ».\n3. Choisissez ce dossier.\n\nJe me relie tout seul dès qu\'elle est chargée, dans les dix minutes, et je vous le dis.', { prive: true, ton: 'neutre' }); }
@@ -3824,8 +3840,11 @@
       /* la tâche court d'elle-même, bornée par ses garde-fous (40 tours au plus ; Échap, la souris ou Ctrl+Alt+B rendent la
          main) : la carte ne l'attend pas (sa borne, delaiOutil, lui couperait la parole), et sa fin se dit par le contexte de
          la carte, ou par celui du dernier accord */
-      appliquer: (ids, c2) => {
+      appliquer: async (ids, c2) => {
         if (!ids.includes('t')) return c2.repondre('Rien de commencé.', { prive: true, ton: 'neutre' });
+        /* (10/12/2026, le lot 4) ce qui prépare la tâche (la page des extensions rouverte, le chemin recopié) : après
+           « Commencer », jamais avant */
+        if (typeof o.avant === 'function') { try { await o.avant(); } catch (x) { return echec(c2, x); } }
         piloterAvec(c2, tache, false, ids.includes('f')).catch(x => { PILOTE = null; ACCORDS.clear(); blue.discret(false); blue.agir(''); c2.repondre('Je n\'ai pas pu piloter l\'écran : ' + propre(x) + '.', { prive: true, ton: 'echec' }); });
       }
     });
