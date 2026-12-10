@@ -1144,11 +1144,11 @@
   .blue-alerte.en-lot .blue-bref-t{padding-right:104px}
   /* un grand changement de taille : le nouveau contenu attend que la forme soit presque arrivée, et sort d'un léger flou.
      (10/12/2026, lot 12, le choix B du propriétaire : « la bande grandit en discussion, puis l'en-tête et la réponse se
-     posent ») la bande s'efface en 90 ms, l'en-tête attend que l'île soit large, la réponse arrive à 0,16 s, 3 px de flou */
+     posent ») la bande s'efface en 0,1 s, l'en-tête attend que l'île soit large, la réponse arrive à 0,15 s, 3 px de flou */
   .blue-ile.blue-saut .blue-v:not(.on){transition:opacity 90ms}
-  .blue-ile.blue-saut .blue-v.on{animation:blueApparait .26s .16s both}
-  .blue-ile.blue-saut .blue-head{transition:opacity 160ms 150ms}
-  .blue-ile.ouverte .blue-compact{transition-duration:90ms}
+  .blue-ile.blue-saut .blue-v.on{animation:blueApparait var(--blue-d300) var(--blue-d150) both}
+  .blue-ile.blue-saut .blue-head{transition:opacity var(--blue-d150) var(--blue-d150)}
+  .blue-ile.ouverte .blue-compact{transition-duration:var(--blue-d100)}
   @keyframes blueApparait{from{opacity:0;filter:blur(3px);transform:translateY(3px)}to{opacity:1;filter:none;transform:none}}
   /* le liseré : sur un fond sombre, un filet fin à la couleur de Blue (`--blue-lisere`, posé par le script) ; ni sur le bord
      de l'écran, ni sur un fond clair */

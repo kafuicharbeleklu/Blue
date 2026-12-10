@@ -2,7 +2,6 @@
  "animation-duration:2.6s": 1,
  "animation:blue-rebond .28s cubic-bezier(.3,1.6,.5,1)": 1,
  "animation:blueAlerte 8s linear forwards": 1,
- "animation:blueApparait .34s .3s both": 1,
  "animation:blueBalance 1.8s ease-in-out infinite": 1,
  "animation:blueBarre 1.2s ease-in-out infinite": 1,
  "animation:blueDpDerive 6s ease-in-out infinite alternate": 1,
