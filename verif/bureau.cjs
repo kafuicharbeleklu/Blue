@@ -4491,7 +4491,24 @@ while True:
       pas('gemini : la fin (' + fo.requetes.length + ' requête(s))'); await borneEssai(page.waitForFunction(n => [...document.querySelectorAll('#blueIle .blue-rep')].slice(n).some(x => /Gemini a fini la tâche/.test(x.textContent)), repsG, { polling: 100, timeout: 20000 }), 25000);
       pas('gemini : la sonde'); { const sP = await borneEssai(page.evaluate(() => 1), 3000), sM = await borneEssai(app.evaluate(() => 1), 3000); if (sP !== 1 || sM !== 1) console.log('  (gemini, la sonde : la page ' + (sP === 1 ? 'répond' : 'ne répond pas') + ', le processus principal ' + (sM === 1 ? 'répond' : 'ne répond pas') + ', ' + fo.requetes.length + ' requête(s))');
         /* figé : ce que la sentinelle de main a écrit (sa dernière phase), lu sur le disque, sans lui */
-        if (sM !== 1) { const g = path.join(donnees, 'gel.txt'); for (let i = 0; i < 30 && !fs.existsSync(g); i++) await attendre(500); await attendre(2500); console.log('  (gemini, la sentinelle : ' + (fs.existsSync(g) ? fs.readFileSync(g, 'utf8').replace(/\n/g, ' | ') : 'rien écrit') + (fs.existsSync(g + '.cpu') ? ' | ' + fs.readFileSync(g + '.cpu', 'utf8') : '') + ')'); } }
+        if (sM !== 1) { const g = path.join(donnees, 'gel.txt'); for (let i = 0; i < 30 && !fs.existsSync(g); i++) await attendre(500); await attendre(2500); console.log('  (gemini, la sentinelle : ' + (fs.existsSync(g) ? fs.readFileSync(g, 'utf8').replace(/\n/g, ' | ') : 'rien écrit') + (fs.existsSync(g + '.cpu') ? ' | ' + fs.readFileSync(g + '.cpu', 'utf8') : '') + ')');
+          /* (10/12/2026) la sentinelle a nommé l'endroit (« ipc pilote:lancer fini », puis plus rien, 0 % du processeur) : le
+             processus principal attend dans un appel natif. Sous Windows, le débogueur de la machine (cdb, avec les outils du
+             SDK), attaché sans l'arrêter (-pv), dit la pile de chacun de ses fils */
+          if (process.platform === 'win32') {
+            const kits = [process.env['ProgramFiles(x86)'], process.env.ProgramFiles].filter(Boolean).map(d => path.join(d, 'Windows Kits', '10', 'Debuggers', 'x64', 'cdb.exe'));
+            const cdb = kits.find(k => fs.existsSync(k)), pid = app.process() && app.process().pid;
+            /* toujours : l'état de ses premiers fils et ce qu'ils attendent (WrUserRequest : un appel à Windows, un message) */
+            if (pid) { const fils = await new Promise(ok => { require('child_process').execFile('powershell.exe', ['-NoProfile', '-NonInteractive', '-Command', 'Get-Process -Id ' + pid + ' | ForEach-Object { $_.Threads | Sort-Object StartTime | Select-Object -First 8 | ForEach-Object { "$($_.Id) $($_.ThreadState) $($_.WaitReason) $($_.TotalProcessorTime.TotalMilliseconds)" } }'], { timeout: 30000, windowsHide: true }, (e, o) => ok(String(o || (e && e.message) || '').trim())); });
+              console.log('  (gemini, ses premiers fils, le principal d\'abord : ' + fils.split(/\r?\n/).join(' | ') + ')'); }
+            if (!cdb || !pid) console.log('  (gemini, la pile native : ' + (!cdb ? 'pas de cdb sur cette machine' : 'pas de pid') + ')');
+            else {
+              const sortie = await new Promise(ok => { require('child_process').execFile(cdb, ['-pv', '-p', String(pid), '-c', '.symfix; ~*k 30; qd'], { timeout: 120000, maxBuffer: 8 * 1024 * 1024, windowsHide: true }, (e, o, er) => ok(String(o || '') + (e ? '\n(cdb : ' + e.message + ')' : ''))); });
+              const lignes = sortie.split(/\r?\n/).filter(l => /!|\+0x|Id: |^\(cdb/.test(l));
+              console.log('  (gemini, la pile native de ' + pid + ', ' + lignes.length + ' lignes :\n' + lignes.slice(0, 400).map(l => '    ' + l.trim().slice(0, 200)).join('\n') + '\n  )');
+            }
+          }
+        } }
       pas('gemini : la fin lue (' + fo.requetes.length + ' requête(s))'); const finG = (await reps()).slice(repsG).filter(t => /Gemini a fini/.test(t)).pop() || '', q0G = (fo.requetes[0] || {}).corps || {};
       pas('gemini : ce que la page sait'); const pageSaitG = await page.evaluate(async () => { try { return JSON.stringify([await window.bureau.config(), await window.bureau.pilote.etat(), await window.bureau.ia.etat()]); } catch (e) { return 'absent'; } });
       chk(etatG.ia === 'Gemini' && etatG.cle === true && /^Gemini, gemini-flash-latest/.test(etatG.service) && iaG.ia === true && (iaG.modeles || []).map(m => m.nom).join() === 'Gemini Flash,Gemini Flash-Lite,Gemini Pro'
