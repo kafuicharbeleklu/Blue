@@ -2091,6 +2091,39 @@ const chk = (c, lb, d) => { if (c) { ok++; console.log('  ✔ ' + lb); } else { 
         'deux réponses qui s\'écrivent ensemble : tant que l\'une s\'écrit encore, il écrit (la plus courte, finie, ne dit plus le contraire) ; Espace les achève toutes, pas seulement la dernière',
         { quandFini: quandFini.map(t => t.length + ':' + t.slice(-12)), long: LONG.length, avantEspace, apresEspace: apresEspace.map(t => t.length + ':' + t.slice(-12)), parleApres });
     }
+    console.log('═══ LA BANDE NE COUPE PLUS SES DIAPOS (LOT 7A, 10/12/2026)');
+    {
+      /* (10/12/2026, lot 7a ; le propriétaire, devant la page « La bande coupée » : « okay, vas y », le choix B) une diapo plus
+         longue que la bande était rognée au début (son icône et ses premiers mots sous Blue ; le prochain rendez-vous du
+         bureau perdait 37 px) et coupée en plein mot après 40 caractères. La bande prend la largeur de sa diapo, jusqu'à
+         320 px, puis « … » ; l'icône et le début restent visibles, le détail court (l'heure, la température) reste entier */
+      const bp = await (await browser.newContext({ viewport: { width: 1280, height: 800 } })).newPage(); bp.on('pageerror', e => errs.push(String(e.message).slice(0, 200))); bp.setDefaultTimeout(8000);
+      await bp.addInitScript(() => { try { sessionStorage.setItem('atelier.blue.coucou', '1'); } catch (e) { } });
+      await bp.goto(BASE + 'demo/', { waitUntil: 'load' }); await bp.waitForFunction(() => window.blue && document.getElementById('blueIle'));
+      const CAS7 = [
+        { id: 'rdv', icone: 'agenda', texte: 'Réunion de lancement…', detail: '14:30' },
+        { id: 'rdv2', icone: 'agenda', texte: 'Réunion de lancement du portail fournisseurs', detail: '14:30' },
+        { id: 'ville', icone: 'soleil', texte: 'Saint-Germain-en-Laye', detail: '12° · Éclaircies' },
+        { id: 'batterie', icone: 'batterie', niveau: .5, texte: '50 %' }];
+      const vu7 = {};
+      for (const d of CAS7) {
+        await bp.evaluate(d => { window.blue.etats.pinned = false; window.blue.regler({ bande: 'collee', bandeDit: 'heure' }); window.blue.diapos([d]); window.blue.ouvrir(); window.blue.ile.collapse(); }, d); await bp.waitForTimeout(900);
+        for (let k = 0; k < 4; k++) { const on = await bp.evaluate(() => (document.querySelector('#blueIle .blue-dp.on') || {}).dataset.id); if (on === d.id) break; await bp.evaluate(() => document.querySelector('#blueIle .blue-compact').dispatchEvent(new WheelEvent('wheel', { deltaY: 100, bubbles: true, cancelable: true }))); await bp.waitForTimeout(450); }
+        await bp.waitForTimeout(1000);
+        vu7[d.id] = await bp.evaluate(() => {
+          const i = document.getElementById('blueIle'), f = i.querySelector('.blue-dp-fen').getBoundingClientRect(), on = i.querySelector('.blue-dp.on'), ic = on.querySelector('.blue-dp-ic'), b = on.querySelector('b'), m = on.querySelector('small');
+          return { id: on.dataset.id, l: Math.round(i.getBoundingClientRect().width), icone: ic ? Math.round(ic.getBoundingClientRect().left - f.left) : null, debut: Math.round(b.getBoundingClientRect().left - f.left),
+            fin: Math.round(f.right - (m || b).getBoundingClientRect().right), entier: b.scrollWidth <= b.clientWidth + 1, ellipse: getComputedStyle(b).textOverflow, texte: b.textContent, detail: m ? m.scrollWidth <= m.clientWidth + 1 : true };
+        });
+      }
+      await bp.close();
+      const ok7 = x => x && x.icone !== null && x.icone >= 0 && x.debut >= 0 && x.fin >= 0 && x.detail;
+      chk(['rdv', 'rdv2', 'ville', 'batterie'].every(k => vu7[k] && vu7[k].id === k) && ok7(vu7.rdv) && ok7(vu7.rdv2) && ok7(vu7.ville) && ok7(vu7.batterie)
+        && vu7.rdv.entier && vu7.rdv.l > 240 && vu7.rdv.l < 320 && vu7.rdv2.l === 320 && vu7.ville.l === 320 && vu7.batterie.l === 240
+        && vu7.rdv2.ellipse === 'ellipsis' && /…$/.test(vu7.rdv2.texte) && vu7.rdv2.texte.length <= 40,
+        'la bande ne coupe plus ses diapos (lot 7a, choix B) : une diapo longue garde son icône et son début ; la bande prend sa largeur jusqu\'à 320 px (le rendez-vous du bureau tient en entier), puis « … » ; le détail (l\'heure, la température) reste entier ; une diapo courte garde 240 px',
+        vu7);
+    }
     console.log('═══ LE CHAT ET LES DISCUSSIONS, LA SUITE (30/11/2026)');
     {
       /* le propriétaire, après les idées 11 à 18 illustrées (« Idées pour le chat de Blue ») : « apply all fixing ». Un

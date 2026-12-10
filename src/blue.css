@@ -119,7 +119,9 @@
   .blue-compact-o .blue-dp{position:absolute;inset:0;display:flex;align-items:center;justify-content:flex-end;gap:6px;overflow:hidden;white-space:nowrap;opacity:0;filter:blur(4px);transform:scale(.97);transition:opacity .8s ease,filter .8s ease,transform .8s cubic-bezier(.2,.7,.2,1)}
   .blue-compact-o .blue-dp.on{opacity:1;filter:none;transform:none}
   .blue-compact-o .blue-dp.sans-fondu{transition:none}
-  .blue-compact-o .blue-dp b{font-weight:600;color:var(--blue-texte-fort)}
+  /* (10/12/2026, lot 7a, le choix B) le sujet se raccourcit par « … » ; le détail court (l'heure, la température) reste entier */
+  .blue-compact-o .blue-dp b{font-weight:600;color:var(--blue-texte-fort);min-width:0;overflow:hidden;text-overflow:ellipsis}
+  .blue-compact-o .blue-dp small{flex:0 0 auto;max-width:60%;overflow:hidden;text-overflow:ellipsis}
   .blue-compact-o .blue-dp small{font-size:inherit;font-weight:500;color:var(--blue-texte-discret)}
   .blue-compact-o .blue-dp-ic{flex:none;display:grid;place-items:center;width:16px;height:16px;color:var(--blue-texte-fort);overflow:visible}
   .blue-dp-svg{width:16px;height:16px;overflow:visible}

@@ -250,7 +250,7 @@ blue.diapos([
 ]);
 ```
 
-Six au plus ; une diapo sans `texte` est laissée. Les icônes, au trait et de la couleur du texte : `soleil`, `nuit`, `nuages`, `pluie`, `neige`, `orage`, `brume` (animées doucement, immobiles sous « réduire les animations »), `batterie` (sa jauge à `niveau`, de 0 à 1, l'éclair avec `charge`), `agenda`, `note`, `rappel`, `disque`. Rien ne part : l'hôte lit et donne, Blue montre. Sur le bureau : la météo de la ville choisie (« ma ville est Lomé », après une carte ; Open-Meteo, seule la position arrondie part), la batterie, le prochain rendez-vous, la musique ; chacune se retire dans les réglages (L'île et la bande).
+Six au plus ; une diapo sans `texte` est laissée. `texte` (le sujet) et `detail` (court : l'heure, la température) gardent 40 caractères, « … » au-delà ; la bande prend la largeur de la diapo montrée, de 240 à 320 px, et au-delà c'est le sujet qui finit par « … », le détail restant entier. Les icônes, au trait et de la couleur du texte : `soleil`, `nuit`, `nuages`, `pluie`, `neige`, `orage`, `brume` (animées doucement, immobiles sous « réduire les animations »), `batterie` (sa jauge à `niveau`, de 0 à 1, l'éclair avec `charge`), `agenda`, `note`, `rappel`, `disque`. Rien ne part : l'hôte lit et donne, Blue montre. Sur le bureau : la météo de la ville choisie (« ma ville est Lomé », après une carte ; Open-Meteo, seule la position arrondie part), la batterie, le prochain rendez-vous, la musique ; chacune se retire dans les réglages (L'île et la bande).
 
 ### Ce qui dure se voit dans la bande
 

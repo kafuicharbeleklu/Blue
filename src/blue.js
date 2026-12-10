@@ -634,7 +634,7 @@
        qui dure à droite, rien au milieu) ; ouverte, son contenu commence sous elle */
     if (ENCOCHE && mode === 'hidden') return { w: ENCOCHE.largeur, h: ENCOCHE.hauteur };
     if (ENCOCHE && mode === 'compact') return { w: ENCOCHE.largeur + ENCOCHE_COTE * 2, h: Math.max(40, ENCOCHE.hauteur + 8) };
-    if (mode === 'hidden') return auRepos() ? { w: REPOS_L, h: REPOS_H } : { w: CACHE_W, h: 0 }; if (mode === 'compact') { const media = directVisibles()[0]; return { w: Math.min(media && media.id === 'now-playing' ? 320 : L.COMPACT_W, largeurMax()), h: L.NOTCH_H }; }
+    if (mode === 'hidden') return auRepos() ? { w: REPOS_L, h: REPOS_H } : { w: CACHE_W, h: 0 }; if (mode === 'compact') { const media = directVisibles()[0]; return { w: Math.min(media && media.id === 'now-playing' ? 320 : Math.max(L.COMPACT_W, largeurDiapo()), largeurMax()), h: L.NOTCH_H }; }
     const s = view === 'nouveau' ? { w: L.AUX_W, h: NOUV_H } : view === 'prompt' ? { w: L.EXPANDED_W, h: HAUT_CHAT } : view === 'overview' ? { w: L.AUX_W, h: RACCOURCIS ? 210 : VIEWS.overview.h } : view === 'historique' ? { w: L.HIST_W || L.AUX_W, h: HIST_H } : { w: L.AUX_W, h: VIEWS[view].h };
     /* (03/12/2026) jamais plus large que la fenêtre moins 12 px de chaque côté (la discussion 600, les autres vues 420) */
     s.w = Math.min(s.w, largeurMax());
@@ -2318,9 +2318,11 @@
   const DP = { i: 0, n: 0, sig: '', survol: false, souris: false, clavier: false, molette: 0, depuis: 0 };
   const dateCourte = d => { try { return new Intl.DateTimeFormat('fr-FR', { weekday: 'short', day: 'numeric', month: 'short' }).format(d); } catch (e) { return d.toLocaleDateString(); } };
   const heureCourte = d => String(d.getHours()).padStart(2, '0') + ':' + String(d.getMinutes()).padStart(2, '0');
+  /* (10/12/2026, lot 7a) 40 caractères au plus, et « … » quand c'est coupé (avant : coupé en plein mot) */
+  const court40 = t => { t = t.replace(/\s+/g, ' ').trim(); return t.length > 40 ? t.slice(0, 39).trimEnd() + '…' : t; };
   function normDiapos(l) {
     return (Array.isArray(l) ? l : []).filter(x => x && typeof x === 'object' && typeof x.id === 'string' && x.id && x.id !== 'date' && typeof x.texte === 'string' && x.texte.trim()).slice(0, 6).map(x => ({
-      id: x.id.slice(0, 40), texte: x.texte.replace(/\s+/g, ' ').trim().slice(0, 40), detail: typeof x.detail === 'string' ? x.detail.replace(/\s+/g, ' ').trim().slice(0, 40) : '',
+      id: x.id.slice(0, 40), texte: court40(x.texte), detail: typeof x.detail === 'string' ? court40(x.detail) : '',
       icone: x.icone === 'batterie' || Object.prototype.hasOwnProperty.call(ICONES_DP, x.icone) ? x.icone : '', niveau: Math.max(0, Math.min(1, +x.niveau || 0)), charge: x.charge === true,
       ouvrir: typeof x.ouvrir === 'function' ? x.ouvrir : null }));
   }
@@ -2341,6 +2343,16 @@
   function marquerDiapo(i) {
     const l = R.compactTxt ? R.compactTxt.querySelectorAll('.blue-dp') : [];
     l.forEach((x, k) => { const on = k === i; x.classList.toggle('on', on); x.setAttribute('aria-hidden', on ? 'false' : 'true'); });
+    if (island.mode === 'compact') island.updateTargets();
+  }
+  /* (10/12/2026, lot 7a ; le propriétaire : « okay, vas y », le choix B de « La bande coupée ») la largeur que demande la diapo
+     montrée, comme la Dynamic Island : ce qui entoure son texte (Blue, les marges) plus son icône, son sujet et son détail
+     entiers, jusqu'à 320 px ; au-delà, le sujet finit par « … ». 0 quand aucune diapo ne se montre */
+  function largeurDiapo() {
+    const on = diaposVues() && R.compactTxt ? R.compactTxt.querySelector('.blue-dp.on') : null; if (!on) return 0;
+    const autour = ile.getBoundingClientRect().width - R.compactTxt.getBoundingClientRect().width, enf = [...on.children];
+    if (!(autour > 0)) return 0;
+    return Math.min(320, Math.ceil(autour + enf.reduce((s, c) => s + c.scrollWidth, 0) + 6 * Math.max(0, enf.length - 1) + 2));
   }
   function majBandeDit() {
     if (DETRUIT || !R.compactTxt) return;
