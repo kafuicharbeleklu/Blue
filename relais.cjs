@@ -342,7 +342,8 @@ function relais(texte, fini, abandon, op) {
     const corps = JSON.stringify(demande), suivant = (c, o) => { if (!rendu) noter(id, Date.now() - ta, false); return i + 1 < essais.length ? essayer(i + 1) : rendre(c, o); };
     /* la clé ne part que si elle existe : un service du poste n'en demande pas */
     const entetes = { 'Content-Type': 'application/json', 'Content-Length': Buffer.byteLength(corps) }; if (cle) entetes.Authorization = 'Bearer ' + cle;
-    appel = (cible.protocol === 'https:' ? https : http).request(cible, { method: 'POST', timeout: DELAI, headers: entetes }, rp => {
+    /* une réponse longue (une vue, un rapport) ne dit rien avant d'avoir fini : son silence peut durer deux minutes */
+    appel = (cible.protocol === 'https:' ? https : http).request(cible, { method: 'POST', timeout: long ? Math.max(DELAI, 120000) : DELAI, headers: entetes }, rp => {
       const b = []; rp.on('data', c => b.push(c));
       rp.on('end', () => {
         let o = null; try { o = JSON.parse(Buffer.concat(b).toString('utf8')); } catch (e) { }

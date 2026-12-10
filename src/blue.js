@@ -5865,8 +5865,11 @@
     if (q) q.parti = true;
     /* pour l'hôte : l'appel part par la porte de la discussion, puis son issue (I8) */
     const appel = partir('discussion', messages, masque.table, Object.assign({ echanges: joints.length, passages: passages.length }, avecSelection ? { selection: masque.selection.length } : {}));
+    /* (10/12/2026, la règle 6 de la revue des vues) une demande de vue réclame une réponse longue, et l'attend deux
+       minutes au plus : l'hôte la donne s'il le peut (le bureau, 8 000 jetons) ; le serveur du web garde sa limite */
+    const vueLongue = DEMANDE_VUE.test(t);
     try {
-      r = await borne(C.ia.appeler(messages, Object.assign({ json: true, quoi: C.nom + ' · discussion', signal: envoi.signal }, modeleChoisi() ? { modele: modeleChoisi() } : {})), delaiIA());
+      r = await borne(C.ia.appeler(messages, Object.assign({ json: true, quoi: C.nom + ' · discussion', signal: envoi.signal }, vueLongue ? { long: true } : {}, modeleChoisi() ? { modele: modeleChoisi() } : {})), vueLongue && delaiIA() ? Math.max(delaiIA(), 120000) : delaiIA());
     } catch (err) { erreur = err; envoi.abort(); }
     if (ENVOI === envoi) appelModele(null);
     revenu(appel, erreur, !vivant());
