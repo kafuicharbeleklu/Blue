@@ -2268,7 +2268,7 @@ repondre('pilote:lancer', async (e, texte, reprendre, op) => {
   });
   if (!arr) {
     { const c = screen.getCursorScreenPoint(), f = process.platform === 'darwin' ? 1 : screen.getPrimaryDisplay().scaleFactor; t.attendu = { x: Math.round(c.x * f), y: Math.round(c.y * f) }; }
-    haloAgit(false); t.halo = haloPlein(); etat.pilote.halo = true; deCote(true);
+    haloAgit(false); t.halo = haloPlein(); etat.pilote.halo = true; deCote(true); rangerVues(t, true);
     curseurDeBlue(t, true, 'debut');
     try { globalShortcut.register('Escape', echap); } catch (x) { }
   } else {
@@ -2344,7 +2344,7 @@ repondre('pilote:lancer', async (e, texte, reprendre, op) => {
     clearTimeout(MCP_T); MCP_T = SERVEURS_MCP.size ? setTimeout(() => arreterMcp(), 10 * 60000) : null;
     marque('fin : Échap'); try { globalShortcut.unregister('Escape'); } catch (x) { }
     marque('fin : halo'); if (t.halo && !t.halo.isDestroyed()) t.halo.destroy(); etat.pilote.halo = false; etat.pilote.curseurFenetre = false; etat.pilote.pause = null;
-    marque('fin : de côté'); if (!arr) deCote(false);
+    marque('fin : de côté'); if (!arr) { deCote(false); rangerVues(t, false); }
     marque('fin : faite');
   }
 });
@@ -3109,6 +3109,7 @@ async function ouvrirFenetreVue(v, art) {
   });
   w.once('ready-to-show', () => w.show());
   FENETRES_VUE.push(w); w.on('closed', () => { const i = FENETRES_VUE.indexOf(w); if (i >= 0) FENETRES_VUE.splice(i, 1); });
+  if (tache && !tache.arriere) w.once('show', () => setTimeout(() => { if (tache && !tache.arriere) rangerVues(tache, true); }, 0));
   w.on('focus', () => { const i = FENETRES_VUE.indexOf(w); if (i >= 0) { FENETRES_VUE.splice(i, 1); FENETRES_VUE.push(w); } });
   while (FENETRES_VUE.length > 5) FENETRES_VUE[0].close();
   /* une page qui tente de partir ailleurs pendant son chargement fait échouer ce chargement-là (ERR_ABORTED) : sa
@@ -3732,6 +3733,25 @@ function icone() {
   ]);
   tray.setContextMenu(menu()); refaireMenu = () => tray.setContextMenu(menu()); majTray();
   tray.on('click', () => montrer());
+}
+/* (10/12/2026, lot 6 ; le propriétaire : « okay, vas y ») pendant une tâche à l'écran, les fenêtres des vues et des
+   artefacts sortiraient dans les captures vers le modèle, et ses clics pourraient tomber dessus : Blue les réduit le temps
+   de la tâche (sous Linux, sans gestionnaire de fenêtres sûr, il les cache), puis rend à la fin celles qu'il a réduites, sans
+   leur donner le focus ; une que la personne avait réduite le reste. Une vue ouverte pendant la tâche est réduite aussi.
+   En arrière-plan, rien ne change : l'écran n'est pas capturé. */
+function rangerVues(t, oui) {
+  if (!t) return;
+  if (oui) {
+    t.vuesRangees = t.vuesRangees || [];
+    for (const w of FENETRES_VUE) {
+      if (!w || w.isDestroyed() || !w.isVisible() || w.isMinimized() || t.vuesRangees.includes(w)) continue;
+      t.vuesRangees.push(w); if (process.platform === 'linux') w.hide(); else w.minimize();
+    }
+    etat.pilote.vuesRangees = t.vuesRangees.length;
+    return;
+  }
+  for (const w of t.vuesRangees || []) { if (!w || w.isDestroyed()) continue; if (process.platform === 'darwin') w.restore(); else w.showInactive(); }
+  t.vuesRangees = [];
 }
 /* ouvrir Blue : son icône (le raccourci du bureau, le menu Démarrer, son bouton dans la barre des tâches), l'icône près de
    l'horloge, le raccourci clavier ; l'île s'ouvre comme la Dynamic Island (le génie de macOS est parti le 10/12/2026, lot 12) */

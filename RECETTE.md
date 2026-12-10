@@ -63,7 +63,7 @@ Dans cet ordre : du plus simple au plus engageant. Blue ne fait rien sans une ca
 
 Choisissez des tâches sans conséquence (le Bloc-notes, la Calculatrice).
 
-- [ ] **À l'écran.** « Prends la main et écris bonjour dans le Bloc-notes » : après « Commencer », votre curseur devient la flèche bleue de Blue, plus large, son nom à côté (un seul curseur, jamais deux) ; une ligne lumineuse fait le tour de l'écran. Blue lui-même n'apparaît pas dans ce qu'il voit.
+- [ ] **À l'écran.** « Prends la main et écris bonjour dans le Bloc-notes » : après « Commencer », votre curseur devient la flèche bleue de Blue, plus large, son nom à côté (un seul curseur, jamais deux) ; une ligne lumineuse fait le tour de l'écran. Blue lui-même n'apparaît pas dans ce qu'il voit ; une vue ou un tableau de Blue ouvert se réduit le temps de la tâche et revient à la fin.
 - [ ] **La pause.** Bougez la souris pendant la tâche : elle se met en pause (elle ne s'arrête pas) et votre curseur normal revient aussitôt ; « Reprendre » (le curseur redevient le sien) et « Arrêter » se cliquent. Échap l'arrête. À la fin, votre curseur normal est là.
 - [ ] **Son curseur, de près.** Sa taille à côté de celle de votre curseur habituel ; sur un champ de texte et sur un lien, c'est toujours sa flèche ; une application qui dessine son propre curseur (un jeu, un logiciel de dessin) garde le sien.
 - [ ] **Blue fermé en pleine tâche.** Quittez Blue par son icône pendant une tâche à l'écran : votre curseur normal revient en une ou deux secondes. S'il restait bleu, relancez Blue : il le rend au démarrage.

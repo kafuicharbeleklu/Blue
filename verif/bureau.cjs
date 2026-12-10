@@ -2743,6 +2743,55 @@ while True:
       chk(ouvert.mode === 'expanded' && ouvert.opacite === '1' && ouvert.couches === 0 && ouvert.pont === 'undefined' && n === 0,
         'le génie parti sur le bureau (lot 12, choix B) : le raccourci cliqué pendant que Blue tourne l\'ouvre comme la Dynamic Island, sans couche par-dessus ; la fenêtre de Blue n\'est plus filmée, ni au repli ni l\'île ouverte, et le pont n\'a plus de quoi la prendre', { ouvert, captures: n });
     };
+    PARTIES.vuestache = async () => {
+      /* (10/12/2026, lot 6 ; le propriétaire, devant la page « La bande coupée, et les fenêtres de Blue pendant une tâche » :
+         « okay, vas y ») pendant une tâche à l'écran, les fenêtres des vues et des artefacts partaient dans les captures vers
+         le modèle, et ses clics pouvaient tomber dessus : le temps de la tâche, Blue les réduit, puis rend à la fin celles
+         qu'il a réduites (une que la personne avait réduite le reste). Un faux Gemini tient son premier tour le temps de
+         regarder ; l'écran d'essai (jamais celui de la personne) */
+      const cleV = path.join(tmp, '.blue', 'ia.cle'), avaitV = fs.existsSync(cleV) ? fs.readFileSync(cleV) : null, jsonV = fs.readFileSync(path.join(donnees, 'blue.json'));
+      fs.mkdirSync(path.dirname(cleV), { recursive: true }); if (!avaitV) fs.writeFileSync(cleV, 'AQ.Ab-fausse-cle-de-google-secrete\n');
+      let lacher = null, tient = 0;
+      const srvV = http.createServer((rq, rs) => { let b = ''; rq.on('data', c => b += c); rq.on('end', async () => {
+        let j = {}; try { j = JSON.parse(b); } catch (e) { }
+        const dit = m => { rs.writeHead(200, { 'Content-Type': 'application/json' }); rs.end(JSON.stringify({ choices: [{ message: m, finish_reason: m.tool_calls ? 'tool_calls' : 'stop' }], usage: { prompt_tokens: 100, completion_tokens: 10 } })); };
+        if (!Array.isArray(j.tools)) return dit({ role: 'assistant', content: JSON.stringify({ reponse: 'D\'accord.', choix: 0 }) });
+        tient++; await new Promise(r => { lacher = r; setTimeout(r, 6000); });
+        dit({ role: 'assistant', content: null, tool_calls: [appelO('v1', 'terminer', { resume: 'Fait.' })] }); }); });
+      await new Promise(r => srvV.listen(0, '127.0.0.1', r));
+      const etatsV = () => app.evaluate(({ BrowserWindow }) => BrowserWindow.getAllWindows().filter(w => /^Blue · Vue d'essai [12]$/.test(w.getTitle())).map(w => ({ t: w.getTitle().slice(-1), reduite: w.isMinimized() || !w.isVisible() })).sort((a, b) => a.t < b.t ? -1 : 1));
+      let avantV = null, pendantV = null, apresV = null, tenu = 0;
+      try {
+        await app.evaluate(async ({ BrowserWindow }) => {
+          const w = new BrowserWindow({ width: 420, height: 300, show: false, webPreferences: { contextIsolation: true } });
+          await w.loadURL('data:text/html;charset=utf-8,' + encodeURIComponent('<!doctype html><title>Essai</title><body style="margin:0;background:#f4f5f8;font:14px sans-serif"><p style="padding:20px">Une fenêtre d\'essai</p></body>'));
+          await new Promise(r => setTimeout(r, 300));
+          global.blueEtat.pilote.ecranEssai = (await w.webContents.capturePage(undefined, { stayHidden: true })).toDataURL(); w.destroy(); delete global.blueEtat.pilote.premierPlan;
+        });
+        for (const n of [1, 2]) await page.evaluate(n => window.bureau.vue.ouvrir({ titre: 'Vue d\'essai ' + n, html: '<p>Une vue d\'essai</p>' }), n);
+        await attendre(1200);
+        /* la personne a réduit la seconde elle-même */
+        await app.evaluate(({ BrowserWindow }) => { const w = BrowserWindow.getAllWindows().find(x => x.getTitle() === 'Blue · Vue d\'essai 2'); if (w) { if (process.platform === 'linux') w.hide(); else w.minimize(); } });
+        await attendre(600);
+        avantV = await etatsV();
+        reglage({ ia: { service: 'gemini', url: 'http://127.0.0.1:' + srvV.address().port + '/v1/chat/completions', dabord: false }, pilote: {} });
+        await page.evaluate(() => { window.blue.nouvelle(); window.blue.etats.pinned = true; window.blue.ouvrir(); }); await attendre(300);
+        await dire('Prends la main et clique dans la fenêtre d\'essai');
+        const ok = await page.waitForSelector('#blueIle .blue-log > div:last-child .blue-carte [data-ok]', { timeout: 8000 }).catch(() => null); if (ok) await ok.evaluate(b => b.click());
+        const t = Date.now(); while (Date.now() - t < 15000 && !tient) await attendre(100);
+        tenu = tient; await attendre(400); pendantV = await etatsV(); if (lacher) lacher();
+        const t2 = Date.now(); let occ = true; while (Date.now() - t2 < 15000 && occ) { occ = !!(await page.evaluate(() => window.bureau.pilote.etat().then(e => e.occupe).catch(() => false))); if (occ) await attendre(200); }
+        await attendre(800); apresV = await etatsV();
+      } finally {
+        if (lacher) lacher();
+        await app.evaluate(({ BrowserWindow }) => { delete global.blueEtat.pilote.ecranEssai; BrowserWindow.getAllWindows().filter(w => /^Blue · Vue d'essai/.test(w.getTitle())).forEach(w => w.close()); }).catch(() => {});
+        await page.evaluate(() => { window.blue.etats.pinned = false; }).catch(() => {});
+        srvV.close(); fs.writeFileSync(path.join(donnees, 'blue.json'), jsonV); if (!avaitV) { try { fs.unlinkSync(cleV); } catch (e) { } }
+      }
+      const vu = (l, a, b) => JSON.stringify((l || []).map(x => x.reduite)) === JSON.stringify([a, b]);
+      chk(tenu > 0 && vu(avantV, false, true) && vu(pendantV, true, true) && vu(apresV, false, true),
+        'pendant une tâche à l\'écran (lot 6) : les fenêtres des vues sont réduites, hors de vue du modèle et de ses clics ; à la fin, Blue rend celles qu\'il a réduites, et une que la personne avait réduite le reste', { tenu, avantV, pendantV, apresV });
+    };
     PARTIES.artefacts6 = async () => {
       /* (10/12/2026, les artefacts, étape 6) « Montre-moi mes artefacts » : leur liste dans la discussion, sur le poste (rien
          ne part vers l'IA), le plus récent d'abord, chacun sa puce (son titre, « Artefact · version N », « Ouvrir ») ;
@@ -7880,6 +7929,7 @@ customElements.define('sp-form', SpForm); customElements.define('sp-app', SpApp)
       await PARTIES.artefacts4();
       await PARTIES.artefacts5();
       await PARTIES.artefacts6();
+      await PARTIES.vuestache();
       await PARTIES.ileb1();
     }
 
