@@ -51,6 +51,14 @@ Dans cet ordre : du plus simple au plus engageant. Blue ne fait rien sans une ca
 - [ ] **Deux écrans.** Blue sur un écran, votre souris sur l'autre : la notification de Windows arrive.
 - [ ] **En partage d'écran.** Réglages, « L'île et la bande », « Invisible dans les partages d'écran » : dans un partage Teams, les autres ne voient plus ni l'île ni ses alertes ; vous, si. Vos propres captures (Win+Maj+S) ne le montrent plus non plus. L'île s'ouvre toujours avec son animation.
 
+### 2 ter. Les artefacts (3 min)
+
+- [ ] « Fais-moi une page qui compare trois offres de stockage » : la page s'ouvre dans sa fenêtre à barre sombre (son titre, « Version 1 sur 1 », « Enregistrer »), et sous la réponse sa puce « Artefact · version 1 » avec « Ouvrir ».
+- [ ] « Ajoute une ligne pour le support » : la même fenêtre montre la version 2 ; « ‹ » revient à la version 1, « › » à la 2 ; la puce dit « Artefact · version 2 ».
+- [ ] Les boutons de la fenêtre (réduire, agrandir, fermer) sont sur la barre sombre, et la fenêtre se déplace par elle.
+- [ ] Réglages, « Artefacts » (sous « Discussions ») : la liste, « 2 versions · aujourd'hui » ; « … » : Renommer, puis Supprimer (la question, puis la corbeille du dossier de Blue).
+- [ ] « Mes artefacts » dans la discussion : leurs puces, la plus récente d'abord.
+
 ### 3. Le pilotage (10 min)
 
 Choisissez des tâches sans conséquence (le Bloc-notes, la Calculatrice).

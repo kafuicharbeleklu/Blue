@@ -808,7 +808,8 @@ Le propriétaire a donné une liste de retours (« mets à jour le plan égaleme
     - [x] 3. Le modifier en mots : la page repart vers l'IA (masquée), la version 2 revient sous la réponse ; partie `artefacts3`.
     - [x] 4. Sa fenêtre : la barre sombre, « ‹ Version 2 sur 2 › », « Enregistrer » ; une fenêtre par artefact ; partie `artefacts4`.
     - [x] 5. La liste dans les réglages (Ouvrir, Renommer, Enregistrer, Supprimer) ; partie `artefacts5`.
-    - [ ] 6. « Mes artefacts » dans la discussion.
+    - [x] 6. « Mes artefacts » dans la discussion ; partie `artefacts6`.
+    - [ ] À essayer par le propriétaire sur son poste (RECETTE.md, « Les artefacts ») ; ensuite, sur le web (les scripts d'une page, une fois WebRTC fermé) et les vues faites sur ses données (seule leur mise en page repartirait).
   - [ ] Règles 1 et 5 sur le web ; avant les scripts, WebRTC (un script pourrait joindre un serveur STUN : aucune directive CSP ne l'arrête dans Chrome).
 - Le lot 4 (Blue installe son extension) : le mot du bouton sous les trois gestes, « Le faire » proposé (« Le faire pour moi » fait quatre mots). *Maquette dans la page du plan ; « Le faire » **choisi le 10/12** (« je valide tout »). À faire après les vues du bureau.*
 - L'annuaire (lot 13) : les favoris seulement pour commencer, lus dans les fichiers du navigateur sur le poste (rien à installer, aucune permission de plus) ; l'historique viendra seulement si le propriétaire le demande.

@@ -224,7 +224,8 @@
     /* (10/12/2026) les artefacts, leur section des réglages */
     pnArtefacts: 'Artefacts', arVersions: '{n} versions', arVersion1: '1 version', arAujourdhui: 'aujourd\'hui', arHier: 'hier', arGerer: 'Gérer l\'artefact « {titre} »', arGestion: 'Gestion de l\'artefact',
     arOuvrir: 'Ouvrir', arRenommer: 'Renommer', arEnregistrer: 'Enregistrer', arSupprimer: 'Supprimer', arSupprimerQ: 'Supprimer cet artefact ?', arTitre: 'Nom de l\'artefact', arRenomme: 'Artefact renommé.',
-    arSupprime: 'Artefact supprimé : il est dans la corbeille du dossier de Blue.', arVide: 'Aucun artefact pour l\'instant : les pages que Blue fait pour vous viendront ici.', arCharge: 'Un instant…', arRate: 'Je n\'ai pas pu : {raison}.',
+    arSupprime: 'Artefact supprimé : il est dans la corbeille du dossier de Blue.',
+    arListe: 'Vos artefacts, le plus récent d\'abord :', arListeN: 'Vos {n} artefacts ; voici les six plus récents :', arAucun: 'Vous n\'avez pas encore d\'artefact : demandez-moi une page, elle viendra ici.', arTous: 'Tous vos artefacts sont dans les réglages, à côté des discussions.', arVide: 'Aucun artefact pour l\'instant : les pages que Blue fait pour vous viendront ici.', arCharge: 'Un instant…', arRate: 'Je n\'ai pas pu : {raison}.',
     pnErreur: 'Ce réglage n\'a pas pu s\'enregistrer.', pnDelai: 'Pas de réponse à temps.', pnIndispo: 'Indisponible pour le moment.',
     pnTouche: 'Appuyez sur une combinaison…', pnToucheNon: 'Ce raccourci n\'a pas pu se poser.', pnToucheMod: 'Ajoutez Ctrl, Alt ou Maj.', pnConflit: 'Déjà pris par une autre application.',
     pnColler: 'Coller une clé', pnRetirer: 'Retirer {titre}', pnAjouter: 'Ajouter', pnVide: 'Rien pour le moment.', pnPrincipal: 'principal',
@@ -4892,6 +4893,7 @@
       if (SAVOIR_Q.test(plat(t))) { prive(); route('local'); const s = await savoirFaire(/^ (?:\w+ )*tout /.test(plat(t))); if (vivant()) repondre(s.texte, s.gestes, null, 160, true, 'ok'); return; }
       if (HEURE_Q.test(plat(t))) { prive(); route('local'); repondre(direHeure(), null, null, 160, true, 'ok'); return; }
       if (NOUV && QUOI_NEUF.test(plat(t))) { prive(); route('local'); repondre(direNouveautes(), null, null, 160, true, 'ok'); return; }
+      if (C.artefacts && typeof C.artefacts.liste === 'function' && ARTEFACTS_Q.test(plat(t))) { prive(); route('local'); const s = await direArtefacts(/^ (?:\w+ )*tou(?:te)? /.test(plat(t))); if (vivant()) repondre(s.texte, s.gestes || null, s.ensuite || null, 160, true, 'ok'); return; }
       /* L'IA d'abord (`iaDabord`, le propriétaire, 23/11/2026 : « tout doit passer par l'IA pour éviter ces erreurs
          stupides ») : avec une IA prête et son accord, la question part d'abord vers elle, masquée comme toujours, avec ce
          que Blue fait lui-même (<capacites>). Ce qu'elle comprend (sa "demande") repasse par les outils de l'hôte, avec
@@ -5808,6 +5810,7 @@
       if (SAVOIR_Q.test(P)) { ici(); const s = await savoirFaire(); if (vivant()) repondre(s.texte, s.gestes, null, 160, true, 'ok'); return true; }
       if (HEURE_Q.test(P)) { ici(); repondre(direHeure(), null, null, 160, true, 'ok'); return true; }
       if (NOUV && QUOI_NEUF.test(P)) { ici(); repondre(direNouveautes(), null, null, 160, true, 'ok'); return true; }
+      if (C.artefacts && typeof C.artefacts.liste === 'function' && ARTEFACTS_Q.test(P)) { ici(); const s = await direArtefacts(/^ (?:\w+ )*tou(?:te)? /.test(P)); if (vivant()) repondre(s.texte, s.gestes || null, s.ensuite || null, 160, true, 'ok'); return true; }
       const tu = versTu(p), c = contexte(tu, tour, suivi, q); c.reecrite = meme ? null : t; c.iaVue = true;
       for (const o of C.outils || []) {
         if (!vivant()) return true;
@@ -6715,6 +6718,19 @@
   const HEURE_Q = /^ (?:(?:dis moi|dite moi|donne moi|donnez moi|tu peux me dire|peux tu me dire|pouvez vou me dire|sai tu|savez vou) )?(?:quelle heure(?: est il| il est| est ce| c est| avez vou| as tu)?|il est quelle heure|l heure(?: qu il est| actuelle)?|on est quel jour|nou somme quel jour|quel jour(?: somme nou| on est| est on| est il| est ce| c est| nou somme)?|quelle(?: est la)? date(?: d aujourd hui| somme nou| on est| est on)?|c est quoi la date|on est le combien)(?: maintenant| aujourd hui| actuellement| la)? $/;
   /* « quoi de neuf ? » (l'idée 28) : les nouveautés de la version, dites sur le poste, seulement quand l'hôte en donne */
   const QUOI_NEUF = /^ (?:(?:alor|et|dis moi|dite moi|blue) )*(?:quoi de (?:neuf|nouveau)|qu est ce qu il y a de (?:neuf|nouveau)|qu est ce qui a change|quoi de change|quelle sont (?:les|tes|vos) nouveaute|(?:les|tes|vos) nouveaute|nouveaute)(?: (?:dan|de) (?:la |cette )?(?:derniere |nouvelle )?(?:version|mise a jour))?(?: blue)? $/;
+  /* (10/12/2026, les artefacts, étape 6) « mes artefacts », « montre-moi mes artefacts », « où sont mes artefacts ? » : leur
+     liste dans la discussion, sur le poste (rien ne part) ; « tous mes artefacts » ouvre leur section des réglages */
+  const ARTEFACTS_Q = /^ (?:(?:alor|et|blue|dis moi|dite moi|montre moi|montrez moi|montre|montrez|affiche|liste|donne moi|donnez moi|retrouve|ou sont|quel sont|quelle sont|c est quoi|voir|je veux voir|je voudrai voir) )*(?:(?:tou |toute )?(?:mes|tes|vos|nos|les) )?artefact(?: (?:que tu as fait|que vou avez fait|que tu m as fait|que vou m avez fait|garde|enregistre))? $/;
+  async function direArtefacts(tous) {
+    if (tous) return { texte: T.arTous, ensuite: () => { panneau('artefacts'); } };
+    let l = null;
+    try { l = await borne(Promise.resolve().then(() => C.artefacts.liste()), C.delaiOutil); } catch (e) { return { texte: T.arRate.replace('{raison}', () => String(e && e.message || e).replace(/^Error invoking remote method '[^']+': (?:Error: )?/, '')) }; }
+    l = Array.isArray(l) ? l.filter(a => a && typeof a.id === 'string') : [];
+    if (!l.length) return { texte: T.arAucun };
+    const gestes = l.slice(0, 6).map(a => gesteVue({ titre: String(a.titre || '').slice(0, 80), html: '', ia: true, artefact: { id: a.id, version: Number(a.derniere) || Number(a.versions) || 1 } }));
+    if (l.length > 6) gestes.push([T.savoirToutVoir, null, null, 'tous mes artefacts']);
+    return { texte: l.length > 6 ? T.arListeN.replace('{n}', l.length) : T.arListe, gestes: gestes };
+  }
   const direNouveautes = () => T.nouveautesDit.replace('{v}', NOUV.version) + '\n\n' + NOUV.lignes.map(l => '- ' + l).join('\n');
   function direHeure(maintenant) {
     const d = maintenant || new Date(), h = d.getHours(), m = d.getMinutes();

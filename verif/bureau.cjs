@@ -2687,6 +2687,28 @@ while True:
         'la liste des artefacts dans les réglages (étape 5), à côté des discussions : la plus récente d\'abord, « 2 versions · aujourd\'hui » ; « … » : Ouvrir, Renommer, Enregistrer, Supprimer ; renommé, il garde son nom ; supprimé après la question, il va à la corbeille du dossier de Blue ; « Ouvrir » ferme le panneau et l\'ouvre à sa dernière version',
         { sections, l1, menu, renomme, ditRen, question, apresSup, ditSup, corbeille, ouverte, panneauFerme });
     };
+    PARTIES.artefacts6 = async () => {
+      /* (10/12/2026, les artefacts, étape 6) « Montre-moi mes artefacts » : leur liste dans la discussion, sur le poste (rien
+         ne part vers l'IA), le plus récent d'abord, chacun sa puce (son titre, « Artefact · version N », « Ouvrir ») ;
+         « tous mes artefacts » ouvre leur section des réglages */
+      const accordA = await page.evaluate(() => { const a = localStorage.getItem('blue.bureau.ia.accord'); localStorage.setItem('blue.bureau.ia.accord', '1'); window.blue.nouvelle(); window.blue.etats.pinned = true; window.blue.ouvrir(); return a; }); await attendre(400);
+      const G = (v, id) => page.evaluate(([v, id]) => window.bureau.artefacts.garder(v, id), [v, id]);
+      const a = await G({ titre: 'Comparatif des offres', html: '<h1>v1</h1>', ia: true }, null); await G({ titre: 'Comparatif des offres', html: '<h1>v2</h1>', ia: true }, a.id); await attendre(20);
+      const b = await G({ titre: 'Planning de l\'équipe', html: '<p>Lundi</p>', ia: true }, null);
+      const nR = recus.length;
+      const rep = await dire('Montre-moi mes artefacts');
+      const puces = await page.evaluate(() => { const r = [...document.querySelectorAll('#blueIle .blue-rep')].pop(); return r ? [...r.querySelectorAll('.blue-artefact')].map(p => [(p.querySelector('b') || {}).textContent, (p.querySelector('small') || {}).textContent]) : []; });
+      const parti = recus.length - nR;
+      await dire('Tous mes artefacts');
+      const t0 = Date.now(); let section = null; while (Date.now() - t0 < 4000 && !section) { section = await page.evaluate(() => { const x = document.querySelector('.blue-pn-sec[aria-selected="true"]'); return x ? x.dataset.section : null; }); if (!section) await attendre(100); }
+      await page.evaluate(() => window.blue.panneau(false));
+      for (const x of [a, b]) await page.evaluate(id => window.bureau.artefacts.supprimer(id).catch(() => {}), x.id);
+      await page.evaluate(a => { window.blue.etats.pinned = false; if (a === null) localStorage.removeItem('blue.bureau.ia.accord'); }, accordA);
+      chk(/^Vos /.test(rep) && parti === 0 && puces.length >= 2 && puces[0][0] === 'Planning de l\'équipe' && puces[0][1] === 'Artefact · version 1' && puces[1][0] === 'Comparatif des offres' && puces[1][1] === 'Artefact · version 2'
+          && section === 'artefacts',
+        '« Montre-moi mes artefacts » (étape 6) : leur liste dans la discussion, sur le poste (rien ne part), le plus récent d\'abord, chacun sa puce ; « tous mes artefacts » ouvre leur section des réglages',
+        { rep, parti, puces: puces.slice(0, 3), section });
+    };
     PARTIES.vuelongue = async () => {
       /* (10/12/2026, la règle 6 de la revue des vues, validée : « je valide tout ») une demande de vue réclame une réponse
          longue (8 000 jetons) : le bureau la donne ; une autre question garde 3 000 */
@@ -2849,7 +2871,7 @@ while True:
         && carteL3450B && /^J'ai trouvé « S1 » : le dossier « S1 », dans Bureau\./.test(chercheL3450B)
         && /^Je ne trouve « zorglub\.txt » ni dans le nom de vos fichiers et dossiers/.test(perduL3450B) && /ajoutez son dossier aux dossiers permis/.test(perduL3450B)
         && gestesPerduL3450B.some(g => /^Ajouter un dossier permis/.test(g)) && !gestesPerduL3450B.some(g => /Google/.test(g))
-        && /^Oui : je les appelle des vues/.test(artefactsL3450B) && /Enregistre la vue en PDF/.test(artefactsL3450B) && recus.length === nIA0B,
+        && /^Oui, comme ceux de Claude : demandez-moi une page/.test(artefactsL3450B) && /Enregistre la vue en PDF/.test(artefactsL3450B) && recus.length === nIA0B,
         'L345 complet : chaîne YouTube, vidéo, dossier S1 avec carte Bureau puis trouvé, fichier absent sans Google, artefacts ; rien vers l’IA',
         { chaine: chaine0B, video: video0B.slice(0, 120), urls: urlsL3450B, carteBureau: carteL3450B, cherche: chercheL3450B, perdu: perduL3450B, gestes: gestesPerduL3450B, artefacts: artefactsL3450B.slice(0, 80), envois: recus.length - nIA0B });
       try { fs.rmSync(s1L3450B, { recursive: true, force: true }); } catch (e) { }
@@ -5954,7 +5976,7 @@ while True:
         && carteB && /^J'ai trouvé « S1 » : le dossier « S1 », dans Bureau\./.test(cherche)
         && /^Je ne trouve « zorglub\.txt » ni dans le nom de vos fichiers et dossiers/.test(perdu) && /ajoutez son dossier aux dossiers permis/.test(perdu)
         && gestesP.some(g => /^Ajouter un dossier permis/.test(g)) && !gestesP.some(g => /Google/.test(g))
-        && /^Oui : je les appelle des vues/.test(artefacts) && /Enregistre la vue en PDF/.test(artefacts)
+        && /^Oui, comme ceux de Claude : demandez-moi une page/.test(artefacts) && /Enregistre la vue en PDF/.test(artefacts)
         && recus.length === avantIA,
         'ses tournures : « ouvre la chaine youtube de … dans youtube sur mon navigateur chrome » ouvre YouTube sur ses chaînes de ce nom, « ouvre la vidéo … sur youtube » sa recherche ; « je cherche le dossier S1 », rien ailleurs : la carte qui permet le bureau, puis le dossier trouvé ; « je ne trouve pas mon fichier … » dit comment ajouter son dossier, sans Google ; « tu sais créer les artefacts? » : ses vues ; rien vers l\'IA',
         { chaine, video, ouverts, carteB, cherche, perdu, gestesP, artefacts: artefacts.slice(0, 80), envois: recus.length - avantIA });
@@ -7818,6 +7840,7 @@ customElements.define('sp-form', SpForm); customElements.define('sp-app', SpApp)
       await PARTIES.artefacts3();
       await PARTIES.artefacts4();
       await PARTIES.artefacts5();
+      await PARTIES.artefacts6();
     }
 
     console.log('═══ SE RENSEIGNER EN LIGNE, PUIS L\'ENREGISTRER (04/12/2026)');
