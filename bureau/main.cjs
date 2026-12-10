@@ -2128,7 +2128,7 @@ repondre('pilote:main', async () => {
   let ok = false;
   if (t.pause) { t.pause.main = true; ok = true; if (win) win.webContents.send('pilote', { type: 'pause', texte: t.pause.texte, pourquoi: t.pause.pourquoi, main: true, etapes: t.etapes }); }
   else ok = pauserTache('main', titre ? 'En pause · vous avez la main dans ' + courtP(titre, 40) : 'En pause · vous avez la main', true);
-  if (ok && t.arriere && t.cible) { if (t.note) (etat.pilote.montrees = etat.pilote.montrees || []).push(t.cible.id); else await t.ecran.montrer(t.cible.id).catch(() => false); }
+  if (ok && t.arriere && t.cible) { if (t.simule) (etat.pilote.montrees = etat.pilote.montrees || []).push(t.cible.id); else await t.ecran.montrer(t.cible.id).catch(() => false); }
   return ok;
 });
 /* ---- répondre à une carte sans ouvrir Blue (03/12/2026, l'idée 1) ----
@@ -2218,7 +2218,9 @@ repondre('pilote:etat', () => { const r = reglagePilote(), cle = identitePilote(
    la lit (sous Windows ; rien ne part, rien n'est capturé ni joué). En essai, quand les entrées sont notées, compté */
 repondre('pilote:preparer', () => {
   if (tache) return false;
-  if (ESSAI && process.env.BLUE_BUREAU_PILOTE !== 'reel') { etat.pilote.prepare = (etat.pilote.prepare || 0) + 1; return false; }
+  /* compté en essai, que les entrées soient notées ou jouées (la CI joue : BLUE_BUREAU_PILOTE=reel) */
+  if (ESSAI) etat.pilote.prepare = (etat.pilote.prepare || 0) + 1;
+  if (ESSAI && process.env.BLUE_BUREAU_PILOTE !== 'reel') return false;
   return Ecran.preparer();
 });
 app.on('will-quit', () => Ecran.liberer());
@@ -2245,10 +2247,13 @@ repondre('pilote:lancer', async (e, texte, reprendre, op) => {
   if (!identitePilote(r)) throw new Error(sansIdentite(r));
   if (!r.permise) throw new Error('l\'adresse du service est refusée (https, ou http seulement sur ce poste)');
   const note = ESSAI && process.env.BLUE_BUREAU_PILOTE !== 'reel';
+  /* en essai, les fenêtres de l'arrière-plan que la suite simule (blueEtat.pilote.fond) servent aussi quand les entrées sont
+     jouées (la CI sous Windows) : jamais l'accessibilité des vraies fenêtres du poste d'essai */
+  const simule = note || (ESSAI && arr && !!etat.pilote.fond);
   if (arr && !fondPossible()) throw new Error('le travail en arrière-plan n\'existe que sous Windows');
   /* (03/12/2026) `pause`, `nPauses`, `reveils` : la pause (l'idée 3) ; `cible` : la fenêtre où il travaille en arrière-plan ;
      `vise` : là où est son curseur (l'idée 2) */
-  const t = tache = { ctrl: new AbortController(), accords: new Map(), n: 0, enAccord: false, attendu: null, repit: Date.now() + 1500, echapLibre: 0, note: note, etapes: 0, debut: Date.now(), quoi: '', arriere: arr, pause: null, nPauses: 0, reveils: [], cible: null, vise: null }; majTray();
+  const t = tache = { ctrl: new AbortController(), accords: new Map(), n: 0, enAccord: false, attendu: null, repit: Date.now() + 1500, echapLibre: 0, note: note, simule: simule, etapes: 0, debut: Date.now(), quoi: '', arriere: arr, pause: null, nPauses: 0, reveils: [], cible: null, vise: null }; majTray();
   etat.pilote.taches.push(texte); etat.pilote.pause = null;
   /* la pastille du halo : ses secondes avancent d'elles-mêmes (l'idée 2) */
   t.horloge = setInterval(() => majHalo(t), 1000);
@@ -2261,7 +2266,7 @@ repondre('pilote:lancer', async (e, texte, reprendre, op) => {
     /* en essai : l'application au premier plan, simulée si blueEtat.pilote.premierPlan est posé ({ app, sous }) */
     premier: ESSAI ? () => etat.pilote.premierPlan : null,
     /* en essai : les fenêtres de l'arrière-plan simulées (blueEtat.pilote.fond), chaque commande notée */
-    uia: note ? uiaSimulee : undefined,
+    uia: simule ? uiaSimulee : undefined,
     /* un geste de la souris : il traverse Blue, et la reprise en main attend qu'il soit fini */
     avant: () => { t.repit = Date.now() + 10000; if (win) win.setIgnoreMouseEvents(true); },
     apres: p => { t.repit = Date.now() + 300; if (p) t.attendu = p; },
@@ -2288,7 +2293,7 @@ repondre('pilote:lancer', async (e, texte, reprendre, op) => {
     const prep = Date.now() - t.debut;
     const res = await piloter({
       tache: texte, cle: cle, url: r.url, modele: r.modele, effort: r.effort, budget: r.budget, ecran: t.ecran, signal: t.ctrl.signal, reprise: suite, ouvert: ouvertDe(r),
-      arrierePlan: arr, plateforme: arr && note ? 'win32' : undefined,
+      arrierePlan: arr, plateforme: arr && simule ? 'win32' : undefined,
       mcp: mcp.prets,
       /* un outil de Windows-MCP bouge la souris : la reprise en main attend qu'il ait fini, puis repart de là où il l'a laissée */
       mcpAvant: m => { if (!m.ecran) return; t.repit = Date.now() + 130000; if (win) win.setIgnoreMouseEvents(true); },
@@ -3043,7 +3048,7 @@ const VUE_PDF = /^blue-enregistrer-pdf \d+$/;
 /* (10/12/2026, la règle 4 de la revue des vues) à l'écran, les liens d'une vue : « #section » fait défiler jusqu'à la
    section de la vue elle-même ; tout autre lien ne mène nulle part (sa navigation serait refusée de toute façon). Posé
    avant les scripts de la vue, au plus tôt de la capture ; le document gardé pour l'enregistrer reste sans lui */
-const VUE_LIENS = '<script>document.addEventListener("click",function(e){var a=e.target&&e.target.closest?e.target.closest("a[href]"):null;if(!a)return;e.preventDefault();var h=a.getAttribute("href")||"";if(h.charAt(0)!=="#"||h.length<2)return;var c=document.getElementById(decodeURIComponent(h.slice(1)))||document.getElementsByName(decodeURIComponent(h.slice(1)))[0];if(c)c.scrollIntoView({block:"start"});},true);</script>';
+const VUE_LIENS = '<script>document.addEventListener("click",function(e){var a=e.target&&e.target.closest?e.target.closest("a[href]"):null;if(!a)return;e.preventDefault();var h=a.getAttribute("href")||"";if(h.charAt(0)!=="#"||h.length<2)return;var c=document.getElementById(decodeURIComponent(h.slice(1)))||document.getElementsByName(decodeURIComponent(h.slice(1)))[0];if(c)c.scrollIntoView({block:"start"});},true);document.currentScript&&document.currentScript.remove();</script>';
 let SESSION_VUE = null, PROXY_VUE = null; const FENETRES_VUE = [];
 function sessionVue() {
   if (SESSION_VUE) return SESSION_VUE;

@@ -53,7 +53,7 @@ let electron;
 try { electron = require(path.join(__dirname, '..', 'bureau', 'node_modules', 'electron')); } catch (e) { console.error('Electron est absent : cd bureau && npm install.'); process.exit(2); }
 
 let ok = 0, ko = 0;
-const chk = (c, lb, d) => { dernierChk = Date.now(); dernierPas = ''; if (c) { ok++; console.log('  ✔ ' + lb); } else { ko++; console.log('  ✘ ' + lb + (d !== undefined ? '  → ' + JSON.stringify(d).slice(0, +process.env.BLUE_VERIF_DETAIL || 300) : '')); } };
+const chk = (c, lb, d) => { dernierChk = Date.now(); dernierPas = ''; if (c) { ok++; console.log('  ✔ ' + lb); } else { ko++; console.log('  ✘ ' + lb + (d !== undefined ? '  → ' + JSON.stringify(d).slice(0, +process.env.BLUE_VERIF_DETAIL || (process.env.CI ? 2500 : 300)) : '')); } };
 /* (02/12/2026) La vérification ne reste jamais figée : sans un seul contrôle depuis cinq minutes (`BLUE_VERIF_SILENCE`,
    en minutes ; le plus long silence d'une suite saine est de 45 s), elle le dit d'un ✘ et s'arrête. Sous macOS, en CI,
    elle a attendu une heure, trois fois de suite, une fenêtre du trousseau que personne ne pouvait fermer : le processus
@@ -1737,7 +1737,9 @@ while True:
         const in2 = e2.filter(x => /^d:input:/.test(x));
         const a3 = await appel(srcAgent, 'agir', { ref: ref('Note'), faire: 'remplir', valeur: 'À voir avec Awa' }), e3 = await evs(), in3 = e3.filter(x => /^r:input:/.test(x));
         const a4 = await appel(srcAgent, 'agir', { ref: ref('Code'), faire: 'remplir', valeur: '1234' }), e4 = await evs();
-        chk(a1 && a1.fait === true && a1.valeur === 'Panne réseau' && in1.length >= 12 && in1[in1.length - 1] === 'Panne réseau' && in1.every((x, i) => !i || x.length >= in1[i - 1].length) && kd1 >= 12 && ch1.length === 1 && e1.lastIndexOf(ch1[0]) > e1.lastIndexOf('t:input:Panne réseau') && d1 >= 200 && d1 < 1500
+        /* (10/12/2026, la CI sous Windows : 10 pas pour 12 caractères) une minuterie de Windows en retard fait taper deux
+           caractères d'un coup pour tenir le rythme : 8 pas au moins */
+        chk(a1 && a1.fait === true && a1.valeur === 'Panne réseau' && in1.length >= 8 && in1[in1.length - 1] === 'Panne réseau' && in1.every((x, i) => !i || x.length >= in1[i - 1].length) && kd1 >= 8 && ch1.length === 1 && e1.lastIndexOf(ch1[0]) > e1.lastIndexOf('t:input:Panne réseau') && d1 >= 200 && d1 < 1500
           && a2 && a2.fait === true && a2.valeur === longD.slice(0, 120) && in2.length >= 20 && in2.length < longD.length && d2 <= 1800 && (await p.evaluate(() => document.getElementById('d').value)) === longD
           && a3 && a3.fait === true && in3.length >= 2 && (await p.evaluate(() => document.getElementById('r').innerText)) === 'À voir avec Awa'
           && a4 && /champ secret/.test(a4.erreur || '') && !e4.length && (await p.evaluate(() => document.getElementById('c').value)) === '',
@@ -7897,6 +7899,10 @@ customElements.define('sp-form', SpForm); customElements.define('sp-app', SpApp)
       const cSF = await app.evaluate(() => (global.blueEtat.pilote.curseurSysteme || []).length);
       foF.fermer();
       await app.evaluate(() => { delete global.blueEtat.pilote.fond; });
+      /* (10/12/2026, la CI sous Windows) une tâche restée en cours ici gênait la bienvenue qui suit (« Je pilote déjà une
+         tâche ») : arrêtée, et attendue 5 s au plus */
+      await page.evaluate(() => window.bureau.pilote.arreter().catch(() => {}));
+      for (let i = 0; i < 25 && await page.evaluate(() => window.bureau.pilote.etat().then(e => e.occupe).catch(() => false)); i++) await attendre(200);
       const halo = fs.readFileSync(path.join(__dirname, '..', 'bureau', 'halo.html'), 'utf8');
       /* (08/12/2026, le propriétaire : « je ne vois plus le curseur de blue quand il pilote », puis « retire le halo stp, établis
          le curseur de Blue, fais comme Claude le fait » et son choix : « Le curseur devient le sien ») à l'écran, le curseur de
