@@ -5535,6 +5535,11 @@
     iaDabord: cfg.iaDabord !== false,
     /* les vues s'ouvrent dans une fenêtre sans réseau où leurs scripts tournent : l'IA peut en écrire (CONSIGNE_VUE_VIVE) */
     vueScripts: true,
+    /* (10/12/2026) les artefacts : une page de l'IA gardée sur ce poste avec ses versions (main.cjs), rouverte dans sa fenêtre */
+    artefacts: {
+      garder: (v, id) => B.artefacts.garder(v, id),
+      ouvrir: a => { B.artefacts.ouvrir(a.id, a.version).catch(e => blue.dire('Je n\'ai pas pu ouvrir cet artefact : ' + propre(e) + '.')); return true; }
+    },
     nouveautes: cfg.version && NOUVEAUTES[cfg.version] ? { version: cfg.version, lignes: NOUVEAUTES[cfg.version] } : null,
     /* le liseré de l'île sur un fond sombre (29/11/2026) : la fenêtre est transparente, son fond est celui du bureau ; il
        suit le thème du système */

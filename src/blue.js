@@ -164,7 +164,7 @@
     copier: 'Copier', copierNom: 'Copier la réponse', copierCode: 'Copier le code', copie: 'Copié', copieRatee: 'Impossible de copier',
     /* sous une réponse, comme dans Claude Desktop (21/11/2026) : dire si elle a servi, et refaire la dernière */
     avisBon: 'Bonne réponse', avisMauvais: 'Mauvaise réponse', refaire: 'Réessayer', actionsReponse: 'Actions sur la réponse',
-    vueOuvrir: 'Ouvrir la vue', vueTitre: 'Vue', vuePrete: 'Voici la vue.', vueIA: 'Faite par l\'IA : vérifiez-la avant de vous en servir.', vueFermer: 'Fermer la vue', vueCopier: 'Copier le code', vueIci: 'Construite sur cet ordinateur.', vueSure: 'Sans script ni réseau : elle ne peut rien envoyer.', vuePdf: 'Enregistrer en PDF', vuePdfNom: 'Enregistrer en PDF, par la fenêtre d\'impression',
+    vueOuvrir: 'Ouvrir la vue', artefactVersion: 'Artefact · version {n}', artefactOuvrir: 'Ouvrir', vueTitre: 'Vue', vuePrete: 'Voici la vue.', vueIA: 'Faite par l\'IA : vérifiez-la avant de vous en servir.', vueFermer: 'Fermer la vue', vueCopier: 'Copier le code', vueIci: 'Construite sur cet ordinateur.', vueSure: 'Sans script ni réseau : elle ne peut rien envoyer.', vuePdf: 'Enregistrer en PDF', vuePdfNom: 'Enregistrer en PDF, par la fenêtre d\'impression',
     accordSurtitre: 'Intelligence artificielle',
     accordTitre: 'Envoyer votre question à un service d\'IA ?',
     accordCorps: 'Votre question, les derniers échanges de la discussion et la description des écrans partent chez un service d\'IA, hors du poste. Aucune donnée lue par {nom} ne part. Le modèle répond et propose où vous emmener ; c\'est l\'application qui ouvre l\'écran.',
@@ -953,6 +953,8 @@
   const I_MAUVAIS = IC16('<path d="M17 14V3"/><path d="M9 18.1 10 14H4.2a2 2 0 0 1-1.9-2.6l2.3-8A2 2 0 0 1 6.5 2H20a2 2 0 0 1 2 2v8a2 2 0 0 1-2 2h-2.8a2 2 0 0 0-1.8 1.1L12 22a3.1 3.1 0 0 1-3-3.9z"/>');
   const I_REFAIRE = IC16('<path d="M3 12a9 9 0 1 0 2.6-6.4L3 8"/><path d="M3 3v5h5"/>');
   /* agrandir une réponse (l'idée 13) ; « Nouvelle discussion » dans le menu du titre (l'idée 16) */
+  /* (10/12/2026) un artefact : une page, son coin plié, deux lignes */
+  const I_ARTEFACT = '<svg viewBox="0 0 24 24" width="18" height="18" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M14 3H7a2 2 0 0 0-2 2v14a2 2 0 0 0 2 2h10a2 2 0 0 0 2-2V8z"/><path d="M14 3v5h5"/><path d="M9 13h6M9 17h4"/></svg>';
   const I_AGRANDIR = IC16('<path d="M15 3h6v6M9 21H3v-6M21 3l-7 7M3 21l7-7"/>'), I_PLUS16 = IC16('<path d="M12 5v14M5 12h14"/>');
   /* (03/12/2026, le propriétaire : « pour un simple bouton, l'icône et le libellé ça va ») les boutons qu'ajoutent les îles de
      2026 : une icône au trait et un libellé court. L'action de ce qui dure (`action.icone` : 'video', sinon une flèche),
@@ -4279,6 +4281,16 @@
     };
     (gestes || []).forEach(g => {
       if (typeof g[12] === 'string' && g[12] && !g[4] && !g[5] && enLien(g, Number.isInteger(g[9]) ? lignes[g[9]] : null)) return;
+      /* (10/12/2026, les artefacts ; la maquette validée) une vue gardée comme artefact : sa puce, son titre, « Artefact ·
+         version N » et « Ouvrir », à la place de « Ouvrir la vue » */
+      if (g[10] && typeof g[10] === 'object' && g[10].artefact && typeof g[10].artefact === 'object') {
+        const v = g[10], p = document.createElement('div'); p.className = 'blue-artefact';
+        p.innerHTML = '<span class="blue-artefact-ic">' + I_ARTEFACT + '</span><span class="blue-artefact-tx"><b></b><small></small></span>';
+        p.querySelector('b').textContent = v.titre; p.querySelector('small').textContent = T.artefactVersion.replace('{n}', String(v.artefact.version));
+        const o = document.createElement('button'); o.type = 'button'; o.className = 'blue-artefact-o'; o.textContent = T.artefactOuvrir;
+        o.setAttribute('aria-label', T.artefactOuvrir + ' : ' + v.titre); o.dataset.vue = '1'; GESTE_DE.set(o, g);
+        p.appendChild(o); r.appendChild(p); return;
+      }
       const b = document.createElement('button'); b.type = 'button'; b.className = 'blue-go';
       /* son libellé est dessiné par la feuille de style (`data-l`) : le texte de la réponse (`textContent`) reste celui qui
          se lit, pour la voix, les lecteurs d'écran et le copier ; son nom accessible dit la ligne (« Supprimer : 15:00, … ») ;
@@ -4619,7 +4631,7 @@
     const mq = e.target.closest('.blue-modifier'); if (mq) { FSM.userInteracted(); modifierQuestion(mq.closest('.blue-u')); return; }
     const rf = e.target.closest('.blue-refaire'); if (rf) { FSM.userInteracted(); island.expand('prompt'); refaire(rf); return; }
     const ag = e.target.closest('.blue-agrandir, .blue-agrandir-t'); if (ag) { FSM.userInteracted(); agrandir(ag.closest('.blue-rep')); return; }
-    const b = e.target.closest('.blue-go, .blue-lien-f'); if (!b || b.dataset.choix) return;
+    const b = e.target.closest('.blue-go, .blue-lien-f, .blue-artefact-o'); if (!b || b.dataset.choix) return;
     faireGeste(b);
   });
   function faireGeste(b) {
@@ -5286,7 +5298,7 @@
   /* dit au modèle, quand des passages partent, qu'il peut citer celui sur lequel il s'appuie */
   /* une vue (les artefacts) : seulement quand la demande parle de voir quelque chose ; le modèle n'a aucune donnée de
      l'application, et sa vue n'en invente pas */
-  const DEMANDE_VUE = /\b(vues?|tableaux?|sch[ée]mas?|graphiques?|diagrammes?|maquettes?|visuels?|visualis\w*|dessine\w*|illustr\w*|infographies?|tableau de bord|page html|mise en page)\b/i;
+  const DEMANDE_VUE = /\b(vues?|tableaux?|sch[ée]mas?|graphiques?|diagrammes?|maquettes?|visuels?|visualis\w*|dessine\w*|illustr\w*|infographies?|tableau de bord|page html|mise en page|artefacts?|comparatifs?)\b|\b(?:fais|faire|faites|cr[ée]e[sz]?|cr[ée]er|pr[ée]pare\w*|g[ée]n[èeé]re\w*|construi\w*)(?:[- ]?moi|[- ]nous)?\s+(?:une?|la|le|des)\s+(?:petite?s?\s+|nouvelle\s+)?(?:pages?|fiches?|r[ée]capitulatifs?|plannings?)\b/i;
   const CONSIGNE_VUE = ' Si la personne demande à voir quelque chose (une vue, un tableau, un schéma, une maquette, une page), ajoute à ton JSON "vue": {"titre": "un titre court", "html": "…"} : un fragment HTML autonome, en français (titres, paragraphes, listes, tableaux ; un dessin en SVG ; une balise <style> pour la mise en forme), sans script, sans lien, sans image ni police externe ; n\'y mets aucune donnée de l\'application que tu n\'as pas reçue ; "reponse" dit alors en une phrase ce que montre la vue.';
   /* (10/12/2026, les règles 2 et 4 de la revue des vues) chez un hôte qui fait tourner les scripts d'une vue sans réseau
      (`vueScripts`, le bureau) : une page vivante, comme un artefact de Claude */
@@ -5939,7 +5951,20 @@
     const nommeSelection = !!texte && (String(r.reponse).match(/[A-Z]+_\d+/g) || []).some(m => masque.selection.includes(m) || !!(masque.table.get(m) || {}).nomme);
     /* une vue qu'il dessine : ses étiquettes rendues ici, puis nettoyée et isolée à l'ouverture (ouvrirVue) ; elle s'ouvre
        une fois la réponse écrite, et son geste la garde */
-    const vueIA = !erreur && r && r.vue && typeof r.vue === 'object' ? vueDe({ titre: r.vue.titre, html: typeof r.vue.html === 'string' ? masque.demasquer(r.vue.html.slice(0, 100000)) : '', ia: true }) : null;
+    let vueIA = !erreur && r && r.vue && typeof r.vue === 'object' ? vueDe({ titre: r.vue.titre, html: typeof r.vue.html === 'string' ? masque.demasquer(r.vue.html.slice(0, 100000)) : '', ia: true }) : null;
+    /* (10/12/2026, les artefacts ; le propriétaire : « je valide tes propositions pour les artefacts ») chez un hôte qui les
+       garde (`artefacts`), la page devient un artefact, version 1 ; sa puce remplace « Ouvrir la vue ». Borné ; un échec
+       laisse la vue comme avant */
+    if (vueIA && C.artefacts && typeof C.artefacts.garder === 'function') {
+      try {
+        const a = await borne(Promise.resolve(C.artefacts.garder({ titre: vueIA.titre, html: vueIA.html, ia: true }, null)), C.delaiOutil);
+        if (a && typeof a.id === 'string' && Number.isInteger(a.version) && a.version >= 1) {
+          vueIA = Object.assign({}, vueIA, { titre: typeof a.titre === 'string' && a.titre.trim() ? a.titre.trim().slice(0, 80) : vueIA.titre, artefact: { id: a.id, version: a.version } });
+          emettre('artefact', { quoi: a.version > 1 ? 'version' : 'nouveau', version: a.version });
+        }
+      } catch (e) { if (racine.console) console.warn('[Blue] artefact :', e && e.message || e); }
+      if (!vivant()) return;
+    }
     if (texte || vueIA) { const g = (a && permis(a) && !(lienSource && lienSource[1] === a.url) ? [[a.libelle, a.url]] : []).concat(lienSource ? [lienSource] : []).concat(vueIA ? [gesteVue(vueIA)] : []); repondre(texte || T.vuePrete, g.length ? g : null, vueIA ? () => ouvrirVue(vueIA) : null, null, nommeSelection); return; }
     if (a) {
       if (!permis(a)) { repondre(T.roleRefuse.replace('{x}', a.libelle), null, () => chercher(t), null, false, 'echec'); return; }
@@ -6848,6 +6873,11 @@
     v.ref != null && JSON.stringify(v.ref).length <= 1000 ? { ref: v.ref } : {}) : null;
   const gesteVue = v => [T.vueOuvrir, null, null, null, null, null, null, null, null, null, v];
   function ouvrirVue(v, donnees, source) {
+    /* (10/12/2026) un artefact : l'hôte le rouvre, à sa version, là où il le garde (le bureau : sa fenêtre) */
+    if (v && v.artefact && typeof v.artefact === 'object' && C.artefacts && typeof C.artefacts.ouvrir === 'function') {
+      emettre('vue', { quoi: 'ouverte', source: 'ia' });
+      try { if (C.artefacts.ouvrir({ id: v.artefact.id, version: v.artefact.version }) !== false) return true; } catch (e) { if (racine.console) console.warn('[Blue] artefact :', e && e.message || e); }
+    }
     const x = vueDe(v); if (!x) return false;
     /* `source` : d'où vient la vue (ia, hote ; reponse, une réponse agrandie, l'idée 13) */
     emettre('vue', { quoi: 'ouverte', source: source || (x.ia ? 'ia' : 'hote') });

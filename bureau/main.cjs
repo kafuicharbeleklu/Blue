@@ -3065,7 +3065,9 @@ function donneesVue(ref) {
   return f.lignes.slice(1, 5001).map(l => { const o = {}; tete.forEach((k, i) => { const v = l[i], n = tableur.nombre(v); o[k] = n !== null ? n : v == null ? '' : String(v).slice(0, 500); }); return o; });
 }
 const echapperHtml = t => String(t).replace(/[&<>"]/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;' })[c]);
-repondre('vue:ouvrir', async (e, v) => {
+repondre('vue:ouvrir', (e, v) => ouvrirFenetreVue(v, null));
+/* une vue dans sa fenêtre ; `art` : l'artefact qu'elle montre (10/12/2026), son identifiant et sa version */
+async function ouvrirFenetreVue(v, art) {
   if (!v || typeof v !== 'object' || typeof v.html !== 'string' || !v.html.trim() || v.html.length > 200000) throw new Error('cette vue est mal formée');
   const titre = String(v.titre || 'Vue').replace(/\s+/g, ' ').trim().slice(0, 80) || 'Vue', ia = v.ia === true;
   const donnees = donneesVue(v.ref);
@@ -3097,7 +3099,7 @@ repondre('vue:ouvrir', async (e, v) => {
   FENETRES_VUE.push(w); w.on('closed', () => { const i = FENETRES_VUE.indexOf(w); if (i >= 0) FENETRES_VUE.splice(i, 1); });
   w.on('focus', () => { const i = FENETRES_VUE.indexOf(w); if (i >= 0) { FENETRES_VUE.splice(i, 1); FENETRES_VUE.push(w); } });
   while (FENETRES_VUE.length > 5) FENETRES_VUE[0].close();
-  if (ESSAI) { etat.vues.push({ titre: titre, ia: ia, lignes: donnees ? donnees.length : null, id: w.id }); etat.lireVue = (id, code) => { const x = BrowserWindow.fromId(id); return x && !x.isDestroyed() ? x.webContents.executeJavaScript(String(code), true) : null; }; }
+  if (ESSAI) { etat.vues.push(Object.assign({ titre: titre, ia: ia, lignes: donnees ? donnees.length : null, id: w.id }, art ? { artefact: art.id, version: art.version } : {})); etat.lireVue = (id, code) => { const x = BrowserWindow.fromId(id); return x && !x.isDestroyed() ? x.webContents.executeJavaScript(String(code), true) : null; }; }
   /* une page qui tente de partir ailleurs pendant son chargement fait échouer ce chargement-là (ERR_ABORTED) : sa
      navigation est refusée, et la vue reste */
   /* à l'écran, sa barre en tête ; le document gardé pour l'enregistrer reste sans elle */
@@ -3107,7 +3109,7 @@ repondre('vue:ouvrir', async (e, v) => {
   await PROXY_VUE;
   await w.loadURL('data:text/html;charset=utf-8;base64,' + Buffer.from(montre, 'utf8').toString('base64')).catch(() => {});
   return { lignes: donnees ? donnees.length : null };
-});
+}
 /* (10/12/2026, la règle 2 de la revue des vues) « Envoyer à Blue » : une fenêtre de vue, et elle seule, pose un texte
    dans le champ de Blue (vue-preload.cjs) ; jamais envoyé : la personne le relit. Un envoi par demi-seconde au plus */
 let dernierEnvoiVue = 0;
@@ -3169,6 +3171,12 @@ repondre('artefacts:liste', () => {
   return l.sort((x, y) => String(y.modifie).localeCompare(String(x.modifie)));
 });
 repondre('artefacts:lire', (e, id) => { const a = lireArtefact(id); return Object.assign(resumeArtefact(a), { versions: a.versions.map(x => ({ n: x.n, le: x.le })) }); });
+/* un artefact dans sa fenêtre, à une version (la dernière sans numéro) */
+repondre('artefacts:ouvrir', (e, id, n) => {
+  const a = lireArtefact(id), x = n == null ? a.versions[a.versions.length - 1] : a.versions.find(y => y.n === n);
+  if (!x) throw new Error('cette version n\'existe plus');
+  return ouvrirFenetreVue({ titre: a.titre, html: x.html, ia: x.ia === true }, { id: a.id, version: x.n, versions: a.versions.length });
+});
 repondre('artefacts:renommer', (e, id, titre) => {
   const a = lireArtefact(id), t = titreArtefact(titre); if (!t) throw new Error('il lui faut un nom');
   a.titre = t; a.renomme = true; ecrireArtefact(a); return true;

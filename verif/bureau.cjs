@@ -133,6 +133,8 @@ const proposer = d => {
   if (/DOSSIER_1/.test(d)) return { nom: 'ranger_fichiers', arguments: { fichiers: ['FICHIER_1', 'FICHIER_2'], dossier: ['DOSSIER_1'] } };
   if (/jeter/.test(d)) return { nom: 'corbeille', arguments: { fichiers: ['garder.txt'] } };
   if (/schéma des étapes d'un projet/.test(d)) return { vue: { titre: 'Étapes du projet', html: '<h2 id="s">Cadrer, faire, livrer</h2>' } };
+  /* (10/12/2026) les artefacts : une page demandée */
+  if (/page qui compare les offres/.test(d)) return { vue: { titre: 'Comparatif des offres', html: '<h1 id="t">Trois offres</h1>' } };
   if (/créneau commun/.test(d)) return { nom: 'reunion', arguments: { type: 'réunion Teams', quand: 'mardi à 11h', sujet: 'Recrutement', avec: 'COURRIEL_1' } };
   /* une tournure libre (le propriétaire, 20/11/2026) : la même demande, réécrite à la manière des phrases de l'outil */
   if (/fais passer FICHIER_1 à COURRIEL_1 par mail/.test(d)) return { demande: 'Envoie FICHIER_1 à COURRIEL_1' };
@@ -2540,6 +2542,32 @@ while True:
           && !!fichierUn && fichierUn.versions.length === 3 && fichierUn.versions[2].html === '<h1>v3</h1>',
         'les artefacts sont gardés sur ce poste, dans le dossier de Blue, avec leurs versions (1, 2, 3) ; la liste, du plus récent au plus ancien, sans leurs pages ; renommé, il garde son nom ; un identifiant forgé ou une page vide est refusé ; supprimé, il va à la corbeille du dossier de Blue',
         { un, deux, autre: autre.r || autre.e, liste: liste.r || liste.e, lu: lu.r || lu.e, ren, trois, lu3: lu3.r && lu3.r.titre, forge, forge2, vide, sup, liste2: liste2.r && liste2.r.length, fichiers, corbeille });
+    };
+    PARTIES.artefacts2 = async () => {
+      /* (10/12/2026, les artefacts, étape 2) « Fais-moi une page qui compare … » part avec la consigne des vues ; la page de
+         l'IA devient un artefact (version 1, gardé sur le poste) ; sa puce se pose sous la réponse : son titre,
+         « Artefact · version 1 », « Ouvrir » ; sa fenêtre s'ouvre, et « Ouvrir » la rouvre */
+      const accordA = await page.evaluate(() => { const a = localStorage.getItem('blue.bureau.ia.accord'); localStorage.setItem('blue.bureau.ia.accord', '1'); window.blue.nouvelle(); window.blue.etats.pinned = true; window.blue.ouvrir(); return a; }); await attendre(400);
+      const nR = recus.length, nV = await app.evaluate(() => (global.blueEtat.vues || []).length);
+      await dire('Fais-moi une page qui compare les offres de stockage');
+      await page.waitForFunction(() => !!document.querySelector('#blueIle .blue-log .blue-artefact'), null, { timeout: 8000, polling: 100 }).catch(() => {});
+      const puce = await page.evaluate(() => { const p = [...document.querySelectorAll('#blueIle .blue-log .blue-artefact')].pop(); if (!p) return null; const b = p.querySelector('button'); return { titre: (p.querySelector('b') || {}).textContent, ligne: (p.querySelector('small') || {}).textContent, bouton: b ? b.textContent.trim() : null, nom: b ? b.getAttribute('aria-label') : null, vieuxGeste: !!p.closest('.blue-rep').querySelector('.blue-go[data-vue]:not(.blue-artefact *)') }; });
+      const consigne = recus.slice(nR).some(b => /Si la personne demande à voir/.test(b));
+      const listeA = await page.evaluate(() => window.bureau.artefacts.liste().catch(e => 'erreur ' + e.message));
+      const t0 = Date.now(); let vues1 = []; while (Date.now() - t0 < 6000) { vues1 = (await app.evaluate(() => (global.blueEtat.vues || []).slice())).slice(nV); if (vues1.length) break; await attendre(150); }
+      for (const w of app.windows()) { const t = await w.title().catch(() => ''); if (/^Blue · /.test(t)) await w.close().catch(() => {}); }
+      await page.evaluate(() => { const b = [...document.querySelectorAll('#blueIle .blue-log .blue-artefact button')].pop(); if (b) b.click(); });
+      const t1 = Date.now(); let vues2 = []; while (Date.now() - t1 < 6000) { vues2 = (await app.evaluate(() => (global.blueEtat.vues || []).slice())).slice(nV + vues1.length); if (vues2.length) break; await attendre(150); }
+      const idA = Array.isArray(listeA) && listeA[0] ? listeA[0].id : null;
+      for (const w of app.windows()) { const t = await w.title().catch(() => ''); if (/^Blue · /.test(t)) await w.close().catch(() => {}); }
+      if (idA) await page.evaluate(id => window.bureau.artefacts.supprimer(id).catch(() => {}), idA);
+      await page.evaluate(a => { window.blue.etats.pinned = false; if (a === null) localStorage.removeItem('blue.bureau.ia.accord'); }, accordA);
+      chk(consigne && !!puce && puce.titre === 'Comparatif des offres' && puce.ligne === 'Artefact · version 1' && puce.bouton === 'Ouvrir' && puce.nom === 'Ouvrir : Comparatif des offres' && !puce.vieuxGeste
+          && Array.isArray(listeA) && listeA.length === 1 && listeA[0].titre === 'Comparatif des offres' && listeA[0].versions === 1
+          && vues1.length === 1 && vues1[0].artefact === idA && vues1[0].version === 1 && vues1[0].titre === 'Comparatif des offres'
+          && vues2.length === 1 && vues2[0].artefact === idA && vues2[0].version === 1,
+        'une page de l\'IA devient un artefact (étape 2) : la demande part avec la consigne des vues ; la page est gardée sur le poste (version 1), sa puce se pose sous la réponse (son titre, « Artefact · version 1 », « Ouvrir ») ; sa fenêtre s\'ouvre, et « Ouvrir » la rouvre',
+        { consigne, puce, listeA, vues1, vues2 });
     };
     PARTIES.vuelongue = async () => {
       /* (10/12/2026, la règle 6 de la revue des vues, validée : « je valide tout ») une demande de vue réclame une réponse
@@ -7668,6 +7696,7 @@ customElements.define('sp-form', SpForm); customElements.define('sp-app', SpApp)
       await PARTIES.lefaire();
       await PARTIES.reflexion();
       await PARTIES.artefacts1();
+      await PARTIES.artefacts2();
     }
 
     console.log('═══ SE RENSEIGNER EN LIGNE, PUIS L\'ENREGISTRER (04/12/2026)');

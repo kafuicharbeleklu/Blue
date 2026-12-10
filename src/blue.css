@@ -1338,6 +1338,15 @@
   .blue-gos{display:flex;flex-wrap:wrap;gap:6px;max-width:100%}
   .blue-gos .blue-go{display:inline-flex;align-items:center;flex:none;max-width:100%;height:auto;min-height:28px;padding:5px 12px;box-sizing:border-box;border-radius:6px;background:var(--blue-surface);box-shadow:none;color:var(--blue-texte-fort);font-size:calc(12.5px*var(--blue-corps,1));font-weight:500;line-height:calc(16px*var(--blue-corps,1))}
   .blue-gos .blue-go:hover{background:var(--blue-survol)}
+  /* (10/12/2026, les artefacts ; la maquette validée par le propriétaire) sa puce sous la réponse : le fond des cartes, son
+     icône, son titre, « Artefact · version N », et « Ouvrir » */
+  .blue-artefact{display:flex;align-items:center;gap:10px;max-width:340px;box-sizing:border-box;margin-top:6px;padding:9px 10px 9px 12px;border-radius:8px;background:var(--blue-surface)}
+  .blue-artefact-ic{flex:none;display:grid;color:var(--blue-icone)}
+  .blue-artefact-tx{min-width:0}
+  .blue-artefact-tx b{display:block;overflow:hidden;color:var(--blue-texte-fort);font-weight:500;text-overflow:ellipsis;white-space:nowrap}
+  .blue-artefact-tx small{display:block;color:var(--blue-texte-discret);font-size:calc(12px*var(--blue-corps,1))}
+  .blue-artefact-o{flex:none;margin-left:auto;height:28px;padding:0 12px;border:0;border-radius:6px;background:var(--blue-survol);color:var(--blue-texte-fort);font:inherit;cursor:pointer}
+  .blue-artefact-o:hover{background:color-mix(in srgb,var(--blue-survol) 94%,var(--blue-texte-fort))}
   .blue-alerte .blue-bref-act .blue-go:first-child .blue-go-ic{color:inherit}
   /* la carte */
   /* (le propriétaire, devant une carte « J'ouvre cette application ? » : « les validations n'ont pas de bordure, alors
@@ -1403,7 +1412,7 @@
    couleurs du système (un contour : aucune taille ne change), l'état actif et le focus aussi. Rien ne change ailleurs. */
 @media screen and (forced-colors:active){
   .blue-ile button.blue-lien-f{outline:none;color:LinkText;text-decoration:underline}
-  .blue-ile,.blue-volet,.blue-panneau,.blue-carte,.blue-card,.blue-bar,.blue-bulle,.blue-u .blue-txt,.blue-pn-groupe,.blue-rr-tuile,.blue-fichier,.blue-menu-fil,.blue-menu-modele,.blue-fichier-menu,.blue-hp-menu,.blue-lanceur,.blue-drop,.blue-u-edit{outline:1px solid CanvasText;outline-offset:-1px}
+  .blue-ile,.blue-volet,.blue-panneau,.blue-carte,.blue-card,.blue-bar,.blue-bulle,.blue-u .blue-txt,.blue-pn-groupe,.blue-rr-tuile,.blue-fichier,.blue-artefact,.blue-menu-fil,.blue-menu-modele,.blue-fichier-menu,.blue-hp-menu,.blue-lanceur,.blue-drop,.blue-u-edit{outline:1px solid CanvasText;outline-offset:-1px}
   .blue-ile button,.blue-volet button,.blue-panneau button{outline:1px solid ButtonBorder;outline-offset:-1px}
   .blue-ile [aria-pressed="true"],.blue-ile [aria-current="true"],.blue-ile [aria-checked="true"],.blue-panneau [aria-pressed="true"],.blue-panneau [aria-current="true"],.blue-panneau [aria-checked="true"],.blue-panneau [aria-selected="true"]{outline:2px solid Highlight;outline-offset:-2px}
   .blue-ile :focus-visible,.blue-volet :focus-visible,.blue-panneau :focus-visible{outline:2px solid Highlight;outline-offset:1px}
