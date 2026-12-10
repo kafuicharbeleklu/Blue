@@ -2358,6 +2358,20 @@ while True:
       chk(!!basL && basL.y >= 0 && basL.y < basL.haut && resteL === 'data:|true' && recu === 0 && fenetresL <= 1,
         'un lien « #section » mène plus bas dans la vue (la règle 4) ; un lien vers l\'extérieur, même cliqué ou en nouvel onglet, ne quitte pas la vue, et rien ne part', { basL, resteL, recu, fenetresL });
     };
+    PARTIES.vuepolice = async () => {
+      /* (10/12/2026, la règle 3 de la revue des vues, validée) une vue écrit en Geist, la police de Blue, intégrée au
+         document (rien ne se télécharge : la fenêtre n'a pas de réseau) ; le document enregistré l'emporte aussi */
+      const nV0 = await app.evaluate(() => (global.blueEtat.vues || []).length);
+      await page.evaluate(() => window.bureau.vue.ouvrir({ titre: 'Police', html: '<p id="t">Une vue écrite en Geist : élan, œuvre, ąę.</p>' })).catch(() => {});
+      let vueP = {}; for (let i = 0; i < 40 && !vueP.id; i++) { vueP = (await app.evaluate(() => (global.blueEtat.vues || []).slice()))[nV0] || {}; if (!vueP.id) await attendre(150); }
+      const lire = code => vueP.id ? app.evaluate((e, a) => global.blueEtat.lireVue ? global.blueEtat.lireVue(a.id, a.code) : null, { id: vueP.id, code: code }).catch(x => 'erreur ' + x.message) : null;
+      for (let i = 0; i < 30 && !(await lire('!!document.getElementById("t")')); i++) await attendre(150);
+      const policeP = await lire('document.fonts.load("14px Geist", "élan œuvre ąę").then(l => ({ chargees: l.length, famille: getComputedStyle(document.getElementById("t")).fontFamily.split(",")[0].trim(), ok: document.fonts.check("14px Geist") }))');
+      const docP = vueP.id ? await app.evaluate((e, id) => { const { BrowserWindow } = e; const w = BrowserWindow.fromId(id); return w && w.blueVue ? { taille: w.blueVue.doc.length, geist: /@font-face\{font-family:Geist;src:url\(data:font\/woff2;base64,/.test(w.blueVue.doc) } : null; }, vueP.id).catch(() => null) : null;
+      if (vueP.id) await app.evaluate(({ BrowserWindow }, id) => { const w = BrowserWindow.fromId(id); if (w && !w.isDestroyed()) w.close(); }, vueP.id).catch(() => {});
+      chk(!!policeP && policeP.ok === true && policeP.chargees >= 1 && /^"?Geist"?$/.test(policeP.famille) && !!docP && docP.geist && docP.taille < 80000,
+        'une vue écrit en Geist, la police de Blue (la règle 3) : intégrée au document, latin et latin étendu, rien ne se télécharge ; le document enregistré l\'emporte', { policeP, docP });
+    };
     PARTIES.vuelongue = async () => {
       /* (10/12/2026, la règle 6 de la revue des vues, validée : « je valide tout ») une demande de vue réclame une réponse
          longue (8 000 jetons) : le bureau la donne ; une autre question garde 3 000 */
@@ -7459,6 +7473,7 @@ customElements.define('sp-form', SpForm); customElements.define('sp-app', SpApp)
       await PARTIES.vuelongue();
       await PARTIES.vueenvoi();
       await PARTIES.vueliens();
+      await PARTIES.vuepolice();
     }
 
     console.log('═══ SE RENSEIGNER EN LIGNE, PUIS L\'ENREGISTRER (04/12/2026)');

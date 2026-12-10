@@ -800,7 +800,7 @@ Le propriétaire a donné une liste de retours (« mets à jour le plan égaleme
   - [x] Règle 6 : une demande de vue part avec une réponse longue (8 000 jetons sur le bureau, deux minutes au plus) ; partie `vuelongue`.
   - [x] Règle 2 sur le bureau : « Envoyer à Blue », `blue.envoyer(texte)` dans une vue pose le texte dans le champ (`champ(texte)`) ; partie `vueenvoi`.
   - [x] Règle 4 sur le bureau : un lien « #section » fait défiler la vue, tout autre lien ne mène nulle part ; partie `vueliens`.
-  - [ ] Règle 3 sur le bureau : Geist dans les vues.
+  - [x] Règle 3 sur le bureau : Geist intégré à chaque vue (rien ne se télécharge, le fichier enregistré le garde) ; partie `vuepolice`.
   - [ ] Les artefacts comme ceux de Claude (une liste, des versions, une modification demandée en mots) : **maquette d'abord**.
   - [ ] Règles 1 et 5 sur le web ; avant les scripts, WebRTC (un script pourrait joindre un serveur STUN : aucune directive CSP ne l'arrête dans Chrome).
 - Le lot 4 (Blue installe son extension) : le mot du bouton sous les trois gestes, « Le faire » proposé (« Le faire pour moi » fait quatre mots). *Maquette dans la page du plan ; « Le faire » **choisi le 10/12** (« je valide tout »). À faire après les vues du bureau.*

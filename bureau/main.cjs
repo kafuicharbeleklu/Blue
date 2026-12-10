@@ -2989,7 +2989,18 @@ repondre('tableur:colonnes', (e, id) => {
    vue y tournent donc sans pouvoir rien envoyer. Une vue de données (`ref.fichier`) reçoit les lignes du tableau, lues
    ici, dans window.DONNEES : elles ne sont jamais passées par la page ni par l'IA. Cinq fenêtres de vue au plus. */
 const VUE_CSP = "default-src 'none'; script-src 'unsafe-inline'; style-src 'unsafe-inline'; img-src data: blob:; font-src data:";
-const VUE_BASE = 'body{margin:0;padding:20px;font:14px/1.5 system-ui,-apple-system,"Segoe UI",sans-serif;color:#1D2433;background:#FFFFFF}.blue-vue-ia{margin:-20px -20px 16px;padding:6px 20px;background:#FFF6D6;color:#5C4500;font-size:12px}table{border-collapse:collapse}th,td{border:1px solid #DDE3EA;padding:6px 10px;text-align:left}';
+/* (10/12/2026, la règle 3 de la revue des vues) Geist, la police de Blue, dans chaque vue : intégrée au document (la
+   fenêtre n'a pas de réseau, et le fichier enregistré l'emporte), le latin et le latin étendu, l'italique penché par le
+   navigateur ; lue une fois. Les plages sont celles du cœur (src/blue.js) */
+let GEIST_VUE = null;
+function geistVue() {
+  if (GEIST_VUE !== null) return GEIST_VUE;
+  const plages = { latin: 'U+0000-00FF,U+0131,U+0152-0153,U+02BB-02BC,U+02C6,U+02DA,U+02DC,U+0304,U+0308,U+0329,U+2000-206F,U+20AC,U+2122,U+2191,U+2193,U+2212,U+2215,U+FEFF,U+FFFD', 'latin-ext': 'U+0100-02BA,U+02BD-02C5,U+02C7-02CC,U+02CE-02D7,U+02DD-02FF,U+0304,U+0308,U+0329,U+1D00-1DBF,U+1E00-1E9F,U+1EF2-1EFF,U+2020,U+20A0-20AB,U+20AD-20C0,U+2113,U+2C60-2C7F,U+A720-A7FF' };
+  try { GEIST_VUE = Object.keys(plages).map(k => '@font-face{font-family:Geist;src:url(data:font/woff2;base64,' + fs.readFileSync(path.join(RACINE, 'assets', 'polices', 'geist-' + k + '-wght-normal.woff2')).toString('base64') + ') format("woff2");font-weight:100 900;font-style:normal;font-display:block;unicode-range:' + plages[k] + '}').join(''); }
+  catch (e) { GEIST_VUE = ''; }
+  return GEIST_VUE;
+}
+const VUE_BASE = 'body{margin:0;padding:20px;font:14px/1.5 Geist,system-ui,-apple-system,"Segoe UI",sans-serif;color:#1D2433;background:#FFFFFF}.blue-vue-ia{margin:-20px -20px 16px;padding:6px 20px;background:#FFF6D6;color:#5C4500;font-size:12px}table{border-collapse:collapse}th,td{border:1px solid #DDE3EA;padding:6px 10px;text-align:left}';
 /* (la maquette validée de la vue, rattrapée le 01/12/2026) en tête de sa fenêtre, à l'écran seulement : d'où elle vient,
    qu'elle ne peut rien envoyer, et « Enregistrer en PDF » (la vue n'a aucun pont : son bouton change le titre du document,
    ce que ce processus voit ; il demande alors à la page de Blue de poser sa carte, comme la phrase « enregistre la vue
@@ -3029,7 +3040,7 @@ repondre('vue:ouvrir', async (e, v) => {
   const donnees = donneesVue(v.ref);
   const json = donnees === undefined ? '' : JSON.stringify(donnees).replace(/</g, '\\u003c').replace(/\u2028/g, '\\u2028').replace(/\u2029/g, '\\u2029');
   if (json.length > 3e6) throw new Error('ce tableau est trop grand pour une vue');
-  const doc = '<!doctype html><html lang="fr"><head><meta charset="utf-8"><meta http-equiv="Content-Security-Policy" content="' + VUE_CSP + '"><title>' + echapperHtml('Blue · ' + titre) + '</title><style>' + VUE_BASE + '</style>'
+  const doc = '<!doctype html><html lang="fr"><head><meta charset="utf-8"><meta http-equiv="Content-Security-Policy" content="' + VUE_CSP + '"><title>' + echapperHtml('Blue · ' + titre) + '</title><style>' + geistVue() + VUE_BASE + '</style>'
     + (json ? '<script>window.DONNEES = ' + json + ';</script>' : '') + '</head><body>'
     + (ia ? '<p class="blue-vue-ia">Faite par l\'IA : vérifiez-la avant de vous en servir.' + (json ? ' Ses données viennent de votre fichier, sur ce poste : elles ne sont pas parties.' : '') + '</p>' : '') + v.html + '</body></html>';
   const w = new BrowserWindow({ width: 980, height: 740, title: 'Blue · ' + titre, autoHideMenuBar: true, backgroundColor: '#FFFFFF', show: false,
