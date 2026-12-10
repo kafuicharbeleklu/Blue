@@ -806,7 +806,7 @@ Le propriétaire a donné une liste de retours (« mets à jour le plan égaleme
     - [x] 1. Le stockage sur le poste (`artefacts:garder`, `liste`, `lire`, `renommer`, `supprimer`) ; partie `artefacts1`.
     - [x] 2. Une page de l'IA devient un artefact : sous la réponse, son titre, « Artefact · version 1 » et « Ouvrir » ; « fais-moi une page … » part avec la consigne des vues ; partie `artefacts2`.
     - [x] 3. Le modifier en mots : la page repart vers l'IA (masquée), la version 2 revient sous la réponse ; partie `artefacts3`.
-    - [ ] 4. Sa fenêtre : la barre sombre, « ‹ Version 2 sur 2 › », « Enregistrer ».
+    - [x] 4. Sa fenêtre : la barre sombre, « ‹ Version 2 sur 2 › », « Enregistrer » ; une fenêtre par artefact ; partie `artefacts4`.
     - [ ] 5. La liste dans les réglages (Ouvrir, Renommer, Enregistrer, Supprimer) et « mes artefacts ».
   - [ ] Règles 1 et 5 sur le web ; avant les scripts, WebRTC (un script pourrait joindre un serveur STUN : aucune directive CSP ne l'arrête dans Chrome).
 - Le lot 4 (Blue installe son extension) : le mot du bouton sous les trois gestes, « Le faire » proposé (« Le faire pour moi » fait quatre mots). *Maquette dans la page du plan ; « Le faire » **choisi le 10/12** (« je valide tout »). À faire après les vues du bureau.*

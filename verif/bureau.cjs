@@ -2605,6 +2605,41 @@ while True:
         'un artefact se change en mots (étape 3) : « Ajoute une ligne pour le support » emporte sa page, masquée (l\'adresse part en COURRIEL_1), avec la consigne de la renvoyer entière ; la page revenue est sa version 2 (le même artefact), sa puce le dit, sa fenêtre la montre, l\'adresse rendue sur le poste ; une demande qui ne la change pas ne l\'emporte pas',
         { envoye: envoye.length > 900 ? envoye.slice(-900) : envoye, p2, v2, listeA, lu, dansV2, sansPage: /<artefact>/.test(sansPage) });
     };
+    PARTIES.artefacts4 = async () => {
+      /* (10/12/2026, les artefacts, étape 4 ; la maquette validée) la fenêtre d'un artefact : la barre sombre de Blue en tête
+         (#262624, Geist ; son titre, « Version 2 sur 2 » entre « ‹ » et « › », « Enregistrer » ; on la déplace par elle), et
+         dessous « Faite par l'IA : vérifiez-la. Sans réseau : elle ne peut rien envoyer. » ; la version 2 vient dans la
+         fenêtre de la version 1 (une fenêtre par artefact) ; « ‹ » y montre la version 1, « › » la 2 */
+      const accordA = await page.evaluate(() => { const a = localStorage.getItem('blue.bureau.ia.accord'); localStorage.setItem('blue.bureau.ia.accord', '1'); window.blue.nouvelle(); window.blue.etats.pinned = true; window.blue.ouvrir(); return a; }); await attendre(400);
+      for (const w of app.windows()) { const t = await w.title().catch(() => ''); if (/^Blue · /.test(t)) await w.close().catch(() => {}); }
+      const nV = await app.evaluate(() => (global.blueEtat.vues || []).length);
+      await dire('Fais-moi une page qui compare les offres de stockage');
+      await page.waitForFunction(() => !!document.querySelector('#blueIle .blue-log .blue-artefact'), null, { timeout: 8000, polling: 100 }).catch(() => {});
+      await dire('Ajoute une ligne pour le support');
+      await page.waitForFunction(() => [...document.querySelectorAll('#blueIle .blue-log .blue-artefact small')].some(x => /version 2/.test(x.textContent)), null, { timeout: 8000, polling: 100 }).catch(() => {});
+      const vues = async n => { const t0 = Date.now(); let l = []; while (Date.now() - t0 < 6000) { l = (await app.evaluate(() => (global.blueEtat.vues || []).slice())).slice(nV); if (l.length >= n) break; await attendre(150); } return l; };
+      const LIRE = '(() => { const t = document.querySelector(".blue-art-tete"); if (!t) return null; const q = c => document.querySelector(c), p = q(".blue-art-prec"), s = q(".blue-art-suiv"), e = q(".blue-art-enr"), m = q(".blue-art-mot"), ia = q(".blue-vue-ia"), cs = getComputedStyle(t);'
+        + ' return { titre: (q(".blue-art-t") || {}).textContent, n: (q(".blue-art-n") || {}).textContent, prec: p ? !p.disabled : null, suiv: s ? !s.disabled : null, enr: e ? e.textContent : null, mot: m ? m.textContent : null,'
+        + ' fond: cs.backgroundColor, police: cs.fontFamily, glisse: [...document.querySelectorAll("style")].some(x => /\\.blue-art-barre\\{[^}]*-webkit-app-region:drag/.test(x.textContent)), iaVu: ia ? getComputedStyle(ia).display : null, support: !!document.getElementById("s"), y: Math.round(t.getBoundingClientRect().top) }; })()';
+      const lire = async id => { for (let i = 0; i < 30; i++) { const r = await app.evaluate((e, a) => global.blueEtat.lireVue ? global.blueEtat.lireVue(a.id, a.code) : null, { id: id, code: LIRE }).catch(() => null); if (r) return r; await attendre(150); } return null; };
+      const l2 = await vues(2), w2 = l2[l2.length - 1] || {}, b2 = w2.id ? await lire(w2.id) : null;
+      if (w2.id) await app.evaluate((e, a) => global.blueEtat.lireVue(a.id, 'document.querySelector(".blue-art-prec").click()'), { id: w2.id, code: '' }).catch(() => {});
+      const l3 = await vues(3), w1 = l3[2] || {}; await attendre(300); const b1 = w1.id ? await lire(w1.id) : null;
+      if (w1.id) await app.evaluate((e, a) => global.blueEtat.lireVue(a.id, 'document.querySelector(".blue-art-suiv").click()'), { id: w1.id, code: '' }).catch(() => {});
+      const l4 = await vues(4), w2b = l4[3] || {}; await attendre(300); const b2b = w2b.id ? await lire(w2b.id) : null;
+      const fenetres = []; for (const w of app.windows()) { const t = await w.title().catch(() => ''); if (t === 'Blue · Comparatif des offres') fenetres.push(t); }
+      const listeA = await page.evaluate(() => window.bureau.artefacts.liste().catch(() => []));
+      for (const w of app.windows()) { const t = await w.title().catch(() => ''); if (/^Blue · /.test(t)) await w.close().catch(() => {}); }
+      for (const a of listeA) await page.evaluate(id => window.bureau.artefacts.supprimer(id).catch(() => {}), a.id);
+      await page.evaluate(a => { window.blue.etats.pinned = false; if (a === null) localStorage.removeItem('blue.bureau.ia.accord'); }, accordA);
+      chk(!!b2 && b2.titre === 'Comparatif des offres' && b2.n === 'Version 2 sur 2' && b2.prec === true && b2.suiv === false && b2.enr === 'Enregistrer'
+          && b2.mot === 'Faite par l\'IA : vérifiez-la. Sans réseau : elle ne peut rien envoyer.' && b2.fond === 'rgb(38, 38, 36)' && /^Geist/.test(b2.police) && b2.glisse && b2.iaVu === 'none' && b2.support && b2.y === 0
+          && l2.length === 2 && l2[0].id === l2[1].id && l2[1].version === 2
+          && !!b1 && w1.id === w2.id && w1.version === 1 && b1.n === 'Version 1 sur 2' && b1.prec === false && b1.suiv === true && !b1.support
+          && !!b2b && w2b.id === w2.id && w2b.version === 2 && b2b.n === 'Version 2 sur 2' && b2b.support && fenetres.length === 1,
+        'la fenêtre d\'un artefact (étape 4) : la barre sombre de Blue en tête (son titre, « ‹ Version 2 sur 2 › », « Enregistrer » ; on la déplace par elle), « Faite par l\'IA : vérifiez-la. Sans réseau : elle ne peut rien envoyer. » dessous ; la version 2 vient dans la fenêtre de la 1 ; « ‹ » montre la version 1, « › » la 2',
+        { b2, l2, b1, w1, b2b, w2b, fenetres: fenetres.length });
+    };
     PARTIES.vuelongue = async () => {
       /* (10/12/2026, la règle 6 de la revue des vues, validée : « je valide tout ») une demande de vue réclame une réponse
          longue (8 000 jetons) : le bureau la donne ; une autre question garde 3 000 */
@@ -7734,6 +7769,7 @@ customElements.define('sp-form', SpForm); customElements.define('sp-app', SpApp)
       await PARTIES.artefacts1();
       await PARTIES.artefacts2();
       await PARTIES.artefacts3();
+      await PARTIES.artefacts4();
     }
 
     console.log('═══ SE RENSEIGNER EN LIGNE, PUIS L\'ENREGISTRER (04/12/2026)');

@@ -3044,7 +3044,21 @@ const VUE_BASE = 'body{margin:0;padding:20px;font:14px/1.5 Geist,system-ui,-appl
 const VUE_BARRE = '.blue-vue-barre{display:flex;align-items:center;gap:12px;margin:-20px -20px 16px;padding:8px 20px;background:#F3F6FB;border-bottom:1px solid #DDE3EA;color:#3A4660;font-size:12px}.blue-vue-barre span{flex:1}'
   + '.blue-vue-barre button{flex:none;padding:5px 12px;border:1px solid #C9D3E3;border-radius:8px;background:#FFFFFF;color:#1742C4;font:inherit;font-weight:600;cursor:pointer}.blue-vue-barre button:hover{background:#EEF3FF}'
   + '.blue-vue-barre + .blue-vue-ia{margin-top:-16px}@media print{.blue-vue-barre{display:none}.blue-vue-barre + .blue-vue-ia{margin-top:-20px}}';
-const VUE_PDF = /^blue-enregistrer-pdf \d+$/;
+const VUE_PDF = /^blue-enregistrer-pdf \d+$/, VUE_VERSION = /^blue-version-(prec|suiv) \d+$/;
+/* (10/12/2026, les artefacts, étape 4 ; la maquette validée par le propriétaire) la barre sombre de Blue en tête de la
+   fenêtre d'un artefact : son titre, « ‹ Version n sur m › », « Enregistrer », la place des boutons de la fenêtre ; on la
+   déplace par elle. Sous elle, ce qu'il faut savoir ; la ligne claire « Faite par l'IA » ne reste que dans le PDF */
+const ART_BARRE = () => '.blue-art-tete{position:sticky;top:0;z-index:2147483647;margin:-20px -20px 16px;background:#262624;color:#C2C0B6;font:13px/1.4 Geist,system-ui,-apple-system,"Segoe UI",sans-serif}'
+  + '.blue-art-barre{display:flex;align-items:center;gap:8px;height:40px;box-sizing:border-box;padding:0 ' + (process.platform === 'darwin' ? '12px 0 84px' : '146px 0 12px') + ';-webkit-app-region:drag;user-select:none}'
+  + '.blue-art-t{min-width:0;overflow:hidden;color:#FAF9F5;font-weight:500;text-overflow:ellipsis;white-space:nowrap}'
+  + '.blue-art-ver{display:inline-flex;flex:none;align-items:center;gap:2px;margin-left:6px;color:#9C9A92;font-size:12px}'
+  + '.blue-art-tete button{-webkit-app-region:no-drag;border:0;font:inherit;cursor:pointer;outline:none}'
+  + '.blue-art-ver button{width:24px;height:24px;border-radius:6px;background:transparent;color:#C2C0B6;font-size:15px;line-height:1}'
+  + '.blue-art-ver button:hover{background:#3A3A37;color:#FAF9F5}.blue-art-ver button[disabled]{opacity:.35;cursor:default;background:transparent}'
+  + '.blue-art-esp{flex:1}.blue-art-enr{flex:none;height:28px;padding:0 12px;border-radius:6px;background:#3A3A37;color:#FAF9F5}.blue-art-enr:hover{background:#45453F}'
+  + '.blue-art-tete button:focus-visible{outline:1.5px solid #1D5BE0;outline-offset:1px}'
+  + '.blue-art-mot{padding:0 12px 8px;color:#9C9A92;font-size:12px}'
+  + '.blue-art-tete + .blue-vue-ia{display:none}@media print{.blue-art-tete{display:none}.blue-art-tete + .blue-vue-ia{display:block}}';
 /* (10/12/2026, la règle 4 de la revue des vues) à l'écran, les liens d'une vue : « #section » fait défiler jusqu'à la
    section de la vue elle-même ; tout autre lien ne mène nulle part (sa navigation serait refusée de toute façon). Posé
    avant les scripts de la vue, au plus tôt de la capture ; le document gardé pour l'enregistrer reste sans lui */
@@ -3071,18 +3085,17 @@ function donneesVue(ref) {
 }
 const echapperHtml = t => String(t).replace(/[&<>"]/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;' })[c]);
 repondre('vue:ouvrir', (e, v) => ouvrirFenetreVue(v, null));
-/* une vue dans sa fenêtre ; `art` : l'artefact qu'elle montre (10/12/2026), son identifiant et sa version */
+/* une vue dans sa fenêtre ; `art` : l'artefact qu'elle montre (10/12/2026), son identifiant, sa version, la première et la
+   dernière qu'il garde. Un artefact déjà ouvert se montre dans sa fenêtre, à la version demandée : une fenêtre par artefact */
 async function ouvrirFenetreVue(v, art) {
-  if (!v || typeof v !== 'object' || typeof v.html !== 'string' || !v.html.trim() || v.html.length > 200000) throw new Error('cette vue est mal formée');
-  const titre = String(v.titre || 'Vue').replace(/\s+/g, ' ').trim().slice(0, 80) || 'Vue', ia = v.ia === true;
-  const donnees = donneesVue(v.ref);
-  const json = donnees === undefined ? '' : JSON.stringify(donnees).replace(/</g, '\\u003c').replace(/\u2028/g, '\\u2028').replace(/\u2029/g, '\\u2029');
-  if (json.length > 3e6) throw new Error('ce tableau est trop grand pour une vue');
-  const doc = '<!doctype html><html lang="fr"><head><meta charset="utf-8"><meta http-equiv="Content-Security-Policy" content="' + VUE_CSP + '"><title>' + echapperHtml('Blue · ' + titre) + '</title><style>' + geistVue() + VUE_BASE + '</style>'
-    + (json ? '<script>window.DONNEES = ' + json + ';</script>' : '') + '</head><body>'
-    + (ia ? '<p class="blue-vue-ia">Faite par l\'IA : vérifiez-la avant de vous en servir.' + (json ? ' Ses données viennent de votre fichier, sur ce poste : elles ne sont pas parties.' : '') + '</p>' : '') + v.html + '</body></html>';
-  const w = new BrowserWindow({ width: 980, height: 740, title: 'Blue · ' + titre, autoHideMenuBar: true, backgroundColor: '#FFFFFF', show: false,
-    webPreferences: { session: sessionVue(), sandbox: true, contextIsolation: true, nodeIntegration: false, webviewTag: false, spellcheck: false, devTools: !app.isPackaged, preload: path.join(__dirname, 'vue-preload.cjs') } });
+  const x = docVue(v, art);
+  const deja = art ? FENETRES_VUE.find(w => w && !w.isDestroyed() && w.blueArt && w.blueArt.id === art.id) : null;
+  if (deja) { await chargerVue(deja, x, art); if (deja.isMinimized()) deja.restore(); deja.show(); deja.focus(); return { lignes: x.donnees ? x.donnees.length : null }; }
+  /* la barre sombre d'un artefact remplace celle du système ; ses boutons (réduire, agrandir, fermer) restent ceux du
+     système, sur elle (à droite sous Windows et Linux, à gauche sous macOS) */
+  const sombre = !art ? {} : process.platform === 'darwin' ? { titleBarStyle: 'hidden', trafficLightPosition: { x: 14, y: 13 } } : { titleBarStyle: 'hidden', titleBarOverlay: { color: '#262624', symbolColor: '#C2C0B6', height: 40 } };
+  const w = new BrowserWindow(Object.assign({ width: 980, height: 740, title: 'Blue · ' + x.titre, autoHideMenuBar: true, backgroundColor: '#FFFFFF', show: false,
+    webPreferences: { session: sessionVue(), sandbox: true, contextIsolation: true, nodeIntegration: false, webviewTag: false, spellcheck: false, devTools: !app.isPackaged, preload: path.join(__dirname, 'vue-preload.cjs') } }, sombre));
   w.removeMenu();
   w.webContents.setWindowOpenHandler(() => ({ action: 'deny' }));
   w.webContents.on('will-navigate', ev => ev.preventDefault());
@@ -3091,29 +3104,62 @@ async function ouvrirFenetreVue(v, art) {
   w.webContents.on('will-attach-webview', ev => ev.preventDefault());
   w.on('page-title-updated', (ev, t) => {
     ev.preventDefault();
+    /* « ‹ » et « › » d'un artefact : la version d'avant ou d'après, dans la même fenêtre */
+    const nv = VUE_VERSION.exec(String(t || ''));
+    if (nv && w.blueArt) { allerVersion(w, nv[1] === 'prec' ? -1 : 1).catch(e => console.warn('[Blue] artefact :', e && e.message)); return; }
     if (!VUE_PDF.test(String(t || ''))) return;
     /* la vue passe en tête (c'est elle que la carte enregistrera), son titre de document revient */
     const i = FENETRES_VUE.indexOf(w); if (i >= 0) { FENETRES_VUE.splice(i, 1); FENETRES_VUE.push(w); }
-    w.webContents.executeJavaScript('document.title = ' + JSON.stringify('Blue · ' + titre), true).catch(() => {});
+    w.webContents.executeJavaScript('document.title = ' + JSON.stringify('Blue · ' + (w.blueVue ? w.blueVue.titre : '')), true).catch(() => {});
     if (ESSAI) etat.vuePdf = (etat.vuePdf || 0) + 1;
     versPage('vue', { type: 'pdf', id: w.id });
   });
   w.once('ready-to-show', () => w.show());
-  /* ce qu'il faut pour l'enregistrer : son document, son titre ; la dernière vue regardée passe en tête */
-  w.blueVue = { doc: doc, titre: titre };
   FENETRES_VUE.push(w); w.on('closed', () => { const i = FENETRES_VUE.indexOf(w); if (i >= 0) FENETRES_VUE.splice(i, 1); });
   w.on('focus', () => { const i = FENETRES_VUE.indexOf(w); if (i >= 0) { FENETRES_VUE.splice(i, 1); FENETRES_VUE.push(w); } });
   while (FENETRES_VUE.length > 5) FENETRES_VUE[0].close();
-  if (ESSAI) { etat.vues.push(Object.assign({ titre: titre, ia: ia, lignes: donnees ? donnees.length : null, id: w.id }, art ? { artefact: art.id, version: art.version } : {})); etat.lireVue = (id, code) => { const x = BrowserWindow.fromId(id); return x && !x.isDestroyed() ? x.webContents.executeJavaScript(String(code), true) : null; }; }
   /* une page qui tente de partir ailleurs pendant son chargement fait échouer ce chargement-là (ERR_ABORTED) : sa
      navigation est refusée, et la vue reste */
-  /* à l'écran, sa barre en tête ; le document gardé pour l'enregistrer reste sans elle */
-  const barre = '<div class="blue-vue-barre"><span>' + (ia ? '' : 'Construite sur cet ordinateur. ') + 'Sans réseau : elle ne peut rien envoyer.</span><button type="button" class="blue-vue-pdf" onclick="document.title=\'blue-enregistrer-pdf \'+Date.now()">Enregistrer en PDF</button></div>';
-  const montre = doc.replace('</style>', VUE_BARRE + '</style>' + VUE_LIENS).replace('<body>', '<body>' + barre);
   w.webContents.setWebRTCIPHandlingPolicy('disable_non_proxied_udp');
+  await chargerVue(w, x, art);
+  return { lignes: x.donnees ? x.donnees.length : null };
+}
+/* le document d'une vue (gardé pour l'enregistrer) et ce que sa fenêtre montre : sa barre en tête, à l'écran seulement */
+function docVue(v, art) {
+  if (!v || typeof v !== 'object' || typeof v.html !== 'string' || !v.html.trim() || v.html.length > 200000) throw new Error('cette vue est mal formée');
+  const titre = String(v.titre || 'Vue').replace(/\s+/g, ' ').trim().slice(0, 80) || 'Vue', ia = v.ia === true;
+  const donnees = donneesVue(v.ref);
+  const json = donnees === undefined ? '' : JSON.stringify(donnees).replace(/</g, '\\u003c').replace(/\u2028/g, '\\u2028').replace(/\u2029/g, '\\u2029');
+  if (json.length > 3e6) throw new Error('ce tableau est trop grand pour une vue');
+  const doc = '<!doctype html><html lang="fr"><head><meta charset="utf-8"><meta http-equiv="Content-Security-Policy" content="' + VUE_CSP + '"><title>' + echapperHtml('Blue · ' + titre) + '</title><style>' + geistVue() + VUE_BASE + '</style>'
+    + (json ? '<script>window.DONNEES = ' + json + ';</script>' : '') + '</head><body>'
+    + (ia ? '<p class="blue-vue-ia">Faite par l\'IA : vérifiez-la avant de vous en servir.' + (json ? ' Ses données viennent de votre fichier, sur ce poste : elles ne sont pas parties.' : '') + '</p>' : '') + v.html + '</body></html>';
+  const pdf = 'onclick="document.title=\'blue-enregistrer-pdf \'+Date.now()"';
+  const barre = art
+    ? '<div class="blue-art-tete"><div class="blue-art-barre"><span class="blue-art-t">' + echapperHtml(titre) + '</span><span class="blue-art-ver">'
+      + '<button type="button" class="blue-art-prec" aria-label="Version précédente" title="Version précédente"' + (art.version > art.premiere ? '' : ' disabled') + ' onclick="document.title=\'blue-version-prec \'+Date.now()">‹</button>'
+      + '<span class="blue-art-n">Version ' + art.version + ' sur ' + art.derniere + '</span>'
+      + '<button type="button" class="blue-art-suiv" aria-label="Version suivante" title="Version suivante"' + (art.version < art.derniere ? '' : ' disabled') + ' onclick="document.title=\'blue-version-suiv \'+Date.now()">›</button></span>'
+      + '<span class="blue-art-esp"></span><button type="button" class="blue-art-enr" title="Enregistrer en PDF" ' + pdf + '>Enregistrer</button></div>'
+      + '<div class="blue-art-mot">' + (ia ? 'Faite par l\'IA : vérifiez-la. ' : '') + 'Sans réseau : elle ne peut rien envoyer.</div></div>'
+    : '<div class="blue-vue-barre"><span>' + (ia ? '' : 'Construite sur cet ordinateur. ') + 'Sans réseau : elle ne peut rien envoyer.</span><button type="button" class="blue-vue-pdf" ' + pdf + '>Enregistrer en PDF</button></div>';
+  const montre = doc.replace('</style>', (art ? ART_BARRE() : VUE_BARRE) + '</style>' + VUE_LIENS).replace('<body>', '<body>' + barre);
+  return { titre: titre, ia: ia, donnees: donnees, doc: doc, montre: montre };
+}
+async function chargerVue(w, x, art) {
+  /* ce qu'il faut pour l'enregistrer : son document, son titre ; pour un artefact, la version qu'il montre */
+  w.blueVue = { doc: x.doc, titre: x.titre }; w.blueArt = art ? { id: art.id, version: art.version } : null; w.setTitle('Blue · ' + x.titre);
+  if (ESSAI) { etat.vues.push(Object.assign({ titre: x.titre, ia: x.ia, lignes: x.donnees ? x.donnees.length : null, id: w.id }, art ? { artefact: art.id, version: art.version } : {})); etat.lireVue = (id, code) => { const y = BrowserWindow.fromId(id); return y && !y.isDestroyed() ? y.webContents.executeJavaScript(String(code), true) : null; }; }
   await PROXY_VUE;
-  await w.loadURL('data:text/html;charset=utf-8;base64,' + Buffer.from(montre, 'utf8').toString('base64')).catch(() => {});
-  return { lignes: donnees ? donnees.length : null };
+  await w.loadURL('data:text/html;charset=utf-8;base64,' + Buffer.from(x.montre, 'utf8').toString('base64')).catch(() => {});
+}
+/* la version d'avant (-1) ou d'après (1) de l'artefact d'une fenêtre, relu sur le poste ; au bout, rien */
+async function allerVersion(w, sens) {
+  const b = w.blueArt; if (!b || w.isDestroyed()) return;
+  const a = lireArtefact(b.id), i = a.versions.findIndex(y => y.n === b.version), j = (i < 0 ? a.versions.length - 1 : i) + sens;
+  if (j < 0 || j >= a.versions.length) return;
+  const y = a.versions[j], art = { id: a.id, version: y.n, premiere: a.versions[0].n, derniere: a.versions[a.versions.length - 1].n };
+  await chargerVue(w, docVue({ titre: a.titre, html: y.html, ia: y.ia === true }, art), art);
 }
 /* (10/12/2026, la règle 2 de la revue des vues) « Envoyer à Blue » : une fenêtre de vue, et elle seule, pose un texte
    dans le champ de Blue (vue-preload.cjs) ; jamais envoyé : la personne le relit. Un envoi par demi-seconde au plus */
@@ -3180,7 +3226,7 @@ repondre('artefacts:lire', (e, id) => { const a = lireArtefact(id); return Objec
 repondre('artefacts:ouvrir', (e, id, n) => {
   const a = lireArtefact(id), x = n == null ? a.versions[a.versions.length - 1] : a.versions.find(y => y.n === n);
   if (!x) throw new Error('cette version n\'existe plus');
-  return ouvrirFenetreVue({ titre: a.titre, html: x.html, ia: x.ia === true }, { id: a.id, version: x.n, versions: a.versions.length });
+  return ouvrirFenetreVue({ titre: a.titre, html: x.html, ia: x.ia === true }, { id: a.id, version: x.n, premiere: a.versions[0].n, derniere: a.versions[a.versions.length - 1].n });
 });
 repondre('artefacts:renommer', (e, id, titre) => {
   const a = lireArtefact(id), t = titreArtefact(titre); if (!t) throw new Error('il lui faut un nom');
