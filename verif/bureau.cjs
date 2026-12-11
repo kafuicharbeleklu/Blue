@@ -2341,6 +2341,9 @@ while True:
          et « C'est » a été lu au milieu de sa frappe ; tant que la carte écrit ou que Blue parle, on attend, six secondes au plus */
       await page.waitForFunction(() => { const q = document.getElementById('blueQ'), b = window.blue; return !!q && !q.disabled && !(b && b.ile && b.ile.engine.parle); }, null, { polling: 100, timeout: 6000 }).catch(() => {});
       return page.evaluate(() => ([...document.querySelectorAll('#blueIle .blue-rep')].pop() || {}).textContent || ''); };
+    /* (11/12/2026) le lien avec le navigateur, attendu pour de bon : `waitForFunction` finit dès que son prédicat rend une
+       valeur vraie, et une promesse en est une ; l'attente s'arrêtait donc aussitôt, relié ou non */
+    var attendreLien = async ms => { const fin = Date.now() + ms; do { if (await page.evaluate(() => window.bureau.navigateur.etat().then(e => !!e.relie)).catch(() => false)) return true; await attendre(200); } while (Date.now() < fin); return false; };
     const PARTIES = {};
     const protU1 = () => app.evaluate(e => { const w = e.BrowserWindow.getAllWindows().filter(x => typeof x.isContentProtected === 'function' && !/halo/.test(x.webContents.getURL()) && !/vue|curseur/.test(x.webContents.getURL())), lui = w.find(x => x.webContents.getURL().indexOf('/page.html') > 0) || null; return { dit: global.blueEtat.protege === true, fenetre: lui ? lui.isContentProtected() : null, adresses: lui ? undefined : e.BrowserWindow.getAllWindows().map(x => x.webContents.getURL().slice(0, 60)) }; });
     /* (08/12/2026, U1) invisible dans les partages d'écran : un réglage, que la fenêtre de Blue suit aussitôt (hors des
@@ -2352,6 +2355,23 @@ while True:
       const ditNonU1 = await changeU1(false), nonU1 = await protU1();
       chk(avantU1.dit === false && avantU1.fenetre !== true && ditOuiU1 === true && ouiU1.dit === true && (ouiU1.fenetre !== false || process.platform === 'linux') && jsonU1 === true && ditNonU1 === false && nonU1.dit === false && nonU1.fenetre !== true,
         'invisible dans les partages d\'écran (U1) : le réglage met la fenêtre de Blue hors des captures et s\'écrit dans blue.json ; éteint, elle redevient visible', { avantU1, ditOuiU1, ouiU1, jsonU1, ditNonU1, nonU1 });
+    };
+    /* (11/12/2026 ; en CI sous Windows, depuis l'image des exécuteurs du 07/12, cinq contrôles du ticket tombaient : le
+       navigateur n'était jamais relié) la carte « Relier » pose déjà la question : l'extension qui se présente pendant
+       qu'elle attend ne la fait pas poser une seconde fois (la seconde arrivait sous la carte, qui n'était plus la dernière
+       ligne) ; la carte annulée, l'extension qui se présente est de nouveau proposée */
+    PARTIES.relier = async () => {
+      const proposer = () => app.evaluate(({ BrowserWindow }) => { const w = BrowserWindow.getAllWindows().find(x => /page\.html/.test(x.webContents.getURL())); if (w) w.webContents.send('navigateur', { propose: true }); return !!w; });
+      const proposee = (n, ms) => page.waitForFunction(n => [...document.querySelectorAll('#blueIle .blue-rep')].slice(n).some(x => /vient de se présenter/.test(x.textContent)), n, { timeout: ms, polling: 200 }).then(() => true, () => false);
+      const carteR = await dire('Relie mon navigateur'), attendR = await page.waitForSelector('#blueIle .blue-log > div:last-child .blue-carte [data-ok]', { timeout: 8000 }).then(() => true, () => false);
+      const nR = (await reps()).length, envoyeR = await proposer();
+      const pendantR = await proposee(nR, 5000), resteR = await page.evaluate(() => !!document.querySelector('#blueIle .blue-log > div:last-child .blue-carte [data-ok]:not(:disabled)'));
+      await page.evaluate(() => { const b = [...document.querySelectorAll('#blueIle .blue-carte [data-non]:not(:disabled)')].pop(); if (b) b.click(); }); await attendre(800);
+      const nR2 = (await reps()).length; await proposer();
+      const apresR = await proposee(nR2, 15000);
+      chk(/Je relie votre navigateur à Blue \?/.test(carteR) && attendR && envoyeR && !pendantR && resteR && apresR,
+        'la carte « Relier » attend : l\'extension qui se présente à ce moment ne fait pas poser la question une seconde fois, et la carte reste la dernière ligne, prête à être validée ; la carte annulée, l\'extension qui se présente est de nouveau proposée',
+        { carteR: carteR.slice(0, 80), attendR, envoyeR, pendantR, resteR, apresR });
     };
     /* (09/12/2026, G1 ; le propriétaire, le 08/12 devant l'aperçu : la carte tombe à l'ouverture d'une application) ouvrir
        ne change rien : l'application s'ouvre tout de suite, sans carte, et Blue attend sa fenêtre avant de rien dire.
@@ -6239,7 +6259,7 @@ while True:
         const fenetre = await ctxNv.newPage(); await fenetre.goto('chrome-extension://' + idNv + '/appairage.html');
         await fenetre.evaluate(p => chrome.storage.local.set({ port: p }), PORT_NAV);
         r = await dire('Relie mon navigateur'); const carteRelier = r;
-        r = await confirmer(); await page.waitForFunction(() => window.bureau.navigateur.etat().then(e => e.relie), null, { timeout: 15000, polling: 200 }).catch(() => {});
+        r = await confirmer(); await attendreLien(15000);
         await page.waitForFunction(() => /^C'est fait : votre navigateur est relié/.test(([...document.querySelectorAll('#blueIle .blue-rep')].pop() || {}).textContent || ''), null, { timeout: 12000, polling: 200 }).catch(() => {});
         const finRelier = await page.evaluate(() => ([...document.querySelectorAll('#blueIle .blue-rep')].pop() || {}).textContent || '');
         const relie = await page.evaluate(() => window.bureau.navigateur.etat().then(e => e.relie)), codeNv = /code/i.test(finRelier) ? 'code' : 'sans code';
@@ -6536,7 +6556,7 @@ document.getElementById('tLog').addEventListener('click', () => nouveau('logicie
         const lienT = [], pasT = async nom => { lienT.push(nom + ' ' + (Date.now() - tT) + ' ms : ' + await etatLien() + ' | ' + await etatExt()); };
         await pasT('avant');
         r = await dire('Relie mon navigateur'); r = await confirmer(); const apresRelier = String(r || '').slice(0, 90);
-        const relieT = await page.waitForFunction(() => window.bureau.navigateur.etat().then(e => e.relie), null, { timeout: 15000, polling: 200 }).then(() => true, () => false);
+        const relieT = await attendreLien(15000);
         await pasT('relié');
         await fenT.close();
         /* le portail, visité puis fermé : il est dans l'historique ; un autre onglet reste ouvert */
@@ -7742,7 +7762,7 @@ customElements.define('sp-form', SpForm); customElements.define('sp-app', SpApp)
         };
         await dire('Relie mon navigateur'); await confirmer();
         extY = await clientY('chrome-extension://' + idY); if (extY.ouvert) extY.envoyer({ type: 'decouverte' });
-        await page.waitForFunction(() => window.bureau.navigateur.etat().then(e => e.relie), null, { polling: 200, timeout: 8000 }).catch(() => {});
+        await attendreLien(8000);
         const relieY = await page.evaluate(() => window.bureau.navigateur.etat().then(e => e.relie));
         await attendre(1200);
         const sys0 = await app.evaluate(() => global.blueEtat.navigateur.systeme.length);
@@ -7806,7 +7826,7 @@ customElements.define('sp-form', SpForm); customElements.define('sp-app', SpApp)
         await page.evaluate(() => { window.blue.nouvelle(); window.blue.etats.pinned = true; window.blue.ouvrir(); }).catch(() => {}); await attendre(500);
         await dire('Relie mon navigateur'); await confirmer();
         extV = await clientV('chrome-extension://' + idV); if (extV.ouvert) extV.envoyer({ type: 'decouverte', version: '0.3.0' });
-        await page.waitForFunction(() => window.bureau.navigateur.etat().then(e => e.relie), null, { polling: 200, timeout: 8000 }).catch(() => {});
+        await attendreLien(8000);
         const e0 = await page.evaluate(() => window.bureau.navigateur.etat()); relieV = !!e0.relie; version = e0.version;
         await attendre(800);
         questions.push(await dire('Crée un ticket : essai, à ne pas traiter, mon imprimante n\'imprime plus'));
@@ -7906,7 +7926,7 @@ customElements.define('sp-form', SpForm); customElements.define('sp-app', SpApp)
         await page.evaluate(() => { window.blue.nouvelle(); window.blue.etats.pinned = true; window.blue.ouvrir(); }).catch(() => {}); await attendre(400);
         await dire('Relie mon navigateur'); await confirmer();
         extM = await clientM('chrome-extension://' + idM); if (extM.ouvert) extM.envoyer({ type: 'decouverte', version: '0.4.1' });
-        await page.waitForFunction(() => window.bureau.navigateur.etat().then(e => e.relie), null, { polling: 200, timeout: 8000 }).catch(() => {});
+        await attendreLien(8000);
         await attendre(500);
         const tacheM = 'Prépare un ticket « imprimante » dans Servix Nuage (https://aide.exemple/sn/), sans l\'enregistrer';
         r1 = await page.evaluate(t => window.bureau.agent.lancer(t, { sansEngager: true }), tacheM).catch(e => ({ erreur: String(e && e.message || e) }));
@@ -8044,6 +8064,7 @@ customElements.define('sp-form', SpForm); customElements.define('sp-app', SpApp)
       /* le chat mesuré, sur l'application (S11) */
       await PARTIES.s11();
       await PARTIES.l11b();
+      await PARTIES.relier();
       await PARTIES.vuefuite();
       await PARTIES.vuelongue();
       await PARTIES.vueenvoi();

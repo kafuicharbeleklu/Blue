@@ -2115,9 +2115,27 @@
      fois, et s'y reliera seul dans les 5 minutes (il le dit alors). Firefox, qu'il ne reconnaît pas d'avance, entre le code
      montré. `avant` : ce qui précède la question ; `refaire` : la demande à refaire une fois relié. */
   let LIEN_ATTENDU = null;
+  /* (11/12/2026) La carte « Relier » pose déjà la question : tant qu'elle attend sa réponse, l'extension qui se présente ne
+     la fait pas poser une seconde fois (deux « Relier » à l'écran, la seconde sous la carte ; en CI sous Windows, la carte
+     n'était plus la dernière ligne et n'était jamais validée). `RELIER_N` : le numéro de cette carte (les événements
+     `blue:carte`), tant qu'elle n'est ni validée ni annulée ; une autre carte montrée depuis, ou une question tapée après
+     elle, et elle n'attend plus */
+  let RELIER_A_VENIR = false, RELIER_N = null, DERNIERE_CARTE = null;
+  document.addEventListener('blue:carte', e => {
+    const d = e.detail || {};
+    if (d.etape === 'montree') { DERNIERE_CARTE = d.carte; if (RELIER_A_VENIR) { RELIER_A_VENIR = false; RELIER_N = d.carte; } }
+    else if (d.carte === RELIER_N) RELIER_N = null;
+  });
+  const relierAttend = () => {
+    if (RELIER_N == null || DERNIERE_CARTE !== RELIER_N) return false;
+    const cs = document.querySelectorAll('#blueIle .blue-log .blue-carte'), c = cs[cs.length - 1]; if (!c || !c.querySelector('[data-ok]:not(:disabled)')) return false;
+    for (let x = c.closest('.blue-rep'); x; x = x.nextElementSibling) if (x.classList.contains('blue-u')) return false;
+    return true;
+  };
   const pause = ms => new Promise(r => setTimeout(r, ms));
   function carteRelier(ctx, avant, refaire) {
     const geste = refaire ? [['Refaire « ' + uneLigne(refaire).slice(0, 40) + ' »', null, null, refaire]] : [];
+    RELIER_A_VENIR = true;
     return ctx.carte({
       texte: (avant ? avant + ' ' : '') + 'Je relie votre navigateur à Blue ? Si l\'extension « Blue pour le navigateur » y est installée, il se relie tout seul ; sinon, je vous montre comment l\'installer. Le lien reste sur cet ordinateur.',
       ok: 'Relier', enCours: 'Un instant…', fait: 'Relié.', rate: 'Non relié.', resume: 'navigateur relié', sansJournal: true,
@@ -2172,8 +2190,8 @@
   /* relié plus tard (l'extension installée après la carte, ou le code entré dans Firefox) : il le dit */
   B.sur('navigateur', d => {
     /* l'extension s'est présentée hors des minutes du « Relier » : Blue propose, la personne valide (02/12/2026, son essai :
-       chargée plus tard, elle restait muette) */
-    if (d && d.propose) { const x = LIEN_ATTENDU; blue.signaler({ texte: 'L\'extension de Blue vient de se présenter dans votre navigateur. Je la relie à Blue ?', prive: true, gestes: [{ libelle: 'Relier', demander: 'Relie mon navigateur' + (x && x.refaire ? ', pour refaire « ' + uneLigne(x.refaire).slice(0, 120) + ' »' : '') }] }); return; }
+       chargée plus tard, elle restait muette) ; sauf si la carte « Relier » attend déjà sa réponse (11/12/2026) */
+    if (d && d.propose) { if (relierAttend()) return; const x = LIEN_ATTENDU; blue.signaler({ texte: 'L\'extension de Blue vient de se présenter dans votre navigateur. Je la relie à Blue ?', prive: true, gestes: [{ libelle: 'Relier', demander: 'Relie mon navigateur' + (x && x.refaire ? ', pour refaire « ' + uneLigne(x.refaire).slice(0, 120) + ' »' : '') }] }); return; }
     if (!d || !d.relie || !LIEN_ATTENDU) return;
     const x = LIEN_ATTENDU; LIEN_ATTENDU = null;
     blue.signaler({ texte: 'Votre navigateur est relié à Blue.', prive: true, gestes: x.refaire ? [{ libelle: 'Refaire « ' + uneLigne(x.refaire).slice(0, 40) + ' »', demander: x.refaire }] : [] });
