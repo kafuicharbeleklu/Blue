@@ -229,9 +229,9 @@
     pnErreur: 'Ce réglage n\'a pas pu s\'enregistrer.', pnDelai: 'Pas de réponse à temps.', pnIndispo: 'Indisponible pour le moment.',
     pnTouche: 'Appuyez sur une combinaison…', pnToucheNon: 'Ce raccourci n\'a pas pu se poser.', pnToucheMod: 'Ajoutez Ctrl, Alt ou Maj.', pnConflit: 'Déjà pris par une autre application.',
     pnColler: 'Coller une clé', pnRetirer: 'Retirer {titre}', pnAjouter: 'Ajouter', pnVide: 'Rien pour le moment.', pnPrincipal: 'principal',
-    edCompagnons: 'Compagnons', edCouleur: 'Couleur', edTete: 'Sur sa tête', edEffet: 'Effet', edSaisons: 'Saisons', edVoix: 'Voix', edTheme: 'Thème',
+    edCompagnons: 'Compagnons', edCouleur: 'Couleur', edTete: 'Sur sa tête', edEffet: 'Effet', edAccessoires: 'Accessoires', edVoix: 'Voix', edTheme: 'Thème',
     edForme: 'Sa forme', edTeinte: 'Sa couleur', edAnnonce: 'Son annonce', edSaVoix: 'Sa voix', edBande: 'Sa bande', edBandeDit: 'Dans la bande', edRepos: 'Au repos', edTexte: 'Taille du texte',
-    edSaison: 'Rien de saison en ce moment.', edAvant: 'Avant', edApres: 'Après', edAnnuler: 'Annuler', edGarder: 'Garder', edFichier: 'Choisir un son', edChoisir: 'Choisir',
+    edAccTete: 'Tête', edAccYeux: 'Lunettes', edAccCou: 'Cou', edAccDos: 'Dos', edAccMain: 'Main', edAccPres: 'Près de lui', edAccSaison: 'De saison', edAvant: 'Avant', edApres: 'Après', edAnnuler: 'Annuler', edGarder: 'Garder', edFichier: 'Choisir un son', edChoisir: 'Choisir',
     rgIaDabord: 'L\'IA d\'abord', rgDiscret: 'Discret', rgGarder: 'Garder les discussions', rgJours: '{n} jours', rgAn: '1 an',
     rgSons: 'Sons', rgAnnonce: 'Son des annonces', rgVoix: 'Lire ses réponses à voix haute', rgVersion: 'Version', rgMeca: 'Ses mouvements', rgMecaT: 'Ceux de Mochi (Coucou, licence MIT)',
     hpOnglets: 'L\'historique', hpFait: 'Ce qu\'il a fait', hpExporter: 'Exporter', hpExportee: 'Exportée.', hpRienFait: 'Rien pour le moment.',
@@ -248,7 +248,11 @@
       bande: 'Sa bande', collee: 'Collée', flottante: 'Détachée',
       bandeDit: 'Dans la bande', nom: 'Son nom',
       theme: 'Thème', sombre: 'Sombre', clair: 'Clair', systeme: 'Système',
-      normal: 'Normale', grand: 'Grande', tresGrand: 'Très grande'
+      normal: 'Normale', grand: 'Grande', tresGrand: 'Très grande',
+      /* ses accessoires (16c) ; « Étoile », « Fleur », « Couronne » et « Rien » sont déjà dits plus haut */
+      beret: 'Béret', casquette: 'Casquette', antennes: 'Antennes', pot: 'Petit pot', aureole: 'Auréole', lunettesRondes: 'Rondes', lunettesSoleil: 'Noires', lunettesEtoiles: 'Étoilées',
+      noeudRouge: 'Nœud rouge', noeudRose: 'Nœud rose', echarpeBleue: 'Écharpe bleue', echarpeRayee: 'Écharpe rayée', capeViolette: 'Cape violette', capeRouge: 'Cape rouge', ailes: 'Ailes',
+      baguetteEtoile: 'Baguette dorée', baguetteMagique: 'Baguette bleue', gobelet: 'Gobelet', appareilPhoto: 'Appareil photo', lune: 'Lune', planete: 'Planète', notes: 'Notes', fusee: 'Fusée'
     }
   };
   const DEFAUTS = {
@@ -373,20 +377,26 @@
     tete: { beret: { x: 612, y: 345, l: 330, a: -6, seul: 1 }, couronne: { x: 640, y: 298, l: 230, seul: 1 }, casquette: { x: 632, y: 322, l: 390, seul: 1 }, antennes: { x: 640, y: 292, l: 270, seul: 1 }, pot: { x: 640, y: 290, l: 170, seul: 1 }, fleur: { x: 800, y: 392, l: 150, a: 14 }, aureole: { x: 640, y: 188, l: 280, haut: 1 } },
     yeux: { lunettesRondes: { x: 640, y: 566, l: 470 }, lunettesSoleil: { x: 640, y: 560, l: 480 }, lunettesEtoiles: { x: 640, y: 566, l: 480 } },
     cou: { noeudRouge: { x: 640, y: 775, l: 170 }, noeudRose: { x: 640, y: 775, l: 190 }, echarpeBleue: { x: 652, y: 852, l: 450 }, echarpeRayee: { x: 652, y: 852, l: 436 } },
-    dos: { capeViolette: { x: 640, y: 760, l: 780 }, capeRouge: { x: 640, y: 770, l: 780 }, ailes: { x: 640, y: 500, l: 840 } },
+    dos: { capeViolette: { x: 640, y: 748, l: 730 }, capeRouge: { x: 640, y: 752, l: 720 }, ailes: { x: 640, y: 500, l: 840 } },
     main: { baguetteEtoile: { x: 1012, y: 560, l: 150, a: 18 }, baguetteMagique: { x: 1012, y: 560, l: 160, a: 14 }, gobelet: { x: 1000, y: 590, l: 130, a: 6 }, appareilPhoto: { x: 640, y: 795, l: 190, ventre: 1 } },
     pres: { etoile: { x: 1010, y: 330, l: 130, a: 12 }, lune: { x: 1010, y: 322, l: 150 }, planete: { x: 1000, y: 330, l: 230 }, notes: { x: 1010, y: 330, l: 170 }, fusee: { x: 1010, y: 330, l: 150, a: 10 } }
   };
   const ACC_CLE = { tete: 'accTete', yeux: 'accYeux', cou: 'accCou', dos: 'accDos', main: 'accMain', pres: 'accPres' };
+  const ACC_PLACE = { accTete: 'tete', accYeux: 'yeux', accCou: 'cou', accDos: 'dos', accMain: 'main', accPres: 'pres' };
   /* ce qu'il porte à une place (`sonAccessoire('tete')`) : sa pose et son image, une fois prête (`acc-lunettes-rondes.png` pour `lunettesRondes`).
-     Les vignettes de Personnaliser (`APERCU`) ne le montrent que si elles le demandent */
+     Les vignettes de Personnaliser (`APERCU`) ne le montrent que si elles le demandent ; une tuile survolée (`SURVOL.acc`)
+     le montre sur lui sans le garder */
   const PORTE = {};
   function sonAccessoire(p) {
-    const v = APERCU ? (APERCU.acc && APERCU.acc[p]) || 'rien' : REG[ACC_CLE[p]], o = v !== 'rien' && Object.prototype.hasOwnProperty.call(PORTES[p], v) ? PORTES[p][v] : null;
+    const v = APERCU ? (APERCU.acc && APERCU.acc[p]) || 'rien' : SURVOL && SURVOL.acc && SURVOL.acc[p] ? SURVOL.acc[p] : REG[ACC_CLE[p]], o = v !== 'rien' && Object.prototype.hasOwnProperty.call(PORTES[p], v) ? PORTES[p][v] : null;
     if (!o) return null;
     const c = PORTE[v] || (PORTE[v] = { o: o, im: img('acc-' + v.replace(/[A-Z]/g, m => '-' + m.toLowerCase())) });
     return prete(c.im) ? c : null;
   }
+  /* (16c) l'image d'un accessoire est-elle arrivée (ou manquante pour de bon) ? La demander la charge : sa vignette attend */
+  function accArrive(p, v) { if (v === 'rien' || !Object.prototype.hasOwnProperty.call(PORTES[p], v)) return true; const c = PORTE[v] || (PORTE[v] = { o: PORTES[p][v], im: img('acc-' + v.replace(/[A-Z]/g, m => '-' + m.toLowerCase())) }); return c.im.complete; }
+  /* ce qu'un état des réglages fait porter, place par place (pour un aperçu) */
+  const accDe = a => { const o = {}; for (const p in ACC_CLE) o[p] = a[ACC_CLE[p]] || 'rien'; return o; };
   /* Mesures dans l'image (1254 × 1254) : le cadre du corps au-dessus de son
      ombre, l'ancre du dessin, l'ellipse du corps, et
      les deux yeux (boîte, centre et rayons de l'anneau, centre et rayons de
@@ -756,6 +766,7 @@
   Object.keys(PORTES).forEach(p => { CHOIX[ACC_CLE[p]] = Object.assign({ rien: 0 }, PORTES[p]); });
   /* les réglages qui se voient sur lui : leurs vignettes le montrent dans chaque choix */
   const PASTILLES = { couleur: true, tete: true, petales: true, effet: true };
+  Object.keys(ACC_PLACE).forEach(k => { PASTILLES[k] = true; });
   const PERSO = C.personnaliser !== false, FIXE = PERSO && C.personnaliser && typeof C.personnaliser === 'object' ? C.personnaliser : {};
   const choixPermis = (k, v) => !!CHOIX[k] && typeof v === 'string' && Object.prototype.hasOwnProperty.call(CHOIX[k], v);
   const REG_DEFAUT = { couleur: 'bleu', tete: 'petales', petales: 'jaune', effet: 'aucun', sons: 'coupes', annonce: 'carillon', voix: 'muette', accessoire: 'porte', repos: 'rien', bande: 'collee', bandeDit: 'nom', theme: 'sombre', texte: 'normal', accTete: 'rien', accYeux: 'rien', accCou: 'rien', accDos: 'rien', accMain: 'rien', accPres: 'rien' }, REG = Object.assign({}, REG_DEFAUT);
@@ -2538,17 +2549,17 @@
     { id: 'couleur', nom: 'edCouleur', icone: 'couleur', cles: ['couleur'] },
     { id: 'tete', nom: 'edTete', icone: 'tete', cles: ['tete', 'petales'] },
     { id: 'effet', nom: 'edEffet', icone: 'effet', cles: ['effet'] },
-    { id: 'saisons', nom: 'edSaisons', icone: 'accessoire', cles: ['accessoire'] },
+    { id: 'accessoires', nom: 'edAccessoires', icone: 'accessoire', cles: ['accTete', 'accYeux', 'accCou', 'accDos', 'accMain', 'accPres', 'accessoire'] },
     { id: 'voix', nom: 'edVoix', icone: 'voix', cles: ['voix', 'annonce'] },
     { id: 'theme', nom: 'edTheme', icone: 'theme', cles: ['theme', 'texte', 'bande', 'bandeDit', 'repos'] }
   ];
-  const SOUS_TITRES = { tete: 'edForme', petales: 'edTeinte', voix: 'edSaVoix', annonce: 'edAnnonce', theme: 'edTheme', texte: 'edTexte', bande: 'edBande', bandeDit: 'edBandeDit', repos: 'edRepos' };
+  const SOUS_TITRES = { accTete: 'edAccTete', accYeux: 'edAccYeux', accCou: 'edAccCou', accDos: 'edAccDos', accMain: 'edAccMain', accPres: 'edAccPres', accessoire: 'edAccSaison', tete: 'edForme', petales: 'edTeinte', voix: 'edSaVoix', annonce: 'edAnnonce', theme: 'edTheme', texte: 'edTexte', bande: 'edBande', bandeDit: 'edBandeDit', repos: 'edRepos' };
   function construireReglages() {
     const avecCompagnons = CLES_COMPAGNON.every(libre); VOIX_LOCALE = !!voixLocale();
     /* ce que chaque catégorie offre ici : rien de ce que l'hôte a fixé ; la voix seulement si le poste en a une ;
        l'accessoire pendant sa saison */
     const offert = k => k === 'compagnon' ? avecCompagnons : libre(k) && (k !== 'voix' || !!voixLocale()) && (k !== 'accessoire' || !!accessoireDuJour());
-    const cats = CATEGORIES.filter(c => c.id === 'saisons' ? libre('accessoire') : c.cles.some(offert));
+    const cats = CATEGORIES.filter(c => c.cles.some(offert));
     if (!cats.some(c => c.id === ONGLET)) ONGLET = cats.length ? cats[0].id : null;
     const nom = v => E(v === 'hote' && REPOS_HOTE && typeof REPOS_HOTE.nom === 'string' && REPOS_HOTE.nom ? REPOS_HOTE.nom.slice(0, 40) : T.reglage[v] || v);
     const pilules = cats.map(c => '<button type="button" role="tab" class="blue-onglet" data-onglet="' + c.id + '" aria-selected="' + (c.id === ONGLET) + '" tabindex="' + (c.id === ONGLET ? 0 : -1) + '">' + (ICONES[c.icone] || '') + '<span>' + E(T[c.nom]) + '</span></button>').join('');
@@ -2566,7 +2577,7 @@
     };
     const planches = cats.map(c => {
       const ks = c.cles.filter(offert);
-      const corps = !ks.length ? '<p class="blue-ed-vide">' + E(T.edSaison) + '</p>' : ks.map(k => (ks.length > 1 ? '<h3 class="blue-ed-sous">' + E(T[SOUS_TITRES[k]] || T.reglage[k] || k) + '</h3>' : '') + '<div class="blue-ed-grille' + (PASTILLES[k] || k === 'compagnon' ? ' a-images' : '') + '" data-grille="' + k + '">' + tuiles(k) + '</div>').join('');
+      const corps = ks.map(k => (ks.length > 1 ? '<h3 class="blue-ed-sous">' + E(T[SOUS_TITRES[k]] || T.reglage[k] || k) + '</h3>' : '') + '<div class="blue-ed-grille' + (PASTILLES[k] || k === 'compagnon' ? ' a-images' : '') + '" data-grille="' + k + '">' + tuiles(k) + '</div>').join('');
       return '<div class="blue-planche" role="tabpanel" data-planche="' + c.id + '" aria-label="' + E(T[c.nom]) + '"' + (c.id === ONGLET ? '' : ' hidden') + '>' + corps + '</div>';
     });
     R.regl.innerHTML = cats.length ? '<div class="blue-onglets" role="tablist" aria-label="' + E(T.personnaliser) + '">' + pilules + '</div><div class="blue-planches">' + planches.join('') + '</div>' : '';
@@ -2594,6 +2605,8 @@
   }
   /* les vignettes : Blue dessiné petit dans chaque couleur (et, pour les pétales, dans sa couleur du moment), par un
      second moteur hors de la page, une à la fois pour ne pas figer l'île ; gardées tant que la page vit */
+  /* (16c) le cadrage d'une vignette d'accessoire, selon sa place : [gauche, haut, côté] en parts du dessin */
+  const CADRAGES = { tete: [.14, .02, .7], yeux: [.2, .28, .6], cou: [.19, .36, .62], dos: [.1, .2, .8], main: [.27, .25, .68], pres: [.27, .1, .7] };
   const VIGNETTES = new Map();
   let VIG = null, vigT = 0;
   function vignette(k, v) {
@@ -2601,8 +2614,8 @@
     if (VIGNETTES.has(cle)) return VIGNETTES.get(cle);
     if (!VIG) { VIG = new Blue(document.createElement('canvas')); VIG.horsPage = { w: 136, h: 136 }; VIG.size = 100; VIG.nextBlink = Infinity; }
     /* l'apparence du moment, avec ce choix à la place du sien ; un compagnon, ses quatre réglages */
-    const a = {}; CLES_COMPAGNON.forEach(c => { a[c] = REG[c]; }); if (k === 'compagnon') Object.assign(a, COMPAGNONS[v]); else a[k] = v;
-    APERCU = { couleur: CHOIX.couleur[a.couleur] || 0, petales: CHOIX.petales[a.petales] || 0, tete: a.tete, effet: a.effet };
+    const a = {}, pl = ACC_PLACE[k]; CLES_COMPAGNON.forEach(c => { a[c] = REG[c]; }); if (k === 'compagnon') Object.assign(a, COMPAGNONS[v]); else if (!pl) a[k] = v;
+    APERCU = { couleur: CHOIX.couleur[a.couleur] || 0, petales: CHOIX.petales[a.petales] || 0, tete: a.tete, effet: a.effet, acc: pl ? { [pl]: v } : null };
     try { VIG.open = 1; VIG.draw(); } catch (e) { return null; } finally { APERCU = null; }
     const c = document.createElement('canvas'); c.width = VIG.c.width; c.height = VIG.c.height; c.getContext('2d').drawImage(VIG.c, 0, 0);
     VIGNETTES.set(cle, c); if (VIGNETTES.size > 400) VIGNETTES.delete(VIGNETTES.keys().next().value);
@@ -2613,11 +2626,12 @@
     if (!prete(IMG)) { vigT = setTimeout(vignettes, 400); return; }
     const quoiDe = b => b.dataset.compagnon ? ['compagnon', b.dataset.compagnon] : [b.dataset.regle, b.dataset.val], cleDe = b => quoiDe(b).join(':') + '|' + CLES_COMPAGNON.map(c => REG[c]).join('|');
     const reste = [...R.regl.querySelectorAll('.blue-planche:not([hidden]) .blue-tuile canvas'), ...R.regl.querySelectorAll('.blue-planche[hidden] .blue-tuile canvas')].filter(c => c.dataset.cle !== cleDe(c.parentNode));
-    const c = reste[0]; if (!c) return;
+    /* (16c) la vignette d'un accessoire attend son image : les autres passent devant, et l'on y revient */
+    const c = reste.find(x => { const q = quoiDe(x.parentNode); return !ACC_PLACE[q[0]] || accArrive(ACC_PLACE[q[0]], q[1]); }); if (!c) { if (reste.length) vigT = setTimeout(vignettes, 200); return; }
     const b = c.parentNode, k = quoiDe(b)[0], im = vignette(k, quoiDe(b)[1]);
     c.dataset.cle = cleDe(b);
     /* de près, le haut de sa tête, pour ce qui y pousse et pour sa couleur ; en entier pour le reste */
-    const cd = k === 'petales' || k === 'tete' ? [.14, .02, .7] : null;
+    const cd = k === 'petales' || k === 'tete' ? [.14, .02, .7] : CADRAGES[ACC_PLACE[k]] || null;
     if (im) { c.width = im.width; c.height = im.height; const x = c.getContext('2d'), W = im.width, H = im.height; x.clearRect(0, 0, W, H); if (cd) x.drawImage(im, W * cd[0], H * cd[1], W * cd[2], H * cd[2], 0, 0, W, H); else x.drawImage(im, 0, 0); }
     if (reste.length > 1) vigT = setTimeout(vignettes, 16);
   }
@@ -2688,6 +2702,8 @@
       const a = {}; CLES_COMPAGNON.forEach(c => { a[c] = REG[c]; }); if (k === 'compagnon') Object.assign(a, COMPAGNONS[v]); else a[k] = v;
       if (CLES_COMPAGNON.some(c => a[c] !== REG[c])) s = { couleur: CHOIX.couleur[a.couleur] || 0, petales: CHOIX.petales[a.petales] || 0, tete: a.tete, effet: a.effet, nom: a.couleur, b: b };
     }
+    /* (16c) un accessoire survolé : Blue tel qu'il est, avec lui à sa place (« Rien » l'enlève le temps du survol) */
+    else if (b && EDITEUR && ACC_PLACE[k] && choixPermis(k, v) && REG[k] !== v) s = { couleur: CHOIX.couleur[REG.couleur] || 0, petales: CHOIX.petales[REG.petales] || 0, tete: REG.tete, effet: REG.effet, nom: REG.couleur, b: b, acc: { [ACC_PLACE[k]]: v } };
     if ((SURVOL ? SURVOL.b : null) === (s ? s.b : null)) return;
     SURVOL = s; majScene(); island.reveiller();
   }
@@ -7481,12 +7497,12 @@
   function dessinEtat(a) {
     if (!prete(IMG)) return null;
     if (!VIG) { VIG = new Blue(document.createElement('canvas')); VIG.horsPage = { w: 136, h: 136 }; VIG.size = 100; VIG.nextBlink = Infinity; }
-    APERCU = { couleur: CHOIX.couleur[a.couleur] || 0, petales: CHOIX.petales[a.petales] || 0, tete: a.tete, effet: a.effet };
+    APERCU = { couleur: CHOIX.couleur[a.couleur] || 0, petales: CHOIX.petales[a.petales] || 0, tete: a.tete, effet: a.effet, acc: accDe(a) };
     try { VIG.open = 1; VIG.draw(); } catch (e) { return null; } finally { APERCU = null; }
     return VIG.c;
   }
   const pnChange = () => !!PN.avant && JSON.stringify(etatReglages()) !== JSON.stringify(PN.avant);
-  const pnChangeVu = () => !!PN.avant && CLES_COMPAGNON.some(k => REG[k] !== PN.avant[k]);
+  const pnChangeVu = () => !!PN.avant && CLES_COMPAGNON.concat(Object.keys(ACC_PLACE)).some(k => REG[k] !== PN.avant[k]);
   function pnEditeur(page) {
     const ed = pnEl('div', 'blue-ed'), scene = pnEl('div', 'blue-ed-scene');
     const avant = pnEl('figure', 'blue-ed-avant'); avant.hidden = true; avant.innerHTML = '<canvas aria-hidden="true"></canvas>'; avant.appendChild(pnEl('figcaption', '', T.edAvant));

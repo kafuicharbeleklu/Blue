@@ -65,6 +65,7 @@ Dans cet ordre : du plus simple au plus engageant. Blue ne fait rien sans une ca
 - [ ] **Ses mains.** Au repos elles se balancent un peu ; il salue à l'ouverture ; une main au menton pendant « demande à l'IA… », les deux devant lui quand il lit sur le poste. Sont-elles à la bonne distance de son corps ?
 - [ ] **Le toucher.** Un clic sur lui : deux petits sauts, la bouche ouverte, ses mains battent. Ce rire vous plaît-il ? Notez les autres animations à reprendre.
 - [ ] **Ses couleurs.** Réglages, « Apparence » : chaque compagnon, chaque couleur, ce qui pousse sur sa tête ; ses mains prennent sa couleur.
+- [ ] **Ses accessoires.** Réglages, « Apparence », « Accessoires » : six rangées (Tête, Lunettes, Cou, Dos, Main, Près de lui). Survolez une tuile : il la porte sans la garder ; cliquez : il la garde ; « Rien » l'enlève. Essayez un béret, des lunettes, une écharpe, une cape, une baguette et une fusée à la fois, puis « Annuler ». Fermez les réglages : Blue les porte dans l'île, et ils suivent sa tête et sa main.
 - [ ] **Son icône.** Près de l'horloge, l'icône de Blue est le nouveau Blue, lisible à cette taille.
 
 ### 3. Le pilotage (10 min)

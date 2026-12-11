@@ -4226,11 +4226,11 @@ const chk = (c, lb, d) => { if (c) { ok++; console.log('  ✔ ' + lb); } else { 
           if (!S || !N || !H || !O || !L) return null;
           return { defautHautDroite: S.right - N.right < 24 && N.top - S.top < 40, histoHautGauche: H.left - S.left < 24 && H.top - S.top < 40, ongletsSous: O.top >= S.bottom, sansChevauchement: O.bottom <= L.top + 1 && L.bottom <= P.bottom + 1 }; })() };
     });
-    chk(menu.bouton && menu.vue === 'reglages' && menu.lien && menu.section === 'apparence' && menu.onglets.join() === 'compagnon,couleur,tete,effet,saisons,voix,theme' && menu.icones && menu.choisi === 'compagnon' && menu.planches === 'compagnon' && menu.presses.join() === 'bleu,petales,jaune,aucun,carillon,sombre,normal,collee,nom,rien' && menu.compagnons === 'aqua,nova,flora,sol,frost,shadow,bloom,pixel|aqua' && menu.tons === 'bleu,jaune,rouge,vert,orange,violet,rose,glace,nuit|bleu,jaune,rouge,vert,rose,violet,ciel,noir' && !menu.retires.length
-      && menu.vignettes.length === 37 && menu.vignettes.every(n => n > 400) && menu.bord && menu.bord.choisie !== menu.bord.autre && menu.bord.cadre === '0px' && menu.histo === 'true,true'
+    chk(menu.bouton && menu.vue === 'reglages' && menu.lien && menu.section === 'apparence' && menu.onglets.join() === 'compagnon,couleur,tete,effet,accessoires,voix,theme' && menu.icones && menu.choisi === 'compagnon' && menu.planches === 'compagnon' && menu.presses.join() === 'bleu,petales,jaune,aucun,rien,rien,rien,rien,rien,rien,carillon,sombre,normal,collee,nom,rien' && menu.compagnons === 'aqua,nova,flora,sol,frost,shadow,bloom,pixel|aqua' && menu.tons === 'bleu,jaune,rouge,vert,orange,violet,rose,glace,nuit|bleu,jaune,rouge,vert,rose,violet,ciel,noir' && !menu.retires.length
+      && menu.vignettes.length === 69 && menu.vignettes.every(n => n > 400) && menu.bord && menu.bord.choisie !== menu.bord.autre && menu.bord.cadre === '0px' && menu.histo === 'true,true'
       && menu.scene && menu.scene.blueAuMilieu && menu.scene.grand && menu.scene.choisiSous && menu.scene.nom === 'Aqua' && menu.scene.attendu === 'Aqua'
       && menu.coins && menu.coins.defautHautDroite && menu.coins.histoHautGauche && menu.coins.ongletsSous && menu.coins.sansChevauchement,
-      '« Réglages » (les réglages rapides de l\'île) ouvre le panneau, Apparence l\'éditeur de Blue : sept boutons en pilule, une icône et un libellé (ses huit compagnons d\'abord, puis sa couleur, ce qui pousse sur sa tête et sa couleur, l\'effet, la saison, sa voix et son annonce, le thème avec sa bande et ce qui reste au repos ; ni taille, ni yeux, ni vous ou tu, ni langue) ; Blue en grand au milieu de sa scène, où il se voit dans chaque vignette ; le choisi se voit à son fond (sans cadre), son nom sous Blue ; « revenir » et « refaire » en haut à gauche, « Par défaut » en haut à droite', menu);
+      '« Réglages » (les réglages rapides de l\'île) ouvre le panneau, Apparence l\'éditeur de Blue : sept boutons en pilule, une icône et un libellé (ses huit compagnons d\'abord, puis sa couleur, ce qui pousse sur sa tête et sa couleur, l\'effet, ses accessoires, sa voix et son annonce, le thème avec sa bande et ce qui reste au repos ; ni taille, ni yeux, ni vous ou tu, ni langue) ; Blue en grand au milieu de sa scène, où il se voit dans chaque vignette ; le choisi se voit à son fond (sans cadre), son nom sous Blue ; « revenir » et « refaire » en haut à gauche, « Par défaut » en haut à droite', menu);
     /* (02/12/2026, le propriétaire : « la page de personnalisation fait chevaucher l'aperçu et les boutons des options ») : sur
        chaque onglet, rien ne se chevauche : Blue tel qu'il est dessiné (la boîte de ses pixels), sous l'en-tête, à l'écart de
        « revenir », « refaire » et « Par défaut » ; chaque lune à l'écart de lui, de ses voisines et de ces boutons */
@@ -4276,7 +4276,7 @@ const chk = (c, lb, d) => { if (c) { ok++; console.log('  ✔ ' + lb); } else { 
       out.presses = [...document.querySelectorAll('.blue-panneau .blue-tuile[data-regle][aria-pressed="true"]:not([data-regle="voix"])')].map(x => x.dataset.val).join();
       return out;
     }).catch(e => ({ erreur: String(e && e.message).slice(0, 160) }));
-    chk(menuGestes.tete === 'tete' && menuGestes.fleche === 'effet:effet' && menuGestes.retour === 'couleur' && menuGestes.rouge === 'rouge false,true' && menuGestes.noir === 'noir' && menuGestes.prec1 === 'rouge,jaune false,false' && menuGestes.prec2 === 'bleu,jaune true,false' && menuGestes.suiv === 'rouge,jaune false,false' && menuGestes.defaut === 'bleu,jaune false,true' && menuGestes.presses === 'bleu,petales,jaune,aucun,carillon,sombre,normal,collee,nom,rien',
+    chk(menuGestes.tete === 'tete' && menuGestes.fleche === 'effet:effet' && menuGestes.retour === 'couleur' && menuGestes.rouge === 'rouge false,true' && menuGestes.noir === 'noir' && menuGestes.prec1 === 'rouge,jaune false,false' && menuGestes.prec2 === 'bleu,jaune true,false' && menuGestes.suiv === 'rouge,jaune false,false' && menuGestes.defaut === 'bleu,jaune false,true' && menuGestes.presses === 'bleu,petales,jaune,aucun,rien,rien,rien,rien,rien,rien,carillon,sombre,normal,collee,nom,rien',
       'les boutons de l\'éditeur changent de planche (au clic, aux flèches du clavier) ; « revenir » et « refaire » rejouent les choix faits depuis l\'ouverture, un nouveau choix efface ce qui était à refaire', menuGestes);
     /* dessiné grand, d'un coup, dans une pose figée (ni clignement, ni rebond, ni souffle, ni nageoire qui bat) :
        chaque mesure ne diffère que par le choix (un clignement attrapé pendant une mesure faussait la forme des yeux) */
@@ -4418,7 +4418,7 @@ const chk = (c, lb, d) => { if (c) { ok++; console.log('  ✔ ' + lb); } else { 
     /* le choix reste sur le poste : après un rechargement, il est là, et le menu le montre */
     await perso.reload({ waitUntil: 'load' }); await perso.evaluate(() => { window.blue.etats.pinned = true; window.blue.ouvrir(); }); await perso.waitForTimeout(400);
     const garde = await perso.evaluate(() => { window.blue.panneau('apparence'); return { reg: window.blue.reglages ? window.blue.reglages() : null, presses: [...document.querySelectorAll('.blue-panneau [data-regle]:not([data-regle="voix"])[aria-pressed="true"]')].map(x => x.dataset.val) }; });
-    chk(garde.reg && garde.reg.couleur === 'vert' && garde.reg.petales === 'noir' && garde.presses.join() === 'vert,petales,noir,aucun,carillon,sombre,normal,collee,nom,rien', 'le choix reste sur le poste : rechargé, Blue le garde et le menu le montre', garde);
+    chk(garde.reg && garde.reg.couleur === 'vert' && garde.reg.petales === 'noir' && garde.presses.join() === 'vert,petales,noir,aucun,rien,rien,rien,rien,rien,rien,carillon,sombre,normal,collee,nom,rien', 'le choix reste sur le poste : rechargé, Blue le garde et le menu le montre', garde);
     /* « Par défaut » rend le Blue de l'image ; l'hôte peut fermer le menu, ou fixer une valeur */
     const hote = await perso.evaluate(() => {
       const b = document.querySelector('.blue-panneau [data-act="parDefaut"]'); if (b) b.click(); const defaut = window.blue.reglages ? window.blue.reglages() : null;
@@ -4511,12 +4511,13 @@ const chk = (c, lb, d) => { if (c) { ok++; console.log('  ✔ ' + lb); } else { 
       };
       const monter = (du, au) => { window.blue.detruire(); window.blue = Blue.monter({ cle: 'essai.d4' + du, assets: '../assets/', coucou: false, accessoires: [{ image, du, au }] }); window.blue.etats.pinned = true; window.blue.panneau('apparence'); };
       monter(md, md); await pause(400);
-      const ligne = !!document.querySelector('.blue-panneau [data-regle="accessoire"]'), porte = magenta();
+      const ligne = !!document.querySelector('.blue-panneau [data-planche="accessoires"] [data-regle="accessoire"]'), sous = [...document.querySelectorAll('.blue-panneau [data-planche="accessoires"] .blue-ed-sous')].map(h => h.textContent).join('|'), porte = magenta();
       const b = document.querySelector('.blue-panneau [data-regle="accessoire"][data-val="enleve"]'); if (b) b.click(); await pause(100); const enleve = magenta();
       monter(ailleurs, ailleurs); await pause(400);
-      return { ligne, porte, enleve, horsSaison: magenta(), ligneHors: !!document.querySelector('.blue-panneau [data-regle="accessoire"]'), saison: (document.querySelector('.blue-panneau [data-planche="saisons"]') || {}).textContent };
+      return { ligne, sous, porte, enleve, horsSaison: magenta(), ligneHors: !!document.querySelector('.blue-panneau [data-regle="accessoire"]'), sousHors: [...document.querySelectorAll('.blue-panneau [data-planche="accessoires"] .blue-ed-sous')].map(h => h.textContent).join('|'), vide: !!document.querySelector('.blue-panneau .blue-ed-vide') };
     });
-    chk(accessoire.ligne && accessoire.porte > 200 && accessoire.enleve < 20 && accessoire.horsSaison < 20 && !accessoire.ligneHors && accessoire.saison === 'Rien de saison en ce moment.', 'l\'accessoire de la saison se pose sur sa tête pendant sa période, s\'enlève dans l\'éditeur (Saisons), et n\'est rien hors saison (la catégorie le dit)', accessoire);
+    chk(accessoire.ligne && accessoire.porte > 200 && accessoire.enleve < 20 && accessoire.horsSaison < 20 && !accessoire.ligneHors && accessoire.sous === 'Tête|Lunettes|Cou|Dos|Main|Près de lui|De saison' && accessoire.sousHors === 'Tête|Lunettes|Cou|Dos|Main|Près de lui' && !accessoire.vide,
+      'l\'accessoire de la saison se pose sur sa tête pendant sa période, s\'enlève dans l\'éditeur (la rangée « De saison », sous « Accessoires »), et n\'est rien hors saison (la rangée n\'y est pas, et plus de phrase « Rien de saison »)', accessoire);
     await sons.context().close();
 
     console.log('═══ ANNULER, ET SON JOURNAL (D5)');
@@ -6223,8 +6224,8 @@ const chk = (c, lb, d) => { if (c) { ok++; console.log('  ✔ ' + lb); } else { 
         const image = () => pA.evaluate(() => { const c = document.querySelector('.blue-panneau .blue-ed-toile'), x = c.getContext('2d'), d = x.getImageData(0, 0, c.width, c.height).data; let n = 0, h = 0; for (let i = 3; i < d.length; i += 4 * 7) { if (d[i] > 10) n++; h = (h * 31 + d[i - 1] + d[i - 2] * 3 + d[i]) % 1000000007; } return { n: n, h: h }; });
         const im1 = await image(); await pA.waitForTimeout(900); const im2 = await image();
         const courts = await pA.evaluate(() => [...document.querySelectorAll('.blue-panneau .blue-tuile span, .blue-panneau .blue-pn-btn span, .blue-panneau .blue-pn-sec span')].map(x => x.textContent.trim()).filter(t => t && t.split(/\s+/).length > 2));
-        chk(ed0.pilules === 'Compagnons|Couleur|Sur sa tête|Effet|Saisons|Voix|Thème' && !courts.length && ed0.formes && ed0.l >= 150 && ed0.h >= 150 && !ed0.orbite && im1.n > 500 && im1.h !== im2.h,
-          'Apparence est l\'éditeur de Blue : sept boutons en pilule, chacun une icône et un libellé (Compagnons, Couleur, Sur sa tête, Effet, Saisons, Voix, Thème) ; Blue en grand (150 px et plus), vivant (son dessin change) ; l\'orbite est partie de l\'île ; les libellés des choix et des boutons tiennent en un ou deux mots', { ed0, courts, im1, im2 });
+        chk(ed0.pilules === 'Compagnons|Couleur|Sur sa tête|Effet|Accessoires|Voix|Thème' && !courts.length && ed0.formes && ed0.l >= 150 && ed0.h >= 150 && !ed0.orbite && im1.n > 500 && im1.h !== im2.h,
+          'Apparence est l\'éditeur de Blue : sept boutons en pilule, chacun une icône et un libellé (Compagnons, Couleur, Sur sa tête, Effet, Accessoires, Voix, Thème) ; Blue en grand (150 px et plus), vivant (son dessin change) ; l\'orbite est partie de l\'île ; les libellés des choix et des boutons tiennent en un ou deux mots', { ed0, courts, im1, im2 });
         await pA.click('.blue-panneau .blue-onglet[data-onglet="couleur"]'); await pA.click('.blue-panneau .blue-tuile[data-regle="couleur"][data-val="vert"]'); await pA.waitForTimeout(150);
         const ed1 = await pA.evaluate(() => ({ couleur: window.blue.reglages().couleur, avant: !document.querySelector('.blue-ed-avant').hidden, nom: document.querySelector('.blue-ed-nom').textContent, annuler: document.querySelector('.blue-ed [data-ed="annuler"]').disabled, presse: (document.querySelector('.blue-tuile[aria-pressed="true"][data-regle="couleur"]') || {}).dataset }));
         await pA.hover('.blue-panneau .blue-tuile[data-regle="couleur"][data-val="rouge"]'); await pA.waitForTimeout(150);
@@ -6624,7 +6625,7 @@ const chk = (c, lb, d) => { if (c) { ok++; console.log('  ✔ ' + lb); } else { 
       await pn.close();
     }
 
-    console.log('═══ SES ACCESSOIRES (LOT 16B, 11/12/2026) : SIX PLACES, UN PAR PLACE, CHACUN SUIT CE QUI LE PORTE');
+    console.log('═══ SES ACCESSOIRES (LOT 16B, 11/12/2026) : SIX PLACES, UN PAR PLACE, CHACUN SUIT CE QUI LE PORTE ; LEUR PASTILLE DANS PERSONNALISER (16C)');
     {
       const pa = await (await browser.newContext({ viewport: { width: 1280, height: 700 } })).newPage(); pa.setDefaultTimeout(8000);
       pa.on('pageerror', e => errs.push(String(e.message).slice(0, 200)));
@@ -6699,6 +6700,49 @@ const chk = (c, lb, d) => { if (c) { ok++; console.log('  ✔ ' + lb); } else { 
           && flotte.lune > .02 && flotte.lune < .1 && calme === 0,
           'l\'auréole flotte au-dessus de sa pousse, qu\'elle laisse ; l\'appareil photo se tient devant lui et ne monte pas avec sa main ; ce qui flotte près de lui monte et descend un peu, et reste immobile sous le mouvement réduit', { trois, flotte, calme });
         await pa.evaluate(() => window.blue.regler({ accTete: 'rien', accYeux: 'rien', accCou: 'rien', accDos: 'rien', accMain: 'rien', accPres: 'rien' }));
+        /* (16c, 11/12/2026) la pastille « Accessoires » de Personnaliser (à la place de « Saisons ») : six rangées, une par
+           place ; chaque choix est une vignette qui le montre sur lui ; un clic le lui met, le survol le montre sans le
+           garder, « revenir », « refaire » et « Annuler » le rendent */
+        const ed = await pa.evaluate(async () => {
+          const pause = ms => new Promise(r => setTimeout(r, ms)), tous = (s, d) => [...(d || document).querySelectorAll(s)];
+          window.blue.panneau('apparence'); await pause(300);
+          const o = document.querySelector('.blue-panneau .blue-onglet[data-onglet="accessoires"]');
+          if (!o) return { pastille: false, pilules: tous('.blue-panneau .blue-onglet').map(b => b.textContent.trim()).join('|') };
+          o.click(); await pause(100);
+          const p = document.querySelector('.blue-panneau [data-planche="accessoires"]'), g = tous('.blue-ed-grille', p);
+          return { pastille: true, nom: o.textContent.trim(), montree: !!p && !p.hidden, sous: tous('.blue-ed-sous', p).map(h => h.textContent).join('|'),
+            rangees: g.map(x => x.dataset.grille + ':' + x.children.length).join(), premiers: g.map(x => x.children[0].dataset.val).join(),
+            longs: tous('.blue-tuile', p).map(b => b.textContent.trim()).filter(t => !t || t.split(/\s+/).length > 2), presses: tous('.blue-tuile[aria-pressed="true"]', p).map(b => b.dataset.regle + '=' + b.dataset.val).join() };
+        });
+        await pa.waitForFunction(() => { const c = [...document.querySelectorAll('.blue-panneau [data-planche="accessoires"] .blue-tuile canvas')]; return c.length > 0 && c.every(x => x.dataset.cle); }, null, { timeout: 20000, polling: 200 }).catch(() => {});
+        const vig = await pa.evaluate(() => [...document.querySelectorAll('.blue-panneau [data-planche="accessoires"] .blue-ed-grille')].map(g => {
+          const lus = [...g.children].map(b => { const c = b.querySelector('canvas'); if (!c || !c.width) return { n: 0, h: 0 }; const d = c.getContext('2d').getImageData(0, 0, c.width, c.height).data; let n = 0, h = 0; for (let i = 0; i < d.length; i += 4) { if (d[i + 3] > 40) n++; h = (h * 31 + d[i] + d[i + 1] * 3 + d[i + 2] * 7 + d[i + 3]) | 0; } return { n, h }; });
+          return { place: g.dataset.grille, n: lus.length, dessinees: lus.filter(x => x.n > 400).length, differentes: new Set(lus.map(x => x.h)).size };
+        }));
+        chk(ed.pastille && ed.nom === 'Accessoires' && ed.montree && ed.sous === 'Tête|Lunettes|Cou|Dos|Main|Près de lui' && ed.rangees === 'accTete:8,accYeux:4,accCou:5,accDos:4,accMain:5,accPres:6'
+          && ed.premiers === 'rien,rien,rien,rien,rien,rien' && !ed.longs.length && ed.presses === 'accTete=rien,accYeux=rien,accCou=rien,accDos=rien,accMain=rien,accPres=rien'
+          && vig.length === 6 && vig.every(v => v.dessinees === v.n && v.differentes === v.n),
+          'la pastille « Accessoires » de Personnaliser : six rangées (Tête, Lunettes, Cou, Dos, Main, Près de lui), « Rien » en tête de chacune et choisi d\'abord, 32 tuiles d\'un ou deux mots ; chaque vignette le montre avec son accessoire, aucune pareille à une autre de sa rangée', { ed, vig });
+        const jeu = !ed.pastille ? { tuiles: false } : await pa.evaluate(async () => {
+          const pause = ms => new Promise(r => setTimeout(r, ms)), q = s => document.querySelector('.blue-panneau ' + s), reg = k => window.blue.reglages()[k], vu = n => !!window.__vue()[n], cache = s => { const e = q(s); return !e || e.hidden; }, dit = () => (q('.blue-ed-nom') || {}).textContent || '';
+          const beret = q('[data-regle="accTete"][data-val="beret"]'), planete = q('[data-regle="accPres"][data-val="planete"]'); if (!beret || !planete) return { tuiles: false };
+          beret.click(); await pause(150);
+          const choisi = { reg: reg('accTete'), presse: beret.getAttribute('aria-pressed'), porte: vu('beret'), avant: !cache('.blue-ed-avant'), nom: dit() };
+          planete.dispatchEvent(new PointerEvent('pointerover', { bubbles: true, pointerType: 'mouse' })); await pause(80);
+          const survol = { reg: reg('accPres'), porte: vu('planete'), beret: vu('beret'), nom: dit() };
+          planete.dispatchEvent(new PointerEvent('pointerout', { bubbles: true, pointerType: 'mouse' })); await pause(300);
+          const quitte = { porte: vu('planete'), nom: dit() };
+          const clic = async s => { const b = q(s); if (b) b.click(); await pause(150); };
+          await clic('[data-act="reglPrec"]'); const revenu = { reg: reg('accTete'), porte: vu('beret'), avant: !cache('.blue-ed-avant') };
+          await clic('[data-act="reglSuiv"]'); const refait = reg('accTete');
+          await clic('[data-ed="annuler"]');
+          return { tuiles: true, choisi, survol, quitte, revenu, refait, annule: reg('accTete') };
+        });
+        chk(jeu.tuiles && jeu.choisi.reg === 'beret' && jeu.choisi.presse === 'true' && jeu.choisi.porte && jeu.choisi.avant && jeu.choisi.nom === 'Après · Aqua'
+          && jeu.survol.reg === 'rien' && jeu.survol.porte && jeu.survol.beret && jeu.survol.nom === 'Après · Planète' && !jeu.quitte.porte && jeu.quitte.nom === 'Après · Aqua'
+          && jeu.revenu.reg === 'rien' && !jeu.revenu.porte && !jeu.revenu.avant && jeu.refait === 'beret' && jeu.annule === 'rien',
+          'un clic sur une tuile le lui met (le béret : gardé, sa tuile choisie, « Avant » le montre sans) ; le survol d\'une autre la montre sur lui sans la garder (la planète, son nom sous Blue), et la retire en partant ; « revenir » l\'enlève, « refaire » le remet, « Annuler » rend le Blue d\'avant', jeu);
+        await pa.evaluate(() => { try { window.blue.regler({ accTete: 'rien', accYeux: 'rien', accCou: 'rien', accDos: 'rien', accMain: 'rien', accPres: 'rien' }); document.dispatchEvent(new KeyboardEvent('keydown', { key: 'Escape', bubbles: true })); } catch (e) { } });
       } catch (e) { chk(false, 'ses accessoires : la partie s\'est arrêtée', String(e && e.message || e)); }
       await pa.close();
     }
