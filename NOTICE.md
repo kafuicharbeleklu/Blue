@@ -34,7 +34,7 @@ SOFTWARE.
 
 ## Le personnage
 
-Blue est fait d'images générées par le propriétaire de ce projet (ses planches de pièces et d'expressions, découpées par `outils-image/nouveau-blue.py`), qui en a fixé chaque trait : il est animé tel quel, jamais redessiné.
+Blue est fait d'images générées par le propriétaire de ce projet (ses planches de pièces et d'expressions, découpées par `outils-image/nouveau-blue.py` ; sa planche d'accessoires, par `outils-image/accessoires-blue.py`), qui en a fixé chaque trait : il est animé tel quel, jamais redessiné.
 
 ## Les polices
 

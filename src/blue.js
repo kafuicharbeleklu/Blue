@@ -362,6 +362,31 @@
   const IMG_M = { g: img('main-g'), d: img('main-d') };
   const IMG_Y = { g: { S: img('oeil-g-S'), I: img('oeil-g-I') }, d: { S: img('oeil-d-S'), I: img('oeil-d-I') } };
   const prete = i => i.complete && i.naturalWidth > 0;
+  /* ---- ce qu'il porte (lot 16b, 11/12/2026) ----
+     Les accessoires de la planche du propriétaire (outils-image/accessoires-blue.py), à six places : sur sa tête, sur ses
+     yeux, à son cou, dans son dos, dans sa main, près de lui ; un par place, plusieurs places à la fois (les réglages
+     `accTete`, `accYeux`, `accCou`, `accDos`, `accMain`, `accPres`, « rien » par défaut). Chacun est son image, jamais
+     redessinée, posée dans le repère de ses calques (x, y : son centre ; l : sa largeur ; a : son angle, en degrés).
+     `seul` : il remplace ce qui pousse sur sa tête ; `haut` : il flotte au-dessus de sa pousse ; `ventre` : il le tient
+     devant lui, pas dans sa main. Une image n'est chargée que le jour où elle est portée. */
+  const PORTES = {
+    tete: { beret: { x: 612, y: 345, l: 330, a: -6, seul: 1 }, couronne: { x: 640, y: 298, l: 230, seul: 1 }, casquette: { x: 632, y: 322, l: 390, seul: 1 }, antennes: { x: 640, y: 292, l: 270, seul: 1 }, pot: { x: 640, y: 290, l: 170, seul: 1 }, fleur: { x: 800, y: 392, l: 150, a: 14 }, aureole: { x: 640, y: 188, l: 280, haut: 1 } },
+    yeux: { lunettesRondes: { x: 640, y: 566, l: 470 }, lunettesSoleil: { x: 640, y: 560, l: 480 }, lunettesEtoiles: { x: 640, y: 566, l: 480 } },
+    cou: { noeudRouge: { x: 640, y: 775, l: 170 }, noeudRose: { x: 640, y: 775, l: 190 }, echarpeBleue: { x: 652, y: 852, l: 450 }, echarpeRayee: { x: 652, y: 852, l: 436 } },
+    dos: { capeViolette: { x: 640, y: 760, l: 780 }, capeRouge: { x: 640, y: 770, l: 780 }, ailes: { x: 640, y: 500, l: 840 } },
+    main: { baguetteEtoile: { x: 1012, y: 560, l: 150, a: 18 }, baguetteMagique: { x: 1012, y: 560, l: 160, a: 14 }, gobelet: { x: 1000, y: 590, l: 130, a: 6 }, appareilPhoto: { x: 640, y: 795, l: 190, ventre: 1 } },
+    pres: { etoile: { x: 1010, y: 330, l: 130, a: 12 }, lune: { x: 1010, y: 322, l: 150 }, planete: { x: 1000, y: 330, l: 230 }, notes: { x: 1010, y: 330, l: 170 }, fusee: { x: 1010, y: 330, l: 150, a: 10 } }
+  };
+  const ACC_CLE = { tete: 'accTete', yeux: 'accYeux', cou: 'accCou', dos: 'accDos', main: 'accMain', pres: 'accPres' };
+  /* ce qu'il porte à une place (`sonAccessoire('tete')`) : sa pose et son image, une fois prête (`acc-lunettes-rondes.png` pour `lunettesRondes`).
+     Les vignettes de Personnaliser (`APERCU`) ne le montrent que si elles le demandent */
+  const PORTE = {};
+  function sonAccessoire(p) {
+    const v = APERCU ? (APERCU.acc && APERCU.acc[p]) || 'rien' : REG[ACC_CLE[p]], o = v !== 'rien' && Object.prototype.hasOwnProperty.call(PORTES[p], v) ? PORTES[p][v] : null;
+    if (!o) return null;
+    const c = PORTE[v] || (PORTE[v] = { o: o, im: img('acc-' + v.replace(/[A-Z]/g, m => '-' + m.toLowerCase())) });
+    return prete(c.im) ? c : null;
+  }
   /* Mesures dans l'image (1254 × 1254) : le cadre du corps au-dessus de son
      ombre, l'ancre du dessin, l'ellipse du corps, et
      les deux yeux (boîte, centre et rayons de l'anneau, centre et rayons de
@@ -417,6 +442,14 @@
     const M = APERCU ? TEINTEES_V : TEINTEES;
     if (!d) return im; const r = M.get(im); if (r && r.d === d) return r.c;
     const c = copie(im, im.naturalWidth, im.naturalHeight, d); M.set(im, { d: d, c: c }); return c;
+  }
+  /* un accessoire dessiné bien plus petit que son image (Blue dans la bande) : réduit une fois, à l'échelle utile */
+  const NETTES = new Map(), NETTES_V = new Map();
+  function nette(im, w) {
+    const q = Math.pow(2, Math.ceil(Math.log2(Math.max(1e-3, w * (devicePixelRatio || 1) * 1.5 / im.naturalWidth))));
+    if (q >= 1) return im;
+    const M = APERCU ? NETTES_V : NETTES, r = M.get(im); if (r && r.q === q) return r.c;
+    const c = copie(im, Math.max(1, Math.round(im.naturalWidth * q)), Math.max(1, Math.round(im.naturalHeight * q))); M.set(im, { q: q, c: c }); return c;
   }
   /* La couleur (Personnaliser, D3). Le propriétaire, 31/10/2026 : « mets juste le bleu, jaune, rouge, vert, mais
      avec les bonnes nuances et bon teint ; ceux-là sont trop comme du vert ou de l'huile ». Tourner chaque pixel
@@ -719,11 +752,13 @@
        13 px, 14,5 ou 16 ; la discussion s'élargit d'autant. Ce n'est pas la taille du personnage, retirée */
     texte: { normal: 0, grand: 1, tresGrand: 1 }
   };
+  /* ce qu'il porte (16b) : un réglage par place, « rien » ou l'un des accessoires de cette place */
+  Object.keys(PORTES).forEach(p => { CHOIX[ACC_CLE[p]] = Object.assign({ rien: 0 }, PORTES[p]); });
   /* les réglages qui se voient sur lui : leurs vignettes le montrent dans chaque choix */
   const PASTILLES = { couleur: true, tete: true, petales: true, effet: true };
   const PERSO = C.personnaliser !== false, FIXE = PERSO && C.personnaliser && typeof C.personnaliser === 'object' ? C.personnaliser : {};
   const choixPermis = (k, v) => !!CHOIX[k] && typeof v === 'string' && Object.prototype.hasOwnProperty.call(CHOIX[k], v);
-  const REG_DEFAUT = { couleur: 'bleu', tete: 'petales', petales: 'jaune', effet: 'aucun', sons: 'coupes', annonce: 'carillon', voix: 'muette', accessoire: 'porte', repos: 'rien', bande: 'collee', bandeDit: 'nom', theme: 'sombre', texte: 'normal' }, REG = Object.assign({}, REG_DEFAUT);
+  const REG_DEFAUT = { couleur: 'bleu', tete: 'petales', petales: 'jaune', effet: 'aucun', sons: 'coupes', annonce: 'carillon', voix: 'muette', accessoire: 'porte', repos: 'rien', bande: 'collee', bandeDit: 'nom', theme: 'sombre', texte: 'normal', accTete: 'rien', accYeux: 'rien', accCou: 'rien', accDos: 'rien', accMain: 'rien', accPres: 'rien' }, REG = Object.assign({}, REG_DEFAUT);
   if (PERSO) { let m = null; try { m = JSON.parse(localStorage.getItem(cle('reglages')) || 'null'); } catch (e) { } if (m) for (const k in REG) if (choixPermis(k, m[k])) REG[k] = m[k]; }
   for (const k in REG) if (choixPermis(k, FIXE[k])) REG[k] = FIXE[k];
   /* (03/12/2026, l'idée 6 des agents qui manient le bureau, validée : « une présence choisie, jamais envahissante »)
@@ -1619,6 +1654,11 @@
       /* la couleur choisie (D3) : le corps et les mains d'une teinte, les pétales de la leur */
       const dC = teinteCorps(), dP = teintePetales();
       const couche = (im, d) => { if (prete(im)) ctx.drawImage(reduite(im, q, d), -cxI * k, -cyI * k, sw * k, sh * k); };
+      /* ce qu'il porte (16b). Dans son dos d'abord, derrière son corps : la cape, les ailes, qui traînent un peu quand
+         il bouge ; `tx`, `ty` : le déplacement de son visage, que ses accessoires suivent chacun à sa mesure */
+      const tx = this.yaw * FACE.tourne * k, ty = -this.pitch * FACE.hoche * k, pvA = this.phaseV;
+      const aDos = sonAccessoire('dos'), aTete = sonAccessoire('tete'), aYeux = sonAccessoire('yeux'), aCou = sonAccessoire('cou'), aMain = sonAccessoire('main'), aPres = sonAccessoire('pres');
+      if (aDos) this.porter(ctx, k, aDos, fige ? 0 : s.x * .06 * R, fige ? 0 : s.y * .08 * R, fige ? 0 : -s.x * .1 + Math.sin(pvA * .8) * .015);
       couche(IMG, dC);
       /* ce qui scintille sur sa peau (13/11/2026, d'après son catalogue) : des paillettes (Nova, Shadow), des pixels
          (Pixel) ; semés une fois pour toutes (le même semis à chaque image), loin de son visage pour les pixels */
@@ -1647,7 +1687,19 @@
         if (effet === 'pixels') { ctx.save(); for (let i = 0; i < 10; i++) { const a = 2.2 + i * .47 + (i % 2) * 2.4, d = 1.1 + (i % 3) * .09 + (fige ? 0 : Math.sin(t * .8 + i) * .03), c = (14 + (i % 3) * 8) * k; ctx.globalAlpha = .4 + .45 * ((i * 7) % 5) / 4; ctx.fillStyle = i % 2 ? '#65DFFF' : '#238BFF'; ctx.fillRect(X0 + Math.cos(a) * d * RD - c / 2, Y0 + Math.sin(a) * d * RD - c / 2, c, c); } ctx.restore(); }
       }
       this.visage(ctx, R, t);
-      this.mains(ctx, R, k, dC);
+      /* ses lunettes tiennent à son visage : le déplacement de ses traits, sans leur découpe (leurs branches dépassent
+         un peu de sa tête quand il la tourne) */
+      if (aYeux) {
+        ctx.save(); ctx.translate((FACE.cible.x - ANCRE.x) * k + tx, (FACE.cible.y - ANCRE.y) * k + ty); ctx.rotate(FACE.angle + this.yaw * .04);
+        ctx.scale(1 - Math.abs(this.yaw) * .14, 1 - Math.abs(this.pitch) * .1); ctx.translate(-(FACE.x - ANCRE.x) * k, -(FACE.y - ANCRE.y) * k);
+        this.porter(ctx, k, aYeux, 0, 0, 0); ctx.restore();
+      }
+      /* à son cou, et ce qu'il tient devant lui : sur son corps, sous ses mains quand elles viennent devant */
+      if (aCou) this.porter(ctx, k, aCou, tx * .3, ty * .2, fige ? 0 : -s.x * .06);
+      if (aMain && aMain.o.ventre) this.porter(ctx, k, aMain, tx * .3, ty * .2, fige ? 0 : -s.x * .06);
+      /* sur sa tête : le chapeau la suit comme ses pétales, et sursaute à peine quand il saute ; l'auréole attend sa pousse */
+      if (aTete && !aTete.o.haut) this.porter(ctx, k, aTete, tx * .45, ty * .3 - (fige ? 0 : s.y * 10 * k), this.yaw * .08 - (fige ? 0 : s.x * .1));
+      this.mains(ctx, R, k, dC, aMain && !aMain.o.ventre ? aMain : null);
       /* l'accessoire de la saison (D4), sur sa tête, derrière ou devant les pétales */
       const acc = REG.accessoire === 'porte' ? accessoireDuJour() : null;
       const poseAcc = () => {
@@ -1662,7 +1714,7 @@
       /* ce qui pousse sur sa tête à la place de ses pétales : dans le même repère qu'eux (leur balancement, leur humeur) ;
          le bouton, les feuilles, la crête, le flocon et les rayons sortent de derrière sa tête (on ne les dessine que hors
          de son disque), l'étoile, la couronne et la petite fleur passent devant */
-      const pousse = surSaTete(), derriere = pousse === 'bouton' || pousse === 'feuilles' || pousse === 'fleur' || pousse === 'crete' || pousse === 'flocon' || pousse === 'soleil';
+      const pousse = aTete && aTete.o.seul ? 'rien' : surSaTete(), derriere = pousse === 'bouton' || pousse === 'feuilles' || pousse === 'fleur' || pousse === 'crete' || pousse === 'flocon' || pousse === 'soleil';
       if (derriere) { ctx.save(); ctx.beginPath(); ctx.rect(-4 * R, -4 * R, 8 * R, 8 * R); ctx.ellipse((DISQUE.x - ANCRE.x) * k, (DISQUE.y - ANCRE.y) * k, DISQUE.rx * k * .985, DISQUE.ry * k * .985, 0, 0, Math.PI * 2); ctx.clip('evenodd'); }
       /* les rayons de soleil font le tour du haut de sa tête : ils tiennent à elle, pas à la base des pétales */
       if (pousse === 'soleil') this.rayons(ctx, k, t, dP);
@@ -1681,13 +1733,23 @@
       if (leve) ctx.translate(0, -leve * k);
       if (!fige) { const pv = this.phaseV, en = this.entrain; ctx.rotate(-s.x * .3 + s.y * .18 + this.yaw * .1 + Math.sin(pv * 2.4) * .045 + Math.sin(pv * .8) * .06 + Math.sin(t * 11) * .012 * Math.max(0, en - 1) + jeu); }
       ctx.translate(-px + pdx, -py + pdy);
-      if (!pousse || pousse === 'petales') couche(IMG_P, dP); else if (pousse !== 'soleil') { this.pousse(ctx, k, t, pousse, dP); if (pousse === 'fleur' && ctx.getTransform) repereP = ctx.getTransform(); }
+      if (pousse === 'rien') { /* un chapeau : rien ne pousse dessous */ } else if (!pousse || pousse === 'petales') couche(IMG_P, dP); else if (pousse !== 'soleil') { this.pousse(ctx, k, t, pousse, dP); if (pousse === 'fleur' && ctx.getTransform) repereP = ctx.getTransform(); }
       ctx.restore();
       if (derriere) ctx.restore();
       /* la petite fleur, devant le bord de sa tête, dans le repère des feuilles */
       if (repereP) { ctx.save(); ctx.setTransform(repereP); this.pousse(ctx, k, t, 'fleurette', dP); ctx.restore(); }
       if (acc && acc.devant !== false) poseAcc();
+      /* l'auréole flotte au-dessus de sa pousse ; ce qui est près de lui flotte à son côté, monte et descend doucement, et
+         le suit avec un peu de retard (immobiles sous le mouvement réduit) */
+      if (aTete && aTete.o.haut) this.porter(ctx, k, aTete, tx * .45, ty * .3 + (fige ? 0 : (Math.sin(pvA * 1.1) * 6 - s.y * 14) * k), this.yaw * .06);
+      if (aPres) this.porter(ctx, k, aPres, fige ? 0 : s.x * .16 * R, fige ? 0 : Math.sin(pvA * 1.3) * 12 * k + s.y * .14 * R, fige ? 0 : Math.sin(pvA * .9) * .07);
       if (this.tint > .001) { ctx.globalAlpha = .35 * this.tint; ctx.fillStyle = tok('--blue-accent'); ctx.beginPath(); ctx.arc(0, 0, 1.16 * R, 0, Math.PI * 2); ctx.fill(); ctx.globalAlpha = 1; }
+    }
+    /* un accessoire (16b) : son image à sa place dans le repère de ses calques, déplacée de (dx, dy) et penchée de `penche` */
+    porter(ctx, k, c, dx, dy, penche) {
+      const o = c.o, im = c.im, w = o.l * k, h = w * im.naturalHeight / im.naturalWidth;
+      ctx.save(); ctx.translate((o.x - ANCRE.x) * k + dx, (o.y - ANCRE.y) * k + dy); ctx.rotate((o.a || 0) * Math.PI / 180 + (penche || 0));
+      ctx.drawImage(nette(im, w), -w / 2, -h / 2, w, h); ctx.restore();
     }
     /* Les yeux sont ceux de l'image : l'iris (I) glisse sous l'anneau blanc (S)
        avec le regard ; cligner ferme l'ellipse de l'œil sur la paupière (L) ;
@@ -1887,7 +1949,7 @@
        (les angles `nageoires`, positifs vers le haut) sur un arc autour de lui : au repos elles se balancent un peu, l'une
        se lève et s'agite pour saluer, les deux montent quand il est content ou surpris, retombent quand il est triste ou
        qu'il dort ; elles traînent un peu derrière lui quand il bouge (le ressort mou), et suivent sa tête qui tourne */
-    mains(ctx, R, k, dC) {
+    mains(ctx, R, k, dC, tenu) {
       const na = this.nageoires, s = this.soft, fige = calme(), t = this.now(), X0 = (DISQUE.x - ANCRE.x) * k, Y0 = (DISQUE.y - ANCRE.y) * k;
       [['g', -1], ['d', 1]].forEach(([n, cote]) => {
         const im = IMG_M[n]; if (!prete(im)) return;
@@ -1901,6 +1963,8 @@
         ctx.fillStyle = og; ctx.fillRect(x - w, y - w, 2 * w, 2 * w); ctx.restore();
         /* une petite aile : la boule un peu allongée vers le dehors tant qu'elle tient à son flanc, ronde quand elle vient devant lui */
         const ax = Math.atan2(Math.sin(th), cote * Math.cos(th)), ap = MAINS.aplat + (1 - MAINS.aplat) * clamp((1 - po) / .4, 0, 1);
+        /* ce qu'il tient (16b) suit sa main droite : derrière elle, à l'écart qu'il a d'elle au repos, penché avec elle */
+        if (tenu && n === 'd') { ctx.save(); ctx.translate(x, y); ctx.rotate((th - MAINS.angle) * .6 + (1 - po) * .9); ctx.translate(-X0 - Math.cos(MAINS.angle) * MAINS.rayon * k, -Y0 - Math.sin(MAINS.angle) * MAINS.rayon * k); this.porter(ctx, k, tenu, 0, 0, 0); ctx.restore(); }
         ctx.save(); ctx.translate(x, y); ctx.rotate(ax); ctx.scale(1, ap); ctx.rotate(-ax + cote * (th - MAINS.angle) * .45); ctx.drawImage(teinte(im, dC), -w / 2, -h / 2, w, h); ctx.restore();
       });
     }

@@ -6599,7 +6599,8 @@ const chk = (c, lb, d) => { if (c) { ok++; console.log('  ✔ ' + lb); } else { 
            quand on lui clique dessus n'est pas très réussi » */
         const rire = await pn.evaluate(() => {
           const e = window.blue.ile.engine, pas = n => { for (let i = 0; i < n; i++) { e.t0 -= 1 / 60; e.update(1 / 60); } };
-          Object.assign(e, { state: 'idle', demandeIA: false, happyUntil: 0, joieUntil: 0, rireUntil: 0, grinUntil: 0, dotUntil: 0, tristeUntil: 0, facheUntil: 0, nextBlink: Infinity }); e.tw = {}; pas(30);
+          /* (ses mains frémissent de temps en temps au repos, à un instant tiré au hasard : écarté, pour que la lecture ne tombe pas dessus) */
+          Object.assign(e, { state: 'idle', demandeIA: false, happyUntil: 0, joieUntil: 0, rireUntil: 0, grinUntil: 0, dotUntil: 0, tristeUntil: 0, facheUntil: 0, nextBlink: Infinity, fremitA: Infinity, fremitB: 0, bat: 0 }); e.tw = {}; pas(30);
           const repos = { o: +e.bouche.o.toFixed(2), bat: +(e.bat || 0).toFixed(3) };
           e.emote('slap'); pas(20);
           const touche = { yeux: e.eyesKind(e.now()), o: +e.bouche.o.toFixed(2), l: +e.bouche.l.toFixed(2), dents: +(e.bouche.d || 0).toFixed(2), bat: +(e.bat || 0).toFixed(3), saut: !!e.tw.oy };
@@ -6623,6 +6624,84 @@ const chk = (c, lb, d) => { if (c) { ok++; console.log('  ✔ ' + lb); } else { 
       await pn.close();
     }
 
+    console.log('═══ SES ACCESSOIRES (LOT 16B, 11/12/2026) : SIX PLACES, UN PAR PLACE, CHACUN SUIT CE QUI LE PORTE');
+    {
+      const pa = await (await browser.newContext({ viewport: { width: 1280, height: 700 } })).newPage(); pa.setDefaultTimeout(8000);
+      pa.on('pageerror', e => errs.push(String(e.message).slice(0, 200)));
+      const demandes = []; pa.on('request', r => { const m = /\/assets\/(acc-[a-z-]+)\.png/.exec(r.url()); if (m) demandes.push(m[1]); });
+      try {
+        await pa.addInitScript(() => { try { sessionStorage.setItem('atelier.blue.coucou', '1'); } catch (e) { } });
+        await pa.goto(BASE + 'demo/', { waitUntil: 'load' });
+        await pa.waitForFunction(() => window.blue && window.blue.ile && window.blue.ile.engine, null, { timeout: 8000, polling: 100 });
+        await pa.evaluate(() => { window.blue.etats.pinned = true; window.blue.ouvrir(); }); await pa.waitForTimeout(700);
+        /* la lecture : Blue dessiné grand (400, où chaque accessoire est posé depuis son image même), dans une pose figée ;
+           chaque image posée est relevée par son nom, son milieu (en rayons de Blue, depuis l'ancre de son corps) et son rang */
+        await pa.evaluate(() => {
+          window.__vue = pose => {
+            const e = window.blue.ile.engine, c = e.c, vrai = performance.now, h = vrai.call(performance), vues = []; performance.now = () => h; pose = pose || {};
+            const taille = Object.getOwnPropertyDescriptor(e, 'size');
+            try {
+              e.tw = {}; Object.assign(e, { state: 'idle', demandeIA: false, lookX: 0, lookY: 0, yaw: pose.yaw || 0, pitch: 0, ox: 0, oy: 0, tilt: 0, tiltW: 0, sx: 1, sy: 1, physX: 0, physY: 0, respire: 0, flotte: 0, happyUntil: 0, grinUntil: 0, joieUntil: 0, rireUntil: 0, bat: 0, wave: null, phaseV: pose.phase || 0, nextBlink: Infinity });
+              if (e.soft) e.soft.x = e.soft.y = 0; if (e.nageoires) { e.nageoires.d = pose.main != null ? pose.main : -.26; e.nageoires.g = -.14; } if (e.portee) e.portee.d = e.portee.g = 1;
+              const ctx = e.ctx, pose0 = ctx.drawImage, cadre = 780 / 732;
+              ctx.drawImage = function (im, x, y, w, hh) {
+                if (arguments.length === 9) { x = arguments[5]; y = arguments[6]; w = arguments[7]; hh = arguments[8]; }
+                const src = im && im.src ? String(im.src) : '', acc = /\/assets\/acc-([a-z-]+)\.png/.exec(src), main = /\/assets\/main-([gd])\.png/.exec(src);
+                const nom = acc ? acc[1] : main ? 'main-' + main[1] : arguments.length === 5 && Math.abs(w / hh - cadre) < 1e-3 ? 'calque' : im && im.width === 174 && im.height === 174 ? 'oeil' : '';
+                if (nom) { const p = ctx.getTransform().transformPoint(new DOMPoint(x + w / 2, y + hh / 2)), o = nom === 'calque' ? ctx.getTransform().transformPoint(new DOMPoint(0, 0)) : null; vues.push({ nom, x: p.x, y: p.y, ox: o && o.x, oy: o && o.y }); }
+                return pose0.apply(this, arguments);
+              };
+              try { c.style.width = '448px'; c.style.height = '440px'; Object.defineProperty(e, 'size', { get: () => 400, set: () => { }, configurable: true }); e.draw(); } finally { ctx.drawImage = pose0; if (taille) Object.defineProperty(e, 'size', taille); else delete e.size; }
+            } finally { performance.now = vrai; }
+            const R = 400 * .3 * (devicePixelRatio || 1), corps = vues.find(v => v.nom === 'calque'), o = {}; if (!corps) return { n: 0 };
+            vues.forEach((v, i) => { const q = { x: +((v.x - corps.ox) / R).toFixed(3), y: +((v.y - corps.oy) / R).toFixed(3), i }; if (v.nom === 'oeil' || v.nom === 'calque') (o[v.nom] = o[v.nom] || []).push(q); else o[v.nom] = q; });
+            const yeux = o.oeil || [], m = yeux.length ? { x: +(yeux.reduce((s, q) => s + q.x, 0) / yeux.length).toFixed(3), y: +(yeux.reduce((s, q) => s + q.y, 0) / yeux.length).toFixed(3) } : null;
+            delete o.oeil; o.yeux = m; o.calques = (o.calque || []).length; o.pousse = o.calques > 1 ? o.calque[o.calques - 1].i : -1; o.corps = o.calque[0].i; delete o.calque;
+            o.n = Object.keys(o).filter(k => /^[a-z-]+$/.test(k) && !/^(main-[gd]|yeux|calques|pousse|corps|n)$/.test(k)).length; return o;
+          };
+        });
+        /* par défaut il ne porte rien : six réglages à « rien », aucune image d'accessoire demandée, ses deux calques (son corps, sa pousse) */
+        const nu = await pa.evaluate(() => { const r = window.blue.reglages(), v = window.__vue(); return { r: ['accTete', 'accYeux', 'accCou', 'accDos', 'accMain', 'accPres'].map(k => r[k]).join(','), n: v.n, calques: v.calques }; });
+        chk(nu.r === 'rien,rien,rien,rien,rien,rien' && nu.n === 0 && nu.calques === 2 && !demandes.length,
+          'ses accessoires : par défaut il ne porte rien (six places à « rien »), et aucune de leurs images n\'est chargée', { nu, demandes });
+        /* un par place, plusieurs places à la fois ; un nom inconnu, ou l'accessoire d'une autre place, est refusé */
+        const tenue = { accTete: 'beret', accYeux: 'lunettesRondes', accCou: 'noeudRouge', accDos: 'capeRouge', accMain: 'baguetteEtoile', accPres: 'etoile' };
+        const regle = await pa.evaluate(t => { const b = window.blue; b.regler(t); b.regler({ accTete: 'chapeau' }); b.regler({ accTete: 'ailes' }); b.regler({ accDos: 'beret' }); const r = b.reglages(); return Object.keys(t).map(k => r[k]).join(','); }, tenue);
+        const six = await pa.waitForFunction(() => { const v = window.__vue(); return v.n === 6 ? v : null; }, null, { timeout: 8000, polling: 150 }).then(h => h.jsonValue()).catch(() => pa.evaluate(() => window.__vue()));
+        const noms = ['beret', 'lunettes-rondes', 'noeud-rouge', 'cape-rouge', 'baguette-etoile', 'etoile'], a = n => six[n] || { x: 99, y: 99, i: -1 };
+        chk(regle === 'beret,lunettesRondes,noeudRouge,capeRouge,baguetteEtoile,etoile' && six.n === 6 && noms.every(n => six[n]) && noms.every(n => demandes.filter(d => d === 'acc-' + n).length === 1) && demandes.length === 6,
+          'un accessoire par place, six places à la fois : chacun est son image (acc-beret.png…), chargée une fois, le jour où il la porte ; un nom inconnu ou l\'accessoire d\'une autre place est refusé', { regle, n: six.n, demandes });
+        /* chacun à sa place : la cape derrière son corps, le reste devant ; le béret au-dessus de ses yeux, à la place de sa
+           pousse ; les lunettes sur ses yeux ; le nœud sous sa bouche ; la baguette derrière sa main droite, tout près
+           d'elle ; l'étoile hors de lui, en haut à sa droite */
+        const md = six['main-d'] || { x: 0, y: 0, i: -1 }, y0 = six.yeux || { x: 9, y: 9 }, loin = (p, q) => Math.hypot(p.x - q.x, p.y - q.y);
+        chk(a('cape-rouge').i >= 0 && a('cape-rouge').i < six.corps && noms.filter(n => n !== 'cape-rouge').every(n => a(n).i > six.corps)
+          && six.calques === 1 && a('beret').y < y0.y - .5 && Math.abs(a('beret').x) < .4 && loin(a('lunettes-rondes'), y0) < .12
+          && a('noeud-rouge').y > .4 && Math.abs(a('noeud-rouge').x) < .15 && a('baguette-etoile').i < md.i && loin(a('baguette-etoile'), md) < .7 && a('baguette-etoile').y < md.y
+          && Math.hypot(a('etoile').x, a('etoile').y) > 1.5 && a('etoile').x > 1 && a('etoile').y < -.6,
+          'chacun à sa place : la cape derrière son corps ; le béret sur sa tête, à la place de ce qui y pousse ; les lunettes sur ses yeux ; le nœud sous sa bouche ; la baguette dans sa main droite, derrière elle ; l\'étoile près de lui, hors de son corps', six);
+        /* ils suivent ce qui les porte : la tête tournée, les lunettes vont avec ses yeux et le béret avec sa tête (moins loin) ;
+           la main levée, la baguette monte avec elle ; la cape, elle, reste à son dos (son corps tourne à peine) */
+        const suit = await pa.evaluate(() => { const d = (p, q) => ({ x: +(q.x - p.x).toFixed(3), y: +(q.y - p.y).toFixed(3) }), r = window.__vue(), t = window.__vue({ yaw: .8 }), m = window.__vue({ main: .9 }); return { yeux: d(r.yeux, t.yeux), lunettes: d(r['lunettes-rondes'], t['lunettes-rondes']), beret: d(r.beret, t.beret), cape: d(r['cape-rouge'], t['cape-rouge']), main: d(r['main-d'], m['main-d']), baguette: d(r['baguette-etoile'], m['baguette-etoile']), ecart: +Math.hypot(m['baguette-etoile'].x - m['main-d'].x, m['baguette-etoile'].y - m['main-d'].y).toFixed(3) }; });
+        chk(suit.yeux.x > .1 && Math.abs(suit.lunettes.x - suit.yeux.x) < .04 && suit.beret.x > .04 && suit.beret.x < suit.lunettes.x && Math.abs(suit.cape.x) < .04
+          && suit.main.y < -.4 && suit.baguette.y < -.4 && suit.ecart < .7,
+          'ils suivent ce qui les porte : la tête tournée, ses lunettes vont avec ses yeux et son béret avec sa tête ; la main levée, la baguette monte avec elle', suit);
+        /* l'auréole laisse sa pousse et flotte au-dessus, posée après elle ; l'appareil photo se tient devant lui, pas dans
+           sa main (il ne monte pas avec elle) ; ce qui flotte monte et descend un peu, et pas du tout sous le mouvement réduit */
+        await pa.evaluate(() => window.blue.regler({ accTete: 'aureole', accYeux: 'rien', accCou: 'rien', accDos: 'rien', accMain: 'appareilPhoto', accPres: 'lune' }));
+        const trois = await pa.waitForFunction(() => { const v = window.__vue(); return v.n === 3 ? v : null; }, null, { timeout: 8000, polling: 150 }).then(h => h.jsonValue()).catch(() => pa.evaluate(() => window.__vue()));
+        const flotte = await pa.evaluate(() => { const r = window.__vue(), m = window.__vue({ main: .9 }), f = window.__vue({ phase: 1.2 }); return { photo: +(m['appareil-photo'].y - r['appareil-photo'].y).toFixed(3), photoX: r['appareil-photo'].x, photoY: r['appareil-photo'].y, lune: +(f.lune.y - r.lune.y).toFixed(3) }; }).catch(e => ({ erreur: String(e.message).slice(0, 120) }));
+        await pa.emulateMedia({ reducedMotion: 'reduce' }); await pa.waitForTimeout(100);
+        const calme = await pa.evaluate(() => { const r = window.__vue(), f = window.__vue({ phase: 1.2 }); return +(f.lune.y - r.lune.y).toFixed(4); }).catch(e => String(e.message).slice(0, 120));
+        await pa.emulateMedia({ reducedMotion: 'no-preference' });
+        const au = trois.aureole || { y: 9, i: -1 };
+        chk(trois.n === 3 && trois.calques === 2 && au.i > trois.pousse && au.y < -1.3 && Math.abs(flotte.photo) < .001 && Math.abs(flotte.photoX) < .15 && flotte.photoY > .4
+          && flotte.lune > .02 && flotte.lune < .1 && calme === 0,
+          'l\'auréole flotte au-dessus de sa pousse, qu\'elle laisse ; l\'appareil photo se tient devant lui et ne monte pas avec sa main ; ce qui flotte près de lui monte et descend un peu, et reste immobile sous le mouvement réduit', { trois, flotte, calme });
+        await pa.evaluate(() => window.blue.regler({ accTete: 'rien', accYeux: 'rien', accCou: 'rien', accDos: 'rien', accMain: 'rien', accPres: 'rien' }));
+      } catch (e) { chk(false, 'ses accessoires : la partie s\'est arrêtée', String(e && e.message || e)); }
+      await pa.close();
+    }
     console.log('═══ LE RELAIS, FACE À UN FAUX SERVICE D\'IA');
     const appels = []; let coupe = false;
     const faux = http.createServer((rq, rs) => {
