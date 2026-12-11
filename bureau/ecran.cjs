@@ -177,6 +177,16 @@ class Ecran {
   mesures() { return { aide: this.tAide, vue: this.tVue, repris: !!this.repris, captures: Object.assign({}, this.vues) }; }
   /* un point de l'espace des entrées, dans celui de l'écran d'Electron (pour le comparer au curseur réel) */
   versDip(p) { const g = geometrie(), f = process.platform === 'darwin' ? 1 : g.d.scaleFactor; return { x: p.x / f, y: p.y / f }; }
+  /* (11/12/2026) où est vraiment le pointeur, dans l'espace des entrées, lu par le processus d'aide (celui qui le
+     déplace) ; null quand les entrées sont notées, quand il ne répond pas dans le temps donné, ou sur une erreur */
+  async ouEst(ms) {
+    if (this.noter) return null;
+    try {
+      const r = await Promise.race([this.envoyer({ f: 'position' }), new Promise(ok => setTimeout(ok, ms, null))]);
+      const [x, y] = String((r && r.p) || '').split(',').map(Number);
+      return r && isFinite(x) && isFinite(y) ? { x: x, y: y } : null;
+    } catch (e) { return null; }
+  }
   /* ---- les coordonnées ---- */
   versEcran(c) {
     const g = geometrie(), v = this.vue || { w: g.w, h: g.h };

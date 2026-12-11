@@ -2173,10 +2173,24 @@ function deCote(oui, sansFocus) {
    (blueEtat.pilote.souris), en essai, où le vrai curseur ne compte pas */
 function repris(p, essai) {
   if (!tache || tache.arriere || tache.pause || tache.enAccord || !tache.attendu || (tache.note && !essai) || Date.now() < tache.repit) return;
-  const a = tache.ecran.versDip(tache.attendu);
+  const t = tache, vise = t.attendu, a = t.ecran.versDip(vise);
+  if (Math.hypot(p.x - a.x, p.y - a.y) <= 16) return;
   /* ce qui a fait conclure à une reprise, gardé pour comprendre un arrêt (la revue du 02/12/2026) : où était le curseur,
-     où Blue l'attendait, depuis quand */
-  if (Math.hypot(p.x - a.x, p.y - a.y) > 16) { (etat.pilote.reprises = etat.pilote.reprises || []).push({ curseur: { x: p.x, y: p.y }, attendu: a, physique: tache.attendu, t: Date.now() }); pauserTache('souris', 'En pause · vous avez repris la souris'); }
+     où Blue l'attendait, depuis quand ; `aide` : où le processus d'aide le lisait, quand il a été demandé */
+  const conclure = aide => { (etat.pilote.reprises = etat.pilote.reprises || []).push({ curseur: { x: p.x, y: p.y }, attendu: a, physique: vise, aide: aide || null, t: Date.now() }); pauserTache('souris', 'En pause · vous avez repris la souris'); };
+  /* (11/12/2026, la CI sous Linux) sous Linux, Electron peut dire le curseur là où une de ses fenêtres l'a vu pour la
+     dernière fois, quand Blue vient de cliquer ailleurs : avant de conclure, le processus d'aide (celui qui déplace le
+     pointeur) dit où il est vraiment. Sans sa réponse à temps, la lecture d'Electron fait foi : la pause, le côté sûr.
+     `ecarts` compte les fois où les deux lectures se sont contredites (un nombre, pour comprendre). */
+  if (essai || process.platform !== 'linux') return conclure();
+  if (t.verifSouris || Date.now() < (t.sourisSure || 0)) return;
+  t.verifSouris = true;
+  t.ecran.ouEst(300).then(q => {
+    t.verifSouris = false;
+    if (tache !== t || t.pause || t.enAccord || t.attendu !== vise || Date.now() < t.repit) return;
+    if (q && Math.hypot(q.x - vise.x, q.y - vise.y) <= 16) { t.sourisSure = Date.now() + 150; etat.pilote.ecarts = (etat.pilote.ecarts || 0) + 1; return; }
+    conclure(q);
+  });
 }
 if (ESSAI) { etat.pilote.souris = p => { repris(p, true); return !!(tache && tache.pause); }; etat.pilote.echap = () => echap(); }
 function arreterTache(pourquoi) { if (!tache || tache.ctrl.signal.aborted) return; tache.pourquoi = pourquoi; etat.pilote.arrets.push(pourquoi); tache.ctrl.abort(); majTray(); }

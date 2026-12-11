@@ -1196,6 +1196,19 @@ while True:
       chk(aideM && auMoins(aideM.aide, 1) && (process.platform !== 'win32' || auMoins(aideM.vue, aideM.aide)),
         'le processus d\'aide dit le temps qu\'il a mis à être prêt' + (process.platform === 'win32' ? ', puis sa capture (compilée, rien de pris)' : ''), aideM);
       console.log('    (mesuré ici : le processus d\'aide prêt en ' + (aideM && aideM.aide) + ' ms' + (aideM && aideM.vue ? ', sa capture en ' + aideM.vue + ' ms' : '') + ')');
+      /* (11/12/2026, la CI sous Linux) où est vraiment le pointeur : le processus d'aide le dit (ici un faux), dans un
+         temps borné ; rien quand les entrées sont notées, quand il se tait, quand il échoue */
+      {
+        const Eo = require(path.join(__dirname, '..', 'bureau', 'ecran.cjs')).Ecran, faux = rep => { const x = new Eo(); x.envoyer = rep; return x; };
+        const ou = (x, ms) => typeof x.ouEst === 'function' ? borneEssai(x.ouEst(ms), 3000).catch(er => 'erreur : ' + (er && er.message)) : Promise.resolve('absent');
+        const dit = await ou(faux(async c => ({ ok: true, p: c.f === 'position' ? '640,512' : '' })), 500);
+        const t0o = Date.now(), muet = await ou(faux(() => new Promise(() => {})), 120), dureeO = Date.now() - t0o;
+        const casse = await ou(faux(async () => { throw new Error('plus de processus'); }), 500), vide = await ou(faux(async () => ({ ok: true, p: '' })), 500);
+        let demandes = 0; const noteO = new Eo({ noter: () => { demandes++; } }), enNote = await ou(noteO, 500);
+        chk(!!dit && dit.x === 640 && dit.y === 512 && muet === null && dureeO < 1500 && casse === null && vide === null && enNote === null && demandes === 0,
+          'où est vraiment le pointeur : le processus d\'aide le dit ; sans réponse dans le temps donné, sur une erreur ou une réponse vide, rien ; les entrées notées, il n\'est pas demandé',
+          { dit, muet, dureeO, casse, vide, enNote, demandes });
+      }
       /* (10/12/2026, le lot 5a ; les mesures du propriétaire, le 09/12 : le processus d'aide prêt en 7,6 à 8,4 s à chaque
          tâche, même « à chaud ») sous Windows, un processus d'aide préparé d'avance (la carte du pilotage posée) est repris
          par la tâche, prêt, sa vue compilée (0 ms comptée) ; la tâche finie, il est gardé, et la suivante le reprend ;
@@ -2492,7 +2505,7 @@ while True:
         && /quokka-b\.txt$/.test(apresL.ouvert) && !!gestesL && gestesL.join('|') === 'Son dossier|Copier l\'emplacement' && /quokka-a\.txt$/.test(apresL.montre) && /quokka-a\.txt$/.test(apresL.copie) && /^Son emplacement est copié\.$/.test(ditL)
         && forgeL === 'refus,refus,refus,refus' && !!seulL && seulL.liens.join() === 'Ouvrir wombat-seul.txt' && !seulL.boutons.some(b => /Ouvrir/.test(b)) && recus.length === nIA,
         'les noms de fichiers en liens (lot 11b), sur l\'application : le nom ouvre le sien, « … » ouvre son dossier ou copie son emplacement par le processus principal (un chemin forgé est refusé), plus de bouton « Ouvrir », rien vers l\'IA',
-        { vuL, apresL, gestesL, ditL, forgeL, seulL, envois: recus.length - nIA });
+        { vuL, apresL, gestesL, ditL, forgeL, seulL, envois: recus.length - nIA, permis: await page.evaluate(() => window.bureau.racines.usuels().then(u => u.filter(x => x.permis).map(x => x.id), () => 'illisible')), docs });
     };
     PARTIES.vueenvoi = async () => {
       /* (10/12/2026, la règle 2 de la revue des vues, validée : « je valide tout ») une vue n'a qu'un geste vers Blue,
@@ -7445,6 +7458,7 @@ customElements.define('sp-form', SpForm); customElements.define('sp-app', SpApp)
           && /J'ai cliqué dans le champ/.test(fin) && bandeP && bandeP.texte === 'Fait · 1 étape' && apres.touches.length === 0
           && mainS && mainS.icone === 'main' && mainS.demander === 'Prends la main et ouvre le menu des polices',
           'la tâche en direct : la pastille du halo dit « Étape 1 · attend votre accord » et les secondes ; Ctrl+Alt+N refuse l\'accord demandé (l\'adresse n\'est pas tapée) ; la fin met « Fait · 1 étape » dans la bande ; le lanceur propose « Le faire à ma place » quand la prise de main est possible', { reprises: await app.evaluate(() => (global.blueEtat.pilote.reprises || []).slice(-3)), ecran: await app.evaluate(({ screen }) => screen.getPrimaryDisplay().bounds), remplacee, carteP: carteP.slice(0, 80), requetes: fo.requetes.length, dits: (await reps()).slice(nR).map(x => x.slice(0, 120)), pastille: pendant.pastille, touches: pendant.touches, nonP, refusee, fin: fin.slice(0, 160), bandeP, apres: apres.touches, mainS });
+        console.log('    (lectures du curseur contredites par le processus d\'aide : ' + (await app.evaluate(() => global.blueEtat.pilote.ecarts || 0)) + ')');
       }
 
       /* (3) le lanceur : une application du menu Démarrer (jamais PowerShell), un fichier permis par son nom, une page des
