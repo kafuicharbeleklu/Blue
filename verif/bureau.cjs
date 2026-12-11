@@ -467,6 +467,66 @@ while True:
         && !!gardeA && gardeA.origine === ORIB && gardeA.empreinte === Nv.empreinte(jetonA) && relies === 1 && etatA.relie && !etatA.attente && !encore.recus.some(m => m.type === 'appaire'),
         'relier sans code : l\'extension de Blue (son identifiant, fixé par la clé de son manifeste) se présente seule et n\'est reliée qu\'après le « Relier » validé dans Blue, une fois ; avant, elle est fermée sans bruit ; une autre extension apprend qu\'il lui faut le code', { idB, tot: tot.recus, autreExt: autreExt.recus, sienne: (sienne.recus[0] || {}).type, gardeA, relies, etatA, encore: encore.recus });
       } catch (e) { chk(false, 'relier sans code : ' + String(e && e.message || e).slice(0, 200)); }
+      /* (11/12/2026) le lien tient. Sous Windows en CI, la suite perdait le navigateur relié : deux essais de l'extension
+         partis ensemble présentaient deux fois la connexion que Blue venait de relier, et il la fermait ; et rien ne
+         tenait l'extension éveillée entre deux alarmes de 30 s, le délai même après lequel son navigateur l'endort */
+      try {
+        let manifV = {}; try { manifV = JSON.parse(fs.readFileSync(path.join(__dirname, '..', 'navigateur', 'manifest.json'), 'utf8')); } catch (e) { }
+        const idV = Nv.idDeCle(manifV.key), ORIV = 'chrome-extension://' + idV; let gardeV = null;
+        const lienV = Nv.lien({ port: portNv, essai: true, auto: Nv.originesDe(idV), vivant: 60, lire: () => gardeV, garder: o => { gardeV = o; } });
+        await lienV.demarrer(); lienV.appairer();
+        /* une connexion qui ne s'est pas présentée ne reçoit rien */
+        const muette = await client(ORIV);
+        const extV = await client(ORIV); extV.envoyer({ type: 'decouverte', version: '0.4.1' }); await attendreQue(() => extV.recus.some(m => m.type === 'appaire'), 1500);
+        extV.envoyer({ type: 'decouverte', version: '0.4.1' }); await attendre(250);
+        const deuxFois = { relie: lienV.etat().relie, ferme: extV.ferme(), refus: extV.recus.filter(m => m.type === 'refus').length };
+        /* et une commande passe toujours par elle */
+        const enCoursV = lienV.commande('lire', { max: 1000 }).catch(e => ({ erreur: e.message }));
+        await attendreQue(() => extV.recus.some(m => m.type === 'commande'), 1500);
+        const cmdV = extV.recus.find(m => m.type === 'commande') || {};
+        if (cmdV.id) extV.envoyer({ type: 'reponse', id: cmdV.id, ok: true, resultat: { titre: 'Essai', champs: [] } });
+        const luV = await Promise.race([enCoursV, attendre(2000).then(() => ({ erreur: 'sans réponse' }))]);
+        const signes = await attendreQue(() => extV.recus.filter(m => m.type === 'vivant').length >= 2, 1500);
+        const aLaMuette = muette.recus.length;
+        [muette, extV].forEach(c => { try { c.fermer(); } catch (e) { } });
+        lienV.arreter();
+        chk(deuxFois.relie && !deuxFois.ferme && deuxFois.refus === 0 && luV && luV.titre === 'Essai',
+          'le lien tient : l\'extension reliée qui se présente une seconde fois (deux essais partis ensemble) reste reliée, et une commande passe toujours par elle', { deuxFois, luV });
+        chk(signes && aLaMuette === 0,
+          'le lien tient : Blue envoie un signe de vie à l\'extension reliée (toutes les 20 s ; ici 60 ms), qui la garde éveillée, et rien à une connexion qui ne s\'est pas présentée', { signes, vivants: extV.recus.filter(m => m.type === 'vivant').length, aLaMuette });
+      } catch (e) { chk(false, 'le lien tient : ' + String(e && e.message || e).slice(0, 200)); }
+      /* l'extension elle-même (0.4.2), son code avec un faux navigateur : deux essais au même instant n'ouvrent qu'une
+         connexion ; une ancienne connexion qui se ferme tard n'efface pas la nouvelle (ses réponses ne partaient plus :
+         « le navigateur n'a pas répondu à temps ») ; reliée, elle donne signe de vie toutes les 20 s */
+      try {
+        const dE = path.join(__dirname, '..', 'navigateur'), prises = [], rythmes = [], stock = { port: portNv }; let alarme = null;
+        function FauxWS(url) { this.url = url; this.readyState = 0; this.envoyes = []; prises.push(this); }
+        FauxWS.prototype.send = function (t) { try { this.envoyes.push(JSON.parse(t)); } catch (e) { } };
+        FauxWS.prototype.close = function () { this.readyState = 3; };
+        const ouvrirE = s => { s.readyState = 1; if (s.onopen) s.onopen(); }, recoit = (s, m) => { if (s.onmessage) s.onmessage({ data: JSON.stringify(m) }); };
+        const fauxE = {
+          runtime: { getManifest: () => ({ version: 'essai' }), sendMessage: async () => { }, onMessage: { addListener() { } }, onStartup: { addListener() { } }, onInstalled: { addListener() { } } },
+          alarms: { create() { }, onAlarm: { addListener(f) { alarme = f; } } },
+          storage: { local: { get: async cles => { await attendre(5); const o = {}; (cles || []).forEach(k => { if (k in stock) o[k] = stock[k]; }); return o; }, set: async o => { Object.assign(stock, o); }, remove: async k => { delete stock[k]; } } },
+          tabs: { query: async () => [{ id: 1, windowId: 1, title: 'Essai', url: 'https://exemple.test/' }], create: async () => ({ id: 2, windowId: 1 }), update: async () => ({}) }, windows: { update: async () => ({}) }, history: { search: async () => [] }
+        };
+        const manifE = JSON.parse(fs.readFileSync(path.join(dE, 'manifest.json'), 'utf8'));
+        const extE = new Function('chrome', 'WebSocket', 'setInterval', 'clearInterval', fs.readFileSync(path.join(dE, 'fond.js'), 'utf8') + '\n;return { relier: relier };')(fauxE, FauxWS, (f, ms) => { rythmes.push({ f, ms }); return rythmes.length; }, () => { });
+        /* à son chargement elle se relie ; au même instant, l'alarme et un nouvel essai */
+        if (alarme) alarme(); extE.relier(); await attendre(80);
+        const ensemble = prises.length, s0 = prises[0];
+        ouvrirE(s0); const bonjour0 = (s0.envoyes[0] || {}).type; recoit(s0, { type: 'appaire', jeton: 'jeton-essai' }); await attendre(30);
+        /* la connexion tombe sans que sa fermeture soit encore dite ; l'alarme en ouvre une autre, puis l'ancienne se ferme */
+        s0.readyState = 3; if (alarme) alarme(); await attendre(80);
+        const s1 = prises[prises.length - 1]; ouvrirE(s1); const bonjour1 = s1.envoyes[0] || {};
+        recoit(s1, { type: 'bienvenue' }); if (s0.onclose) s0.onclose(); await attendre(30);
+        recoit(s1, { type: 'commande', id: 'c1', quoi: 'chercher', args: { nom: 'Essai' } }); await attendre(120);
+        const reponse = s1.envoyes.find(m => m.type === 'reponse' && m.id === 'c1');
+        const dernier = rythmes[rythmes.length - 1]; if (dernier) dernier.f();
+        const vivantE = s1.envoyes.some(m => m.type === 'vivant');
+        chk(ensemble === 1 && bonjour0 === 'decouverte' && prises.length === 2 && s1 !== s0 && bonjour1.type === 'bonjour' && bonjour1.jeton === 'jeton-essai' && !!reponse && !!dernier && dernier.ms === 20000 && vivantE && /^0\.4\.([2-9]|\d\d)|^0\.[5-9]\.|^[1-9]/.test(manifE.version || ''),
+          'l\'extension (0.4.2) : deux essais au même instant n\'ouvrent qu\'une connexion ; une ancienne connexion qui se ferme tard n\'efface pas la nouvelle, dont les réponses partent toujours ; reliée, elle donne signe de vie toutes les 20 s', { ensemble, bonjour0, prises: prises.length, bonjour1: bonjour1.type, reponse: !!reponse, rythme: dernier && dernier.ms, vivantE, version: manifE.version });
+      } catch (e) { chk(false, 'l\'extension (0.4.2), son lien : ' + String(e && e.message || e).slice(0, 200)); }
     }
   }
   console.log('═══ L\'EXTENSION POUR FIREFOX AUSSI (dans Node seul)');

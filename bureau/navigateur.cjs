@@ -20,7 +20,7 @@
 const http = require('http');
 const crypto = require('crypto');
 
-const PORT_DEFAUT = 47811, MAX_TRAME = 4 * 1024 * 1024, DUREE_CODE = 5 * 60 * 1000, ESSAIS_CODE = 5, DELAI = 10000, DELAI_LONG = 40000;
+const PORT_DEFAUT = 47811, MAX_TRAME = 4 * 1024 * 1024, DUREE_CODE = 5 * 60 * 1000, ESSAIS_CODE = 5, DELAI = 10000, DELAI_LONG = 40000, VIVANT = 20000;
 const ORIGINE = /^(?:chrome-extension|extension|moz-extension):\/\/[a-z0-9-]{8,64}\/?$/i;
 const empreinte = j => crypto.createHash('sha256').update(String(j)).digest('hex');
 const egal = (a, b) => { const x = Buffer.from(String(a)), y = Buffer.from(String(b)); return x.length === y.length && crypto.timingSafeEqual(x, y); };
@@ -85,7 +85,10 @@ function lireTrame(b) {
 function lien(o) {
   o = o || {};
   const port = Number.isInteger(o.port) && o.port > 1023 && o.port < 65536 ? o.port : PORT_DEFAUT;
-  let serveur = null, ecoute = null, client = null, code = null, auto = 0, n = 0, propose = 0;
+  let serveur = null, ecoute = null, client = null, code = null, auto = 0, n = 0, propose = 0, battement = null;
+  /* (11/12/2026) un signe de vie vers l'extension reliée, toutes les 20 s (`o.vivant`, en ms) : son navigateur l'endort après
+     30 s sans rien, et ferme sa connexion ; un message reçu la tient éveillée, quelle que soit sa version (elle l'ignore) */
+  const periode = Number.isInteger(o.vivant) && o.vivant > 0 ? o.vivant : VIVANT;
   const AUTO = new Set((Array.isArray(o.auto) ? o.auto : []).map(x => String(x).replace(/\/$/, '')));
   const attentes = new Map(), recus = [];
   const garde = () => { try { const g = o.lire ? o.lire() : null; return g && typeof g.empreinte === 'string' && typeof g.origine === 'string' ? g : null; } catch (e) { return null; } };
@@ -116,6 +119,8 @@ function lien(o) {
        « Relier » validé dans Blue, et seulement si son origine est la sienne ; sinon, fermée sans bruit (elle réessaiera),
        et une autre extension apprend qu'il lui faut le code */
     if (m.type === 'decouverte') {
+      /* (11/12/2026) déjà reliée, elle se présente une seconde fois (deux essais partis ensemble) : rien à faire, et surtout pas la fermer */
+      if (c.ok) return;
       if (!AUTO.has(c.origine)) return fermer(c, 'Entrez dans cette fenêtre le code que Blue montre (« relie mon navigateur »).');
       /* hors de ces minutes : fermée, et Blue propose de la relier (une fois par dix minutes au plus, `o.decouverte`) */
       if (!auto || Date.now() > auto) { if (o.decouverte && Date.now() - propose > 10 * 60000) { propose = Date.now(); try { o.decouverte(); } catch (e) { } } return fermer(c); }
@@ -175,10 +180,11 @@ function lien(o) {
       if (ecoute) return ecoute;
       serveur = http.createServer((req, res) => { res.writeHead(404); res.end(); });
       serveur.on('upgrade', brancher);
+      battement = setInterval(() => { if (client && client.ok) envoyer(client, { type: 'vivant' }); }, periode); if (battement.unref) battement.unref();
       ecoute = new Promise((ok, ko) => { serveur.once('error', e => { ecoute = null; ko(new Error(e && e.code === 'EADDRINUSE' ? 'le port ' + port + ' est déjà pris sur cet ordinateur' : String(e && e.message || e))); }); serveur.listen(port, '127.0.0.1', () => ok(port)); });
       return ecoute;
     },
-    arreter() { lacher('Blue s\'arrête'); if (client) fermer(client); client = null; if (serveur) serveur.close(); serveur = null; ecoute = null; },
+    arreter() { lacher('Blue s\'arrête'); clearInterval(battement); battement = null; if (client) fermer(client); client = null; if (serveur) serveur.close(); serveur = null; ecoute = null; },
     etat() { return { relie: !!(client && client.ok), appaire: !!garde(), ecoute: !!ecoute, port: port, attente: !!(auto && Date.now() < auto), version: client && client.ok ? client.version || '' : '' }; },
     /* le « Relier » validé dans Blue : 5 minutes pendant lesquelles l'extension de Blue se relie seule ; et un code pour une autre */
     appairer(ms) { const fin = Date.now() + (Number.isInteger(ms) && ms > 0 && ms <= 30 * 60000 ? ms : DUREE_CODE); auto = fin; code = { valeur: String(crypto.randomInt(0, 1000000)).padStart(6, '0'), fin: fin, essais: 0 }; return { code: code.valeur, fin: fin }; },

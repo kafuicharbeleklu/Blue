@@ -6,6 +6,10 @@
    un bouton, faire défiler, ouvrir une adresse, revenir en arrière. Chaque écriture passe d'abord par une carte, dans
    Blue ; ce qu'elle lit va à Blue, sur l'ordinateur, et nulle part ailleurs.
 
+   Depuis la 0.4.2 : le lien tient. Deux essais au même instant (l'alarme, le nouvel essai, la fenêtre d'appairage)
+   n'ouvrent qu'une connexion ; une ancienne connexion qui se ferme n'efface plus la nouvelle ; reliée, un signe de vie
+   part toutes les 20 s, avant les 30 s d'inactivité après lesquelles le navigateur endort l'extension.
+
    Depuis la 0.4.1 : Blue tape comme une personne (caractère par caractère, 1,5 s au plus par champ), et l'arrêt de la
    tâche coupe la frappe (« arreter »).
 
@@ -20,7 +24,7 @@
    Chrome, Edge et Firefox (128 et plus) : le même code. Chrome et Edge le font tourner comme service worker, Firefox
    comme page d'événements (« scripts » dans le manifeste) ; tous deux la réveillent par l'alarme ci-dessous. */
 const PORT_DEFAUT = 47811, VERSION = chrome.runtime.getManifest().version;
-let ws = null, jetonEnvoye = false, reessai = 0, ONGLET_FRAPPE = null;
+let ws = null, jetonEnvoye = false, reessai = 0, ONGLET_FRAPPE = null, file = Promise.resolve(), vivant = 0;
 
 const reglage = async () => { const r = await chrome.storage.local.get(['port', 'jeton']); return { port: +r.port || PORT_DEFAUT, jeton: r.jeton || '' }; };
 const envoyer = o => { if (ws && ws.readyState === 1) ws.send(JSON.stringify(o)); };
@@ -30,15 +34,30 @@ const envoyer = o => { if (ws && ws.readyState === 1) ws.send(JSON.stringify(o))
    l'extension se présente seule (« decouverte ») ; Blue ne la relie que pendant les minutes qui suivent le « Relier »
    que la personne a validé dans Blue, et seulement elle (son identifiant, fixé par la clé du manifeste, que le
    navigateur donne comme origine) ; elle réessaie toutes les 4 s tant qu'elle est éveillée, et l'alarme la réveille */
-async function relier(premier) {
-  if (ws && ws.readyState <= 1) { if (premier && ws.readyState === 1) envoyer(premier); return; }
+/* (0.4.2, 11/12/2026) Les essais passent l'un après l'autre (`file`) : l'alarme, le nouvel essai et la fenêtre
+   d'appairage, au même instant, ouvraient chacun leur connexion (chacun attendait le réglage avant de voir celle de
+   l'autre), et Blue fermait la bonne. Chaque connexion ne parle que pour elle-même (`s`) : une ancienne qui se ferme
+   n'efface plus la nouvelle, dont les réponses ne partaient plus (« le navigateur n'a pas répondu à temps »). Reliée, un
+   signe de vie part toutes les 20 s : le navigateur endort l'extension après 30 s sans rien, et ferme sa connexion.
+   Une connexion que Blue avait accueillie et qui tombe est reprise une fois, une seconde après (jamais en boucle : un
+   refus n'est pas repris) ; sinon l'alarme s'en charge. */
+function relier(premier) { file = file.then(() => relier1(premier)).catch(() => {}); return file; }
+async function relier1(premier) {
+  /* un code d'appairage part sur une connexion neuve, dont il est le premier message */
+  if (premier && ws) { const v = ws; ws = null; try { v.close(); } catch (e) { } }
+  if (ws && ws.readyState <= 1) return;
   const { port, jeton } = await reglage();
   const bonjour = premier || (jeton ? { type: 'bonjour', jeton: jeton, version: VERSION } : { type: 'decouverte', version: VERSION });
-  try { ws = new WebSocket('ws://127.0.0.1:' + port + '/navigateur'); } catch (e) { ws = null; return; }
-  ws.onopen = () => envoyer(bonjour);
-  ws.onmessage = e => { let m = null; try { m = JSON.parse(e.data); } catch (x) { return; } recevoir(m).catch(() => {}); };
-  ws.onclose = () => { ws = null; reglage().then(r => { if (!r.jeton) { clearTimeout(reessai); reessai = setTimeout(() => relier(), 4000); } }); };
-  ws.onerror = () => {};
+  let s = null, accueillie = false;
+  try { s = new WebSocket('ws://127.0.0.1:' + port + '/navigateur'); } catch (e) { ws = null; return; }
+  ws = s;
+  s.onopen = () => { if (ws !== s) return; s.send(JSON.stringify(bonjour)); clearInterval(vivant); vivant = setInterval(() => envoyer({ type: 'vivant' }), 20000); };
+  s.onmessage = e => { if (ws !== s) return; let m = null; try { m = JSON.parse(e.data); } catch (x) { return; } if (m && (m.type === 'bienvenue' || m.type === 'appaire')) accueillie = true; recevoir(m).catch(() => {}); };
+  s.onclose = () => {
+    if (ws !== s) return; ws = null; clearInterval(vivant);
+    reglage().then(r => { if (!r.jeton || accueillie) { clearTimeout(reessai); reessai = setTimeout(() => relier(), r.jeton ? 1000 : 4000); } });
+  };
+  s.onerror = () => {};
 }
 
 async function recevoir(m) {
@@ -660,7 +679,7 @@ async function pourAgent(quoi, a) {
 /* la fenêtre de l'extension (appairage.html) : relier avec le code que Blue montre, ou dire l'état */
 chrome.runtime.onMessage.addListener((m, envoyeur, repondre) => {
   if (m && m.type === 'appairer' && /^\d{6}$/.test(String(m.code || ''))) {
-    chrome.storage.local.set({ port: +m.port || PORT_DEFAUT }).then(() => { if (ws) { try { ws.close(); } catch (e) { } ws = null; } relier({ type: 'appairer', code: String(m.code), version: VERSION }); });
+    chrome.storage.local.set({ port: +m.port || PORT_DEFAUT }).then(() => relier({ type: 'appairer', code: String(m.code), version: VERSION }));
     repondre({ ok: true }); return false;
   }
   /* la fenêtre ouverte : non relié, il se présente tout de suite à Blue (sans attendre son prochain essai) */
@@ -669,7 +688,8 @@ chrome.runtime.onMessage.addListener((m, envoyeur, repondre) => {
   return false;
 });
 
-/* rester relié : une alarme réveille l'extension toutes les 30 s, et un signe de vie garde la connexion ouverte */
+/* rester relié : une alarme réveille l'extension toutes les 30 s (endormie, elle se relie), et le signe de vie des 20 s
+   garde la connexion ouverte */
 chrome.alarms.create('blue', { periodInMinutes: 0.5 });
 chrome.alarms.onAlarm.addListener(() => { if (ws && ws.readyState === 1) envoyer({ type: 'vivant' }); else relier(); });
 chrome.runtime.onStartup.addListener(() => relier());
