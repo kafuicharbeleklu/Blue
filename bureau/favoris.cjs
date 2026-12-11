@@ -12,7 +12,7 @@
 const fs = require('fs'), path = require('path'), os = require('os'), crypto = require('crypto');
 
 const PLAFOND = 5000, TAILLE = 20 * 1024 * 1024, TITRE = 120, ADRESSE = 2048;
-const SANS_DOSSIER = 'Sans dossier';
+const SANS_DOSSIER = 'Sans dossier', NAVIGATEURS_CONNUS = new Set(['chrome', 'edge', 'brave', 'firefox']);
 
 /* où chaque navigateur garde ses profils, selon le système */
 function navigateurs(o) {
@@ -127,15 +127,16 @@ function fusionner(ancien, nouveaux, le) {
     const v = garde.get(cle(l.url)); if (!v) return l;
     return Object.assign({}, l, v.renomme ? { titre: v.titre, renomme: true } : {}, v.range ? { theme: v.theme, range: true } : {});
   });
-  return { version: 1, le: le || new Date().toISOString(), liens: liens, oublies: [...oublies].slice(-PLAFOND) };
+  return { version: 1, le: le || new Date().toISOString(), liens: liens, oublies: [...oublies].slice(-PLAFOND), navigateurs: a.navigateurs };
 }
 
 /* un annuaire lu du disque : un fichier abîmé ou étranger se lit comme un annuaire vide */
 function valide(o) {
-  if (!o || typeof o !== 'object' || !Array.isArray(o.liens)) return { version: 1, le: '', liens: [], oublies: [] };
+  if (!o || typeof o !== 'object' || !Array.isArray(o.liens)) return { version: 1, le: '', liens: [], oublies: [], navigateurs: [] };
   const liens = o.liens.filter(l => l && typeof l.url === 'string' && /^https?:\/\//i.test(l.url) && typeof l.titre === 'string').slice(0, PLAFOND)
     .map(l => ({ id: typeof l.id === 'string' ? l.id : idDe(l.url), titre: net(l.titre, TITRE), url: l.url, theme: net(l.theme, 60) || SANS_DOSSIER, de: Array.isArray(l.de) ? l.de.filter(x => typeof x === 'string').slice(0, 4) : [], renomme: l.renomme === true || undefined, range: l.range === true || undefined }));
-  return { version: 1, le: typeof o.le === 'string' ? o.le : '', liens: liens, oublies: Array.isArray(o.oublies) ? o.oublies.filter(x => typeof x === 'string').slice(-PLAFOND) : [] };
+  /* (11/12/2026, lot 13b) les navigateurs que la personne a cochés sur la carte : ceux que « relis mes favoris » relit */
+  return { version: 1, le: typeof o.le === 'string' ? o.le : '', liens: liens, oublies: Array.isArray(o.oublies) ? o.oublies.filter(x => typeof x === 'string').slice(-PLAFOND) : [], navigateurs: Array.isArray(o.navigateurs) ? [...new Set(o.navigateurs.filter(x => NAVIGATEURS_CONNUS.has(x)))] : [] };
 }
 
 /* les gestes de la personne, chacun après une carte de la page */

@@ -1150,6 +1150,54 @@ repondre('tickets:regler', (e, o) => {
    `destinations` de blue.json, le reste gardé ; un nom déjà pris n'est pas remplacé. « Annuler » ou « oublie le site … »
    le retire (seulement un site, jamais une destination qui lance une application). */
 const sitesDits = () => config().destinations.filter(d => /^https?:\/\//i.test(d.cible)).map(d => ({ libelle: d.libelle, cible: d.cible }));
+/* ---- l'annuaire des liens (11/12/2026, lot 13b ; le propriétaire : « récupérer les favoris du navigateur […] pour avoir
+   les liens utiles dans un annuaire », puis, sur ses quatre choix, « vas y decide pour moi ») ----
+   Les favoris des navigateurs, lus sur le poste après la carte de la page (`favoris.cjs`) et gardés dans `annuaire.json`,
+   dans le dossier de Blue. La page ne reçoit jamais une adresse entière : un identifiant, le titre, le dossier et une
+   adresse courte, sans ses paramètres (ils portent parfois un jeton) ; un lien s'ouvre par son identifiant, dans le
+   navigateur relié, sinon par le système. Rien ne part. « Relire » relit les navigateurs cochés sur la carte. En essai, les
+   profils sont cherchés sous le dossier personnel de l'essai seulement : jamais les vrais favoris du poste. */
+const Favoris = require('./favoris.cjs');
+const F_ANNUAIRE = () => path.join(DONNEES(), 'annuaire.json');
+const annuaire = () => Favoris.valide(lireJson(F_ANNUAIRE(), null));
+const ouFavoris = () => ESSAI ? { env: {}, home: os.homedir() } : {};
+const adresseDite = u => { try { const x = new URL(u); return (x.hostname.replace(/^www\./, '') + (x.pathname === '/' ? '' : x.pathname)).slice(0, 80); } catch (e) { return ''; } };
+const lienDit = l => ({ id: l.id, titre: l.titre, dossier: l.theme, adresse: adresseDite(l.url) });
+const etatAnnuaire = a => ({ lu: !!a.le, le: a.le, liens: a.liens.length, dossiers: Favoris.themes(a).map(t => ({ nom: t.theme, liens: t.liens.length })) });
+function navigateursFavoris() {
+  const m = new Map(); for (const p of Favoris.trouver(ouFavoris())) { if (!m.has(p.id)) m.set(p.id, { id: p.id, nom: p.nom, profils: 0 }); m.get(p.id).profils++; }
+  return [...m.values()];
+}
+function lireFavoris(ids) {
+  const veut = new Set((Array.isArray(ids) ? ids : []).map(String)), lus = [], illisibles = [], faits = [];
+  for (const p of Favoris.trouver(ouFavoris())) {
+    if (!veut.has(p.id)) continue;
+    try { lus.push({ de: p.nom, liens: p.sorte === 'chromium' ? Favoris.lireChromium(fs.readFileSync(p.fichier, 'utf8')) : Favoris.lireFirefox(p.fichier, app.getPath('temp')) }); if (!faits.includes(p.id)) faits.push(p.id); }
+    catch (x) { console.warn('[Blue] favoris illisibles : ' + p.nom + ' : ' + (x && x.message)); if (!illisibles.includes(p.nom)) illisibles.push(p.nom); }
+  }
+  if (!faits.length) throw new Error(illisibles.length ? 'les favoris de ' + illisibles.join(', ') + ' sont illisibles' : 'aucun favori trouvé dans ces navigateurs');
+  const a = Favoris.fusionner(annuaire(), Favoris.liensDe(lus)); a.navigateurs = faits; ecrireJson(F_ANNUAIRE(), a);
+  return Object.assign(etatAnnuaire(a), { illisibles: illisibles });
+}
+const lienAnnuaire = id => { const l = annuaire().liens.find(x => x.id === String(id)); if (!l) throw new Error('ce lien n\'est plus dans votre annuaire'); return l; };
+const ecrireAnnuaire = (a, id) => { if (!a) throw new Error('ce lien n\'est plus dans votre annuaire'); ecrireJson(F_ANNUAIRE(), a); const l = a.liens.find(x => x.id === String(id)); return l ? lienDit(l) : true; };
+repondre('annuaire:navigateurs', () => navigateursFavoris());
+repondre('annuaire:lire', (e, ids) => lireFavoris(ids));
+repondre('annuaire:relire', () => { const a = annuaire(); if (!a.navigateurs.length) throw new Error('vos favoris n\'ont pas encore été lus'); return lireFavoris(a.navigateurs); });
+repondre('annuaire:etat', () => etatAnnuaire(annuaire()));
+repondre('annuaire:dossier', (e, nom) => { const n = plat(nom).trim(), t = Favoris.themes(annuaire()).find(x => plat(x.theme) === n); return t ? { nom: t.theme, total: t.liens.length, liens: t.liens.slice(0, 40).map(lienDit) } : null; });
+repondre('annuaire:chercher', (e, demande) => Favoris.chercher(annuaire(), String(demande || '').slice(0, 200), 5).map(lienDit));
+repondre('annuaire:ouvrir', async (e, id) => {
+  const l = lienAnnuaire(id), a = Nav.valider('aller', { url: l.url, nouvel: true, reprendre: false, memeSite: false }); let par = 'systeme';
+  if (lienNav().etat().relie) { await lienNav().commande('aller', a); par = 'navigateur'; }
+  else if (ESSAI) etat.navigateur.systeme.push(a.url);
+  else await shell.openExternal(a.url);
+  return Object.assign(lienDit(l), { par: par });
+});
+repondre('annuaire:renommer', (e, id, titre) => { if (!String(titre || '').trim()) throw new Error('il faut un nom'); return ecrireAnnuaire(Favoris.renommer(annuaire(), String(id), String(titre)), id); });
+repondre('annuaire:ranger', (e, id, dossier) => { if (!String(dossier || '').trim()) throw new Error('il faut un dossier'); return ecrireAnnuaire(Favoris.ranger(annuaire(), String(id), String(dossier)), id); });
+repondre('annuaire:oublier', (e, id) => ecrireAnnuaire(Favoris.oublier(annuaire(), String(id)), id));
+repondre('annuaire:vider', () => { try { fs.unlinkSync(F_ANNUAIRE()); } catch (x) { if (x.code !== 'ENOENT') throw x; } return true; });
 repondre('sites:lister', () => sitesDits());
 repondre('sites:retenir', (e, libelle, url) => {
   const nom = String(libelle || '').replace(/[\u0000-\u001f]+/g, ' ').replace(/\s+/g, ' ').trim();

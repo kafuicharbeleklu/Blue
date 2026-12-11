@@ -106,6 +106,11 @@ contextBridge.exposeInMainWorld('bureau', {
   navigateur: { etat: () => appel('navigateur:etat'), appairer: () => appel('navigateur:appairer'), oublier: () => appel('navigateur:oublier'), commande: (quoi, args) => appel('navigateur:commande', quoi, args), dossier: () => appel('navigateur:dossier'), installer: quel => appel('navigateur:installer', quel), ouvrir: (url, nouvel, reprendre, memeSite) => appel('navigateur:ouvrir', url, !!nouvel, !!reprendre, !!memeSite) },
   tickets: { reglage: () => appel('tickets:reglage'), regler: o => appel('tickets:regler', o) },
   sites: { lister: () => appel('sites:lister'), retenir: (libelle, url) => appel('sites:retenir', libelle, url), oublier: libelle => appel('sites:oublier', libelle) },
+  /* (11/12/2026, lot 13b) l'annuaire des liens : les favoris lus sur le poste, après une carte ; la page n'en reçoit
+     jamais une adresse entière, et un lien s'ouvre par son identifiant */
+  annuaire: { navigateurs: () => appel('annuaire:navigateurs'), lire: ids => appel('annuaire:lire', (Array.isArray(ids) ? ids : []).map(String).slice(0, 6)), relire: () => appel('annuaire:relire'), etat: () => appel('annuaire:etat'),
+    dossier: nom => appel('annuaire:dossier', String(nom || '').slice(0, 80)), chercher: demande => appel('annuaire:chercher', String(demande || '').slice(0, 200)), ouvrir: id => appel('annuaire:ouvrir', String(id)),
+    renommer: (id, titre) => appel('annuaire:renommer', String(id), String(titre || '').slice(0, 120)), ranger: (id, dossier) => appel('annuaire:ranger', String(id), String(dossier || '').slice(0, 60)), oublier: id => appel('annuaire:oublier', String(id)), vider: () => appel('annuaire:vider') },
   profil: { lire: () => appel('profil:lire'), ecrire: o => appel('profil:ecrire', o) },
   /* un dossier permis choisi par la personne dans la fenêtre du système, ou retiré (après la carte de la page) */
   racines: { ajouter: () => appel('racines:ajouter'), retirer: chemin => appel('racines:retirer', chemin),

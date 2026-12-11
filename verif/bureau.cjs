@@ -736,7 +736,7 @@ while True:
         && JSON.stringify(th) === '["Entreprise:1","Outils:1","Paie:1","Sans dossier:2"]'
         && cherche('ouvre le portail des congés')[0] === 'Portail des congés' && cherche('ma paie')[0] === 'Bulletins de paie' && cherche('les tickets')[0] === 'Tickets' && cherche('le portail des vacances').length === 0
         && rp('https://paie.exemple/bulletins').titre === 'Ma paie' && rp('https://intranet.exemple/annuaire').theme === 'RH' && rp('https://www.meteo.exemple/') === null && relu.liens.length === 4
-        && JSON.stringify(F.valide('abîmé')) === '{"version":1,"le":"","liens":[],"oublies":[]}' && F.valide({ liens: [{ titre: 'x', url: 'javascript:1' }] }).liens.length === 0
+        && JSON.stringify(F.valide('abîmé')) === '{"version":1,"le":"","liens":[],"oublies":[],"navigateurs":[]}' && F.valide({ liens: [], navigateurs: ['chrome', 'autre', 5, 'chrome', 'firefox'] }).navigateurs.join() === 'chrome,firefox' && F.fusionner({ liens: [], navigateurs: ['edge'] }, []).navigateurs.join() === 'edge' && F.valide({ liens: [{ titre: 'x', url: 'javascript:1' }] }).liens.length === 0
         && restes.length === 0 && win[0] === 'chrome=C:/Users/essai/AppData/Local/Google/Chrome/User Data' && win[3] === 'firefox=C:/Users/essai/AppData/Roaming/Mozilla/Firefox/Profiles',
         'l\'annuaire (lot 13a) : les favoris de Chrome, d\'Edge et de Firefox trouvés profil par profil (ni « System Profile » ni un fichier vide) et lus sur le poste (Firefox sur une copie, effacée ensuite) ; les adresses web seulement, sans doublon, rangées par leur dossier (posées à la racine : « Sans dossier ») ; « ouvre le portail des congés » le trouve ; un lien renommé, rangé ou oublié le reste quand les favoris sont relus ; un fichier abîmé se lit vide',
         { trouves, n: liens.length, conges, th, c: [cherche('ouvre le portail des congés'), cherche('ma paie'), cherche('le portail des vacances')], relu: relu.liens.map(l => l.titre + '/' + l.theme), restes, win });
@@ -2473,6 +2473,50 @@ while True:
         'le chat mesuré (S11), sur l\'application : une question partie vers l\'IA laisse dans le dossier de données de Blue le modèle, sa durée et son issue, des nombres seulement ; ni la question, ni la réponse, ni une adresse',
         { parti, fichier: brut.slice(0, 300), dit: String((await reps()).slice(-1)[0] || '').slice(0, 200) });
       if (accordS === null) await page.evaluate(() => localStorage.removeItem('blue.bureau.ia.accord'));
+    };
+    /* (11/12/2026, lot 13b, le processus principal) l'annuaire des liens : de faux favoris sous le dossier personnel de
+       l'essai (jamais ceux du poste) ; les navigateurs trouvés sans être lus, la lecture des seuls cochés, les dossiers, la
+       recherche, l'ouverture par l'identifiant, renommer, ranger, oublier, relire ; la page ne reçoit jamais une adresse
+       entière (ses paramètres portent parfois un jeton) */
+    PARTIES.annuaire1 = async () => {
+      const W = process.platform === 'win32', M = process.platform === 'darwin', base = W ? path.join(tmp, 'AppData', 'Local') : M ? path.join(tmp, 'Library', 'Application Support') : path.join(tmp, '.config');
+      const dChrome = W ? path.join(base, 'Google', 'Chrome', 'User Data') : M ? path.join(base, 'Google', 'Chrome') : path.join(base, 'google-chrome'), dEdge = W ? path.join(base, 'Microsoft', 'Edge', 'User Data') : M ? path.join(base, 'Microsoft Edge') : path.join(base, 'microsoft-edge');
+      const lien = (name, url) => ({ type: 'url', name, url }), rayon = (name, children) => ({ type: 'folder', name, children });
+      const poser = (d, profil, enfants) => { fs.mkdirSync(path.join(d, profil), { recursive: true }); fs.writeFileSync(path.join(d, profil, 'Bookmarks'), JSON.stringify({ roots: { bookmark_bar: { type: 'folder', name: 'Barre', children: enfants }, other: { type: 'folder', children: [] }, synced: { type: 'folder', children: [] } }, version: 1 })); };
+      const conges = 'https://rh.exemple.test/conges?jeton=secret-kiwi';
+      poser(dChrome, 'Default', [rayon('RH', [lien('Portail des congés', conges), lien('Notes de frais', 'https://rh.exemple.test/frais')]), lien('Messagerie', 'https://messagerie.exemple.test/')]);
+      poser(dChrome, 'Profile 1', [rayon('Outils', [lien('Planning de l\'équipe', 'https://outils.exemple.test/planning')])]);
+      poser(dEdge, 'Default', [lien('Portail des congés', conges), lien('Un script', 'javascript:alert(1)')]);
+      const vuA = await page.evaluate(async () => {
+        const A = window.bureau && window.bureau.annuaire; if (!A) return { absent: true };
+        const r = {};
+        try {
+          await A.vider(); r.avant = await A.etat(); r.navs = await A.navigateurs();
+          r.relireTot = await A.relire().then(() => 'lu', () => 'refus');
+          r.lu = await A.lire(['chrome']); r.rh = await A.dossier('rh');
+          r.cherche = await A.chercher('ouvre le portail des congés'); r.ouvert = await A.ouvrir(r.cherche[0].id);
+          r.renomme = await A.renommer(r.cherche[0].id, 'Mes congés'); r.range = await A.ranger(r.cherche[0].id, 'Perso');
+          await A.oublier(r.rh.liens.find(l => l.titre === 'Notes de frais').id);
+          r.relu = await A.relire(); r.apres = await A.chercher('mes congés'); r.fraisApres = await A.chercher('notes de frais');
+          r.inconnu = await A.ouvrir('nexistepas').then(() => 'ouvert', () => 'refus');
+          r.tout = await A.lire(['chrome', 'edge']); r.vide = await A.lire(['firefox']).then(() => 'lu', () => 'refus');
+        } catch (e) { r.erreur = String(e && e.message); }
+        return r;
+      });
+      const systemeA = await app.evaluate(() => String((global.blueEtat.navigateur.systeme || []).slice(-1)[0] || ''));
+      let fichierA = ''; try { fichierA = fs.readFileSync(path.join(donnees, 'annuaire.json'), 'utf8'); } catch (e) { }
+      await page.evaluate(() => window.bureau.annuaire ? window.bureau.annuaire.vider() : null).catch(() => {});
+      [dChrome, dEdge].forEach(d => { try { fs.rmSync(d, { recursive: true, force: true }); } catch (e) { } });
+      const v = vuA || {};
+      chk(!v.absent && !v.erreur && v.avant && v.avant.lu === false && v.avant.liens === 0
+        && JSON.stringify(v.navs) === JSON.stringify([{ id: 'chrome', nom: 'Chrome', profils: 2 }, { id: 'edge', nom: 'Edge', profils: 1 }]) && v.relireTot === 'refus'
+        && v.lu.lu === true && v.lu.liens === 4 && v.lu.dossiers.map(d => d.nom + ':' + d.liens).join() === 'Outils:1,RH:2,Sans dossier:1'
+        && v.rh.total === 2 && v.rh.liens[0].titre === 'Portail des congés' && v.rh.liens[0].adresse === 'rh.exemple.test/conges' && Object.keys(v.rh.liens[0]).join() === 'id,titre,dossier,adresse'
+        && v.cherche.length === 1 && v.cherche[0].dossier === 'RH' && (v.ouvert.par === 'navigateur' || (v.ouvert.par === 'systeme' && systemeA === conges)) && !/secret-kiwi|jeton/.test(JSON.stringify(v))
+        && v.renomme.titre === 'Mes congés' && v.range.dossier === 'Perso' && v.relu.liens === 3 && v.apres.length === 1 && v.apres[0].titre === 'Mes congés' && v.apres[0].dossier === 'Perso' && v.fraisApres.length === 0
+        && v.inconnu === 'refus' && v.tout.liens === 3 && v.vide === 'refus' && /"navigateurs": \[\s*"chrome",\s*"edge"\s*\]/.test(fichierA),
+        'l\'annuaire, dans le processus principal : les navigateurs trouvés sans être lus (de faux favoris, sous le dossier de l\'essai), les seuls cochés lus, les dossiers, « ouvre le portail des congés » trouvé et ouvert par son identifiant ; la page ne reçoit ni adresse entière ni paramètre ; renommé, rangé et oublié tiennent quand les favoris sont relus ; pas de doublon entre deux navigateurs, pas d\'adresse « javascript: »',
+        Object.assign({}, v, { systeme: systemeA.replace(/\?.*/, '?…') }));
     };
     /* (11/12/2026) un dossier permis dans un autre (« Documents » et « Documents/Chantier ») : chaque fichier une seule
        fois, dans la recherche par le nom, dans celle par le contenu, dans la liste et parmi les doublons */
@@ -8091,6 +8135,7 @@ customElements.define('sp-form', SpForm); customElements.define('sp-app', SpApp)
       await PARTIES.s11();
       await PARTIES.l11b();
       await PARTIES.racines2();
+      await PARTIES.annuaire1();
       await PARTIES.relier();
       await PARTIES.vuefuite();
       await PARTIES.vuelongue();
