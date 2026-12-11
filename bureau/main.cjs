@@ -2639,6 +2639,10 @@ function chemin(id) {
 }
 const decrire = (ri, r, abs, st) => ({ id: { r: ri, p: path.relative(r, abs).split(path.sep).join('/') }, nom: path.basename(abs), dossier: path.basename(path.dirname(abs)), taille: st.size, modifie: st.mtimeMs });
 function parcourir(fn, profondeur) {
+  /* (11/12/2026) un dossier permis dans un autre (Documents et Documents/Travail), ou le même deux fois : chaque fichier
+     une seule fois, par le premier dossier permis qui le porte (il sortait deux fois d'une recherche, et « doublon » de
+     lui-même) */
+  const faits = new Set(), cleDe = abs => process.platform === 'win32' ? abs.toLowerCase() : abs;
   config().racines.forEach((r, ri) => {
     let vus = 0;
     const aller = (d, n) => {
@@ -2646,7 +2650,7 @@ function parcourir(fn, profondeur) {
       for (const x of l) {
         if (++vus > 5000 || x.name.startsWith('.') || x.name === 'node_modules') continue;
         const abs = path.join(d, x.name);
-        if (x.isDirectory()) { if (n < profondeur) aller(abs, n + 1); } else if (x.isFile()) { try { fn(ri, r, abs, fs.statSync(abs)); } catch (e) { } }
+        if (x.isDirectory()) { if (n < profondeur) aller(abs, n + 1); } else if (x.isFile()) { const k = cleDe(abs); if (faits.has(k)) continue; faits.add(k); try { fn(ri, r, abs, fs.statSync(abs)); } catch (e) { } }
       }
     };
     aller(r, 0);

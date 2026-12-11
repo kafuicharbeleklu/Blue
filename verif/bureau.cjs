@@ -2474,6 +2474,17 @@ while True:
         { parti, fichier: brut.slice(0, 300), dit: String((await reps()).slice(-1)[0] || '').slice(0, 200) });
       if (accordS === null) await page.evaluate(() => localStorage.removeItem('blue.bureau.ia.accord'));
     };
+    /* (11/12/2026) un dossier permis dans un autre (« Documents » et « Documents/Chantier ») : chaque fichier une seule
+       fois, dans la recherche par le nom, dans celle par le contenu, dans la liste et parmi les doublons */
+    PARTIES.racines2 = async () => {
+      const fR = n => path.join(docs, n); fs.mkdirSync(fR('Chantier'), { recursive: true });
+      fs.writeFileSync(fR('numbat-a.txt'), 'un numbat creuse\n'); fs.writeFileSync(fR('Chantier/numbat-b.txt'), 'le numbat du chantier\n');
+      reglage({ racines: [fR('Chantier')] }); await attendre(300);
+      const vuR = await page.evaluate(async () => { const B = window.bureau.fichiers, id = f => f.id.r + ':' + f.id.p; try { return { contenu: (await B.fouiller('numbat')).map(id), nom: (await B.chercher('numbat-b')).map(id), liste: (await B.lister()).filter(f => /^numbat-/.test(f.nom)).map(id), doublons: JSON.stringify(await B.doublons()).includes('numbat') }; } catch (e) { return { erreur: String(e && e.message) }; } });
+      reglage(); ['numbat-a.txt', 'Chantier/numbat-b.txt'].forEach(n => { try { fs.unlinkSync(fR(n)); } catch (e) { } }); try { fs.rmdirSync(fR('Chantier')); } catch (e) { }
+      chk(!!vuR && !vuR.erreur && vuR.contenu.slice().sort().join() === '0:Chantier/numbat-b.txt,0:numbat-a.txt' && vuR.nom.join() === '0:Chantier/numbat-b.txt' && vuR.liste.length === 2 && vuR.doublons === false,
+        'un dossier permis dans un autre : chaque fichier sort une seule fois (cherché par son nom, par son contenu, listé), par le premier dossier qui le porte, et n\'est pas le doublon de lui-même', vuR);
+    };
     /* (09/12/2026, lot 11b ; le propriétaire : « transformer les noms de fichiers en liens plutôt qu'un bouton Ouvrir à
        chaque fois ») sur l'application : dans les fichiers trouvés, le nom est le lien qui ouvre le sien ; « … », au bout de
        sa ligne, ouvre son dossier ou copie son emplacement, par le processus principal ; un chemin forgé par la page est
@@ -2486,6 +2497,7 @@ while True:
       await dire('Cherche « quokka » dans mes fichiers');
       const vuL = await page.evaluate(() => { const r = [...document.querySelectorAll('#blueIle .blue-rep')].pop(); if (!r) return null; const ls = [...r.querySelectorAll('.blue-txt .blue-l')].filter(l => /quokka-[ab]\.txt/.test(l.textContent));
         return { lignes: ls.length, liens: ls.map(l => [...l.querySelectorAll('.blue-lien-f')].map(a => a.textContent + '|' + a.getAttribute('aria-label')).join()), boutons: ls.filter(l => l.querySelector('.blue-go')).length, points: ls.filter(l => l.querySelector('.blue-plus-l > .blue-fichier-plus')).length }; });
+      const trouvesL = await page.evaluate(() => window.bureau.fichiers.fouiller('quokka').then(l => l.map(f => f.id.r + ':' + f.id.p), e => String(e && e.message)));
       const etatL = () => app.evaluate(() => ({ ouvert: String(global.blueEtat.ouverts.slice(-1)[0] || ''), montre: String((global.blueEtat.montres || []).slice(-1)[0] || ''), copie: String(global.blueEtat.copie || '') }));
       await page.evaluate(() => { const a = [...document.querySelectorAll('#blueIle .blue-rep:last-child .blue-lien-f')].find(x => x.textContent === 'quokka-b.txt'); if (a) a.click(); });
       const t0 = Date.now(); while (Date.now() - t0 < 5000 && !/quokka-b\.txt$/.test((await etatL()).ouvert)) await attendre(100);
@@ -2505,7 +2517,7 @@ while True:
         && /quokka-b\.txt$/.test(apresL.ouvert) && !!gestesL && gestesL.join('|') === 'Son dossier|Copier l\'emplacement' && /quokka-a\.txt$/.test(apresL.montre) && /quokka-a\.txt$/.test(apresL.copie) && /^Son emplacement est copié\.$/.test(ditL)
         && forgeL === 'refus,refus,refus,refus' && !!seulL && seulL.liens.join() === 'Ouvrir wombat-seul.txt' && !seulL.boutons.some(b => /Ouvrir/.test(b)) && recus.length === nIA,
         'les noms de fichiers en liens (lot 11b), sur l\'application : le nom ouvre le sien, « … » ouvre son dossier ou copie son emplacement par le processus principal (un chemin forgé est refusé), plus de bouton « Ouvrir », rien vers l\'IA',
-        { vuL, apresL, gestesL, ditL, forgeL, seulL, envois: recus.length - nIA, permis: await page.evaluate(() => window.bureau.racines.usuels().then(u => u.filter(x => x.permis).map(x => x.id), () => 'illisible')), docs });
+        { vuL, apresL, gestesL, ditL, forgeL, seulL, envois: recus.length - nIA, trouves: trouvesL, docs });
     };
     PARTIES.vueenvoi = async () => {
       /* (10/12/2026, la règle 2 de la revue des vues, validée : « je valide tout ») une vue n'a qu'un geste vers Blue,
@@ -8078,6 +8090,7 @@ customElements.define('sp-form', SpForm); customElements.define('sp-app', SpApp)
       /* le chat mesuré, sur l'application (S11) */
       await PARTIES.s11();
       await PARTIES.l11b();
+      await PARTIES.racines2();
       await PARTIES.relier();
       await PARTIES.vuefuite();
       await PARTIES.vuelongue();
