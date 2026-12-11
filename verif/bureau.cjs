@@ -8255,19 +8255,24 @@ customElements.define('sp-form', SpForm); customElements.define('sp-app', SpApp)
       const cE = await app.evaluate(() => (global.blueEtat.pilote.curseur || []).filter(x => x.mode === 'ecran'));
       const cSE = await app.evaluate(() => (global.blueEtat.pilote.curseurSysteme || []).map(x => (x.pose ? 'pose' : 'rendu') + ':' + x.pourquoi));
       foE.fermer();
-      const fiche = { id: 101, titre: 'Fiche client - Gestion', app: { nom: 'gestion', classe: 'WindowsForms10' }, elements: [{ n: 1, type: 'Text', nom: 'Nom' }, { n: 2, type: 'Edit', nom: 'Nom', p: 'v', v: '', r: [200, 300, 240, 24] }, { n: 3, type: 'CheckBox', nom: 'Recevoir les nouvelles', p: 't', c: 'non', r: [200, 340, 200, 20] }, { n: 4, type: 'Button', nom: 'Aide', p: 'i', r: [200, 380, 80, 28] }] };
-      await app.evaluate((x, o) => { const p = (x && x.fenetres ? x : o); global.blueEtat.pilote.fond = p; global.blueEtat.pilote.uia = []; }, { fenetres: [{ id: fiche.id, titre: fiche.titre, app: fiche.app }], arbres: { 101: fiche } });
-      const foF = await fauxOuvert(tour => tour === 0 ? [appelO('f1', 'lire_fenetre', { fenetre: 101 })] : tour === 1 ? [appelO('f2', 'cliquer_element', { n: 4 })] : [appelO('f3', 'terminer', { resume: 'Aide ouverte, en arrière-plan.' })]);
-      reglage({ ia: { service: 'gemini', url: foF.url, dabord: false }, pilote: { mode: 'arriere-plan' } });
-      const nF = (await reps()).length;
-      await dire('Prends la main et ouvre l\'aide de la fiche client');
-      const okF = await page.waitForSelector('#blueIle .blue-log > div:last-child .blue-carte [data-ok]', { timeout: 8000 }).catch(() => null);
-      if (okF) await okF.evaluate(b => b.click());
-      await page.waitForFunction(n => [...document.querySelectorAll('#blueIle .blue-rep')].slice(n).some(x => /Aide ouverte, en arrière-plan/.test(x.textContent)), nF, { polling: 100, timeout: 20000 }).catch(() => {});
-      const cF = await app.evaluate(() => (global.blueEtat.pilote.curseur || []).filter(x => x.mode === 'arriere'));
-      const cSF = await app.evaluate(() => (global.blueEtat.pilote.curseurSysteme || []).length);
-      foF.fermer();
-      await app.evaluate(() => { delete global.blueEtat.pilote.fond; });
+      /* (11/12/2026, la CI sous Linux) hors de Windows, à l'écran réel, l'arrière-plan n'existe pas (`fondPossible`) : sa
+         moitié du contrôle est sans objet là, comme les sections de l'arrière-plan plus haut (la tâche se jouait à l'écran) */
+      const sansFondC = REEL && process.platform !== 'win32'; let cF = [], cSF = cSE.length;
+      if (!sansFondC) {
+        const fiche = { id: 101, titre: 'Fiche client - Gestion', app: { nom: 'gestion', classe: 'WindowsForms10' }, elements: [{ n: 1, type: 'Text', nom: 'Nom' }, { n: 2, type: 'Edit', nom: 'Nom', p: 'v', v: '', r: [200, 300, 240, 24] }, { n: 3, type: 'CheckBox', nom: 'Recevoir les nouvelles', p: 't', c: 'non', r: [200, 340, 200, 20] }, { n: 4, type: 'Button', nom: 'Aide', p: 'i', r: [200, 380, 80, 28] }] };
+        await app.evaluate((x, o) => { const p = (x && x.fenetres ? x : o); global.blueEtat.pilote.fond = p; global.blueEtat.pilote.uia = []; }, { fenetres: [{ id: fiche.id, titre: fiche.titre, app: fiche.app }], arbres: { 101: fiche } });
+        const foF = await fauxOuvert(tour => tour === 0 ? [appelO('f1', 'lire_fenetre', { fenetre: 101 })] : tour === 1 ? [appelO('f2', 'cliquer_element', { n: 4 })] : [appelO('f3', 'terminer', { resume: 'Aide ouverte, en arrière-plan.' })]);
+        reglage({ ia: { service: 'gemini', url: foF.url, dabord: false }, pilote: { mode: 'arriere-plan' } });
+        const nF = (await reps()).length;
+        await dire('Prends la main et ouvre l\'aide de la fiche client');
+        const okF = await page.waitForSelector('#blueIle .blue-log > div:last-child .blue-carte [data-ok]', { timeout: 8000 }).catch(() => null);
+        if (okF) await okF.evaluate(b => b.click());
+        await page.waitForFunction(n => [...document.querySelectorAll('#blueIle .blue-rep')].slice(n).some(x => /Aide ouverte, en arrière-plan/.test(x.textContent)), nF, { polling: 100, timeout: 20000 }).catch(() => {});
+        cF = await app.evaluate(() => (global.blueEtat.pilote.curseur || []).filter(x => x.mode === 'arriere'));
+        cSF = await app.evaluate(() => (global.blueEtat.pilote.curseurSysteme || []).length);
+        foF.fermer();
+        await app.evaluate(() => { delete global.blueEtat.pilote.fond; });
+      }
       /* (10/12/2026, la CI sous Windows) une tâche restée en cours ici gênait la bienvenue qui suit (« Je pilote déjà une
          tâche ») : arrêtée, et attendue 5 s au plus */
       await page.evaluate(() => window.bureau.pilote.arreter().catch(() => {}));
@@ -8277,10 +8282,10 @@ customElements.define('sp-form', SpForm); customElements.define('sp-app', SpApp)
          le curseur de Blue, fais comme Claude le fait » et son choix : « Le curseur devient le sien ») à l'écran, le curseur de
          Windows est sa flèche tant qu'il tient la souris (posé au début, rendu à la fin), son nom à côté ; ni halo, ni
          seconde flèche dessinée ; en arrière-plan, sa flèche dessinée, et le curseur de la personne n'est jamais touché */
-      chk(cE.length >= 1 && cE.every(x => x.fleche === false && x.sien === true && !('anneau' in x) && x.nom && x.nom.x === x.x + 29 && x.nom.y === x.y + 20) && cF.length >= 1 && cF.every(x => x.fleche === true && x.sien === false && !('anneau' in x))
+      chk(cE.length >= 1 && cE.every(x => x.fleche === false && x.sien === true && !('anneau' in x) && x.nom && x.nom.x === x.x + 29 && x.nom.y === x.y + 20) && (sansFondC || cF.length >= 1 && cF.every(x => x.fleche === true && x.sien === false && !('anneau' in x)))
         && cSE.join(' ') === 'pose:debut rendu:fin' && cSF === cSE.length
         && !/anneau|souffle/.test(halo) && /\.bc\.ecran svg \{ display: none; \}/.test(halo) && /width="30" height="30"/.test(halo) && !/blue-point/.test(halo),
-        'le curseur de Blue : à l\'écran, le curseur de Windows devient le sien tant qu\'il tient la souris (posé au début, rendu à la fin), son nom à côté, sans halo ni seconde flèche dessinée ; en arrière-plan, sa flèche dessinée, de 30 px, comme celle de Claude, et le curseur de la personne n\'est jamais touché ; le bandeau du pilotage n\'a plus de point de couleur',
+        'le curseur de Blue : à l\'écran, le curseur de Windows devient le sien tant qu\'il tient la souris (posé au début, rendu à la fin), son nom à côté, sans halo ni seconde flèche dessinée ; en arrière-plan, sa flèche dessinée, de 30 px, comme celle de Claude, et le curseur de la personne n\'est jamais touché ; le bandeau du pilotage n\'a plus de point de couleur' + (sansFondC ? ' (hors de Windows, à l\'écran réel : l\'arrière-plan sans objet)' : ''),
         { cE: cE.slice(0, 3), cF: cF.slice(0, 3), cSE, cSF });
       try { fs.unlinkSync(cleI); } catch (e) { } if (avaitP) fs.writeFileSync(cleP, avaitP);
       reglage();
