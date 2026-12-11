@@ -6884,10 +6884,10 @@ customElements.define('sp-form', SpForm); customElements.define('sp-app', SpApp)
     const servis = await app.evaluate(async ({ net }) => {
       const st = async u => { try { return (await net.fetch(u)).status; } catch (e) { return 'erreur'; } };
       const o = {};
-      for (const u of ['page.html', 'src/blue.js', 'assets/oeil-d-L.png', 'main.cjs', 'preload.cjs', 'assets/../main.cjs', 'src/../relais.cjs', 'relais.cjs', 'assets/corps.png.cjs']) o[u] = await st('blue://bureau/' + u);
+      for (const u of ['page.html', 'src/blue.js', 'assets/oeil-d-S.png', 'main.cjs', 'preload.cjs', 'assets/../main.cjs', 'src/../relais.cjs', 'relais.cjs', 'assets/corps.png.cjs']) o[u] = await st('blue://bureau/' + u);
       o['autre hôte'] = await st('blue://autre/page.html'); return o;
     });
-    const servisOk = ['page.html', 'src/blue.js', 'assets/oeil-d-L.png'];
+    const servisOk = ['page.html', 'src/blue.js', 'assets/oeil-d-S.png'];
     chk(fuite.page === 'blue://bureau/page.html' && !fuite.fuite && fuite.r !== 'chargé' && servisOk.every(k => servis[k] === 200) && Object.keys(servis).filter(k => !servisOk.includes(k)).every(k => servis[k] === 404), 'la page vient de blue://bureau, qui ne sert que les fichiers de Blue ; un script pris ailleurs sur le disque ne se charge pas', { fuite, servis });
     /* ce que l'ancienne origine (file://) gardait sur le poste passe une fois dans la nouvelle : une fenêtre cachée y écrit
        comme l'ancien Blue, puis la page rechargée le reprend, sans remplacer ce qu'elle a déjà */

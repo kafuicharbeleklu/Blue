@@ -351,37 +351,35 @@
      celles de son image. */
   const TOK = {};
   const tok = n => TOK[n] || (TOK[n] = (getComputedStyle(document.documentElement).getPropertyValue(n) || '').trim() || '#fff');
-  const TEINTES = { peau: '#1C3EA8', bouche: '#0A1947', langue: '#E0566C', joue: '#F07AA0' };
+  const TEINTES = { peau: '#0A70FC', bouche: '#470017', langue: '#F0507E', langueClair: '#FF7FA3', joue: '#F07AA0', trait: '#0B1535', fond: '#2E000F', fond2: '#6A0A26' };
 
   /* ---- les images de Blue ---- */
   const img = n => { const i = new Image(); i.src = C.assets + n + '.png'; return i; };
-  /* le corps sans son visage (outils-image/vierge-blue.py) : ses vrais yeux,
+  /* le corps sans son visage (outils-image/nouveau-blue.py) : ses vrais yeux,
      sourcils et bouche y sont reposés de face, et suivent la tête qui tourne */
-  const IMG = img('corps-vierge'), IMG_E = img('enveloppe'), IMG_P = img('petales');
+  const IMG = img('corps-vierge'), IMG_P = img('petales');
+  /* ses deux mains, deux boules de sa fourrure (outils-image/nouveau-blue.py) */
+  const IMG_M = { g: img('main-g'), d: img('main-d') };
   const IMG_Y = { g: { S: img('oeil-g-S'), I: img('oeil-g-I') }, d: { S: img('oeil-d-S'), I: img('oeil-d-I') } };
   const prete = i => i.complete && i.naturalWidth > 0;
   /* Mesures dans l'image (1254 × 1254) : le cadre du corps au-dessus de son
-     ombre, l'ancre du dessin, le disque du corps ajusté par decoupe-blue.py, et
-     les deux yeux mesurés par yeux-blue.ps1 (boîte, centre et rayons de
-     l'anneau, centre et rayons de l'iris). */
-  const CADRE = { sx: 274, sy: 228, sw: 780, sh: 732 }, ANCRE = { x: 640, y: 620 }, DISQUE = { x: 646.3, y: 605.3, r: 308.7 };
+     ombre, l'ancre du dessin, l'ellipse du corps, et
+     les deux yeux (boîte, centre et rayons de l'anneau, centre et rayons de
+     l'iris), mesurés par outils-image/nouveau-blue.py. */
+  const CADRE = { sx: 274, sy: 228, sw: 780, sh: 732 }, ANCRE = { x: 640, y: 620 }, DISQUE = { x: 640, y: 628, r: 266.3, rx: 290, ry: 266.3 };
   const YEUX = [
-    { nom: 'g', x0: 488, y0: 528, w: 183, h: 185, cx: 579, cy: 620, rx: 65.5, ry: 66.5, icx: 586.5, icy: 615.5, irx: 55, iry: 59 },
-    { nom: 'd', x0: 739, y0: 459, w: 179, h: 191, cx: 828, cy: 554, rx: 63.5, ry: 69.5, icx: 813.5, icy: 561.5, irx: 49, iry: 62 }
+    { nom: 'g', x0: 426, y0: 479, w: 174, h: 174, cx: 513.5, cy: 565.6, rx: 80.8, ry: 80.8, icx: 513.5, icy: 565.6, irx: 78, iry: 78 },
+    { nom: 'd', x0: 680, y0: 479, w: 174, h: 174, cx: 766.5, cy: 565.6, rx: 80.8, ry: 80.8, icx: 766.5, icy: 565.6, irx: 78, iry: 78 }
   ];
-  /* Les sourcils et la bouche, découpés par outils-image/visage-blue.py : chaque
-     sourcil avec son ombre et la peau reconstituée sous lui, la peau sous la
-     bouche, et le profil du sourire blanc (son haut et son bas tous les 2 px,
-     depuis son centre), que le module redessine à l'identique au repos et
-     déforme pour le courber, l'élargir, l'ouvrir. Le propriétaire (15/10/2026) :
-     les yeux ouverts étaient les vrais pixels, les sourcils ne bougeaient pas et
-     la bouche n'était qu'un aplat posé par-dessus. */
-  const SOURCILS = [{ nom: 'g', x0: 497, y0: 463, w: 90, h: 68, cx: 541.5, cy: 496.5 }, { nom: 'd', x0: 753, y0: 388, w: 89, h: 41, cx: 797, cy: 408 }];
+  /* Les sourcils et la bouche, tirés de ses planches par outils-image/nouveau-blue.py : chaque sourcil est son image,
+     et le sourire un profil (son haut et son bas tous les 2 px, depuis son centre) que le module redessine à
+     l'identique au repos et déforme pour le courber, l'élargir, l'ouvrir. */
+  const SOURCILS = [{ nom: 'g', x0: 470, y0: 431, w: 77, h: 29, cx: 508.2, cy: 445.2 }, { nom: 'd', x0: 733, y0: 431, w: 77, h: 29, cx: 771.8, cy: 445.2 }];
   const IMG_S = { g: img('sourcil-g'), d: img('sourcil-d') };
-  const BOUCHE = { cx: 720, cy: 673, L: { x0: 665, y0: 639, w: 111, h: 69 },
+  const BOUCHE = { cx: 640, cy: 645.6,
     x: [-43, -41, -39, -37, -35, -33, -31, -29, -27, -25, -23, -21, -19, -17, -15, -13, -11, -9, -7, -5, -3, -1, 1, 3, 5, 7, 9, 11, 13, 15, 17, 19, 21, 23, 25, 27, 29, 31, 33, 35, 37, 39, 41, 43],
-    haut: [0.5, -1.5, -1.5, -1.5, -1.5, -1.5, -1.5, -1.5, -1.5, -1.5, -1.5, -1.5, -1.5, -1.5, -1.5, -1.5, -1.5, -1.5, -2.5, -2.5, -2.5, -3.5, -3.5, -4.5, -4.5, -5.5, -6.5, -6.5, -7.5, -8.5, -9.5, -10.5, -10.5, -12.5, -13.5, -14.5, -15.5, -16.5, -17.5, -19.5, -20.5, -21.5, -22.5, -21.5],
-    bas: [5.5, 8.5, 10.5, 11.5, 13.5, 14.5, 16.5, 17.5, 18.5, 18.5, 19.5, 20.5, 20.5, 21.5, 21.5, 21.5, 22.5, 22.5, 22.5, 22.5, 22.5, 21.5, 21.5, 21.5, 20.5, 20.5, 19.5, 18.5, 18.5, 17.5, 16.5, 15.5, 13.5, 12.5, 10.5, 8.5, 7.5, 4.5, 2.5, -0.5, -3.5, -7.5, -11.5, -19.5] };
+    haut: [-17.5, -18.4, -17.9, -17.3, -16.3, -15, -13.3, -12.3, -11.3, -10, -9.3, -8.3, -7.5, -6.5, -6.5, -5.5, -5.5, -4.5, -4.5, -4.5, -4.5, -4.5, -4.5, -4.5, -4.5, -4.7, -5.5, -6.3, -6.5, -7.3, -8.3, -8.5, -9.5, -10.5, -12, -13, -14.3, -16, -17, -18.3, -19.5, -19.9, -19.6, -18.3],
+    bas: [-13.5, -11.6, -10.1, -7.7, -6.7, -5, -3.7, -2.7, -1.7, 0, 0.3, 1.3, 1.5, 2.5, 2.5, 3.5, 3.5, 4.5, 4.5, 4.5, 4.5, 4.5, 4.5, 4.5, 4.5, 3.7, 3.5, 3.3, 2.5, 2.3, 1.3, 0.5, -0.5, -1.5, -2, -3, -4.7, -6, -7, -8.7, -10.5, -12.1, -13.4, -16.7] };
   /* Le visage de face : dans l'image, Blue est de trois quarts, le visage
      décalé vers sa gauche et penché de 14,85° (la pente de la ligne des yeux,
      de (579, 620) à (828, 554)). Ses traits, pris autour de leur centre
@@ -389,23 +387,16 @@
      (FACE.cible) ; la tête qui tourne les déplace sur la sphère et les
      resserre un peu de côté. Le propriétaire (18/10/2026) : « il ne bouge pas
      la tête, et n'est pas face à l'utilisateur mais regarde sur le côté ». */
-  const FACE = { x: 703.5, y: 587, angle: Math.atan2(620 - 554, 828 - 579), cible: { x: 646, y: 572 }, tourne: 100, hoche: 60 };
-  /* le voile et les pétales de face (le propriétaire, 18/10/2026 : « corrige le
-     voile et les pétales ») : le voile, penché comme le visage, est redressé du
-     même angle autour du centre de la sphère ; les pétales, posés en haut à
-     gauche de trois quarts, vont au sommet de la tête (`base` : leur pied dans
-     l'image, `cible` : où il va) et suivent un peu la tête qui tourne. Le bord
-     qu'ils couvraient est refait dans corps-vierge.png (vierge-blue.py). `borne` :
-     ce qu'ils pivotent au plus pour dire l'humeur (I15), avec leur jeu et leur
-     frémissement, en radians ; au-delà, ils découvriraient le bord refait par
-     vierge-blue.py. */
-  const PETALES = { base: { x: 470, y: 400 }, cible: { x: 640, y: 330 }, borne: .3 };
-  /* L'enveloppe ondulée se compose hors écran à l'échelle de l'image, en bandes
-     entières : des bandes à l'échelle de l'écran se recouvraient d'un pixel et
-     rayaient le ruban translucide. */
-  const MARGE_OFF = 90;
-  const OFF = document.createElement('canvas'), OC = OFF.getContext('2d');
-  /* Les grandes couches (corps, enveloppe, pétales) ne se peignent plus à
+  const FACE = { x: 640, y: 596, angle: 0, cible: { x: 640, y: 596 }, tourne: 92, hoche: 56 };
+  /* sa pousse (ses pétales) : son pied dans l'image (`base`), où il va (`cible` : le même, il est déjà au sommet de sa
+     tête), et ce qu'elle pivote au plus pour dire l'humeur (`borne`, I15), avec son jeu et son frémissement, en radians. */
+  const PETALES = { base: { x: 650.8, y: 363.5 }, cible: { x: 650.8, y: 363.5 }, borne: .3 };
+  /* ses mains : leur largeur dans l'image, l'arc qu'elles suivent autour de lui (rayon, angle au repos sous l'horizontale),
+     ce qu'un angle de membre (`nageoires`) les lève ou les baisse, et l'angle de repos de chaque membre */
+  const MAINS = { w: 151, rayon: 327, angle: .1, leve: 1.25, baisse: .9, repos: { d: -.26, g: -.14 }, aplat: .84 };
+  /* ses planches ne lui donnent pas de dents */
+  const DENTS = false;
+  /* Les grandes couches (corps, pétales) ne se peignent plus à
      chaque image depuis l'image entière, réduite 6 à 12 fois (le plus gros du
      temps de dessin, et des bords qui scintillent en mouvement) : chacune est
      réduite une fois, avec le meilleur lissage, à l'échelle utile `q` (une
@@ -562,7 +553,7 @@
   /* la hauteur de la discussion, qui suit son contenu (l'idée 11, 30/11/2026), jamais plus que L.EXPANDED_H */
   let HAUT_CHAT = L.EXPANDED_H, NOUV_H = 180;
   /* l'accueil d'une discussion vide (21/11/2026) : Blue, de ce diamètre, à gauche de son salut, au milieu de l'île ;
-     SALUT_CX se calcule sur la largeur du salut (placerSalut) ; dessiné, il fait SALUT_W de large (son voile, ses pétales) */
+     SALUT_CX se calcule sur la largeur du salut (placerSalut) ; dessiné, il fait SALUT_W de large (ses mains, ses pétales) */
   /* (`TETE_VIDE` : sur une discussion vide, le salut monte dans la bande de l'en-tête, pour que l'île s'ouvre à 170 px ;
      `TETE_FIL` : l'en-tête d'une discussion en cours, 36 px, Blue en 22 px, d'après « La bienvenue dans l'île »,
      03/12/2026 ; 60 px avant, Blue en 34 px) */
@@ -656,7 +647,7 @@
   }
 
   /* ---- Personnaliser (D3) ----
-     Les choix offerts. La couleur teint son corps, son voile, ses orbites et
+     Les choix offerts. La couleur teint son corps, ses mains, ses orbites et
      ses sourcils ensemble, d'une même gamme (ses iris gardent leur bleu) ;
      ses pétales ont la leur. Ni sa taille, ni sa
      forme, ni ses yeux ne se règlent (le propriétaire, 30/10/2026 : « on ne
@@ -1226,7 +1217,7 @@
       this.c = canvas; this.ctx = canvas.getContext('2d'); this.t0 = performance.now() / 1000 - Math.random() * 5; this.lookX = 0; this.lookY = 0; this.state = 'idle';
       this.yaw = 0; this.pitch = 0; this.tilt = 0; this.ox = 0; this.oy = 0; this.sx = 1; this.sy = 1; this.es = 1; this.open = 1; this.morph = 0; this.slot = 0; this.slotV = 0; this.slotT = 0; this.blush = 0; this.hands = 0; this.tint = 0; this.tintT = 0;
       this.physVx = 0; this.physVy = 0; this.badge = null; this.tw = {}; this.particles = []; this.nextBlink = this.now() + 2.2 + Math.random() * 3.2; this.wave = null; this.lastZ = 0; this.size = 60;
-      /* les parties molles (enveloppe, pétales) : le ressort de Mochi, raideur 60, amortissement 9 */
+      /* les parties molles (ses mains, ses pétales) : le ressort de Mochi, raideur 60, amortissement 9 */
       this.soft = { x: 0, y: 0, vx: 0, vy: 0 }; this.pYaw = 0; this.pOy = 0;
       /* les pétales disent l'humeur (I15) : leur pose lissée, `a` l'angle (en radians ; positif, ils se dressent ; négatif,
          ils tombent vers l'arrière), `y` la hauteur (en px de l'image, positif vers le bas), `f` le frémissement quand il
@@ -1254,7 +1245,7 @@
       this.vers = { x: 0, y: 0 }; this.penche = { x: 0, y: 0 };
       this.faim = 1; this.bouchee = 0; this.gorgeeT0 = null; this.lecheT0 = null; this.mache = 0; this.machait = false;
       /* les nageoires (d droite, g gauche : angle en radians, positif vers le haut, et leur vitesse), le flottement et la respiration */
-      this.nageoires = { d: -.26, g: -.14, vd: 0, vg: 0 }; this.flotte = 0; this.respire = 0; this.entrain = 1; this.phaseV = 0;
+      this.nageoires = { d: -.26, g: -.14, vd: 0, vg: 0 }; this.portee = { d: 1, g: 1 }; this.bat = 0; this.fremitA = this.now() + 3 + Math.random() * 4; this.fremitB = 0; this.flotte = 0; this.respire = 0; this.entrain = 1; this.phaseV = 0;
       /* les yeux d'abord, la tête ensuite (I11) : l'iris a son propre regard (`iris`, dans les unités de yaw et pitch), plus
          vif que la tête ; `fixe` : le point qu'il fixe, l'instant de la prochaine petite saccade et l'écart qu'elle vise ;
          `micro` : l'écart de l'iris, en rayons de l'iris ; `saute` : un grand changement de regard déjà compté ; `vise` :
@@ -1276,7 +1267,7 @@
            étirement, et rien qui s'additionne d'un clic à l'autre (le
            propriétaire, 18/10/2026 : « éviter qu'il augmente de taille au clic
            et qu'il se déforme au clic multiple ») ; sa taille ne change pas */
-        case 'slap': if (!this.tw.oy) this.tween('oy', [[-.06, 90, 'out'], [0, 260, 'back']]); this.grinUntil = t + 1; break;
+        case 'slap': if (!this.tw.oy) this.tween('oy', [[-.055, 90, 'out'], [0, 160, 'back'], [-.03, 90, 'out'], [0, 220, 'back']]); this.grinUntil = t + 1.1; break;
         /* pas de rotation sur lui-même (une image plate qui pivote est laide) : il tangue, de moins en moins */
         case 'dizzy': this.tween('tilt', [[.2, 90, 'out'], [-.2, 150, 'inOut'], [.15, 150, 'inOut'], [-.11, 150, 'inOut'], [.07, 150, 'inOut'], [-.03, 150, 'inOut'], [0, 200, 'out']]); this.dizzyUntil = t + 2.2; break;
         /* content : un petit rebond, le sourire s'élargit ; ni joues qui rougissent (le propriétaire, 18/10/2026 : « Blue est
@@ -1436,7 +1427,7 @@
       const vif = !calme() && !sleeping;
       this.flotte = vif ? Math.sin(t * 1.1) * .03 + Math.sin(t * .37) * .012 : 0;
       this.respire = vif ? Math.sin(t * 1.9) * .013 : 0;
-      /* les nageoires sont ses membres : un angle par nageoire (positif vers le
+      /* ses membres (`nageoires`, du temps de son voile ; ce sont ses mains depuis le 11/12/2026) : un angle par membre (positif vers le
          haut), une cible par humeur, un ressort un peu rebondissant ; au repos
          elles pendent et se balancent, loin de la pose de l'image (le
          propriétaire : « le voile figé donne l'impression que Blue lève la main ») */
@@ -1446,9 +1437,9 @@
       else if (sleeping) { cd = -.4 + Math.sin(t * .6) * .03; cg = -.3 + Math.sin(t * .6 + 1) * .03; }
       if (dizzy) { cd = Math.sin(9 * t) * .3; cg = -Math.sin(9 * t) * .25; }
       if (this.flatUntil > t) { cd = -.5; cg = -.4; }
-      if (this.grinUntil > t) { cd = .25; cg = .18; }
-      if (this.happyUntil > t || this.state === 'finished') { cd = .22 + Math.sin(t * 9) * .08; cg = .15 + Math.sin(t * 9 + 1) * .07; }
-      if (this.dotUntil > t) { cd = .45; cg = .35; }
+      if (this.grinUntil > t) { cd = -.1; cg = 0; }
+      if (this.happyUntil > t || this.state === 'finished') { cd = -.02 + Math.sin(t * 9) * .05; cg = .08 + Math.sin(t * 9 + 1) * .05; }
+      if (this.dotUntil > t) { cd = .12; cg = .2; }
       if (this.tristeUntil > t) { cd = -.55 + Math.sin(t * .8) * .02; cg = -.45; }
       if (this.curieuxUntil > t) { cd = .2 + Math.sin(t * 2) * .04; }
       if (this.facheUntil > t) { cd = -.05; cg = -.02; }
@@ -1463,7 +1454,23 @@
       if (mache && vif) { cd = .12 + Math.sin(phM) * .12; cg = .08 - Math.sin(phM) * .12; }
       if (this.nageT0 != null && t - this.nageT0 < 1.3 && vif) { const q = t - this.nageT0; cd = .32 + Math.sin(q * 11) * .3 * (1 - q / 1.3); }
       if (this.lecheT0 != null && t - this.lecheT0 < 1.8 && vif) { const q = t - this.lecheT0; cd = -.42 + Math.abs(Math.sin(q * 9)) * .12; cg = -.36 + Math.abs(Math.sin(q * 9 + .6)) * .1; }
-      /* l'entrain du voile et des pétales : l'onde va plus vite et plus haut
+      /* ses mains viennent devant lui : une au menton quand il demande à l'IA, les deux devant lui quand il lit sur le
+         poste, rentrées contre lui quand il dort ; `portee` rapproche chaque main de lui (1 : sur son arc) */
+      let pd = 1, pg = 1;
+      if (vif && !this.wave && !dizzy && this.state === 'thinking') {
+        if (this.demandeIA) { cd = -.66 + Math.sin(t * 2.4) * .03; pd = .42; }
+        else if (t - (this.penseDepuis || t) > .3) { cd = -.85 + Math.sin(t * 1.3) * .02; cg = -.73 + Math.sin(t * 1.3 + 1) * .02; pd = pg = .49; }
+      }
+      if (sleeping) { cd = -.79 + Math.sin(t * .6) * .02; cg = -.67 + Math.sin(t * .6 + 1) * .02; pd = pg = .54; }
+      { const po = this.portee, kq = 1 - Math.pow(.002, dt); po.d += (pd - po.d) * kq; po.g += (pg - po.g) * kq; }
+      { let bt = 0;
+        if (vif && !sleeping && !dizzy && !this.secret) {
+          if (this.joieUntil > t || this.rireUntil > t || this.grinUntil > t) bt = .3;
+          else if (this.happyUntil > t || this.state === 'finished') bt = .16;
+          else if (this.state !== 'thinking') { if (t > this.fremitA) { this.fremitA = t + 5 + Math.random() * 6; this.fremitB = t + .32; } if (this.fremitB > t) bt = .2; }
+        }
+        this.bat += (bt - this.bat) * (1 - Math.pow(.0005, dt)); }
+      /* l'entrain de ses pétales (et de son voile, tant qu'il en portait un) : l'onde va plus vite et plus haut
          quand il est content, mange ou réfléchit, s'apaise quand il dort (le
          propriétaire, 18/10/2026 : « plus d'animation au voile et aux pétales ») */
       const enT = !vif ? 0 : (this.happyUntil > t || this.grinUntil > t || this.state === 'finished' || this.mange || this.chewUntil > t || this.wave) ? 1.9 : this.state === 'thinking' ? 1.45 : 1;
@@ -1503,7 +1510,7 @@
       if (this.rireUntil > t) { cb.o = 1.3; cb.y = 24; cb.c = .3; cb.l = 1.95; cb.d = 1; cb.lg = .9; cb.h = .12; cs.y -= 6; paup = .9; }
       /* cliqué (la tape), il sourit grand, les yeux ouverts (😃 ; le propriétaire, 18/10/2026 : « il sourit avec les yeux
          fermés comme une fille ») */
-      if (this.grinUntil > t) { cb.o = 1.2; cb.y = 24; cb.c = .3; cb.l = 2; cb.d = 1; cb.lg = .9; cb.h = .12; cs.y -= 9; }
+      if (this.grinUntil > t) { cb.o = .8; cb.y = 8; cb.c = .5; cb.l = 1.3; cb.d = 0; cb.lg = .9; cb.h = .2; cs.y -= 7; paup = Math.min(paup, .9); }
       if (this.happyUntil > t || this.state === 'finished') { cb.c = Math.max(cb.c, .5); cb.l = Math.max(cb.l, 1.12); cs.y -= 3; }
       /* 😌 fier : les yeux fermés et détendus, un petit sourire ouvert (le propriétaire, 13/11/2026) */
       if (this.fierUntil > t && !(this.joieUntil > t)) { cb.o = .3; cb.c = .7; cb.l = 1; cb.h = .2; cb.lg = .6; }
@@ -1604,44 +1611,14 @@
     }
     /* un champ secret qui a le focus (I14) lui ferme les deux yeux avant tout : il ne regarde pas vos mots de passe */
     eyesKind(t) { if (this.secret) return 'closed'; if (this.dizzyUntil > t) return 'spiral'; if (this.state !== 'sleeping' && (this.bailleUntil > t || this.savoure || (this.lecheT0 != null && t - this.lecheT0 < .9))) return 'rit'; if (this.state === 'sleeping' || this.closedUntil > t || (this.fierUntil > t && !(this.joieUntil > t))) return 'closed'; if (this.flatUntil > t) return 'flat'; if (this.dotUntil > t) return 'dot'; if (this.rireUntil > t) return 'plisse'; if (this.joieUntil > t) return 'rit'; return 'pill'; }
-    /* Le corps : l'enveloppe est posée deux fois, derrière le corps pour les
-       nageoires qui en sortent, puis devant lui, limitée à son disque, pour la
-       vague qui passe devant. Quand elle traîne, c'est le corps qui recouvre la
-       base des nageoires, et aucun jour ne s'ouvre entre les couches. */
+    /* Le corps : son image, ce qui scintille sur sa peau, son visage, puis ses deux mains devant lui. Il ne porte plus de
+       voile (le propriétaire, 11/12/2026 : « je valide sans le voile ») ; ses mains sont ses membres. */
     corps(ctx, R, t) {
       const k = R * 2.28 / 610, sx = CADRE.sx, sw = CADRE.sw, sh = CADRE.sh, cxI = ANCRE.x - sx, cyI = ANCRE.y - CADRE.sy, s = this.soft, fige = calme();
       const q = Math.min(1, Math.pow(2, Math.ceil(Math.log2(Math.max(1e-3, k * (devicePixelRatio || 1) * 1.5)))));
-      /* la couleur choisie (D3) : le corps et le voile d'une teinte, les pétales de la leur */
+      /* la couleur choisie (D3) : le corps et les mains d'une teinte, les pétales de la leur */
       const dC = teinteCorps(), dP = teintePetales();
       const couche = (im, d) => { if (prete(im)) ctx.drawImage(reduite(im, q, d), -cxI * k, -cyI * k, sw * k, sh * k); };
-      const ondule = !fige && prete(IMG_E);
-      /* l'enveloppe en 60 bandes verticales, composée une fois par image : une
-         onde court le long du ruban (8 px de l'image au plus), et chaque
-         nageoire pivote à sa base, là où elle sort de derrière le corps, par un
-         cisaillement des bandes au-delà (un angle fois la distance à la base) ;
-         c'est ce qui la fait saluer, se relever, retomber. Elle se compose sur
-         la copie réduite, en bandes d'un nombre entier de pixels (`w`) : des
-         bandes fractionnaires se recouvraient et rayaient le ruban translucide. */
-      const N = 60, w = Math.max(1, Math.round(13 * q)), qe = w / 13, M = Math.round(MARGE_OFF * qe);
-      if (ondule) {
-        const env = reduite(IMG_E, qe, dC), He = env.height, na = this.nageoires, xD = DISQUE.x + DISQUE.r * .82, xG = DISQUE.x - DISQUE.r * .82;
-        if (OFF.width !== N * w || OFF.height !== He + 2 * M) { OFF.width = N * w; OFF.height = He + 2 * M; } else OC.clearRect(0, 0, OFF.width, OFF.height);
-        for (let i = 0; i < N; i++) {
-          const u = (i + .5) / N, xs = sx + (i + .5) * 13;
-          const pv = this.phaseV * 2, a = 7 + this.entrain * 4;
-          let dy = (Math.sin(pv + u * Math.PI * 3 + s.x * .8) * a + Math.sin(pv * 1.7 - u * Math.PI * 5) * a * .3) * (.4 + u * .6) + this.yaw * (u - .5) * 14;
-          if (xs > xD) dy -= na.d * (xs - xD); else if (xs < xG) dy -= na.g * (xG - xs);
-          OC.drawImage(env, i * w, 0, w, He, i * w, M + clamp(Math.round(dy * qe), -M, M), w, He);
-        }
-      }
-      const enveloppe = () => {
-        ctx.save();
-        if (!fige) ctx.translate((s.x * .07 - this.yaw * .025) * R, (s.y * .08 + Math.sin(this.phaseV * .8) * .012) * R);
-        const dX = (DISQUE.x - ANCRE.x) * k, dY = (DISQUE.y - ANCRE.y) * k; ctx.translate(dX, dY); ctx.rotate(FACE.angle); ctx.translate(-dX, -dY);
-        if (ondule) ctx.drawImage(OFF, -cxI * k, (-cyI - M / qe) * k, OFF.width / qe * k, OFF.height / qe * k); else couche(IMG_E, dC);
-        ctx.restore();
-      };
-      enveloppe();
       couche(IMG, dC);
       /* ce qui scintille sur sa peau (13/11/2026, d'après son catalogue) : des paillettes (Nova, Shadow), des pixels
          (Pixel) ; semés une fois pour toutes (le même semis à chaque image), loin de son visage pour les pixels */
@@ -1670,7 +1647,7 @@
         if (effet === 'pixels') { ctx.save(); for (let i = 0; i < 10; i++) { const a = 2.2 + i * .47 + (i % 2) * 2.4, d = 1.1 + (i % 3) * .09 + (fige ? 0 : Math.sin(t * .8 + i) * .03), c = (14 + (i % 3) * 8) * k; ctx.globalAlpha = .4 + .45 * ((i * 7) % 5) / 4; ctx.fillStyle = i % 2 ? '#65DFFF' : '#238BFF'; ctx.fillRect(X0 + Math.cos(a) * d * RD - c / 2, Y0 + Math.sin(a) * d * RD - c / 2, c, c); } ctx.restore(); }
       }
       this.visage(ctx, R, t);
-      ctx.save(); ctx.beginPath(); ctx.arc((DISQUE.x - ANCRE.x) * k, (DISQUE.y - ANCRE.y) * k, DISQUE.r * k, 0, Math.PI * 2); ctx.clip(); enveloppe(); ctx.restore();
+      this.mains(ctx, R, k, dC);
       /* l'accessoire de la saison (D4), sur sa tête, derrière ou devant les pétales */
       const acc = REG.accessoire === 'porte' ? accessoireDuJour() : null;
       const poseAcc = () => {
@@ -1686,7 +1663,7 @@
          le bouton, les feuilles, la crête, le flocon et les rayons sortent de derrière sa tête (on ne les dessine que hors
          de son disque), l'étoile, la couronne et la petite fleur passent devant */
       const pousse = surSaTete(), derriere = pousse === 'bouton' || pousse === 'feuilles' || pousse === 'fleur' || pousse === 'crete' || pousse === 'flocon' || pousse === 'soleil';
-      if (derriere) { ctx.save(); ctx.beginPath(); ctx.rect(-4 * R, -4 * R, 8 * R, 8 * R); ctx.arc((DISQUE.x - ANCRE.x) * k, (DISQUE.y - ANCRE.y) * k, DISQUE.r * k * .985, 0, Math.PI * 2); ctx.clip('evenodd'); }
+      if (derriere) { ctx.save(); ctx.beginPath(); ctx.rect(-4 * R, -4 * R, 8 * R, 8 * R); ctx.ellipse((DISQUE.x - ANCRE.x) * k, (DISQUE.y - ANCRE.y) * k, DISQUE.rx * k * .985, DISQUE.ry * k * .985, 0, 0, Math.PI * 2); ctx.clip('evenodd'); }
       /* les rayons de soleil font le tour du haut de sa tête : ils tiennent à elle, pas à la base des pétales */
       if (pousse === 'soleil') this.rayons(ctx, k, t, dP);
       let repereP = null;
@@ -1720,7 +1697,7 @@
       const kindTous = this.eyesKind(t), yaw = this.yaw, pitch = this.pitch, open = this.open, es = this.es, k = R * 2.28 / 610, dC = teinteCorps();
       /* la tête : les traits restent sur la sphère, redressés, déplacés et un peu resserrés par le regard */
       ctx.save();
-      ctx.beginPath(); ctx.arc((DISQUE.x - ANCRE.x) * k, (DISQUE.y - ANCRE.y) * k, DISQUE.r * k * .97, 0, Math.PI * 2); ctx.clip();
+      ctx.beginPath(); ctx.ellipse((DISQUE.x - ANCRE.x) * k, (DISQUE.y - ANCRE.y) * k, DISQUE.rx * k * .97, DISQUE.ry * k * .97, 0, 0, Math.PI * 2); ctx.clip();
       ctx.translate((FACE.cible.x - ANCRE.x + yaw * FACE.tourne) * k, (FACE.cible.y - ANCRE.y - pitch * FACE.hoche) * k);
       ctx.rotate(FACE.angle + yaw * .04); ctx.scale(1 - Math.abs(yaw) * .14, 1 - Math.abs(pitch) * .1);
       ctx.translate(-(FACE.x - ANCRE.x) * k, -(FACE.y - ANCRE.y) * k);
@@ -1729,7 +1706,7 @@
         const kind = this.oeil(i, t);
         const X = (e.cx - ANCRE.x) * k, Y = (e.cy - ANCRE.y) * k, rx = e.rx * k, ry = e.ry * k, dx = (e.x0 - ANCRE.x) * k, dy = (e.y0 - ANCRE.y) * k, w = e.w * k, h = e.h * k;
         /* l'orbite (l'anneau blanc et la peau autour) prend sa couleur ; l'iris garde son bleu, des yeux à lui */
-        const pose = (m, ox, oy) => ctx.drawImage(m === im.S ? teinte(m, dC) : m, dx + (ox || 0), dy + (oy || 0), w, h);
+        const pose = (m, ox, oy) => ctx.drawImage(m, dx + (ox || 0), dy + (oy || 0), w, h);
         ctx.save();
         if (kind === 'pill' || kind === 'dot') {
           const o = Math.max(open, .06) * es * this.paupiere;
@@ -1746,7 +1723,7 @@
           const ix = (e.icx - ANCRE.x) * k, iy = (e.icy - ANCRE.y) * k, irx = e.irx * k, iry = e.iry * k;
           ctx.beginPath(); ctx.ellipse(ix, iy, irx * 1.01, iry * 1.01, 0, 0, Math.PI * 2); ctx.clip();
           /* l'iris suit son propre regard, plus vif que la tête, avec ses petites saccades (I11) */
-          const px = (this.iris.x * .45 + this.micro.x) * irx, py = (-this.iris.y * .4 + this.micro.y) * iry;
+          const px = (this.iris.x * .24 + this.micro.x * .6) * irx, py = (-this.iris.y * .2 + this.micro.y * .6) * iry;
           if (kind === 'dot') { ctx.translate(ix + px, iy + py); ctx.scale(.62, .62); ctx.translate(-ix - px, -iy - py); }
           pose(im.I, px, py);
         } else {
@@ -1754,7 +1731,7 @@
              plat dans l'image penchée, il ressortait penché de 15° (le
              propriétaire, 30/10/2026 : « les yeux fermés ne sont pas bien en
              place quand il mange, c'est comme penché ») */
-          ctx.translate(X, Y); ctx.rotate(-FACE.angle); ctx.strokeStyle = '#fff'; ctx.lineCap = 'round'; const W2 = rx * 2;
+          ctx.translate(X, Y); ctx.rotate(-FACE.angle); ctx.strokeStyle = TEINTES.trait; ctx.lineCap = 'round'; const W2 = rx * 2;
           const arc = (hh, lw, bas, large) => { const b = ry * (bas == null ? .12 : bas), l = W2 * (large || .4); ctx.lineWidth = rx * lw; ctx.beginPath(); ctx.moveTo(-l, b); ctx.quadraticCurveTo(0, b - ry * hh, l, b); ctx.stroke(); };
           /* des traits fins (le propriétaire, 30/10/2026 : « les traits de ses yeux fermés sont trop épais ») */
           if (kind === 'happy') arc(.9, .17);
@@ -1765,7 +1742,7 @@
           else if (kind === 'rit') {
             /* 😄 : le sourire pousse la joue, l'œil se ferme en arc ; le croissant, de la largeur de l'œil, est posé un peu bas */
             const hw = rx * .8, b = ry * .3, ah = ry * .8, ep = rx * .25;
-            ctx.fillStyle = '#fff'; ctx.beginPath(); ctx.moveTo(-hw, b);
+            ctx.fillStyle = TEINTES.trait; ctx.beginPath(); ctx.moveTo(-hw, b);
             ctx.bezierCurveTo(-hw * .7, b - ah * 1.33, hw * .7, b - ah * 1.33, hw, b);
             ctx.bezierCurveTo(hw * .62, b - (ah - ep) * 1.33, -hw * .62, b - (ah - ep) * 1.33, -hw, b); ctx.closePath(); ctx.fill();
           }
@@ -1773,7 +1750,7 @@
             /* 😆 : le rire plisse les yeux ; deux traits effilés se rejoignent en pointe vers le nez (> à gauche, < à droite),
                plus épais à la pointe, où les paupières se pincent, et un peu bombés */
             const sens = e.nom === 'g' ? 1 : -1, px0 = sens * rx * .55, py0 = ry * .04, ex = -sens * rx * .82, ey = ry * .56, ep = rx * .24;
-            ctx.fillStyle = '#fff';
+            ctx.fillStyle = TEINTES.trait;
             [-1, 1].forEach(v => {
               const yb = py0 + v * ey, mx = (px0 + ex) / 2, my = (py0 + yb) / 2 + v * ry * .1, nx = -(yb - py0), ny = ex - px0, nl = Math.hypot(nx, ny) || 1, ox = nx / nl * ep / 2, oy = ny / nl * ep / 2;
               ctx.beginPath(); ctx.moveTo(px0 + ox, py0 + oy); ctx.quadraticCurveTo(mx + ox * .6, my + oy * .6, ex, yb); ctx.quadraticCurveTo(mx - ox * .6, my - oy * .6, px0 - ox, py0 - oy); ctx.closePath(); ctx.fill();
@@ -1843,16 +1820,16 @@
            (un quart de sa hauteur), sans langue ; redressé dans l'axe du visage, et à la taille de la place libre au-dessus
            du voile (à celle de l'émoji, sa moitié basse passait derrière) */
         if (rond > .01) {
-          const rx = 4 + 36 * rond, ry = 5 + 40 * rond, cy = yC + 10 - 22 * rond, g = ctx.createRadialGradient(0, cy + ry * .25, 1, 0, cy, ry * 1.1); g.addColorStop(0, '#040A22'); g.addColorStop(1, '#16307A');
+          const rx = 3 + 19 * rond, ry = 4 + 25 * rond, cy = yC + 6 - 6 * rond, g = ctx.createRadialGradient(0, cy - ry * .2, 1, 0, cy, ry * 1.1); g.addColorStop(0, TEINTES.fond); g.addColorStop(1, TEINTES.fond2);
           ctx.save(); ctx.translate(0, cy); ctx.rotate(-FACE.angle * (1 - sym)); ctx.translate(0, -cy); ctx.globalAlpha = cache; ctx.fillStyle = g; ctx.beginPath(); ctx.ellipse(0, cy, rx, ry, 0, 0, Math.PI * 2); ctx.fill(); ctx.clip();
-          const yt = cy - ry, hb = ry * 2 * .25, gb = ctx.createLinearGradient(0, yt, 0, yt + hb); gb.addColorStop(0, '#FFFFFF'); gb.addColorStop(1, '#DCE5F5');
-          ctx.globalAlpha = cache * clamp(b.ob || 0, 0, 1); ctx.fillStyle = gb; ctx.beginPath(); ctx.moveTo(-rx, yt); ctx.lineTo(rx, yt); ctx.lineTo(rx, yt + hb); ctx.quadraticCurveTo(0, yt + hb * 1.25, -rx, yt + hb); ctx.closePath(); ctx.fill();
-          ctx.restore(); ctx.globalAlpha = 1;
+          const gl = ctx.createLinearGradient(0, cy, 0, cy + ry); gl.addColorStop(0, TEINTES.langueClair); gl.addColorStop(1, TEINTES.langue);
+          ctx.fillStyle = gl; ctx.beginPath(); ctx.ellipse(0, cy + ry * .8, rx * .8, ry * .55, 0, 0, Math.PI * 2); ctx.fill(); ctx.restore();
+          ctx.save(); ctx.translate(0, cy); ctx.rotate(-FACE.angle * (1 - sym)); ctx.translate(0, -cy); ctx.globalAlpha = cache; ctx.strokeStyle = TEINTES.trait; ctx.lineWidth = 4; ctx.beginPath(); ctx.ellipse(0, cy, rx, ry, 0, 0, Math.PI * 2); ctx.stroke(); ctx.restore(); ctx.globalAlpha = 1;
         }
-        if (blanc > .01) { ctx.globalAlpha = blanc; trace(haut, bas); ctx.fillStyle = '#fff'; ctx.fill(); ctx.globalAlpha = 1; }
+        if (blanc > .01) { ctx.globalAlpha = blanc; trace(haut, bas); ctx.fillStyle = TEINTES.trait; ctx.fill(); ctx.globalAlpha = 1; }
         if (sombre > .01) {
           /* l'intérieur, plus sombre au fond : de la profondeur quand elle est grande ouverte */
-          const oc = b.o * 22, fond = ctx.createRadialGradient(0, 12 + oc * .25, 2, 0, 12 + oc * .25, 30 * b.l + oc * .6); fond.addColorStop(0, '#040A22'); fond.addColorStop(1, '#13296C');
+          const oc = b.o * 22, fond = ctx.createRadialGradient(0, 12 + oc * .25, 2, 0, 12 + oc * .25, 30 * b.l + oc * .6); fond.addColorStop(0, TEINTES.fond); fond.addColorStop(1, TEINTES.fond2);
           ctx.globalAlpha = sombre; trace(haut, bas); ctx.fillStyle = b.o > .5 ? fond : TEINTES.bouche; ctx.fill();
           ctx.save(); trace(haut, bas); ctx.clip();
           /* la langue, en bas : elle bouge (lx, ly), éclairée par le haut, son
@@ -1861,12 +1838,12 @@
           const lg = b.lg == null ? 1 : b.lg;
           if (lg > .02) {
             const a0 = ctx.globalAlpha, lx = 2 + (b.lx || 0), ly = 14 + b.o * 17 + (b.ly || 0), rx = 16 * b.l * (1 + .45 * clamp(b.o - 1, 0, 1)), ry = 9 + b.o * 6;
-            const gl = ctx.createLinearGradient(0, ly - ry, 0, ly + ry * .3); gl.addColorStop(0, '#F58A9B'); gl.addColorStop(1, TEINTES.langue);
+            const gl = ctx.createLinearGradient(0, ly - ry, 0, ly + ry * .3); gl.addColorStop(0, TEINTES.langueClair); gl.addColorStop(1, TEINTES.langue);
             ctx.globalAlpha = a0 * Math.min(1, lg); ctx.fillStyle = gl; ctx.beginPath(); ctx.ellipse(lx, ly, rx, ry, 0, 0, Math.PI * 2); ctx.fill();
             ctx.strokeStyle = 'rgba(150,30,60,.32)'; ctx.lineWidth = 1.6; ctx.lineCap = 'round'; ctx.beginPath(); ctx.moveTo(lx, ly - ry * .8); ctx.lineTo(lx, ly - ry * .3); ctx.stroke();
             ctx.globalAlpha = a0;
           }
-          if (b.d > .02 && b.o > .35) {
+          if (DENTS && b.d > .02 && b.o > .35) {
             const a0 = ctx.globalAlpha, v = clamp(b.d, 0, 1) * clamp((b.o - .35) * 3, 0, 1), bord = haut.map((p, j) => [p[0], p[1] + (bas[j][1] - p[1]) * .26]);
             const gb = ctx.createLinearGradient(0, Math.min(...haut.map(p => p[1])), 0, Math.max(...bord.map(p => p[1]))); gb.addColorStop(0, '#FFFFFF'); gb.addColorStop(1, '#DCE5F5');
             ctx.globalAlpha = a0 * v; ctx.fillStyle = gb; ctx.beginPath(); haut.forEach((p, j) => j ? ctx.lineTo(p[0], p[1] - 3) : ctx.moveTo(p[0], p[1] - 3)); for (let j = bord.length - 1; j >= 0; j--) ctx.lineTo(bord[j][0], bord[j][1]); ctx.closePath(); ctx.fill();
@@ -1876,11 +1853,13 @@
           /* les dents : une seule bande blanche en haut, d'un seul tenant, un quart de l'ouverture, comme sur les émojis ;
              jamais de dents séparées (une rangée « faisait dentier » le 30/10/2026, deux dents de devant « on dirait un
              lapin » le 12/11/2026). Seules les expressions qui la posent la montrent (d) : ni fâché, ni les babines */
-          ctx.restore(); ctx.globalAlpha = 1;
+          ctx.restore();
+          /* son contour bleu nuit, comme sur ses planches */
+          ctx.globalAlpha = sombre; trace(haut, bas); ctx.strokeStyle = TEINTES.trait; ctx.lineWidth = 3.4; ctx.lineJoin = 'round'; ctx.stroke(); ctx.globalAlpha = 1;
         }
         if ((b.lt || 0) > .02) {
           const c0 = haut[haut.length - 1], c1 = bas[bas.length - 1], cx = c0[0] - 10, cy = (c0[1] + c1[1]) / 2 + 12 * b.lt, gl = ctx.createLinearGradient(cx, cy - 10, cx, cy + 12);
-          gl.addColorStop(0, '#F58A9B'); gl.addColorStop(1, TEINTES.langue);
+          gl.addColorStop(0, TEINTES.langueClair); gl.addColorStop(1, TEINTES.langue);
           ctx.save(); ctx.translate(cx, cy); ctx.rotate(-.5); ctx.globalAlpha = Math.min(1, b.lt * 1.4); ctx.fillStyle = gl; ctx.beginPath(); ctx.ellipse(0, 0, 12, 17 * b.lt + 3, 0, 0, Math.PI * 2); ctx.fill();
           ctx.strokeStyle = 'rgba(150,30,60,.32)'; ctx.lineWidth = 1.4; ctx.lineCap = 'round'; ctx.beginPath(); ctx.moveTo(0, -6); ctx.lineTo(0, 8 * b.lt); ctx.stroke(); ctx.restore();
         }
@@ -1903,6 +1882,27 @@
         } else if (q >= 1) this.gorgeeT0 = null;
       }
       ctx.restore();
+    }
+    /* ses mains : deux boules de sa fourrure, de part et d'autre de son corps. Elles suivent ses membres
+       (les angles `nageoires`, positifs vers le haut) sur un arc autour de lui : au repos elles se balancent un peu, l'une
+       se lève et s'agite pour saluer, les deux montent quand il est content ou surpris, retombent quand il est triste ou
+       qu'il dort ; elles traînent un peu derrière lui quand il bouge (le ressort mou), et suivent sa tête qui tourne */
+    mains(ctx, R, k, dC) {
+      const na = this.nageoires, s = this.soft, fige = calme(), t = this.now(), X0 = (DISQUE.x - ANCRE.x) * k, Y0 = (DISQUE.y - ANCRE.y) * k;
+      [['g', -1], ['d', 1]].forEach(([n, cote]) => {
+        const im = IMG_M[n]; if (!prete(im)) return;
+        const bat = fige ? 0 : this.bat * Math.sin(t * 30 + (cote > 0 ? 0 : .7));
+        const a = fige ? 0 : na[n] - MAINS.repos[n] + bat, th = Math.max(MAINS.angle - a * (a > 0 ? MAINS.leve : MAINS.baisse), this.wave && n === 'd' ? -1.05 : -.66), haut = clamp(-th, 0, 1);
+        const po = fige ? 1 : this.portee[n], r = MAINS.rayon * (1 + .12 * haut) * po, w = MAINS.w * k, h = w * im.naturalHeight / im.naturalWidth;
+        const x = X0 + (cote * Math.cos(th) * r + this.yaw * 24) * k + (fige ? 0 : s.x * .1 * R), y = Y0 + (Math.sin(th) * r - this.pitch * 10) * k + (fige ? 0 : s.y * .12 * R);
+        /* son ombre sur le corps : elle l'attache à lui */
+        ctx.save(); ctx.beginPath(); ctx.ellipse(X0, Y0, DISQUE.rx * k, DISQUE.ry * k, 0, 0, Math.PI * 2); ctx.clip();
+        const og = ctx.createRadialGradient(x, y + w * .1, w * .3, x, y + w * .1, w * .66); og.addColorStop(0, 'rgba(4,24,104,.36)'); og.addColorStop(1, 'rgba(4,24,104,0)');
+        ctx.fillStyle = og; ctx.fillRect(x - w, y - w, 2 * w, 2 * w); ctx.restore();
+        /* une petite aile : la boule un peu allongée vers le dehors tant qu'elle tient à son flanc, ronde quand elle vient devant lui */
+        const ax = Math.atan2(Math.sin(th), cote * Math.cos(th)), ap = MAINS.aplat + (1 - MAINS.aplat) * clamp((1 - po) / .4, 0, 1);
+        ctx.save(); ctx.translate(x, y); ctx.rotate(ax); ctx.scale(1, ap); ctx.rotate(-ax + cote * (th - MAINS.angle) * .45); ctx.drawImage(teinte(im, dC), -w / 2, -h / 2, w, h); ctx.restore();
+      });
     }
     /* ce qui pousse sur sa tête, posé dans le repère des pétales : son image peinte une fois (`pousseDessinee`) */
     pousse(ctx, k, t, quoi, dP) {
@@ -2140,7 +2140,7 @@
     },
     retourDepot() { const a = this.avantDepot || { ouverte: true, vue: 'overview' }; this.view = a.vue; if (a.ouverte) this.updateTargets(); else { FSM.set('petit'); FSM.after(FSM.petitToHidden, 'hidden'); } },
     /* la bouche à l'écran (le visage de face, posé au centre de la sphère) */
-    bouche() { const b = bot.getBoundingClientRect(), R0 = this.engine.size * .3, k = R0 * 2.28 / 610; return { x: b.left + b.width / 2, y: b.top + b.height / 2 + L.BOT_OVERHANG / 2 + (FACE.cible.y + 87 - ANCRE.y) * k }; },
+    bouche() { const b = bot.getBoundingClientRect(), R0 = this.engine.size * .3, k = R0 * 2.28 / 610; return { x: b.left + b.width / 2, y: b.top + b.height / 2 + L.BOT_OVERHANG / 2 + (FACE.cible.y + BOUCHE.cy - FACE.y - ANCRE.y) * k }; },
     /* déposé : la pastille glisse dans la zone, et il le garde (son nom d'avant, `swallow`, reste : le bureau l'appelle) */
     swallow(f) {
       finRefusDepot();

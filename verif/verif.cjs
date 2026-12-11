@@ -3256,11 +3256,11 @@ const chk = (c, lb, d) => { if (c) { ok++; console.log('  ✔ ' + lb); } else { 
       /* les yeux : les deux plus grandes taches qui ne sont pas plates (une bande est trois fois plus large que haute, au moins) */
       const yeux = taches.filter(a => a.w < 3 * a.h).sort((a, b) => b.n - a.n).slice(0, 2), basYeux = Math.max(...yeux.map(a => a.y1)), milieu = yeux.reduce((a, t) => a + t.cx, 0) / 2;
       const sous = taches.filter(a => !yeux.includes(a) && a.cy > basYeux), bande = sous.filter(a => a.w > 3 * a.h && a.w > W * .08), dents = sous.filter(a => !bande.includes(a) && a.h > 6);
-      return { bandes: bande.length, dents: dents.length, centre: bande.length ? +Math.abs(bande[0].cx - milieu).toFixed(1) : null, W };
+      return { bandes: bande.length, dents: dents.length, centre: bande.length ? +Math.abs(bande[0].cx - milieu).toFixed(1) : null, W, ouverte: +e.bouche.o.toFixed(2) };
     }, pose);
     const avecBande = { sourire: await dentsDe('sourire'), joie: await dentsDe('joie'), rire: await dentsDe('rire') }, fache = await dentsDe('fache');
-    chk(Object.values(avecBande).every(x => x.bandes === 1 && x.dents === 0 && x.centre < x.W * .05) && fache.dents === 0,
-      'les dents comme sur les émojis : une seule bande blanche au milieu, en haut de la bouche ouverte, au grand sourire, à la joie et au rire ; jamais de dents séparées, même fâché', { avecBande, fache });
+    chk(Object.values(avecBande).every(x => x.bandes === 0 && x.dents === 0 && x.ouverte > .4) && fache.dents === 0 && fache.bandes === 0,
+      'sans dents, comme sur ses planches (le nouveau Blue, 11/12/2026) : la bouche s\'ouvre au grand sourire, à la joie et au rire, sans bande blanche ni dents séparées ; fâché non plus', { avecBande, fache });
     /* les yeux, d'après les émojis (le propriétaire, 13/11/2026) : au rire, plissés en chevrons (😆) ; joyeux, fermés en arcs
        (😄) ; au grand sourire, ouverts (😃) ; surpris, un « O » à la place du sourire (😲) */
     const yeuxRire = await repas.evaluate(() => {
@@ -3340,7 +3340,8 @@ const chk = (c, lb, d) => { if (c) { ok++; console.log('  ✔ ' + lb); } else { 
     vit.on('pageerror', e => errs.push(String(e.message).slice(0, 200)));
     await vit.addInitScript(() => sessionStorage.setItem('atelier.blue.coucou', '1'));
     await vit.goto(BASE + 'demo/', { waitUntil: 'load' }); await vit.evaluate(() => { window.blue.etats.pinned = true; window.blue.ouvrir(); }); await vit.waitForTimeout(800);
-    /* les yeux fermés sont droits : sur le canevas de Blue endormi, les deux arcs blancs ont leurs bouts à la même hauteur */
+    /* les yeux fermés sont droits : sur le canevas de Blue endormi, les deux arcs (du trait sombre de son visage depuis le
+       nouveau Blue, 11/12/2026 ; ils étaient blancs) ont leurs bouts à la même hauteur */
     /* il s'endort sur une horloge simulée, puis il est dessiné grand (300 px), d'un coup, sans attendre d'image :
        à sa taille de l'île, un trait fin de 2 px ne donnait pas les mêmes pixels blancs selon le moteur (Firefox,
        WebKit), et WebKit en CI n'avait parfois pas encore dessiné */
@@ -3348,7 +3349,7 @@ const chk = (c, lb, d) => { if (c) { ok++; console.log('  ✔ ' + lb); } else { 
       const e = window.blue.ile.engine, vrai = performance.now; let h = vrai.call(performance); performance.now = () => h;
       try { e.lookX = 0; e.lookY = 0; e.state = 'sleeping'; for (let n = 0; n < 60; n++) { h += 1000 / 60; e.update(1 / 60); } e.c.style.width = '348px'; e.c.style.height = '340px'; e.size = 300; e.draw(); } finally { performance.now = vrai; }
       const c = e.c, W = c.width, H = c.height, d = c.getContext('2d').getImageData(0, 0, W, H).data, blanc = new Uint8Array(W * H);
-      for (let y = Math.floor(H * .25); y < H * .75; y++) for (let x = Math.floor(W * .2); x < W * .8; x++) { const o = (y * W + x) * 4; if (d[o] > 242 && d[o + 1] > 242 && d[o + 2] > 242 && d[o + 3] > 200) blanc[y * W + x] = 1; }
+      for (let y = Math.floor(H * .25); y < H * .75; y++) for (let x = Math.floor(W * .2); x < W * .8; x++) { const o = (y * W + x) * 4; if (d[o] < 50 && d[o + 1] < 60 && d[o + 2] < 100 && d[o + 3] > 200) blanc[y * W + x] = 1; }
       const vus = new Uint8Array(W * H), taches = [];
       for (let i = 0; i < W * H; i++) { if (!blanc[i] || vus[i]) continue; const pile = [i], pts = []; vus[i] = 1; while (pile.length) { const j = pile.pop(), x = j % W, y = (j - x) / W; pts.push([x, y]); for (let dy = -1; dy <= 1; dy++) for (let dx = -1; dx <= 1; dx++) { const q = (y + dy) * W + x + dx; if (q >= 0 && q < W * H && blanc[q] && !vus[q]) { vus[q] = 1; pile.push(q); } } } if (pts.length > 15) taches.push(pts); }
       const arcs = taches.map(pts => { const xs = pts.map(p => p[0]), ys = pts.map(p => p[1]), x0 = Math.min(...xs), x1 = Math.max(...xs), y0 = Math.min(...ys), y1 = Math.max(...ys); const bout = x => { const l = pts.filter(p => Math.abs(p[0] - x) <= 1).map(p => p[1]); return l.reduce((a, b) => a + b, 0) / l.length; }; return { l: x1 - x0, h: y1 - y0, cy: (y0 + y1) / 2, pente: Math.abs(bout(x0) - bout(x1)) / Math.max(1, x1 - x0), epais: pts.length / Math.max(1, x1 - x0) / Math.max(1, x1 - x0) }; }).filter(a => a.l > a.h * 1.8).sort((a, b) => a.cy - b.cy).slice(0, 2);
@@ -3411,15 +3412,15 @@ const chk = (c, lb, d) => { if (c) { ok++; console.log('  ✔ ' + lb); } else { 
 
     console.log('═══ LES YEUX D\'ABORD, LA TÊTE ENSUITE (I11, horloge simulée)');
     /* le moteur avance image par image sur une horloge simulée, d'un coup, sans attendre d'image (WebKit en CI en a peu).
-       L'iris est lu là où il est posé : son écart à l'anneau de l'œil gauche, rapporté au rayon de l'iris (55 px sur 59
-       dans une boîte de 183 sur 185, yeux-blue.ps1) ; la tête, dans son yaw ; un clignement, dans l'ouverture des yeux,
+       L'iris est lu là où il est posé : son écart à l'anneau de l'œil gauche, rapporté au rayon de l'iris (78 px
+       dans une boîte de 174 sur 174, nouveau-blue.py ; les deux premières images de cette taille sont son œil gauche) ; la tête, dans son yaw ; un clignement, dans l'ouverture des yeux,
        sans les clignements du hasard */
     const regard = pg => pg.evaluate(() => {
       const i = window.blue.ile, e = i.engine, ctx = e.ctx, pose = ctx.drawImage, vrai = performance.now; let h = vrai.call(performance), f = 0; performance.now = () => h;
       const iris = () => {
-        const v = []; ctx.drawImage = function (im) { if (arguments.length === 5 && im && im.width === 183 && im.height === 185) v.push([].slice.call(arguments, 1)); return pose.apply(this, arguments); };
+        const v = []; ctx.drawImage = function (im) { if (arguments.length === 5 && im && im.width === 174 && im.height === 174) v.push([].slice.call(arguments, 1)); return pose.apply(this, arguments); };
         try { e.draw(); } finally { ctx.drawImage = pose; }
-        return v.length >= 2 ? { x: (v[1][0] - v[0][0]) / (v[0][2] * 55 / 183), y: (v[1][1] - v[0][1]) / (v[0][3] * 59 / 185) } : { x: NaN, y: NaN };
+        return v.length >= 2 ? { x: (v[1][0] - v[0][0]) / (v[0][2] * 78 / 174), y: (v[1][1] - v[0][1]) / (v[0][3] * 78 / 174) } : { x: NaN, y: NaN };
       };
       /* `pas` : le moteur seul, sa cible posée à la main ; `ile` : l'île lui donne aussi sa cible à chaque image, comme sa boucle */
       const pas = n => { for (let k = 0; k < n; k++) { h += 1000 / 60; f++; e.update(1 / 60); } };
@@ -3464,8 +3465,8 @@ const chk = (c, lb, d) => { if (c) { ok++; console.log('  ✔ ' + lb); } else { 
     const rv = await lireRegard({}), rc = await lireRegard({ reducedMotion: 'reduce' });
     const sv = rv.saccades || {}, sc = rc.saccades || {};
     chk(rv.saut && rv.saut.iris >= .8 && rv.saut.tete < .5, 'les yeux d\'abord, la tête ensuite : après un saut de la cible, l\'iris a fait 80 % du chemin en 0,1 s, la tête pas la moitié', { vif: rv.saut || rv, calme: rc.saut || rc });
-    chk(sv.n >= 4 && sv.intervalles.every(d => d >= 35 && d <= 91) && sv.sauts.every(a => a >= .095 && a <= .155) && sv.ecartMax <= .155 && sv.coupsDOeil >= 1 && sv.sansCible === 0 && sc.n === 0 && sc.ecartMax < .005 && sc.sansCible === 0,
-      'quand il fixe une cible, l\'iris fait de petites saccades, de 10 à 15 % de son rayon, toutes les 0,6 à 1,5 s, sans s\'écarter du point fixé ; sans cible, ses coups d\'œil restent seuls ; aucune sous « réduire les animations »', { vif: rv.saccades || rv, calme: rc.saccades || rc });
+    chk(sv.n >= 4 && sv.intervalles.every(d => d >= 35 && d <= 91) && sv.sauts.every(a => a >= .055 && a <= .095) && sv.ecartMax <= .095 && sv.coupsDOeil >= 1 && sv.sansCible === 0 && sc.n === 0 && sc.ecartMax < .005 && sc.sansCible === 0,
+      'quand il fixe une cible, l\'iris fait de petites saccades, de 6 à 9 % de son rayon (le grand iris du nouveau Blue a moins de place dans son œil), toutes les 0,6 à 1,5 s, sans s\'écarter du point fixé ; sans cible, ses coups d\'œil restent seuls ; aucune sous « réduire les animations »', { vif: rv.saccades || rv, calme: rc.saccades || rc });
     chk(rv.grands >= 20 && rv.grands <= 60 && rv.petits === 0 && rc.grands === 0, 'un changement de regard de plus de la moitié de sa course le fait cligner des deux yeux, une fois sur deux ; un petit, jamais ; sous « réduire les animations », jamais', { vif: { grands: rv.grands + '/80', petits: rv.petits + '/40' }, calme: rc.grands + '/80' });
 
     console.log('═══ IL DÉTOURNE LES YEUX DE VOS MOTS DE PASSE, ET IL ÉCOUTE (I14, horloge simulée)');
@@ -3566,7 +3567,7 @@ const chk = (c, lb, d) => { if (c) { ok++; console.log('  ✔ ' + lb); } else { 
     /* La boucle de l'île arrêtée, le moteur avance à la main sur une horloge simulée, image par image, d'un coup (WebKit en
        CI a peu d'images). Les pétales sont lus là où ils sont posés : la transformation de leur calque (le dernier calque à
        la taille du cadre) rapportée à celle du corps (le dernier à cette taille avant le premier sourcil), d'où leur angle
-       et la hauteur de leur pied (470, 400 dans l'image), en px de l'image. Leur balancement, le tour de tête et le
+       et la hauteur de leur pied (650,8 ; 363,5 dans l'image), en px de l'image. Leur balancement, le tour de tête et le
        hochement sont retirés le temps de les lire : il reste ce qu'ils font d'eux-mêmes. Chaque humeur part du repos et
        y revient ; endormi, puis réveillé ; enfin, un saut (l'étonnement) */
     const petales = async options => {
@@ -3577,14 +3578,14 @@ const chk = (c, lb, d) => { if (c) { ok++; console.log('  ✔ ' + lb); } else { 
         await pg.goto(BASE + 'demo/', { waitUntil: 'load' }); await pg.evaluate(() => { window.blue.etats.pinned = true; window.blue.ouvrir(); }); await pg.waitForTimeout(800);
         return await pg.evaluate(() => {
           const i = window.blue.ile, e = i.engine, ctx = e.ctx, pose = ctx.drawImage, vrai = performance.now; let h = vrai.call(performance); performance.now = () => h; i.frame = () => {};
-          const cadre = 780 / 732, sourcil = im => !!im && (im.width === 90 && im.height === 68 || im.width === 89 && im.height === 41);
+          const cadre = 780 / 732, sourcil = im => !!im && im.width === 77 && im.height === 29;
           const lire = () => {
             const v = []; let s = -1;
             ctx.drawImage = function (im, x, y, w, hh) { if (arguments.length === 5) { if (sourcil(im)) { if (s < 0) s = v.length; } else if (Math.abs(w / hh - cadre) < 1e-3) v.push(ctx.getTransform()); } return pose.apply(this, arguments); };
             const garde = [e.phaseV, e.yaw, e.pitch]; e.phaseV = e.yaw = e.pitch = 0;
             try { e.draw(); } finally { ctx.drawImage = pose; e.phaseV = garde[0]; e.yaw = garde[1]; e.pitch = garde[2]; }
             if (s < 1 || v.length < 2) return { a: NaN, y: NaN };
-            const m = v[s - 1].inverse().multiply(v[v.length - 1]), k = e.size * .3 * 2.28 / 610, p = m.transformPoint(new DOMPoint((470 - 640) * k, (400 - 620) * k));
+            const m = v[s - 1].inverse().multiply(v[v.length - 1]), k = e.size * .3 * 2.28 / 610, p = m.transformPoint(new DOMPoint((650.8 - 640) * k, (363.5 - 620) * k));
             return { a: Math.atan2(m.b, m.a), y: p.y / k };
           };
           const pas = n => { for (let q = 0; q < n; q++) { h += 1000 / 60; e.update(1 / 60); } };
@@ -3636,7 +3637,7 @@ const chk = (c, lb, d) => { if (c) { ok++; console.log('  ✔ ' + lb); } else { 
       { vif: { endormi: pe, saut: ps }, calme: pC.erreur || { endormi: pC.endormi, saut: pC.saut } });
     const pa = pV.ensemble || {};
     chk(pa.max > .25 && pa.max <= .301 && revenu(pa.fin) && immobile(pC.ensemble),
-      'fâché pendant que ses pétales jouent : leur pose, leur jeu et leur frémissement ensemble ne passent jamais 0,3 rad (le bord refait par vierge-blue.py reste couvert), puis ils reviennent au repos ; rien sous « réduire les animations »',
+      'fâché pendant que ses pétales jouent : leur pose, leur jeu et leur frémissement ensemble ne passent jamais 0,3 rad, puis ils reviennent au repos ; rien sous « réduire les animations »',
       { vif: pV.ensemble || pV.erreur, calme: pC.ensemble || pC.erreur });
 
     console.log('═══ LES PROPORTIONS DE L\'ÎLE (celles de Valkyie)');
@@ -4287,7 +4288,7 @@ const chk = (c, lb, d) => { if (c) { ok++; console.log('  ✔ ' + lb); } else { 
         /* la transformation avec laquelle chaque œil (l'anneau, puis l'iris) est posé : la même d'un moteur à l'autre, sans
            dépendre de l'anticrénelage (sur Firefox, les taches blanches des yeux variaient d'une forme à l'autre) */
         const ctx = e.ctx, pose = ctx.drawImage; oeilT = [];
-        ctx.drawImage = function (im) { if (arguments.length === 5 && im && (im.width === 183 || im.width === 179) && (im.height === 185 || im.height === 191)) { const m = ctx.getTransform(); oeilT.push([m.a, m.b, m.c, m.d]); } return pose.apply(this, arguments); };
+        ctx.drawImage = function (im) { if (arguments.length === 5 && im && im.width === 174 && im.height === 174) { const m = ctx.getTransform(); oeilT.push([m.a, m.b, m.c, m.d]); } return pose.apply(this, arguments); };
         try { e.c.style.width = '348px'; e.c.style.height = '340px'; e.size = 300; e.draw(); } finally { ctx.drawImage = pose; }
       } finally { performance.now = vrai; }
       const W = c.width, H = c.height, d = c.getContext('2d').getImageData(0, 0, W, H).data; let vert = 0, bleu = 0, jaune = 0, x0 = W, x1 = 0, y0 = H, y1 = 0;
@@ -4310,7 +4311,7 @@ const chk = (c, lb, d) => { if (c) { ok++; console.log('  ✔ ' + lb); } else { 
     const enBleu = await mesurer(); await choisir('couleur', 'vert'); const enVert = await mesurer();
     chk(enBleu.bleu > enBleu.vert * 10 && enVert.vert > enVert.bleu * 2 && enVert.jaune > enBleu.jaune * .8, 'la couleur choisie teint son corps et son voile (ses propres calques), ses pétales gardent la leur', { enBleu, enVert });
     /* chaque couleur reste dans sa famille (le propriétaire, 31/10/2026 : « avec les bonnes nuances et bon teint ; ceux-là sont trop
-       comme du vert ou de l'huile ») : corps, voile et pétales de la même couleur, presque tous ses pixels colorés (hors ses iris
+       comme du vert ou de l'huile ») : corps, mains et pétales de la même couleur, presque tous ses pixels colorés (hors ses iris
        bleus) tombent dans la teinte de la couleur, sans reflets irisés ; le jaune est clair (un jaune sombre est olive) ; les
        pétales noirs sont d'un noir neutre */
     const familles = await perso.evaluate(() => {
@@ -4325,7 +4326,7 @@ const chk = (c, lb, d) => { if (c) { ok++; console.log('  ✔ ' + lb); } else { 
         const d = dessin(), [lo, hi] = fenetres[c]; let dans = 0, hors = 0, L = []; const T = [];
         for (let k = 0; k < d.length; k += 4) { if (d[k + 3] < 230) continue; const o = lab(d[k], d[k + 1], d[k + 2]), C = Math.hypot(o[1], o[2]); if (C < .05) continue; const h = (Math.atan2(o[2], o[1]) * 180 / Math.PI + 360) % 360;
           if (h > 235 && h < 285) continue; if (h >= lo && h <= hi) { dans++; L.push(o[0]); T.push([o[0], C]); } else hors++; }
-        /* le teint de ses tons clairs (son voile, ses reflets) : la saturation médiane des pixels entre 60 et 95 % de sa clarté */
+        /* le teint de ses tons clairs (ses reflets ; son voile, tant qu'il en portait un) : la saturation médiane des pixels entre 60 et 95 % de sa clarté */
         T.sort((a, b) => a[0] - b[0]); const clairs = T.slice(Math.floor(T.length * .6), Math.floor(T.length * .95)).map(x => x[1]).sort((a, b) => a - b);
         L.sort((a, b) => a - b); out[c] = { part: +(dans / Math.max(1, dans + hors)).toFixed(3), clarte: +(L[L.length >> 1] || 0).toFixed(3), voile: +(clairs[clairs.length >> 1] || 0).toFixed(3) };
       }
@@ -4335,11 +4336,11 @@ const chk = (c, lb, d) => { if (c) { ok++; console.log('  ✔ ' + lb); } else { 
       window.blue.regler({ couleur: 'vert', petales: 'jaune' });
       return out;
     });
-    chk(familles.jaune && familles.rouge && familles.vert && ['jaune', 'rouge', 'vert'].every(c => familles[c].part >= .95) && familles.jaune.clarte >= .8 && familles.noir.noir > 2000 && familles.noir.jaune < 200, 'chaque couleur reste dans sa famille, sans reflets irisés (95 % de ses pixels colorés, hors ses iris), le jaune est clair (pas olive), et les pétales noirs sont d\'un noir neutre', familles);
+    chk(familles.jaune && familles.rouge && familles.vert && ['jaune', 'rouge', 'vert'].every(c => familles[c].part >= .95) && familles.jaune.clarte >= .8 && familles.noir.noir > 1000 && familles.noir.jaune < 200, 'chaque couleur reste dans sa famille, sans reflets irisés (95 % de ses pixels colorés, hors ses iris), le jaune est clair (pas olive), et les pétales noirs sont d\'un noir neutre', familles);
     /* le propriétaire, 12/11/2026 : « les autres couleurs à part le bleu ne sont pas réussies, elles donnent l'air d'un verre
        transparent ou d'une huile » : leur voile et leurs reflets étaient pâles, délavés (une saturation de 0,13 à 0,15) ; ils sont
        d'une teinte franche, qui glisse vers le citron, le corail, le vert tendre (0,17 à 0,20) */
-    chk(['jaune', 'rouge', 'vert'].every(c => familles[c] && familles[c].voile >= .165), 'le bon teint : le voile et les reflets du jaune, du rouge et du vert sont d\'une couleur franche, plus délavés', { jaune: familles.jaune && familles.jaune.voile, rouge: familles.rouge && familles.rouge.voile, vert: familles.vert && familles.vert.voile });
+    chk(['jaune', 'rouge', 'vert'].every(c => familles[c] && familles[c].voile >= .165), 'le bon teint : les tons clairs et les reflets du jaune, du rouge et du vert sont d\'une couleur franche, plus délavés', { jaune: familles.jaune && familles.jaune.voile, rouge: familles.rouge && familles.rouge.voile, vert: familles.vert && familles.vert.voile });
     /* ce qui pousse sur sa tête (13/11/2026). Le propriétaire a écarté chapeaux et lunettes et montré ses planches : à la
        place de ses pétales, dans leur couleur, un bouton de fleur, des feuilles (avec ou sans petite fleur corail), une
        étoile, des rayons de soleil, une crête, un flocon, une couronne. Dessiné grand, figé : les pixels de la couleur
@@ -4352,10 +4353,10 @@ const chk = (c, lb, d) => { if (c) { ok++; console.log('  ✔ ' + lb); } else { 
       const dessin = (pose, T) => { const vrai = performance.now, h = T == null ? vrai.call(performance) : (e.t0 + T) * 1000; performance.now = () => h;
         try { e.tw = {}; Object.assign(e, { lookX: 0, lookY: 0, yaw: 0, pitch: 0, iris: { x: 0, y: 0 }, micro: { x: 0, y: 0 }, ox: 0, oy: 0, tilt: 0, tiltW: 0, sx: 1, sy: 1, es: 1, open: 1, paupiere: 1, respire: 0, flotte: 0, physX: 0, physY: 0, mache: 0, phaseV: 0, ideeT0: null, petalesT0: null }); if (e.soft) e.soft.x = e.soft.y = 0; e.petale = { a: pose || 0, y: 0, f: 0 }; e.c.style.width = '348px'; e.c.style.height = '340px'; e.size = 300; e.draw(); } finally { performance.now = vrai; }
         return { d: e.c.getContext('2d').getImageData(0, 0, e.c.width, e.c.height).data, W: e.c.width, H: e.c.height, z: e.c.width / 348 }; };
-      /* les pixels d'une famille de teinte, hors de sa tête (au-dessus de son centre) et dans son disque (le disque de l'image : son centre, son rayon) */
-      const compte = (im, lo, hi) => { const k = 90 * 2.28 / 610 * im.z, cx = im.W / 2 + 6.3 * k, cy = (340 / 2 + 20) * im.z - 14.7 * k, r = 308.7 * k; let dehors = 0, dedans = 0, x0 = im.W, x1 = 0, sx = 0, pointe = null;
+      /* les pixels d'une famille de teinte, hors de sa tête (au-dessus de son centre) et dans son corps (l'ellipse de l'image : son centre, ses demi-axes) */
+      const compte = (im, lo, hi) => { const k = 90 * 2.28 / 610 * im.z, cx = im.W / 2, cy = (340 / 2 + 20) * im.z + 8 * k, rx = 290 * k, ry = 266.3 * k; let dehors = 0, dedans = 0, x0 = im.W, x1 = 0, sx = 0, pointe = null;
         for (let y = 0; y < cy; y++) for (let x = 0; x < im.W; x++) { const o = (y * im.W + x) * 4; if (im.d[o + 3] < 200) continue; const c = lab(im.d[o], im.d[o + 1], im.d[o + 2]), C = Math.hypot(c[1], c[2]); if (C < .09) continue; const t = (Math.atan2(c[2], c[1]) * 180 / Math.PI + 360) % 360; if (t < lo || t > hi) continue;
-          if (pointe === null) pointe = x; if (Math.hypot(x - cx, y - cy) < r * .97) dedans++; else { dehors++; sx += x; if (x < x0) x0 = x; if (x > x1) x1 = x; } }
+          if (pointe === null) pointe = x; if (Math.hypot((x - cx) / rx, (y - cy) / ry) < .97) dedans++; else { dehors++; sx += x; if (x < x0) x0 = x; if (x > x1) x1 = x; } }
         return { dehors, dedans, large: Math.max(0, x1 - x0), cx: dehors ? Math.round(sx / dehors) : 0, pointe: pointe === null ? 0 : pointe }; };
       const out = { refus: [], formes: {} };
       for (const f of ['petales', 'bouton', 'feuilles', 'fleur', 'etoile', 'soleil', 'crete', 'flocon', 'couronne']) {
@@ -4371,8 +4372,8 @@ const chk = (c, lb, d) => { if (c) { ok++; console.log('  ✔ ' + lb); } else { 
            son horloge : compté à huit instants fixes d'un cycle, on garde le plus fort de chaque famille. Compté à l'instant du
            hasard, un instant terne passait sous le seuil (sous WebKit, en CI, 13/11/2026 : 86 pixels cyan pour plus de 90 ; sous
            Chromium, de 145 à 373 selon l'instant) */
-        const clairs = () => { let bl = 0, cya = 0; for (let i = 0; i < 8; i++) { const im = dessin(0, i * .75), k = 90 * 2.28 / 610 * im.z, cx = im.W / 2 + 6.3 * k, cy = (340 / 2 + 20) * im.z - 14.7 * k, r = 308.7 * k; let blancs = 0, cyans = 0;
-          for (let y = 0; y < im.H; y++) for (let x = 0; x < im.W; x++) { const o = (y * im.W + x) * 4; if (im.d[o + 3] < 200) continue; const q = Math.hypot(x - cx, y - cy) / r; if (q > .95 || (q < .62 && y > cy - r * .45)) continue; const c = lab(im.d[o], im.d[o + 1], im.d[o + 2]), C = Math.hypot(c[1], c[2]), t = (Math.atan2(c[2], c[1]) * 180 / Math.PI + 360) % 360; if (c[0] > .5 && C < .1) blancs++; if (c[0] > .38 && C > .05 && t > 195 && t < 250) cyans++; }
+        const clairs = () => { let bl = 0, cya = 0; for (let i = 0; i < 8; i++) { const im = dessin(0, i * .75), k = 90 * 2.28 / 610 * im.z, cx = im.W / 2, cy = (340 / 2 + 20) * im.z + 8 * k, rx = 290 * k, r = 266.3 * k; let blancs = 0, cyans = 0;
+          for (let y = 0; y < im.H; y++) for (let x = 0; x < im.W; x++) { const o = (y * im.W + x) * 4; if (im.d[o + 3] < 200) continue; const q = Math.hypot((x - cx) / rx, (y - cy) / r); if (q > .95 || (q < .62 && y > cy - r * .45)) continue; const c = lab(im.d[o], im.d[o + 1], im.d[o + 2]), C = Math.hypot(c[1], c[2]), t = (Math.atan2(c[2], c[1]) * 180 / Math.PI + 360) % 360; if (c[0] > .5 && C < .1) blancs++; if (c[0] > .38 && C > .05 && t > 195 && t < 250) cyans++; }
           bl = Math.max(bl, blancs); cya = Math.max(cya, cyans); }
           return [bl, cya]; };
         window.blue.regler({ couleur: 'nuit', tete: 'petales', petales: 'jaune', effet: 'aucun' }); const sans = clairs();
@@ -4385,7 +4386,7 @@ const chk = (c, lb, d) => { if (c) { ok++; console.log('  ✔ ' + lb); } else { 
     {
       const F = pousses.formes, noms = Object.keys(F), signatures = new Set(noms.map(n => Math.round(F[n][0] / 400) + ':' + Math.round(F[n][2] / 12)));
       chk(!pousses.refus.length && noms.length === 9 && noms.every(n => F[n][0] > 1500) && signatures.size >= 8
-        && ['bouton', 'feuilles', 'fleur', 'crete', 'flocon', 'soleil'].every(n => F[n][1] < 30) && F.etoile[1] > 120
+        && ['bouton', 'feuilles', 'fleur', 'crete', 'flocon', 'soleil'].every(n => F[n][1] < 10) && F.etoile[1] > 20
         && pousses.fleurCorail > 600 && pousses.feuillesCorail < 60,
         'neuf formes poussent sur sa tête à la place de ses pétales, dans leur couleur (ses pétales, bouton de fleur, feuilles, feuilles et fleur, étoile, rayons de soleil, crête, flocon, couronne) : chacune son dessin ; le bouton, les feuilles, la crête, le flocon et les rayons sortent de derrière sa tête, l\'étoile passe devant ; la petite fleur corail n\'accompagne que « feuilles et fleur »', pousses);
       chk(pousses.humeur && Math.abs(pousses.humeur[0] - pousses.humeur[1]) > 20 && pousses.rayons && pousses.rayons[0] > pousses.rayons[1] * 1.25,
@@ -6560,6 +6561,66 @@ const chk = (c, lb, d) => { if (c) { ok++; console.log('  ✔ ' + lb); } else { 
           { api, d0, date, icones, d1, d2, d3, avant, clic, fondu, a0, aMi, a1, nom });
       } catch (e) { chk(false, 'la bande de Blue : la partie s\'est arrêtée', String(e && e.message || e)); }
       await pb.close();
+    }
+
+    console.log('═══ LE NOUVEAU BLUE (LOT 16, 11/12/2026) : SES MAINS, SANS VOILE, SON RIRE QUAND ON LE TOUCHE');
+    {
+      const pn = await (await browser.newContext({ viewport: { width: 1280, height: 600 } })).newPage(); pn.setDefaultTimeout(8000);
+      pn.on('pageerror', e => errs.push(String(e.message).slice(0, 200)));
+      try {
+        await pn.addInitScript(() => { try { sessionStorage.setItem('atelier.blue.coucou', '1'); } catch (e) { } });
+        await pn.goto(BASE + 'demo/', { waitUntil: 'load' });
+        await pn.waitForFunction(() => window.blue && window.blue.ile && window.blue.ile.engine, null, { timeout: 8000, polling: 100 });
+        await pn.evaluate(() => { window.blue.etats.pinned = true; window.blue.ouvrir(); }); await pn.waitForTimeout(700);
+        /* ses images : ses deux mains sont servies, son voile n'existe plus (le propriétaire, 11/12/2026 : « je valide sans le voile ») */
+        const images = await pn.evaluate(async () => { const code = async u => { try { return (await fetch(u, { cache: 'no-store' })).status; } catch (e) { return 0; } }; return { g: await code('../assets/main-g.png'), d: await code('../assets/main-d.png'), voile: await code('../assets/enveloppe.png') }; });
+        chk(images.g === 200 && images.d === 200 && images.voile === 404, 'le nouveau Blue : ses deux mains sont des images à lui (main-g.png, main-d.png), et il ne porte plus de voile (enveloppe.png n\'existe plus)', images);
+        /* dessiné grand, dans une pose figée : ses deux mains, une de chaque côté, sorties de son corps (à plus de 1,1 fois son
+           rayon de l'île, quand son flanc est à 1,08), un peu sous son milieu ; « est-ce que les mains ne sont pas trop proches
+           du corps ? » (le propriétaire, 11/12/2026) */
+        const mains = await pn.evaluate(() => {
+          const e = window.blue.ile.engine, c = e.c, vrai = performance.now, h = vrai.call(performance), vues = []; performance.now = () => h;
+          try {
+            e.tw = {}; Object.assign(e, { state: 'idle', demandeIA: false, lookX: 0, lookY: 0, yaw: 0, pitch: 0, ox: 0, oy: 0, tilt: 0, tiltW: 0, sx: 1, sy: 1, physX: 0, physY: 0, respire: 0, flotte: 0, happyUntil: 0, grinUntil: 0, joieUntil: 0, rireUntil: 0, bat: 0, wave: null });
+            if (e.soft) e.soft.x = e.soft.y = 0; if (e.nageoires) { e.nageoires.d = -.26; e.nageoires.g = -.14; } if (e.portee) e.portee.d = e.portee.g = 1;
+            const ctx = e.ctx, pose = ctx.drawImage;
+            ctx.drawImage = function (im) { if (im && im.src && im.src.indexOf('/assets/main-') >= 0) { const m = ctx.getTransform(); vues.push({ x: m.e, y: m.f }); } return pose.apply(this, arguments); };
+            try { c.style.width = '348px'; c.style.height = '340px'; e.size = 300; e.draw(); } finally { ctx.drawImage = pose; }
+          } finally { performance.now = vrai; }
+          const dpr = devicePixelRatio || 1, R = 300 * .3 * dpr, d = c.getContext('2d').getImageData(0, 0, c.width, c.height).data; let x0 = c.width, x1 = 0, y0 = c.height, y1 = 0;
+          for (let k = 0; k < c.width * c.height; k++) if (d[k * 4 + 3] > 200) { const x = k % c.width, y = (k - x) / c.width; if (x < x0) x0 = x; if (x > x1) x1 = x; if (y < y0) y0 = y; if (y > y1) y1 = y; }
+          const cx = vues.length === 2 ? (vues[0].x + vues[1].x) / 2 : 0;
+          return { n: vues.length, ecarts: vues.map(v => +((v.x - cx) / R).toFixed(3)), largeur: +((x1 - x0) / R).toFixed(3), hauteur: +((y1 - y0) / R).toFixed(3), bat: e.bat, portee: e.portee };
+        });
+        chk(mains.n === 2 && mains.ecarts[0] < -1.1 && mains.ecarts[0] > -1.35 && mains.ecarts[1] > 1.1 && mains.ecarts[1] < 1.35 && mains.largeur > 2.5,
+          'ses mains : une de chaque côté, sorties de son corps et encore tenues à son flanc (leur milieu entre 1,1 et 1,35 fois son rayon), ce qui l\'élargit', mains);
+        /* touché, il rit : la petite bouche ouverte de sa planche (ni le très large sourire d'avant, ni des dents), les yeux
+           ouverts, et ses mains battent comme de petites ailes ; puis tout retombe. Le propriétaire, 10/12/2026 : « son rire
+           quand on lui clique dessus n'est pas très réussi » */
+        const rire = await pn.evaluate(() => {
+          const e = window.blue.ile.engine, pas = n => { for (let i = 0; i < n; i++) { e.t0 -= 1 / 60; e.update(1 / 60); } };
+          Object.assign(e, { state: 'idle', demandeIA: false, happyUntil: 0, joieUntil: 0, rireUntil: 0, grinUntil: 0, dotUntil: 0, tristeUntil: 0, facheUntil: 0, nextBlink: Infinity }); e.tw = {}; pas(30);
+          const repos = { o: +e.bouche.o.toFixed(2), bat: +(e.bat || 0).toFixed(3) };
+          e.emote('slap'); pas(20);
+          const touche = { yeux: e.eyesKind(e.now()), o: +e.bouche.o.toFixed(2), l: +e.bouche.l.toFixed(2), dents: +(e.bouche.d || 0).toFixed(2), bat: +(e.bat || 0).toFixed(3), saut: !!e.tw.oy };
+          pas(110);
+          return { repos, touche, apres: { o: +e.bouche.o.toFixed(2), bat: +(e.bat || 0).toFixed(3) } };
+        });
+        chk(rire.repos.o < .05 && rire.repos.bat < .05 && rire.touche.yeux === 'pill' && rire.touche.o > .4 && rire.touche.o < 1 && rire.touche.l < 1.6 && rire.touche.dents < .05 && rire.touche.bat > .1 && rire.touche.saut && rire.apres.o < .05 && rire.apres.bat < .05,
+          'touché, il rit : un petit saut, sa petite bouche ouverte (moins large qu\'avant, sans dents), les yeux ouverts, ses mains qui battent ; une seconde après, tout est retombé', rire);
+        /* ses gestes : une main au menton quand il demande à l'IA, les deux devant lui quand il lit sur le poste, puis elles
+           retournent à ses flancs */
+        const gestes = await pn.evaluate(() => {
+          const e = window.blue.ile.engine, pas = n => { for (let i = 0; i < n; i++) { e.t0 -= 1 / 60; e.update(1 / 60); } }, lu = () => ({ d: +e.portee.d.toFixed(2), g: +e.portee.g.toFixed(2) });
+          Object.assign(e, { state: 'thinking', demandeIA: true, grinUntil: 0, happyUntil: 0 }); pas(90); const ia = lu();
+          Object.assign(e, { demandeIA: false, penseDepuis: e.now() - 1 }); pas(90); const lit = lu();
+          Object.assign(e, { state: 'idle' }); pas(120); const repos = lu();
+          return { ia, lit, repos };
+        });
+        chk(gestes.ia.d < .6 && gestes.ia.g > .9 && gestes.lit.d < .7 && gestes.lit.g < .7 && gestes.repos.d > .95 && gestes.repos.g > .95,
+          'ses gestes : une main vient au menton pendant qu\'il demande à l\'IA, les deux devant lui pendant qu\'il lit sur le poste, puis elles retournent à ses flancs', gestes);
+      } catch (e) { chk(false, 'le nouveau Blue : la partie s\'est arrêtée', String(e && e.message || e)); }
+      await pn.close();
     }
 
     console.log('═══ LE RELAIS, FACE À UN FAUX SERVICE D\'IA');

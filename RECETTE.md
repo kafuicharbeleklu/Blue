@@ -59,6 +59,14 @@ Dans cet ordre : du plus simple au plus engageant. Blue ne fait rien sans une ca
 - [ ] Réglages, « Artefacts » (sous « Discussions ») : la liste, « 2 versions · aujourd'hui » ; « … » : Renommer, puis Supprimer (la question, puis la corbeille du dossier de Blue).
 - [ ] « Mes artefacts » dans la discussion : leurs puces, la plus récente d'abord.
 
+### 2 quater. Le nouveau Blue (3 min)
+
+- [ ] **Le voir.** Ouvrez Blue : sa fourrure, ses grands yeux, sa pousse jaune, ses deux mains à ses flancs, plus de voile. Dans la bande et dans l'en-tête, il reste lisible à sa petite taille.
+- [ ] **Ses mains.** Au repos elles se balancent un peu ; il salue à l'ouverture ; une main au menton pendant « demande à l'IA… », les deux devant lui quand il lit sur le poste. Sont-elles à la bonne distance de son corps ?
+- [ ] **Le toucher.** Un clic sur lui : deux petits sauts, la bouche ouverte, ses mains battent. Ce rire vous plaît-il ? Notez les autres animations à reprendre.
+- [ ] **Ses couleurs.** Réglages, « Apparence » : chaque compagnon, chaque couleur, ce qui pousse sur sa tête ; ses mains prennent sa couleur.
+- [ ] **Son icône.** Près de l'horloge, l'icône de Blue est le nouveau Blue, lisible à cette taille.
+
 ### 3. Le pilotage (10 min)
 
 Choisissez des tâches sans conséquence (le Bloc-notes, la Calculatrice).

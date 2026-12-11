@@ -359,7 +359,7 @@ Le personnage, lui, se règle dans l'éditeur de Blue (la section « Apparence �
 
 | Réglage | Choix |
 | --- | --- |
-| `couleur` | `bleu` (l'image), `jaune`, `rouge`, `vert`, `orange`, `violet`, `rose`, `glace`, `nuit` : son corps, son voile, ses orbites et ses sourcils prennent ensemble la gamme de la couleur, de l'ombre au blanc, posée sur la clarté de l'image (ses propres calques, recolorés, jamais redessinés) ; le voile et les reflets gardent une teinte franche (citron, corail, vert tendre), jamais délavée ; ses iris gardent leur bleu. |
+| `couleur` | `bleu` (l'image), `jaune`, `rouge`, `vert`, `orange`, `violet`, `rose`, `glace`, `nuit` : son corps, ses mains, ses orbites et ses sourcils prennent ensemble la gamme de la couleur, de l'ombre au blanc, posée sur la clarté de l'image (ses propres calques, recolorés, jamais redessinés) ; le voile et les reflets gardent une teinte franche (citron, corail, vert tendre), jamais délavée ; ses iris gardent leur bleu. |
 | `tete` | Ce qui pousse sur sa tête : `petales` (les siens, ceux de l'image), `bouton` (un bouton de fleur), `feuilles`, `fleur` (des feuilles et une petite fleur), `etoile`, `soleil` (des rayons), `crete`, `flocon`, `couronne`. Dessiné dans sa matière, à la place de ses pétales : ça se balance et dit son humeur comme eux. |
 | `petales` | La couleur de ce qui pousse sur sa tête : `bleu`, `jaune` (l'image), `rouge`, `vert`, `rose`, `violet`, `ciel`, `noir`. |
 | `effet` | Ce qui scintille sur sa peau : `aucun`, `etoiles` (des paillettes), `pixels`. |
@@ -567,8 +567,8 @@ Sous Linux, la transparence demande un gestionnaire de fenêtres composite ; sou
 ```
 src/blue.js           le personnage, l'île, la discussion, les outils, le halo
 src/blue.css          les styles (variables --blue-*)
-assets/               les images de Blue (corps, enveloppe, pétales, yeux, sourcils, bouche)
-outils-image/         l'image d'origine (Blue.png) et les outils qui en tirent assets/
+assets/               les images de Blue (corps, pétales, yeux, sourcils, mains)
+outils-image/         l'outil qui tire assets/ des planches de Blue
 demo/                 une application fictive pour l'essayer
 exemples/minimal.html un point de départ à copier : Blue branché sur une petite application, en quelques lignes
 serveur.js            le serveur de démonstration et le relais d'IA, sans dépendance

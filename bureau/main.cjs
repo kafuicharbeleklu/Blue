@@ -3709,7 +3709,7 @@ function majTray() {
 if (ESSAI) etat.trayGeste = nom => { const g = gestesTray().find(x => x.label === nom); if (!g) return false; g.click(); return true; };
 function icone() {
   let im = nativeImage.createFromPath(path.join(RACINE, 'assets', 'corps.png'));
-  if (!im.isEmpty()) im = im.crop({ x: 274, y: 228, width: 780, height: 780 }).resize({ width: 22, height: 22 });
+  if (!im.isEmpty()) im = im.crop({ x: 230, y: 153, width: 820, height: 820 }).resize({ width: 22, height: 22 });
   tray = new Tray(im); tray.setToolTip('Blue');
   const menu = () => Menu.buildFromTemplate([
     { label: 'Ouvrir Blue', click: () => montrer() },
