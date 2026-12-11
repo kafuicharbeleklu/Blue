@@ -6526,13 +6526,25 @@ document.getElementById('tLog').addEventListener('click', () => nouveau('logicie
         /* relié d'un « Relier » validé dans Blue : l'extension s'y présente seule (son port, réglé pour l'essai) */
         const fenT = await ctxT.newPage(); await fenT.goto('chrome-extension://' + idT + '/appairage.html');
         await fenT.evaluate(p => chrome.storage.local.set({ port: p }), PORT_NAV);
-        r = await dire('Relie mon navigateur'); r = await confirmer();
+        /* (11/12/2026) ce que le lien devient, pas à pas, pour le dire quand un contrôle de cette partie échoue (sous Windows
+           en CI, le lien tombait juste après « Relier ») : l'état du pont, celui de l'extension (sa connexion, son jeton :
+           oui ou non, jamais sa valeur), les messages que le pont a reçus (leur type seul) ; chaque lecture est bornée */
+        const tT = Date.now(), borne = (p, mot) => Promise.race([p, new Promise(ok => setTimeout(() => ok(mot), 3000))]).catch(e => String(e && e.message || e).slice(0, 70));
+        const etatLien = () => borne(page.evaluate(() => window.bureau.navigateur.etat().then(e => (e.relie ? 'relié' : 'non relié') + (e.appaire ? ', appairé' : '') + (e.attente ? ', attend' : '') + (e.version ? ', ' + e.version : ''))), 'muet');
+        const etatExt = () => borne(swT.evaluate(async () => { const g = await chrome.storage.local.get(null); return (typeof ws === 'undefined' || !ws ? 'sans connexion' : 'connexion ' + ws.readyState) + (g.jeton ? ', un jeton' : ', sans jeton') + ', port ' + g.port; }), 'muette');
+        const recusT = () => borne(app.evaluate(() => ((global.blueEtat.navigateur || {}).recus || []).slice(-24).map(x => { try { return String(JSON.parse(x).type); } catch (e) { return '?'; } }).join(' ')), 'muet');
+        const lienT = [], pasT = async nom => { lienT.push(nom + ' ' + (Date.now() - tT) + ' ms : ' + await etatLien() + ' | ' + await etatExt()); };
+        await pasT('avant');
+        r = await dire('Relie mon navigateur'); r = await confirmer(); const apresRelier = String(r || '').slice(0, 90);
         const relieT = await page.waitForFunction(() => window.bureau.navigateur.etat().then(e => e.relie), null, { timeout: 15000, polling: 200 }).then(() => true, () => false);
+        await pasT('relié');
         await fenT.close();
         /* le portail, visité puis fermé : il est dans l'historique ; un autre onglet reste ouvert */
         const visite = await ctxT.newPage(); await visite.goto(urlP + '?session=secret-de-session#/accueil'); await attendre(600); await visite.goto(urlP.replace('/wm/', '/autre')); await attendre(300);
+        await pasT('visité');
         reglage({ ia: null });
         r = await dire('Ouvre servis 24'); const carteS = r, lignesS = await lignesCarte();
+        await pasT('demandé');
         r = await confirmer(); await attendre(800);
         const ongletsS = ctxT.pages().map(x => x.url()), destS = (blueJson().destinations || []).find(d => /^Servis 24$/.test(d.libelle));
         r = await dire('Ouvre servis 24'); const encore = r; await attendre(600); const ongletsS2 = ctxT.pages().map(x => x.url());
@@ -6540,7 +6552,7 @@ document.getElementById('tLog').addEventListener('click', () => nouveau('logicie
         chk(relieT && /J'ouvre 127\.0\.0\.1:\d+\/wm, et je retiens que c'est « Servis 24 » \?/.test(carteS) && /Servix24 Self Service Portal/.test(lignesS[0] || '') && !!destS && destS.cible === urlP && ongletsS.filter(u => u === urlP).length === 1
           && /^J'ouvre Servis 24\./.test(encore) && ongletsS2.filter(u => u.split('#')[0] === urlP).length === 1 && ongletsS2.length === ongletsS.length && !/secret-de-session/.test(recusS) && !/Autre page/.test(recusS.split('\n').filter(l => /"pages"/.test(l)).join('\n')),
           'le navigateur relié, « ouvre servis 24 » (le nom dicté de travers d\'un site jamais dit à Blue) : il le retrouve dans l\'historique, montre son titre et son adresse sur une carte, l\'ouvre et le retient ; la fois suivante, l\'onglet déjà ouvert revient au lieu d\'un deuxième ; les paramètres de l\'adresse visitée ne viennent pas à Blue',
-          { relieT, carteS: carteS.slice(0, 140), lignesS, destS, ongletsS, encore, ongletsS2, secret: /secret-de-session/.test(recusS) });
+          { lien: lienT, recus: await recusT(), travailleurs: ctxT.serviceWorkers().length, apresRelier, relieT, carteS: carteS.slice(0, 140), lignesS, destS, ongletsS, encore: encore.slice(0, 160), ongletsS2, secret: /secret-de-session/.test(recusS) });
 
         /* le portail de tickets pas encore réglé : ses sites retenus d'abord, au lieu de lui faire coller l'adresse (son essai de la
            nuit du 02/12/2026 : il venait de retenir son portail par « ouvre … », et le ticket demandait l'adresse) */
@@ -6558,10 +6570,11 @@ document.getElementById('tLog').addEventListener('click', () => nouveau('logicie
         reglage({ ia: null, tickets: TICKETS });
         r = await dire('J\'ai un souci avec Outlook qui ne s\'ouvre plus depuis ce matin, crée un ticket'); r = await dire('oui');
         r = await dire('Erreur 0x800 : impossible d\'ouvrir la fenêtre'); r = await dire('rien'); r = await dire('élevé'); r = await choisirO(/^Faible$/);
-        const lignesT2 = await lignesCarte(); let n0 = await nReps();
+        const lignesT2 = await lignesCarte(); let n0 = await nReps(); await pasT('avant le ticket');
         await page.evaluate(() => { const b = [...document.querySelectorAll('#blueIle .blue-carte [data-ok]')].pop(); if (b) b.click(); });
         await page.waitForFunction(n => [...document.querySelectorAll('#blueIle .blue-rep')].slice(n).some(x => /C'est prêt dans|ne vois pas le formulaire|Ce n'a pas été fait/.test(x.textContent)) && !document.getElementById('blueQ').disabled && !window.blue.ile.engine.parle, n0, { timeout: 45000, polling: 200 }).catch(() => {});
         const pret = await page.evaluate(() => ([...document.querySelectorAll('#blueIle .blue-rep')].pop() || {}).textContent || '');
+        await pasT('après le ticket');
         const portailP = ctxT.pages().filter(x => x.url().split('#')[0] === urlP).pop(), etatP = portailP ? await portailP.evaluate(() => Object.assign({}, window.portail, { sujetVu: (document.getElementById('sujet') || {}).value, urgenceVue: ((document.querySelector('#urgence .k-input') || {}).textContent), catVue: (document.getElementById('cat') || {}).value, util: (document.getElementById('util') || {}).value })) : null;
         const annuleT = await cliquerAnnuler(); await attendre(600);
         const apresAnnule = portailP ? await portailP.evaluate(() => ({ sujet: window.portail.sujet, enregistre: window.portail.enregistre })) : null;
@@ -6570,7 +6583,7 @@ document.getElementById('tLog').addEventListener('click', () => nouveau('logicie
           && /^J'ai un souci avec Outlook qui ne s'ouvre plus depuis ce matin\.\nMessage d'erreur : Erreur 0x800 : impossible d'ouvrir la fenêtre\.\nPoste : /.test(etatP.description) && etatP.impact === 'Élevé' && etatP.urgence === 'Faible' && etatP.urgenceVue === 'Faible'
           && etatP.categorie === 'Informatique > Logiciel > Messagerie' && etatP.catVue === 'Messagerie' && etatP.util === 'Awa Koffi' && etatP.enregistre === 0 && /Défaire/.test(annuleT || '') && apresAnnule.sujet === '' && apresAnnule.enregistre === 0,
           'le ticket, le navigateur relié : après la carte, il ouvre le portail, clique la tuile de la catégorie (qui n\'est pas un bouton), attend le formulaire, puis remplit le sujet, la zone de texte enrichi, la liste d\'impact (ouverte par sa flèche), la liste d\'urgence (faite maison) et la recherche de catégorie ; il ne clique jamais « Enregistrer » ; « Défaire » rend au formulaire ce qu\'il avait',
-          { lignesT2, pret: pret.slice(0, 300), etatP, annuleT, apresAnnule });
+          { lien: lienT.slice(-2), recus: await recusT(), travailleurs: ctxT.serviceWorkers().length, lignesT2, pret: pret.slice(0, 300), etatP, annuleT, apresAnnule });
 
         /* le formulaire introuvable (une catégorie sans bouton sur l'accueil) : il le dit, propose ce qui se clique, et « remplis le ticket » reprend le même ticket une fois le formulaire ouvert */
         r = await dire('Crée un ticket : le wifi de la salle de réunion ne marche plus'); r = await dire('oui'); r = await dire('aucun'); r = await dire('rien'); r = await dire('moyen'); r = await dire('moyen');
