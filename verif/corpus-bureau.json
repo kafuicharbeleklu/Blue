@@ -1760,6 +1760,76 @@
       "memoire",
       "efface ta mémoire d'expérience",
       "outil:experience"
+    ],
+    [
+      "annuaire",
+      "Fais l'annuaire de mes liens",
+      "outil:annuaire"
+    ],
+    [
+      "annuaire",
+      "crée mon annuaire à partir de mes favoris",
+      "outil:annuaire"
+    ],
+    [
+      "annuaire",
+      "Lis les favoris de mon navigateur",
+      "outil:annuaire"
+    ],
+    [
+      "annuaire",
+      "Mon annuaire",
+      "outil:annuaire"
+    ],
+    [
+      "annuaire",
+      "montre-moi mes liens",
+      "outil:annuaire"
+    ],
+    [
+      "annuaire",
+      "quels sont mes favoris",
+      "outil:annuaire"
+    ],
+    [
+      "annuaire",
+      "Relis mes favoris",
+      "outil:annuaire"
+    ],
+    [
+      "annuaire",
+      "mets à jour mon annuaire",
+      "outil:annuaire"
+    ],
+    [
+      "annuaire",
+      "Montre le dossier RH de mon annuaire",
+      "outil:annuaire"
+    ],
+    [
+      "annuaire",
+      "Ouvre le lien Portail des congés",
+      "outil:annuaire"
+    ],
+    [
+      "annuaire",
+      "Renomme le lien Portail des congés",
+      "outil:annuaire"
+    ],
+    [
+      "annuaire",
+      "Range le lien Notes de frais",
+      "outil:annuaire"
+    ],
+    [
+      "annuaire",
+      "Oublie le lien Notes de frais",
+      "outil:annuaire"
+    ],
+    [
+      "annuaire",
+      "Vide mon annuaire",
+      "outil:annuaire"
     ]
   ]
 }

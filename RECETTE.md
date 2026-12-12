@@ -79,6 +79,7 @@ Choisissez des tâches sans conséquence (le Bloc-notes, la Calculatrice).
 - [ ] **En arrière-plan.** La même tâche, la case « En arrière-plan, sans prendre votre souris » cochée : votre souris reste libre, Blue dit ce qu'il fait dans l'en-tête, « arrête » l'arrête.
 - [ ] **Dans le navigateur.** L'extension rechargée (0.4.2, puis « Relier ») ; « joue … sur YouTube » : Blue ouvre YouTube, tape la recherche et lance la première vidéo.
 - [ ] **Le lien tient.** Le navigateur relié, n'y touchez pas pendant cinq minutes, puis demandez « lis cette page » : Blue le fait du premier coup, sans « n'est pas relié » ni « n'a pas répondu à temps ». Fermez puis rouvrez Blue : le navigateur se relie seul en quelques secondes.
+- [ ] **L'annuaire des liens.** « Fais l'annuaire de mes liens » : la carte nomme vos navigateurs ; « Lire », et vos dossiers de favoris s'affichent. Cliquez un dossier, puis un lien : il s'ouvre dans votre navigateur. « Ouvre … » avec le nom exact d'un favori : il s'ouvre aussitôt. Ajoutez un favori dans le navigateur, puis « relis mes favoris » : il y est, sans nouvelle carte. Firefox, s'il est installé : ses favoris sont lus aussi, navigateur ouvert ou fermé.
 - [ ] **Un dossier dans un autre.** Réglages, « Accès » : permettez un sous-dossier d'un dossier déjà permis (par exemple un dossier de vos Documents). « Cherche … dans mes fichiers » : chaque fichier sort une seule fois ; « mes doublons » ne dit pas qu'un fichier est le doublon de lui-même.
 - [ ] **Une seule question « Relier ».** L'extension pas encore reliée (« oublie mon navigateur »), dites « relie mon navigateur » et laissez la carte attendre dix secondes avant de cliquer « Relier » : aucune seconde question « L'extension de Blue vient de se présenter… » ne vient sous la carte ; « Relier » cliqué, Blue dit « C'est fait » en quelques secondes.
 - [ ] **Les mesures.** Après ces trois tâches, donnez `pilotage-mesures.json` : ce sont les vrais chiffres du chantier 5.
@@ -119,4 +120,4 @@ Choisissez des tâches sans conséquence (le Bloc-notes, la Calculatrice).
 
 ## Ce qui viendra s'ajouter
 
-« Fais un diagnostic » (S7), l'annuaire des liens (chantier 13) : leurs essais entreront ici quand ils seront écrits.
+« Fais un diagnostic » (S7) : ses essais entreront ici quand ils seront écrits.

@@ -2474,11 +2474,9 @@ while True:
         { parti, fichier: brut.slice(0, 300), dit: String((await reps()).slice(-1)[0] || '').slice(0, 200) });
       if (accordS === null) await page.evaluate(() => localStorage.removeItem('blue.bureau.ia.accord'));
     };
-    /* (11/12/2026, lot 13b, le processus principal) l'annuaire des liens : de faux favoris sous le dossier personnel de
-       l'essai (jamais ceux du poste) ; les navigateurs trouvés sans être lus, la lecture des seuls cochés, les dossiers, la
-       recherche, l'ouverture par l'identifiant, renommer, ranger, oublier, relire ; la page ne reçoit jamais une adresse
-       entière (ses paramètres portent parfois un jeton) */
-    PARTIES.annuaire1 = async () => {
+    /* de faux favoris de Chrome (deux profils) et d'Edge sous le dossier personnel de l'essai, jamais ceux du poste ; `plus` :
+       un second « planning », dans un autre dossier */
+    const fauxFavoris = plus => {
       const W = process.platform === 'win32', M = process.platform === 'darwin', base = W ? path.join(tmp, 'AppData', 'Local') : M ? path.join(tmp, 'Library', 'Application Support') : path.join(tmp, '.config');
       const dChrome = W ? path.join(base, 'Google', 'Chrome', 'User Data') : M ? path.join(base, 'Google', 'Chrome') : path.join(base, 'google-chrome'), dEdge = W ? path.join(base, 'Microsoft', 'Edge', 'User Data') : M ? path.join(base, 'Microsoft Edge') : path.join(base, 'microsoft-edge');
       const lien = (name, url) => ({ type: 'url', name, url }), rayon = (name, children) => ({ type: 'folder', name, children });
@@ -2486,7 +2484,15 @@ while True:
       const conges = 'https://rh.exemple.test/conges?jeton=secret-kiwi';
       poser(dChrome, 'Default', [rayon('RH', [lien('Portail des congés', conges), lien('Notes de frais', 'https://rh.exemple.test/frais')]), lien('Messagerie', 'https://messagerie.exemple.test/')]);
       poser(dChrome, 'Profile 1', [rayon('Outils', [lien('Planning de l\'équipe', 'https://outils.exemple.test/planning')])]);
-      poser(dEdge, 'Default', [lien('Portail des congés', conges), lien('Un script', 'javascript:alert(1)')]);
+      poser(dEdge, 'Default', [lien('Portail des congés', conges), lien('Un script', 'javascript:alert(1)')].concat(plus ? [rayon('Achats', [lien('Planning des livraisons', 'https://achats.exemple.test/livraisons')])] : []));
+      return { conges, oter: () => [dChrome, dEdge].forEach(d => { try { fs.rmSync(d, { recursive: true, force: true }); } catch (e) { } }) };
+    };
+    /* (11/12/2026, lot 13b, le processus principal) l'annuaire des liens : de faux favoris sous le dossier personnel de
+       l'essai (jamais ceux du poste) ; les navigateurs trouvés sans être lus, la lecture des seuls cochés, les dossiers, la
+       recherche, l'ouverture par l'identifiant, renommer, ranger, oublier, relire ; la page ne reçoit jamais une adresse
+       entière (ses paramètres portent parfois un jeton) */
+    PARTIES.annuaire1 = async () => {
+      const { conges, oter: oterFavoris } = fauxFavoris();
       const vuA = await page.evaluate(async () => {
         const A = window.bureau && window.bureau.annuaire; if (!A) return { absent: true };
         const r = {};
@@ -2506,7 +2512,7 @@ while True:
       const systemeA = await app.evaluate(() => String((global.blueEtat.navigateur.systeme || []).slice(-1)[0] || ''));
       let fichierA = ''; try { fichierA = fs.readFileSync(path.join(donnees, 'annuaire.json'), 'utf8'); } catch (e) { }
       await page.evaluate(() => window.bureau.annuaire ? window.bureau.annuaire.vider() : null).catch(() => {});
-      [dChrome, dEdge].forEach(d => { try { fs.rmSync(d, { recursive: true, force: true }); } catch (e) { } });
+      oterFavoris();
       const v = vuA || {};
       chk(!v.absent && !v.erreur && v.avant && v.avant.lu === false && v.avant.liens === 0
         && JSON.stringify(v.navs) === JSON.stringify([{ id: 'chrome', nom: 'Chrome', profils: 2 }, { id: 'edge', nom: 'Edge', profils: 1 }]) && v.relireTot === 'refus'
@@ -2517,6 +2523,71 @@ while True:
         && v.inconnu === 'refus' && v.tout.liens === 3 && v.vide === 'refus' && /"navigateurs": \[\s*"chrome",\s*"edge"\s*\]/.test(fichierA),
         'l\'annuaire, dans le processus principal : les navigateurs trouvés sans être lus (de faux favoris, sous le dossier de l\'essai), les seuls cochés lus, les dossiers, « ouvre le portail des congés » trouvé et ouvert par son identifiant ; la page ne reçoit ni adresse entière ni paramètre ; renommé, rangé et oublié tiennent quand les favoris sont relus ; pas de doublon entre deux navigateurs, pas d\'adresse « javascript: »',
         Object.assign({}, v, { systeme: systemeA.replace(/\?.*/, '?…') }));
+    };
+    /* (12/12/2026, lot 13b, l'outil ; les quatre choix pris à la demande du propriétaire, « vas y decide pour moi ») sur
+       l'application : rien à ce nom et des favoris jamais lus, l'annuaire est proposé une seule fois ; la carte, un
+       navigateur par ligne, avant de lire ; les dossiers, dont le nom montre les liens ; le nom d'un lien l'ouvre par son
+       identifiant ; « ouvre le portail des congés » l'ouvre aussitôt, un nom approché aussi, deux liens : lequel ; oublier et
+       renommer par une carte, et ils tiennent quand les favoris sont relus, sans nouvelle carte ; avec une IA d'abord,
+       rien de tout cela ne part (un faux service compte ce qu'il reçoit, une question témoin y arrive) */
+    PARTIES.annuaire2 = async () => {
+      const { conges, oter: oterFavoris } = fauxFavoris(true), http = require('http'), recuA = [];
+      const vue = () => page.evaluate(() => { const r = [...document.querySelectorAll('#blueIle .blue-rep')].pop(); if (!r) return null; const x = s => [...r.querySelectorAll(s)];
+        return { t: ((r.querySelector('.blue-txt') || {}).textContent || '').replace(/\s+/g, ' ').trim(), liens: x('.blue-lien-f').map(a => a.textContent), gestes: x('.blue-go').map(b => b.textContent.replace(/\s*›\s*$/, '').trim()), carte: x('.blue-carte .blue-coche').map(l => l.textContent.replace(/\s+/g, ' ').trim()), detail: x('.blue-carte .blue-carte-d').length, plus: x('.blue-fichier-plus').length }; });
+      const attendreRep = (re, ms) => page.waitForFunction(s => { const x = [...document.querySelectorAll('#blueIle .blue-rep')].pop(); return !!x && new RegExp(s).test(x.textContent) && !window.blue.ile.engine.parle && !document.getElementById('blueQ').disabled; }, re.source, { polling: 100, timeout: ms || 10000 }).then(() => true, () => false);
+      const clicLien = nom => page.evaluate(n => { const a = [...document.querySelectorAll('#blueIle .blue-rep')].pop(), b = a && [...a.querySelectorAll('.blue-lien-f')].find(x => x.textContent === n); if (b) b.click(); return !!b; }, nom);
+      const systeme = () => app.evaluate(() => (global.blueEtat.navigateur.systeme || []).map(String));
+      const recharger = async () => { await page.reload().catch(() => {}); await page.waitForFunction(() => window.blue && window.blue.ile && document.getElementById('blueQ'), null, { timeout: 20000, polling: 200 }).catch(() => {}); await attendre(1500); };
+      const ouvrirIle = async () => { await page.evaluate(() => { window.blue.nouvelle(); window.blue.etats.pinned = true; window.blue.ouvrir(); }).catch(() => {}); await attendre(400); };
+      const iaA = http.createServer((rq, rs) => { let b = ''; rq.setEncoding('utf8'); rq.on('data', c => b += c); rq.on('end', () => { recuA.push(b); rs.writeHead(200, { 'Content-Type': 'application/json' }); rs.end(JSON.stringify({ choices: [{ message: { content: JSON.stringify({ reponse: 'Bonjour à vous.', choix: 0 }) } }] })); }); });
+      await new Promise(ok => iaA.listen(0, '127.0.0.1', ok));
+      const v = {}; let parNom = '';
+      try {
+        await page.evaluate(() => { try { localStorage.removeItem('blue.bureau.annuaire.propose'); } catch (e) { } return window.bureau.annuaire ? window.bureau.annuaire.vider() : null; }).catch(() => {});
+        /* sans IA d'abord : les règles du poste */
+        reglage({ ia: null }); await recharger(); await ouvrirIle();
+        await dire('Ouvre le site Cantine'); v.offre = await vue();
+        await dire('Ouvre le site Garderie'); v.offre2 = await vue();
+        await dire('Fais l\'annuaire de mes liens'); v.carte = await vue();
+        await confirmer(); await attendreRep(/Votre annuaire est prêt/); v.pret = await vue();
+        v.clicDossier = await clicLien('RH'); await attendreRep(/RH, 2 liens/); v.rh = await vue();
+        const s0 = (await systeme()).length; v.clicLien = await clicLien('Notes de frais');
+        const t0 = Date.now(); while (Date.now() - t0 < 5000 && (await systeme()).length === s0) await attendre(100);
+        v.parClic = (await systeme()).slice(s0);
+        await dire('Ouvre le portail des congés'); v.ouvre = await vue(); parNom = (await systeme()).slice(-1)[0] || '';
+        await dire('Ouvre les congés'); v.approche = await vue();
+        await dire('Ouvre le lien planning'); v.lequel = await vue();
+        await dire('Oublie le lien Notes de frais'); v.carteOubli = await vue(); await confirmer(); await attendreRep(/n'est plus dans votre annuaire/); v.oublie = await vue();
+        await dire('Renomme le lien Messagerie'); v.question = await vue(); await dire('Courrier'); v.carteNom = await vue(); await confirmer(); await attendreRep(/s'appelle « Courrier »/); v.renomme = await vue();
+        await dire('Relis mes favoris'); v.relu = await vue();
+        await dire('Montre le dossier Sans dossier de mon annuaire'); v.sans = await vue();
+        /* avec une IA d'abord : l'annuaire répond avant elle */
+        reglage({ ia: { url: 'http://127.0.0.1:' + iaA.address().port + '/v1/chat/completions', modeles: ['llama3.2'] } }); await attendre(400);
+        await page.evaluate(() => { localStorage.setItem('blue.bureau.ia.accord', '1'); localStorage.setItem('blue.bureau.preferences', JSON.stringify({ iaDabord: true })); });
+        await recharger(); await ouvrirIle();
+        await dire('Ouvre le portail des congés'); v.ia1 = await vue();
+        await dire('Mon annuaire'); v.ia2 = await vue(); v.envois = recuA.length;
+        await dire('Dis-moi bonjour en une phrase'); await attendreRep(/Bonjour à vous/, 15000); v.temoin = recuA.length;
+        v.fuite = /conges|cong\u00e9s|Portail|rh\.exemple|secret-kiwi|Courrier|Planning/i.test(recuA.join('\n').replace(/<capacites>[\s\S]*?<\/capacites>/g, ''));
+      } catch (e) { v.erreur = String(e && e.message); }
+      finally {
+        iaA.close(); reglage();
+        await page.evaluate(() => { localStorage.removeItem('blue.bureau.preferences'); localStorage.removeItem('blue.bureau.annuaire.propose'); return window.bureau.annuaire ? window.bureau.annuaire.vider() : null; }).catch(() => {});
+        await recharger(); oterFavoris();
+      }
+      const T = o => (o && o.t) || '';
+      chk(!v.erreur && /Je ne connais pas encore « Cantine »\. Je peux lire les favoris de vos navigateurs/.test(T(v.offre)) && v.offre.gestes[0] === 'Mes favoris' && /Je ne connais pas encore « Garderie »/.test(T(v.offre2)) && !/favoris/.test(T(v.offre2)) && !v.offre2.gestes.includes('Mes favoris')
+        && /Je lis les favoris de vos navigateurs pour en faire votre annuaire \? Ils restent sur cet ordinateur\./.test(T(v.carte)) && /^Chrome ?2 profils \| Edge ?1 profil$/.test(v.carte.carte.join(' | ')) && v.carte.detail === 1
+        && /Votre annuaire est prêt, 5 liens rangés comme vos favoris :/.test(T(v.pret)) && v.pret.liens.join() === 'Achats,Outils,RH,Sans dossier' && v.pret.plus === 0 && v.pret.gestes.length === 0
+        && v.clicDossier && /RH, 2 liens :/.test(T(v.rh)) && v.rh.liens.slice().sort().join() === 'Notes de frais,Portail des congés' && v.rh.plus === 2
+        && v.clicLien && v.parClic.join() === 'https://rh.exemple.test/frais'
+        && T(v.ouvre) === 'J\'ouvre « Portail des congés » (rh.exemple.test/conges).' && parNom === conges && T(v.approche) === T(v.ouvre)
+        && /2 liens portent ce nom :.*Planning de l'équipe, dans Outils.*Planning des livraisons, dans Achats.*Lequel \?/.test(T(v.lequel)) && v.lequel.liens.length === 2
+        && /J'oublie ce lien \?/.test(T(v.carteOubli)) && /n'est plus dans votre annuaire/.test(T(v.oublie)) && /Quel nom donner à « Messagerie » \?/.test(T(v.question)) && /Je renomme ce lien \?/.test(T(v.carteNom)) && /Messagerie → Courrier/.test(v.carteNom.carte.join()) && /s'appelle « Courrier »/.test(T(v.renomme))
+        && /C'est relu, 4 liens rangés comme vos favoris :/.test(T(v.relu)) && v.relu.carte.length === 0 && /Sans dossier, 1 lien : Courrier\./.test(T(v.sans))
+        && T(v.ia1) === T(v.ouvre) && /Votre annuaire, 4 liens/.test(T(v.ia2)) && v.envois === 0 && v.temoin >= 1 && v.fuite === false && !/secret-kiwi|jeton/.test(JSON.stringify(v)),
+        'l\'annuaire, sur l\'application : proposé une seule fois quand « ouvre … » ne trouve rien ; la carte (un navigateur par ligne, son détail replié) avant de lire ; les dossiers, dont le nom montre les liens ; le nom d\'un lien l\'ouvre ; « ouvre le portail des congés » l\'ouvre aussitôt, un nom approché aussi, deux liens : lequel ; oublié et renommé par une carte tiennent quand les favoris sont relus, sans carte ; avec une IA d\'abord, rien ne part vers elle (la question témoin, si) ; jamais une adresse entière dans la page',
+        Object.assign({}, v, { parNom: parNom.replace(/\?.*/, '?…') }));
     };
     /* (11/12/2026) un dossier permis dans un autre (« Documents » et « Documents/Chantier ») : chaque fichier une seule
        fois, dans la recherche par le nom, dans celle par le contenu, dans la liste et parmi les doublons */
@@ -8150,6 +8221,7 @@ customElements.define('sp-form', SpForm); customElements.define('sp-app', SpApp)
       await PARTIES.racines2();
       await PARTIES.ordre1();
       await PARTIES.annuaire1();
+      await PARTIES.annuaire2();
       await PARTIES.relier();
       await PARTIES.vuefuite();
       await PARTIES.vuelongue();

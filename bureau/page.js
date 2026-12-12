@@ -2455,13 +2455,16 @@
     if (!estSite) { try { await relireRacines(); fs = (await B.fichiers.chercher(nom)).filter(f => !PROGRAMME.test(f.nom)).slice(0, 3); } catch (e) { } }
     ctx.agir('');
     const pages = nav.pages.slice(0, estSite ? 4 : 3);
-    const demander = (c, debut) => {
+    const demander = (c, debut, offre) => {
       c.attendre((r, c3) => { const u = adresseDans(r); if (!u) return false; c3.prive(); return carteSite(c3, nom, u); });
-      return c.repondre(debut + ' Si c\'est un site, collez son adresse ici : je l\'ouvre, et je la retiens.' + (estSite ? '' : ' Si c\'est une application, elle s\'ajoute dans les réglages (la ligne « applications »).')
+      return c.repondre(debut + (offre ? ' Je peux lire les favoris de vos navigateurs, pour retrouver vos liens par leur nom.' : '') + ' Si c\'est un site, collez son adresse ici : je l\'ouvre, et je la retiens.' + (estSite ? '' : ' Si c\'est une application, elle s\'ajoute dans les réglages (la ligne « applications »).')
         + (!nav.relie ? ' Votre navigateur relié, je la chercherais moi-même dans vos onglets et votre historique.' : nav.vieille || nav.sansHistorique ? ' Pour que je la cherche dans votre historique, rechargez l\'extension de Blue dans la page des extensions du navigateur.' : ''),
-        { prive: true, ton: 'question', gestes: (nav.relie ? [] : [['Relier mon navigateur', null, null, 'Relie mon navigateur, pour refaire « ouvre ' + nom + ' »']]).concat([['Chercher sur Google', null, null, 'Cherche ' + nom + ' sur Google']]) });
+        { prive: true, ton: 'question', gestes: (offre ? [['Mes favoris', null, null, 'Fais l\'annuaire de mes liens']] : []).concat(nav.relie ? [] : [['Relier mon navigateur', null, null, 'Relie mon navigateur, pour refaire « ouvre ' + nom + ' »']]).concat([['Chercher sur Google', null, null, 'Cherche ' + nom + ' sur Google']]) });
     };
-    if (!pages.length && !fs.length) return demander(ctx, 'Je ne connais pas encore « ' + nom + ' »' + (nav.relie && !nav.vieille ? ', et je ne le trouve ni dans vos onglets ni dans votre historique.' : '.'));
+    /* (12/12/2026, lot 13b) rien à ce nom, et les favoris n'ont jamais été lus : l'annuaire est proposé, une seule fois */
+    let offre = false;
+    if (!pages.length && !fs.length) { try { offre = !(await B.annuaire.etat()).lu && localStorage.getItem('blue.bureau.annuaire.propose') !== '1'; if (offre) localStorage.setItem('blue.bureau.annuaire.propose', '1'); } catch (e) { offre = false; } }
+    if (!pages.length && !fs.length) return demander(ctx, 'Je ne connais pas encore « ' + nom + ' »' + (nav.relie && !nav.vieille ? ', et je ne le trouve ni dans vos onglets ni dans votre historique.' : '.'), offre);
     /* une seule page, et rien d'autre : la carte tout de suite (elle montre l'adresse, et « Annuler » reste là) */
     if (pages.length === 1 && !fs.length) return carteSite(ctx, nom, pages[0].url, pages[0].titre);
     const options = fs.map(f => 'Le fichier ' + f.nom + ' (' + f.dossier + ')').concat(pages.map(x => (x.titre || adresseCourte(x.url)).slice(0, 40) + ' · ' + adresseCourte(x.url).slice(0, 50)), ['Autre chose']);
@@ -2472,6 +2475,144 @@
         return demander(c2, 'D\'accord.');
       } });
   }
+  /* ---- l'annuaire des liens (12/12/2026, lot 13b ; le propriétaire : « récupérer les favoris du navigateur […] pour avoir
+     les liens utiles dans un annuaire », puis, sur les quatre choix de la maquette, « vas y decide pour moi ») ----
+     « Fais l'annuaire de mes liens » : une carte, un navigateur par ligne, avant de lire ; les favoris restent sur le poste
+     (annuaire.json), rangés par leur dossier. « Ouvre le portail des congés » : le lien qui porte ce nom s'ouvre aussitôt,
+     comme une application ; plusieurs, il demande lequel. « Mon annuaire », « montre le dossier RH de mon annuaire »,
+     « relis mes favoris » (sans nouvelle carte : les navigateurs cochés la première fois), « renomme / range / oublie le
+     lien … » et « vide mon annuaire », chacun par une carte. La page ne voit jamais une adresse entière : le processus
+     principal ouvre un lien par son identifiant. Rien ne part (privé), et il passe avant l'IA (`avantIA`) : ce sont des
+     commandes fermées, et un lien nommé par son titre exact ; un nom approché suit le chemin habituel (« ouvre … », plus
+     bas). */
+  const ANNUAIRE_FAIRE = /^ (?:fais|fait|faites|cree|creez|construis|construisez|prepare|preparez|lis|lisez|recupere|recuperez|importe|importez)(?: moi)? (?:l annuaire|un annuaire|mon annuaire|mes favoris|les favoris)(?: (?:de|des|a partir de|a partir des) (?:mes |mon |nos |les )?(?:liens|favoris|navigateurs?))?(?: (?:de|dans|depuis) (?:mes|mon|les|le) navigateurs?)? $/;
+  const ANNUAIRE_RELIRE = /^ (?:relis|relisez|recharge|rechargez|actualise|actualisez|mets a jour|mettez a jour|rafraichis|rafraichissez) (?:mes favoris|les favoris|mon annuaire|l annuaire)(?: de liens)? $/;
+  const ANNUAIRE_DIT = /^ (?:(?:montre|montrez|affiche|affichez|ouvre|ouvrez|voir|donne|donnez)(?: moi)? )?(?:mon annuaire|l annuaire|mes liens|mes favoris)(?: de liens)? $|^ (?:quels sont|liste|liste de) (?:mes liens|mes favoris) $/;
+  const ANNUAIRE_DOSSIER = /^ (?:montre|montrez|affiche|affichez|ouvre|ouvrez)(?: moi)? le dossier (.+?) (?:de mon annuaire|de l annuaire|de mes liens|de mes favoris) $/;
+  const ANNUAIRE_OUVRIR = /^ (?:ouvre|ouvrez|lance|lancez)(?: moi)? le lien (.+?) $/;
+  const ANNUAIRE_RENOMMER = /^ (?:renomme|renommez) le lien (.+?) $/;
+  const ANNUAIRE_RANGER = /^ (?:range|rangez|deplace|deplacez|mets|mettez) le lien (.+?) $/;
+  const ANNUAIRE_OUBLIER = /^ (?:oublie|oubliez|retire|retirez|supprime|supprimez|enleve|enlevez) le lien (.+?) $/;
+  const ANNUAIRE_VIDER = /^ (?:vide|videz|efface|effacez|supprime|supprimez) (?:tout )?(?:mon annuaire|l annuaire) $/;
+  const ANNUAIRE_PAR_NOM = /^ (?:ouvre|ouvrez|lance|lancez|va sur|vas sur|allez sur|rends toi sur)(?: moi)? (?:le site (?:de |d |du )?|la page (?:de |d |du )?)?(.+?) $/;
+  const sansArticle = p => String(p || '').trim().replace(/^(?:le |la |les |l |mon |ma |mes |notre |nos )/, '');
+  /* le geste d'un lien dit dans une réponse : son titre y devient le lien qui l'ouvre (par son identifiant), et « … », au
+     bout de sa ligne, garde le reste ; celui d'un dossier : son nom montre ses liens */
+  const gesteLien = l => { const g = ['Ouvrir', 'annuaire:' + l.id]; while (g.length < 12) g.push(null); g.push(l.titre, [['Renommer', null, 'Renomme le lien ' + l.titre, null], ['Ranger', null, 'Range le lien ' + l.titre, null], ['Oublier', null, 'Oublie le lien ' + l.titre, null]]); return g; };
+  const gesteDossier = d => { const g = ['Voir', null, null, 'Montre le dossier ' + d.nom + ' de mon annuaire']; while (g.length < 12) g.push(null); g.push(d.nom, []); return g; };
+  const direAnnuaire = (c, r, tete, ton) => {
+    if (!r.liens) return c.repondre('Je n\'ai trouvé aucun lien dans vos favoris.', { prive: true, ton: 'neutre' });
+    const ds = r.dossiers.slice(0, 12), reste = r.dossiers.length - ds.length;
+    return c.repondre(enLignes(tete + ', ' + pluriel(r.liens, 'lien rangé', 'liens rangés') + ' comme vos favoris', ds.map(d => d.nom + ' · ' + d.liens), reste > 0 ? 'Et ' + pluriel(reste, 'autre dossier', 'autres dossiers') + '.' : '')
+      + (r.illisibles && r.illisibles.length ? '\nJe n\'ai pas pu lire les favoris de ' + et(r.illisibles) + '.' : ''), { prive: true, ton: ton || 'fait', gestes: gestesEnLignes(ds, d => [gesteDossier(d)]) });
+  };
+  async function carteAnnuaire(ctx) {
+    let navs = []; try { navs = await B.annuaire.navigateurs(); } catch (e) { return echec(ctx, e); }
+    if (!navs.length) return ctx.repondre('Je ne trouve de favoris dans aucun navigateur de cet ordinateur (Chrome, Edge, Brave, Firefox).', { prive: true, ton: 'neutre' });
+    return ctx.carte({
+      outil: 'annuaire', texte: 'Je lis les favoris de ' + (navs.length > 1 ? 'vos navigateurs' : navs[0].nom) + ' pour en faire votre annuaire ? Ils restent sur cet ordinateur.',
+      ok: 'Lire', enCours: 'Lecture…', fait: 'Lu.', rate: 'Non lu.', resume: 'annuaire des liens lu',
+      items: navs.map(n => ({ id: n.id, titre: n.nom, detail: pluriel(n.profils, 'profil', 'profils'), coche: true })),
+      detail: 'Je lis les titres, les adresses et les dossiers de vos favoris. Ni votre historique, ni vos mots de passe. Rien ne part vers l\'IA.',
+      appliquer: async (ids, c2) => {
+        if (!ids.length) return c2.repondre('Je n\'ai rien lu.', { prive: true, ton: 'neutre' });
+        try { return direAnnuaire(c2, await B.annuaire.lire(ids), 'Votre annuaire est prêt'); } catch (e) { return echec(c2, e); }
+      }
+    });
+  }
+  /* plusieurs liens à ce nom : pour ouvrir, chacun s'ouvre par son nom ; pour le reste, il faut redire lequel */
+  const lequelLien = (ctx, l, ouvrir) => ctx.repondre(enLignes(pluriel(l.length, 'lien porte', 'liens portent') + ' ce nom', l.map(x => x.titre + ', dans ' + x.dossier), ouvrir ? 'Lequel ?' : 'Redites-le avec son dossier, par exemple « ' + l[0].titre + ' ' + l[0].dossier + ' ».'),
+    { prive: true, ton: 'question', gestes: ouvrir ? gestesEnLignes(l, x => [gesteLien(x)]) : [] });
+  async function ouvrirLien(ctx, l) {
+    try { const r = await B.annuaire.ouvrir(l.id); return ctx.repondre('J\'ouvre « ' + r.titre + ' »' + (r.adresse ? ' (' + r.adresse + ')' : '') + '.', { prive: true, ton: 'fait' }); } catch (e) { return echec(ctx, e); }
+  }
+  const titreExact = (l, nom) => { const n = sansArticle(plat(nom)); return l.filter(x => sansArticle(plat(x.titre)) === n); };
+  /* « ouvre X », que rien d'autre ne porte : ce que l'annuaire a à ce nom ; rien : faux, et la demande suit son chemin */
+  async function parAnnuaire(ctx, nom) {
+    let l = []; try { l = await B.annuaire.chercher(nom); } catch (e) { return false; }
+    if (!l.length) return false;
+    const ex = titreExact(l, nom); if (ex.length) l = ex;
+    ctx.prive();
+    return l.length === 1 ? ouvrirLien(ctx, l[0]) : lequelLien(ctx, l, true);
+  }
+  /* un geste sur un lien nommé : celui qui porte ce titre, sinon le seul trouvé, sinon « lequel ? » */
+  async function surLien(ctx, nom, alors, ouvrir) {
+    let l = []; try { l = await B.annuaire.chercher(nom); } catch (e) { return echec(ctx, e); }
+    if (!l.length) return ctx.repondre('Je ne trouve pas « ' + nom + ' » dans votre annuaire.', { prive: true, ton: 'neutre' });
+    const ex = titreExact(l, nom); if (ex.length) l = ex;
+    return l.length > 1 ? lequelLien(ctx, l, ouvrir) : alors(l[0]);
+  }
+  const carteLien = (ctx, l, o) => ctx.carte({
+    outil: 'annuaire', texte: o.texte, ok: o.ok, enCours: 'Un instant…', fait: o.fait, rate: o.rate, resume: o.resume,
+    items: [{ id: 'l', titre: o.titre || l.titre, detail: l.adresse, coche: true }],
+    appliquer: async (ids, c2) => {
+      if (!ids.length) return c2.repondre('Je n\'ai rien fait.', { prive: true, ton: 'neutre' });
+      try { await o.faire(); return c2.repondre(o.dit, { prive: true, ton: 'fait' }); } catch (e) { return echec(c2, e); }
+    }
+  });
+  const nomLienDit = r => String(r || '').replace(/^[\s«"“]+|[\s»"”.!]+$/g, '').replace(/\s+/g, ' ');
+  const annuaireOutil = {
+    nom: 'annuaire', avantIA: true,
+    /* sans exemple : les six de « que sais-tu faire ? » restent ceux des outils de tous les jours */
+    aide: { titre: 'ouvrir un lien de vos favoris par son nom (« fais l\'annuaire de mes liens », puis « ouvre … »)' },
+    async essayer(t, ctx) {
+      const P = imperatif(plat(t)); let m;
+      if (ANNUAIRE_FAIRE.test(P)) { ctx.prive(); return carteAnnuaire(ctx); }
+      if (ANNUAIRE_RELIRE.test(P) || ANNUAIRE_DIT.test(P)) {
+        ctx.prive(); const relire = ANNUAIRE_RELIRE.test(P);
+        let e = null; try { e = await B.annuaire.etat(); } catch (x) { return echec(ctx, x); }
+        if (!e.lu) return carteAnnuaire(ctx);
+        if (!relire) return direAnnuaire(ctx, e, 'Votre annuaire', 'neutre');
+        try { return direAnnuaire(ctx, await B.annuaire.relire(), 'C\'est relu'); } catch (x) { return echec(ctx, x); }
+      }
+      if ((m = ANNUAIRE_DOSSIER.exec(P))) {
+        ctx.prive(); let d = null; try { d = await B.annuaire.dossier(m[1]); } catch (x) { return echec(ctx, x); }
+        if (!d) return ctx.repondre('Je ne trouve pas de dossier « ' + m[1] + ' » dans votre annuaire.', { prive: true, ton: 'neutre' });
+        const l = d.liens.slice(0, 20);
+        return ctx.repondre(enLignes(d.nom + ', ' + pluriel(d.total, 'lien', 'liens'), l.map(x => x.titre), d.total > l.length ? 'Et ' + pluriel(d.total - l.length, 'autre', 'autres') + '.' : ''), { prive: true, ton: 'neutre', gestes: gestesEnLignes(l, x => [gesteLien(x)]) });
+      }
+      if ((m = ANNUAIRE_OUVRIR.exec(P))) { ctx.prive(); return surLien(ctx, m[1], l => ouvrirLien(ctx, l), true); }
+      if ((m = ANNUAIRE_OUBLIER.exec(P))) {
+        ctx.prive();
+        return surLien(ctx, m[1], l => carteLien(ctx, l, { texte: 'J\'oublie ce lien ? Il ne reviendra pas quand vos favoris seront relus ; votre navigateur le garde.', ok: 'Oublier', fait: 'Oublié.', rate: 'Non oublié.', resume: 'lien « ' + l.titre + ' » oublié',
+          faire: () => B.annuaire.oublier(l.id), dit: 'C\'est fait : « ' + l.titre + ' » n\'est plus dans votre annuaire.' }));
+      }
+      if ((m = ANNUAIRE_RENOMMER.exec(P))) {
+        ctx.prive();
+        return surLien(ctx, m[1], l => {
+          ctx.attendre((r, c3) => { const n = nomLienDit(r).slice(0, 120); if (!n) return false; c3.prive();
+            return carteLien(c3, l, { texte: 'Je renomme ce lien ?', titre: l.titre + ' → ' + n, ok: 'Renommer', fait: 'Renommé.', rate: 'Non renommé.', resume: 'lien « ' + l.titre + ' » renommé', faire: () => B.annuaire.renommer(l.id, n), dit: 'C\'est fait : ce lien s\'appelle « ' + n + ' ».' }); });
+          return ctx.repondre('Quel nom donner à « ' + l.titre + ' » ?', { prive: true, ton: 'question' });
+        });
+      }
+      if ((m = ANNUAIRE_RANGER.exec(P))) {
+        ctx.prive();
+        return surLien(ctx, m[1], l => {
+          ctx.attendre((r, c3) => { const d = nomLienDit(r).replace(/^(?:dans\s+)?(?:le\s+dossier\s+)?/i, '').slice(0, 60); if (!d) return false; c3.prive();
+            return carteLien(c3, l, { texte: 'Je range ce lien dans « ' + d + ' » ?', ok: 'Ranger', fait: 'Rangé.', rate: 'Non rangé.', resume: 'lien « ' + l.titre + ' » rangé', faire: () => B.annuaire.ranger(l.id, d), dit: 'C\'est fait : « ' + l.titre + ' » est dans « ' + d + ' ».' }); });
+          return ctx.repondre('Dans quel dossier ranger « ' + l.titre + ' » ? Il est dans « ' + l.dossier + ' ».', { prive: true, ton: 'question' });
+        });
+      }
+      if (ANNUAIRE_VIDER.test(P)) {
+        ctx.prive();
+        return ctx.carte({ outil: 'annuaire', texte: 'Je vide votre annuaire ? Vos favoris ne changent pas dans vos navigateurs.', ok: 'Vider', enCours: 'Un instant…', fait: 'Vidé.', rate: 'Non vidé.', resume: 'annuaire des liens vidé',
+          items: [{ id: 'a', titre: 'Votre annuaire', detail: 'les liens lus dans vos favoris', coche: true }],
+          appliquer: async (ids, c2) => { if (!ids.length) return c2.repondre('Je n\'ai rien fait.', { prive: true, ton: 'neutre' }); try { await B.annuaire.vider(); return c2.repondre('C\'est fait : votre annuaire est vide.', { prive: true, ton: 'fait' }); } catch (e) { return echec(c2, e); } } });
+      }
+      /* « ouvre le portail des congés » : le titre exact d'un lien, quand ni un fichier, ni une application, ni un site
+         retenu ne porte ce nom ; il s'ouvre aussitôt. Un nom approché : faux, la demande suit son chemin */
+      if ((m = ANNUAIRE_PAR_NOM.exec(P)) && !fichiersDits(t).length && appDans(P) == null) {
+        const nom = sansArticle(m[1]);
+        if (!nom || lesSites().some(d => sansArticle(plat(d.libelle)) === nom)) return false;
+        let l = []; try { l = titreExact(await B.annuaire.chercher(nom), nom); } catch (e) { return false; }
+        if (!l.length) return false;
+        if (avecW()) { try { if (trouveeW(await B.windows.apps(), ' ' + nom + ' ')) return false; } catch (e) { } }
+        ctx.prive();
+        return l.length === 1 ? ouvrirLien(ctx, l[0]) : lequelLien(ctx, l, true);
+      }
+      return false;
+    }
+  };
   const SITES_DITS = /^ (?:(?:quels sont |liste (?:de )?|montre moi )?(?:mes|les) sites(?: et raccourcis| retenus| web| que tu connais)?|quels sites (?:connais tu|as tu retenus?)) $/;
   const RETENIR_SITE = /^\s*(?:retiens|retenez|note|notez|ajoute|ajoutez|enregistre|enregistrez|sache|sachez)\s+(?:que\s+)?(le\s+site\s+|la\s+page\s+|l['’]adresse\s+(?:de\s+|d['’]\s*|du\s+)|le\s+portail\s+)?(?:«\s*)?(.+?)(?:\s*»)?\s*(?:[:,=]|\s+est\s+(?:à\s+l['’]adresse\s+)?|\s+c['’]est\s+|\s+à\s+l['’]adresse\s+)\s*(\S+?)\s*[.!]*$/iu;
   const OUBLIER_SITE = /^ (?:oublie|oubliez|retire|retirez|supprime|supprimez|enleve|enlevez) (?:le |la |mon |ma )?(?:site|raccourci|portail)(?: web)? (?:de |d )?(.+?) $/;
@@ -4140,6 +4281,8 @@
         try { const T = await B.tickets.reglage(); if (T && plat(T.nom) === ' ' + o[1] + ' ') { const r = await B.navigateur.ouvrir(T.url, true, true); return ctx.repondre('J\'ouvre ' + T.nom + (r && r.par === 'systeme' ? ' (votre navigateur n\'est pas relié : je l\'ouvre par le système).' : '.'), { prive: true, ton: 'fait' }); } } catch (e) { }
         /* une application nommée comme telle : celles des réglages ; sinon il cherche, et il demande (le 02/12/2026) */
         if (/ (?:application|logiciel|programme) /.test(q)) return ctx.repondre('Je ne trouve pas « ' + nom + ' » parmi les applications que je peux ouvrir' + (APPS.length ? ' (' + lesApps() + ')' : '') + '. On en ajoute dans les réglages, à la ligne « applications ».', { prive: true, ton: 'neutre' });
+        /* (12/12/2026, lot 13b) l'annuaire des liens a ce nom, même approché : un seul lien s'ouvre, plusieurs se proposent */
+        { const lien = await parAnnuaire(ctx, nom); if (lien) return lien; }
         return inconnu(ctx, nom, / (?:site|page|portail) /.test(q.slice(0, q.length - o[1].length)) || /^ (?:va|vas|allez|aller|rends toi) sur /.test(q));
       }
       if (!f && !a) return false;
@@ -5218,6 +5361,7 @@
     capture: ['Capture l\'écran', 'Capture la fenêtre de Word', 'Fais une capture d\'écran de la fenêtre Excel'],
     /* « Ouvre le site … » : pour un site qu'il ne connaît pas, la réécriture de l'IA mène à sa question (son adresse), pas à une recherche */
     sites: ['Ouvre le site Intranet', 'Mes sites', 'Retiens le site Intranet : https://intranet.exemple.fr', 'Oublie le site Intranet'],
+    annuaire: ['Fais l\'annuaire de mes liens', 'Mon annuaire', 'Relis mes favoris', 'Ouvre le lien Portail des congés', 'Renomme le lien Portail des congés', 'Oublie le lien Portail des congés'],
     'mode-reunion': ['Je suis en réunion', 'Note : penser au devis', 'La réunion est finie'],
     routine: ['Chaque vendredi à 17h : range mon bureau ; fais le point de ma semaine', 'Mes routines'],
     reglages: ['Mes réglages', 'Dis-moi ma journée chaque matin à 8h30', 'Préviens-moi 15 minutes avant mes rendez-vous', 'Ajoute un dossier permis', 'Mes dossiers permis', 'Lance-toi au démarrage'],
@@ -5373,6 +5517,9 @@
             retirer: async id => { const r = await B.racines.retirer(id); cfg.racines = r.racines; return r; } },
           { id: 'applications', titre: 'Applications', type: 'element', aide: 'Celles que j\'ouvre, toujours après une carte. « + » les montre toutes, chacune avec son interrupteur.', rendre: el => rendreApplications(el) },
           { id: 'sites', titre: 'Sites', type: 'liste', aide: 'Retenus quand je les ouvre ; « retiens le site Nom : https://… » en ajoute un.', lire: async () => (await B.sites.lister()).map(d => ({ id: d.libelle, titre: d.libelle, sous: adresseCourte(d.cible) })), retirer: id => B.sites.oublier(id) },
+          /* (12/12/2026, lot 13b) l'annuaire des liens : relire et vider passent par la discussion, chacun avec sa réponse ou sa carte */
+          { id: 'annuaire', titre: 'Annuaire', type: 'bouton', aide: 'Les favoris de vos navigateurs, lus sur cet ordinateur : « ouvre … » y trouve un lien par son nom.', libelle: 'Relire', icone: 'reprendre', faire: () => { blue.panneau(false); blue.ouvrir(); blue.demander('Relis mes favoris'); } },
+          { id: 'annuaire-vider', titre: 'Vider l\'annuaire', type: 'bouton', aide: 'Vos favoris ne changent pas dans vos navigateurs.', libelle: 'Vider', icone: 'corbeille', faire: () => { blue.panneau(false); blue.ouvrir(); blue.demander('Vide mon annuaire'); } },
           { id: 'blue-json', titre: 'blue.json', type: 'bouton', aide: 'Le fichier où tout s\'écrit, dont ce que le panneau ne montre pas (l\'agenda, les tickets, le pilotage).', libelle: 'Ouvrir', icone: 'fichier', faire: () => B.configOuvrir() }
         ] },
         { id: 'raccourcis', titre: 'Raccourcis', icone: 'clavier', apres: 'dossiers', reglages: [
@@ -5638,7 +5785,7 @@
     /* avant le presse-papiers : « fais un Word de ce que j'ai copié », « le compte rendu avec ce que j'ai copié » sont des demandes de document */
     /* (03/12/2026) ce qui joue, les copies récentes, l'étagère et le texte d'une fenêtre : tôt, avant les outils dont les
        mots les recouvrent (« mets en pause », « ce que j'ai copié », « copie le texte ») */
-    outils: OUTILS_PAGE = [bienvenueOutil, exportOutil, cleOutil, rechercheOutil, experienceOutil, enchainerOutil, meteoOutil, mediaOutil, copiesOutil, etagereOutil, ocrOutil, connecteursOutil, tachesOutil, disposOutil, fouille, reglagesOutil, rapportOutil, vuesLocalesOutil, vueOutil, ticketsOutil, sitesOutil, navigateurOutil, reunionModeOutil, routineOutil, journeeOutil, suiviOutil, reunionOutil, documentsOutil, courrielOutil, depotOutil, microsoftOutil, tableurOutil, carnetOutil, contactsOutil, relanceOutil, renommerOutil, doublonsOutil, captureOutil, pdfOutil, modelesOutil, presse, windowsOutil, contenuOutil, fichiers, ranger, rappel, concentration, ouvrir, applications, agenda, piloterOutil, trouverOutil, limitesOutil].map(o => PHRASES[o.nom] ? Object.assign(o, { phrases: PHRASES[o.nom] }) : o).concat(outilsFichiers),
+    outils: OUTILS_PAGE = [bienvenueOutil, exportOutil, cleOutil, rechercheOutil, experienceOutil, enchainerOutil, meteoOutil, mediaOutil, copiesOutil, etagereOutil, ocrOutil, connecteursOutil, tachesOutil, disposOutil, fouille, reglagesOutil, rapportOutil, vuesLocalesOutil, vueOutil, ticketsOutil, annuaireOutil, sitesOutil, navigateurOutil, reunionModeOutil, routineOutil, journeeOutil, suiviOutil, reunionOutil, documentsOutil, courrielOutil, depotOutil, microsoftOutil, tableurOutil, carnetOutil, contactsOutil, relanceOutil, renommerOutil, doublonsOutil, captureOutil, pdfOutil, modelesOutil, presse, windowsOutil, contenuOutil, fichiers, ranger, rappel, concentration, ouvrir, applications, agenda, piloterOutil, trouverOutil, limitesOutil].map(o => PHRASES[o.nom] ? Object.assign(o, { phrases: PHRASES[o.nom] }) : o).concat(outilsFichiers),
     /* les noms de fichiers et les dossiers des racines partent masqués : FICHIER_1, DOSSIER_1 (vrai : « racine:chemin ») */
     pseudonymes: async t => {
       const l = []; let m; const re = new RegExp(NOM.source, 'gu'), sc = sansCourriel(t); while ((m = re.exec(sc))) l.push({ valeur: m[1] || m[2] || m[3], type: 'fichier' });
@@ -5696,6 +5843,8 @@
       /* le « … » d'un nom de fichier (lot 11b) : son dossier, ouvert sur lui ; son emplacement, copié */
       else if (String(url).startsWith('dossier:')) B.fichiers.montrer(JSON.parse(url.slice(8))).catch(e => blue.dire('Je n\'ai pas pu ouvrir son dossier : ' + propre(e) + '.'));
       else if (String(url).startsWith('emplacement:')) B.fichiers.emplacement(JSON.parse(url.slice(12))).then(() => blue.dire('Son emplacement est copié.')).catch(e => blue.dire('Je n\'ai pas pu copier son emplacement : ' + propre(e) + '.'));
+      /* (12/12/2026, lot 13b) un lien de l'annuaire, par son identifiant : le processus principal en garde l'adresse */
+      else if (String(url).startsWith('annuaire:')) B.annuaire.ouvrir(String(url).slice(9)).catch(e => blue.dire('Je n\'ai pas pu ouvrir ce lien : ' + propre(e) + '.'));
       /* « Rejoindre » : le titre et l'instant du rendez-vous ; le processus principal y retrouve le lien */
       /* ce que Blue vient de créer chez Microsoft : son numéro seulement ; le processus principal en a gardé l'adresse */
       else if (String(url).startsWith('microsoft:')) { try { const o = JSON.parse(String(url).slice(10)); B.microsoft.ouvrir(o.i, o.q).catch(() => {}); } catch (e) { } }
