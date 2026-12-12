@@ -2529,6 +2529,19 @@ while True:
       chk(!!vuR && !vuR.erreur && vuR.contenu.slice().sort().join() === '0:Chantier/numbat-b.txt,0:numbat-a.txt' && vuR.nom.join() === '0:Chantier/numbat-b.txt' && vuR.liste.length === 2 && vuR.doublons === false,
         'un dossier permis dans un autre : chaque fichier sort une seule fois (cherché par son nom, par son contenu, listé), par le premier dossier qui le porte, et n\'est pas le doublon de lui-même', vuR);
     };
+    /* (11/12/2026) les fichiers trouvés sortent dans l'ordre des noms, le même sur les trois systèmes : l'ordre que rend
+       le disque (ext4 : celui de son index) est renversé du dehors, sans crochet dans le processus principal */
+    PARTIES.ordre1 = async () => {
+      const fO = n => path.join(docs, n), noms = ['bilby-c.txt', 'bilby-a.txt', 'Zone/bilby-d.txt', 'bilby-b.txt']; fs.mkdirSync(fO('Zone'), { recursive: true });
+      noms.forEach(n => fs.writeFileSync(fO(n), 'un bilby saute\n'));
+      await app.evaluate(() => { const fs = process.mainModule.require('fs'), g = global.essaiPannes = global.essaiPannes || {}, vrai = g.readdirSync = g.readdirSync || fs.readdirSync; fs.readdirSync = function (...a) { const l = vrai.apply(fs, a); return Array.isArray(l) ? l.slice().reverse() : l; }; });
+      let vuO = null;
+      try { vuO = await page.evaluate(() => window.bureau.fichiers.fouiller('bilby').then(l => l.map(f => f.id.p), e => ({ erreur: String(e && e.message) }))); }
+      finally { await app.evaluate(() => { const fs = process.mainModule.require('fs'), g = global.essaiPannes || {}; if (g.readdirSync) { fs.readdirSync = g.readdirSync; delete g.readdirSync; } }); }
+      noms.forEach(n => { try { fs.unlinkSync(fO(n)); } catch (e) { } }); try { fs.rmdirSync(fO('Zone')); } catch (e) { }
+      chk(Array.isArray(vuO) && vuO.join() === 'bilby-a.txt,bilby-b.txt,bilby-c.txt,Zone/bilby-d.txt',
+        'les fichiers trouvés sortent dans l\'ordre des noms, quel que soit l\'ordre que rend le disque (renversé ici du dehors) : le même sur les trois systèmes', vuO);
+    };
     /* (09/12/2026, lot 11b ; le propriétaire : « transformer les noms de fichiers en liens plutôt qu'un bouton Ouvrir à
        chaque fois ») sur l'application : dans les fichiers trouvés, le nom est le lien qui ouvre le sien ; « … », au bout de
        sa ligne, ouvre son dossier ou copie son emplacement, par le processus principal ; un chemin forgé par la page est
@@ -8135,6 +8148,7 @@ customElements.define('sp-form', SpForm); customElements.define('sp-app', SpApp)
       await PARTIES.s11();
       await PARTIES.l11b();
       await PARTIES.racines2();
+      await PARTIES.ordre1();
       await PARTIES.annuaire1();
       await PARTIES.relier();
       await PARTIES.vuefuite();

@@ -2695,6 +2695,9 @@ function parcourir(fn, profondeur) {
     let vus = 0;
     const aller = (d, n) => {
       let l = []; try { l = fs.readdirSync(d, { withFileTypes: true }); } catch (e) { return; }
+      /* (11/12/2026) dans l'ordre des noms, le même sur les trois systèmes (celui que rend Windows) : ext4 rend l'ordre de
+         son index, et une recherche disait « Travail/… » avant le fichier du dossier lui-même (la CI sous Linux) */
+      l.sort((p, q) => { const x = p.name.toUpperCase(), y = q.name.toUpperCase(); return x < y ? -1 : x > y ? 1 : 0; });
       for (const x of l) {
         if (++vus > 5000 || x.name.startsWith('.') || x.name === 'node_modules') continue;
         const abs = path.join(d, x.name);
